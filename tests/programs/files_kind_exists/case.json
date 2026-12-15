@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "kinds",
+      "dirs": {"source": "tree"},
+      "links": {"source/link": "a.txt", "source/link_to_d": "d"},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 #include "bone/effectcheck.h"
 #include "bone/hir.h"
 #include "bone/lexer.h"
+#include "bone/package.h"
 #include "bone/parser.h"
 #include "bone/source.h"
 #include "bone/typecheck.h"
@@ -470,6 +471,62 @@ static void test_branch_argument_union_and_deduplication(void) {
     CHECK(row_has_effect(&compilation, row, "panic"));
     CHECK(row_has_effect(&compilation, row, "diverge"));
     free_compilation(&compilation);
+}
+
+/* Checks one source file with the standard prelude appended, as every real
+   compilation does. Returns how many diagnostics have code. */
+static size_t prelude_code_count(const char *text, const char *code) {
+    BonePackage package;
+    BoneDiagnostics diagnostics;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    bone_hir_module_init(&hir);
+    bone_type_table_init(&types);
+    bone_effect_table_init(&effects);
+    const char *const paths[] = {"files.bone"};
+    const char *const texts[] = {text};
+    char error[256] = "";
+    bool loaded = bone_package_load_texts(&package, "files.bone", false, 1, paths, texts,
+        &diagnostics, error, sizeof(error));
+    CHECK(loaded);
+    if (loaded && !bone_diagnostics_has_errors(&diagnostics)
+        && bone_hir_lower(&package.source, &package.syntax, &hir, &diagnostics)
+        && !bone_diagnostics_has_errors(&diagnostics)
+        && bone_type_check(&package.source, &package.syntax, &hir, &types, &diagnostics)
+        && !bone_diagnostics_has_errors(&diagnostics)) {
+        (void)bone_effect_check(&package.source, &package.syntax, &hir, &types, &effects,
+            &diagnostics);
+    }
+    size_t count = 0;
+    for (size_t index = 0; index < diagnostics.count; ++index) {
+        count += strcmp(diagnostics.items[index].code, code) == 0;
+    }
+    bone_effect_table_free(&effects);
+    bone_type_table_free(&types);
+    bone_hir_module_free(&hir);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
+    return count;
+}
+
+/* A directory operation's effect is on the capability it is called on, and
+   a row that leaves it out is rejected. */
+static void test_directory_effects(void) {
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function save(target: borrow capability Directory) -> ()\n"
+        "effects { filesystem.read<target>, fails<FileError> } {\n"
+        "    try target.write_text(\"a.txt\", \"a\")\n"
+        "}\n", "BONE-EFFECT-002") == 1);
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function save(target: borrow capability Directory) -> ()\n"
+        "effects { filesystem.write<target>, fails<FileError> } {\n"
+        "    try target.write_text(\"a.txt\", \"a\")\n"
+        "}\n", "BONE-EFFECT-002") == 0);
 }
 
 static void test_explicit_effect_boundaries(void) {
@@ -1569,6 +1626,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
 }
 
 int main(void) {
+    test_directory_effects();
     test_match_guard_purity_and_pattern_metadata();
     test_tuple_effects_and_metadata();
     test_private_pure_inference();

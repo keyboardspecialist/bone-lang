@@ -3107,6 +3107,35 @@ static bool prelude_compiles_cleanly(const char *text) {
     return prelude_code_count(text, NULL) == 0;
 }
 
+/* The prelude's directory capabilities: an operation that can fail needs
+   `try`, a host capability cannot be built, and a ReadDirectory has no
+   write operations. */
+static void test_directory_capabilities(void) {
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function load(source: borrow capability ReadDirectory) -> Text\n"
+        "effects { filesystem.read<source>, fails<FileError> } {\n"
+        "    return source.read_text(\"a.txt\")\n"
+        "}\n", "BONE-FAIL-001") == 1);
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function make() -> capability Directory {\n"
+        "    return Directory {}\n"
+        "}\n", "BONE-TYPE-015") == 1);
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function save(source: borrow capability ReadDirectory) -> ()\n"
+        "effects { filesystem.write<source>, fails<FileError> } {\n"
+        "    try source.write_text(\"a.txt\", \"a\")\n"
+        "}\n", "BONE-TYPE-015") == 1);
+    CHECK(prelude_compiles_cleanly(
+        "module files\n"
+        "function load(source: borrow capability ReadDirectory) -> Text\n"
+        "effects { filesystem.read<source>, fails<FileError> } {\n"
+        "    return try source.read_text(\"a.txt\")\n"
+        "}\n"));
+}
+
 static void test_collection_and_iteration_types(void) {
     CHECK(prelude_compiles_cleanly(
         "module lists\n"
@@ -3567,6 +3596,7 @@ static void test_alternatives_and_ranges(void) {
 }
 
 int main(void) {
+    test_directory_capabilities();
     test_variant_test_diagnostics();
     test_tuple_types_expressions_and_projections();
     test_callable_field_restore_accepted();

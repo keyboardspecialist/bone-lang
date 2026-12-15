@@ -31,6 +31,7 @@ order of work.
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
 | Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host from the module's description, passed through the `bone:argument` import; refined values checked by the module itself, in the interpreter's order) |
+| Directories: `ReadDirectory`, `Directory`, `--dir=NAME=PATH`, `FileError` raised by the host | yes | yes (the same C host code through `ReadDirectory.*` and `Directory.*` imports returning outcome objects; `host/bone.mjs` serves Node paths and `Map`s) |
 | Authored tests | `bone test` | `bone test --wasm` |
 | Build artifact | none | `bone build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `bone build`, `bone run --wasm` and `bone test --wasm` runs Binaryen's optimizer; same behavior |

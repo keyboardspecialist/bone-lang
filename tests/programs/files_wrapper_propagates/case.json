@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "propagates",
+      "dirs": {"out": null},
+      "written": {"out/first.txt": "kept\n"},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

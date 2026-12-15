@@ -1,0 +1,13 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "writes",
+      "dirs": {"out": "tree"},
+      "links": {"out/link": "target.txt"},
+      "written": {"out/a.txt": "short\n", "out/target.txt": "original\n", "out/missing": false, "out/d": null},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

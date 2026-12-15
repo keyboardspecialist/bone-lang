@@ -1,0 +1,23 @@
+module programs.files_symbolic_link_refused
+
+function show(source: borrow capability ReadDirectory, console: borrow capability Console, path: Text) -> ()
+effects { filesystem.read<source>, console.write<console> } {
+    let text = try source.read_text(path) recover {
+        symbolic_link(at) => "symbolic_link(" + at + ")\n"
+        error: FileError => "other failure\n"
+    }
+    console.write(path + ": " + text)
+}
+
+@entry
+public function launch(source: capability ReadDirectory, outside: capability ReadDirectory,
+    console: capability Console) -> ()
+effects { filesystem.read<source>, filesystem.read<outside>, console.write<console>, fails<FileError> } {
+    if try outside.exists("secret.txt") {
+        console.write("the other root holds secret.txt\n")
+    }
+    show(source, console, "own.txt")
+    show(source, console, "escape/secret.txt")
+    show(source, console, "secret_link")
+    show(source, console, "up/outside/secret.txt")
+}

@@ -1,0 +1,37 @@
+module programs.files_entries_sorted
+
+function kind_name(kind: EntryKind) -> Text
+effects { pure } {
+    return match kind {
+        file => "file"
+        directory => "directory"
+        link => "link"
+        other => "other"
+    }
+}
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console) -> ()
+effects { filesystem.read<source>, console.write<console>, fails<FileError> } {
+    for entry in try source.entries("") {
+        console.write(entry.name + " " + kind_name(entry.kind) + "\n")
+    }
+    for entry in try source.entries("sub") {
+        console.write("sub/" + entry.name + " " + kind_name(entry.kind) + "\n")
+    }
+    let listed = try source.entries("a") recover {
+        not_a_directory(path) => {
+            console.write("not a directory: " + path + "\n")
+            []
+        }
+        error: FileError => { fail error }
+    }
+    let through = try source.entries("link") recover {
+        symbolic_link(path) => {
+            console.write("symbolic link: " + path + "\n")
+            []
+        }
+        error: FileError => { fail error }
+    }
+    console.write(to_text(length(listed) + length(through)) + "\n")
+}

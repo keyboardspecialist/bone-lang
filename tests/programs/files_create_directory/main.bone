@@ -1,0 +1,22 @@
+module programs.files_create_directory
+
+function attempt(out: borrow capability Directory, path: Text) -> Text
+effects { filesystem.write<out> } {
+    try out.create_directory(path) recover {
+        not_found(at) => { return "not_found(" + at + ")" }
+        already_exists(at) => { return "already_exists(" + at + ")" }
+        error: FileError => { return "other failure" }
+    }
+    return "created " + path
+}
+
+@entry
+public function launch(out: capability Directory, console: capability Console) -> ()
+effects { filesystem.write<out>, console.write<console>, fails<FileError> } {
+    console.write(attempt(out, "new") + "\n")
+    console.write(attempt(out, "new") + "\n")
+    console.write(attempt(out, "new/inner") + "\n")
+    console.write(attempt(out, "missing/child") + "\n")
+    try out.write_text("new/inner/file.txt", "inside\n")
+    console.write(attempt(out, "new/inner/file.txt") + "\n")
+}

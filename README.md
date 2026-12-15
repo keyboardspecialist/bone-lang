@@ -35,9 +35,12 @@ effects { console.write<console> } {
 
 The entry point receives console authority as a parameter; nothing in the
 program can write to the console without being handed that capability.
-`Console`, `ErrorConsole` (standard error) and `Configuration`, the
-capabilities `bone run` supplies, are declared in the standard prelude, so
-programs use them without declaring them. The
+`Console`, `ErrorConsole` (standard error), `Configuration`, and the
+directories `ReadDirectory` and `Directory`, the capabilities `bone run`
+supplies, are declared in the standard prelude, so programs use them without
+declaring them. A directory is granted to the entry parameter it names
+(`bone run tool.bone --dir=source=notes`); its paths cannot leave it, and
+symbolic links below it are never followed. The
 `effects` row says which operations the function may perform and on which
 capability. The entry point's other parameters are the program's inputs: each
 takes one program argument, given after `--`, as a value of its type

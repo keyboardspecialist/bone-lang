@@ -79,6 +79,24 @@ bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program) {
     return false;
 }
 
+const char *bone_wasm_cli_entry(const BoneWasmCliProgram *program) {
+    (void)program;
+    return "";
+}
+
+size_t bone_wasm_cli_parameter_count(const BoneWasmCliProgram *program) {
+    (void)program;
+    return 0;
+}
+
+void bone_wasm_cli_parameter(const BoneWasmCliProgram *program, size_t index,
+    const char **name, const char **capability) {
+    (void)program;
+    (void)index;
+    *name = "";
+    *capability = NULL;
+}
+
 BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *program,
     const BoneWasmCliHost *host, const char *const *arguments, size_t argument_count,
     const BoneInterpreterLimits *limits, BoneInterpreterResult *result, bool *returned,
@@ -103,6 +121,7 @@ BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *prog
 
 #include "wasm_emit_loader.h"
 
+#include "host_files.h"
 #include "program_description.h"
 #include "validated_ir_internal.h"
 
@@ -263,11 +282,15 @@ static bool host_supplies(const BoneIr *ir, const BoneProgramDescription *descri
     BoneIrDefinitionId console = bone_ir_prelude_definition(ir, "Console");
     BoneIrDefinitionId error_console = bone_ir_prelude_definition(ir, "ErrorConsole");
     BoneIrDefinitionId configuration = bone_ir_prelude_definition(ir, "Configuration");
+    BoneIrDefinitionId read_directory = bone_ir_prelude_definition(ir, "ReadDirectory");
+    BoneIrDefinitionId directory = bone_ir_prelude_definition(ir, "Directory");
     for (size_t index = 0; index < description->parameter_count; ++index) {
         const BoneDescribedType *type = &description->types[description->parameters[index].type];
         if (type->kind == BONE_DESCRIBED_CAPABILITY && type->definition != console
-            && type->definition != error_console
-            && type->definition != configuration) return false;
+            && type->definition != error_console && type->definition != configuration
+            && type->definition != read_directory && type->definition != directory) {
+            return false;
+        }
     }
     return true;
 }
@@ -289,8 +312,8 @@ static uint8_t *build_module(const BoneValidatedIr *validated, bool json,
     if (!bone_program_description_build(ir, entry.callable, &description, reason)) return NULL;
     if (!host_supplies(ir, &description)) {
         bone_program_description_free(&description);
-        *reason = "the host supplies only the capabilities Console, ErrorConsole and "
-            "Configuration";
+        *reason = "the host supplies only the capabilities Console, ErrorConsole, "
+            "Configuration, ReadDirectory and Directory";
         return NULL;
     }
     BoneIrCallableId entries[1] = {entry.callable};
@@ -622,6 +645,134 @@ static bool configuration_read(void *context, BoneWasmHostCall *call,
 }
 
 /*
+ * The guest value of a host value, as the module lays values out: an Option
+ * or other enum is `[tag][payload…]`, a tuple or record `[fields…]`, a list
+ * `[owner 0][length][capacity][items…]`, and a capability its handle, which
+ * the module boxes.
+ */
+static bool host_value_to_guest(BoneWasmHostCall *call, const BoneHostValue *value,
+    int64_t *output, size_t depth) {
+    if (depth > 256) return false;
+    switch (value->kind) {
+        case BONE_HOST_VALUE_INT64:
+            *output = value->as.integer;
+            return true;
+        case BONE_HOST_VALUE_BOOL:
+            *output = value->as.boolean ? 1 : 0;
+            return true;
+        case BONE_HOST_VALUE_UNIT:
+            *output = 0;
+            return true;
+        case BONE_HOST_VALUE_TEXT:
+        case BONE_HOST_VALUE_BYTES:
+            return (value->as.text.length == 0 || value->as.text.bytes != NULL)
+                && guest_text(value->as.text.bytes, value->as.text.length, call, output);
+        case BONE_HOST_VALUE_CAPABILITY:
+            *output = (int64_t)value->as.capability.handle;
+            return value->as.capability.handle != 0;
+        case BONE_HOST_VALUE_OPTION:
+        case BONE_HOST_VALUE_ENUM:
+        case BONE_HOST_VALUE_TUPLE:
+        case BONE_HOST_VALUE_RECORD:
+        case BONE_HOST_VALUE_LIST:
+            break;
+        default:
+            return false;
+    }
+    bool option = value->kind == BONE_HOST_VALUE_OPTION;
+    size_t items = option ? (value->as.option.value != NULL) : value->as.aggregate.count;
+    size_t header = option || value->kind == BONE_HOST_VALUE_ENUM ? 1
+        : value->kind == BONE_HOST_VALUE_LIST ? 3 : 0;
+    if (items > SIZE_MAX / 8 - header - 1
+        || (!option && items != 0 && value->as.aggregate.items == NULL)) return false;
+    int64_t *slots = malloc((header + items + 1) * sizeof(*slots));
+    if (slots == NULL) return false;
+    if (option) slots[0] = (int64_t)items;
+    else if (header == 1) slots[0] = (int64_t)value->as.aggregate.variant;
+    else if (header == 3) {
+        slots[0] = 0;
+        slots[1] = (int64_t)items;
+        slots[2] = (int64_t)items;
+    }
+    bool built = true;
+    for (size_t index = 0; built && index < items; ++index) {
+        built = host_value_to_guest(call,
+            option ? value->as.option.value : &value->as.aggregate.items[index],
+            &slots[header + index], depth + 1);
+    }
+    built = built && guest_object(call, slots, header + items, output);
+    free(slots);
+    return built;
+}
+
+/* One import of a directory operation (host_files.h). */
+typedef struct {
+    HostState *state;
+    const BoneHostFileOperation *operation;
+    char name[64];
+} FileImport;
+
+/*
+ * Capability.operation(handle, arguments…) for ReadDirectory and Directory.
+ * The handle must be one the host gave for that capability: an entry
+ * parameter of it. An operation that can fail returns the outcome object
+ * `[tag][value]`: tag 0 with its result, or k with an error of the k-th
+ * error type of its row.
+ */
+static bool file_operation(void *context, BoneWasmHostCall *call, const int64_t *arguments,
+    size_t argument_count, int64_t *result) {
+    const FileImport *import = context;
+    HostState *state = import->state;
+    const BoneHostFileOperation *operation = import->operation;
+    const BoneProgramDescription *description = state->description;
+    int64_t handle = argument_count == operation->parameter_count + 1 ? arguments[0] : 0;
+    const BoneDescribedType *type = handle < 1 || (uint64_t)handle > description->parameter_count
+        ? NULL : &description->types[description->parameters[handle - 1].type];
+    if (type == NULL || type->kind != BONE_DESCRIBED_CAPABILITY
+        || strcmp(type->name, operation->capability) != 0 || state->host == NULL
+        || state->host->files == NULL) {
+        char message[160];
+        (void)snprintf(message, sizeof(message),
+            "capability operation '%s' is not allowed for this root", operation->operation);
+        return host_fail(call, BONE_INTERPRETER_UNBOUND_OPERATION, message);
+    }
+    if (state->host_calls >= state->host_call_limit) {
+        return host_fail(call, BONE_INTERPRETER_HOST_CALL_LIMIT, "host call limit exceeded");
+    }
+    ++state->host_calls;
+    BoneHostValue values[4];
+    for (size_t index = 0; index < operation->parameter_count; ++index) {
+        if (!host_text(call, arguments[1 + index], &values[index])) {
+            return host_invalid_value(call);
+        }
+    }
+    BoneInterpreterHostFailure failure = {0};
+    BoneHostValue value = {0};
+    if (!operation->callback(state->host->files, (uint64_t)handle, values,
+            operation->parameter_count, &value, &failure)) {
+        size_t length = 0;
+        const char *message = bone_interpreter_host_failure_message(&failure, &length);
+        bone_wasm_host_fail(call, (int32_t)BONE_INTERPRETER_HOST_ERROR, message, length);
+        return false;
+    }
+    bool failed = value.kind == BONE_HOST_VALUE_FAILED;
+    if (failed && (!operation->fails || value.as.failed.index != 1)) {
+        return host_fail(call, BONE_INTERPRETER_TYPE_INVARIANT,
+            "host operation error is not of a type the operation fails with");
+    }
+    int64_t slots[2] = {failed ? (int64_t)value.as.failed.index : 0, 0};
+    bool placed = host_value_to_guest(call, failed ? value.as.failed.error : &value,
+        &slots[1], 0);
+    if (placed && operation->fails) placed = guest_object(call, slots, 2, result);
+    else if (placed) *result = slots[1];
+    if (!placed) {
+        return host_fail(call, BONE_INTERPRETER_VALUE_LIMIT,
+            "cannot place the host operation's result in the module's memory");
+    }
+    return true;
+}
+
+/*
  * Builds the guest value of a value read from the arguments, as the module
  * lays values out: a fresh list or map has no owner.
  */
@@ -717,9 +868,11 @@ static bool argument_import(void *context, BoneWasmHostCall *call, const int64_t
 #define FUEL_PER_STEP 16u
 
 /* The imports a module can have; a module imports only those it uses. */
-#define IMPORT_COUNT 4
+#define FILE_IMPORT_LIMIT 32
+#define IMPORT_COUNT (4 + FILE_IMPORT_LIMIT)
 
-static void host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COUNT]) {
+static size_t host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COUNT],
+    FileImport files[FILE_IMPORT_LIMIT]) {
     imports[0] = (BoneWasmHostImport){
         .name = BONE_WASM_IMPORT_ARGUMENT, .parameter_count = 1,
         .function = argument_import, .context = state,
@@ -736,6 +889,20 @@ static void host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COU
         .name = BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE, .parameter_count = 2,
         .function = error_console_write, .context = state,
     };
+    size_t operation_count = 0;
+    const BoneHostFileOperation *operations = bone_host_file_operations(&operation_count);
+    size_t count = 4;
+    for (size_t index = 0; index < operation_count && index < FILE_IMPORT_LIMIT; ++index) {
+        files[index] = (FileImport){.state = state, .operation = &operations[index]};
+        (void)snprintf(files[index].name, sizeof(files[index].name), "%s.%s",
+            operations[index].capability, operations[index].operation);
+        imports[count++] = (BoneWasmHostImport){
+            .name = files[index].name,
+            .parameter_count = operations[index].parameter_count + 1,
+            .function = file_operation, .context = &files[index],
+        };
+    }
+    return count;
 }
 
 /*
@@ -744,7 +911,8 @@ static void host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COU
  * the module's own limit.
  */
 static BoneWasmHostRequest host_request(const BoneWasmCliProgram *program,
-    const BoneInterpreterLimits *limits, const BoneWasmHostImport *imports) {
+    const BoneInterpreterLimits *limits, const BoneWasmHostImport *imports,
+    size_t import_count) {
     static const BoneInterpreterLimits unset;
     bool limited = limits != NULL && memcmp(limits, &unset, sizeof(unset)) != 0;
     size_t call_depth = limited ? limits->call_depth : program->call_depth_limit;
@@ -757,7 +925,7 @@ static BoneWasmHostRequest host_request(const BoneWasmCliProgram *program,
         .bytes = program->bytes,
         .length = program->length,
         .imports = imports,
-        .import_count = IMPORT_COUNT,
+        .import_count = import_count,
         .call_depth_limit = call_depth,
         .fuel = !limited ? 0 : limits->steps > UINT64_MAX / FUEL_PER_STEP
             ? UINT64_MAX : (uint64_t)limits->steps * FUEL_PER_STEP,
@@ -826,8 +994,9 @@ BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *prog
         .host_call_limit = limits == NULL ? SIZE_MAX : limits->host_calls,
     };
     BoneWasmHostImport imports[IMPORT_COUNT];
-    host_imports(&state, imports);
-    BoneWasmHostRequest request = host_request(program, limits, imports);
+    FileImport files[FILE_IMPORT_LIMIT];
+    size_t import_count = host_imports(&state, imports, files);
+    BoneWasmHostRequest request = host_request(program, limits, imports, import_count);
     request.entry = description->entry;
 
     /* Each capability parameter receives its handle: its position, from 1. */
@@ -876,8 +1045,10 @@ bool bone_wasm_cli_run_test(BoneWasmCliProgram *program,
         const BoneIrCallable *test = &validated->ir.callables[callable];
         HostState state = {.description = &program->description, .host_call_limit = 0};
         BoneWasmHostImport imports[IMPORT_COUNT];
-        host_imports(&state, imports);
-        BoneWasmHostRequest call = host_request(program, &request->limits, imports);
+        FileImport files[FILE_IMPORT_LIMIT];
+        size_t import_count = host_imports(&state, imports, files);
+        BoneWasmHostRequest call = host_request(program, &request->limits, imports,
+            import_count);
         call.entry = program->exports[index];
         BoneWasmHostOutcome outcome;
         if (program->instance != NULL
@@ -953,6 +1124,22 @@ const char *bone_wasm_cli_program_path(const BoneWasmCliProgram *program) {
 
 bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program) {
     return program->description.result == BONE_ENTRYPOINT_RESULT_INT64;
+}
+
+const char *bone_wasm_cli_entry(const BoneWasmCliProgram *program) {
+    return program->description.entry;
+}
+
+size_t bone_wasm_cli_parameter_count(const BoneWasmCliProgram *program) {
+    return program->description.parameter_count;
+}
+
+void bone_wasm_cli_parameter(const BoneWasmCliProgram *program, size_t index,
+    const char **name, const char **capability) {
+    const BoneProgramDescription *description = &program->description;
+    const BoneDescribedType *type = &description->types[description->parameters[index].type];
+    *name = description->parameters[index].name;
+    *capability = type->kind == BONE_DESCRIBED_CAPABILITY ? type->name : NULL;
 }
 
 /* bone build */

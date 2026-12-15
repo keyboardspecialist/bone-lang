@@ -617,8 +617,9 @@ typedef struct {
 bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definition);
 /*
  * Whether a violated `requires` of the callable is reported at the call
- * rather than at the clause: it is a prelude function, whose clauses are not
- * in the program's source (specification, Text).
+ * rather than at the clause: it is a prelude function or capability
+ * operation, or implements one, whose clauses are not in the program's
+ * source (specification, Text).
  */
 bool bone_ir_requires_located_at_call(const BoneIr *ir, BoneIrCallableId callable);
 /* The public prelude definition with this name, or BONE_IR_NONE. */

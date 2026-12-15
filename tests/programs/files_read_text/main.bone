@@ -1,0 +1,12 @@
+module programs.files_read_text
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console) -> ()
+effects { filesystem.read<source>, console.write<console>, fails<FileError> } {
+    console.write(try source.read_text("notes.txt"))
+    let absent = try source.read_text("absent.txt") recover {
+        not_found(path) => "missing " + path + "\n"
+        error: FileError => { fail error }
+    }
+    console.write(absent)
+}

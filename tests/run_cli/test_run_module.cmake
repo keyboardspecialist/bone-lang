@@ -23,6 +23,8 @@ function(expect_same name program module)
             "${source_result} ${source_output}${source_error}\n"
             "${built_result} ${built_output}${built_error}")
     endif()
+    set(built_result "${built_result}" PARENT_SCOPE)
+    set(built_output "${built_output}" PARENT_SCOPE)
 endfunction()
 
 foreach(fixture console.bone exit_42.bone exit_256.bone panic.bone package)
@@ -49,6 +51,35 @@ endforeach()
 set(module "${TEST_DIR}/deep_recursion.wasm")
 bone(build build "${FIXTURE_DIR}/deep_recursion.bone" -o "${module}")
 expect_same(depth_limit "${FIXTURE_DIR}/deep_recursion.bone" "${module}" --max-depth=50)
+
+# Directory roots are bound to a module's entry point by parameter name.
+set(module "${TEST_DIR}/files.wasm")
+bone(build build "${FIXTURE_DIR}/files.bone" -o "${module}")
+file(MAKE_DIRECTORY "${TEST_DIR}/files/source" "${TEST_DIR}/files/out")
+file(WRITE "${TEST_DIR}/files/source/in.txt" "copied\n")
+set(roots "--dir=out=${TEST_DIR}/files/out" "--dir=source=${TEST_DIR}/files/source")
+expect_same(files "${FIXTURE_DIR}/files.bone" "${module}" ${roots})
+file(READ "${TEST_DIR}/files/out/out.txt" written)
+if(NOT build_result EQUAL 0 OR NOT built_output STREQUAL "copied\n"
+    OR NOT written STREQUAL "copied\n")
+    message(FATAL_ERROR "files module: ${build_error}${built_output}${built_error}")
+endif()
+expect_same(files_missing "${FIXTURE_DIR}/files.bone" "${module}"
+    "--dir=source=${TEST_DIR}/files/source")
+expect_same(files_missing_json "${FIXTURE_DIR}/files.bone" "${module}"
+    --diagnostic-format=json "--dir=source=${TEST_DIR}/files/source")
+if(NOT built_result EQUAL 2 OR NOT built_output MATCHES "no --dir for the parameter 'out")
+    message(FATAL_ERROR "files module without a root: ${built_result} ${built_output}")
+endif()
+if(UNIX)
+    execute_process(COMMAND dd if=/dev/null "of=${TEST_DIR}/files/source/large" bs=1
+        seek=67108865 OUTPUT_QUIET ERROR_QUIET)
+    expect_same(files_large "${FIXTURE_DIR}/files.bone" "${module}" ${roots}
+        --config=name=large)
+    if(NOT built_result EQUAL 3 OR NOT built_output STREQUAL "too_large(large)\n")
+        message(FATAL_ERROR "files module too_large: ${built_result} ${built_output}")
+    endif()
+endif()
 
 # The module describes itself: it runs, and locates its failures, after its
 # program's source is gone, and it does not carry that source.
@@ -97,7 +128,7 @@ endif()
 bone(unsupported build "${FIXTURE_DIR}/unsupported.bone" -o "${TEST_DIR}/unsupported.wasm")
 if(NOT unsupported_result EQUAL 1 OR EXISTS "${TEST_DIR}/unsupported.wasm"
     OR NOT unsupported_error MATCHES
-        "the host supplies only the capabilities Console, ErrorConsole and Configuration")
+        "the host supplies only the capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory")
     message(FATAL_ERROR "unsupported capability: ${unsupported_result} ${unsupported_error}")
 endif()
 

@@ -2,13 +2,15 @@
 // way `bone run` does: output on stdout, a failure on stderr, and the exit
 // status program.main returns.
 //
-//     node js_host.mjs <module.wasm> '{"key": "case/run", "args": [...], "config": {...}}'
+//     node js_host.mjs <module.wasm> '{"key": "case/run", "args": [...], "config": {...},
+//         "dirs": {"name": "path"}, "roots": "paths" or "maps"}'
 //
 // Arguments are the run's program arguments, converted by the entry's
 // parameter types where that is plain (Int64, Bool, Text); a run whose
 // arguments are written Bone values gives JavaScript values in VALUES instead.
 
 import fs from 'fs';
+import path from 'path';
 import { instantiate, BoneFailure } from '../../host/bone.mjs';
 
 const VALUES = (() => {
@@ -61,10 +63,43 @@ function plain(description, args) {
     });
 }
 
+// The tree below directory as a Map root: paths to bytes, or null for directories.
+function load(directory, map = new Map(), prefix = '') {
+    for (const name of fs.readdirSync(directory).sort()) {
+        const key = prefix + name;
+        const full = path.join(directory, name);
+        if (fs.statSync(full).isDirectory()) {
+            map.set(key, null);
+            load(full, map, `${key}/`);
+        } else {
+            map.set(key, new Uint8Array(fs.readFileSync(full)));
+        }
+    }
+    return map;
+}
+
+// Replaces the tree below directory with the Map's.
+function store(directory, map) {
+    for (const name of fs.readdirSync(directory)) {
+        fs.rmdirSync(path.join(directory, name), { recursive: true });
+    }
+    for (const [key, value] of [...map].sort(([left], [right]) => left.length - right.length)) {
+        const full = path.join(directory, ...key.split('/'));
+        if (value === null) fs.mkdirSync(full, { recursive: true });
+        else {
+            fs.mkdirSync(path.dirname(full), { recursive: true });
+            fs.writeFileSync(full, value);
+        }
+    }
+}
+
 async function main() {
     const [modulePath, specText] = process.argv.slice(2);
     const spec = JSON.parse(specText);
-    const program = await instantiate(fs.readFileSync(modulePath), { configuration: spec.config || {} });
+    const roots = Object.entries(spec.dirs || {}).map(([name, directory]) =>
+        [name, spec.roots === 'maps' ? load(directory) : directory]);
+    const program = await instantiate(fs.readFileSync(modulePath),
+        { configuration: spec.config || {}, directories: new Map(roots) });
     const { description } = program;
     const args = VALUES[spec.key] || plain(description, spec.args || []);
     try {
@@ -79,6 +114,10 @@ async function main() {
             return 2;
         }
         throw error;
+    } finally {
+        if (spec.roots === 'maps') {
+            for (const [name, map] of roots) store(spec.dirs[name], map);
+        }
     }
 }
 

@@ -77,7 +77,16 @@ typedef struct {
     BoneHostOperation error_console_write;
     BoneHostOperation configuration_read;
     void *context;
+    /* The context of the directory operations (host_files.h). */
+    void *files;
 } BoneWasmCliHost;
+
+/* The entry point's name and parameters, from the module's description: each
+   parameter's name, and its capability's name or NULL for a data parameter. */
+const char *bone_wasm_cli_entry(const BoneWasmCliProgram *program);
+size_t bone_wasm_cli_parameter_count(const BoneWasmCliProgram *program);
+void bone_wasm_cli_parameter(const BoneWasmCliProgram *program, size_t index,
+    const char **name, const char **capability);
 
 /*
  * Counterpart of reading the program arguments and then calling

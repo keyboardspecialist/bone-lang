@@ -1,0 +1,20 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "unhandled",
+      "dirs": {"source": null},
+      "status": 1,
+      "stdout": "before\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] files_unhandled_not_found/main.bone:7:23: unhandled failure: FileError.not_found(\"absent.txt\")\n"
+    },
+    {
+      "name": "json",
+      "dirs": {"source": null},
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"YmVmb3JlCg==\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: FileError.not_found(\\\"absent.txt\\\")\",\"path\":\"files_unhandled_not_found/main.bone\",\"offset\":274}}\n",
+      "stderr": ""
+    }
+  ]
+}

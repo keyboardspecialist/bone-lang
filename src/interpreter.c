@@ -2081,7 +2081,8 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
     for (size_t index = 0; bound && index < operation->contracts.count; ++index) {
         const BoneIrObligation *obligation = callable_contract(ir, callable, index);
         if (obligation->kind == BONE_CONTRACT_REQUIRES) {
-            bound = evaluate_contract(interpreter, contract, obligation, NULL, NULL);
+            bound = evaluate_contract(interpreter, contract, obligation, NULL,
+                bone_ir_requires_located_at_call(ir, callable) ? &span : NULL);
         }
     }
     *guarded = false;

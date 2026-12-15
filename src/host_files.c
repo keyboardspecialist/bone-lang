@@ -1,0 +1,596 @@
+#define _POSIX_C_SOURCE 200809L
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#endif
+
+#include "host_files.h"
+
+#include "bone/interpreter.h"
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+/* Reading a longer file fails with FileError.too_large. */
+#define FILE_SIZE_LIMIT ((off_t)64 * 1024 * 1024)
+
+/* The variants of the prelude's FileError and EntryKind, in declaration order. */
+enum {
+    NOT_FOUND, ALREADY_EXISTS, NOT_A_FILE, NOT_A_DIRECTORY, SYMBOLIC_LINK, DENIED,
+    TOO_LARGE, OTHER,
+};
+enum { KIND_FILE, KIND_DIRECTORY, KIND_LINK, KIND_OTHER };
+
+typedef struct {
+    uint64_t handle;
+    /* The root's descriptor, shared by the capabilities minted from it. */
+    int fd;
+    bool owns_fd;
+    /* The directory's path below the root's, "" for the root itself. */
+    char *prefix;
+} Directory;
+
+struct BoneHostFiles {
+    Directory *directories;
+    size_t count;
+    size_t capacity;
+    uint64_t next_handle;
+    /* What the last operation's result refers to, released by the next one. */
+    void **scratch;
+    size_t scratch_count;
+    size_t scratch_capacity;
+};
+
+BoneHostFiles *bone_host_files_create(void) {
+    return calloc(1, sizeof(BoneHostFiles));
+}
+
+static void scratch_release(BoneHostFiles *files) {
+    for (size_t index = 0; index < files->scratch_count; ++index) free(files->scratch[index]);
+    files->scratch_count = 0;
+}
+
+void bone_host_files_free(BoneHostFiles *files) {
+    if (files == NULL) return;
+    for (size_t index = 0; index < files->count; ++index) {
+        if (files->directories[index].owns_fd) (void)close(files->directories[index].fd);
+        free(files->directories[index].prefix);
+    }
+    scratch_release(files);
+    free(files->scratch);
+    free(files->directories);
+    free(files);
+}
+
+/* Storage for the current result; NULL when memory runs out. */
+static void *scratch(BoneHostFiles *files, size_t size) {
+    if (files->scratch_count == files->scratch_capacity) {
+        size_t capacity = files->scratch_capacity == 0 ? 16 : files->scratch_capacity * 2;
+        void **grown = realloc(files->scratch, capacity * sizeof(*grown));
+        if (grown == NULL) return NULL;
+        files->scratch = grown;
+        files->scratch_capacity = capacity;
+    }
+    void *block = calloc(1, size == 0 ? 1 : size);
+    if (block != NULL) files->scratch[files->scratch_count++] = block;
+    return block;
+}
+
+static bool add_directory(BoneHostFiles *files, Directory directory) {
+    if (files->count == files->capacity) {
+        size_t capacity = files->capacity == 0 ? 4 : files->capacity * 2;
+        Directory *grown = realloc(files->directories, capacity * sizeof(*grown));
+        if (grown == NULL) return false;
+        files->directories = grown;
+        files->capacity = capacity;
+    }
+    files->directories[files->count++] = directory;
+    if (directory.handle >= files->next_handle) files->next_handle = directory.handle + 1;
+    return true;
+}
+
+bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *path,
+    const char **reason) {
+    int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) {
+        *reason = errno == ENOENT ? "no such directory"
+            : errno == ENOTDIR ? "not a directory" : "cannot open the directory";
+        return false;
+    }
+    char *prefix = calloc(1, 1);
+    if (prefix == NULL || !add_directory(files, (Directory){handle, fd, true, prefix})) {
+        free(prefix);
+        (void)close(fd);
+        *reason = "out of memory";
+        return false;
+    }
+    return true;
+}
+
+static const Directory *find_directory(const BoneHostFiles *files, uint64_t handle) {
+    for (size_t index = 0; index < files->count; ++index) {
+        if (files->directories[index].handle == handle) return &files->directories[index];
+    }
+    return NULL;
+}
+
+/* Results */
+
+static bool fail_host(BoneInterpreterHostFailure *failure, const char *message) {
+    failure->bytes = message;
+    failure->length = strlen(message);
+    return false;
+}
+
+static bool out_of_memory(BoneInterpreterHostFailure *failure) {
+    return fail_host(failure, "the host ran out of memory");
+}
+
+/* A copy of length bytes as a host text in the current scratch. */
+static bool scratch_text(BoneHostFiles *files, const char *bytes, size_t length,
+    BoneHostValue *value) {
+    char *copy = scratch(files, length);
+    if (copy == NULL) return false;
+    if (length != 0) memcpy(copy, bytes, length);
+    *value = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT, .as.text = {copy, length}};
+    return true;
+}
+
+/* The operation fails with FileError.<variant>(path) or other(path, reason). */
+static bool raise(BoneHostFiles *files, int variant, const BoneHostValue *path, int error,
+    BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    BoneHostValue *values = scratch(files, 3 * sizeof(*values));
+    if (values == NULL || !scratch_text(files, path->as.text.bytes, path->as.text.length,
+            &values[1])) return out_of_memory(failure);
+    size_t count = 1;
+    if (variant == OTHER) {
+        const char *reason = strerror(error);
+        if (!scratch_text(files, reason, strlen(reason), &values[2])) {
+            return out_of_memory(failure);
+        }
+        count = 2;
+    }
+    values[0] = (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM,
+        .as.aggregate = {(size_t)variant, &values[1], count}};
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_FAILED, .as.failed = {1, &values[0]}};
+    return true;
+}
+
+/* The FileError variant for an errno the operating system reported. */
+static int variant_of(int error) {
+    switch (error) {
+        case ENOENT: return NOT_FOUND;
+        case EEXIST: return ALREADY_EXISTS;
+        case EISDIR: return NOT_A_FILE;
+        case ENOTDIR: return NOT_A_DIRECTORY;
+        /* O_NOFOLLOW on a symbolic link: ELOOP on Linux and macOS, EMLINK on
+           FreeBSD, EFTYPE where it exists. */
+        case ELOOP: case EMLINK:
+#ifdef EFTYPE
+        case EFTYPE:
+#endif
+            return SYMBOLIC_LINK;
+        case EACCES: case EPERM: case EROFS: return DENIED;
+        default: return OTHER;
+    }
+}
+
+/* Why the name in the directory could not be opened as a directory. */
+static int directory_variant(int directory, const char *name, int error) {
+    struct stat status;
+    if (error != ENOENT && error != EACCES && error != EPERM
+        && fstatat(directory, name, &status, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (S_ISLNK(status.st_mode)) return SYMBOLIC_LINK;
+        if (!S_ISDIR(status.st_mode)) return NOT_A_DIRECTORY;
+    }
+    return variant_of(error);
+}
+
+static int kind_of(mode_t mode) {
+    return S_ISREG(mode) ? KIND_FILE : S_ISDIR(mode) ? KIND_DIRECTORY
+        : S_ISLNK(mode) ? KIND_LINK : KIND_OTHER;
+}
+
+/* Paths */
+
+/*
+ * A resolved path: the open directory that holds its last component, and that
+ * component, "" when the path names the capability's directory itself.
+ */
+typedef struct {
+    int parent;
+    char *full;
+    const char *last;
+} Resolved;
+
+/*
+ * Opens every component of the capability's prefix and of path but the
+ * last, each without following a symbolic link. -1 on success, else the
+ * FileError variant, with *error the errno.
+ */
+static int resolve(const Directory *directory, const BoneHostValue *path,
+    Resolved *resolved, int *error) {
+    size_t prefix = strlen(directory->prefix);
+    size_t length = path->as.text.length;
+    *error = ENOMEM;
+    resolved->parent = -1;
+    resolved->full = malloc(prefix + 1 + length + 1);
+    if (resolved->full == NULL) return OTHER;
+    memcpy(resolved->full, directory->prefix, prefix);
+    size_t used = prefix;
+    if (prefix != 0 && length != 0) resolved->full[used++] = '/';
+    if (length != 0) memcpy(resolved->full + used, path->as.text.bytes, length);
+    resolved->full[used + length] = '\0';
+    resolved->parent = openat(directory->fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (resolved->parent < 0) {
+        *error = errno;
+        return variant_of(*error);
+    }
+    char *component = resolved->full;
+    char *slash;
+    while ((slash = strchr(component, '/')) != NULL) {
+        *slash = '\0';
+        int next = openat(resolved->parent, component,
+            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0) {
+            *error = errno;
+            return directory_variant(resolved->parent, component, *error);
+        }
+        (void)close(resolved->parent);
+        resolved->parent = next;
+        component = slash + 1;
+    }
+    resolved->last = component;
+    return -1;
+}
+
+static void resolved_free(Resolved *resolved) {
+    if (resolved->parent >= 0) (void)close(resolved->parent);
+    free(resolved->full);
+}
+
+/* The receiver and the path argument of an operation. */
+static const Directory *receiver_of(BoneHostFiles *files, uint64_t receiver,
+    const BoneHostValue *arguments, size_t argument_count, size_t parameter_count,
+    BoneInterpreterHostFailure *failure) {
+    scratch_release(files);
+    const Directory *directory = find_directory(files, receiver);
+    bool valid = argument_count == parameter_count;
+    for (size_t index = 0; valid && index < argument_count; ++index) {
+        valid = arguments[index].kind == BONE_HOST_VALUE_TEXT
+            || arguments[index].kind == BONE_HOST_VALUE_BYTES;
+    }
+    if (directory == NULL || !valid) {
+        (void)fail_host(failure, "a directory operation received an invalid argument");
+        return NULL;
+    }
+    return directory;
+}
+
+/* Operations */
+
+static bool read_file(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    BoneHostValueKind kind) {
+    BoneHostFiles *files = context;
+    const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
+        failure);
+    if (directory == NULL) return false;
+    Resolved resolved;
+    int error = 0;
+    int variant = resolve(directory, &arguments[0], &resolved, &error);
+    int fd = -1;
+    struct stat status;
+    if (variant < 0 && resolved.last[0] == '\0') variant = NOT_A_FILE;
+    if (variant < 0 && fstatat(resolved.parent, resolved.last, &status,
+            AT_SYMLINK_NOFOLLOW) != 0) {
+        error = errno;
+        variant = variant_of(error);
+    }
+    if (variant < 0 && S_ISLNK(status.st_mode)) variant = SYMBOLIC_LINK;
+    else if (variant < 0 && !S_ISREG(status.st_mode)) variant = NOT_A_FILE;
+    else if (variant < 0 && status.st_size > FILE_SIZE_LIMIT) variant = TOO_LARGE;
+    if (variant < 0) {
+        /* Non-blocking, so a name swapped for a FIFO since is not waited on. */
+        fd = openat(resolved.parent, resolved.last,
+            O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) {
+            error = errno;
+            variant = variant_of(error);
+        } else if (fstat(fd, &status) != 0 || !S_ISREG(status.st_mode)) {
+            variant = NOT_A_FILE;
+        } else if (status.st_size > FILE_SIZE_LIMIT) {
+            variant = TOO_LARGE;
+        }
+    }
+    char *bytes = NULL;
+    size_t length = 0;
+    if (variant < 0) {
+        size_t capacity = (size_t)status.st_size + 1;
+        bytes = scratch(files, capacity);
+        if (bytes == NULL) {
+            error = ENOMEM;
+            variant = OTHER;
+        }
+        while (variant < 0) {
+            if (length == capacity) {
+                /* The file grew since it was measured. */
+                variant = TOO_LARGE;
+                break;
+            }
+            ssize_t got = read(fd, bytes + length, capacity - length);
+            if (got < 0 && errno == EINTR) continue;
+            if (got < 0) {
+                error = errno;
+                variant = variant_of(error);
+            }
+            if (got <= 0) break;
+            length += (size_t)got;
+            if (length > (size_t)FILE_SIZE_LIMIT) variant = TOO_LARGE;
+        }
+    }
+    if (fd >= 0) (void)close(fd);
+    resolved_free(&resolved);
+    if (variant >= 0) return raise(files, variant, &arguments[0], error, result, failure);
+    *result = (BoneHostValue){.kind = kind, .as.text = {bytes, length}};
+    return true;
+}
+
+static bool read_text(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    return read_file(context, receiver, arguments, argument_count, result, failure,
+        BONE_HOST_VALUE_TEXT);
+}
+
+static bool read_bytes(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    return read_file(context, receiver, arguments, argument_count, result, failure,
+        BONE_HOST_VALUE_BYTES);
+}
+
+static int compare_names(const void *left, const void *right) {
+    return strcmp(*(char *const *)left, *(char *const *)right);
+}
+
+static bool entries(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    BoneHostFiles *files = context;
+    const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
+        failure);
+    if (directory == NULL) return false;
+    Resolved resolved;
+    int error = 0;
+    int variant = resolve(directory, &arguments[0], &resolved, &error);
+    int fd = -1;
+    if (variant < 0 && resolved.last[0] == '\0') {
+        fd = resolved.parent;
+        resolved.parent = -1;
+    } else if (variant < 0) {
+        fd = openat(resolved.parent, resolved.last,
+            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) {
+            error = errno;
+            variant = directory_variant(resolved.parent, resolved.last, error);
+        }
+    }
+    resolved_free(&resolved);
+    DIR *listing = variant < 0 ? fdopendir(fd) : NULL;
+    if (variant < 0 && listing == NULL) {
+        error = errno;
+        variant = variant_of(error);
+        (void)close(fd);
+    }
+    char **names = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    bool complete = variant < 0;
+    while (complete) {
+        errno = 0;
+        struct dirent *entry = readdir(listing);
+        if (entry == NULL) {
+            if (errno != 0) {
+                error = errno;
+                variant = variant_of(error);
+            }
+            break;
+        }
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        if (count == capacity) {
+            capacity = capacity == 0 ? 16 : capacity * 2;
+            char **grown = realloc(names, capacity * sizeof(*grown));
+            complete = grown != NULL;
+            if (grown != NULL) names = grown;
+        }
+        char *name = complete ? scratch(files, strlen(entry->d_name) + 1) : NULL;
+        complete = name != NULL;
+        if (complete) names[count++] = strcpy(name, entry->d_name);
+    }
+    if (variant < 0 && !complete) {
+        free(names);
+        (void)closedir(listing);
+        return out_of_memory(failure);
+    }
+    BoneHostValue *items = variant < 0 ? scratch(files, (3 * count + 1) * sizeof(*items))
+        : NULL;
+    if (variant < 0 && items == NULL) {
+        free(names);
+        (void)closedir(listing);
+        return out_of_memory(failure);
+    }
+    if (variant < 0) {
+        qsort(names, count, sizeof(*names), compare_names);
+        /* Each Entry is a record of its name and its kind: three values. */
+        BoneHostValue *fields = items + count;
+        for (size_t index = 0; index < count; ++index) {
+            struct stat status;
+            int kind = fstatat(dirfd(listing), names[index], &status,
+                AT_SYMLINK_NOFOLLOW) == 0 ? kind_of(status.st_mode) : KIND_OTHER;
+            fields[2 * index] = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT,
+                .as.text = {names[index], strlen(names[index])}};
+            fields[2 * index + 1] = (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM,
+                .as.aggregate = {(size_t)kind, NULL, 0}};
+            items[index] = (BoneHostValue){.kind = BONE_HOST_VALUE_RECORD,
+                .as.aggregate = {0, &fields[2 * index], 2}};
+        }
+        *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST,
+            .as.aggregate = {0, items, count}};
+    }
+    free(names);
+    if (listing != NULL) (void)closedir(listing);
+    if (variant >= 0) return raise(files, variant, &arguments[0], error, result, failure);
+    return true;
+}
+
+/* What path names, without following a final symbolic link: a kind, or -1
+   when it names nothing. -2 when the path cannot be followed. */
+static int path_kind(BoneHostFiles *files, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    bool *failed) {
+    *failed = false;
+    const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
+        failure);
+    if (directory == NULL) {
+        *failed = true;
+        return -2;
+    }
+    Resolved resolved;
+    int error = 0;
+    int variant = resolve(directory, &arguments[0], &resolved, &error);
+    int kind = -1;
+    struct stat status;
+    if (variant < 0 && resolved.last[0] == '\0') {
+        kind = KIND_DIRECTORY;
+    } else if (variant < 0 && fstatat(resolved.parent, resolved.last, &status,
+            AT_SYMLINK_NOFOLLOW) == 0) {
+        kind = kind_of(status.st_mode);
+    } else if (variant < 0) {
+        error = errno;
+        variant = variant_of(error);
+    }
+    resolved_free(&resolved);
+    /* A name that is not there, at any component, is no failure. */
+    if (variant < 0 || variant == NOT_FOUND) return kind;
+    *failed = !raise(files, variant, &arguments[0], error, result, failure);
+    return -2;
+}
+
+static bool kind(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    bool failed = false;
+    int found = path_kind(context, receiver, arguments, argument_count, result, failure,
+        &failed);
+    if (found == -2) return !failed;
+    BoneHostValue *payload = found < 0 ? NULL : scratch(context, sizeof(*payload));
+    if (found >= 0 && payload == NULL) return out_of_memory(failure);
+    if (payload != NULL) {
+        *payload = (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM,
+            .as.aggregate = {(size_t)found, NULL, 0}};
+    }
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_OPTION, .as.option = {payload}};
+    return true;
+}
+
+static bool exists(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    bool failed = false;
+    int found = path_kind(context, receiver, arguments, argument_count, result, failure,
+        &failed);
+    if (found == -2) return !failed;
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_BOOL, .as.boolean = found >= 0};
+    return true;
+}
+
+static bool write_file(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    BoneHostFiles *files = context;
+    const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 2,
+        failure);
+    if (directory == NULL) return false;
+    Resolved resolved;
+    int error = 0;
+    int variant = resolve(directory, &arguments[0], &resolved, &error);
+    struct stat status;
+    if (variant < 0 && resolved.last[0] == '\0') variant = NOT_A_FILE;
+    if (variant < 0 && fstatat(resolved.parent, resolved.last, &status,
+            AT_SYMLINK_NOFOLLOW) == 0) {
+        if (S_ISLNK(status.st_mode)) variant = SYMBOLIC_LINK;
+        else if (!S_ISREG(status.st_mode)) variant = NOT_A_FILE;
+    }
+    int fd = -1;
+    if (variant < 0) {
+        fd = openat(resolved.parent, resolved.last,
+            O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0666);
+        if (fd < 0) {
+            error = errno;
+            variant = variant_of(error);
+        } else if (fstat(fd, &status) != 0 || !S_ISREG(status.st_mode)) {
+            variant = NOT_A_FILE;
+        }
+    }
+    const char *bytes = arguments[1].as.text.bytes;
+    size_t length = arguments[1].as.text.length;
+    size_t written = 0;
+    while (variant < 0 && written < length) {
+        ssize_t put = write(fd, bytes + written, length - written);
+        if (put < 0 && errno == EINTR) continue;
+        if (put < 0) {
+            error = errno;
+            variant = variant_of(error);
+        } else {
+            written += (size_t)put;
+        }
+    }
+    if (fd >= 0 && close(fd) != 0 && variant < 0) {
+        error = errno;
+        variant = variant_of(error);
+    }
+    resolved_free(&resolved);
+    if (variant >= 0) return raise(files, variant, &arguments[0], error, result, failure);
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_UNIT};
+    return true;
+}
+
+static bool create_directory(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    BoneHostFiles *files = context;
+    const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
+        failure);
+    if (directory == NULL) return false;
+    Resolved resolved;
+    int error = 0;
+    int variant = resolve(directory, &arguments[0], &resolved, &error);
+    if (variant < 0 && resolved.last[0] == '\0') variant = ALREADY_EXISTS;
+    if (variant < 0 && mkdirat(resolved.parent, resolved.last, 0777) != 0) {
+        error = errno;
+        variant = variant_of(error);
+    }
+    resolved_free(&resolved);
+    if (variant >= 0) return raise(files, variant, &arguments[0], error, result, failure);
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_UNIT};
+    return true;
+}
+
+static const BoneHostFileOperation operations[] = {
+    {"ReadDirectory", "read_text", 1, true, NULL, read_text},
+    {"ReadDirectory", "read_bytes", 1, true, NULL, read_bytes},
+    {"ReadDirectory", "entries", 1, true, NULL, entries},
+    {"ReadDirectory", "kind", 1, true, NULL, kind},
+    {"ReadDirectory", "exists", 1, true, NULL, exists},
+    {"Directory", "read_text", 1, true, NULL, read_text},
+    {"Directory", "read_bytes", 1, true, NULL, read_bytes},
+    {"Directory", "entries", 1, true, NULL, entries},
+    {"Directory", "kind", 1, true, NULL, kind},
+    {"Directory", "exists", 1, true, NULL, exists},
+    {"Directory", "write_text", 2, true, NULL, write_file},
+    {"Directory", "write_bytes", 2, true, NULL, write_file},
+    {"Directory", "create_directory", 1, true, NULL, create_directory},
+};
+
+const BoneHostFileOperation *bone_host_file_operations(size_t *count) {
+    *count = sizeof(operations) / sizeof(operations[0]);
+    return operations;
+}

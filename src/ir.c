@@ -2618,8 +2618,11 @@ bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definiti
 }
 
 bool bone_ir_requires_located_at_call(const BoneIr *ir, BoneIrCallableId callable) {
-    return ir->callables[callable].kind == BONE_IR_CALLABLE_FUNCTION
-        && bone_ir_definition_in_prelude(ir, ir->callables[callable].owner);
+    const BoneIrCallable *entry = &ir->callables[callable];
+    if (entry->kind == BONE_IR_CALLABLE_TEST) return false;
+    if (bone_ir_definition_in_prelude(ir, entry->owner)) return true;
+    return entry->requirement != BONE_IR_NONE
+        && bone_ir_definition_in_prelude(ir, ir->callables[entry->requirement].owner);
 }
 
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name) {

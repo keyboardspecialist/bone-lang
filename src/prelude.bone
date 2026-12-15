@@ -44,6 +44,77 @@ public record Entry {
     kind: EntryKind,
 }
 
+/// A directory the host grants for reading, given with `--dir=NAME=PATH`.
+public capability ReadDirectory {
+    /// The contents of the regular file at path, unchanged and not validated.
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The contents of the regular file at path.
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The entries of the directory at path, ordered by name, bytewise.
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// What path names, without following a final symbolic link, or none.
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// Whether path names anything.
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+}
+
+/// A directory the host grants for reading and writing.
+public capability Directory {
+    /// The contents of the regular file at path, unchanged and not validated.
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The contents of the regular file at path.
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The entries of the directory at path, ordered by name, bytewise.
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// What path names, without following a final symbolic link, or none.
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// Whether path names anything.
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// Creates the file at path or replaces its contents.
+    function write_text(path: Text, contents: Text) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+
+    /// Creates the file at path or replaces its contents.
+    function write_bytes(path: Text, contents: Bytes) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+
+    /// Creates one directory; its parent must exist.
+    function create_directory(path: Text) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+}
+
 /// The number of characters in text.
 @stable("bone.prelude.length.text")
 @intrinsic("text.length")

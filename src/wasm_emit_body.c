@@ -2785,6 +2785,79 @@ static BoneWasmExpr *forward_parameters(BoneWasmFunction *function, BoneWasmExpr
     return values;
 }
 
+/* Where the operation's clauses report a violated `requires`, when that is
+   at the call (see lower_preconditions): the span the caller passed. */
+static void pass_call_span(BoneWasmFunction *function, BoneWasmExprList *list) {
+    if (!bone_ir_requires_located_at_call(function->emitter->ir,
+        function->instance->callable)) return;
+    BinaryenModuleRef module = module_of(function);
+    function->emitter->call_span_used = true;
+    push(function, list, BinaryenGlobalSet(module, BONE_WASM_GLOBAL_CALL_SPAN,
+        BinaryenBinary(module, BinaryenOrInt64(),
+            BinaryenBinary(module, BinaryenShlInt64(),
+                BinaryenUnary(module, BinaryenExtendUInt32(), span_parameter(function, 0)),
+                constant(function, 32)),
+            BinaryenUnary(module, BinaryenExtendUInt32(), span_parameter(function, 1)))));
+}
+
+/* Whether the operation's row has a `fails<E>`. */
+static bool host_operation_fails(const BoneIr *ir, const BoneIrCallable *callable) {
+    for (size_t index = 0; index < callable->effects.count; ++index) {
+        if (ir->effects[callable->effects.offset + index].error_type != BONE_IR_NONE) return true;
+    }
+    return false;
+}
+
+/*
+ * The import of an operation that can fail returns `[tag][value]`: tag 0
+ * with the result, which replaces the outcome in `result`, or k with an error
+ * of the k-th error type of its row. An error becomes the pending failure at
+ * the call's span, as a `fail` there would make it, and is checked against
+ * the operation's `fails` block.
+ */
+static void lower_host_outcome(BoneWasmFunction *function, BoneWasmExprList *list,
+    BinaryenIndex result) {
+    BinaryenModuleRef module = module_of(function);
+    const BoneIr *ir = function->emitter->ir;
+    const BoneIrCallable *callable = function->callable;
+    BinaryenIndex tag = new_local(function);
+    push(function, list, set(function, tag, load(function, get(function, result), 0)));
+    BoneWasmExprList failed = {0};
+    push(function, &failed, BinaryenGlobalSet(module, BONE_WASM_GLOBAL_PENDING_VALUE,
+        load(function, get(function, result), 1)));
+    push(function, &failed, BinaryenGlobalSet(module, BONE_WASM_GLOBAL_PENDING_START,
+        span_parameter(function, 0)));
+    push(function, &failed, BinaryenGlobalSet(module, BONE_WASM_GLOBAL_PENDING_END,
+        span_parameter(function, 1)));
+    /* The error's type, by its tag; a tag of no type is the host's mistake. */
+    BoneWasmExpr chosen = bone_wasm_fail_at(function->emitter, BONE_INTERPRETER_TYPE_INVARIANT,
+        span_parameter(function, 0), span_parameter(function, 1),
+        "host operation error is not of a type the operation fails with");
+    for (size_t index = callable->effects.count; index-- > 0;) {
+        const BoneIrEffect *effect = &ir->effects[callable->effects.offset + index];
+        if (effect->error_type == BONE_IR_NONE) continue;
+        size_t position = 0;
+        for (size_t before = 0; before <= index; ++before) {
+            if (ir->effects[callable->effects.offset + before].error_type != BONE_IR_NONE) {
+                ++position;
+            }
+        }
+        chosen = BinaryenIf(module,
+            BinaryenBinary(module, BinaryenEqInt64(), get(function, tag),
+                constant(function, (int64_t)position)),
+            set_pending(function, constant(function, bone_wasm_error_tag(function->emitter,
+                concrete(function, effect->error_type, callable->span)))),
+            chosen);
+    }
+    push(function, &failed, chosen);
+    lower_failure_conditions(function, &failed);
+    push(function, &failed, BinaryenReturn(module, constant(function, 0)));
+    push(function, list, BinaryenIf(module,
+        BinaryenBinary(module, BinaryenNeInt64(), get(function, tag), constant(function, 0)),
+        sequence(function, &failed, BinaryenTypeUnreachable()), NULL));
+    push(function, list, set(function, result, load(function, get(function, result), 1)));
+}
+
 /* The operation has no body: the host provides it. */
 static BoneWasmExpr lower_host_operation(BoneWasmFunction *function) {
     BinaryenModuleRef module = module_of(function);
@@ -2798,6 +2871,7 @@ static BoneWasmExpr lower_host_operation(BoneWasmFunction *function) {
             "bodyless capability operations do not support inout writeback"));
         return sequence(function, &list, BinaryenTypeUnreachable());
     }
+    pass_call_span(function, &list);
     lower_preconditions(function, &list, false);
     /* A failing host call has no code of its own to say where it was made. */
     push(function, &list, BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_START,
@@ -2813,6 +2887,9 @@ static BoneWasmExpr lower_host_operation(BoneWasmFunction *function) {
         bone_wasm_import(function->emitter, function->instance->callable, callable->span),
         values, (BinaryenIndex)count, I64)));
     free(values);
+    if (host_operation_fails(function->emitter->ir, callable)) {
+        lower_host_outcome(function, &list, result);
+    }
     lower_postconditions(function, &list, result);
     push(function, &list, get(function, result));
     return sequence(function, &list, I64);
@@ -2871,6 +2948,7 @@ BoneWasmExpr bone_wasm_lower_operation(BoneWasmFunction *function) {
         BoneWasmExpr *values = forward_parameters(function, get(function, 0), 0, &count);
         push(function, &list, enter(function, span_parameter(function, 0),
             span_parameter(function, 1)));
+        pass_call_span(function, &list);
         push(function, &list, values == NULL ? BinaryenUnreachable(module)
             : BinaryenCall(module, bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY,
                 function->instance->callable), values, (BinaryenIndex)count, I64));
