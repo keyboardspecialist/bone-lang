@@ -439,6 +439,9 @@ typedef enum {
     BONE_IR_PATTERN_TUPLE,
     BONE_IR_PATTERN_INTEGER,
     BONE_IR_PATTERN_TEXT,
+    /* Alternatives: the children are tried in order, and the first that
+       matches binds. */
+    BONE_IR_PATTERN_OR,
 } BoneIrPatternKind;
 
 typedef struct {

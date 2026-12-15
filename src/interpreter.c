@@ -850,6 +850,16 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
         return 1;
     }
     if (pattern->kind == BONE_IR_PATTERN_WILDCARD) return 1;
+    if (pattern->kind == BONE_IR_PATTERN_OR) {
+        /* The first alternative that matches binds; the rest are not tried. */
+        for (size_t index = 0; index < pattern->children.count; ++index) {
+            int matched = match_pattern(interpreter,
+                ir->pattern_children[pattern->children.offset + index].pattern,
+                value, leaves, leaf_count, leaf_capacity, depth + 1);
+            if (matched != 0) return matched;
+        }
+        return 0;
+    }
     const BoneInterpreterValue *fields = NULL;
     size_t field_count = 0;
     if (pattern->kind == BONE_IR_PATTERN_VARIANT) {

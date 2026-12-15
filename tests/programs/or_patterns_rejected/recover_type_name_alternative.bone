@@ -1,0 +1,22 @@
+module programs.or_patterns_rejected.recover_type_name_alternative
+
+enum AccountError {
+    frozen,
+    overdrawn(amount: Int64),
+}
+
+enum LimitError {
+    exceeded,
+}
+
+function withdraw(kind: Int64) -> Int64 effects { fails<AccountError>, fails<LimitError> } {
+    if kind == 1 { fail AccountError.frozen }
+    if kind == 2 { fail LimitError.exceeded }
+    return kind
+}
+
+function attempt(kind: Int64) -> Int64 effects { pure } {
+    return try withdraw(kind) recover {
+        AccountError | LimitError => 0
+    }
+}

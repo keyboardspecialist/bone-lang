@@ -385,7 +385,7 @@ bool bone_lex(
                 if (cursor + 1 < source->length && source->text[cursor + 1] == '|') {
                     BONE_ADD_DOUBLE(BONE_TOKEN_PIPE_PIPE);
                 } else {
-                    goto invalid_character;
+                    BONE_ADD_SINGLE(BONE_TOKEN_PIPE);
                 }
                 break;
             default:
@@ -524,7 +524,7 @@ const char *bone_token_kind_name(BoneTokenKind kind) {
         "fail", "try", "recover", "fails", "is", "when", "(", ")", "{", "}", "[",
         "]", "<", ">", "<=", ">=", "=", "==", "!", "!=", "+", "-", "*",
         "/", "%", "+=", "-=", "*=", "/=", "%=", "&&", "||", ".", ",", ":", "@", "->", "=>",
-        "..",
+        "..", "|",
     };
     size_t count = sizeof(names) / sizeof(names[0]);
     size_t index = (size_t)kind;

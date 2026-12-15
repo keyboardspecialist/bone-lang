@@ -731,26 +731,136 @@ static bool bone_resolver_add_binding(
 
 static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expression_id);
 
-static bool bone_resolver_pattern_bindings(
-    BoneResolver *resolver,
-    BonePatternId pattern_id
+/* The names a pattern binds, in order; alternatives bind those of their
+   first. `count` counts them all, `names` holds the first `capacity`. */
+static void bone_resolver_pattern_names(
+    const BoneResolver *resolver, BonePatternId pattern_id,
+    BoneSpan *names, size_t capacity, size_t *count
 ) {
     const BonePattern *pattern = &resolver->syntax->patterns[pattern_id];
     if (pattern->kind == BONE_PATTERN_BINDING) {
+        if (*count < capacity) names[*count] = pattern->name;
+        ++*count;
+        return;
+    }
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = resolver->syntax->pattern_bindings[child].next) {
+        bone_resolver_pattern_names(resolver,
+            resolver->syntax->pattern_bindings[child].pattern, names, capacity, count);
+        if (pattern->kind == BONE_PATTERN_OR) break;
+    }
+}
+
+static bool bone_resolver_name_among(
+    const BoneResolver *resolver, BoneSpan name, const BoneSpan *names, size_t count
+) {
+    for (size_t index = 0; index < count; ++index) {
+        if (bone_span_equal(resolver->source, names[index], name)) return true;
+    }
+    return false;
+}
+
+/* Every alternative of a pattern binds the names its first binds. */
+static void bone_resolver_check_alternatives(
+    BoneResolver *resolver, const BonePattern *pattern
+) {
+    size_t capacity = resolver->syntax->pattern_count;
+    BoneSpan *first = malloc(capacity * sizeof(*first));
+    BoneSpan *other = malloc(capacity * sizeof(*other));
+    if (first == NULL || other == NULL) {
+        free(first);
+        free(other);
+        resolver->allocation_failed = true;
+        return;
+    }
+    BonePatternBindingId child = pattern->first_binding;
+    size_t first_count = 0;
+    bone_resolver_pattern_names(resolver,
+        resolver->syntax->pattern_bindings[child].pattern, first, capacity, &first_count);
+    for (child = resolver->syntax->pattern_bindings[child].next; child != BONE_AST_NONE;
+        child = resolver->syntax->pattern_bindings[child].next) {
+        BonePatternId alternative = resolver->syntax->pattern_bindings[child].pattern;
+        size_t other_count = 0;
+        bone_resolver_pattern_names(resolver, alternative, other, capacity, &other_count);
+        BoneSpan missing = {0};
+        bool extra = false;
+        for (size_t index = 0; index < other_count && missing.end == 0; ++index) {
+            if (!bone_resolver_name_among(resolver, other[index], first, first_count)) {
+                missing = other[index];
+                extra = true;
+            }
+        }
+        for (size_t index = 0; index < first_count && missing.end == 0; ++index) {
+            if (!bone_resolver_name_among(resolver, first[index], other, other_count)) {
+                missing = first[index];
+            }
+        }
+        if (missing.end != 0) {
+            bone_diagnostics_add(resolver->diagnostics, "BONE-MATCH-003",
+                BONE_SEVERITY_ERROR, resolver->syntax->patterns[alternative].span,
+                extra
+                    ? "every alternative binds the same names, but this one binds '%.*s' "
+                        "and the first does not"
+                    : "every alternative binds the same names, but this one does not "
+                        "bind '%.*s'",
+                (int)(missing.end - missing.start),
+                resolver->source->text + missing.start);
+        }
+    }
+    free(first);
+    free(other);
+}
+
+/*
+ * Declares the names a pattern binds. The names of an alternative after the
+ * first are the locals of the first alternative's names: with `declared` set
+ * (not SIZE_MAX), a name is looked up among the bindings from there on
+ * instead of being declared.
+ */
+static bool bone_resolver_pattern_bindings_from(
+    BoneResolver *resolver,
+    BonePatternId pattern_id,
+    size_t declared
+) {
+    const BonePattern *pattern = &resolver->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_BINDING && declared == SIZE_MAX) {
         return bone_resolver_add_binding(
             resolver, pattern->name, BONE_LOCAL_PATTERN, pattern_id
         );
     }
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        for (size_t index = declared; index < resolver->binding_count; ++index) {
+            const BoneBinding *binding = &resolver->bindings[index];
+            if (!bone_span_equal(resolver->source, binding->name, pattern->name)) continue;
+            size_t slot = bone_hir_syntax_slot(
+                resolver->module, BONE_LOCAL_PATTERN, pattern_id);
+            if (slot != SIZE_MAX) {
+                resolver->module->syntax_locals[slot] = binding->resolution.target;
+            }
+            break;
+        }
+        return true;
+    }
+    if (pattern->kind == BONE_PATTERN_OR) bone_resolver_check_alternatives(resolver, pattern);
+    size_t mark = resolver->binding_count;
     BonePatternBindingId child_id = pattern->first_binding;
     while (child_id != BONE_AST_NONE) {
         const BonePatternBinding *child
             = &resolver->syntax->pattern_bindings[child_id];
-        if (!bone_resolver_pattern_bindings(resolver, child->pattern)) {
+        if (!bone_resolver_pattern_bindings_from(resolver, child->pattern, declared)) {
             return false;
         }
+        if (pattern->kind == BONE_PATTERN_OR && declared == SIZE_MAX) declared = mark;
         child_id = child->next;
     }
     return true;
+}
+
+static bool bone_resolver_pattern_bindings(
+    BoneResolver *resolver,
+    BonePatternId pattern_id
+) {
+    return bone_resolver_pattern_bindings_from(resolver, pattern_id, SIZE_MAX);
 }
 
 /* Resolves the arms of a `match` or of a `recover` block. */

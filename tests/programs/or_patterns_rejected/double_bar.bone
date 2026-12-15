@@ -1,0 +1,14 @@
+module programs.or_patterns_rejected.double_bar
+
+enum Color {
+    red,
+    green,
+    blue,
+}
+
+function warm(color: Color) -> Bool effects { pure } {
+    return match color {
+        red || green => true
+        blue => false
+    }
+}

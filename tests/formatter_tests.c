@@ -591,6 +591,32 @@ static void test_literal_pattern_formatting(void) {
     bone_formatted_free(&formatted);
 }
 
+static void test_alternative_pattern_formatting(void) {
+    static const char source[] =
+        "module m\nfunction f(p:(Int64,Int64))->Int64{\nreturn match p{\n"
+        "(0,_)|(_,0)=>0,\n(1,_)\n|(_,1)=>1\n_=>2\n}\n}\n";
+    static const char expected[] =
+        "module m\n"
+        "function f(p: (Int64, Int64)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (0, _) | (_, 0) => 0,\n"
+        "        (1, _)\n"
+        "        | (_, 1) => 1\n"
+        "        _ => 2\n"
+        "    }\n"
+        "}\n";
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(format_text(source, &formatted, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
+    check_output(&formatted, expected);
+    check_second_pass(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
+}
+
 static void test_keyword_and_parenthesis_spacing(void) {
     static const char source[] =
         "module spacing\nfunction pair(f:function(Int64)->Int64 effects{pure})->(Int64,Int64)effects{pure}{\n"
@@ -1073,6 +1099,7 @@ int main(void) {
     test_tuple_formatting();
     test_nested_pattern_formatting();
     test_literal_pattern_formatting();
+    test_alternative_pattern_formatting();
     test_keyword_and_parenthesis_spacing();
     test_trailing_comma_added_to_multiline_lists();
     test_trailing_comma_removed_from_single_line_lists();

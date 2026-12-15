@@ -367,9 +367,11 @@ static void mark_pattern(Parts *parts, BoneIrPatternId id, bool strict, size_t d
         && strict && parts->marks[pattern->binding] == 0) {
         parts->marks[pattern->binding] = 1;
     }
+    /* An alternative stands where the alternatives do; anything else's
+       children are strict parts. */
     for (size_t index = 0; index < pattern->children.count; ++index) {
         mark_pattern(parts, ir->pattern_children[pattern->children.offset + index].pattern,
-            true, depth + 1);
+            strict || pattern->kind != BONE_IR_PATTERN_OR, depth + 1);
     }
 }
 

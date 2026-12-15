@@ -1622,6 +1622,35 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
             first_slot = 1;
             break;
         }
+        case BONE_IR_PATTERN_OR: {
+            /* Each alternative is a block its tests leave for the next one;
+               the one that matches sets its bindings and leaves them all.
+               Every alternative binds the same locals. */
+            char matched[24];
+            label(function, "or", matched, sizeof(matched));
+            BoneWasmExprList alternatives = {0};
+            for (size_t index = 0; index < pattern->children.count; ++index) {
+                char next[24];
+                label(function, "alternative", next, sizeof(next));
+                BoneWasmExprList steps = {0};
+                BoneWasmExprList bound = {0};
+                lower_pattern(function, ir->pattern_children[pattern->children.offset + index]
+                    .pattern, subject, next, &steps, &bound);
+                for (size_t binding = 0; binding < bound.count; ++binding) {
+                    push(function, &steps, bound.items[binding]);
+                }
+                bone_wasm_list_free(&bound);
+                push(function, &steps, BinaryenBreak(module, matched, NULL, NULL));
+                push(function, &alternatives, BinaryenBlock(module, next, steps.items,
+                    (BinaryenIndex)steps.count, BinaryenTypeNone()));
+                bone_wasm_list_free(&steps);
+            }
+            push(function, &alternatives, BinaryenBreak(module, miss, NULL, NULL));
+            push(function, tests, BinaryenBlock(module, matched, alternatives.items,
+                (BinaryenIndex)alternatives.count, BinaryenTypeNone()));
+            bone_wasm_list_free(&alternatives);
+            return;
+        }
         case BONE_IR_PATTERN_RECORD:
         case BONE_IR_PATTERN_TUPLE:
             break;

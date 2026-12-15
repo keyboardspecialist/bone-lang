@@ -20,7 +20,7 @@ order of work.
 | `for` over a list, a map or a range `a .. b`, without `decreases`, with a pattern in the header | yes | yes |
 | Quantifiers `all`, `any`, `count`, `sum` in code and contracts | yes | yes |
 | `.value` of distinct and refined values; refined types with `fails E` and `try Type(x)` | yes | yes |
-| Control: `if`, `match` with nested patterns, `Int64` and `Text` literal patterns and guards, variant tests `e is pattern`, destructuring `let`, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
+| Control: `if`, `match` with nested patterns, `Int64` and `Text` literal patterns, alternatives `p | q` and guards, variant tests `e is pattern`, destructuring `let`, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
 | Failure: `fails<E>`, `fail`, `try`, `recover` (error patterns, whole-error bindings, a success arm), unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
 | `Option` as an ordinary enum in the prelude | yes | yes |
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters with the `inout` call-site marker, move-only capabilities and bound operations (no partial moves) | yes | yes |

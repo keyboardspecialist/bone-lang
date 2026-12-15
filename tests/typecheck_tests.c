@@ -3413,6 +3413,80 @@ static void test_destructuring_let(void) {
     free_compilation(&compilation);
 }
 
+static void test_alternatives(void) {
+    static const char valid[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), ring(radius: Int64, width: Int64), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(r) | ring(r, _) => r\n"
+        "        empty => 0\n"
+        "    }\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, valid));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Names and their types must agree across the alternatives. */
+    static const char names[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), label(text: Text), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(r) | label(_) => 1\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, names));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-003", "label(_)"));
+    free_compilation(&compilation);
+    static const char types[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), label(text: Text), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(x) | label(x) => 2\n"
+        "        empty => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, types));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-003", "x"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-003") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 0);
+    free_compilation(&compilation);
+
+    /* Exhaustiveness counts each nested alternative as a row. */
+    static const char nested[] =
+        "module m\n"
+        "enum Color { red, green, blue, }\n"
+        "function f(p: (Color, Color)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (red() | green(), _) => 1,\n"
+        "        (blue(), red() | green() | blue()) => 2\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, nested));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Alternatives multiply the rows, within the analysis limit. */
+    static const char exponential[] =
+        "module m\n"
+        "function f(p: (Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,"
+        " Bool, Bool)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (true | false, true | false, true | false, true | false, true | false,"
+        " true | false, true | false, true | false, true | false, true | false,"
+        " true | false, true | false, true | false, true) => 1\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, exponential));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-002") == 1);
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_variant_test_diagnostics();
     test_tuple_types_expressions_and_projections();
@@ -3499,6 +3573,7 @@ int main(void) {
     test_collection_and_iteration_types();
     test_collection_and_iteration_diagnostics();
     test_destructuring_let();
+    test_alternatives();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

@@ -99,6 +99,8 @@ typedef enum {
     BONE_TOKEN_FAT_ARROW,
     /* `..`, between the bounds of a range in `for` and the quantifiers. */
     BONE_TOKEN_DOT_DOT,
+    /* `|`, between the alternatives of a pattern. */
+    BONE_TOKEN_PIPE,
 } BoneTokenKind;
 
 typedef struct {

@@ -325,6 +325,8 @@ typedef enum {
     BONE_PATTERN_INTEGER,
     /* A Text literal, `"add"`: span covers the quotes. */
     BONE_PATTERN_TEXT,
+    /* Alternatives, `p | q`: the children are the alternatives in order. */
+    BONE_PATTERN_OR,
 } BonePatternKind;
 
 typedef struct {

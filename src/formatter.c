@@ -130,6 +130,7 @@ static bool bone_format_is_binary(BoneTokenKind kind) {
         case BONE_TOKEN_ARROW:
         case BONE_TOKEN_FAT_ARROW:
         case BONE_TOKEN_DOT_DOT:
+        case BONE_TOKEN_PIPE:
             return true;
         default:
             return false;

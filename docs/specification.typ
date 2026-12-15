@@ -741,13 +741,50 @@ An implementation method may declare fewer effects than the trait's method, neve
 - an identifier, which binds the value;
 - a variant with sub-patterns for its payload, `circle(radius)`; a payloadless variant is written bare at the top of an arm (`empty`) and as `empty()` inside another pattern, where a bare identifier is always a binding;
 - a tuple of patterns, `(left, true)`;
-- a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined.
+- a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined;
+- alternatives, `red | green`, which match what any one of them matches.
 
 Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `BONE-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma. A line that begins with `-` starts the next arm.
 
 An arm may have a guard, `pattern if condition => value`. Guards are pure (@purity) and do not count toward exhaustiveness. A `match` MUST be exhaustive; an arm that can never be reached is an error. A `match` with no arms is allowed on an enum with no variants and has the never type.
 
 *Literal patterns.* A literal pattern matches only a value of exactly `Int64` or `Text`, like `true` and `false` only a `Bool`; a literal of the other type, or against a distinct or refined type, is `BONE-MATCH-001`. A distinct or refined value is matched through its representation: `match id.value { 7 => … }`. A literal out of the range of `Int64` is `BONE-TYPE-029`, as in an expression. Two texts are the same literal when their bytes are equal after escapes, so `"\t"` and a tab written literally are one pattern. Literals cover only the values they name, so a `match` over an `Int64` or a `Text`, or over a position holding one, is exhaustive only with a `_` or a binding there (`BONE-MATCH-001`, whose message says so); and an arm that repeats a literal of an earlier guardless arm in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). A line that begins with `-` outside any bracket of the arm value before it starts the next arm, so a negative literal pattern needs no comma; to continue an arm value with a subtraction on the next line, put the value in parentheses, so that the line beginning `- 1)` is inside them. Literal patterns may appear wherever patterns do: in `match`, after `is` (`command is "add"`, `found is some(0)`), in the arms of `recover`, and inside the patterns of a `fails` line. Decided with the owner on 2026-12-14. If a binding inside a pattern has the same name as a variant of the enum it would match, the compiler reports the collision instead of silently binding. The arms of a `recover` block use the same patterns, a bare type name, and `name: Type`, which binds a whole value of the type written (Chapter 7).
+
+*Alternatives.* `p | q` matches a value that `p` or `q` matches. It may stand wherever a pattern may, at the top of an arm or inside another pattern: `red | green => …`, `some(red() | green())`, `(0, _) | (_, 0)`. `|` separates alternatives up to the `,`, the closing bracket, the `if` of a guard or the `=>` around them, so `circle(r) | ring(r, _)` has two alternatives and `some(a | b, c)` has one pattern with alternatives followed by `c`. A line that begins with `|` continues the pattern before it. `||` is never a pattern (`BONE-PARSE-016`); after `is` it is the Boolean operator, so `a is red || b is green` needs no parentheses.
+
+- The alternatives are tried from left to right. The first one that matches binds the names, and the alternatives after it are not tried.
+- Every alternative MUST bind the same names, and each name MUST have the same type in every alternative (`BONE-MATCH-003`). After `is`, no alternative binds anything.
+- At the top of an arm a bare name is a variant in every alternative (`empty | full => …`). Inside another pattern a bare name binds, so a nested payloadless variant is written `empty()`.
+- A guard is evaluated once, after the first matching alternative has bound the names. If the guard is false, the arm does not apply and the next arm is tried; the later alternatives of the same arm are not. With `(x, 9) | (_, x) if x > 5`, the value `(1, 9)` binds `x` to 1 in the first alternative and goes on to the next arm.
+- Exhaustiveness counts an arm with alternatives as one arm per alternative. An alternative is unreachable when every value it matches is already matched by an earlier arm without a guard or by an earlier alternative of the same pattern (`BONE-MATCH-001`). So is an arm all of whose alternatives are unreachable.
+- In a `recover` arm every alternative MUST concern the same error type (`BONE-FAIL-007`). Bare type names, `name: Type` and `()` are not alternatives (`BONE-PARSE-016`). A `fails` line is one pattern without alternatives; write one line per alternative (`BONE-PARSE-016`).
+
+Decided with the owner on 2026-12-14.
+
+#listing([Alternatives.], ```bone
+module tokens
+
+public enum Token {
+    plus,
+    minus,
+    star,
+    number(value: Int64),
+    name(text: Text),
+}
+
+public function precedence(token: Token) -> Int64 effects { pure } {
+    return match token {
+        plus | minus => 1
+        star => 2
+        number(_) | name(_) => 0
+    }
+}
+
+test "alternatives" {
+    let operator = Token.minus is plus | minus
+    operator && precedence(Token.star) == 2 && precedence(Token.name("x")) == 0
+}
+```)
 
 *Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records, `Bool`, `Int64` and `Text`. The pattern binds no names: `_`, `true`, `false`, literals and nested patterns are allowed, as in `shape is circle(_)`, `command is "add"`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `BONE-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `BONE-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
 
@@ -900,6 +937,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
   ([Patterns, guards, exhaustiveness, zero-arm `match`], [Implemented]),
   ([`Int64` and `Text` literal patterns], [Implemented]),
+  ([Alternatives `p | q` in patterns], [Implemented]),
   ([`List<T>`, `Map<K, V>`: literals, `+`, `+=`, indexing and index places, `get`, `length`, `remove`, `keys`, equality], [Implemented]),
   ([Element-type inference for collection literals], [Implemented]),
   ([In-place update of unshared lists, maps and texts; amortized constant-time append and element assignment], [Implemented]),
@@ -975,7 +1013,7 @@ test "a function value is data" {
 
 === Destructuring <destructuring>
 
-`let` may bind several names at once by giving a pattern in place of the name: `let (quotient, remainder) = divide(17, 5)`. The pattern is a tuple pattern or a record pattern, written as in a `match` arm (@patterns): its parts may be names, `_`, literals, variants, and further tuple and record patterns, and a bare name inside it always binds. `let name = e` and `let _ = e` keep their meaning. Decided by the owner on 2026-12-14.
+`let` may bind several names at once by giving a pattern in place of the name: `let (quotient, remainder) = divide(17, 5)`. The pattern is a tuple pattern or a record pattern, written as in a `match` arm (@patterns): its parts may be names, `_`, literals, variants, alternatives, and further tuple and record patterns, and a bare name inside it always binds. `let name = e` and `let _ = e` keep their meaning. Decided by the owner on 2026-12-14.
 
 - The pattern MUST be irrefutable: it matches every value of its type, which means a `match` with this pattern as its only arm would be exhaustive. A tuple or record pattern whose parts are names and `_` is irrefutable. A literal or a variant of an enum that has more than one variant is not (`BONE-MATCH-004`, whose message points to `match`).
 - In `let (a, b): (Int64, Text) = e` the type is the type of the whole value, and the pattern is checked against it.
@@ -2435,7 +2473,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([`Bytes` and `Byte`], [Immutable byte strings and an 8-bit element type. Waits on a host interface that produces bytes.]),
     ([Characters and graphemes], [Unicode scalar and grapheme operations. `length` counts scalar values; waits on text slicing and searching.]),
     ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
-    ([Or-patterns and range patterns], [Several alternatives in one arm; integer ranges. Waits on demand from real programs.]),
+    ([Range patterns], [Integer ranges in patterns. Waits on demand from real programs.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
     ([Package capability policy], [Allowing or denying effects per dependency. Path dependencies exist (@packages); waits on programs that depend on code their authors do not control.]),
     ([Static proof], [Proving contracts for all executions instead of checking them in each. Waits on the contract surface settling; no prover is planned.]),
@@ -2574,7 +2612,8 @@ field_value     := NAME ("=" expression)?
 quantifier      := ("all" | "any" | "count" | "sum") binder "in" source block
 arm             := pattern ("if" expression)? "=>" expression
 recover_arm     := (pattern | NAME ":" type | "(" ")") ("if" expression)? "=>" expression
-pattern         := "_" | "true" | "false" | "-"? INTEGER | TEXT | NAME
+pattern         := alternative ("|" alternative)*
+alternative     := "_" | "true" | "false" | "-"? INTEGER | TEXT | NAME
                  | NAME "(" (pattern ("," pattern)* ","?)? ")"
                  | "(" pattern ("," pattern)+ ","? ")"
                  | NAME "{" (field_pattern ("," field_pattern)* ","?)? "}"
@@ -2585,7 +2624,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Bone <not-part>
 
@@ -2679,7 +2718,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `bone patch` reports the contract check and the behavior comparison, and rejects a patch that newly breaks a contract unless given `--accept-broken` (@bone-patch).
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
-- Destructuring `let`, and patterns in `for` and quantifier headers (@destructuring, @for).
+- Destructuring `let`, patterns in `for` and quantifier headers, and alternatives `p | q` (@destructuring, @for, @patterns).
 
 == Changed
 
@@ -2803,6 +2842,9 @@ Patterns have these codes:
   (
     ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let`, the header of a `for` loop or a quantifier.]),
     ([`BONE-PARSE-032`], [A pattern after `var`.]),
+    ([`BONE-MATCH-003`], [The alternatives of a pattern bind different names, or one name with different types.]),
+    ([`BONE-PARSE-016`], [Also: `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
+    ([`BONE-MATCH-001`], [Also: an unreachable alternative.]),
   ),
 )
 

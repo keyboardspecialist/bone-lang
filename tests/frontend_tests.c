@@ -3543,6 +3543,47 @@ static void test_destructuring_syntax(void) {
         "    for Cell { row } in cells { }\n}\n", "BONE-PARSE-030") == 1);
 }
 
+static void test_alternative_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module shapes\n"
+        "function f(p: (Int64, Int64)) -> () {\n"
+        "    let (a, 0) | (0, a)\n"
+        "        | (a, _) = p\n"
+        "    let (b, some(1 | 2)) = q\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BonePattern *top = data_let_pattern(&parse, 0);
+    CHECK(top != NULL && top->kind == BONE_PATTERN_OR);
+    if (top != NULL) {
+        /* One node for the whole line, its alternatives in source order. */
+        const char *texts[] = {"(a, 0)", "(0, a)", "(a, _)"};
+        size_t count = 0;
+        for (BonePatternBindingId child = top->first_binding; child != BONE_AST_NONE;
+            child = parse.tree.pattern_bindings[child].next) {
+            const BonePattern *alternative
+                = &parse.tree.patterns[parse.tree.pattern_bindings[child].pattern];
+            CHECK(count < 3 && alternative->kind == BONE_PATTERN_TUPLE
+                && span_text_equal(&parse.source, alternative->span, texts[count]));
+            ++count;
+        }
+        CHECK(count == 3);
+    }
+    const BonePattern *nested = data_let_pattern(&parse, 1);
+    CHECK(nested != NULL && nested->kind == BONE_PATTERN_TUPLE);
+    data_parse_close(&parse);
+
+    CHECK(parse_has_code("module bad\nfunction f(c: Color) -> Int64 {\n"
+        "    return match c { red || green => 0\n _ => 1 }\n}\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module ok\nfunction f(c: Color, d: Color) -> Bool {\n"
+        "    return c is red || d is green | blue\n}\n", NULL));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64) -> Int64 effects { fails<E> }\n"
+        "fails {\n    a | b\n}\n{ return v }\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64) -> Int64 {\n"
+        "    return try g(v) recover {\n        e: Problem | other => 0\n    }\n}\n",
+        "BONE-PARSE-016"));
+}
+
 int main(void) {
     test_type_declaration_syntax();
     test_refined_fails_syntax();
@@ -3603,6 +3644,7 @@ int main(void) {
     test_quantifier_syntax();
     test_iteration_words_are_names();
     test_destructuring_syntax();
+    test_alternative_syntax();
     if (failures != 0) {
         fprintf(stderr, "%d frontend test failure(s)\n", failures);
         return 1;
