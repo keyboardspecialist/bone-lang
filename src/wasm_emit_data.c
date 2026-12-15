@@ -26,6 +26,10 @@ static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_INT_TO_TEXT] = "bone:int_to_text",
     [BONE_WASM_RUNTIME_TEXT_TO_INT] = "bone:text_to_int",
     [BONE_WASM_RUNTIME_TEXT_APPEND] = "bone:text_append",
+    [BONE_WASM_RUNTIME_IS_BOUNDARY] = "bone:is_boundary",
+    [BONE_WASM_RUNTIME_MATCHES_AT] = "bone:matches_at",
+    [BONE_WASM_RUNTIME_SLICE] = "bone:slice",
+    [BONE_WASM_RUNTIME_FIND] = "bone:find",
     [BONE_WASM_RUNTIME_INDEX_FAILURE] = "bone:index_failure",
     [BONE_WASM_RUNTIME_LIST_SLOT] = "bone:list_slot",
     [BONE_WASM_RUNTIME_LIST_OWN] = "bone:list_own",
@@ -321,6 +325,102 @@ static void define_int_to_text(E e) {
     };
     X all[2] = {block(e, NULL, body, 11, NONE), local(e, RESULT)};
     define(e, BONE_WASM_RUNTIME_INT_TO_TEXT, 1, 6, I64, block(e, NULL, all, 2, I64));
+}
+
+/*
+ * Byte offsets. The prelude's `requires` clauses keep the offsets these
+ * routines are given in range; is_boundary takes any.
+ */
+
+/* (text, offset) -> 1 when offset is 0, the length, or the offset of a byte
+   that does not continue a character; else 0. */
+static void define_is_boundary(E e) {
+    enum { TEXT, OFFSET, LENGTH };
+    X body[4] = {
+        set(e, LENGTH, load(e, local(e, TEXT), 0)),
+        /* Unsigned, so a negative offset is past the end too. */
+        when(e, op(e, BinaryenGtUInt64(), local(e, OFFSET), local(e, LENGTH)), give(e, k(e, 0))),
+        when(e, eq(e, local(e, OFFSET), local(e, LENGTH)), give(e, k(e, 1))),
+        to_i64(e, ne(e, op(e, BinaryenAndInt64(), text_byte(e, TEXT, OFFSET), k(e, 0xC0)),
+            k(e, 0x80))),
+    };
+    define(e, BONE_WASM_RUNTIME_IS_BOUNDARY, 2, 1, I64, block(e, NULL, body, 4, I64));
+}
+
+static X is_boundary(E e, X text, X offset) {
+    X operands[2] = {text, offset};
+    return call(e, BONE_WASM_RUNTIME_IS_BOUNDARY, operands, 2, I64);
+}
+
+/* (text, offset, needle) -> 1 when the needle's bytes occur at offset, which
+   is at most the text's length; else 0. */
+static void define_matches_at(E e) {
+    enum { TEXT, OFFSET, NEEDLE, LENGTH, INDEX };
+    X scan[2] = {
+        when(e, ne(e, load8(e, add(e, add(e, add(e, local(e, TEXT), k(e, 8)),
+                    local(e, OFFSET)), local(e, INDEX))),
+                text_byte(e, NEEDLE, INDEX)),
+            give(e, k(e, 0))),
+        set(e, INDEX, add(e, local(e, INDEX), k(e, 1))),
+    };
+    X body[4] = {
+        set(e, LENGTH, load(e, local(e, NEEDLE), 0)),
+        when(e, op(e, BinaryenGtUInt64(), local(e, LENGTH),
+                sub(e, load(e, local(e, TEXT), 0), local(e, OFFSET))),
+            give(e, k(e, 0))),
+        repeat_while(e, "scan", lt_u(e, local(e, INDEX), local(e, LENGTH)), scan, 2),
+        k(e, 1),
+    };
+    define(e, BONE_WASM_RUNTIME_MATCHES_AT, 3, 2, I64, block(e, NULL, body, 4, I64));
+}
+
+static X matches_at(E e, X text, X offset, X needle) {
+    X operands[3] = {text, offset, needle};
+    return call(e, BONE_WASM_RUNTIME_MATCHES_AT, operands, 3, I64);
+}
+
+/* (text, start, end) -> a new text of the bytes from start up to end. */
+static void define_slice(E e) {
+    enum { TEXT, START, END, LENGTH, RESULT };
+    X body[5] = {
+        set(e, LENGTH, sub(e, local(e, END), local(e, START))),
+        set(e, RESULT, alloc(e, add(e, k(e, 8), local(e, LENGTH)))),
+        store(e, local(e, RESULT), 0, local(e, LENGTH)),
+        copy_bytes(e, add(e, local(e, RESULT), k(e, 8)),
+            add(e, add(e, local(e, TEXT), k(e, 8)), local(e, START)), local(e, LENGTH)),
+        local(e, RESULT),
+    };
+    define(e, BONE_WASM_RUNTIME_SLICE, 3, 2, I64, block(e, NULL, body, 5, I64));
+}
+
+/*
+ * (text, needle, start, boundaries) -> the least position at or after start
+ * where the needle's bytes occur, or -1. With `boundaries` nonzero the
+ * position and the end of the occurrence must both be boundaries, as for
+ * text; bytes have no such condition.
+ */
+static void define_find(E e) {
+    enum { TEXT, NEEDLE, START, BOUNDARIES, LAST, POSITION };
+    X boundary_ok = BinaryenSelect(e->module, eq(e, local(e, BOUNDARIES), k(e, 0)), k(e, 1),
+        op(e, BinaryenAndInt64(), is_boundary(e, local(e, TEXT), local(e, POSITION)),
+            is_boundary(e, local(e, TEXT),
+                add(e, local(e, POSITION), load(e, local(e, NEEDLE), 0)))));
+    X scan[2] = {
+        when(e, ne(e, op(e, BinaryenAndInt64(), boundary_ok,
+                matches_at(e, local(e, TEXT), local(e, POSITION), local(e, NEEDLE))), k(e, 0)),
+            give(e, local(e, POSITION))),
+        set(e, POSITION, add(e, local(e, POSITION), k(e, 1))),
+    };
+    X body[5] = {
+        when(e, op(e, BinaryenGtUInt64(), load(e, local(e, NEEDLE), 0),
+                load(e, local(e, TEXT), 0)), give(e, k(e, -1))),
+        set(e, LAST, sub(e, load(e, local(e, TEXT), 0), load(e, local(e, NEEDLE), 0))),
+        set(e, POSITION, local(e, START)),
+        repeat_while(e, "scan", op(e, BinaryenLeSInt64(), local(e, POSITION), local(e, LAST)),
+            scan, 2),
+        k(e, -1),
+    };
+    define(e, BONE_WASM_RUNTIME_FIND, 4, 2, I64, block(e, NULL, body, 5, I64));
 }
 
 /* The prelude's `Option.none` and the tag of `Option.some`. */
@@ -722,6 +822,10 @@ void bone_wasm_define_data_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime rou
         case BONE_WASM_RUNTIME_INT_TO_TEXT: define_int_to_text(emitter); break;
         case BONE_WASM_RUNTIME_TEXT_TO_INT: define_text_to_int(emitter); break;
         case BONE_WASM_RUNTIME_TEXT_APPEND: define_text_append(emitter); break;
+        case BONE_WASM_RUNTIME_IS_BOUNDARY: define_is_boundary(emitter); break;
+        case BONE_WASM_RUNTIME_MATCHES_AT: define_matches_at(emitter); break;
+        case BONE_WASM_RUNTIME_SLICE: define_slice(emitter); break;
+        case BONE_WASM_RUNTIME_FIND: define_find(emitter); break;
         default:
             (void)bone_wasm_internal_error(emitter, "an undefined runtime routine is used");
             break;
@@ -751,6 +855,30 @@ BoneWasmExpr bone_wasm_text_binary(BoneWasmEmitter *emitter, BoneTokenKind opera
 
 /* Intrinsics */
 
+/* Option<Int64> of what bone:find returns: none for -1, else some. */
+static X found_option(BoneWasmFunction *function, X text, X needle, X start,
+    bool boundaries) {
+    E e = function->emitter;
+    X none;
+    int64_t some_tag;
+    if (!option_shape(e, &none, &some_tag)) return BinaryenUnreachable(e->module);
+    BinaryenIndex position = function->parameter_count + function->local_count++;
+    BinaryenIndex found = function->parameter_count + function->local_count++;
+    X operands[4] = {text, needle, start, k(e, boundaries ? 1 : 0)};
+    X present[4] = {
+        set(e, found, alloc(e, k(e, 16))),
+        store(e, local(e, found), 0, k(e, some_tag)),
+        store(e, local(e, found), 1, local(e, position)),
+        local(e, found),
+    };
+    X items[2] = {
+        set(e, position, call(e, BONE_WASM_RUNTIME_FIND, operands, 4, I64)),
+        BinaryenIf(e->module, lt_s(e, local(e, position), k(e, 0)), none,
+            block(e, NULL, present, 4, I64)),
+    };
+    return block(e, NULL, items, 2, I64);
+}
+
 BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
     E e = function->emitter;
     const BoneIrCallable *callable = function->callable;
@@ -765,6 +893,16 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
             return call(e, BONE_WASM_RUNTIME_INT_TO_TEXT, parameters, 1, I64);
         case BONE_INTRINSIC_TEXT_TO_INT:
             return call(e, BONE_WASM_RUNTIME_TEXT_TO_INT, parameters, 1, I64);
+        case BONE_INTRINSIC_TEXT_BYTE_LENGTH:
+            return load(e, parameters[0], 0);
+        case BONE_INTRINSIC_TEXT_IS_BOUNDARY:
+            return is_boundary(e, parameters[0], parameters[1]);
+        case BONE_INTRINSIC_TEXT_MATCHES_AT:
+            return matches_at(e, parameters[0], parameters[1], parameters[2]);
+        case BONE_INTRINSIC_TEXT_SLICE:
+            return call(e, BONE_WASM_RUNTIME_SLICE, parameters, 3, I64);
+        case BONE_INTRINSIC_TEXT_FIND_FROM:
+            return found_option(function, parameters[0], parameters[1], parameters[2], true);
         case BONE_INTRINSIC_LIST_LENGTH:
         case BONE_INTRINSIC_MAP_LENGTH:
             return load(e, parameters[0], COUNT);

@@ -14,7 +14,7 @@ order of work.
 | --- | --- | --- |
 | Values: `Int64`, `Bool`, `Text`, `()`, records, tuples, enums, distinct and refined types | yes | yes |
 | Record update `base with { field = value }` | yes | yes |
-| Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int` ([data-layer.md](data-layer.md)) | yes | yes |
+| Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int`; byte offsets, `slice`, `find`, `matches_at`, `to_text_base`, `to_int_base` ([data-layer.md](data-layer.md)) | yes | yes |
 | `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
 | `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; linear lookup | yes | yes |
 | `for` over a list, a map or a range `a .. b`, without `decreases` | yes | yes |
@@ -35,8 +35,8 @@ order of work.
 | Optimization | none | `-O` on `bone build`, `bone run --wasm` and `bone test --wasm` runs Binaryen's optimizer; same behavior |
 
 Not implemented, and left out of the data layer
-([data-layer.md](data-layer.md), "Not in this step"): text slicing,
-searching and splitting, interpolation, bytes, sets, sorting and other library
+([data-layer.md](data-layer.md), "Not in this step"): text splitting,
+interpolation, bytes, sets, sorting and other library
 algorithms, closures, methods called with a dot, floating point.
 
 ## Differences

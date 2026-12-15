@@ -183,6 +183,64 @@ static bool text_to_int(Interpreter *interpreter, const BoneInterpreterText *tex
 }
 
 /*
+ * Byte offsets. A boundary of a text is 0, its length, or the offset of a
+ * byte that does not continue a character; for valid UTF-8 that is a
+ * position between two characters. The prelude's `requires` clauses keep
+ * every offset the functions below are given in range.
+ */
+static bool text_is_boundary(const BoneInterpreterText *text, int64_t offset) {
+    if (offset < 0 || (uint64_t)offset > text->length) return false;
+    return (size_t)offset == text->length
+        || ((unsigned char)text->bytes[offset] & 0xC0) != 0x80;
+}
+
+static bool text_matches_at(const BoneInterpreterText *text, size_t offset,
+    const BoneInterpreterText *needle) {
+    return needle->length <= text->length - offset
+        && (needle->length == 0 || memcmp(text->bytes + offset, needle->bytes,
+            needle->length) == 0);
+}
+
+/* The bytes from start up to end, which are offsets in the text. */
+static bool text_slice(Interpreter *interpreter, const BoneInterpreterText *text,
+    int64_t start, int64_t end, BoneSpan span, BoneInterpreterValue *result) {
+    size_t length = (size_t)(end - start);
+    if (!bone_interpreter_charge_values(interpreter, span, 1)
+        || !bone_interpreter_charge_text(interpreter, span, length)) return false;
+    if (!bone_interpreter_value_text(result, text->bytes + start, length)) {
+        return allocation_failed(interpreter, span);
+    }
+    return true;
+}
+
+/*
+ * The least boundary at or after start where the needle's bytes occur and
+ * end on a boundary, or none. A step is charged for each position the
+ * needle is compared at.
+ */
+static bool text_find_from(Interpreter *interpreter, const BoneInterpreterText *text,
+    const BoneInterpreterText *needle, int64_t start, BoneSpan span,
+    BoneInterpreterValue *result) {
+    const BoneIr *ir = interpreter->request->ir;
+    bool found = false;
+    size_t position = (size_t)start;
+    for (; needle->length <= text->length - position; ++position) {
+        if (!text_is_boundary(text, (int64_t)position)) continue;
+        if (!bone_interpreter_charge_steps(interpreter, span, 1)) return false;
+        found = text_matches_at(text, position, needle)
+            && text_is_boundary(text, (int64_t)(position + needle->length));
+        if (found) break;
+    }
+    BoneInterpreterValue payload;
+    bone_interpreter_value_int64(&payload, found ? (int64_t)position : 0);
+    if (!bone_interpreter_charge_values(interpreter, span, found ? 2 : 1)) return false;
+    if (!bone_interpreter_value_option(result, ir, found ? &payload : NULL)) {
+        return allocation_failed(interpreter, span);
+    }
+    return true;
+}
+
+/*
  * Lists and maps
  *
  * A list or map value points at a storage that other values may share (see
@@ -894,6 +952,26 @@ bool bone_interpreter_intrinsic(Interpreter *interpreter, BoneIntrinsic intrinsi
                 && int_to_text(interpreter, arguments[0].as.integer, span, result);
         case BONE_INTRINSIC_TEXT_TO_INT:
             return text_to_int(interpreter, &arguments[0].as.text, span, result);
+        case BONE_INTRINSIC_TEXT_BYTE_LENGTH:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result,
+                    (int64_t)arguments[0].as.text.length);
+        case BONE_INTRINSIC_TEXT_IS_BOUNDARY:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_bool(result, text_is_boundary(
+                    &arguments[0].as.text, arguments[1].as.integer));
+        case BONE_INTRINSIC_TEXT_MATCHES_AT:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_charge_steps(interpreter, span, 1)
+                && bone_interpreter_value_bool(result, text_matches_at(
+                    &arguments[0].as.text, (size_t)arguments[1].as.integer,
+                    &arguments[2].as.text));
+        case BONE_INTRINSIC_TEXT_SLICE:
+            return text_slice(interpreter, &arguments[0].as.text, arguments[1].as.integer,
+                arguments[2].as.integer, span, result);
+        case BONE_INTRINSIC_TEXT_FIND_FROM:
+            return text_find_from(interpreter, &arguments[0].as.text,
+                &arguments[1].as.text, arguments[2].as.integer, span, result);
         case BONE_INTRINSIC_LIST_LENGTH:
         case BONE_INTRINSIC_MAP_LENGTH:
             return bone_interpreter_charge_values(interpreter, span, 1)

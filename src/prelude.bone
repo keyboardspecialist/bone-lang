@@ -35,6 +35,135 @@ effects { pure }
 public function to_int(text: Text) -> Option<Int64>
 effects { pure }
 
+/// The number of bytes in the UTF-8 encoding of text. Positions in a text
+/// are byte offsets from 0.
+@intrinsic("text.byte_length")
+public function byte_length(text: Text) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// Whether offset is a boundary of text: 0, byte_length(text), or the offset
+/// of a byte that does not continue a character (is not 10xxxxxx).
+@intrinsic("text.is_boundary")
+public function is_boundary(text: Text, offset: Int64) -> Bool
+effects { pure }
+
+/// The bytes of text from start up to, not including, end.
+@stable("bone.prelude.slice.text")
+@intrinsic("text.slice")
+public function slice(text: Text, start: Int64, end: Int64) -> Text
+effects { pure }
+requires { start <= end && is_boundary(text, start) && is_boundary(text, end) }
+ensures { byte_length(result) == end - start }
+
+/// Whether the bytes of needle occur in text at offset.
+@intrinsic("text.matches_at")
+public function matches_at(text: Text, offset: Int64, needle: Text) -> Bool
+effects { pure }
+requires { offset >= 0 && offset <= byte_length(text) }
+
+/// The least boundary at or after start where needle occurs and ends on a
+/// boundary, or none.
+@stable("bone.prelude.find_from.text")
+@intrinsic("text.find_from")
+public function find_from(text: Text, needle: Text, start: Int64) -> Option<Int64>
+effects { pure }
+requires { is_boundary(text, start) }
+
+/// The first boundary where needle occurs in text, or none.
+@stable("bone.prelude.find.text")
+public function find(text: Text, needle: Text) -> Option<Int64>
+effects { pure }
+{
+    return find_from(text, needle, 0)
+}
+
+/// Whether other occurs in text.
+public function contains(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    return find(text, other) is some(_)
+}
+
+/// Whether text begins with the bytes of other.
+public function starts_with(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    return matches_at(text, 0, other)
+}
+
+/// Whether text ends with the bytes of other.
+public function ends_with(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    let start = byte_length(text) - byte_length(other)
+    return start >= 0 && matches_at(text, start, other)
+}
+
+/// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
+/// is negative.
+public function to_text_base(value: Int64, base: Int64) -> Text
+effects { pure }
+requires { base >= 2 && base <= 36 }
+{
+    let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    // Digits from the last, of a value that is never positive, whose range
+    // includes the least Int64.
+    var rest = value
+    if rest > 0 { rest = -rest }
+    var digit = -(rest % base)
+    var spelled = slice(digits, digit, digit + 1)
+    rest = rest / base
+    while rest != 0 decreases { -rest } {
+        digit = -(rest % base)
+        spelled = slice(digits, digit, digit + 1) + spelled
+        rest = rest / base
+    }
+    if value < 0 { return "-" + spelled }
+    return spelled
+}
+
+/// The integer text spells in base 2 to 36: an optional `-` and digits 0-9
+/// and letters of either case, nothing else. none for any other text and for
+/// a value outside Int64.
+public function to_int_base(text: Text, base: Int64) -> Option<Int64>
+effects { pure }
+requires { base >= 2 && base <= 36 }
+{
+    let length = byte_length(text)
+    var position = 0
+    if starts_with(text, "-") { position = 1 }
+    if position >= length { return Option.none }
+    // Accumulated as a non-positive number, whose range includes the least Int64.
+    let least = -0x8000_0000_0000_0000
+    var value = 0
+    while position < length decreases { length - position } {
+        let digit = digit_value(text, position)
+        if digit < 0 || digit >= base { return Option.none }
+        if value < (least + digit) / base { return Option.none }
+        value = value * base - digit
+        position += 1
+    }
+    if starts_with(text, "-") { return Option.some(value) }
+    if value == least { return Option.none }
+    return Option.some(-value)
+}
+
+/// The value of the digit or letter that is the character at offset, or -1.
+function digit_value(text: Text, offset: Int64) -> Int64
+effects { pure }
+{
+    if !is_boundary(text, offset) || !is_boundary(text, offset + 1) { return -1 }
+    let character = slice(text, offset, offset + 1)
+    return match find("0123456789abcdefghijklmnopqrstuvwxyz", character) {
+        some(digit) => digit
+        none => match find("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", character) {
+            some(digit) => digit
+            none => -1
+        }
+    }
+}
+
 /// An ordered sequence of values of one type: `[a, b, c]`, `list[index]`,
 /// `list + other`, `for element in list { ... }`.
 @intrinsic("list")

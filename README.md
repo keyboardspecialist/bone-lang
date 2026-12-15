@@ -199,7 +199,7 @@ Programs to read:
 | Area | Status |
 | --- | --- |
 | Values | `Int64`, `Bool`, `Text`, `()`, records and record update (`with`), enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
-| Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
+| Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`, byte offsets, `slice`, `find`, `to_text_base`, `to_int_base`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
 | Control | `if`, `match` with exhaustive nested patterns, `Int64` and `Text` literal patterns (`0`, `-1`, `"add"`) and guards, variant tests (`shape is circle(_)`, `command is "add"`), `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
 | Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles, path dependencies between packages (`bone.package`), with implementations kept in the package of their trait or type |
@@ -211,7 +211,7 @@ Programs to read:
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
 | WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: closures, and text slicing, searching, splitting and
+Not implemented yet: closures, and text splitting and
 interpolation. Contracts
 are checked at run time, so they establish a property for the executions that
 ran, not for all executions; static proof is not planned.

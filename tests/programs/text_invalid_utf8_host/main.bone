@@ -1,0 +1,37 @@
+module programs.text_invalid_utf8_host
+
+// Text from the host is not validated. The configuration value `text` is the
+// bytes 61 80 62 c3 63: a lone continuation byte and a lead byte without one.
+// Every operation is defined on the bytes, so both back ends agree.
+
+function show(flag: Bool) -> Text effects { pure } {
+    if flag { return "t" }
+    return "f"
+}
+
+function at(found: Option<Int64>) -> Text effects { pure } {
+    return match found {
+        some(offset) => to_text(offset)
+        none => "none"
+    }
+}
+
+@entry
+public function main(console: capability Console, configuration: capability Configuration) -> ()
+effects {
+    console.write<console>
+    configuration.read<configuration>
+} {
+    let text = match configuration.read("text") {
+        some(value) => value
+        none => ""
+    }
+    console.write(to_text(byte_length(text)) + " " + to_text(length(text)) + "\n")
+    var marks = ""
+    for offset in 0 .. byte_length(text) + 1 {
+        marks += show(is_boundary(text, offset))
+    }
+    console.write(marks + "\n")
+    console.write(at(find(text, "b")) + " " + at(find(text, "c")) + " " + at(find(text, "ab"))
+        + " " + at(find_from(text, "", 3)) + " " + to_text(byte_length(slice(text, 2, 4))) + "\n")
+}

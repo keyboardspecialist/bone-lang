@@ -72,7 +72,9 @@ if name < other { … }                      // ordering, by code point
 - `to_text(n)` formats an `Int64` in decimal. `to_int(text)` accepts an
   optional leading `-` and decimal digits and returns `none` for anything else
   or for a value outside `Int64`.
-- Not in this step: slicing, searching, splitting, interpolation, bytes.
+- Not in this step: interpolation. Byte offsets, slicing, searching,
+  splitting, characters and `Bytes` came later; see "Bytes and text
+  operations" below.
 
 *Settled.* `text += more` appends to a text in a `var` or `inout` place (a
 variable, a field, a list element, a map value), like `+=` on a number.
@@ -90,6 +92,25 @@ number of scalar values, and `+` joins bytes.
 *Settled.* `to_int` accepts an optional `-` followed by one or more ASCII
 digits and nothing else: no `+`, no spaces, no `_`. `to_int("-")` and
 `to_int("")` are `none`.
+
+## Bytes and text operations
+
+Designed in [design/bytes-and-text.md](design/bytes-and-text.md) and approved
+by the owner on 2026-12-14; the specification (Text) states the rules.
+
+- Positions in a text are byte offsets. `byte_length` is constant time;
+  `is_boundary(text, offset)` tells whether an offset is 0, the end, or the
+  offset of a byte that does not continue a character.
+- `slice(text, start, end)` copies the bytes between two boundaries;
+  `find`, `find_from`, `matches_at`, `contains`, `starts_with` and `ends_with`
+  search by bytes, and a match must start and end on boundaries.
+- `to_text_base(value, base)` and `to_int_base(text, base)` convert in bases
+  2 to 36.
+- A violated `requires` of a prelude function (`slice` outside the text, a
+  base of 37) stops the program at the program's call, not at the clause.
+
+*Settled.* `is_boundary` is an intrinsic, not Bone: it needs the byte at an
+offset, and the commit that adds it comes before `Bytes`.
 
 ## `List<T>`
 

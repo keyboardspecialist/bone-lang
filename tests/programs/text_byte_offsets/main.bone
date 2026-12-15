@@ -1,0 +1,25 @@
+module programs.text_byte_offsets
+
+// Positions in a text are byte offsets; a boundary is 0, the end, or the
+// offset of a byte that does not continue a character.
+
+function show(flag: Bool) -> Text effects { pure } {
+    if flag { return "t" }
+    return "f"
+}
+
+@entry
+public function main(console: capability Console) -> ()
+effects { console.write<console> } {
+    let text = "héllo"
+    console.write(to_text(byte_length(text)) + " " + to_text(length(text)) + "\n")
+    console.write(to_text(byte_length("")) + " " + to_text(byte_length("日本語"))
+        + " " + to_text(byte_length("😀")) + "\n")
+    var marks = ""
+    for offset in -1 .. 8 {
+        marks += show(is_boundary(text, offset))
+    }
+    console.write(marks + "\n")
+    console.write(show(is_boundary("", 0)) + show(is_boundary("", 1))
+        + show(is_boundary("😀", 2)) + show(is_boundary("😀", 4)) + "\n")
+}

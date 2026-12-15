@@ -549,9 +549,27 @@ test "text operations" {
 }
 ```)
 
+*Positions in a text are byte offsets.* `byte_length(text)` is the number of bytes in the UTF-8 encoding, and every function below that takes or returns a position counts it in bytes from 0. An offset `p` is a _boundary_ of `text` when `0 <= p <= byte_length(text)` and `p` is 0, `p` is `byte_length(text)`, or the byte at `p` is not a continuation byte (`10xxxxxx`). The _character_ at a boundary `p < byte_length(text)` is the bytes from `p` up to the next boundary. Every definition is on the bytes, so a text that is not valid UTF-8 behaves identically in both back ends; for valid UTF-8 a boundary is exactly a position between two Unicode scalar values, and a character is one scalar value. Decided by the owner on 2026-12-14.
+
+#spec-table(
+  (1.7fr, 2.4fr),
+  ([Function], [Result]),
+  (
+    ([`byte_length(text) -> Int64`], [The number of bytes. Constant time.]),
+    ([`is_boundary(text, offset) -> Bool`], [Whether `offset` is a boundary.]),
+    ([`slice(text, start, end) -> Text`], [The bytes from `start` up to, not including, `end`. Requires `start <= end` and both boundaries. Time in proportion to `end - start`.]),
+    ([`find(text, needle) -> Option<Int64>` \ `find_from(text, needle, start)`], [The least boundary `p >= start` (0 for `find`) such that the bytes of `needle` occur at `p` and `p + byte_length(needle)` is a boundary; `Option.none` when there is none. An empty needle is found at `start`. `find_from` requires `start` to be a boundary. Time at most in proportion to `(byte_length(text) - start) * byte_length(needle)`.]),
+    ([`matches_at(text, offset, needle) -> Bool`], [Whether the bytes of `needle` occur at `offset`. Requires `0 <= offset <= byte_length(text)`; false when `needle` runs past the end. Time in proportion to `byte_length(needle)`.]),
+    ([`contains`, `starts_with`, `ends_with` \ `(text, other) -> Bool`], [`find(text, other)` is some; `other` occurs at 0; `other` occurs at `byte_length(text) - byte_length(other)`.]),
+    ([`to_text_base(value, base) -> Text` \ `to_int_base(text, base) -> Option<Int64>`], [`value` in base 2 to 36 with digits `0`–`9`, `a`–`z` and a leading `-` when negative; and its inverse, which accepts either case of letter, rejects a `+`, a prefix, `_` and an empty digit string, and is `Option.none` outside `Int64`. Both require `2 <= base <= 36`.]),
+  ),
+)
+
+`length(text)` counts characters and takes time in proportion to the bytes. A program that walks a text by position uses `byte_length` and byte offsets, which are constant time to compare and to step over ASCII.
+
 *Preconditions of the prelude.* A violated `requires` of a prelude function stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
 
-Slices and substrings, searching, splitting, characters and bytes are not in this version; interpolation is listed under Later (Chapter 12).
+Splitting, characters and bytes are not in this version yet; interpolation is listed under Later (Chapter 12).
 
 == Records <records>
 
@@ -892,7 +910,8 @@ Parameters, results and the fields of records and enums always have declared typ
 #status-table((
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
   ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
-  ([Text slicing, searching, splitting, characters, bytes], [Later (Chapter 12)]),
+  ([Text byte offsets, slicing, searching, base conversion], [Implemented]),
+  ([Text splitting, characters, bytes], [Later (Chapter 12)]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Record update `with`], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
@@ -1930,6 +1949,135 @@ effects { pure }
 public function to_int(text: Text) -> Option<Int64>
 effects { pure }
 
+/// The number of bytes in the UTF-8 encoding of text. Positions in a text
+/// are byte offsets from 0.
+@intrinsic("text.byte_length")
+public function byte_length(text: Text) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// Whether offset is a boundary of text: 0, byte_length(text), or the offset
+/// of a byte that does not continue a character (is not 10xxxxxx).
+@intrinsic("text.is_boundary")
+public function is_boundary(text: Text, offset: Int64) -> Bool
+effects { pure }
+
+/// The bytes of text from start up to, not including, end.
+@stable("bone.prelude.slice.text")
+@intrinsic("text.slice")
+public function slice(text: Text, start: Int64, end: Int64) -> Text
+effects { pure }
+requires { start <= end && is_boundary(text, start) && is_boundary(text, end) }
+ensures { byte_length(result) == end - start }
+
+/// Whether the bytes of needle occur in text at offset.
+@intrinsic("text.matches_at")
+public function matches_at(text: Text, offset: Int64, needle: Text) -> Bool
+effects { pure }
+requires { offset >= 0 && offset <= byte_length(text) }
+
+/// The least boundary at or after start where needle occurs and ends on a
+/// boundary, or none.
+@stable("bone.prelude.find_from.text")
+@intrinsic("text.find_from")
+public function find_from(text: Text, needle: Text, start: Int64) -> Option<Int64>
+effects { pure }
+requires { is_boundary(text, start) }
+
+/// The first boundary where needle occurs in text, or none.
+@stable("bone.prelude.find.text")
+public function find(text: Text, needle: Text) -> Option<Int64>
+effects { pure }
+{
+    return find_from(text, needle, 0)
+}
+
+/// Whether other occurs in text.
+public function contains(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    return find(text, other) is some(_)
+}
+
+/// Whether text begins with the bytes of other.
+public function starts_with(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    return matches_at(text, 0, other)
+}
+
+/// Whether text ends with the bytes of other.
+public function ends_with(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    let start = byte_length(text) - byte_length(other)
+    return start >= 0 && matches_at(text, start, other)
+}
+
+/// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
+/// is negative.
+public function to_text_base(value: Int64, base: Int64) -> Text
+effects { pure }
+requires { base >= 2 && base <= 36 }
+{
+    let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    // Digits from the last, of a value that is never positive, whose range
+    // includes the least Int64.
+    var rest = value
+    if rest > 0 { rest = -rest }
+    var digit = -(rest % base)
+    var spelled = slice(digits, digit, digit + 1)
+    rest = rest / base
+    while rest != 0 decreases { -rest } {
+        digit = -(rest % base)
+        spelled = slice(digits, digit, digit + 1) + spelled
+        rest = rest / base
+    }
+    if value < 0 { return "-" + spelled }
+    return spelled
+}
+
+/// The integer text spells in base 2 to 36: an optional `-` and digits 0-9
+/// and letters of either case, nothing else. none for any other text and for
+/// a value outside Int64.
+public function to_int_base(text: Text, base: Int64) -> Option<Int64>
+effects { pure }
+requires { base >= 2 && base <= 36 }
+{
+    let length = byte_length(text)
+    var position = 0
+    if starts_with(text, "-") { position = 1 }
+    if position >= length { return Option.none }
+    // Accumulated as a non-positive number, whose range includes the least Int64.
+    let least = -0x8000_0000_0000_0000
+    var value = 0
+    while position < length decreases { length - position } {
+        let digit = digit_value(text, position)
+        if digit < 0 || digit >= base { return Option.none }
+        if value < (least + digit) / base { return Option.none }
+        value = value * base - digit
+        position += 1
+    }
+    if starts_with(text, "-") { return Option.some(value) }
+    if value == least { return Option.none }
+    return Option.some(-value)
+}
+
+/// The value of the digit or letter that is the character at offset, or -1.
+function digit_value(text: Text, offset: Int64) -> Int64
+effects { pure }
+{
+    if !is_boundary(text, offset) || !is_boundary(text, offset + 1) { return -1 }
+    let character = slice(text, offset, offset + 1)
+    return match find("0123456789abcdefghijklmnopqrstuvwxyz", character) {
+        some(digit) => digit
+        none => match find("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", character) {
+            some(digit) => digit
+            none => -1
+        }
+    }
+}
+
 /// An ordered sequence of values of one type: `[a, b, c]`, `list[index]`,
 /// `list + other`, `for element in list { ... }`.
 @intrinsic("list")
@@ -2010,7 +2158,7 @@ The checked program is lowered to one typed intermediate representation. The ref
 
 Execution is bounded. The interpreter limits steps, call depth, the number of live values, text bytes and host calls; `bone run` and `bone test` accept `--max-steps=N` and `--max-depth=N`. Exceeding a limit is a runtime error.
 
-The data layer is charged against the same budgets. Reading a value out of a variable counts one value, whatever its size, since the value is shared rather than copied (@runtime-representation). The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body; `==` and `!=` count one step for each pair of parts they compare below the two values. For texts, `a + b` counts the bytes of its result against the text budget, and `+=` counts the bytes it adds, plus the bytes it copies when the text is shared (the whole result when the right-hand side itself assigns to the target). The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
+The data layer is charged against the same budgets. Reading a value out of a variable counts one value, whatever its size, since the value is shared rather than copied (@runtime-representation). The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body; `==` and `!=` count one step for each pair of parts they compare below the two values. For texts, `a + b` counts the bytes of its result against the text budget, and `+=` counts the bytes it adds, plus the bytes it copies when the text is shared (the whole result when the right-hand side itself assigns to the target). `slice` counts the bytes of its result. A search counts one step for each position at which it compares the needle, and `matches_at` one step; the text functions written in Bone are charged as Bone. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
 
 == Entry points <entry>
 
@@ -2389,7 +2537,7 @@ These are neither designed nor planned for now. Each line says what the item is 
   (
     ([Native back ends for ARM and x86], [Compiling to machine code without a Wasm runtime. Left open deliberately; no route is chosen. LLVM is ruled out as a dependency. Until then native execution is available by compiling a built module ahead of time with a Wasm engine. A second back end is also the point at which a shared lowered form between the typed IR and the emitters becomes worth having. Waits on a real need that Wasm does not meet.]),
     ([Text interpolation], [Embedding values in text literals. Text operations exist (@text); waits on deciding whether `{` in a literal becomes special.]),
-    ([Text slicing, searching and splitting], [Substrings, search and split on `Text`. `length`, `+`, ordering and conversion exist (@text); waits on demand from real programs.]),
+    ([Text splitting], [Split, join, trim and replace on `Text`. Slicing and searching exist (@text); waits on demand from real programs.]),
     ([Sets, sorting and other library algorithms], [A set type, sorting and similar functions. They can be written in Bone over `List` and `Map`; waits on demand from real programs.]),
     ([Lambda expressions], [Anonymous functions with captured values. Function values are copyable (@value-semantics); waits on a short design of capture under value semantics.]),
     ([`Float64`], [One floating-point type with defined NaN behavior. Waits on a real program that needs it.]),
@@ -2617,6 +2765,8 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Hexadecimal integer literals, `0x7f` (@lexical).
 - The `inout` marker at the call site, `f(inout x)`, and before a method call whose receiver is `inout`, `inout counter.bump()` (@parameter-modes).
 - Text operations: `+`, `+=`, ordering, `length`, `to_text`, `to_int` (@text).
+- Byte offsets in texts, `byte_length`, `is_boundary`, `slice`, `find`, `find_from`, `matches_at`, `contains`, `starts_with`, `ends_with`, `to_text_base` and `to_int_base` (@text).
+- A violated `requires` of a prelude function is reported at the program's call (@text).
 - `List<T>` and `Map<K, V>`, collection literals, indexing and index places (@lists, @maps, @literals).
 - `for` loops over lists, maps and ranges (@for).
 - Quantifiers `all`, `any`, `count` and `sum`, in contracts and in code (@quantifiers).
