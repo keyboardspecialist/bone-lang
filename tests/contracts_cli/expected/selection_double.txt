@@ -1,0 +1,10 @@
+module selection.main
+
+/// Doubles an amount; it shares no dependency with withdraw.
+@stable("selection.double.v1")
+public function double(amount: Cents) -> Int64 effects { pure }
+
+module selection.types
+
+/// A balance in cents, never negative.
+public type Cents = refined Int64 where self >= 0

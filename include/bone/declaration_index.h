@@ -147,5 +147,18 @@ void bone_declaration_append_candidates(
     const BoneDeclarationIndex *index,
     const char *target
 );
+/*
+ * Appends why a target resolved to count declarations rather than one (count
+ * as bone_declaration_resolve returned it, with up to capacity matches): no
+ * match, with plausible candidates, or an ambiguous match, with each one.
+ */
+void bone_declaration_append_unresolved(
+    BoneText *text,
+    const BoneDeclarationIndex *index,
+    const char *target,
+    const size_t *matches,
+    size_t count,
+    size_t capacity
+);
 
 #endif

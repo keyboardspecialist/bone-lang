@@ -2135,7 +2135,7 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
 
 The contract tools are part of the language's purpose: they let a reader, human or agent, work from contracts, and let a change be proposed, reviewed and merged as a change to declarations. They operate on checked packages, and they match declarations by identity (@identity).
 
-== Targets and fingerprints
+== Targets and fingerprints <declaration-targets>
 
 A _target_ names one top-level declaration in one of these forms:
 
@@ -2147,13 +2147,54 @@ A declaration's text is its canonical source including the `///` comments direct
 
 == `bone contracts` <bone-contracts>
 
-`bone contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block, and names the contracts that say nothing (@empty-contracts). `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
+`bone contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and what their shown text depends on (below); `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block, and names the contracts that say nothing (@empty-contracts). `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
 ```text
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
 ```
 
 `--evidence` runs each function that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status); with `--stats` it also counts the functions whose contract held, broke, stopped on a defect or could not be run, and those no test calls. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs).
+
+=== One declaration and what it depends on <contracts-selection>
+
+`bone contracts <package> <target>…` shows only the declarations the targets name, written as for `bone show` (`module.path::name`, `stable:<token>` or `sem:1:<hex>`, @declaration-targets), together with the contracts of what they depend on, so that a reviewer or agent working on one function reads exactly the context it needs. A declaration depends on what its shown text, everything but its bodies, refers to by name:
+
+- every type, record, enum, capability or trait declaration it names, in its signature, its contracts or, for a type, its definition;
+- every function it calls there, which is to say a helper called in a `requires`, `ensures` or `fails` clause, or in a refinement predicate.
+
+What is added this way brings its own dependencies, until nothing changes, and an implementation is shown when its trait and its target type both are. A function body is never shown and adds nothing: what a function calls is part of its implementation, not its contract. With `--calls`, what the targets' own bodies name and call is added too, one level deep: the contracts of the callees, with their dependencies, but not what the callees' bodies call. Their contracts are all a caller may rely on, so one level is the context needed to review or change a target; to follow a callee further, name it as a target. Without `--calls`, a function called only from a body is not shown.
+
+The output has the format of the full view and its order: modules in package order, declarations in source order, whatever the order of the targets. `--targets`, `--evidence` and `--stats` work as above on the declarations shown; `--stats` still measures against the whole package's source. A target that names no declaration, or more than one, is reported as `bone show` reports it, with candidates, and the command exits with status 1 without printing a view. `--all` takes no targets and `--calls` needs one (status 2).
+
+The same rule makes the default view: it starts from the public declarations instead of the targets, so it also shows a private helper that a public contract calls.
+
+```text
+$ bone contracts examples/expense_policy expense_policy.policy::decide
+module expense_policy.domain
+
+public record ExpenseClaim {
+    amount_cents: Int64,
+    category: Text,
+    receipt: Bool,
+    employee_active: Bool,
+    domestic: Bool,
+    submitted_days_ago: Int64,
+}
+
+public record ExpenseDecision {
+    outcome: Text,
+    reason: Text,
+    reimbursable_cents: Int64,
+}
+
+module expense_policy.policy
+
+public function decide(claim: ExpenseClaim) -> ExpenseDecision
+effects { pure }
+ensures { result.reimbursable_cents >= 0 }
+```
+
+Dependencies are found by name, as the rest of the view finds them: a name that several modules declare brings all of them, and a method is reached only through its trait or type.
 
 === Contracts that say nothing <empty-contracts>
 
@@ -2171,7 +2212,7 @@ contracts: says nothing: shop.orders::restock ensures result.value > 0: the type
 
 Nothing is run to find these; whether a contract that held on every input says more than its types is not decided. Methods, capability operations and `fails` guards are not examined.
 
-Showing one declaration together with what it depends on is planned. Doc comments in the contract view are the package's documentation; there is no separate documentation generator.
+Doc comments in the contract view are the package's documentation; there is no separate documentation generator.
 
 == `bone diff` <bone-diff>
 
@@ -2351,7 +2392,7 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
 
 #status-table((
   ([`bone contracts` with `--all`, `--stats`, `--targets`, `--evidence`, `--seed`], [Implemented]),
-  ([One declaration and its dependencies], [Planned]),
+  ([One declaration and its dependencies: `bone contracts <package> <target>…`, `--calls`], [Implemented]),
   ([`bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file`], [Implemented]),
   ([Contract check and behavior comparison in `bone diff` and `bone patch`; rejecting a patch that newly breaks a contract], [Implemented]),
   ([Contract check and behavior comparison in `bone merge`; running methods of implementations], [Planned]),
@@ -2613,6 +2654,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A JavaScript host for built modules, `host/bone.mjs` (@wasm).
 - `bone contracts --evidence`: whether each function's contract held when it was run (@evidence-status).
 - `bone contracts --stats` names contracts that say nothing and public functions with no postcondition (@empty-contracts).
+- `bone contracts <package> <target>…` shows the named declarations and the contracts they depend on; `--calls` adds those their bodies call (@contracts-selection).
 - `bone diff` checks the new contract on test and generated inputs and compares the behavior of both versions (@bone-diff).
 - Generated inputs start with boundary values, among them those a refinement states; failing inputs are shrunk; `--seed N` draws other inputs (@diff-inputs).
 - `bone patch` reports the contract check and the behavior comparison, and rejects a patch that newly breaks a contract unless given `--accept-broken` (@bone-patch).

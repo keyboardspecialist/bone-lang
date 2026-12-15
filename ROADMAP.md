@@ -97,7 +97,8 @@ is larger than the text diff it describes.
    every variable read (loop-built chains are quadratic); compile time grows
    quadratically with the number of functions; a full `bone diff` of a
    3,500-line package takes about a minute.
-3. C1: one declaration together with what it depends on.
+3. C1: one declaration together with what it depends on. Done:
+   `bone contracts <package> <target>…` and `--calls`.
 4. C5: a third experiment, with changes a careful diff reader gets wrong
    and an arm that has both the source and the report.
 5. Tool parity: `bone merge` runs the behavior check; `--evidence` and
@@ -468,9 +469,12 @@ what it depends on. The output is readable Bone-like text, not JSON
 describes). A summary reports the size of the view against the source and how
 many public functions state a postcondition.
 
-Status: `bone contracts [--all] [--stats]` exists (public declarations plus the
-private types they mention, or everything; size and postcondition summary,
-and contracts that say nothing, on stderr). Not yet done: selecting one declaration and its dependencies.
+Status: done. `bone contracts [--all] [--stats]` shows public declarations
+plus what their contracts depend on, or everything; size and postcondition
+summary, and contracts that say nothing, on stderr.
+`bone contracts <package> <target>…` shows the named declarations and the
+types and contract helpers they depend on, transitively; `--calls` adds the
+contracts of what the targets' bodies call, one level.
 
 ### C2. Trustworthy contracts
 
