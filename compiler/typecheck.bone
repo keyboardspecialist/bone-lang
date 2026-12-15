@@ -26,10 +26,11 @@ use syntax.{
 }
 use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
-// The type checker of `src/typecheck.c`, stages 1 and 2: the types of
-// declarations and expressions, and the analysis of patterns (see
-// README.md). It runs the passes of `bone_type_check` in the same order and
-// reports their diagnostics in the order the C checker does.
+// The type checker of `src/typecheck.c`, stages 1 to 3: the types of
+// declarations and expressions, the analysis of patterns, failure sites
+// and the authority of capabilities (see README.md). It runs the passes of
+// `bone_type_check` in the same order and reports their diagnostics in the
+// order the C checker does.
 
 /// A declaration as the checker sees it: what the resolver found, its tree
 /// (for a lambda, that of the declaration it is written in), and for a

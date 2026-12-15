@@ -3,9 +3,10 @@
 The start of Bone's compiler written in Bone (ROADMAP, "Now: self-hosting",
 step 2): a lexer and a recursive-descent parser for the whole
 grammar, which build a syntax tree of Bone enums and records with byte spans,
-the name resolution that follows them, and the first two stages of the type
-checker. They follow the C front end (`src/lexer.c`, `src/parser.c`,
-`src/package.c`, `src/hir.c`, `src/typecheck.c`) closely, so that the two
+the name resolution that follows them, the first three stages of the type
+checker and the effect checker. They follow the C front end (`src/lexer.c`,
+`src/parser.c`, `src/package.c`, `src/hir.c`, `src/typecheck.c`,
+`src/effectcheck.c`) closely, so that the two
 accept the same files and report the same errors.
 
 - `lexer.bone` (`lexer`): the token kinds of `include/bone/token.h`,
@@ -56,10 +57,19 @@ accept the same files and report the same errors.
   `match`, patterns, `try`, contracts, settling errors),
   `type_patterns.bone` (the analysis of patterns: exhaustiveness,
   unreachable arms and alternatives, and whether a pattern matches every
-  value) and `type_survey.bone` (the walk that finds lambdas, calls and names before
-  the bodies are checked).
+  value), `type_authority.bone` (where each capability value comes from:
+  the entry parameters it may derive from, and the checks of declared
+  authority) and `type_survey.bone` (the walk that finds lambdas, calls
+  and names before the bodies are checked). `type_effects.bone`:
+  `check_effects`, which checks the types and, when they check, runs
+  `bone_effect_check`: the rows functions, operations and methods declare,
+  the rows inferred for functions, lambdas and tests without an effects
+  clause (component by component of the call graph, as the C checker
+  orders them), the effects of each call and `panic` against the row of
+  its caller, function values given for callbacks, and calls of functions
+  with an effect parameter.
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
-  `--types` and `--typed` modes of the entry.
+  `--types`, `--typed` and `--effects` modes of the entry.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines
@@ -69,7 +79,10 @@ accept the same files and report the same errors.
   `--references` adds `@@ path references N` and every resolved name.
   `--types` checks the types of each build that resolves and prints `@@
   path types N` and the errors; `--typed` adds `@@ path typed N` and the
-  type of each expression and local outside the prelude.
+  type of each expression and local outside the prelude, and `--effects`,
+  when the types check, `@@ path effects N` and the errors of the effect
+  checker, then `@@ path rows N` and the row of each function, lambda and
+  test outside the prelude.
   The prelude is read from a second directory, `prelude`, which holds
   `prelude.bone` (`src/` in this repository): the C compiler embeds the
   prelude, but a Bone program can only read what it is granted.
@@ -134,12 +147,22 @@ compiler before the next begins:
 3. Effects and capabilities: where a failure may occur and whether it is
    declared or handled (`BONE-FAIL-001` to `-004`, `-008`, `-009`), and the
    authority of capability values (`BONE-AUTHORITY-001` and the
-   `BONE-TYPE-015` authority messages); then `src/effectcheck.c`.
+   `BONE-TYPE-015` authority messages); then `src/effectcheck.c`. Done.
 4. Contracts and ownership: `src/contract.c` and what `src/ir.c` checks,
    such as `BONE-TYPE-043`.
 
-Stages 1 and 2 report everything the C type checker reports except what
-the later stages list. `type_patterns.bone` follows `bone_type_match_useful`
+Stages 1 to 3 report everything the C type checker and effect checker
+report except what stage 4 lists: of the `BONE-EFFECT-010` errors of the
+effect phase, those that come from checking guards and the bodies of
+quantifiers as contract predicates (`bone_contract_validate_guard`).
+Not ported either: the effect checker's limit of 256 nested expressions
+(`BONE-EFFECT-004`), and its rule that an expression is visited once per
+walk, which only matters to a tree that shares nodes. Failure sites are
+recorded as the C checker records them, call by call with the `try`
+written before it, and judged once every function's errors are known.
+The authority of a capability is the list of entry parameters it may
+derive from, joined across the branches of `if` and `match`, kept for
+each expression and local. `type_patterns.bone` follows `bone_type_match_useful`
 step for step, with the same limits (64 levels, 8192 steps and cells), so
 that it gives up where the C analysis does. Its matrix holds the patterns of
 the syntax tree, a wildcard being none; a variant pattern's constructor is
@@ -207,6 +230,13 @@ x86-64, loading, resolving and checking the types of this package takes
   stays open in a list until the conjunction ends.
 - A call may not read a field of a value it also takes `inout`, so the
   resolver binds `r.top` and the like to a `let` before such a call.
+- The C compiler numbers a lambda's item right after the declaration it is
+  written in, while the resolver numbers lambdas after every other
+  declaration; the effect checker walks declarations in the C order, since
+  that order decides the components of the call graph, the order of the
+  atoms of inferred rows, and the order of the errors.
+- The syntax tree keeps no argument for `pure` and `panic` in an effect row,
+  so the checkers read it from between the angle brackets.
 - The type checker keys what it learns of an expression by its file and
   the span the C compiler gives it, which leaves out parentheses and starts
   a call, a field or an index at its left operand, so that diagnostics and
