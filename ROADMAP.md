@@ -117,5 +117,7 @@ address that). Open:
   reset per entry call.
 - An entry point's non-capability parameters are the program's arguments, in
   order; a bad argument exits 2 before the program starts.
+- After the bootstrap the C compiler stays only as a benchmark to measure the
+  Bone compiler against (owner, 2026-12-15); the Bone compiler is the product.
 - The specification's version is the language's (v0.1). Work happens on
   `v0.1-dev`; `master` moves with the owner's agreement.
