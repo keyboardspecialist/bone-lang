@@ -18,7 +18,6 @@ typedef struct {
     SolHirModule *module;
     SolDiagnostics *diagnostics;
     SolBinding *bindings;
-    unsigned char *expression_states;
     size_t binding_count;
     size_t binding_capacity;
     size_t scope_depth;
@@ -42,7 +41,6 @@ typedef struct {
     SolSpan *import_names;
     bool package_aware;
     bool allocation_failed;
-    bool malformed;
     bool traversal_limit_reported;
 } SolResolver;
 
@@ -273,19 +271,6 @@ static bool sol_span_text_equal(const SolSource *source, SolSpan span, const cha
         && memcmp(source->text + span.start, text, length) == 0;
 }
 
-static void sol_resolver_malformed(SolResolver *resolver) {
-    if (!resolver->malformed) {
-        sol_diagnostics_add(
-            resolver->diagnostics,
-            "SOL-INTERNAL-002",
-            SOL_SEVERITY_ERROR,
-            (SolSpan){0},
-            "malformed syntax AST passed to semantic lowering"
-        );
-    }
-    resolver->malformed = true;
-}
-
 static bool sol_resolver_allocate(SolResolver *resolver) {
     const SolSyntaxTree *syntax = resolver->syntax;
     if (syntax->item_count > SIZE_MAX / sizeof(*resolver->module->definitions)
@@ -448,14 +433,6 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
             SOL_EFFECT_RESOLUTION_ERROR, SOL_AST_NONE
         };
     }
-    resolver->expression_states = calloc(
-        syntax->expression_count,
-        sizeof(*resolver->expression_states)
-    );
-    if (syntax->expression_count != 0 && resolver->expression_states == NULL) {
-        return false;
-    }
-
     if (syntax->parameter_count > SIZE_MAX - syntax->statement_count) {
         return false;
     }
@@ -668,13 +645,8 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
 
 static bool sol_resolver_pattern_bindings(
     SolResolver *resolver,
-    SolPatternId pattern_id,
-    size_t depth
+    SolPatternId pattern_id
 ) {
-    if (pattern_id >= resolver->syntax->pattern_count || depth >= 64) {
-        sol_resolver_malformed(resolver);
-        return false;
-    }
     const SolPattern *pattern = &resolver->syntax->patterns[pattern_id];
     if (pattern->kind == SOL_PATTERN_BINDING) {
         return sol_resolver_add_binding(
@@ -682,16 +654,10 @@ static bool sol_resolver_pattern_bindings(
         );
     }
     SolPatternBindingId child_id = pattern->first_binding;
-    size_t child_count = 0;
     while (child_id != SOL_AST_NONE) {
-        if (child_id >= resolver->syntax->pattern_binding_count
-            || child_count++ >= resolver->syntax->pattern_binding_count) {
-            sol_resolver_malformed(resolver);
-            return false;
-        }
         const SolPatternBinding *child
             = &resolver->syntax->pattern_bindings[child_id];
-        if (!sol_resolver_pattern_bindings(resolver, child->pattern, depth + 1)) {
+        if (!sol_resolver_pattern_bindings(resolver, child->pattern)) {
             return false;
         }
         child_id = child->next;
@@ -701,16 +667,11 @@ static bool sol_resolver_pattern_bindings(
 
 /* Resolves the arms of a `match` or of a `recover` block. */
 static void sol_resolver_arms(SolResolver *resolver, SolMatchArmId arm_id) {
-    size_t arm_count = 0;
     while (arm_id != SOL_AST_NONE) {
-        if (arm_count++ >= resolver->syntax->match_arm_count) {
-            sol_resolver_malformed(resolver);
-            return;
-        }
         const SolMatchArm *arm = &resolver->syntax->match_arms[arm_id];
         size_t binding_mark = resolver->binding_count;
         ++resolver->scope_depth;
-        sol_resolver_pattern_bindings(resolver, arm->pattern, 0);
+        sol_resolver_pattern_bindings(resolver, arm->pattern);
         if (arm->guard != SOL_AST_NONE) sol_resolver_expression(resolver, arm->guard);
         sol_resolver_expression(resolver, arm->value);
         resolver->binding_count = binding_mark;
@@ -725,13 +686,7 @@ static void sol_resolver_match(SolResolver *resolver, const SolExpr *expression)
 }
 
 static void sol_resolver_arguments(SolResolver *resolver, SolArgumentId argument_id) {
-    size_t traversed = 0;
     while (argument_id != SOL_AST_NONE) {
-        if (argument_id >= resolver->syntax->argument_count
-            || traversed++ >= resolver->syntax->argument_count) {
-            sol_resolver_malformed(resolver);
-            return;
-        }
         const SolArgument *argument = &resolver->syntax->arguments[argument_id];
         sol_resolver_expression(resolver, argument->value);
         argument_id = argument->next;
@@ -742,13 +697,7 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
     size_t binding_mark = resolver->binding_count;
     ++resolver->scope_depth;
     SolStatementId statement_id = block->as.block.first_statement;
-    size_t traversed = 0;
     while (statement_id != SOL_AST_NONE) {
-        if (statement_id >= resolver->syntax->statement_count
-            || traversed++ >= resolver->syntax->statement_count) {
-            sol_resolver_malformed(resolver);
-            break;
-        }
         const SolStatement *statement = &resolver->syntax->statements[statement_id];
         if (statement->kind == SOL_STATEMENT_LOOP
             || statement->kind == SOL_STATEMENT_WHILE) {
@@ -760,13 +709,7 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
             }
             SolLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
-            size_t invariant_count = 0;
             while (invariant != SOL_AST_NONE) {
-                if (invariant >= resolver->syntax->loop_invariant_count
-                    || invariant_count++ >= resolver->syntax->loop_invariant_count) {
-                    sol_resolver_malformed(resolver);
-                    break;
-                }
                 const SolLoopInvariant *entry
                     = &resolver->syntax->loop_invariants[invariant];
                 sol_resolver_expression(resolver, entry->expression);
@@ -823,24 +766,7 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
 }
 
 static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_id) {
-    if (expression_id == SOL_AST_NONE || expression_id >= resolver->syntax->expression_count) {
-        sol_resolver_malformed(resolver);
-        return;
-    }
-    if (resolver->module->expression_owners[expression_id] == SOL_AST_NONE) {
-        resolver->module->expression_owners[expression_id] = resolver->current_definition;
-    } else if (resolver->module->expression_owners[expression_id]
-        != resolver->current_definition) {
-        sol_resolver_malformed(resolver);
-        return;
-    }
-    if (resolver->expression_states[expression_id] == 1) {
-        sol_resolver_malformed(resolver);
-        return;
-    }
-    if (resolver->expression_states[expression_id] == 2) {
-        return;
-    }
+    resolver->module->expression_owners[expression_id] = resolver->current_definition;
     if (resolver->traversal_depth >= 256) {
         if (!resolver->traversal_limit_reported) {
             sol_diagnostics_add(
@@ -854,7 +780,6 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
         }
         return;
     }
-    resolver->expression_states[expression_id] = 1;
     ++resolver->traversal_depth;
     const SolExpr *expression = &resolver->syntax->expressions[expression_id];
     switch (expression->kind) {
@@ -943,7 +868,7 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             }
             size_t binding_mark = resolver->binding_count;
             ++resolver->scope_depth;
-            sol_resolver_pattern_bindings(resolver, expression->as.iteration.pattern, 0);
+            sol_resolver_pattern_bindings(resolver, expression->as.iteration.pattern);
             /* `break` and `continue` belong to a `for` loop; a quantifier
                has none, whatever loop it is written in. */
             size_t outer_loops = resolver->loop_depth;
@@ -962,7 +887,6 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             break;
     }
     --resolver->traversal_depth;
-    resolver->expression_states[expression_id] = 2;
 }
 
 static void sol_resolver_collect_definitions(SolResolver *resolver) {
@@ -1317,14 +1241,7 @@ static SolTypeResolution sol_resolver_builtin_type(
 static void sol_resolver_resolve_types(SolResolver *resolver) {
     for (size_t owner = 0; owner < resolver->syntax->item_count; ++owner) {
         SolTypeParameterId parameter = resolver->syntax->items[owner].first_type_parameter;
-        size_t traversed = 0;
         while (parameter != SOL_AST_NONE) {
-            if (parameter >= resolver->syntax->type_parameter_count
-                || traversed++ >= resolver->syntax->type_parameter_count
-                || resolver->syntax->type_parameters[parameter].owner_item != owner) {
-                sol_resolver_malformed(resolver);
-                return;
-            }
             SolTypeParameterId previous = resolver->syntax->items[owner].first_type_parameter;
             while (previous != parameter) {
                 if (sol_span_equal(
@@ -1431,12 +1348,7 @@ static void sol_resolver_resolve_types(SolResolver *resolver) {
         }
         SolTypeParameterId parameter
             = resolver->syntax->items[type->owner_item].first_type_parameter;
-        size_t traversed = 0;
         while (parameter != SOL_AST_NONE) {
-            if (traversed++ >= resolver->syntax->type_parameter_count) {
-                sol_resolver_malformed(resolver);
-                return;
-            }
             if (sol_span_equal(
                 resolver->source,
                 resolver->syntax->type_parameters[parameter].name,
@@ -1524,13 +1436,7 @@ static void sol_resolver_bind_parameters(
     SolResolver *resolver,
     SolParameterId parameter_id
 ) {
-    size_t traversed = 0;
     while (parameter_id != SOL_AST_NONE) {
-        if (parameter_id >= resolver->syntax->parameter_count
-            || traversed++ >= resolver->syntax->parameter_count) {
-            sol_resolver_malformed(resolver);
-            break;
-        }
         const SolParameter *parameter = &resolver->syntax->parameters[parameter_id];
         sol_resolver_add_binding(
             resolver,
@@ -1547,23 +1453,11 @@ static void sol_resolver_contracts(
     SolContractClauseId clause_id,
     SolParameterId first_parameter
 ) {
-    size_t clause_count = 0;
     while (clause_id != SOL_AST_NONE) {
-        if (clause_id >= resolver->syntax->contract_clause_count
-            || clause_count++ >= resolver->syntax->contract_clause_count) {
-            sol_resolver_malformed(resolver);
-            return;
-        }
         const SolContractClause *clause
             = &resolver->syntax->contract_clauses[clause_id];
         SolContractConditionId condition_id = clause->first_condition;
-        size_t condition_count = 0;
         while (condition_id != SOL_AST_NONE) {
-            if (condition_id >= resolver->syntax->contract_condition_count
-                || condition_count++ >= resolver->syntax->contract_condition_count) {
-                sol_resolver_malformed(resolver);
-                return;
-            }
             resolver->binding_count = 0;
             resolver->scope_depth = 0;
             sol_resolver_bind_parameters(resolver, first_parameter);
@@ -1574,7 +1468,7 @@ static void sol_resolver_contracts(
                    only says what the body may fail with. */
                 size_t binding_mark = resolver->binding_count;
                 ++resolver->scope_depth;
-                sol_resolver_pattern_bindings(resolver, condition->pattern, 0);
+                sol_resolver_pattern_bindings(resolver, condition->pattern);
                 resolver->binding_count = binding_mark;
                 --resolver->scope_depth;
             }
@@ -1721,13 +1615,7 @@ static bool sol_hir_lower_impl(
         .refinement_self_definition = SOL_AST_NONE,
     };
     SolHirFileScope *extended = NULL;
-    if (syntax != NULL && syntax->prelude_item_count != 0) {
-        if (scopes == NULL || scope_count == 0
-            || scope_count >= SIZE_MAX / sizeof(*extended)
-            || syntax->prelude_item_count > syntax->item_count) {
-            sol_resolver_malformed(&resolver);
-            return false;
-        }
+    if (syntax->prelude_item_count != 0) {
         extended = malloc((scope_count + 1) * sizeof(*extended));
         if (extended == NULL) {
             sol_diagnostics_add(
@@ -1758,7 +1646,6 @@ static bool sol_hir_lower_impl(
             "out of memory while lowering semantic HIR"
         );
         free(resolver.bindings);
-        free(resolver.expression_states);
         free(resolver.import_targets);
         free(resolver.import_names);
         free(extended);
@@ -1804,7 +1691,6 @@ static bool sol_hir_lower_impl(
     sol_resolver_collect_semantic_references(&resolver);
 
     free(resolver.bindings);
-    free(resolver.expression_states);
     free(resolver.import_targets);
     free(resolver.import_names);
     free(extended);
@@ -1816,7 +1702,6 @@ static bool sol_hir_lower_impl(
         module->item_files = NULL;
     }
     return !resolver.allocation_failed
-        && !resolver.malformed
         && !diagnostics->allocation_failed;
 }
 
@@ -1855,7 +1740,6 @@ bool sol_hir_lower(
     SolHirModule *module,
     SolDiagnostics *diagnostics
 ) {
-    if (syntax == NULL) return false;
     SolHirFileScope scope = {
         .module_name = syntax->module_name,
         .import_start = 0,
