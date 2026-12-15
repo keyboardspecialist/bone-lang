@@ -661,12 +661,19 @@ typedef struct {
 /* Whether the definition is one of the standard prelude's. */
 bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definition);
 /*
- * Whether a violated `requires` of the callable is reported at the call
- * rather than at the clause: it is a prelude function or capability
- * operation, or implements one, whose clauses are not in the program's
- * source (specification, Text).
+ * Whether a call of the callable can run the prelude's code: it is a prelude
+ * function or capability operation, or implements one, whose clauses are the
+ * prelude's.
  */
-bool bone_ir_requires_located_at_call(const BoneIr *ir, BoneIrCallableId callable);
+bool bone_ir_callable_in_prelude(const BoneIr *ir, BoneIrCallableId callable);
+/*
+ * Whether offset lies in the standard prelude's source rather than in one of
+ * the program's files. A runtime error there is reported at the call that
+ * entered the prelude (specification, Runtime errors).
+ */
+bool bone_ir_offset_in_prelude(const BoneIr *ir, size_t offset);
+/* The least offset in the prelude's source, or SIZE_MAX when there is none. */
+size_t bone_ir_prelude_start(const BoneIr *ir);
 /* The public prelude definition with this name, or BONE_IR_NONE. */
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name);
 /* Finds the prelude's Option; false when the IR carries no such prelude enum. */

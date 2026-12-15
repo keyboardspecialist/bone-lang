@@ -110,14 +110,16 @@ by the owner on 2026-12-14; the specification (Text) states the rules.
   2 to 36. `pad_start(text, width, fill)` pads on the left and
   `ascii_upper(text)` turns `a`–`z` into `A`–`Z`, so
   `pad_start(ascii_upper(to_text_base(233, 16)), 4, "0")` is `"00E9"`.
-- `min`, `max` and `clamp` on `Int64` are Bone in the prelude; `abs` is an
-  intrinsic, so its overflow on the least `Int64` is reported at the call.
+- `min`, `max`, `abs` and `clamp` on `Int64` are Bone in the prelude; `abs`
+  of the least `Int64` overflows, as its negation does.
 - The bit operations `bit_and`, `bit_or`, `bit_xor`, `bit_not`,
   `shift_left`, `shift_right` (arithmetic) and `shift_right_logical` are
   intrinsics on the 64-bit pattern: they never overflow, and a shift amount
   outside 0 to 63 violates their `requires`. Each is one Wasm instruction.
-- A violated `requires` of a prelude function (`slice` outside the text, a
-  base of 37) stops the program at the program's call, not at the clause.
+- A runtime error in the prelude's own code, such as a violated `requires`
+  of a prelude function (`slice` outside the text, a base of 37) or the
+  overflow of `abs`, stops the program at the program's call that entered
+  the prelude, not at a line of the prelude.
 - `Bytes` is an immutable byte string in the prelude. A list literal where
   `Bytes` is expected is a bytes literal, `let header: Bytes = [0x00, 0x61]`;
   `bytes[i]` is the byte as an `Int64` and is not a place; `length`, `get`,

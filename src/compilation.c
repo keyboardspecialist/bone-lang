@@ -163,8 +163,7 @@ static BoneCompilationOutcome bone_compilation_run(BoneCompilationSession *sessi
     completed = bone_ir_lower_scoped(
         &package->source, &package->syntax, &session->hir, &session->types,
         &session->effects, &session->contracts,
-        package->is_directory ? package->files : NULL,
-        package->is_directory ? package->file_count + package->dependency_file_count : 0,
+        package->files, package->file_count + package->dependency_file_count,
         &session->validated->ir, diagnostics);
     return bone_compilation_phase_outcome(session, completed);
 }

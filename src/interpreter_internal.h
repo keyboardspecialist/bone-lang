@@ -32,6 +32,10 @@ typedef struct FrameStorage FrameStorage;
 
 struct Frame {
     Frame *parent;
+    /* The call that made the frame, when a call made it: a function's or an
+       operation's frame, and the frame that checks their contracts. */
+    BoneSpan call;
+    bool called;
     /* Where the arrays below are kept (interpreter.c). */
     FrameStorage *storage;
     BoneInterpreterValue *locals;

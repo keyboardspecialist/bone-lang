@@ -1083,16 +1083,6 @@ bool bone_interpreter_intrinsic(Interpreter *interpreter, BoneIntrinsic intrinsi
     const BoneInterpreterValue *arguments, BoneSpan span,
     BoneInterpreterValue *result) {
     switch (intrinsic) {
-        case BONE_INTRINSIC_INT_ABS:
-            /* Overflows for the least Int64, as its negation does. */
-            if (arguments[0].as.integer == INT64_MIN) {
-                bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTEGER_OVERFLOW, span,
-                    "checked Int64 arithmetic overflow");
-                return false;
-            }
-            return bone_interpreter_charge_values(interpreter, span, 1)
-                && bone_interpreter_value_int64(result, arguments[0].as.integer < 0
-                    ? -arguments[0].as.integer : arguments[0].as.integer);
         case BONE_INTRINSIC_INT_BIT_AND:
         case BONE_INTRINSIC_INT_BIT_OR:
         case BONE_INTRINSIC_INT_BIT_XOR:

@@ -1148,20 +1148,10 @@ static BoneWasmExpr enter(BoneWasmFunction *function, BoneWasmExpr start, BoneWa
  * last argument so no argument has to be spilled to make room for it.
  */
 static BoneWasmExpr call_body(BoneWasmFunction *function, const char *name,
-    BoneWasmExpr *arguments, size_t count, BoneSpan span, BoneIrCallableId callee) {
+    BoneWasmExpr *arguments, size_t count, BoneSpan span) {
     BinaryenModuleRef module = module_of(function);
     BoneWasmExpr check = enter(function, bone_wasm_offset(function->emitter, span.start),
         bone_wasm_offset(function->emitter, span.end));
-    if (bone_ir_requires_located_at_call(function->emitter->ir, callee)) {
-        /* Where the callee reports a violated `requires`. */
-        function->emitter->call_span_used = true;
-        BoneWasmExpr children[2] = {
-            BinaryenGlobalSet(module, BONE_WASM_GLOBAL_CALL_SPAN, constant(function,
-                (int64_t)(((uint64_t)span.start << 32) | (uint64_t)span.end))),
-            check,
-        };
-        check = BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
-    }
     if (count == 0) {
         BoneWasmExpr children[2] = {check, BinaryenCall(module, name, NULL, 0, I64)};
         return BinaryenBlock(module, NULL, children, 2, I64);
@@ -1396,11 +1386,27 @@ static void check_call_failure(BoneWasmFunction *function, BoneWasmExprList *lis
  * arguments' setup comes first. Releases the argument arrays.
  */
 static BoneWasmExpr finish_call(BoneWasmFunction *function, BoneWasmExpr call,
-    CallArguments *arguments, BoneSpan span) {
+    CallArguments *arguments, BoneSpan span, BoneIrCallableId callee) {
     const BoneIr *ir = function->emitter->ir;
+    BinaryenModuleRef module = module_of(function);
     BoneWasmExprList list = arguments->setup;
     BinaryenIndex result = new_local(function);
-    push(function, &list, set(function, result, call));
+    if (!bone_ir_offset_in_prelude(ir, span.start)
+        && (callee == BONE_IR_NONE || bone_ir_callable_in_prelude(ir, callee))) {
+        /* A call from the program's code that can run the prelude's (a
+           function value's callee is not known here): while it runs, a
+           runtime error in the prelude is reported at it (see bone:fail). */
+        BinaryenIndex saved = new_local(function);
+        push(function, &list, set(function, saved,
+            BinaryenGlobalGet(module, BONE_WASM_GLOBAL_CALL_SPAN, I64)));
+        push(function, &list, BinaryenGlobalSet(module, BONE_WASM_GLOBAL_CALL_SPAN,
+            constant(function, (int64_t)(((uint64_t)span.start << 32) | (uint64_t)span.end))));
+        push(function, &list, set(function, result, call));
+        push(function, &list, BinaryenGlobalSet(module, BONE_WASM_GLOBAL_CALL_SPAN,
+            get(function, saved)));
+    } else {
+        push(function, &list, set(function, result, call));
+    }
     check_call_failure(function, &list);
     for (size_t index = 0; index < arguments->operands.count; ++index) {
         if (arguments->cells[index] == SIZE_MAX) continue;
@@ -1497,8 +1503,9 @@ static BoneWasmExpr lower_function_call(BoneWasmFunction *function,
     lower_arguments(function, &arguments, 0, (BoneIrExpressionId)(expression - ir->expressions),
         expression->as.call.callable);
     BoneWasmExpr call = call_body(function, callee_unit(function, expression),
-        arguments.values, arguments.count, expression->span, expression->as.call.callable);
-    return finish_call(function, call, &arguments, expression->span);
+        arguments.values, arguments.count, expression->span);
+    return finish_call(function, call, &arguments, expression->span,
+        expression->as.call.callable);
 }
 
 /*
@@ -1535,8 +1542,10 @@ static BoneWasmExpr lower_method_call(BoneWasmFunction *function,
     lower_arguments(function, &arguments, 1, scope, BONE_IR_NONE);
     BoneWasmExpr call = call_body(function,
         bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY, method),
-        arguments.values, arguments.count, expression->span, method);
-    if (cell == SIZE_MAX) return finish_call(function, call, &arguments, expression->span);
+        arguments.values, arguments.count, expression->span);
+    if (cell == SIZE_MAX) {
+        return finish_call(function, call, &arguments, expression->span, method);
+    }
 
     /* The receiver is written back before the other inout arguments. */
     BoneWasmExprList list = {0};
@@ -1547,7 +1556,7 @@ static BoneWasmExpr lower_method_call(BoneWasmFunction *function,
         cell, expression->span));
     push(function, &list, get(function, result));
     BoneWasmExpr sequenced = sequence(function, &list, I64);
-    return finish_call(function, sequenced, &arguments, expression->span);
+    return finish_call(function, sequenced, &arguments, expression->span, method);
 }
 
 /* Capabilities and function values */
@@ -1596,7 +1605,7 @@ static BoneWasmExpr lower_value_call(BoneWasmFunction *function,
     arguments.values[0] = load(function, get(function, callee), 1);
     span_arguments(function, &arguments, expression->span);
     return finish_call(function, call_function_value(function, callee, &arguments),
-        &arguments, expression->span);
+        &arguments, expression->span, BONE_IR_NONE);
 }
 
 /* `receiver.operation(operands)`: straight to the operation's dispatch unit. */
@@ -1621,7 +1630,8 @@ static BoneWasmExpr lower_operation_call(BoneWasmFunction *function,
         bone_wasm_unit(function->emitter, BONE_WASM_UNIT_OPERATION,
             expression->as.call.callable),
         arguments.values, (BinaryenIndex)arguments.count, I64);
-    return finish_call(function, call, &arguments, expression->span);
+    return finish_call(function, call, &arguments, expression->span,
+        expression->as.call.callable);
 }
 
 /* A function used as a value: one shared static object per function. */
@@ -2802,32 +2812,11 @@ static void lower_preconditions(BoneWasmFunction *function, BoneWasmExprList *li
     const BoneIr *ir = function->emitter->ir;
     BinaryenModuleRef module = module_of(function);
     alias_requirement_inputs(function);
-    /* A prelude function's clauses are reported at its call, whose span is
-       taken before a clause can call anything. */
-    BinaryenIndex call_span = BONE_WASM_NO_LOCAL;
     for (size_t index = 0; index < contract_count(function); ++index) {
         const BoneIrObligation *obligation = contract_at(function, index);
         if (obligation->kind != BONE_CONTRACT_REQUIRES) continue;
-        if (!bone_ir_requires_located_at_call(ir, function->instance->callable)) {
-            push(function, list, check_predicate(function, obligation,
-                BONE_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
-            continue;
-        }
-        if (call_span == BONE_WASM_NO_LOCAL) {
-            function->emitter->call_span_used = true;
-            call_span = new_local(function);
-            push(function, list, set(function, call_span,
-                BinaryenGlobalGet(module, BONE_WASM_GLOBAL_CALL_SPAN, I64)));
-        }
-        static const char message[] = "requires contract was not satisfied";
-        push(function, list, BinaryenIf(module,
-            negated(function, truthy(function, lower_expression(function, obligation->predicate))),
-            bone_wasm_fail_at(function->emitter, BONE_INTERPRETER_REQUIRE_VIOLATION,
-                BinaryenUnary(module, BinaryenWrapInt64(), BinaryenBinary(module,
-                    BinaryenShrUInt64(), get(function, call_span), constant(function, 32))),
-                BinaryenUnary(module, BinaryenWrapInt64(), get(function, call_span)),
-                message),
-            NULL));
+        push(function, list, check_predicate(function, obligation,
+            BONE_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
     }
     for (size_t index = 0; index < contract_count(function); ++index) {
         const BoneIrObligation *obligation = contract_at(function, index);
@@ -3225,21 +3214,6 @@ static BoneWasmExpr *forward_parameters(BoneWasmFunction *function, BoneWasmExpr
     return values;
 }
 
-/* Where the operation's clauses report a violated `requires`, when that is
-   at the call (see lower_preconditions): the span the caller passed. */
-static void pass_call_span(BoneWasmFunction *function, BoneWasmExprList *list) {
-    if (!bone_ir_requires_located_at_call(function->emitter->ir,
-        function->instance->callable)) return;
-    BinaryenModuleRef module = module_of(function);
-    function->emitter->call_span_used = true;
-    push(function, list, BinaryenGlobalSet(module, BONE_WASM_GLOBAL_CALL_SPAN,
-        BinaryenBinary(module, BinaryenOrInt64(),
-            BinaryenBinary(module, BinaryenShlInt64(),
-                BinaryenUnary(module, BinaryenExtendUInt32(), span_parameter(function, 0)),
-                constant(function, 32)),
-            BinaryenUnary(module, BinaryenExtendUInt32(), span_parameter(function, 1)))));
-}
-
 /* The capability a host operation mints, a result that derives from Self,
    or BONE_IR_NONE when it returns data. */
 static BoneIrDefinitionId minted_capability(const BoneIr *ir, const BoneIrCallable *callable) {
@@ -3324,7 +3298,6 @@ static BoneWasmExpr lower_host_operation(BoneWasmFunction *function) {
             "bodyless capability operations do not support inout writeback"));
         return sequence(function, &list, BinaryenTypeUnreachable());
     }
-    pass_call_span(function, &list);
     lower_preconditions(function, &list, false);
     /* A failing host call has no code of its own to say where it was made. */
     push(function, &list, BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_START,
@@ -3438,8 +3411,7 @@ BoneWasmExpr bone_wasm_lower_operation(BoneWasmFunction *function) {
         BoneWasmExpr *values = forward_parameters(function, get(function, 0), 0, &count);
         push(function, &list, enter(function, span_parameter(function, 0),
             span_parameter(function, 1)));
-        pass_call_span(function, &list);
-        push(function, &list, values == NULL ? BinaryenUnreachable(module)
+            push(function, &list, values == NULL ? BinaryenUnreachable(module)
             : BinaryenCall(module, bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY,
                 function->instance->callable), values, (BinaryenIndex)count, I64));
         free(values);

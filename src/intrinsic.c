@@ -11,7 +11,6 @@ static const struct {
     {"bytes", BONE_INTRINSIC_BYTES},
     {"text.length", BONE_INTRINSIC_TEXT_LENGTH},
     {"int.to_text", BONE_INTRINSIC_INT_TO_TEXT},
-    {"int.abs", BONE_INTRINSIC_INT_ABS},
     {"int.bit_and", BONE_INTRINSIC_INT_BIT_AND},
     {"int.bit_or", BONE_INTRINSIC_INT_BIT_OR},
     {"int.bit_xor", BONE_INTRINSIC_INT_BIT_XOR},

@@ -911,10 +911,8 @@ static void define_globals(BoneWasmEmitter *emitter, size_t heap_base) {
         bone_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_FREEING, BinaryenTypeInt64(), true,
         bone_wasm_i64(emitter, 0));
-    if (emitter->call_span_used) {
-        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_CALL_SPAN, BinaryenTypeInt64(), true,
-            bone_wasm_i64(emitter, 0));
-    }
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_CALL_SPAN, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
     if (emitter->failure_used || emitter->render_used) {
         (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
             bone_wasm_i64(emitter, 0));
