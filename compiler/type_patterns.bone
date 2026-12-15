@@ -1,0 +1,559 @@
+module typecheck
+
+use resolved.DeclarationKind
+use resolver.text_value
+use syntax.{Field, Pattern, Span, pattern_span}
+use types.{Ty, nominal_declaration}
+
+// The analysis of patterns (`bone_type_match_useful` and the functions
+// around it): whether a `match` or a `recover` block is exhaustive, which of
+// its arms and alternatives can be reached, and whether the pattern of a
+// `let` or a loop matches every value. It asks whether a candidate row of
+// patterns matches a value that no row of a matrix does: one row for each
+// earlier arm, one column for each part of the value. A cell that is none
+// is a wildcard.
+
+/// The constructor a pattern begins with (`BoneMatchConstructor`).
+enum Head {
+    /// `true` or `false`.
+    boolean(value: Bool),
+    /// The variant at this place among its enum's.
+    variant(index: Int64),
+    /// A tuple or a record: the one constructor of its type.
+    product,
+    /// An Int64 literal or range.
+    integer(pattern: Pattern),
+    /// A text literal.
+    text(span: Span),
+    /// One Int64 value: a piece of an interval.
+    value(number: Int64),
+    /// Alternatives, which the analysis expands before it compares
+    /// constructors.
+    alternatives,
+}
+
+/// What a pattern matches of the values of its type
+/// (`BonePatternCoverage`).
+enum Coverage { invalid, total, partial }
+
+/// The state of one question to the analysis: how many steps it took,
+/// whether it gave up, whether it looks for every alternative that adds a
+/// value, and those it found, by span.
+record Analysis {
+    steps: Int64,
+    overflow: Bool,
+    tracking: Bool,
+    reached: Map<(Int64, Int64), ()>,
+}
+
+function analysis(tracking: Bool) -> Analysis effects { pure } {
+    return Analysis { steps = 0, overflow = false, tracking, reached = [:] }
+}
+
+/// The constructor of a cell in a column of the type, or none for a
+/// wildcard or a binding.
+function head(c: Checker, cell: Option<Pattern>, ty: Ty) -> Option<Head> effects { pure } {
+    let some(pattern) = cell else { return Option.none }
+    return match pattern {
+        boolean(_, value) => Option.some(Head.boolean(value))
+        integer(_) | range(_, _, _) => Option.some(Head.integer(pattern))
+        text(span) => Option.some(Head.text(span))
+        variant(_, name, _) => {
+            let definition = nominal_declaration(ty)
+            let found = if definition >= 0 && kind_of(c, definition) == DeclarationKind.enum_ {
+                variant_named(c, definition, text_of(c, name))
+            } else {
+                -1
+            }
+            if found < 0 { Option.none } else { Option.some(Head.variant(found)) }
+        }
+        tuple(_, _) | record_pattern(_, _, _) => Option.some(Head.product)
+        alternatives(_, _) => Option.some(Head.alternatives)
+        _ => Option.none
+    }
+}
+
+function is_alternatives(cell: Option<Pattern>) -> Bool effects { pure } {
+    return cell is some(alternatives(_, _))
+}
+
+/// The Int64 values a literal or range pattern matches, as an inclusive
+/// interval; a half-open range excludes its second bound, so an empty one
+/// has a first bound above its second (`bone_type_pattern_interval`).
+function interval(c: Checker, pattern: Pattern) -> Option<(Int64, Int64)> effects { pure } {
+    let bytes = source_bytes(c)
+    if pattern is integer(span) {
+        let some(value) = pattern_value(bytes, span) else { return Option.none }
+        return Option.some((value, value))
+    }
+    let range(_, low, high) = pattern else { return Option.none }
+    let some(from) = pattern_value(bytes, low) else { return Option.none }
+    let some(to) = pattern_value(bytes, high) else { return Option.none }
+    if contains(slice(c.build.sources[c.source].text, low.end, high.start), "..=") { return Option.some((from, to)) }
+    let least = -9223372036854775807 - 1
+    if to == least { return Option.some((if from == least { 9223372036854775807 } else { from }, least)) }
+    return Option.some((from, to - 1))
+}
+
+/// Whether a row's constructor is the one a matrix is specialized to
+/// (`bone_type_match_constructor_same`). An integer candidate is split into
+/// values before it is compared, and alternatives are expanded, so neither
+/// is compared with its own kind.
+function same(c: Checker, actual: Head, wanted: Head) -> Bool effects { pure } {
+    return match actual {
+        integer(pattern) => wanted is value(number) && interval(c, pattern) is some((low, high)) && low <= number
+            && number <= high
+        boolean(left) => wanted is boolean(right) && left == right
+        variant(left) => wanted is variant(right) && left == right
+        product => wanted is product
+        text(left) => {
+            let source = c.build.sources[c.source]
+            wanted is text(right) && text_value(source, left) == text_value(source, right)
+        }
+        _ => false
+    }
+}
+
+/// The types of the parts of a value of the type that a constructor takes,
+/// or none when the constructor is not one of the type's
+/// (`bone_type_match_constructor_fields`).
+function head_fields(c: Checker, ty: Ty, wanted: Head) -> Option<List<Ty>> effects { pure } {
+    if wanted is boolean(_) | integer(_) | text(_) {
+        let fits = match wanted {
+            boolean(_) => ty == Ty.boolean
+            integer(_) => ty == Ty.int64
+            _ => ty == Ty.text
+        }
+        return if fits { Option.some([]) } else { Option.none }
+    }
+    if wanted is product {
+        if ty is tuple(elements) { return Option.some(elements) }
+    }
+    let definition = nominal_declaration(ty)
+    if definition < 0 { return Option.none }
+    var declared: List<Field> = []
+    if wanted is variant(index) {
+        let variants = variants_of(c, definition)
+        if kind_of(c, definition) != DeclarationKind.enum_ || index >= length(variants) { return Option.none }
+        declared = payload_of(variants[index])
+    } else if wanted is product && kind_of(c, definition) == DeclarationKind.record_ {
+        declared = record_fields(c, definition)
+    } else {
+        return Option.none
+    }
+    var parts: List<Ty> = []
+    for field in declared { parts += [field_template(c, ty, definition, field)] }
+    return Option.some(parts)
+}
+
+/// Whether every part a constructor takes may have a value
+/// (`bone_type_match_constructor_inhabited`).
+function head_inhabited(c: Checker, ty: Ty, wanted: Head) -> Bool effects { pure } {
+    let some(parts) = head_fields(c, ty, wanted) else { return true }
+    return all part in parts { inhabited(c, part) }
+}
+
+/// The pattern of a constructor pattern's part at ordinal, or none
+/// (`bone_type_pattern_constructor_child`).
+function part_of(c: Checker, cell: Option<Pattern>, ordinal: Int64, ty: Ty) -> Option<Pattern> effects { pure } {
+    let some(pattern) = cell else { return Option.none }
+    return match pattern {
+        variant(_, _, payload) => match payload {
+            some(elements) => get(elements, ordinal)
+            none => Option.none
+        }
+        tuple(_, elements) => get(elements, ordinal)
+        record_pattern(_, _, fields) => {
+            let definition = nominal_declaration(ty)
+            let text = c.build.sources[c.source].text
+            var found: Option<Pattern> = Option.none
+            for field in fields {
+                if field_named(c, definition, text, field.name) == ordinal {
+                    found = field.pattern
+                    break
+                }
+            }
+            found
+        }
+        _ => Option.none
+    }
+}
+
+/// The rows of a matrix whose first cell is wanted, or a wildcard, with
+/// that cell replaced by its arity parts; with wanted none, the rows whose
+/// first cell is a wildcard (`bone_type_match_specialize`). None when the
+/// matrix would exceed the limit of the analysis.
+function specialize(c: Checker, a: inout Analysis, rows: List<List<Option<Pattern>>>, columns: Int64, ty: Ty,
+    wanted: Option<Head>, arity: Int64) -> Option<List<List<Option<Pattern>>>>
+effects { pure }
+{
+    if length(rows) != 0 && columns - 1 + arity > 8192 / length(rows) {
+        a.overflow = true
+        return Option.none
+    }
+    var result: List<List<Option<Pattern>>> = []
+    for row in rows {
+        let actual = head(c, row[0], ty)
+        if actual is some(found) {
+            let some(target) = wanted else { continue }
+            if !same(c, found, target) { continue }
+        }
+        var output: List<Option<Pattern>> = []
+        for index in 0 .. arity {
+            output += [if actual is none { Option.none } else { part_of(c, row[0], index, ty) }]
+        }
+        result += [output + slice(row, 1, columns)]
+    }
+    return Option.some(result)
+}
+
+/// The matrix with each row whose first cell is alternatives replaced by
+/// one row for each alternative, in order (`bone_type_match_expand`).
+function expand(rows: List<List<Option<Pattern>>>, columns: Int64, a: inout Analysis)
+    -> Option<List<List<Option<Pattern>>>>
+effects { pure }
+{
+    var count = 0
+    for row in rows {
+        count += match row[0] {
+            some(alternatives(_, choices)) => length(choices)
+            _ => 1
+        }
+    }
+    if count > 8192 / columns {
+        a.overflow = true
+        return Option.none
+    }
+    var result: List<List<Option<Pattern>>> = []
+    for row in rows {
+        if row[0] is some(alternatives(_, choices)) {
+            let rest = slice(row, 1, columns)
+            for choice in choices { result += [[Option.some(choice)] + rest] }
+        } else {
+            result += [row]
+        }
+    }
+    return Option.some(result)
+}
+
+/// Whether the candidate matches a value of the types that no row does
+/// (`bone_type_match_useful`). With a.tracking it tries every alternative
+/// of the candidate and records those that match such a value.
+function useful(c: Checker, a: inout Analysis, rows: List<List<Option<Pattern>>>, columns: Int64,
+    candidate: List<Option<Pattern>>, types: List<Ty>, depth: Int64) -> Bool
+effects { pure }
+decreases { 2 * (64 - depth) + 1 }
+{
+    if a.overflow { return false }
+    if depth >= 64 || a.steps >= 8192 {
+        a.overflow = true
+        return false
+    }
+    a.steps += 1
+    if columns == 0 { return length(rows) == 0 }
+    let ty = types[0]
+    if !inhabited(c, ty) { return false }
+    if any row in rows { is_alternatives(row[0]) } {
+        let some(expanded) = expand(rows, columns, inout a) else { return false }
+        return useful(c, inout a, expanded, columns, candidate, types, depth + 1)
+    }
+    let rest = slice(candidate, 1, columns)
+    let rest_types = slice(types, 1, columns)
+    if candidate[0] is some(alternatives(_, choices)) {
+        // Each alternative is tried against the rows and the alternatives
+        // before it.
+        if length(rows) + length(choices) > 8192 / columns {
+            a.overflow = true
+            return false
+        }
+        var extended = rows
+        var found = false
+        for choice in choices {
+            if a.overflow { break }
+            let alternative = [Option.some(choice)] + rest
+            if useful(c, inout a, extended, columns, alternative, types, depth + 1) {
+                found = true
+                let span = pattern_span(choice)
+                a.reached[(span.start, span.end)] = ()
+                if !a.tracking { break }
+            }
+            extended += [alternative]
+        }
+        return found
+    }
+    if all column in 0 .. columns { head(c, candidate[column], types[column]) is none } {
+        for row in rows {
+            if all column in 0 .. columns { head(c, row[column], types[column]) is none } { return false }
+        }
+    }
+    let direct = head(c, candidate[0], ty)
+    if direct is some(integer(_)) { return useful_interval(c, inout a, rows, columns, candidate, types, depth) }
+    let definition = nominal_declaration(ty)
+    let product = ty is tuple(_) || (definition >= 0 && kind_of(c, definition) == DeclarationKind.record_)
+    let closed_enum = definition >= 0 && kind_of(c, definition) == DeclarationKind.enum_
+    // A wildcard against a column with no constructor in any row is useful
+    // exactly when the rest of the candidate is useful against the rows'
+    // rest; trying each constructor would only repeat that question.
+    let complete = (ty == Ty.boolean || product || closed_enum)
+        && (direct is some(_) || any row in rows { head(c, row[0], ty) is some(_) })
+    if direct is none && !complete {
+        let some(defaults) = specialize(c, inout a, rows, columns, ty, Option.none, 0) else { return false }
+        return useful(c, inout a, defaults, columns - 1, rest, rest_types, depth + 1)
+    }
+    var heads: List<Head> = []
+    if direct is some(found) {
+        heads = [found]
+    } else if ty == Ty.boolean {
+        heads = [Head.boolean(true), Head.boolean(false)]
+    } else if product {
+        heads = [Head.product]
+    } else {
+        for index in 0 .. length(variants_of(c, definition)) { heads += [Head.variant(index)] }
+    }
+    var found = false
+    for wanted in heads {
+        if !head_inhabited(c, ty, wanted) { continue }
+        let some(fields) = head_fields(c, ty, wanted) else { return false }
+        let arity = length(fields)
+        let some(specialized) = specialize(c, inout a, rows, columns, ty, Option.some(wanted), arity) else {
+            return false
+        }
+        var parts: List<Option<Pattern>> = []
+        for index in 0 .. arity { parts += [if direct is some(_) { part_of(c, candidate[0], index, ty) } else { Option.none }] }
+        if useful(c, inout a, specialized, columns - 1 + arity, parts + rest, fields + rest_types, depth + 1) {
+            if !a.tracking { return true }
+            found = true
+        }
+    }
+    return found
+}
+
+/// useful for a candidate whose first cell is an Int64 literal or range
+/// (`bone_type_match_useful_interval`). Its interval is split at the bounds
+/// of the rows' literals and ranges into pieces that each row contains or
+/// misses; the candidate is useful when, for one piece, the rows that
+/// contain it leave the rest of the candidate useful.
+function useful_interval(c: Checker, a: inout Analysis, rows: List<List<Option<Pattern>>>, columns: Int64,
+    candidate: List<Option<Pattern>>, types: List<Ty>, depth: Int64) -> Bool
+effects { pure }
+decreases { 2 * (64 - depth) }
+{
+    let some(pattern) = candidate[0] else { return false }
+    let some((low, high)) = interval(c, pattern) else { return false }
+    if low > high { return false }
+    var starts = [low]
+    for row in rows {
+        let some(row_pattern) = row[0] else { continue }
+        let some((row_low, row_high)) = interval(c, row_pattern) else { continue }
+        if row_low > row_high { continue }
+        if row_low > low && row_low <= high { starts += [row_low] }
+        if row_high >= low && row_high < high { starts += [row_high + 1] }
+    }
+    let sorted = sort_by(starts, function(left: Int64, right: Int64) -> Bool effects { pure } { left < right })
+    let rest = slice(candidate, 1, columns)
+    let rest_types = slice(types, 1, columns)
+    var found = false
+    for index in 0 .. length(sorted) {
+        if a.overflow { break }
+        if index != 0 && sorted[index] == sorted[index - 1] { continue }
+        let some(specialized) = specialize(c, inout a, rows, columns, types[0], Option.some(Head.value(sorted[index])), 0) else {
+            break
+        }
+        if useful(c, inout a, specialized, columns - 1, rest, rest_types, depth + 1) {
+            found = true
+            if !a.tracking { break }
+        }
+    }
+    return found
+}
+
+/// The patterns a pattern is made of.
+function parts(pattern: Pattern) -> List<Pattern> effects { pure } {
+    return match pattern {
+        variant(_, _, payload) => match payload {
+            some(elements) => elements
+            none => []
+        }
+        record_pattern(_, _, fields) => {
+            var inner: List<Pattern> = []
+            for field in fields {
+                if field.pattern is some(written) { inner += [written] }
+            }
+            inner
+        }
+        tuple(_, elements) | alternatives(_, elements) => elements
+        _ => []
+    }
+}
+
+/// Whether a pattern has alternatives (`bone_type_alternatives_clear`).
+function has_alternatives(pattern: Pattern, depth: Int64) -> Bool effects { pure }
+decreases { 64 - depth }
+{
+    if depth >= 64 { return false }
+    return pattern is alternatives(_, _) || any part in parts(pattern) { has_alternatives(part, depth + 1) }
+}
+
+/// Reports each alternative in a pattern that the analysis never found
+/// useful, but not those inside one already reported
+/// (`bone_type_alternatives_report`).
+function report_alternatives(c: inout Checker, pattern: Pattern, reached: Map<(Int64, Int64), ()>, depth: Int64) -> ()
+effects { pure }
+decreases { 64 - depth }
+{
+    if depth >= 64 { return }
+    for part in parts(pattern) {
+        let span = pattern_span(part)
+        if pattern is alternatives(_, _) && get(reached, (span.start, span.end)) is none {
+            report(inout c, span.start, "BONE-MATCH-001",
+                "this alternative is unreachable: every value it matches is matched before it")
+            continue
+        }
+        report_alternatives(inout c, part, reached, depth + 1)
+    }
+}
+
+/// Whether an arm's pattern (none for one that tests the type alone)
+/// matches a value of the type that the rows do not, and whether the
+/// analysis gave up (`bone_type_arm_useful`). When it is useful, each
+/// alternative in it that adds nothing is reported.
+function arm_useful(c: inout Checker, rows: List<Option<Pattern>>, pattern: Option<Pattern>, ty: Ty) -> (Bool, Bool)
+effects { pure }
+{
+    let tracked = match pattern {
+        some(written) => has_alternatives(written, 0)
+        none => false
+    }
+    var a = analysis(tracked)
+    var matrix: List<List<Option<Pattern>>> = []
+    for row in rows { matrix += [[row]] }
+    let found = useful(c, inout a, matrix, 1, [pattern], [ty], 0)
+    if tracked && found && !a.overflow {
+        if pattern is some(written) { report_alternatives(inout c, written, a.reached, 0) }
+    }
+    return (found, a.overflow)
+}
+
+/// Whether a value of the type matches none of the rows, and whether the
+/// analysis gave up.
+function missing(c: Checker, rows: List<Option<Pattern>>, ty: Ty) -> (Bool, Bool) effects { pure } {
+    var a = analysis(false)
+    var matrix: List<List<Option<Pattern>>> = []
+    for row in rows { matrix += [[row]] }
+    let found = useful(c, inout a, matrix, 1, [Option.none], [ty], 0)
+    return (found, a.overflow)
+}
+
+function report_overflow(c: inout Checker, start: Int64) -> () effects { pure } {
+    report(inout c, start, "BONE-MATCH-002", "nested match analysis exceeds the deterministic complexity limit")
+}
+
+/// Whether a pattern has a literal (`bone_type_pattern_has_literal`).
+function has_literal(pattern: Pattern, depth: Int64) -> Bool effects { pure }
+decreases { 64 - depth }
+{
+    if depth >= 64 { return false }
+    return pattern is integer(_) | text(_) | range(_, _, _) || any part in parts(pattern) { has_literal(part, depth + 1) }
+}
+
+/// The message for a `match` that misses a value.
+function not_exhaustive(rows: List<Option<Pattern>>) -> Text effects { pure } {
+    if any row in rows { row is some(written) && has_literal(written, 0) } {
+        return "match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding"
+    }
+    return "match expression is not exhaustive"
+}
+
+/// Types a pattern that names the parts of a value of the type and tells
+/// whether it matches every value (`bone_type_pattern_coverage`). An
+/// invalid pattern has been reported, and it and its names have the error
+/// type.
+function pattern_coverage(c: inout Checker, pattern: Pattern, ty: Ty) -> Coverage effects { pure } {
+    if ty is error | unknown | never {
+        poison(inout c, pattern, 0)
+        return if ty == Ty.never { Coverage.total } else { Coverage.invalid }
+    }
+    if !pattern_type(inout c, pattern, ty, 0) {
+        poison(inout c, pattern, 0)
+        return Coverage.invalid
+    }
+    if !inhabited(c, ty) { return Coverage.total }
+    let (found, overflow) = missing(c, [Option.some(pattern)], ty)
+    if overflow {
+        report_overflow(inout c, pattern_span(pattern).start)
+        return Coverage.invalid
+    }
+    return if found { Coverage.partial } else { Coverage.total }
+}
+
+/// Whether a type may have a value (`bone_type_maybe_finitely_inhabited`).
+function inhabited(c: Checker, ty: Ty) -> Bool effects { pure } {
+    var steps = 0
+    let result = inhabitation(c, ty, [], 0, inout steps)
+    return result != 1 && result != 2
+}
+
+/// 0 inhabited, 1 empty, 2 a cycle, 3 indeterminate.
+function inhabitation(c: Checker, ty: Ty, stack: List<Ty>, depth: Int64, steps: inout Int64) -> Int64 effects { pure }
+decreases { 2 * (64 - depth) }
+{
+    if depth >= 64 || steps >= 1024 { return 3 }
+    steps += 1
+    if ty == Ty.never { return 1 }
+    if ty is unknown | error | parameter(_, _) | self_type(_) { return 3 }
+    if any seen in stack { seen == ty } { return 2 }
+    let deeper = stack + [ty]
+    if ty is tuple(elements) {
+        var result = 0
+        for element in elements {
+            let child = inhabitation(c, element, deeper, depth + 1, inout steps)
+            if child == 1 { return child }
+            if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
+        }
+        return result
+    }
+    let definition = nominal_declaration(ty)
+    if definition < 0 { return 0 }
+    if kind_of(c, definition) == DeclarationKind.record_ {
+        return fields_inhabitation(c, ty, definition, record_fields(c, definition), deeper, depth + 1, inout steps)
+    }
+    if kind_of(c, definition) != DeclarationKind.enum_ { return 0 }
+    var result = 1
+    for variant in variants_of(c, definition) {
+        let constructor = fields_inhabitation(c, ty, definition, payload_of(variant), deeper, depth + 1, inout steps)
+        if constructor == 0 { return 0 }
+        if constructor == 3 { result = 3 } else if constructor == 2 && result == 1 { result = 2 }
+    }
+    return result
+}
+
+function fields_inhabitation(c: Checker, owner: Ty, definition: Int64, fields: List<Field>, stack: List<Ty>,
+    depth: Int64, steps: inout Int64) -> Int64
+effects { pure }
+decreases { 2 * (64 - depth) + 1 }
+{
+    var result = 0
+    for field in fields {
+        let child = inhabitation(c, field_template(c, owner, definition, field), stack, depth, inout steps)
+        if child == 1 { return child }
+        if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
+    }
+    return result
+}
+
+function field_named(c: Checker, definition: Int64, text: Text, name: Span) -> Int64 effects { pure } {
+    let wanted = slice(text, name.start, name.end)
+    var index = 0
+    for field in record_fields(c, definition) {
+        if declared_text(c, definition, field.name) == wanted { return index }
+        index += 1
+    }
+    return -1
+}
+
+function field_template(c: Checker, owner: Ty, definition: Int64, field: Field) -> Ty effects { pure } {
+    return match get(c.written, written_key(c, definition, field.written)) {
+        some(ty) => member_template(owner, ty)
+        none => Ty.unknown
+    }
+}
