@@ -15,7 +15,6 @@ typedef struct {
     SolDiagnostics *diagnostics;
     SolObligation *obligation;
     size_t depth;
-    bool malformed;
     bool allocation_failed;
     bool depth_reported;
     bool in_loop_specification;
@@ -167,13 +166,7 @@ static void sol_contract_arguments(
     SolArgumentId argument,
     bool in_old
 ) {
-    size_t traversed = 0;
     while (argument != SOL_AST_NONE) {
-        if (argument >= lowerer->syntax->argument_count
-            || traversed++ >= lowerer->syntax->argument_count) {
-            lowerer->malformed = true;
-            return;
-        }
         const SolArgument *entry = &lowerer->syntax->arguments[argument];
         sol_contract_expression(lowerer, entry->value, in_old);
         argument = entry->next;
@@ -284,44 +277,12 @@ static void sol_contract_statements(
     SolStatementId statement,
     bool in_old
 ) {
-    size_t traversed = 0;
     while (statement != SOL_AST_NONE) {
-        if (statement >= lowerer->syntax->statement_count
-            || traversed++ >= lowerer->syntax->statement_count) {
-            lowerer->malformed = true;
-            return;
-        }
         const SolStatement *entry = &lowerer->syntax->statements[statement];
-        if ((int)entry->kind < 0 || entry->kind > SOL_STATEMENT_FOR) {
-            lowerer->malformed = true;
-            return;
-        }
         if (entry->kind == SOL_STATEMENT_FOR) {
             sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
                 "loops are not allowed in contract or refinement predicates; "
                 "'all', 'any', 'count' and 'sum' go through a list, a map or a range");
-        }
-        if ((entry->kind == SOL_STATEMENT_LOOP
-                || entry->kind == SOL_STATEMENT_WHILE)
-            && (entry->as.loop_statement.body
-                    >= lowerer->syntax->expression_count
-                || lowerer->syntax->expressions[
-                    entry->as.loop_statement.body
-                ].kind != SOL_EXPR_BLOCK
-                || (entry->kind == SOL_STATEMENT_LOOP
-                    && entry->as.loop_statement.condition != SOL_AST_NONE)
-                || (entry->kind == SOL_STATEMENT_WHILE
-                    && entry->as.loop_statement.condition
-                        >= lowerer->syntax->expression_count))) {
-            lowerer->malformed = true;
-            return;
-        }
-        if ((entry->kind == SOL_STATEMENT_BREAK
-                || entry->kind == SOL_STATEMENT_CONTINUE)
-            && (entry->next != SOL_AST_NONE
-                || entry->as.expression != SOL_AST_NONE)) {
-            lowerer->malformed = true;
-            return;
         }
         if (entry->kind == SOL_STATEMENT_RETURN) {
             sol_contract_error(
@@ -434,10 +395,6 @@ static void sol_contract_expression(
     SolExprId expression_id,
     bool in_old
 ) {
-    if (expression_id >= lowerer->syntax->expression_count) {
-        lowerer->malformed = true;
-        return;
-    }
     if (lowerer->depth >= 256) {
         if (!lowerer->depth_reported) {
             sol_contract_error(
@@ -512,13 +469,7 @@ static void sol_contract_expression(
         case SOL_EXPR_MATCH: {
             sol_contract_expression(lowerer, expression->as.match_expr.scrutinee, in_old);
             SolMatchArmId arm = expression->as.match_expr.first_arm;
-            size_t traversed = 0;
             while (arm != SOL_AST_NONE) {
-                if (arm >= lowerer->syntax->match_arm_count
-                    || traversed++ >= lowerer->syntax->match_arm_count) {
-                    lowerer->malformed = true;
-                    break;
-                }
                 const SolMatchArm *entry = &lowerer->syntax->match_arms[arm];
                 if (entry->guard != SOL_AST_NONE) {
                     sol_contract_expression(lowerer, entry->guard, in_old);
@@ -545,13 +496,7 @@ static void sol_contract_expression(
             );
             sol_contract_expression(lowerer, expression->as.try_expr.call, in_old);
             SolMatchArmId arm = expression->as.try_expr.first_arm;
-            size_t traversed = 0;
             while (arm != SOL_AST_NONE) {
-                if (arm >= lowerer->syntax->match_arm_count
-                    || traversed++ >= lowerer->syntax->match_arm_count) {
-                    lowerer->malformed = true;
-                    break;
-                }
                 const SolMatchArm *entry = &lowerer->syntax->match_arms[arm];
                 if (entry->guard != SOL_AST_NONE) {
                     sol_contract_expression(lowerer, entry->guard, in_old);
@@ -670,8 +615,7 @@ bool sol_contract_validate_guard(
         .validating_guard = true,
     };
     sol_contract_expression(&lowerer, guard, false);
-    return !lowerer.malformed && !lowerer.allocation_failed
-        && !diagnostics->allocation_failed;
+    return !lowerer.allocation_failed && !diagnostics->allocation_failed;
 }
 
 static SolType sol_contract_owner_result(
@@ -786,13 +730,7 @@ static void sol_contract_lower_loops(SolContractLowerer *lowerer) {
                 "a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect");
         }
         SolLoopInvariantId invariant = loop->as.loop_statement.first_invariant;
-        size_t traversed = 0;
         while (invariant != SOL_AST_NONE) {
-            if (invariant >= lowerer->syntax->loop_invariant_count
-                || traversed++ >= lowerer->syntax->loop_invariant_count) {
-                lowerer->malformed = true;
-                break;
-            }
             const SolLoopInvariant *entry
                 = &lowerer->syntax->loop_invariants[invariant];
             SolSpan span = lowerer->syntax->expressions[entry->expression].span;
@@ -820,7 +758,7 @@ static void sol_contract_lower_loops(SolContractLowerer *lowerer) {
                 SOL_LOOP_OBLIGATION_DECREASES_STRICT,
                 statement, fact, decreases, span);
         }
-        if (lowerer->malformed || lowerer->allocation_failed) break;
+        if (lowerer->allocation_failed) break;
     }
     if (!lowerer->allocation_failed && lowerer->contracts->loop_obligation_count > 1) {
         qsort(lowerer->contracts->loop_obligations,
@@ -905,10 +843,6 @@ bool sol_contract_lower(
         for (size_t condition_id = 0; condition_id < count; ++condition_id) {
             const SolContractCondition *condition
                 = &syntax->contract_conditions[condition_id];
-            if (condition->owner_clause >= syntax->contract_clause_count) {
-                lowerer.malformed = true;
-                break;
-            }
             const SolContractClause *clause
                 = &syntax->contract_clauses[condition->owner_clause];
             SolObligation *obligation = &contracts->obligations[condition_id];
@@ -938,7 +872,7 @@ bool sol_contract_lower(
                 sol_contract_expression(&lowerer, obligation->error, false);
                 lowerer.depth = 0;
                 lowerer.depth_reported = false;
-                if (lowerer.malformed || lowerer.allocation_failed) break;
+                if (lowerer.allocation_failed) break;
             }
             /* A measure is an Int64, checked by the type checker. */
             if (obligation->kind != SOL_CONTRACT_DECREASES
@@ -952,21 +886,12 @@ bool sol_contract_lower(
                 );
             }
             sol_contract_expression(&lowerer, obligation->predicate, false);
-            if (lowerer.malformed || lowerer.allocation_failed) break;
+            if (lowerer.allocation_failed) break;
         }
-        if (!lowerer.malformed && !lowerer.allocation_failed) {
+        if (!lowerer.allocation_failed) {
             sol_contract_lower_loops(&lowerer);
         }
     }
     if (lowerer.allocation_failed) diagnostics->allocation_failed = true;
-    if (lowerer.malformed) {
-        sol_contract_error(
-            &lowerer,
-            "SOL-INTERNAL-005",
-            (SolSpan){0},
-            "malformed semantic input encountered during contract lowering"
-        );
-    }
-    return !lowerer.malformed && !lowerer.allocation_failed
-        && !diagnostics->allocation_failed;
+    return !lowerer.allocation_failed && !diagnostics->allocation_failed;
 }
