@@ -2444,10 +2444,13 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     if (!frame_allocate(interpreter, &frame, span)) return error;
     interpreter->frame = &frame;
     ++interpreter->depth;
-    /* What called this: a measured body on a cycle, or nothing to check. */
+    /* What called this: a measured body on a cycle, or nothing to check. A
+       callable on no cycle keeps it: a callback it calls may lie on the
+       cycle of the body that called it (specification, Recursion). */
     size_t caller_cycle = interpreter->measure_cycle;
     int64_t caller_measure = interpreter->measure;
-    interpreter->measure_cycle = 0;
+    bool keeps_measure = callable->cycle == 0 && callable->kind != BONE_IR_CALLABLE_LAMBDA;
+    if (!keeps_measure) interpreter->measure_cycle = 0;
     if (interpreter->depth > interpreter->result->used.call_depth) {
         interpreter->result->used.call_depth = interpreter->depth;
     }
@@ -2470,6 +2473,24 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     if (bound && callable->capability_source != BONE_IR_NONE) {
         bound = bind_local(interpreter, &frame, callable->capability_source,
             receiver->as.capability.source, span);
+    }
+    /* A lambda's captured values, which were counted when it was created. */
+    const BoneInterpreterValue *environment = callable->kind == BONE_IR_CALLABLE_LAMBDA
+        && receiver != NULL && receiver->as.callable.receiver != NULL
+        ? receiver->as.callable.receiver : NULL;
+    for (size_t index = 0; bound && environment != NULL
+        && index < callable->captures.count; ++index) {
+        BoneIrLocalId local = ir->roots[callable->captures.offset + index];
+        if (!bone_interpreter_value_clone(&frame.locals[local],
+                &environment->as.aggregate.fields[index])) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+                "runtime value allocation failed");
+            bound = false;
+            break;
+        }
+        frame.bound[local] = true;
+        frame.registered[local] = true;
+        frame.binding_order[frame.binding_count++] = local;
     }
     for (size_t index = 0; bound && index < argument_count; ++index) {
         BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
@@ -2514,6 +2535,12 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
             interpreter->measure = measure;
         }
     }
+    /* A lambda's calls are its function's, under the measure that function
+       had when it created the lambda. */
+    if (callable->kind == BONE_IR_CALLABLE_LAMBDA && receiver != NULL) {
+        interpreter->measure_cycle = receiver->as.callable.measure_cycle;
+        interpreter->measure = receiver->as.callable.measure;
+    }
     Flow result = error;
     if (bound && guarded) result = guard;
     else if (bound && callable->body != BONE_IR_NONE) {
@@ -2523,7 +2550,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         result = invoke_intrinsic(interpreter, callable, &frame, span);
     } else if (bound) bone_interpreter_fail(interpreter, BONE_INTERPRETER_UNBOUND_OPERATION, span,
         "bodyless callable '%s' cannot execute directly", callable->name);
-    interpreter->measure_cycle = 0;
+    if (!keeps_measure) interpreter->measure_cycle = 0;
     /* A failed call returns no value, checks no postcondition and writes
        nothing back: its `inout` arguments stay as they were. What its body
        fails with must be an error its `fails` clause allows. */
@@ -2728,6 +2755,143 @@ static bool compound_integer(Interpreter *interpreter, BoneTokenKind operator_ki
     return valid;
 }
 
+/*
+ * A lambda's value (see BoneInterpreterCallableValue). In a generic function
+ * the captured values are followed by the number of type arguments, the type
+ * arguments, and per piece of evidence its fields, resolved to what the
+ * calls below the creating function would resolve them to: the lambda may
+ * run after that function has returned.
+ */
+enum { LAMBDA_EVIDENCE_FIELDS = 7 };
+
+static Flow create_lambda(Interpreter *interpreter, const BoneIrExpression *expression) {
+    const BoneIr *ir = interpreter->request->ir;
+    const BoneIrCallable *lambda = &ir->callables[expression->as.lambda.callable];
+    Frame *frame = interpreter->frame;
+    size_t captures = expression->as.lambda.captures.count;
+    bool generic = lambda->generic_parameters.count != 0 && frame != NULL;
+    size_t types = generic ? frame->type_argument_count : 0;
+    size_t evidence = generic ? frame->evidence_count : 0;
+    size_t total = captures + (generic ? 1 + types + LAMBDA_EVIDENCE_FIELDS * evidence : 0);
+    Flow output = flow_new(FLOW_VALUE);
+    output.value.kind = BONE_INTERPRETER_VALUE_FUNCTION;
+    output.value.as.callable.callable = expression->as.lambda.callable;
+    output.value.as.callable.measure_cycle = interpreter->measure_cycle;
+    output.value.as.callable.measure = interpreter->measure;
+    if (total != 0) {
+        BoneInterpreterValue *environment = bone_interpreter_parts_new(1);
+        BoneInterpreterValue *fields = bone_interpreter_parts_new(total);
+        if (environment == NULL || fields == NULL) {
+            if (environment != NULL) free(block_header(environment));
+            if (fields != NULL) free(block_header(fields));
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+                expression->span, "runtime value allocation failed");
+            return flow_new(FLOW_ERROR);
+        }
+        environment->kind = BONE_INTERPRETER_VALUE_TUPLE;
+        environment->as.aggregate.definition = BONE_IR_NONE;
+        environment->as.aggregate.variant = BONE_IR_NONE;
+        environment->as.aggregate.fields = fields;
+        environment->as.aggregate.field_count = total;
+        output.value.as.callable.receiver = environment;
+        /* Each captured value is copied as a tuple's element is. */
+        for (size_t index = 0; index < captures; ++index) {
+            BoneIrLocalId local = ir->roots[expression->as.lambda.captures.offset + index];
+            if (!consume(interpreter, &interpreter->result->used.steps,
+                    interpreter->request->limits.steps, BONE_INTERPRETER_STEP_LIMIT,
+                    expression->span, "step")
+                || !clone_runtime(interpreter, expression->span, &fields[index],
+                    lookup_local(interpreter, local, NULL))) {
+                bone_interpreter_value_free(&output.value);
+                return flow_new(FLOW_ERROR);
+            }
+        }
+        if (generic) {
+            size_t at = captures;
+            bone_interpreter_value_int64(&fields[at++], (int64_t)types);
+            for (size_t index = 0; index < types; ++index) {
+                BoneIrTypeId type = substituted_type(interpreter, NULL, NO_SCOPE,
+                    frame->type_arguments[index]);
+                bone_interpreter_value_int64(&fields[at++], type == BONE_IR_NONE
+                    ? (int64_t)frame->type_arguments[index] : (int64_t)type);
+            }
+            for (size_t index = 0; index < evidence; ++index) {
+                BoneIrDispatchEvidence entry = frame->evidence[index];
+                if (entry.forwarded && entry.parameter != BONE_IR_NONE) {
+                    const BoneIrDispatchEvidence *resolved = resolve_parameter_evidence(
+                        frame->parent, entry.parameter, entry.trait, entry.requirement);
+                    if (resolved != NULL) {
+                        BoneIrGenericParameterId binding = entry.binding;
+                        entry = *resolved;
+                        entry.binding = binding;
+                    }
+                }
+                const size_t values[LAMBDA_EVIDENCE_FIELDS] = {entry.trait, entry.requirement,
+                    entry.implementation, entry.method, entry.type, entry.binding,
+                    entry.forwarded ? entry.parameter : BONE_IR_NONE};
+                for (size_t field = 0; field < LAMBDA_EVIDENCE_FIELDS; ++field) {
+                    bone_interpreter_value_int64(&fields[at++], (int64_t)values[field]);
+                }
+            }
+        }
+    }
+    if (!new_value(interpreter, expression->span)) {
+        bone_interpreter_value_free(&output.value);
+        return flow_new(FLOW_ERROR);
+    }
+    return output;
+}
+
+/* Calls a lambda's value with the type arguments and evidence it holds. */
+static Flow invoke_lambda(Interpreter *interpreter, const BoneInterpreterValue *closure,
+    const BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterValue *writebacks, BoneSpan span) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneIrCallableId callable = closure->as.callable.callable;
+    const BoneInterpreterValue *environment = closure->as.callable.receiver;
+    size_t captures = ir->callables[callable].captures.count;
+    size_t types = 0;
+    size_t evidence = 0;
+    const BoneInterpreterValue *fields = NULL;
+    if (environment != NULL && environment->as.aggregate.field_count > captures) {
+        fields = environment->as.aggregate.fields + captures;
+        types = (size_t)fields[0].as.integer;
+        evidence = (environment->as.aggregate.field_count - captures - 1 - types)
+            / LAMBDA_EVIDENCE_FIELDS;
+    }
+    BoneIrTypeId *type_arguments = types == 0 ? NULL : malloc(types * sizeof(*type_arguments));
+    BoneIrDispatchEvidence *entries = evidence == 0 ? NULL
+        : malloc(evidence * sizeof(*entries));
+    if ((types != 0 && type_arguments == NULL) || (evidence != 0 && entries == NULL)) {
+        free(type_arguments);
+        free(entries);
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+            "runtime value allocation failed");
+        return flow_new(FLOW_ERROR);
+    }
+    for (size_t index = 0; index < types; ++index) {
+        type_arguments[index] = (BoneIrTypeId)fields[1 + index].as.integer;
+    }
+    for (size_t index = 0; index < evidence; ++index) {
+        const BoneInterpreterValue *entry = fields + 1 + types + index * LAMBDA_EVIDENCE_FIELDS;
+        entries[index] = (BoneIrDispatchEvidence){
+            .trait = (size_t)entry[0].as.integer,
+            .requirement = (size_t)entry[1].as.integer,
+            .implementation = (size_t)entry[2].as.integer,
+            .method = (size_t)entry[3].as.integer,
+            .type = (size_t)entry[4].as.integer,
+            .binding = (size_t)entry[5].as.integer,
+            .parameter = (size_t)entry[6].as.integer,
+            .forwarded = (size_t)entry[6].as.integer != BONE_IR_NONE,
+        };
+    }
+    Flow output = invoke(interpreter, callable, closure, arguments, argument_count,
+        type_arguments, types, entries, evidence, NULL, writebacks, span);
+    free(type_arguments);
+    free(entries);
+    return output;
+}
+
 static Flow evaluate_call(Interpreter *interpreter,
     const BoneIrExpression *expression) {
     const BoneIr *ir = interpreter->request->ir;
@@ -2813,6 +2977,13 @@ static Flow evaluate_call(Interpreter *interpreter,
             break;
         }
         case BONE_IR_CALL_CALLBACK:
+            if (callee.value.kind == BONE_INTERPRETER_VALUE_FUNCTION
+                && ir->callables[callee.value.as.callable.callable].kind
+                    == BONE_IR_CALLABLE_LAMBDA) {
+                output = invoke_lambda(interpreter, &callee.value, arguments, count,
+                    writebacks, expression->span);
+                break;
+            }
             if (callee.value.kind == BONE_INTERPRETER_VALUE_FUNCTION) {
                 output = invoke(interpreter, callee.value.as.callable.callable, NULL,
                     arguments, count, NULL, 0, NULL, 0, NULL, writebacks,
@@ -3436,6 +3607,8 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
                 return output;
             }
         }
+        case BONE_IR_EXPR_LAMBDA:
+            return create_lambda(interpreter, expression);
         case BONE_IR_EXPR_DEFINITION: {
             BoneIrCallableId callable = ir->definitions[expression->as.definition].callable;
             if (!new_value(interpreter, expression->span)) return flow_new(FLOW_ERROR);

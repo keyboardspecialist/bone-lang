@@ -1,0 +1,47 @@
+module programs.lambda_capture_snapshot
+
+record Holder {
+    get: function() -> List<Int64> effects { pure },
+}
+
+function holder(items: List<Int64>) -> Holder effects { pure } {
+    return Holder { get = function() -> List<Int64> { items } }
+}
+
+function bump(values: inout List<Int64>) -> Int64 effects { pure } {
+    let snapshot = function() -> Int64 { length(values) }
+    values = values + [9]
+    return snapshot()
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    var factor = 3
+    let times = function(x: Int64) -> Int64 { x * factor }
+    factor = 10
+    console.write(to_text(times(2)) + " " + to_text(factor) + "\n")
+    var items = [1, 2]
+    let h = holder(items)
+    let count = function() -> Int64 { length(items) }
+    items = items + [3]
+    var text = "ab"
+    let show = function(suffix: Text) -> Text { text + suffix }
+    text += "cd"
+    var m = ["a": 1]
+    let lookup = function(k: Text) -> Int64 { m[k] }
+    m["a"] = 5
+    console.write(to_text(length(h.get())) + " " + to_text(count()) + " " + to_text(length(items)) + "\n")
+    console.write(show("!") + " " + text + "\n")
+    console.write(to_text(lookup("a")) + " " + to_text(m["a"]) + "\n")
+    var list = [1]
+    let before = bump(inout list)
+    console.write(to_text(before) + " " + to_text(length(list)) + "\n")
+    var total = 0
+    for i in 0..1000 {
+        let f = function(x: Int64) -> Int64 { x + i + total }
+        total = f(0) % 1000
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

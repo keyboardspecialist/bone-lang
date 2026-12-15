@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "holds",
+      "args": ["0"],
+      "status": 0,
+      "stdout": "1,2,3\n",
+      "stderr": ""
+    },
+    {
+      "name": "violated",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] lambda_in_contract/main.bone:10:11: ensures contract was not satisfied\n"
+    }
+  ]
+}

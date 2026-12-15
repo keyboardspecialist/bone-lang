@@ -47,6 +47,14 @@ typedef struct {
     size_t argument_start;
     BoneExprId marked_argument;
     BoneSpan argument_marker;
+    /* The lambdas of the declaration being parsed, which become items after
+       it (see BoneSyntaxItem.is_lambda), innermost first. */
+    BoneSyntaxItem *lambdas;
+    size_t lambda_count;
+    size_t lambda_capacity;
+    /* Parsing a lambda written in a contract clause, whose body cannot read
+       the clause's `result` or `old(...)`. */
+    bool lambda_in_contract;
     bool allocation_failed;
 } BoneParser;
 
@@ -2125,6 +2133,171 @@ static bool bone_parser_at_quantifier(BoneParser *parser, BoneIterationKind *kin
     return false;
 }
 
+static bool bone_parser_parameters(BoneParser *parser, bool retain,
+    BoneParameterId *first_parameter);
+
+/*
+ * `function(x: Int64) -> Int64 effects { ... } { body }`, from `function`:
+ * an anonymous function. Every parameter has a type, the result type is
+ * written, and there is no name and no contract clause (BONE-PARSE-033).
+ * Its item is kept until the declaration it is written in is added.
+ */
+/* After an error in a lambda, skips the rest of it: up to and including the
+   block that ends it, or to the end of the line. */
+static BoneExprId bone_parser_lambda_error(BoneParser *parser, BoneSpan span, size_t depth) {
+    for (;;) {
+        BoneTokenKind kind = bone_parser_kind(parser);
+        if (kind == BONE_TOKEN_EOF || (depth == 0 && (kind == BONE_TOKEN_NEWLINE
+                || kind == BONE_TOKEN_RIGHT_PAREN || kind == BONE_TOKEN_RIGHT_BRACKET
+                || kind == BONE_TOKEN_RIGHT_BRACE || kind == BONE_TOKEN_COMMA))) break;
+        bone_parser_advance(parser);
+        if (kind == BONE_TOKEN_LEFT_PAREN || kind == BONE_TOKEN_LEFT_BRACKET) ++depth;
+        else if (kind == BONE_TOKEN_LEFT_BRACE) ++depth;
+        else if ((kind == BONE_TOKEN_RIGHT_PAREN || kind == BONE_TOKEN_RIGHT_BRACKET)
+            && depth != 0) --depth;
+        else if (kind == BONE_TOKEN_RIGHT_BRACE && depth != 0 && --depth == 0) break;
+    }
+    return bone_parser_add_expression(parser, (BoneExpr){.kind = BONE_EXPR_ERROR, .span = span});
+}
+
+static BoneExprId bone_parser_lambda(BoneParser *parser) {
+    BoneToken keyword = bone_parser_advance(parser);
+    BoneExpr error = {.kind = BONE_EXPR_ERROR, .span = keyword.span};
+    if (bone_parser_kind(parser) == BONE_TOKEN_IDENTIFIER) {
+        bone_parser_error(parser, "BONE-PARSE-033", bone_parser_current(parser),
+            "a lambda has no name: declare a named function at the top level, "
+            "or write 'function(' for a lambda");
+        return bone_parser_lambda_error(parser, keyword.span, 0);
+    }
+    if (!bone_parser_expect(parser, BONE_TOKEN_LEFT_PAREN, "expected '(' after 'function'")) {
+        return bone_parser_add_expression(parser, error);
+    }
+    for (size_t index = 0;; ++index) {
+        BoneTokenKind kind = bone_parser_peek_kind(parser, index);
+        if (kind != BONE_TOKEN_IDENTIFIER) break;
+        BoneTokenKind next = bone_parser_peek_kind(parser, index + 1);
+        if (next == BONE_TOKEN_COMMA || next == BONE_TOKEN_RIGHT_PAREN) {
+            bone_parser_error(parser, "BONE-PARSE-033", bone_parser_current(parser),
+                "every parameter of a lambda has a type: write 'name: Type'");
+            return bone_parser_lambda_error(parser, keyword.span, 1);
+        }
+        break;
+    }
+    BoneParameterId first_parameter = BONE_AST_NONE;
+    if (!bone_parser_parameters(parser, true, &first_parameter)) {
+        return bone_parser_add_expression(parser, error);
+    }
+    if (bone_parser_kind(parser) != BONE_TOKEN_ARROW) {
+        bone_parser_error(parser, "BONE-PARSE-033", bone_parser_current(parser),
+            "a lambda writes its result type: 'function(...) -> Type { ... }'");
+        return bone_parser_lambda_error(parser, keyword.span, 0);
+    }
+    bone_parser_advance(parser);
+    BoneSpan return_type = {0};
+    BoneTypeId return_type_id = BONE_AST_NONE;
+    if (!bone_parser_type(parser, &return_type, &return_type_id)) {
+        return bone_parser_add_expression(parser, error);
+    }
+    BoneEffectId first_effect = BONE_AST_NONE;
+    bool has_effect_clause = false;
+    if (bone_parser_kind(parser) == BONE_TOKEN_EFFECTS) {
+        bone_parser_advance(parser);
+        has_effect_clause = true;
+        /* Its effects may name the row parameter of the declaration around it. */
+        if (!bone_parser_effect_clause(parser, BONE_EFFECT_OWNER_ITEM,
+                parser->tree->item_count, &first_effect)) {
+            return bone_parser_add_expression(parser, error);
+        }
+    }
+    BoneToken clause = bone_parser_current(parser);
+    if (clause.kind == BONE_TOKEN_REQUIRES || clause.kind == BONE_TOKEN_ENSURES
+        || clause.kind == BONE_TOKEN_FAILS || clause.kind == BONE_TOKEN_DECREASES
+        || clause.kind == BONE_TOKEN_EFFECTS
+        || (clause.kind == BONE_TOKEN_IDENTIFIER
+            && bone_token_text_equal(parser->source, clause, "authority"))) {
+        bone_parser_error(parser, "BONE-PARSE-033", clause,
+            "a lambda has no contract, authority or decreases clause: declare a "
+            "named function for one");
+        return bone_parser_lambda_error(parser, keyword.span, 0);
+    }
+    /* The body is a function body of its own: loops, arms and contract
+       clauses around the lambda do not reach into it. */
+    size_t loop_depth = parser->loop_depth;
+    size_t statement_if = parser->statement_if;
+    size_t arm_value_start = parser->arm_value_start;
+    size_t argument_start = parser->argument_start;
+    bool suppress_record_literal = parser->suppress_record_literal;
+    bool suppress_record_pattern = parser->suppress_record_pattern;
+    bool quantifier_body = parser->quantifier_body;
+    bool lambda_in_contract = parser->lambda_in_contract;
+    BoneParserContractContext contract_context = parser->contract_context;
+    parser->lambda_in_contract = lambda_in_contract
+        || contract_context != BONE_PARSER_CONTRACT_NONE;
+    parser->contract_context = BONE_PARSER_CONTRACT_NONE;
+    parser->loop_depth = 0;
+    parser->statement_if = 0;
+    parser->arm_value_start = 0;
+    parser->argument_start = SIZE_MAX;
+    parser->suppress_record_literal = false;
+    parser->suppress_record_pattern = false;
+    parser->quantifier_body = false;
+    BoneExprId body = bone_parser_kind(parser) == BONE_TOKEN_LEFT_BRACE
+        ? bone_parser_block_expression(parser) : BONE_AST_NONE;
+    if (body == BONE_AST_NONE) {
+        bone_parser_error(parser, "BONE-PARSE-001", bone_parser_current(parser),
+            "expected the body of the lambda");
+    }
+    parser->loop_depth = loop_depth;
+    parser->statement_if = statement_if;
+    parser->arm_value_start = arm_value_start;
+    parser->argument_start = argument_start;
+    parser->suppress_record_literal = suppress_record_literal;
+    parser->suppress_record_pattern = suppress_record_pattern;
+    parser->quantifier_body = quantifier_body;
+    parser->lambda_in_contract = lambda_in_contract;
+    parser->contract_context = contract_context;
+    if (body == BONE_AST_NONE) return bone_parser_add_expression(parser, error);
+    BoneSpan span = {keyword.span.start, parser->tree->expressions[body].span.end};
+    BoneExprId expression = bone_parser_add_expression(parser, (BoneExpr){
+        .kind = BONE_EXPR_LAMBDA,
+        .span = span,
+        .as.lambda_item = BONE_AST_NONE,
+    });
+    if (expression == BONE_AST_NONE) return BONE_AST_NONE;
+    if (parser->lambda_count == parser->lambda_capacity) {
+        BoneSyntaxItem *lambdas = bone_parser_grow(parser, parser->lambdas,
+            &parser->lambda_capacity, sizeof(*lambdas));
+        if (lambdas == NULL) return BONE_AST_NONE;
+        parser->lambdas = lambdas;
+    }
+    parser->lambdas[parser->lambda_count++] = (BoneSyntaxItem){
+        .kind = BONE_ITEM_FUNCTION,
+        .name = keyword.span,
+        .span = span,
+        .body = body,
+        .first_parameter = first_parameter,
+        .return_type = return_type,
+        .return_type_id = return_type_id,
+        .first_field = BONE_AST_NONE,
+        .first_variant = BONE_AST_NONE,
+        .first_effect = first_effect,
+        .has_effect_clause = has_effect_clause,
+        .first_contract = BONE_AST_NONE,
+        .representation_type = BONE_AST_NONE,
+        .first_member = BONE_AST_NONE,
+        .result_authority_parameter = BONE_AST_NONE,
+        .capability_source = BONE_AST_NONE,
+        .first_type_parameter = BONE_AST_NONE,
+        .first_effect_parameter = BONE_AST_NONE,
+        .implementation_type = BONE_AST_NONE,
+        .first_trait_method = BONE_AST_NONE,
+        .is_lambda = true,
+        .lambda_owner = parser->tree->item_count,
+        .lambda_expression = expression,
+    };
+    return expression;
+}
+
 static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
     BoneToken token = bone_parser_current(parser);
     if (token.kind == BONE_TOKEN_INTEGER) {
@@ -2204,6 +2377,22 @@ static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
     }
     if (token.kind == BONE_TOKEN_LEFT_BRACKET) {
         return bone_parser_collection_expression(parser);
+    }
+    if (token.kind == BONE_TOKEN_FUNCTION) {
+        return bone_parser_lambda(parser);
+    }
+    if (token.kind == BONE_TOKEN_IDENTIFIER && parser->lambda_in_contract
+        && (bone_token_text_equal(parser->source, token, "result")
+            || bone_token_text_equal(parser->source, token, "old"))) {
+        bone_diagnostics_add(parser->diagnostics, "BONE-CONTRACT-003", BONE_SEVERITY_ERROR,
+            token.span, "'%.*s' is not available inside a lambda, even one written in a "
+            "contract", (int)(token.span.end - token.span.start),
+            parser->source->text + token.span.start);
+        bone_parser_advance(parser);
+        return bone_parser_add_expression(parser, (BoneExpr){
+            .kind = BONE_EXPR_ERROR,
+            .span = token.span,
+        });
     }
     if (token.kind == BONE_TOKEN_IDENTIFIER) {
         bone_parser_advance(parser);
@@ -5014,7 +5203,15 @@ static void bone_parser_declaration(BoneParser *parser) {
             .implementation_type = implementation_type,
             .first_trait_method = first_trait_method,
         });
+        for (size_t index = 0; index < parser->lambda_count; ++index) {
+            BoneSyntaxItem lambda = parser->lambdas[index];
+            parser->tree->expressions[lambda.lambda_expression].as.lambda_item
+                = parser->tree->item_count;
+            if (!bone_parser_add_item(parser, lambda)) break;
+        }
+        parser->lambda_count = 0;
     } else {
+        parser->lambda_count = 0;
         parser->tree->parameter_count = parameter_mark;
         parser->tree->type_count = type_mark;
         parser->tree->type_argument_count = type_argument_mark;
@@ -5131,6 +5328,7 @@ bool bone_parse(
     while (bone_parser_kind(&parser) != BONE_TOKEN_EOF && !parser.allocation_failed) {
         bone_parser_declaration(&parser);
     }
+    free(parser.lambdas);
     if (parser.allocation_failed) {
         bone_diagnostics_add(
             diagnostics,

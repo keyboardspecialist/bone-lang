@@ -13,8 +13,29 @@
  *   - a capability operation with a body, and a call through an interface:
  *     every capability's operation that implements the interface's;
  *   - naming a function as a value;
- *   - a call through a function value: every function named as a value
- *     anywhere in the program.
+ *   - a call through a function value whose type's row is the effect-row
+ *     parameter of the function making it (an open callback): none;
+ *   - any other call through a function value: every function named as a
+ *     value anywhere in the program.
+ * A lambda belongs to the function whose body contains it: the edges of its
+ * body, and of the lambdas inside it, are that function's, so a lambda is
+ * never itself on a cycle.
+ *
+ * Why an open callback needs no edge. Its value can only be one the caller
+ * was given for a parameter of the row's type, since the row parameter
+ * occurs in no result type and in no type argument. So the function that
+ * chose the value is on the call stack, below the call. It passed, for that
+ * parameter, one of:
+ *   - a function's name: it has the naming edge to that function;
+ *   - a lambda, or a `let` bound to a function's name or a lambda: the
+ *     lambda's edges are its own, as is the naming edge;
+ *   - an open callback of its own: the argument repeats one level down;
+ *   - anything else: it gets the edges of a call through a function value
+ *     (see passes_unknown_value).
+ * Any infinite chain of calls through open callbacks therefore runs through
+ * an edge of the graph from the function that chose the value to what the
+ * value calls, and lies on a cycle of the graph.
+ *
  * A callable is recursive when it lies on a cycle of that graph. Every
  * callable on a cycle needs a `decreases` measure or the `diverge` effect,
  * unless the cycle recurses only on parts of a parameter: then each call
@@ -37,6 +58,9 @@ typedef struct {
 typedef struct {
     const BoneIr *ir;
     BoneIrCallableId from;
+    /* Per local: the expression an immutable `let` binds it to, or
+       BONE_IR_NONE. */
+    const BoneIrExpressionId *initializers;
     Edge *edges;
     size_t count;
     size_t capacity;
@@ -181,10 +205,62 @@ static BoneIrCallableId named_function(const BoneIr *ir, const BoneIrExpression 
     return definition->kind == BONE_IR_DEFINITION_FUNCTION ? definition->callable : BONE_IR_NONE;
 }
 
+/* Whether a function type's row is an effect-row parameter of the callable. */
+static bool open_row(const BoneIr *ir, BoneIrTypeId type, BoneIrCallableId callable) {
+    if (type >= ir->type_count || callable >= ir->callable_count) return false;
+    BoneIrEffectParameterId parameter = ir->types[type].effect_parameter;
+    BoneIrSlice own = ir->callables[callable].effect_parameters;
+    return ir->types[type].kind == BONE_IR_TYPE_FUNCTION && parameter != BONE_IR_NONE
+        && parameter >= own.offset && parameter - own.offset < own.count;
+}
+
+/* Whether a value passed for an open callback is one whose calls the graph
+   already has (see the comment at the top). */
+static bool known_callback(const Graph *graph, BoneIrExpressionId id) {
+    const BoneIr *ir = graph->ir;
+    if (id >= ir->expression_count) return false;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == BONE_IR_EXPR_PLACE) {
+        const BoneIrPlace *place = &ir->places[expression->as.place];
+        if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && place->projections.count == 0
+            && place->local < ir->local_count
+            && graph->initializers[place->local] != BONE_IR_NONE) {
+            expression = &ir->expressions[graph->initializers[place->local]];
+        } else {
+            return open_row(ir, expression->type, graph->from);
+        }
+    }
+    return expression->kind == BONE_IR_EXPR_LAMBDA
+        || named_function(ir, expression) != BONE_IR_NONE;
+}
+
+/* Whether a direct call passes, for a parameter whose type's row is the
+   callee's row parameter, a value whose calls the graph does not have. */
+static bool passes_unknown_value(const Graph *graph, const BoneIrExpression *call) {
+    const BoneIr *ir = graph->ir;
+    BoneIrCallableId callee = call->as.call.callable;
+    if (callee >= ir->callable_count) return false;
+    BoneIrSlice parameters = ir->callables[callee].parameters;
+    for (size_t index = 0; index < call->as.call.operands.count; ++index) {
+        const BoneIrOperand *operand = &ir->operands[call->as.call.operands.offset + index];
+        if (operand->formal >= parameters.count) continue;
+        BoneIrLocalId parameter = ir->roots[parameters.offset + operand->formal];
+        if (open_row(ir, ir->locals[parameter].type, callee)
+            && !known_callback(graph, operand->value)) return true;
+    }
+    return false;
+}
+
 static void collect(void *context, BoneIrExpressionId id) {
     Graph *graph = context;
     const BoneIr *ir = graph->ir;
     const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == BONE_IR_EXPR_LAMBDA) {
+        /* The lambda's body is part of the function that creates it. */
+        BoneIrCallableId lambda = expression->as.lambda.callable;
+        if (lambda < ir->callable_count) walk(ir, ir->callables[lambda].body, collect, graph, 0);
+        return;
+    }
     BoneIrCallableId named = named_function(ir, expression);
     if (named != BONE_IR_NONE) {
         /* The callee of a direct call is not visited: this is a value. */
@@ -196,9 +272,12 @@ static void collect(void *context, BoneIrExpressionId id) {
     switch (expression->as.call.kind) {
         case BONE_IR_CALL_FUNCTION:
             add_edge(graph, expression->as.call.callable, id);
+            if (passes_unknown_value(graph, expression)) graph->calls_value = true;
             break;
         case BONE_IR_CALL_CALLBACK:
-            graph->calls_value = true;
+            if (!open_row(ir, ir->expressions[expression->as.call.callee].type, graph->from)) {
+                graph->calls_value = true;
+            }
             break;
         case BONE_IR_CALL_CAPABILITY: {
             /* The operation itself, or through an interface: every
@@ -545,14 +624,26 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
 bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t count = ir->callable_count;
     if (count == 0) return true;
-    Graph graph = {.ir = ir, .named = calloc(count, sizeof(bool))};
+    BoneIrExpressionId *initializers = malloc((ir->local_count + 1) * sizeof(*initializers));
+    Graph graph = {.ir = ir, .named = calloc(count, sizeof(bool)), .initializers = initializers};
     bool *calls_value = calloc(count, sizeof(bool));
-    if (graph.named == NULL || calls_value == NULL) {
+    if (graph.named == NULL || calls_value == NULL || initializers == NULL) {
         free(graph.named);
         free(calls_value);
+        free(initializers);
         return false;
     }
+    for (size_t local = 0; local < ir->local_count; ++local) initializers[local] = BONE_IR_NONE;
+    for (size_t index = 0; index < ir->statement_count; ++index) {
+        const BoneIrStatement *statement = &ir->statements[index];
+        if (statement->kind == BONE_IR_STATEMENT_LET && statement->local < ir->local_count
+            && !ir->locals[statement->local].mutable) {
+            initializers[statement->local] = statement->expression;
+        }
+    }
     for (BoneIrCallableId callable = 0; callable < count && !graph.failed; ++callable) {
+        /* A lambda's body is walked with the function that contains it. */
+        if (ir->callables[callable].kind == BONE_IR_CALLABLE_LAMBDA) continue;
         graph.from = callable;
         graph.calls_value = false;
         walk(ir, ir->callables[callable].body, collect, &graph, 0);
@@ -579,6 +670,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         }
     }
     free(calls_value);
+    free(initializers);
     size_t *first = calloc(count + 2, sizeof(*first));
     size_t *index = calloc(count, sizeof(*index));
     size_t *low = calloc(count, sizeof(*low));

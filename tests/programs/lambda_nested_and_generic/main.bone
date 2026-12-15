@@ -1,0 +1,37 @@
+module programs.lambda_nested_and_generic
+
+function apply<T, U, effects E>(f: function(T) -> U effects E, x: T) -> U effects { E } {
+    return f(x)
+}
+
+function wrap<T>(x: T) -> function(Int64) -> T effects { pure } effects { pure } {
+    return function(n: Int64) -> T { x }
+}
+
+function nested(a: Int64) -> Int64 effects { pure } {
+    let outer = function(b: Int64) -> Int64 {
+        let inner = function(c: Int64) -> Int64 { a * 100 + b * 10 + c }
+        inner(3)
+    }
+    return outer(2)
+}
+
+function maker(base: Int64) -> function(Int64) -> function(Int64) -> Int64 effects { pure } effects { pure }
+effects { pure } {
+    return function(step: Int64) -> function(Int64) -> Int64 effects { pure } {
+        function(x: Int64) -> Int64 { base + step * x }
+    }
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    let w = wrap(7)
+    let t = wrap("hi")
+    console.write(to_text(w(1)) + t(2) + "\n")
+    console.write(to_text(nested(1)) + "\n")
+    console.write(to_text(apply(function(x: Text) -> Int64 { length(x) }, "four")) + "\n")
+    let line = maker(100)(3)
+    console.write(to_text(line(2)) + "\n")
+    return 0
+}

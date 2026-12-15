@@ -230,7 +230,8 @@ static void release_owned(BoneWasmFunction *function, BoneWasmExprList *list) {
 /* Whether a Bone local owns the value it holds: one bound in the body. */
 static bool local_owned(BoneWasmFunction *function, BoneIrLocalId local) {
     const BoneIrLocal *entry = &function->emitter->ir->locals[local];
-    return entry->kind != BONE_IR_LOCAL_PARAMETER
+    /* A lambda's captured value is borrowed from its environment. */
+    return entry->kind != BONE_IR_LOCAL_PARAMETER && entry->kind != BONE_IR_LOCAL_CAPTURE
         && counted(function, entry->type, (BoneSpan){0, 0});
 }
 
@@ -1621,6 +1622,67 @@ static BoneWasmExpr lower_definition(BoneWasmFunction *function,
         (int64_t)bone_wasm_static_function(function->emitter, index));
 }
 
+/* Whether a lambda's value carries the measure of the function that creates
+   it: that function is measured and on a cycle of calls. */
+static bool carries_measure(const BoneIr *ir, const BoneIrCallable *lambda) {
+    BoneIrCallableId owner = lambda->lambda_owner;
+    while (owner < ir->callable_count && ir->callables[owner].kind == BONE_IR_CALLABLE_LAMBDA) {
+        owner = ir->callables[owner].lambda_owner;
+    }
+    return owner < ir->callable_count && ir->callables[owner].cycle != 0
+        && bone_ir_callable_measure(ir, owner) != NULL;
+}
+
+/*
+ * A lambda: `[table index][environment]`, the environment `[captured
+ * values...][measure cycle][measure]` with the measure words only when the
+ * lambda carries a measure. A lambda with neither is one shared static
+ * object, as a named function's value is. Its function is this instance's:
+ * it has this function's type arguments and evidence.
+ */
+static BoneWasmExpr lower_lambda(BoneWasmFunction *function,
+    const BoneIrExpression *expression) {
+    BoneWasmEmitter *emitter = function->emitter;
+    const BoneIr *ir = emitter->ir;
+    BinaryenModuleRef module = module_of(function);
+    BoneIrCallableId callable = expression->as.lambda.callable;
+    const BoneWasmInstance *instance = function->instance;
+    size_t index = bone_wasm_table_index(emitter, bone_wasm_value_unit(emitter, callable,
+        instance->type_arguments, instance->type_argument_count, instance->evidence,
+        instance->evidence_count));
+    BoneIrSlice captures = expression->as.lambda.captures;
+    bool measure = carries_measure(ir, &ir->callables[callable]);
+    if (captures.count == 0 && !measure) {
+        return constant(function, (int64_t)bone_wasm_static_function(emitter, index));
+    }
+    size_t count = captures.count + (measure ? 2 : 0);
+    bool *held = calloc(count + 1, sizeof(*held));
+    BoneWasmExpr *slots = malloc((count + 1) * sizeof(*slots));
+    if (held == NULL || slots == NULL) {
+        free(held);
+        free(slots);
+        return bone_wasm_internal_error(emitter, "out of memory");
+    }
+    for (size_t capture = 0; capture < captures.count; ++capture) {
+        BoneIrLocalId local = ir->roots[captures.offset + capture];
+        held[capture] = counted(function, ir->locals[local].type, expression->span);
+        slots[capture] = get(function, local_slot(function, local));
+        if (held[capture]) slots[capture] = retain(function, slots[capture]);
+    }
+    if (measure) {
+        slots[captures.count] = BinaryenGlobalGet(module, BONE_WASM_GLOBAL_MEASURE_CYCLE, I64);
+        slots[captures.count + 1] = BinaryenGlobalGet(module, BONE_WASM_GLOBAL_MEASURE, I64);
+    }
+    BoneWasmExpr object[2] = {
+        constant(function, (int64_t)index),
+        allocate(function, bone_wasm_slots_shape(emitter, held, count), slots, count),
+    };
+    free(held);
+    free(slots);
+    return allocate(function, shape_of(function, expression->type, expression->span),
+        object, 2);
+}
+
 /* `receiver.operation` as a value: the operation's dispatch unit plus its receiver. */
 static BoneWasmExpr lower_bound_operation(BoneWasmFunction *function,
     const BoneIrExpression *expression) {
@@ -2614,6 +2676,7 @@ static BoneWasmExpr lower_expression(BoneWasmFunction *function, BoneIrExpressio
             break;
         case BONE_IR_EXPR_REFINEMENT_SELF: result = get(function, function->refinement_self); break;
         case BONE_IR_EXPR_DEFINITION: result = lower_definition(function, expression); break;
+        case BONE_IR_EXPR_LAMBDA: result = lower_lambda(function, expression); break;
         case BONE_IR_EXPR_BOUND_OPERATION:
             result = lower_bound_operation(function, expression);
             break;
@@ -2857,6 +2920,12 @@ static void bind_frame(BoneWasmFunction *function, BoneWasmExprList *list, bool 
     if (callable->capability_source != BONE_IR_NONE) {
         push(function, list, set(function, local_slot(function, callable->capability_source),
             load(function, get(function, 0), CAPABILITY_PAYLOAD)));
+    }
+    /* A lambda's captured values, borrowed from its environment. */
+    for (size_t index = 0; index < callable->captures.count; ++index) {
+        BoneIrLocalId local = function->emitter->ir->roots[callable->captures.offset + index];
+        push(function, list, set(function, local_slot(function, local),
+            load(function, get(function, 0), index)));
     }
     for (size_t index = 0; inouts && index < input_count(function); ++index) {
         if (!input_exclusive(function, index)) continue;
@@ -3340,24 +3409,47 @@ BoneWasmExpr bone_wasm_lower_operation(BoneWasmFunction *function) {
  */
 BoneWasmExpr bone_wasm_lower_function_value(BoneWasmFunction *function) {
     BinaryenModuleRef module = module_of(function);
+    const BoneIr *ir = function->emitter->ir;
+    const BoneWasmInstance *instance = function->instance;
+    /* A lambda's body takes its environment first. */
+    bool lambda = function->callable->kind == BONE_IR_CALLABLE_LAMBDA;
+    size_t first = lambda ? 1 : 0;
     size_t count;
-    BoneWasmExpr *values = forward_parameters(function, NULL, 0, &count);
+    BoneWasmExpr *values = forward_parameters(function, lambda ? get(function, 0) : NULL, 0,
+        &count);
     if (values == NULL) return BinaryenUnreachable(module);
     /* The caller lends what the body may own. */
-    for (size_t index = 0; index < count; ++index) {
-        if (bone_wasm_parameter_owned(function->emitter, function->instance->callable, index)
-            && counted(function, function->emitter->ir->locals[function->emitter->ir->roots[
+    for (size_t index = 0; index < function->callable->parameters.count; ++index) {
+        if (bone_wasm_parameter_owned(function->emitter, instance->callable, index)
+            && counted(function, ir->locals[ir->roots[
                 function->callable->parameters.offset + index]].type, function->callable->span)) {
-            values[index] = retain(function, values[index]);
+            values[first + index] = retain(function, values[first + index]);
         }
     }
-    BoneWasmExpr children[2] = {
-        enter(function, span_parameter(function, 0), span_parameter(function, 1)),
-        BinaryenCall(module, bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY,
-            function->instance->callable), values, (BinaryenIndex)count, I64),
-    };
+    BoneWasmExpr call = BinaryenCall(module, bone_wasm_generic_unit(function->emitter,
+        instance->callable, instance->type_arguments, instance->type_argument_count,
+        instance->evidence, instance->evidence_count), values, (BinaryenIndex)count, I64);
     free(values);
-    return BinaryenBlock(module, NULL, children, 2, I64);
+    BoneWasmExprList list = {0};
+    push(function, &list, enter(function, span_parameter(function, 0),
+        span_parameter(function, 1)));
+    if (!lambda) {
+        push(function, &list, call);
+        return sequence(function, &list, I64);
+    }
+    /* A lambda's calls are measured as its function's were when it created
+       the lambda; the caller's measure is restored after. */
+    CallerMeasure caller = enter_measure(function, &list);
+    if (carries_measure(ir, function->callable)) {
+        size_t words = function->callable->captures.count;
+        push(function, &list, set_measure(function, load(function, get(function, 0), words),
+            load(function, get(function, 0), words + 1)));
+    }
+    BinaryenIndex result = new_local(function);
+    push(function, &list, set(function, result, call));
+    push(function, &list, restore_measure(function, caller));
+    push(function, &list, get(function, result));
+    return sequence(function, &list, I64);
 }
 
 /*

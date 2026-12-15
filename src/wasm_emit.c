@@ -416,6 +416,13 @@ const char *bone_wasm_generic_unit(BoneWasmEmitter *emitter, BoneIrCallableId ca
         type_argument_count, evidence, evidence_count);
 }
 
+const char *bone_wasm_value_unit(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    const BoneWasmTypeId *type_arguments, size_t type_argument_count,
+    const BoneWasmEvidence *evidence, size_t evidence_count) {
+    return unit(emitter, BONE_WASM_UNIT_VALUE, callable, type_arguments,
+        type_argument_count, evidence, evidence_count);
+}
+
 size_t bone_wasm_table_index(BoneWasmEmitter *emitter, const char *function) {
     for (size_t index = 0; index < emitter->table_count; ++index) {
         if (strcmp(emitter->table[index], function) == 0) return index;
@@ -545,8 +552,10 @@ static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
     const BoneIrCallable *callable = refinement ? &checked : &ir->callables[instance.callable];
     bool dispatch = instance.kind == BONE_WASM_UNIT_OPERATION
         || instance.kind == BONE_WASM_UNIT_VALUE;
-    /* Dispatch units always have a leading receiver slot and a trailing span. */
-    BinaryenIndex first = dispatch || callable->receiver != BONE_IR_NONE ? 1 : 0;
+    /* Dispatch units always have a leading receiver slot and a trailing span;
+       a lambda's body takes its environment first. */
+    BinaryenIndex first = dispatch || callable->receiver != BONE_IR_NONE
+        || callable->kind == BONE_IR_CALLABLE_LAMBDA ? 1 : 0;
     BinaryenIndex values = refinement ? 1 : first + (BinaryenIndex)callable->parameters.count;
     BoneWasmFunction function = {
         .emitter = emitter,

@@ -1858,6 +1858,36 @@ static bool bone_type_infer_argument(
             argument_count,
             conflict
         )) return false;
+    } else if (pattern.kind == BONE_TYPE_FUNCTION_SIGNATURE
+        && actual.kind == BONE_TYPE_FUNCTION
+        && actual.definition < checker->syntax->item_count
+        && checker->syntax->items[actual.definition].kind == BONE_ITEM_FUNCTION
+        && bone_type_parameter_count(checker, actual.definition) == 0
+        && checker->syntax->items[actual.definition].first_effect_parameter == BONE_AST_NONE) {
+        /* A named function or a lambda passed for a function parameter:
+           its declared parameter and result types; its row is checked by
+           the coercion. */
+        const BoneFunctionType *left = &checker->types->function_types[pattern.definition];
+        const BoneSyntaxItem *item = &checker->syntax->items[actual.definition];
+        BoneParameterId parameter = item->first_parameter;
+        for (size_t index = 0; index < left->parameter_count; ++index) {
+            if (parameter == BONE_AST_NONE
+                || checker->syntax->parameters[parameter].access != left->accesses[index]) {
+                *conflict = true;
+                return false;
+            }
+            if (!bone_type_infer_argument(checker, left->parameters[index],
+                    bone_type_from_id(checker, checker->syntax->parameters[parameter].type_id),
+                    owner, arguments, argument_count, conflict)) return false;
+            parameter = checker->syntax->parameters[parameter].next;
+        }
+        if (parameter != BONE_AST_NONE) {
+            *conflict = true;
+            return false;
+        }
+        if (!bone_type_infer_argument(checker, left->result,
+                checker->types->definitions[actual.definition],
+                owner, arguments, argument_count, conflict)) return false;
     }
     return true;
 }
@@ -2450,9 +2480,13 @@ static bool bone_type_context_available(
 ) {
     if (depth >= 256) return false;
     if (type.kind == BONE_TYPE_PARAMETER) {
+        /* A lambda's type parameters are its function's. */
+        BoneDefId scope = checker->current_definition;
+        if (scope < checker->syntax->item_count && checker->syntax->items[scope].is_lambda) {
+            scope = checker->syntax->items[scope].lambda_owner;
+        }
         return type.definition < checker->syntax->type_parameter_count
-            && checker->syntax->type_parameters[type.definition].owner_item
-                == checker->current_definition;
+            && checker->syntax->type_parameters[type.definition].owner_item == scope;
     }
     if (type.kind != BONE_TYPE_APPLICATION) return type.kind != BONE_TYPE_UNKNOWN;
     const BoneType *arguments = NULL;
@@ -3491,6 +3525,9 @@ static BoneType bone_type_closed_function_signature(BoneTypeChecker *checker,
     const BoneSyntaxItem *item = &checker->syntax->items[value.definition];
     if (item->kind != BONE_ITEM_FUNCTION || bone_type_parameter_count(checker, value.definition)
             != 0 || item->first_effect_parameter != BONE_AST_NONE) return value;
+    /* A lambda's inferred row is not known yet; it stays a value of its own
+       definition. */
+    if (item->is_lambda && !item->has_effect_clause) return value;
     for (BoneEffectId effect = item->first_effect; effect != BONE_AST_NONE;
             effect = checker->syntax->effects[effect].next) {
         if (!checker->syntax->effects[effect].is_pure) return value;
@@ -4444,7 +4481,10 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block)
             bool valid_target = root != NULL
                 && root->owner == checker->current_definition
                 && (mutable_binding || exclusive_parameter);
-            if (!valid_target) {
+            if (!valid_target && root != NULL && root->kind == BONE_LOCAL_CAPTURE) {
+                bone_type_error(checker, "BONE-TYPE-025", statement->span,
+                    "a lambda cannot assign to a name it captures: it holds a copy");
+            } else if (!valid_target) {
                 bone_type_error(checker, "BONE-TYPE-025", statement->span,
                     "assignment target must be a mutable local or inout parameter place");
             }
@@ -8349,6 +8389,134 @@ static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *ex
         ? (BoneType){.kind = BONE_TYPE_BOOL} : (BoneType){.kind = BONE_TYPE_INT64};
 }
 
+
+/* Whether a value of the type is, or holds, a capability or a bound capability
+   operation: what a lambda cannot capture, take or return. */
+static bool bone_type_holds_authority(BoneTypeChecker *checker, BoneType type) {
+    if (type.kind == BONE_TYPE_SELF || type.kind == BONE_TYPE_CAPABILITY_OPERATION
+        || type.kind == BONE_TYPE_TRAIT_METHOD) return true;
+    if (type.kind == BONE_TYPE_FUNCTION || type.kind == BONE_TYPE_FUNCTION_SIGNATURE
+        || type.kind == BONE_TYPE_ERROR) return false;
+    BoneType expanded[256] = {0};
+    return bone_type_representation_has_capability(checker, type, 0, expanded, false, true);
+}
+
+/*
+ * A lambda: its body is checked where it is written, as the body of a
+ * function of its own, after the names it captures have taken the types of
+ * what they copy. Its value is a function value of its own definition, like
+ * a named function's, so that its effects, inferred later, are its own.
+ */
+static BoneType bone_type_expression_contextual(
+    BoneTypeChecker *checker, BoneExprId expression_id
+);
+static BoneType bone_type_lambda(BoneTypeChecker *checker, size_t item_index) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    if (item_index >= syntax->item_count || !syntax->items[item_index].is_lambda) {
+        return (BoneType){.kind = BONE_TYPE_ERROR};
+    }
+    const BoneSyntaxItem *item = &syntax->items[item_index];
+    const BoneHirModule *hir = checker->hir;
+    bool valid = true;
+    for (size_t index = 0; index < hir->capture_count; ++index) {
+        const BoneHirCapture *capture = &hir->captures[index];
+        if (capture->lambda != item_index) continue;
+        BoneType type = checker->types->locals[capture->outer];
+        checker->types->locals[capture->inner] = type;
+        if (bone_type_holds_authority(checker, type)
+            || checker->types->local_capability_origins[capture->outer]
+                != BONE_PROVENANCE_NONE
+            || checker->types->local_operation_origins[capture->outer]
+                != BONE_PROVENANCE_NONE) {
+            bone_type_error_named(checker, "BONE-TYPE-042", hir->locals[capture->inner].name,
+                "a lambda cannot capture a capability or a value that holds one, but this "
+                "name has type ", type, "");
+            checker->types->locals[capture->inner] = (BoneType){.kind = BONE_TYPE_ERROR};
+            valid = false;
+        }
+    }
+    for (BoneParameterId parameter = item->first_parameter; parameter != BONE_AST_NONE;
+        parameter = syntax->parameters[parameter].next) {
+        BoneType type = bone_type_from_id(checker, syntax->parameters[parameter].type_id);
+        if (bone_type_holds_authority(checker, type)) {
+            bone_type_error_named(checker, "BONE-TYPE-042", syntax->parameters[parameter].name,
+                "a lambda cannot take a capability or a value that holds one, but this "
+                "parameter has type ", type, "");
+            valid = false;
+        }
+    }
+    BoneType result = checker->types->definitions[item_index];
+    if (bone_type_holds_authority(checker, result)) {
+        bone_type_error_named(checker, "BONE-TYPE-042", item->return_type,
+            "a lambda cannot return a capability or a value that holds one, but its result "
+            "type is ", result, "");
+        valid = false;
+    }
+    /* The body is a function body of its own: what the code around it is
+       in (a loop, a `try`, a contract) does not reach into it. */
+    BoneDefId definition = checker->current_definition;
+    BoneCapabilityMemberId member = checker->current_member;
+    BoneTraitMethodId trait_method = checker->current_trait_method;
+    BoneType expected_return = checker->expected_return;
+    BoneType contextual_self = checker->contextual_self;
+    size_t loop_count = checker->loop_count;
+    size_t loop_overflow = checker->loop_overflow;
+    BoneExprId try_call = checker->try_call;
+    BoneExprId try_expression = checker->try_expression;
+    BoneExprId try_operand = checker->try_operand;
+    BoneExprId callee_path = checker->callee_path;
+    const char *pure_context = checker->pure_context;
+    BoneExprId negation = checker->negation;
+    bool in_contract = checker->in_contract;
+    bool in_old = checker->in_old;
+    size_t later_alternative = checker->later_alternative;
+    BoneType contextual_expected = checker->contextual_expected;
+    checker->current_definition = item_index;
+    checker->current_member = BONE_AST_NONE;
+    checker->current_trait_method = BONE_AST_NONE;
+    checker->expected_return = result;
+    checker->contextual_self = (BoneType){.kind = BONE_TYPE_UNKNOWN};
+    checker->try_call = BONE_AST_NONE;
+    checker->try_expression = BONE_AST_NONE;
+    checker->try_operand = BONE_AST_NONE;
+    checker->callee_path = BONE_AST_NONE;
+    checker->pure_context = NULL;
+    checker->negation = BONE_AST_NONE;
+    checker->in_contract = false;
+    checker->in_old = false;
+    checker->later_alternative = 0;
+    if (!item->has_effect_clause) {
+        checker->function_error_states[item_index] = BONE_FUNCTION_ERRORS_INFERRING;
+    }
+    BoneType body = bone_type_expression_expected(checker, item->body, result);
+    if (body.kind != BONE_TYPE_NEVER && !bone_type_assignable(checker, result, body, item->body)) {
+        char message[160];
+        snprintf(message, sizeof(message), "lambda body type mismatch: expected %s, found %s",
+            bone_type_name(result), bone_type_name(body));
+        bone_type_error(checker, "BONE-TYPE-004", syntax->expressions[item->body].span, message);
+    }
+    checker->function_error_states[item_index] = BONE_FUNCTION_ERRORS_KNOWN;
+    checker->current_definition = definition;
+    checker->current_member = member;
+    checker->current_trait_method = trait_method;
+    checker->expected_return = expected_return;
+    checker->contextual_self = contextual_self;
+    checker->loop_count = loop_count;
+    checker->loop_overflow = loop_overflow;
+    checker->try_call = try_call;
+    checker->try_expression = try_expression;
+    checker->try_operand = try_operand;
+    checker->callee_path = callee_path;
+    checker->pure_context = pure_context;
+    checker->negation = negation;
+    checker->in_contract = in_contract;
+    checker->in_old = in_old;
+    checker->later_alternative = later_alternative;
+    checker->contextual_expected = contextual_expected;
+    if (!valid) return (BoneType){.kind = BONE_TYPE_ERROR};
+    return (BoneType){.kind = BONE_TYPE_FUNCTION, .definition = item_index};
+}
+
 static BoneType bone_type_expression_contextual(
     BoneTypeChecker *checker, BoneExprId expression_id
 ) {
@@ -8867,6 +9035,9 @@ static BoneType bone_type_expression_contextual(
             checker->in_old = previous;
             break;
         }
+        case BONE_EXPR_LAMBDA:
+            type = bone_type_lambda(checker, expression->as.lambda_item);
+            break;
     }
     --checker->depth;
     checker->checked_in[expression_id] = checker->checked_pass;
@@ -9517,6 +9688,8 @@ static BoneDefId *bone_type_function_order(BoneTypeChecker *checker, size_t *cou
         && syntax->items[to].kind == BONE_ITEM_FUNCTION \
         && !syntax->items[to].has_effect_clause \
         && ((from) = hir->expression_owners[expression]) < item_count \
+        && ((from) = syntax->items[from].is_lambda ? syntax->items[from].lambda_owner \
+            : (from)) < item_count \
         && (from) != (to))
     size_t edge_count = 0;
     for (size_t index = 0; ready && index < syntax->expression_count; ++index) {
@@ -9560,8 +9733,9 @@ static BoneDefId *bone_type_function_order(BoneTypeChecker *checker, size_t *cou
             }
             state[node] = 2;
             const BoneSyntaxItem *item = &syntax->items[node];
+            /* A lambda's body is checked within its function's. */
             if ((item->kind == BONE_ITEM_FUNCTION || item->kind == BONE_ITEM_TEST)
-                && item->body != BONE_AST_NONE) order[(*count)++] = node;
+                && item->body != BONE_AST_NONE && !item->is_lambda) order[(*count)++] = node;
             if (depth == 0) break;
             --depth;
         }

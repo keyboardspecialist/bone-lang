@@ -887,8 +887,11 @@ static void bone_effect_process_call(BoneEffectChecker *checker, const BoneExpr 
     }
     BoneEffectRow instantiated_arguments = {.effect_parameter = BONE_AST_NONE};
     BoneEffectRow instantiated_row = {.effect_parameter = BONE_AST_NONE};
+    /* A call of a function with an effect-row parameter of its own. A
+       lambda's row may end in the row parameter of its function, which the
+       call requires as it is. */
     bool polymorphic = resolved.kind == BONE_EFFECT_CALL_FUNCTION
-        && checker->effects->functions[resolved.target].effect_parameter != BONE_AST_NONE;
+        && checker->syntax->items[resolved.target].first_effect_parameter != BONE_AST_NONE;
     if (polymorphic) {
         bone_effect_infer_call_row(
             checker,
@@ -939,8 +942,19 @@ static void bone_effect_process_call(BoneEffectChecker *checker, const BoneExpr 
         ? instantiated_row.effect_parameter
         : resolved.kind == BONE_EFFECT_CALL_SIGNATURE
             ? checker->types->function_types[resolved.target].effect_parameter
-            : BONE_AST_NONE;
+            : resolved.kind == BONE_EFFECT_CALL_FUNCTION
+                ? checker->effects->functions[resolved.target].effect_parameter
+                : BONE_AST_NONE;
     if (required_tail != BONE_AST_NONE) {
+        /* An inferred lambda calls an open callback of its function: its row
+           ends in that function's row parameter. */
+        if (checker->mode == BONE_EFFECT_WALK_INFER
+            && checker->current_member == BONE_AST_NONE
+            && checker->current_trait_method == BONE_AST_NONE
+            && checker->syntax->items[checker->current_function].is_lambda
+            && caller->effect_parameter == BONE_AST_NONE) {
+            caller->effect_parameter = required_tail;
+        }
         if (caller->effect_parameter != required_tail
             && checker->mode == BONE_EFFECT_WALK_VALIDATE) {
             bone_effect_error(
@@ -1540,8 +1554,11 @@ static void bone_effect_infer_functions(
                 }
                 BoneEffectRow *row = &checker->effects->functions[index];
                 size_t previous_count = row->count;
+                BoneEffectParameterId previous_tail = row->effect_parameter;
                 bone_effect_walk_function(checker, index, BONE_EFFECT_WALK_INFER);
-                if (row->count != previous_count) changed = true;
+                if (row->count != previous_count || row->effect_parameter != previous_tail) {
+                    changed = true;
+                }
             }
         } while (changed && !checker->allocation_failed);
     }
@@ -1557,9 +1574,11 @@ static void bone_effect_validate_function_coercions(BoneEffectChecker *checker) 
         BoneType actual = checker->types->expressions[coercion->expression];
         const BoneEffectAtom *actual_atoms;
         size_t actual_count;
+        BoneEffectParameterId actual_tail = BONE_AST_NONE;
         if (actual.kind == BONE_TYPE_FUNCTION) {
             actual_atoms = checker->effects->functions[actual.definition].atoms;
             actual_count = checker->effects->functions[actual.definition].count;
+            actual_tail = checker->effects->functions[actual.definition].effect_parameter;
         } else {
             actual_atoms = checker->effects->capability_members[actual.definition].atoms;
             actual_count = checker->effects->capability_members[actual.definition].count;
@@ -1569,6 +1588,17 @@ static void bone_effect_validate_function_coercions(BoneEffectChecker *checker) 
         ];
         const BoneEffectSet *expected = &expected_function->effects;
         bool reported = false;
+        /* A lambda that calls an open callback has that callback's row, which
+           only the same row parameter can hold. */
+        if (actual_tail != BONE_AST_NONE && expected_function->effect_parameter == BONE_AST_NONE) {
+            bone_effect_error(
+                checker,
+                "BONE-EFFECT-006",
+                checker->syntax->expressions[coercion->expression].span,
+                "function value performs effects not permitted by the expected callback type"
+            );
+            reported = true;
+        }
         for (size_t atom = 0; atom < actual_count; ++atom) {
             if (actual_atoms[atom].argument_kind == BONE_EFFECT_ATOM_PARAMETER
                 || actual_atoms[atom].argument_kind == BONE_EFFECT_ATOM_SELF) {

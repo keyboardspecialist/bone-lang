@@ -63,6 +63,11 @@ typedef enum {
     /* `base with { field = value, ... }`: a copy of the record `base` with
        the named fields replaced. */
     BONE_EXPR_RECORD_UPDATE,
+    /* `function(x: Int64) -> Int64 { ... }`: an anonymous function. Its
+       parameters, result, effects and body are those of the item it names
+       (BoneSyntaxItem.is_lambda), which the parser adds after the
+       declaration the lambda is written in. */
+    BONE_EXPR_LAMBDA,
 } BoneExprKind;
 
 /*
@@ -145,6 +150,8 @@ typedef struct {
             bool has_recover;
         } try_expr;
         BoneExprId old_expression;
+        /* The lambda's item. */
+        size_t lambda_item;
         /* The elements of a list in written order, or for a map its keys
            and values alternating, a key before its value. */
         struct {

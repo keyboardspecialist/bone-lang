@@ -1,0 +1,40 @@
+module programs.prelude_list_functions
+
+record Pair {
+    key: Int64,
+    tag: Text,
+}
+
+function texts(values: List<Int64>) -> Text effects { pure } {
+    return join(map(values, function(x: Int64) -> Text { to_text(x) }), ",")
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    let xs = [5, 3, 8, 1, 9, 2]
+    console.write(texts(map(xs, function(x: Int64) -> Int64 { x * 2 })) + "\n")
+    console.write(texts(filter(xs, function(x: Int64) -> Bool { x % 2 == 0 })) + "\n")
+    console.write(to_text(fold(xs, 0, function(acc: Int64, x: Int64) -> Int64 { acc + x })) + "\n")
+    console.write(texts(sort_by(xs, function(a: Int64, b: Int64) -> Bool { a < b })) + "\n")
+    console.write(texts(sort_by(xs, function(a: Int64, b: Int64) -> Bool { a > b })) + "\n")
+    let empty: List<Int64> = []
+    console.write("[" + texts(sort_by(empty, function(a: Int64, b: Int64) -> Bool { a < b })) + "]\n")
+    let pairs = [
+        Pair { key = 2, tag = "a" },
+        Pair { key = 1, tag = "b" },
+        Pair { key = 2, tag = "c" },
+        Pair { key = 1, tag = "d" },
+    ]
+    let stable = sort_by(pairs, function(a: Pair, b: Pair) -> Bool { a.key < b.key })
+    console.write(join(map(stable, function(p: Pair) -> Text { p.tag }), "") + "\n")
+    var big: List<Int64> = []
+    for i in 0..1000 {
+        big += [(i * 7919) % 1000]
+    }
+    let sorted = sort_by(big, function(a: Int64, b: Int64) -> Bool { a > b })
+    console.write(to_text(sorted[0]) + " " + to_text(sorted[999]) + " " + to_text(length(sorted)) + "\n")
+    let odd_order = sort_by([3, 1, 2, 5, 4], function(a: Int64, b: Int64) -> Bool { a % 2 == 0 })
+    console.write(texts(odd_order) + "\n")
+    return 0
+}

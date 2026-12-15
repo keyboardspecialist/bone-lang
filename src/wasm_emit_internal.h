@@ -133,7 +133,9 @@ typedef enum {
      * -> result. Runs the operation's body or calls the host import.
      */
     BONE_WASM_UNIT_OPERATION,
-    /* A function used as a value: (unused, parameters..., call span) -> result. */
+    /* A function used as a value: (unused, parameters..., call span) -> result;
+       for a lambda, (environment, parameters..., call span) -> result, whose
+       body is (environment, parameters...) -> result. */
     BONE_WASM_UNIT_VALUE,
     /*
      * The predicate of a refined definition that is not generic, whose id
@@ -462,6 +464,10 @@ const char *bone_wasm_unit(BoneWasmEmitter *emitter, BoneWasmUnitKind kind,
     BoneIrCallableId callable);
 /* The body of a generic callable for one set of type arguments and evidence. */
 const char *bone_wasm_generic_unit(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    const BoneWasmTypeId *type_arguments, size_t type_argument_count,
+    const BoneWasmEvidence *evidence, size_t evidence_count);
+/* The value unit of a lambda, whose body is generic_unit's. */
+const char *bone_wasm_value_unit(BoneWasmEmitter *emitter, BoneIrCallableId callable,
     const BoneWasmTypeId *type_arguments, size_t type_argument_count,
     const BoneWasmEvidence *evidence, size_t evidence_count);
 /* Function-table index of a function, entering it on first request. */

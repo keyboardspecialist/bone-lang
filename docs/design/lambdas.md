@@ -1,8 +1,13 @@
 # Design: lambdas (anonymous functions with captured values)
 
-Status: draft for the owner's approval. No compiler code depends on it yet.
-Spec "Later" entry: *Lambda expressions: waits on a short design of capture
-under value semantics.*
+Status: approved by the owner on 2026-12-14, all five recommendations in §3,
+and implemented. The specification's @lambdas and @recursion sections are the
+normative text; this document keeps the reasoning. Codes changed from the
+draft: lambda syntax errors are `BONE-PARSE-033` (032 was taken by `var`
+patterns), capability capture is `BONE-TYPE-042` (041 is a bytes literal
+element), passing a captured name as `inout` is `BONE-OWNERSHIP-004` (as for
+`.value`), and capturing a local an `inout` argument of the same call holds is
+`BONE-OWNERSHIP-003`.
 
 ## 1. Summary
 
@@ -73,7 +78,7 @@ test "lambdas capture values" {
 }
 ```)
 
-*Syntax.* `function` followed by `(` where an expression is expected begins a lambda. Every parameter has a type, and the result type is required. `effects { … }` may follow the result type. A lambda has no name, and `function name(` inside a body is `BONE-PARSE-032`. A lambda has no `authority`, `requires`, `ensures`, `fails` or `decreases` clause (`BONE-PARSE-032`); a function that needs a contract is declared with a name. Parameter modes are those of a function type: by value, `borrow` and `inout`.
+*Syntax.* `function` followed by `(` where an expression is expected begins a lambda. Every parameter has a type, and the result type is required. `effects { … }` may follow the result type. A lambda has no name, and `function name(` inside a body is `BONE-PARSE-033`. A lambda has no `authority`, `requires`, `ensures`, `fails` or `decreases` clause (`BONE-PARSE-033`); a function that needs a contract is declared with a name. Parameter modes are those of a function type: by value, `borrow` and `inout`.
 
 *Type.* The type of a lambda is `function(P1, …) -> R effects { row }`, with the parameter types and modes and the result type written in the lambda, and its row (below). A lambda is accepted wherever a value of a function type is expected, under the rule for function values: its row MUST be contained in the expected row, unless the expected row is an effect-row parameter, which the lambda's row then determines (@callbacks). Parameter types, modes and result type MUST match the expected type exactly.
 
@@ -82,8 +87,8 @@ test "lambdas capture values" {
 *Capture.* A lambda may use the parameters and locals of the bodies that enclose it: the function's, an enclosing lambda's, loop variables and `match` bindings. Each such name is _captured_.
 
 - The value of a captured name is copied when the lambda expression is evaluated. Later changes to a `var` or an `inout` parameter that was captured do not reach the lambda, and the lambda cannot change it. Capture is the same as `let copy = name` written just before the lambda.
-- A captured name is immutable inside the lambda. Assigning to it, or passing it as `inout`, is `BONE-TYPE-025`.
-- A name that is a capability, a bound capability operation, or a value that holds one, cannot be captured (`BONE-TYPE-041`). A lambda's parameters and result cannot be or hold a capability either (`BONE-TYPE-041`). A lambda therefore performs no capability effects, and its row holds only `panic`, `diverge`, `fails<E>` and the effect-row parameter of the function around it.
+- A captured name is immutable inside the lambda. Assigning to it is `BONE-TYPE-025`, and passing it as an `inout` argument is `BONE-OWNERSHIP-004`.
+- A name that is a capability, a bound capability operation, or a value that holds one, cannot be captured (`BONE-TYPE-042`). A lambda's parameters and result cannot be or hold a capability either (`BONE-TYPE-042`). A lambda therefore performs no capability effects, and its row holds only `panic`, `diverge`, `fails<E>` and the effect-row parameter of the function around it.
 - A loop variable is a fresh binding in each iteration, so a lambda created in a `for` loop captures that iteration's value.
 - A lambda inside a generic function may use its type parameters. A lambda has no type parameters of its own.
 
@@ -129,9 +134,9 @@ test "lambdas capture values" {
 - **Grammar:** add `| lambda` to `expression`, and
   `lambda := "function" "(" param_list? ")" "->" type effects? block`. Add a
   note: "`function` followed by `(` in an expression begins a lambda."
-- **Diagnostics:** `BONE-PARSE-032` covers a lambda with a name, with a
+- **Diagnostics:** `BONE-PARSE-033` covers a lambda with a name, with a
   contract, `authority` or `decreases` clause, or with a parameter that has no
-  type. `BONE-TYPE-041` covers a lambda that captures, takes or returns a
+  type. `BONE-TYPE-042` covers a lambda that captures, takes or returns a
   capability, a bound operation, or a value that holds one. Two existing codes
   also gain cases: `BONE-TYPE-025` (assigning to a captured name) and
   `BONE-CONTRACT-003` (`old` or `result` inside a lambda).
@@ -139,15 +144,16 @@ test "lambdas capture values" {
 **Wasm (the @wasm "Values" bullet and `docs/wasm-backend.md`).** A lambda value
 uses the existing function-value object, `[table index][receiver]`, with a
 pointer to an immutable *environment* object `[capture 1][capture 2]…` (one
-`i64` per capture, the measure last when there is one) as the receiver. Its
+`i64` per capture, then the measure cycle and measure when the lambda carries one) as the receiver. Its
 table entry has the shape `(environment, parameters…, call span) -> result`,
 the same as a bound operation's, so `call_indirect` is unchanged. A lambda
 without captures shares one static object, as a named function value does.
-Capturing a `var` local that owns a list or map gives the local a fresh owner
-token, as storing it in a record does (@runtime-representation). The stable
-module interface does not change: an entry point already cannot take a
-function argument (`bone:argument` refuses one), and its result is `()` or
-`Int64`. No closure crosses the boundary, and the interface stays at version 1.
+Capturing a `var` local that holds a list or map needs no owner token: the
+environment holds a reference, and memory is reference counted, so a later
+write to the local copies first (@runtime-representation). The stable module
+interface does not change: an entry point already cannot take a function
+argument (`bone:argument` refuses one), and its result is `()` or `Int64`. No
+closure crosses the boundary.
 
 ## 3. Decisions for the owner
 
@@ -162,7 +168,7 @@ function argument (`bone:argument` refuses one), and its result is `()` or
    "data is copied", the same as `let copy = x`. Alternative: reject it with a
    new diagnostic, and require an explicit `let` before the lambda. That avoids
    any reader expecting a live reference, at the cost of a line of ceremony.
-3. **Capturing capabilities: forbid for now (`BONE-TYPE-041`)?**
+3. **Capturing capabilities: forbid for now (`BONE-TYPE-042`)?**
    Recommendation: forbid. Every lambda is then data. No move-only closures, no
    authority tracking through function values, and no capability effects in
    callback rows. This keeps the deferred "callbacks that use capabilities"
@@ -198,10 +204,10 @@ expression.
 
 | File | Change | Lines |
 |---|---|---|
-| `include/bone/ast.h`, `src/parser.c` | `BONE_EXPR_LAMBDA`; `function (` in primary position; `BONE-PARSE-032` | 150 |
+| `include/bone/ast.h`, `src/parser.c` | `BONE_EXPR_LAMBDA`; `function (` in primary position; `BONE-PARSE-033` | 150 |
 | `src/formatter.c` | Format a lambda like a declaration's signature and block | 40 |
 | `src/hir.c` | Lambda scope: names from enclosing bodies resolve as captures; synthetic item | 200 |
-| `src/typecheck.c` | Lambda type; expected-type matching; capture immutability; `BONE-TYPE-041` | 350 |
+| `src/typecheck.c` | Lambda type; expected-type matching; capture immutability; `BONE-TYPE-042` | 350 |
 | `src/effectcheck.c` | Rows for lifted items; written rows; enclosing `E` inside lambdas | 100 |
 | `src/ownership.c`, `src/contract.c` | A capture is a read (never a move); `old`/`result` inside a lambda | 60 |
 | `include/bone/ir.h`, `src/ir.c` | `BONE_IR_CALLABLE_LAMBDA` (owner = enclosing callable), `BONE_IR_EXPR_LAMBDA {callable, captures}` | 250 |
@@ -263,10 +269,10 @@ the spec section it implements):
    self-application programs are still rejected.
 2. **Lambdas without captures**: parser, formatter, HIR lifting, typecheck,
    effects, IR, interpreter, and a Wasm static object. A lambda that uses an
-   enclosing local gets a temporary `BONE-TYPE-041` in this commit only.
+   enclosing local gets a temporary `BONE-TYPE-042` in this commit only.
 3. **Captures**: environment objects in both back ends, snapshots of `var` and
    `inout`, nested lambdas, lambdas in generic functions, owner tokens, and
-   `BONE-TYPE-041` for capabilities.
+   `BONE-TYPE-042` for capabilities.
 4. **Lambdas in the recursion graph**: folding edges into the owner, and the
    carried measure in both back ends.
 5. **Prelude `map`/`filter`/`fold`/`sort_by`**: delete the Later row, update
@@ -312,14 +318,14 @@ output):
 **C unit tests** (`tests/frontend_tests.c`, `typecheck_tests.c`,
 `effectcheck_tests.c`, `contract_tests.c`, `ir_tests.c`, `formatter_tests.c`):
 
-- `BONE-PARSE-032`: `function f(x: Int64) -> Int64 { x }` inside a body; a
+- `BONE-PARSE-033`: `function f(x: Int64) -> Int64 { x }` inside a body; a
   lambda with `requires`; a lambda with `decreases`; a parameter without a
   type; a missing `->` result type.
-- `BONE-TYPE-041`: capturing a `capability Console` parameter, a bound
+- `BONE-TYPE-042`: capturing a `capability Console` parameter, a bound
   operation `console.write`, a record holding a capability, and a lambda
   parameter of capability type.
-- `BONE-TYPE-025`: assigning to a captured `var` inside the lambda, and passing
-  a captured name as `inout`.
+- `BONE-TYPE-025`: assigning to a captured `var` inside the lambda;
+  `BONE-OWNERSHIP-004`: passing a captured name as `inout`.
 - Type mismatch: a lambda's parameter type or mode differs from the expected
   function type, and a lambda passed where a non-function is expected.
 - `BONE-EFFECT-006`: a `panic` lambda passed for a `pure` closed callback.
@@ -350,6 +356,6 @@ output):
   parameter still needs `for` or `match` in the function itself, not
   `map(children, …)`.
 - No function values across the Wasm boundary, and no change to the module
-  interface (version 1).
+  interface.
 - No lazy sequences or iterator protocol. `map` and `filter` build lists
   eagerly, so `for` keeps its termination argument.

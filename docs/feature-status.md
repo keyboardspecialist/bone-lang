@@ -26,6 +26,7 @@ order of work.
 | `Option` as an ordinary enum in the prelude | yes | yes |
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters with the `inout` call-site marker, move-only capabilities and bound operations (no partial moves) | yes | yes |
 | Generics over data, traits, copyable function values | yes | yes (monomorphized) |
+| Lambdas `function(x: Int64) -> Int64 { … }` capturing values when created; prelude `map`, `filter`, `fold`, `sort_by` | yes | yes (environment object, [wasm-backend.md](wasm-backend.md)) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
 | Capability interfaces: implementations in Bone, dispatch on the capability a value was built as, contracts binding every implementation | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |
@@ -38,8 +39,8 @@ order of work.
 
 Not implemented, and left out of the data layer
 ([data-layer.md](data-layer.md), "Not in this step"):
-interpolation, sets, sorting and other library
-algorithms, closures, methods called with a dot, floating point.
+interpolation, sets and other library algorithms beyond `map`, `filter`,
+`fold` and `sort_by`, methods called with a dot, floating point.
 
 ## Differences
 

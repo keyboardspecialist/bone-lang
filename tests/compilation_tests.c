@@ -1474,6 +1474,211 @@ static void check_rejected_with(const char *source, const char *code, const char
     bone_compilation_free(session);
 }
 
+#define LAMBDA_APPLY \
+    "module lambdas\n" \
+    "function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 " \
+    "effects { E } {\n" \
+    "    return f(x)\n" \
+    "}\n"
+
+/* Lambdas (specification, Lambdas): every type is written, captures are
+   read-only snapshots, capabilities stay out of them, and a lambda's effects
+   are inferred from its body unless written. */
+static void test_lambdas(void) {
+    check_tests_pass(
+        LAMBDA_APPLY
+        "function scaled(factor: Int64) -> function(Int64) -> Int64 effects { pure } "
+        "effects { pure } {\n"
+        "    return function(x: Int64) -> Int64 { x * factor }\n"
+        "}\n"
+        "function snapshot() -> Int64 effects { pure } {\n"
+        "    var base = 1\n"
+        "    let f = function(x: Int64) -> Int64 { x + base }\n"
+        "    base = 100\n"
+        "    return f(1)\n"
+        "}\n"
+        "test \"captured\" scaled(3)(2) == 6\n"
+        "test \"snapshot\" snapshot() == 2\n"
+        "test \"through a callback\" apply(function(x: Int64) -> Int64 { x + 1 }, 1) == 2\n"
+        "test \"prelude\" fold(map([1, 2, 3], function(x: Int64) -> Int64 { x * x }), 0, "
+        "function(sum: Int64, x: Int64) -> Int64 { sum + x }) == 14\n", 4);
+
+    /* Syntax: no name, typed parameters, a written result, no contracts. */
+    check_rejected_with(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function named(x: Int64) -> Int64 { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033", "lambda");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(x) -> Int64 { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(x: Int64) { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(x: Int64) -> Int64 requires { x > 0 } { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033");
+    check_rejected(
+        "module lambdas\n"
+        "function f(x: Int64) -> Int64 effects { pure }\n"
+        "ensures { map([1], function(y: Int64) -> Int64 { result }) == [x] }\n"
+        "{\n"
+        "    return x\n"
+        "}\n",
+        "BONE-CONTRACT-003");
+
+    /* A capture is read-only and cannot be lent as inout. */
+    check_rejected_with(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    var v = 1\n"
+        "    let g = function() -> Int64 {\n"
+        "        v = 2\n"
+        "        v\n"
+        "    }\n"
+        "    return g()\n"
+        "}\n",
+        "BONE-TYPE-025", "lambda");
+    check_rejected(
+        "module lambdas\n"
+        "function bump(x: inout Int64) -> Int64 effects { pure } {\n"
+        "    x += 1\n"
+        "    return x\n"
+        "}\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    var v = 1\n"
+        "    let g = function() -> Int64 { bump(inout v) }\n"
+        "    return g()\n"
+        "}\n",
+        "BONE-OWNERSHIP-004");
+    check_rejected(
+        "module lambdas\n"
+        "function both(x: inout Int64, f: function() -> Int64 effects { pure }) -> Int64 "
+        "effects { pure } {\n"
+        "    return f()\n"
+        "}\n"
+        "function g() -> Int64 effects { pure } {\n"
+        "    var x = 1\n"
+        "    return both(inout x, function() -> Int64 { x })\n"
+        "}\n",
+        "BONE-OWNERSHIP-003");
+
+    /* Capabilities are not captured, taken or returned. */
+    check_rejected_with(
+        "module lambdas\n"
+        "function f(console: capability Console) -> Int64 effects { console.write<console> } {\n"
+        "    let g = function() -> Int64 {\n"
+        "        console.write(\"x\")\n"
+        "        1\n"
+        "    }\n"
+        "    return g()\n"
+        "}\n",
+        "BONE-TYPE-042", "capability");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(console: capability Console) -> Int64 { 1 }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-TYPE-042");
+
+    /* Inferred effects must fit where the lambda goes; written ones bind. */
+    check_rejected(
+        "module lambdas\n"
+        "function call_pure(f: function(Int64) -> Int64 effects { pure }) -> Int64 "
+        "effects { pure } {\n"
+        "    return f(1)\n"
+        "}\n"
+        "function g() -> Int64 effects { panic } {\n"
+        "    return call_pure(function(x: Int64) -> Int64 {\n"
+        "        if x == 1 { panic \"no\" }\n"
+        "        x\n"
+        "    })\n"
+        "}\n",
+        "BONE-EFFECT-006");
+    check_rejected(
+        "module lambdas\n"
+        "function g() -> Int64 effects { panic } {\n"
+        "    let f = function(x: Int64) -> Int64 effects { pure } {\n"
+        "        if x == 1 { panic \"no\" }\n"
+        "        x\n"
+        "    }\n"
+        "    return f(1)\n"
+        "}\n",
+        "BONE-EFFECT-002");
+    check_rejected(
+        LAMBDA_APPLY
+        "function g() -> Int64 effects { pure } {\n"
+        "    return apply(function(x: Int64) -> Int64 {\n"
+        "        if x == 1 { panic \"no\" }\n"
+        "        x\n"
+        "    }, 1)\n"
+        "}\n",
+        "BONE-EFFECT-002");
+
+    /* Function types stay out of type arguments. */
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let fs = [function(y: Int64) -> Int64 { y }]\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-TYPE-032");
+
+    /* Recursion through a lambda: the lambda belongs to its function, so
+       recursion inside it needs the function's measure; an open callback adds
+       no edge, a value chosen from data does. */
+    check_rejected(
+        LAMBDA_APPLY
+        "function count(n: Int64) -> Int64 effects { panic } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return apply(function(m: Int64) -> Int64 { count(m - 1) + 1 }, n)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    check_tests_pass(
+        LAMBDA_APPLY
+        "function count(n: Int64) -> Int64 effects { pure } decreases { n } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return apply(function(m: Int64) -> Int64 { count(m - 1) + 1 }, n)\n"
+        "}\n"
+        "function twice(x: Int64) -> Int64 effects { pure } {\n"
+        "    let inc = function(y: Int64) -> Int64 { y + 1 }\n"
+        "    return apply(inc, apply(function(y: Int64) -> Int64 { apply(inc, y) }, x))\n"
+        "}\n"
+        "test \"measured\" count(5) == 5\n"
+        "test \"nested callbacks\" twice(1) == 3\n", 2);
+    check_rejected(
+        "module lambdas\n"
+        "record R {\n"
+        "    f: function(R) -> Int64 effects { pure },\n"
+        "}\n"
+        "function apply<effects E>(f: function(R) -> Int64 effects E, x: R) -> Int64 "
+        "effects { E } {\n"
+        "    return f(x)\n"
+        "}\n"
+        "function spin(r: R) -> Int64 effects { pure } {\n"
+        "    return apply(r.f, r)\n"
+        "}\n"
+        "function start() -> Int64 effects { pure } {\n"
+        "    return spin(R { f = spin })\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+}
+
 #define CLOCK_INTERFACE \
     "module interfaces\n" \
     "capability Clock {\n" \
@@ -1898,6 +2103,7 @@ int main(void) {
     test_data_layer();
     test_collections_and_iteration();
     test_recursion_measures();
+    test_lambdas();
     test_method_contracts();
     test_capability_interfaces();
     if (failures != 0) {

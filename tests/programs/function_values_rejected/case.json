@@ -37,6 +37,13 @@
       "stderr": "function_values_rejected/generic_argument.bone:20:16: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
     },
     {
+      "name": "list_of_lambdas",
+      "program": "list_of_lambdas.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/list_of_lambdas.bone:5:17: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+    },
+    {
       "name": "generic_record_holding_function",
       "program": "generic_record_holding_function.bone",
       "status": 1,

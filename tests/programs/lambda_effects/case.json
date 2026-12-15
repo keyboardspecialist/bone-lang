@@ -1,0 +1,23 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "ok",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "panic_in_lambda",
+      "args": ["1"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] lambda_effects/main.bone:19:25: odd\n"
+    },
+    {
+      "name": "overflow_in_map",
+      "args": ["2"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] lambda_effects/main.bone:25:54: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

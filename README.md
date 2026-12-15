@@ -196,7 +196,7 @@ driver ([docs/merging.md](docs/merging.md)).
 Programs to read:
 
 - [examples/game_of_life](examples/game_of_life) — a board as a list of lists, `for` loops, quantifiers in contracts, console output
-- [examples/ledger](examples/ledger) — text, lists, maps, `for` loops, quantifiers in contracts, and a `fails<E>` path for bad input that the entry point recovers from
+- [examples/ledger](examples/ledger) — text, lists, maps, `for` loops, a lambda passed to `sort_by`, quantifiers in contracts, and a `fails<E>` path for bad input that the entry point recovers from
 - [examples/expense_policy](examples/expense_policy) — records, enums, contracts, authored tests
 - [examples/unit_price_recovery](examples/unit_price_recovery) — refined types and failure
 - [tests/conformance/e6](tests/conformance/e6) — a three-module program using most of the language
@@ -210,7 +210,7 @@ Programs to read:
 | Control | `if`, `match` with exhaustive nested patterns, `Int64` and `Text` literal patterns (`0`, `-1`, `"add"`), alternatives (`red | green`), `Int64` ranges (`0 .. 10`) and guards, variant tests (`shape is circle(_)`, `command is "add"`), destructuring `let (a, b) = pair` and `let some(x) = e else { … }`, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
 | Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles, path dependencies between packages (`bone.package`), with implementations kept in the package of their trait or type |
-| Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
+| Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values, lambdas that capture values when created, and the prelude's `map`, `filter`, `fold` and `sort_by` |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability interfaces implemented in Bone (dynamic dispatch, contracts binding every implementation), capability wrappers |
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
@@ -218,7 +218,7 @@ Programs to read:
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
 | WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, freeing memory by reference counting as they run, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: closures, and text interpolation. Contracts
+Not implemented yet: text interpolation, and lambdas that use capabilities. Contracts
 are checked at run time, so they establish a property for the executions that
 ran, not for all executions; static proof is not planned.
 

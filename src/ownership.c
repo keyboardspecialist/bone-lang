@@ -348,6 +348,9 @@ static bool begin_loan(Ownership *analysis, BoneIrExpressionId id,
                 && root->access == BONE_ACCESS_OWNED)
             || (root->kind == BONE_IR_LOCAL_PARAMETER
                 && root->access == BONE_ACCESS_EXCLUSIVE);
+        if (root->kind == BONE_IR_LOCAL_CAPTURE) return ownership_error_code(analysis,
+            expression->span, "BONE-OWNERSHIP-004",
+            "a lambda cannot pass a name it captures as inout: it holds a copy");
         if (!writable) return ownership_error_code(analysis, expression->span,
             "BONE-OWNERSHIP-004",
             "exclusive arguments must be mutable local or inout parameter places");
@@ -865,6 +868,26 @@ static bool analyze_expression_inner(Ownership *analysis, BoneIrExpressionId id,
                         analysis->ir->statement_ids[
                             expression->as.block.statements.offset + index]],
                         moved, reachable)) return false;
+            }
+            return true;
+        case BONE_IR_EXPR_LAMBDA:
+            /* A lambda copies what it captures, which no `inout` argument
+               being passed may hold at the time. */
+            for (size_t capture = 0; capture < expression->as.lambda.captures.count;
+                ++capture) {
+                BoneIrLocalId local = analysis->ir->roots[
+                    expression->as.lambda.captures.offset + capture];
+                for (size_t index = 0; index < analysis->loan_count; ++index) {
+                    const BoneIrPlace *loaned = expression_place(analysis->ir,
+                        analysis->loan_places[index]);
+                    if (loaned != NULL && loaned->root_kind == BONE_IR_PLACE_ROOT_LOCAL
+                        && loaned->local == local
+                        && analysis->loan_modes[index] == BONE_ACCESS_EXCLUSIVE) {
+                        return ownership_error_code(analysis, expression->span,
+                            "BONE-OWNERSHIP-003",
+                            "a lambda captures a local that an inout argument holds");
+                    }
+                }
             }
             return true;
         default:

@@ -1047,7 +1047,7 @@ This is the language's rule for data:
 - *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
 - *Only capabilities are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability.
-- *Function values are data.* A function value that is not bound to a capability --- a named function, a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
+- *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
 #listing([A copy is independent of the original.], ```bone
@@ -1363,7 +1363,68 @@ function increment(x: Int64) -> Int64 effects { pure } {
 test "apply passes the argument" apply(increment, 2) == 3
 ```)
 
-The row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a callback with an open row is written without `try` (Chapter 7). It does not carry capability effects: a callback cannot use a capability (@not-part).
+The row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a callback with an open row is written without `try` (Chapter 7). It does not carry capability effects: a callback cannot use a capability (@not-part). A lambda cannot capture a capability, so it cannot use one either (@lambdas).
+
+== Lambdas <lambdas>
+
+A _lambda_ is an expression whose value is a function. It is written like a function declaration without a name, type parameters or contract clauses: a parameter list with types and modes, a result type, an optional `effects` clause, and a body. Decided by the owner on 2026-12-14.
+
+#listing([Lambdas passed to the prelude's list functions, and one stored in a record.], ```bone
+module lambdas
+
+record Scaler {
+    apply: function(Int64) -> Int64 effects { pure },
+}
+
+function scaled(values: List<Int64>, factor: Int64) -> List<Int64> effects { pure } {
+    return map(values, function(value: Int64) -> Int64 { value * factor })
+}
+
+function scaler(factor: Int64) -> Scaler effects { pure } {
+    return Scaler { apply = function(value: Int64) -> Int64 { value * factor } }
+}
+
+test "lambdas capture values" {
+    var factor = 3
+    let triple = scaler(factor)
+    factor = 10
+    let positives = filter([3, -1, 4], function(x: Int64) -> Bool { x > 0 })
+    let by_length = sort_by(["ccc", "a", "bb"], function(a: Text, b: Text) -> Bool {
+        length(a) < length(b)
+    })
+    let captured = triple.apply(2) == 6 && scaled([1, 2], factor) == [10, 20]
+    captured && positives == [3, 4] && by_length == ["a", "bb", "ccc"]
+}
+```)
+
+*Syntax.* `function` followed by `(` where an expression is expected begins a lambda. Every parameter has a type, and the result type is required. `effects { … }` may follow the result type. A lambda has no name, and `function name(` inside a body is `BONE-PARSE-033`. A lambda has no `authority`, `requires`, `ensures`, `fails` or `decreases` clause (`BONE-PARSE-033`); a function that needs a contract is declared with a name. Parameter modes are those of a function type: by value, `borrow` and `inout`.
+
+*Type.* The type of a lambda is `function(P1, …) -> R effects { row }`, with the parameter types and modes and the result type written in the lambda, and its row (below). A lambda is accepted wherever a value of a function type is expected, under the rule for function values: its row MUST be contained in the expected row (`BONE-EFFECT-006`), unless the expected row is an effect-row parameter, which the lambda's row then determines (@callbacks). Parameter types, modes and result type MUST match the expected type exactly. A `let` or `var` without a type annotation takes the type of the lambda it is given, whose row may still be inferred, so a `var` that is later assigned a different lambda is declared with its function type.
+
+*Body.* The body is a function body. `return` ends the lambda, not the function around it. `break` and `continue` cannot leave the lambda. `try` and `fail` make the lambda fail, as they would a function (Chapter 7). `old` and `result` are not available in a lambda, even when the lambda is written in an `ensures` clause (`BONE-CONTRACT-003`).
+
+*Capture.* A lambda may use the parameters and locals of the bodies that enclose it: the function's, an enclosing lambda's, loop variables and `match` bindings. Each such name is _captured_.
+
+- The value of a captured name is copied when the lambda expression is evaluated. Later changes to a `var` or an `inout` parameter that was captured do not reach the lambda, and the lambda cannot change it. Capture is the same as `let copy = name` written just before the lambda.
+- A captured name is immutable inside the lambda. Assigning to it is `BONE-TYPE-025`, and passing it as an `inout` argument is `BONE-OWNERSHIP-004`. A lambda written as an argument of a call cannot capture a local that an `inout` argument of the same call holds (`BONE-OWNERSHIP-003`), since the snapshot would be taken while the local is lent.
+- A name that is a capability, a bound capability operation, or a value that holds one, cannot be captured (`BONE-TYPE-042`). A lambda's parameters and result cannot be or hold a capability either (`BONE-TYPE-042`). A lambda therefore performs no capability effects, and its row holds only `panic`, `diverge`, `fails<E>` and the effect-row parameter of the function around it.
+- A loop variable is a fresh binding in each iteration, so a lambda created in a `for` loop captures that iteration's value.
+- A lambda inside a generic function may use its type parameters. A lambda has no type parameters of its own.
+
+*Effects.* A lambda without an `effects` clause has its row inferred from its body, as a private function does (@rows). A lambda with an `effects` clause has exactly that row, and its body MUST stay within it (`BONE-EFFECT-002`). Evaluating a lambda expression has no effect. Only calling it does.
+
+*Values.* A lambda value is a function value (@value-semantics): data that can be copied, stored in a record or tuple field, passed and returned, and called any number of times. It has no equality, and it is not a type argument (@generics), so it cannot be an element of a list or a map (`BONE-TYPE-032`). Two evaluations of one lambda expression give two values with no identity to tell them apart.
+
+*Contracts.* A lambda may be written in a predicate (@purity). Creating it is pure, and a call that receives it is charged the lambda's row, as with any function value. So `ensures { sort_by(result, function(a: Int64, b: Int64) -> Bool { a < b }) == result }` is allowed, because `sort_by` with that lambda has the empty row.
+
+*Recursion.* A lambda belongs to the function whose body contains it, and carries that function's measure (@recursion).
+
+*Execution.* Evaluating a lambda copies its captured values in the order they first occur in its body. In the interpreter this counts one value and one step for each captured name, as building a tuple does (@data-gaps). Calling a lambda is a call. It counts toward the call depth and is charged like a call of a named function. Both back ends behave identically (@wasm).
+
+#status-table((
+  ([Lambda expressions; capture by value; inferred or written rows], [Implemented]),
+  ([Capturing capabilities], [Not supported (@not-part)]),
+))
 
 == What the capability model guarantees
 
@@ -1926,9 +1987,14 @@ A function is _recursive_ when it lies on a cycle of calls. The compiler finds t
 - a call of a trait method through a type parameter: every implementation of that method;
 - a call of a capability operation that has a body, and a call through a capability interface: every operation of that name in the program's capabilities that implement the interface (@interfaces);
 - naming a function as a value;
-- a call through a function value: every function the program names as a value.
+- a call through a function value whose type's row is the effect-row parameter of the function making the call (an _open callback_): no edge, but see below;
+- any other call through a function value: every function the program names as a value, and every function that contains a lambda.
 
 So a function that passes itself, or anything that calls it, as a value is recursive even when no call names it directly.
+
+*Lambdas.* A lambda (@lambdas) belongs to the function whose body contains it. The calls a lambda makes, the functions it names and the lambdas inside it are edges of that function, and a lambda is never itself on a cycle. A call made from a lambda's body is measured as a call from that function, with the measure the function had when it evaluated the lambda expression. The lambda carries that measure with its captured values. So a measured function that passes a lambda calling itself to `map` needs no other measure. Decided by the owner on 2026-12-14.
+
+*Open callbacks.* An open callback can only hold a value that the caller passed in, or a lambda the function created itself. So the edge for calling it is placed where the value is chosen. A function that passes, for a parameter whose type's row is the callee's effect-row parameter, a value that is not the name of a function, a lambda, a `let` bound to one of those, or an open callback of its own, gets the edges of a call through a function value. Higher-order functions written with `<effects E>` are therefore not recursive merely because the callbacks given to them call them again. Decided by the owner on 2026-12-14.
 
 Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`BONE-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. A method of an `implementation` and a capability operation with a body declare one in the same place, and the same rules apply to them (@abstraction-contracts).
 
@@ -1945,7 +2011,7 @@ decreases { n }
 }
 ```)
 
-The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared.
+The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared. A function on no cycle, such as `map` called from a measured function, passes the measure of the body that called it on to what it calls, so a call that comes back to the cycle through it, or through a lambda the cycle created, is compared like a direct one.
 
 *Recursion on parts of a parameter needs no measure.* A cycle needs none when one parameter of each function on it can be chosen so that every call along the cycle passes, for the callee's chosen parameter, a strict part of the caller's: a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those. The chosen parameter must not be `inout` or assigned to. Values are finite (@records), so such a cycle ends. A call through a function value, or a function named as a value, never satisfies the rule. A capability operation's parameters include the capability it is called on, `Self`; a wrapper's source (@wrappers) is a strict part of it. So a wrapper's operation that calls an operation on its source, directly or through an interface, recurses on a part of `Self`: a chain of wrappers that each call through to their source needs no measure, since the chain is finite.
 
@@ -2063,7 +2129,7 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the text functions (@text), `List` (@lists) and `Map` (@maps).
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the text functions (@text), `List` (@lists) and `Map` (@maps), and the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas). `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
@@ -2478,6 +2544,84 @@ effects { pure }
     return Option.none
 }
 
+/// The list of transform applied to each element of list, in order.
+public function map<T, U, effects E>(list: List<T>, transform: function(T) -> U effects E)
+-> List<U>
+effects { E }
+ensures { length(result) == length(list) }
+{
+    var mapped: List<U> = []
+    for element in list {
+        mapped += [transform(element)]
+    }
+    return mapped
+}
+
+/// The elements of list for which keep holds, in order.
+public function filter<T, effects E>(list: List<T>, keep: function(T) -> Bool effects E)
+-> List<T>
+effects { E }
+ensures { length(result) <= length(list) }
+{
+    var kept: List<T> = []
+    for element in list {
+        if keep(element) {
+            kept += [element]
+        }
+    }
+    return kept
+}
+
+/// initial combined with each element of list in turn, from the first:
+/// fold([a, b], initial, combine) is combine(combine(initial, a), b).
+public function fold<T, A, effects E>(list: List<T>, initial: A,
+    combine: function(A, T) -> A effects E) -> A
+effects { E }
+{
+    var combined = initial
+    for element in list {
+        combined = combine(combined, element)
+    }
+    return combined
+}
+
+/// The elements of list ordered by before, which says whether its first
+/// argument comes before its second. Stable: elements for which neither comes
+/// before the other keep their order. A bottom-up merge sort: O(n log n)
+/// calls of before, in an order fixed by the elements' positions alone.
+public function sort_by<T, effects E>(list: List<T>, before: function(T, T) -> Bool effects E)
+-> List<T>
+effects { E }
+ensures { length(result) == length(list) }
+{
+    let count = length(list)
+    var sorted = list
+    var width = 1
+    while width < count decreases { count - width } {
+        var merged: List<T> = []
+        var start = 0
+        while start < count decreases { count - start } {
+            let middle = if count - start > width { start + width } else { count }
+            let end = if count - middle > width { middle + width } else { count }
+            var left = start
+            var right = middle
+            while left < middle || right < end decreases { middle - left + end - right } {
+                if right < end && (left == middle || before(sorted[right], sorted[left])) {
+                    merged += [sorted[right]]
+                    right += 1
+                } else {
+                    merged += [sorted[left]]
+                    left += 1
+                }
+            }
+            start = end
+        }
+        sorted = merged
+        width = if count - width > width { width * 2 } else { count }
+    }
+    return sorted
+}
+
 /// An immutable sequence of bytes: `[0x00, 0x61]` where Bytes is expected,
 /// `bytes[index]`, `a + b`, `out += [byte]`. A byte is an Int64 from 0 to 255.
 @intrinsic("bytes")
@@ -2823,7 +2967,7 @@ A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwo
 The WebAssembly backend compiles the same typed representation the interpreter executes and mirrors the interpreter construct by construct. It is correct when `bone run --wasm` produces the same standard output, standard error and exit status as `bone run` for every program; the program corpus, the examples and the conformance program check this. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
 
 - *Instances.* Generic functions are monomorphized from the entry point; trait calls are resolved statically.
-- *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, bytes, records, tuples, enums, function values, lists, maps). Bytes have the representation of text, `[length: i64][bytes…]`, so `to_bytes` returns its argument. Every heap object carries a count of the references to it, kept in a header before the address the value holds, so the layout of the object itself is the one `docs/wasm-backend.md` gives. Copying a value that something may keep adds a reference; dropping a variable, a field or a temporary removes one. Records, tuples, enum values and function values are immutable objects; texts, bytes, lists and maps may be extended or written in place under the rules of @runtime-representation. Decided by the owner on 2026-12-14.
+- *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, bytes, records, tuples, enums, function values, lists, maps). Bytes have the representation of text, `[length: i64][bytes…]`, so `to_bytes` returns its argument. Every heap object carries a count of the references to it, kept in a header before the address the value holds, so the layout of the object itself is the one `docs/wasm-backend.md` gives. Copying a value that something may keep adds a reference; dropping a variable, a field or a temporary removes one. A lambda's value is a function value whose receiver is an immutable object holding its captured values (`docs/wasm-backend.md`); no function value crosses the module interface, which a lambda does not change. Records, tuples, enum values and function values are immutable objects; texts, bytes, lists and maps may be extended or written in place under the rules of @runtime-representation. Decided by the owner on 2026-12-14.
 - *Mutation.* `var` locals are Wasm locals; assigning through a place writes each object along the path in place when the place alone holds it and a one-level copy otherwise (@runtime-representation); an `inout` argument is passed through a cell that is written back when the call returns.
 - *Memory.* One exported linear memory. An object whose last reference is removed is freed, and what it refers to loses a reference in turn; freed memory is reused before memory grows. Freeing a value of any depth takes no Wasm stack. The heap is reset at the start of each entry call. Exhausting memory is a runtime error, `BONE-RUNTIME-VALUE-LIMIT` with the message `Wasm memory limit exceeded`. Decided by the owner on 2026-12-14.
 - *Contracts* are checked exactly where the interpreter checks them.
@@ -3147,8 +3291,7 @@ These are neither designed nor planned for now. Each line says what the item is 
   (
     ([Native back ends for ARM and x86], [Compiling to machine code without a Wasm runtime. Left open deliberately; no route is chosen. LLVM is ruled out as a dependency. Until then native execution is available by compiling a built module ahead of time with a Wasm engine. A second back end is also the point at which a shared lowered form between the typed IR and the emitters becomes worth having. Waits on a real need that Wasm does not meet.]),
     ([Text interpolation], [Embedding values in text literals. Text operations exist (@text); waits on deciding whether `{` in a literal becomes special.]),
-    ([Sets, sorting and other library algorithms], [A set type, sorting and similar functions. They can be written in Bone over `List` and `Map`; waits on demand from real programs.]),
-    ([Lambda expressions], [Anonymous functions with captured values. Function values are copyable (@value-semantics); waits on a short design of capture under value semantics.]),
+    ([Sets and other library algorithms], [A set type and similar functions. They can be written in Bone over `List` and `Map`, as `map`, `filter`, `fold` and `sort_by` are (@prelude); waits on demand from real programs.]),
     ([`Float64`], [One floating-point type with defined NaN behavior. Waits on a real program that needs it.]),
     ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on a real program that needs them.]),
     ([Graphemes], [User-perceived characters. Code points exist (@text); waits on a program that needs them.]),
@@ -3278,7 +3421,8 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | expression "is" pattern
                  | "old" "(" expression ")" | "result"
                  | "try" (call | update) ("recover" "{" recover_arm+ "}")?
-                 | "inout" method_call
+                 | "inout" method_call | lambda
+lambda          := "function" "(" param_list? ")" "->" type effects? block
 call            := expression type_args? "(" (argument ("," argument)* ","?)? ")"
                  | "inout" method_call | "(" call ")"
 update          := expression "with" "{" field_value ("," field_value)* ","? "}"
@@ -3303,7 +3447,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
 
 = Not part of Bone <not-part>
 
@@ -3332,7 +3476,7 @@ These features are familiar from other languages or have been proposed for Bone,
     ([`modify` blocks; uninitialized `var` and definite-initialization analysis], [A `var` and an `inout` parameter are the places that change; an `if` or `match` expression initializes a `var` that depends on a condition.]),
     ([`function Type.name(self: Type, …)` declarations], [A function name is one identifier; trait methods are the only dot calls.]),
     ([A dot call on an ordinary function (`x.f(y)` for `f(x, y)`)], [Two spellings of one call, and a lookup rule that depends on the first argument's type, add review surface without making any contract shorter.]),
-    ([Callbacks that use capabilities, and closures (deferred past v0.1)], [A callback that uses a capability needs the effect-row parameter to carry capability effects and the authority check to follow a capability into a function value; closures need captured values. Both are revisited together after v0.1.]),
+    ([Callbacks and lambdas that use capabilities (deferred past v0.1)], [A callback that uses a capability needs the effect-row parameter to carry capability effects and the authority check to follow a capability into a function value. Revisited after v0.1.]),
     ([Named arguments out of declaration order], [The written order must be the evaluation order.]),
     ([`unreachable because { … }`], [A predicate that is neither evaluated nor proved is an untrustworthy claim; plain `unreachable` says the same without one.]),
     ([Module, package and friend visibility levels; wildcard, relative and aliased imports, re-exports; capability-gated internal access], [Public and private suffice; visibility is not authority.]),
@@ -3392,6 +3536,8 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A prelude written in Bone, with `@intrinsic` declarations (@prelude).
 - Path dependencies between packages, declared in a `bone.package` manifest, and identities qualified by the dependency's directory (@packages, @identity).
 - Coherence of implementations: an implementation lives in the package of its trait or of its type (`BONE-TYPE-040`, @traits).
+- Lambdas, `function(x: Int64) -> Int64 { … }`, which capture values when they are created (@lambdas), and the prelude's `map`, `filter`, `fold` and `sort_by` (@prelude).
+- Open callbacks in the recursion check: a lambda belongs to its function, and a call through an effect-row callback adds no edge (@recursion).
 - Self-describing built modules, `bone run module.wasm`, and a stable module interface, version 1 (@wasm).
 - A JavaScript host for built modules, `host/bone.mjs` (@wasm).
 - `main` in `host/bone.mjs`, which returns the exit status `bone run` would use, so all four hosts agree on it (@entry).
@@ -3431,7 +3577,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `panic` and failure messages are printed whole (@runtime-errors).
 - `bone test` runs the root package's tests only (@packages).
 - Native back ends are left open, without LLVM, instead of ruled out (@later).
-- Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 together with closures (@callbacks, @not-part).
+- Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 (@callbacks, @not-part).
 - The WebAssembly back end frees memory during an entry call by counting references, and decides in-place update by the same rule as the interpreter (@wasm, @runtime-representation, @collection-values).
 
 == Removed
@@ -3539,6 +3685,21 @@ Patterns have these codes:
     ([`BONE-MATCH-003`], [The alternatives of a pattern bind different names, or one name with different types.]),
     ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
     ([`BONE-MATCH-001`], [Also: an empty range; an unreachable alternative; an `else` block after a pattern that always matches.]),
+  ),
+)
+
+Lambdas (@lambdas) have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-PARSE-033`], [A lambda with a name, with an `authority`, `requires`, `ensures`, `fails` or `decreases` clause, without a result type, or with a parameter that has no type.]),
+    ([`BONE-TYPE-042`], [A lambda that captures, takes or returns a capability, a bound operation, or a value that holds one.]),
+    ([`BONE-TYPE-025`], [Also: assigning to a captured name.]),
+    ([`BONE-OWNERSHIP-004`], [Also: passing a captured name as `inout`.]),
+    ([`BONE-OWNERSHIP-003`], [Also: a lambda that captures a local an `inout` argument of the same call holds.]),
+    ([`BONE-CONTRACT-003`], [Also: `old` or `result` inside a lambda, even one written in a contract.]),
   ),
 )
 

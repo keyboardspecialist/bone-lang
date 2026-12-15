@@ -76,6 +76,10 @@ typedef enum {
     BONE_LOCAL_PARAMETER,
     BONE_LOCAL_BINDING,
     BONE_LOCAL_PATTERN,
+    /* A name a lambda uses from a body around it: the lambda's own immutable
+       copy, made when the lambda is created. syntax_id is the local it copies
+       (BoneHirCapture.outer). */
+    BONE_LOCAL_CAPTURE,
 } BoneLocalKind;
 
 typedef struct {
@@ -100,6 +104,18 @@ typedef struct {
     size_t target;
 } BoneResolution;
 
+/*
+ * A name a lambda captures: `inner`, a local of the lambda, is a copy of
+ * `outer`, a local of the body that creates the lambda (the function's, or
+ * an enclosing lambda's). The captures of one lambda appear in the order
+ * their names first occur in its body.
+ */
+typedef struct {
+    BoneDefId lambda;
+    BoneLocalId outer;
+    BoneLocalId inner;
+} BoneHirCapture;
+
 typedef struct {
     BoneSpan module_name;
     size_t import_start;
@@ -115,7 +131,12 @@ typedef struct {
     size_t definition_count;
     BoneHirLocal *locals;
     size_t local_count;
+    /* How many locals syntax_locals has room for, and locals. */
     size_t local_capacity;
+    size_t local_room;
+    BoneHirCapture *captures;
+    size_t capture_count;
+    size_t capture_capacity;
     /* The local each parameter, binding statement and binding pattern
        declares, BONE_AST_NONE if none: parameters first, then statements,
        then patterns. Use bone_hir_local_for. */

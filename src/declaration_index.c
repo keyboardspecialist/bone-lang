@@ -338,6 +338,8 @@ static bool bone_index_collect(
     const BoneSyntaxTree *tree = &file->tree;
     for (size_t item_index = 0; item_index < tree->item_count; ++item_index) {
         const BoneSyntaxItem *item = &tree->items[item_index];
+        /* A lambda is part of the declaration it is written in. */
+        if (item->is_lambda) continue;
         BoneIndexDeclaration *declaration = &index->declarations[index->declaration_count++];
         *declaration = (BoneIndexDeclaration){
             .file = file_index,

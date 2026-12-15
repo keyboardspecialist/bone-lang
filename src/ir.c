@@ -422,6 +422,55 @@ static BoneIrTypeId bone_ir_add_type(BoneIrLowerer *lowerer, BoneIrType candidat
     return lowerer->ir->type_count - 1;
 }
 
+/* The function type of a lambda's values: its parameters, result and row. */
+static BoneIrTypeId bone_ir_lambda_type(BoneIrLowerer *lowerer, BoneDefId lambda) {
+    const BoneSyntaxItem *item = &lowerer->syntax->items[lambda];
+    const BoneEffectRow *row = &lowerer->effects->functions[lambda];
+    size_t count = 0;
+    for (BoneParameterId parameter = item->first_parameter; parameter != BONE_AST_NONE;
+        parameter = lowerer->syntax->parameters[parameter].next) ++count;
+    BoneIrTypeId *parameters = count == 0
+        ? NULL : bone_ir_allocate(count, sizeof(*parameters), false);
+    if (count != 0 && parameters == NULL) {
+        lowerer->failed = true;
+        return BONE_IR_NONE;
+    }
+    BoneParameterId parameter = item->first_parameter;
+    for (size_t index = 0; index < count; ++index) {
+        parameters[index] = bone_ir_type(lowerer,
+            lowerer->types->declared_types[lowerer->syntax->parameters[parameter].type_id]);
+        parameter = lowerer->syntax->parameters[parameter].next;
+    }
+    BoneIrType candidate = {
+        .kind = BONE_IR_TYPE_FUNCTION,
+        .definition = BONE_IR_NONE,
+        .result = bone_ir_type(lowerer, lowerer->types->definitions[lambda]),
+        .effects = bone_ir_effect_row(lowerer, row->atoms, row->count),
+        .effect_parameter = row->effect_parameter,
+        .parameter_count = count,
+    };
+    candidate.argument_offset = lowerer->ir->type_id_count;
+    candidate.parameter_offset = lowerer->ir->type_id_count;
+    candidate.parameter_access_offset = lowerer->ir->access_count;
+    parameter = item->first_parameter;
+    for (size_t index = 0; index < count && !lowerer->failed; ++index) {
+        if (parameters[index] == BONE_IR_NONE
+            || !bone_ir_append_type_id(lowerer, parameters[index])) {
+            lowerer->failed = true;
+            break;
+        }
+        lowerer->ir->accesses[lowerer->ir->access_count - 1]
+            = lowerer->syntax->parameters[parameter].access;
+        parameter = lowerer->syntax->parameters[parameter].next;
+    }
+    free(parameters);
+    if (candidate.result == BONE_IR_NONE || lowerer->failed) {
+        lowerer->failed = true;
+        return BONE_IR_NONE;
+    }
+    return bone_ir_add_type(lowerer, candidate);
+}
+
 static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type) {
     BoneIrType candidate = {
         .definition = BONE_IR_NONE,
@@ -436,8 +485,14 @@ static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type) {
         case BONE_TYPE_TEXT: candidate.kind = BONE_IR_TYPE_TEXT; break;
         case BONE_TYPE_UNIT: candidate.kind = BONE_IR_TYPE_UNIT; break;
         case BONE_TYPE_NEVER: candidate.kind = BONE_IR_TYPE_NEVER; break;
-        case BONE_TYPE_NOMINAL:
         case BONE_TYPE_FUNCTION:
+            /* A lambda's value is known by its signature only. */
+            if (type.definition < lowerer->syntax->item_count
+                && lowerer->syntax->items[type.definition].is_lambda) {
+                return bone_ir_lambda_type(lowerer, type.definition);
+            }
+            /* fall through */
+        case BONE_TYPE_NOMINAL:
             candidate.kind = type.kind == BONE_TYPE_FUNCTION
                 ? BONE_IR_TYPE_FUNCTION : BONE_IR_TYPE_NOMINAL;
             candidate.definition = type.definition;
@@ -730,6 +785,10 @@ static bool bone_ir_lower_locals(BoneIrLowerer *lowerer) {
             local->kind = BONE_IR_LOCAL_BINDING;
             name = lowerer->syntax->statements[source->syntax_id].as.let_statement.name;
             lowerer->binding_locals[source->syntax_id] = index;
+        } else if (source->kind == BONE_LOCAL_CAPTURE) {
+            local->kind = BONE_IR_LOCAL_CAPTURE;
+            local->mutable = false;
+            name = source->name;
         } else {
             local->kind = BONE_IR_LOCAL_PATTERN;
             name = lowerer->syntax->patterns[source->syntax_id].name;
@@ -935,6 +994,8 @@ static BoneIrCallableId bone_ir_add_callable(
     entry->capability_source = BONE_IR_NONE;
     entry->result_authority = BONE_IR_NONE;
     entry->requirement = BONE_IR_NONE;
+    entry->lambda_owner = BONE_IR_NONE;
+    entry->captures = (BoneIrSlice){.offset = lowerer->ir->root_count};
     if (skip_first && parameters != BONE_AST_NONE) {
         entry->receiver = bone_ir_local_for_parameter(lowerer, parameters);
         entry->receiver_access = lowerer->syntax->parameters[parameters].access;
@@ -1128,8 +1189,8 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
     for (size_t index = 0; index < count; ++index) {
         const BoneSyntaxItem *item = &lowerer->syntax->items[index];
         if (item->kind != BONE_ITEM_FUNCTION && item->kind != BONE_ITEM_TEST) continue;
-        BoneIrCallableKind kind = item->kind == BONE_ITEM_TEST
-            ? BONE_IR_CALLABLE_TEST : BONE_IR_CALLABLE_FUNCTION;
+        BoneIrCallableKind kind = item->kind == BONE_ITEM_TEST ? BONE_IR_CALLABLE_TEST
+            : item->is_lambda ? BONE_IR_CALLABLE_LAMBDA : BONE_IR_CALLABLE_FUNCTION;
         BoneIrCallableId callable = bone_ir_add_callable(lowerer, kind,
             index, item->name, item->span, item->first_parameter, false,
             lowerer->types->definitions[index], item->body, &lowerer->effects->functions[index]);
@@ -1152,6 +1213,34 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
                 = BONE_IR_AUTHORITY_LOCAL;
             lowerer->ir->callables[callable].result_authority
                 = bone_ir_local_for_parameter(lowerer, item->result_authority_parameter);
+        }
+    }
+    /* A lambda shares its function's type and row parameters, and is named
+       after it. Lambdas follow the declaration that contains them. */
+    for (size_t index = 0, ordinal = 0; index < count; ++index) {
+        const BoneSyntaxItem *item = &lowerer->syntax->items[index];
+        if (!item->is_lambda) {
+            ordinal = 0;
+            continue;
+        }
+        BoneIrCallable *lambda = &lowerer->ir->callables[lowerer->definition_callables[index]];
+        BoneIrCallableId owner = lowerer->definition_callables[item->lambda_owner];
+        if (owner == BONE_IR_NONE) return false;
+        lambda->lambda_owner = owner;
+        lambda->generic_parameters = lowerer->ir->definitions[item->lambda_owner].generic_parameters;
+        lambda->effect_parameters = lowerer->ir->definitions[item->lambda_owner].effect_parameters;
+        const char *owner_name = lowerer->ir->callables[owner].name;
+        size_t length = strlen(owner_name) + 32;
+        char *name = malloc(length);
+        if (name == NULL) return false;
+        snprintf(name, length, "%s.lambda%zu", owner_name, ++ordinal);
+        free(lambda->name);
+        lambda->name = name;
+        lambda->captures.offset = lowerer->ir->root_count;
+        for (size_t capture = 0; capture < lowerer->hir->capture_count; ++capture) {
+            if (lowerer->hir->captures[capture].lambda != index) continue;
+            if (!bone_ir_append_root(lowerer, lowerer->hir->captures[capture].inner)) return false;
+            ++lambda->captures.count;
         }
     }
     for (size_t index = 0; index < lowerer->syntax->capability_member_count; ++index) {
@@ -1696,6 +1785,17 @@ static bool bone_ir_lower_call(
             ++output->as.call.operands.count;
             argument = lowerer->syntax->arguments[argument].next;
         }
+    } else if (callee_type.kind == BONE_TYPE_FUNCTION
+        && callee_type.definition < lowerer->syntax->item_count
+        && lowerer->syntax->items[callee_type.definition].is_lambda) {
+        /* A lambda is called through its value, which holds what it captured. */
+        const BoneEffectRow *row = &lowerer->effects->functions[callee_type.definition];
+        output->as.call.kind = BONE_IR_CALL_CALLBACK;
+        output->as.call.effects = bone_ir_effect_row(lowerer, row->atoms, row->count);
+        output->as.call.effect_parameter = row->effect_parameter;
+        output->as.call.operands = bone_ir_parameter_arguments(lowerer,
+            source->as.call.first_argument,
+            lowerer->syntax->items[callee_type.definition].first_parameter);
     } else if (callee_type.kind == BONE_TYPE_CAPABILITY_OPERATION) {
         output->as.call.kind = BONE_IR_CALL_CAPABILITY;
         output->as.call.receiver_access = BONE_ACCESS_SHARED;
@@ -1743,8 +1843,8 @@ static bool bone_ir_lower_call(
     const BoneEffectCallInstantiation *effect
         = bone_effect_call_instantiation(lowerer->effects, id);
     if (effect != NULL) {
-        output->as.call.effects = bone_ir_effect_row(lowerer,
-            lowerer->effects->call_rows + effect->row_offset, effect->row_count);
+        output->as.call.effects = bone_ir_effect_row(lowerer, effect->row_count == 0 ? NULL
+            : lowerer->effects->call_rows + effect->row_offset, effect->row_count);
         output->as.call.effect_parameter = effect->parameter;
     } else if (output->as.call.callable != BONE_IR_NONE) {
         output->as.call.effects = lowerer->ir->callables[output->as.call.callable].effects;
@@ -2148,6 +2248,21 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                 output->as.iteration.pattern = BONE_IR_NONE;
                 output->as.iteration.body = source->as.iteration.body;
                 break;
+            case BONE_EXPR_LAMBDA: {
+                BoneDefId lambda = source->as.lambda_item;
+                output->kind = BONE_IR_EXPR_LAMBDA;
+                output->as.lambda.callable = lowerer->definition_callables[lambda];
+                output->as.lambda.captures.offset = lowerer->ir->root_count;
+                output->as.lambda.captures.count = 0;
+                for (size_t capture = 0; capture < lowerer->hir->capture_count; ++capture) {
+                    if (lowerer->hir->captures[capture].lambda != lambda) continue;
+                    if (!bone_ir_append_root(lowerer, lowerer->hir->captures[capture].outer)) {
+                        return false;
+                    }
+                    ++output->as.lambda.captures.count;
+                }
+                break;
+            }
             case BONE_EXPR_ERROR: return false;
         }
         if (output->kind != BONE_IR_EXPR_COMPILE_TIME_HEAD && output->type == BONE_IR_NONE) {

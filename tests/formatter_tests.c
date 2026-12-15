@@ -983,6 +983,26 @@ static void test_bracket_indentation(void) {
         "}\n");
 }
 
+/* A lambda passed as an argument indents its body once, and the call's
+   closing parenthesis returns to the line that opened it. */
+static void test_lambda_formatting(void) {
+    check_formats_to(
+        "module lambdas\n"
+        "function total(values: List<Int64>) -> Int64 effects { pure } {\n"
+        "return fold(values, 0, function(sum:Int64, value:Int64)->Int64 {\n"
+        "let doubled = value*2\n"
+        "sum + doubled\n"
+        "})\n"
+        "}\n",
+        "module lambdas\n"
+        "function total(values: List<Int64>) -> Int64 effects { pure } {\n"
+        "    return fold(values, 0, function(sum: Int64, value: Int64) -> Int64 {\n"
+        "        let doubled = value * 2\n"
+        "        sum + doubled\n"
+        "    })\n"
+        "}\n");
+}
+
 static void test_data_layer_formatting(void) {
     check_formats_to(
         "module   data\n"
@@ -1143,6 +1163,7 @@ int main(void) {
     test_guard_and_typed_arm_formatting();
     test_data_layer_formatting();
     test_bracket_indentation();
+    test_lambda_formatting();
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

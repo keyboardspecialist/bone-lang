@@ -1,0 +1,31 @@
+module programs.lambda_recursion_measure
+
+record Tree {
+    children: List<Tree>,
+}
+
+function depth(t: Tree, budget: Int64) -> Int64 effects { panic } decreases { budget } {
+    return 1 + fold(t.children, 0, function(deepest: Int64, child: Tree) -> Int64 {
+        let d = depth(child, budget - 1)
+        if d > deepest { d } else { deepest }
+    })
+}
+
+function stuck(t: Tree, budget: Int64) -> Int64 effects { panic } decreases { budget } {
+    return 1 + fold(t.children, 0, function(deepest: Int64, child: Tree) -> Int64 {
+        let d = stuck(child, budget)
+        if d > deepest { d } else { deepest }
+    })
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, panic } {
+    let leaf = Tree { children = [] }
+    let t = Tree { children = [leaf, Tree { children = [leaf, Tree { children = [leaf] }] }] }
+    console.write(to_text(depth(t, 10)) + "\n")
+    if mode == 1 {
+        console.write(to_text(stuck(t, 10)) + "\n")
+    }
+    return 0
+}

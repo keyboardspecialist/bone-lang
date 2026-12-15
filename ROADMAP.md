@@ -132,7 +132,7 @@ is larger than the text diff it describes.
    `p | q` and `Int64` range patterns (decided 2026-12-14).
 9. On demand: `fails<E>` on host operations, very deep values in Wasm,
    entry arguments nested past 64 levels, generic refined entry arguments.
-10. After v0.1, by design and with the owner: closures and callbacks that use
+10. After v0.1, by design and with the owner: callbacks and lambdas that use
     capabilities.
 
 ### Self-hosting and real tools (owner's decision, 2026-12-14)
@@ -149,7 +149,8 @@ Bone's own compiler.
    - `Bytes` and `Byte`, and Text slicing, searching and splitting, designed
      together;
    - done: tuple unpacking in `let` and `for`, and or-patterns;
-   - lambdas: anonymous functions with captured values;
+   - done: lambdas, anonymous functions that capture values when created,
+     and the prelude's `map`, `filter`, `fold` and `sort_by`;
    - memory reclamation in WebAssembly within one entry call.
 2. Real tools written in Bone, each a test of robustness and speed in both
    back ends, with timings recorded: a Bone lexer, a JSON reader and
@@ -447,7 +448,8 @@ Decided with the owner on 2026-12-14; the decisions are recorded in
 - **Done: contracts on trait methods** (see "Next" above).
 - **Dropped:** a dot call on ordinary functions (SYN-10). Trait methods are
   the only dot calls.
-- **Deferred past v0.1:** effectful callbacks (EFF-3) together with closures.
+- **Deferred past v0.1:** effectful callbacks (EFF-3), and lambdas that use
+  capabilities.
 
 - **Done: failure, second revision.** A `fails` line with `when` is a guard
   that makes the function fail on entry, in written order, so the body no

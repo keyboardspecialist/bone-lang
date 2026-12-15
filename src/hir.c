@@ -12,11 +12,20 @@ typedef struct {
     size_t scope_depth;
 } BoneBinding;
 
+/* A lambda whose body is being resolved: the bindings below `boundary` are
+   the bodies' around it, and a name found there is captured. */
+typedef struct {
+    BoneDefId lambda;
+    size_t boundary;
+} BoneLambdaScope;
+
 typedef struct {
     const BoneSource *source;
     const BoneSyntaxTree *syntax;
     BoneHirModule *module;
     BoneDiagnostics *diagnostics;
+    BoneLambdaScope lambdas[64];
+    size_t lambda_depth;
     BoneBinding *bindings;
     size_t binding_count;
     size_t binding_capacity;
@@ -84,6 +93,7 @@ BoneLocalId bone_hir_local_for(
 void bone_hir_module_free(BoneHirModule *module) {
     free(module->definitions);
     free(module->locals);
+    free(module->captures);
     free(module->syntax_locals);
     free(module->resolutions);
     free(module->expression_owners);
@@ -498,6 +508,7 @@ static bool bone_resolver_allocate(BoneResolver *resolver) {
     resolver->module->syntax_local_offsets[BONE_LOCAL_PATTERN]
         = syntax->parameter_count + syntax->statement_count;
     resolver->module->local_capacity = local_capacity;
+    resolver->module->local_room = local_capacity;
     resolver->binding_capacity = local_capacity;
     return true;
 }
@@ -588,6 +599,8 @@ static bool bone_resolver_index_names(BoneResolver *resolver) {
     }
     for (size_t index = count; index > 0; --index) {
         const BoneSyntaxItem *item = &resolver->syntax->items[index - 1];
+        resolver->name_next[index - 1] = BONE_AST_NONE;
+        if (item->is_lambda) continue;
         size_t bucket = bone_resolver_name_hash(
             resolver, item->name, item->kind == BONE_ITEM_TEST);
         resolver->name_next[index - 1] = resolver->name_buckets[bucket];
@@ -657,11 +670,69 @@ static BoneResolution bone_resolver_visible_definition(
     return (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
 }
 
+/* The capture of `outer` by the lambda of scope `level`, made on first use. */
+/* The local of the lambda at `level` that copies `outer`, named where the
+   name first occurs in the lambda. */
+static BoneLocalId bone_resolver_capture(BoneResolver *resolver, size_t level,
+    BoneLocalId outer, BoneSpan use) {
+    BoneHirModule *module = resolver->module;
+    BoneDefId lambda = resolver->lambdas[level].lambda;
+    for (size_t index = module->capture_count; index > 0; --index) {
+        const BoneHirCapture *capture = &module->captures[index - 1];
+        if (capture->lambda == lambda && capture->outer == outer) return capture->inner;
+    }
+    if (module->capture_count == module->capture_capacity) {
+        size_t capacity = module->capture_capacity == 0 ? 8 : module->capture_capacity * 2;
+        BoneHirCapture *captures = realloc(module->captures, capacity * sizeof(*captures));
+        if (captures == NULL || !bone_resource_charge_arena(capacity)) {
+            if (captures != NULL) module->captures = captures;
+            resolver->allocation_failed = true;
+            return BONE_AST_NONE;
+        }
+        module->captures = captures;
+        module->capture_capacity = capacity;
+    }
+    if (module->local_count == module->local_room) {
+        size_t capacity = module->local_room * 2 + 8;
+        BoneHirLocal *locals = realloc(module->locals, capacity * sizeof(*locals));
+        if (locals == NULL || !bone_resource_charge_arena(capacity)) {
+            if (locals != NULL) module->locals = locals;
+            resolver->allocation_failed = true;
+            return BONE_AST_NONE;
+        }
+        module->locals = locals;
+        module->local_room = capacity;
+    }
+    BoneLocalId inner = module->local_count++;
+    module->locals[inner] = (BoneHirLocal){
+        .kind = BONE_LOCAL_CAPTURE,
+        .name = use,
+        .owner = lambda,
+        .syntax_id = outer,
+        .access = BONE_ACCESS_OWNED,
+        .mutable = false,
+    };
+    module->captures[module->capture_count++] = (BoneHirCapture){lambda, outer, inner};
+    return inner;
+}
+
 static BoneResolution bone_resolver_lookup(BoneResolver *resolver, BoneSpan name) {
     for (size_t index = resolver->binding_count; index > 0; --index) {
         BoneBinding *binding = &resolver->bindings[index - 1];
         if (bone_span_equal(resolver->source, binding->name, name)) {
-            return binding->resolution;
+            BoneResolution resolution = binding->resolution;
+            /* A name bound outside a lambda is captured by it, and by each
+               lambda between the two. */
+            size_t level = resolver->lambda_depth;
+            while (level > 0 && resolver->lambdas[level - 1].boundary >= index) --level;
+            for (; level < resolver->lambda_depth
+                    && resolution.kind == BONE_RESOLUTION_LOCAL; ++level) {
+                BoneLocalId inner = bone_resolver_capture(resolver, level, resolution.target,
+                    name);
+                if (inner == BONE_AST_NONE) return (BoneResolution){.kind = BONE_RESOLUTION_ERROR};
+                resolution.target = inner;
+            }
+            return resolution;
         }
     }
     BoneResolution definition = bone_resolver_visible_definition(
@@ -702,7 +773,7 @@ static bool bone_resolver_add_binding(
         resolver->module, resolver->current_definition, kind, syntax_id
     );
     if (local == BONE_AST_NONE) {
-        if (resolver->module->local_count >= resolver->module->local_capacity) {
+        if (resolver->module->local_count >= resolver->module->local_room) {
             resolver->allocation_failed = true;
             return false;
         }
@@ -972,6 +1043,43 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
     --resolver->scope_depth;
 }
 
+static void bone_resolver_bind_parameters(BoneResolver *resolver,
+    BoneParameterId parameter_id);
+
+/*
+ * A lambda's body is resolved where it is written: its parameters are bound
+ * in a scope of their own, and a name it finds in the bodies around it is
+ * captured. It is not inside the loops around it, and `self` of a refined
+ * type's predicate is not its.
+ */
+static void bone_resolver_lambda(BoneResolver *resolver, size_t item) {
+    if (item >= resolver->syntax->item_count || !resolver->syntax->items[item].is_lambda) return;
+    if (resolver->lambda_depth == sizeof(resolver->lambdas) / sizeof(resolver->lambdas[0])) {
+        bone_diagnostics_add(resolver->diagnostics, "BONE-RESOLVE-004", BONE_SEVERITY_ERROR,
+            resolver->syntax->items[item].span,
+            "lambdas are nested more deeply than the limit of 64");
+        return;
+    }
+    const BoneSyntaxItem *lambda = &resolver->syntax->items[item];
+    BoneDefId outer_definition = resolver->current_definition;
+    BoneDefId outer_self = resolver->refinement_self_definition;
+    size_t outer_loops = resolver->loop_depth;
+    size_t binding_mark = resolver->binding_count;
+    resolver->lambdas[resolver->lambda_depth++] = (BoneLambdaScope){item, binding_mark};
+    resolver->current_definition = item;
+    resolver->refinement_self_definition = BONE_AST_NONE;
+    resolver->loop_depth = 0;
+    ++resolver->scope_depth;
+    bone_resolver_bind_parameters(resolver, lambda->first_parameter);
+    bone_resolver_expression(resolver, lambda->body);
+    --resolver->scope_depth;
+    resolver->binding_count = binding_mark;
+    resolver->loop_depth = outer_loops;
+    resolver->refinement_self_definition = outer_self;
+    resolver->current_definition = outer_definition;
+    --resolver->lambda_depth;
+}
+
 static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expression_id) {
     resolver->module->expression_owners[expression_id] = resolver->current_definition;
     if (resolver->traversal_depth >= 256) {
@@ -1090,10 +1198,27 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
         case BONE_EXPR_OLD:
             bone_resolver_expression(resolver, expression->as.old_expression);
             break;
+        case BONE_EXPR_LAMBDA:
+            bone_resolver_lambda(resolver, expression->as.lambda_item);
+            break;
         default:
             break;
     }
     --resolver->traversal_depth;
+}
+
+/* A lambda's identity: its declaration's, and its place among the lambdas
+   that follow the declaration. */
+static BoneSemanticId bone_resolver_lambda_id(BoneResolver *resolver, size_t item_index) {
+    size_t owner = resolver->syntax->items[item_index].lambda_owner;
+    BoneSemanticId hash = resolver->module->definitions[owner].semantic_id;
+    static const char domain[] = "lambda";
+    bone_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
+    size_t ordinal = item_index - owner;
+    for (size_t byte = 0; byte < sizeof(ordinal); ++byte) {
+        bone_semantic_hash_byte(&hash, (unsigned char)(ordinal >> (8 * byte)));
+    }
+    return hash;
 }
 
 static void bone_resolver_collect_definitions(BoneResolver *resolver) {
@@ -1110,6 +1235,15 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
     }
     for (size_t index = 0; index < resolver->syntax->item_count; ++index) {
         const BoneSyntaxItem *item = &resolver->syntax->items[index];
+        if (item->is_lambda) {
+            resolver->module->definitions[index] = (BoneHirDefinition){
+                .kind = item->kind,
+                .name = item->name,
+                .semantic_id = bone_resolver_lambda_id(resolver, index),
+                .syntax_item = index,
+            };
+            continue;
+        }
         for (size_t previous = bone_resolver_named_first(
                 resolver, item->name, item->kind == BONE_ITEM_TEST);
             previous != BONE_AST_NONE && previous < index;
@@ -1379,6 +1513,7 @@ static void bone_resolver_collect_semantic_references(BoneResolver *resolver) {
     for (BoneDefId definition = 0;
         definition < resolver->module->definition_count;
         ++definition) {
+        if (resolver->syntax->items[definition].is_lambda) continue;
         bone_resolver_add_semantic_reference(
             resolver,
             BONE_SEMANTIC_REFERENCE_DECLARATION,
@@ -1903,6 +2038,7 @@ static bool bone_hir_lower_impl(
     if (package_aware) bone_resolver_resolve_imports(&resolver);
     bone_resolver_resolve_types(&resolver);
     for (size_t index = 0; index < syntax->item_count; ++index) {
+        if (syntax->items[index].is_lambda) continue;
         if (syntax->items[index].kind == BONE_ITEM_FUNCTION
             || syntax->items[index].kind == BONE_ITEM_TEST) {
             bone_resolver_function(&resolver, index);

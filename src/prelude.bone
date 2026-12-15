@@ -404,6 +404,84 @@ effects { pure }
     return Option.none
 }
 
+/// The list of transform applied to each element of list, in order.
+public function map<T, U, effects E>(list: List<T>, transform: function(T) -> U effects E)
+-> List<U>
+effects { E }
+ensures { length(result) == length(list) }
+{
+    var mapped: List<U> = []
+    for element in list {
+        mapped += [transform(element)]
+    }
+    return mapped
+}
+
+/// The elements of list for which keep holds, in order.
+public function filter<T, effects E>(list: List<T>, keep: function(T) -> Bool effects E)
+-> List<T>
+effects { E }
+ensures { length(result) <= length(list) }
+{
+    var kept: List<T> = []
+    for element in list {
+        if keep(element) {
+            kept += [element]
+        }
+    }
+    return kept
+}
+
+/// initial combined with each element of list in turn, from the first:
+/// fold([a, b], initial, combine) is combine(combine(initial, a), b).
+public function fold<T, A, effects E>(list: List<T>, initial: A,
+    combine: function(A, T) -> A effects E) -> A
+effects { E }
+{
+    var combined = initial
+    for element in list {
+        combined = combine(combined, element)
+    }
+    return combined
+}
+
+/// The elements of list ordered by before, which says whether its first
+/// argument comes before its second. Stable: elements for which neither comes
+/// before the other keep their order. A bottom-up merge sort: O(n log n)
+/// calls of before, in an order fixed by the elements' positions alone.
+public function sort_by<T, effects E>(list: List<T>, before: function(T, T) -> Bool effects E)
+-> List<T>
+effects { E }
+ensures { length(result) == length(list) }
+{
+    let count = length(list)
+    var sorted = list
+    var width = 1
+    while width < count decreases { count - width } {
+        var merged: List<T> = []
+        var start = 0
+        while start < count decreases { count - start } {
+            let middle = if count - start > width { start + width } else { count }
+            let end = if count - middle > width { middle + width } else { count }
+            var left = start
+            var right = middle
+            while left < middle || right < end decreases { middle - left + end - right } {
+                if right < end && (left == middle || before(sorted[right], sorted[left])) {
+                    merged += [sorted[right]]
+                    right += 1
+                } else {
+                    merged += [sorted[left]]
+                    left += 1
+                }
+            }
+            start = end
+        }
+        sorted = merged
+        width = if count - width > width { width * 2 } else { count }
+    }
+    return sorted
+}
+
 /// An immutable sequence of bytes: `[0x00, 0x61]` where Bytes is expected,
 /// `bytes[index]`, `a + b`, `out += [byte]`. A byte is an Int64 from 0 to 255.
 @intrinsic("bytes")

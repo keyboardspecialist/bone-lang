@@ -133,6 +133,11 @@ typedef enum {
     BONE_IR_CALLABLE_TRAIT_REQUIREMENT,
     BONE_IR_CALLABLE_TRAIT_IMPLEMENTATION,
     BONE_IR_CALLABLE_TEST,
+    /* A lambda's body: a function of its own, whose parameters follow the
+       values it captured (`captures`). It belongs to the callable whose body
+       contains it (`lambda_owner`) and shares that callable's type and
+       effect-row parameters. */
+    BONE_IR_CALLABLE_LAMBDA,
 } BoneIrCallableKind;
 
 typedef struct {
@@ -162,6 +167,12 @@ typedef struct {
        method's clauses read the trait method's parameter locals, which are
        bound to the implementation's parameters by position. */
     BoneIrSlice contracts;
+    /* For a lambda: the callable whose body contains it, and the locals its
+       body reads the captured values from, in the order of the lambda
+       expression's captures (indices into BoneIr.roots). BONE_IR_NONE and
+       empty otherwise. */
+    BoneIrCallableId lambda_owner;
+    BoneIrSlice captures;
     /* Nonzero when the callable is recursive: it lies on a cycle of calls
        (see bone_ir_check_recursion), and every callable on the same cycle
        has the same number. Zero otherwise. */
@@ -191,6 +202,9 @@ typedef enum {
     BONE_IR_LOCAL_PARAMETER,
     BONE_IR_LOCAL_BINDING,
     BONE_IR_LOCAL_PATTERN,
+    /* A lambda's copy of a captured value: immutable, and set before the
+       lambda's parameters when it is called. */
+    BONE_IR_LOCAL_CAPTURE,
 } BoneIrLocalKind;
 
 typedef struct {
@@ -275,6 +289,10 @@ typedef enum {
     BONE_IR_EXPR_COLLECTION,
     /* A `for` loop (the expression of a BONE_IR_STATEMENT_FOR) or a quantifier. */
     BONE_IR_EXPR_ITERATION,
+    /* A lambda: a function value of `callable`, a BONE_IR_CALLABLE_LAMBDA,
+       holding copies of the values of `captures` (indices into BoneIr.roots
+       of the enclosing body's locals), taken in order when it is evaluated. */
+    BONE_IR_EXPR_LAMBDA,
 } BoneIrExpressionKind;
 
 typedef enum {
@@ -374,6 +392,7 @@ typedef struct {
         } iteration;
         struct { BoneIrVariantId variant; } variant;
         struct { BoneIrExpressionId receiver; BoneIrCallableId callable; } operation;
+        struct { BoneIrCallableId callable; BoneIrSlice captures; } lambda;
         struct {
             BoneIrExpressionId condition;
             BoneIrExpressionId then_branch;

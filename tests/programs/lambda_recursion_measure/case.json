@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "decreasing",
+      "args": ["0"],
+      "status": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "measure_not_decreasing",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "4\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] lambda_recursion_measure/main.bone:14:79: decreases measure did not get smaller\n"
+    }
+  ]
+}

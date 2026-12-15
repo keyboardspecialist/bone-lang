@@ -52,7 +52,7 @@ Every Bone value is one Wasm `i64`.
 | enum (`Option` is an ordinary one) | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1) |
 | distinct, refined | the representation of the underlying type |
 | capability | pointer to `[definition][payload]`: the definition is the capability the value was built as; the payload is the host's opaque handle for a capability the host supplied (entry capability parameters are numbered from 1 in parameter order), the source capability of a wrapper, or `0` for a capability built from nothing |
-| function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object |
+| function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object; a lambda's receiver is its environment (below) |
 
 Records, tuples and enum values are immutable once constructed, so copies,
 moves and shared borrows all pass the same `i64`. A record update
@@ -432,8 +432,9 @@ the measured body that is running (cycle 0 for none). Such a function copies
 them into locals on entry and clears the cycle while its contracts run,
 compares its own `decreases` measure with the caller's after the guards, sets
 the globals to its own cycle and measure around its body, and restores the
-caller's on every exit. A function on no cycle leaves them alone: anything it
-calls on the caller's cycle would put it on that cycle too. The interpreter evaluates
+caller's on every exit. A function on no cycle leaves them alone, so a call that
+comes back to the caller's cycle through it, such as `map` calling an open
+callback, is compared against the caller's measure. The interpreter evaluates
 contracts against a copy of the arguments taken on entry (refreshed for `inout`
 parameters after the body); the function keeps entry copies of its other
 parameters for its `ensures` clauses to the same effect.
@@ -451,6 +452,26 @@ call span) -> result`: for a function used as a value it is a small wrapper
 that makes the depth check and calls the body; for a bound operation it is the
 operation's dispatch function. The call span travels with the call because
 the callee, not the caller, knows whether the call counts toward the depth.
+
+A lambda is lowered to a function of its own, instantiated with the type
+arguments and evidence of the instance that evaluates the lambda expression,
+whose first parameter is its environment. Its value is
+`[table index][environment]`, and the environment is an immutable object
+`[captured values...][measure cycle][measure]`: the captured values in the
+order they first occur in the body, each a reference the environment holds,
+and the two measure words only when the function that contains the lambda is
+on a cycle and has a measure. They are the values of `bone.measure.cycle` and
+`bone.measure` when the lambda expression was evaluated. A lambda with no
+captured values and no measure words is one shared static object, as a named
+function's value is. The lambda's table entry makes the depth check, saves
+the measure globals, sets them from the environment when it carries a
+measure, calls the lambda's function with the environment first, and
+restores them. The lambda's body reads its captured values from the
+environment as borrowed values; they are released with the environment. No
+owner token is needed for a captured list or map: the environment holds a
+reference, so a later write to the captured local copies first under the
+reference-counting rule. The module interface does not change, since no
+function value crosses it.
 
 ## `fail`, `try` and `recover`
 

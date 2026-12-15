@@ -163,6 +163,17 @@ static void mentions_in(const BoneIr *ir, BoneIrExpressionId id, Mentions *found
         case BONE_IR_EXPR_BOUND_OPERATION:
             mentions_in(ir, expression->as.operation.receiver, found, looped, depth);
             return;
+        case BONE_IR_EXPR_LAMBDA:
+            /* A lambda copies what it captures, and holds the copy. */
+            for (size_t index = 0; index < expression->as.lambda.captures.count; ++index) {
+                if (ir->roots[expression->as.lambda.captures.offset + index] != found->local) {
+                    continue;
+                }
+                ++found->count;
+                found->mention = id;
+                found->movable = false;
+            }
+            return;
         case BONE_IR_EXPR_RECORD:
             if (expression->as.record.base != BONE_IR_NONE) {
                 mentions_in(ir, expression->as.record.base, found, looped, depth);
