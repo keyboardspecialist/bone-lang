@@ -512,6 +512,20 @@ effects { pure }
     return Option.none
 }
 
+/// The elements of list from start up to, not including, end.
+@stable("bone.prelude.slice.list")
+public function slice<T>(list: List<T>, start: Int64, end: Int64) -> List<T>
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(list) }
+ensures { length(result) == end - start }
+{
+    var part: List<T> = []
+    for index in start .. end {
+        part += [list[index]]
+    }
+    return part
+}
+
 /// The list of transform applied to each element of list, in order.
 public function map<T, U, effects E>(list: List<T>, transform: function(T) -> U effects E)
     -> List<U>

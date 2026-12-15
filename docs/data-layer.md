@@ -179,6 +179,14 @@ let count = length(scores)
   work on a `var` or `inout` list. An index outside `0 .. length(xs) - 1` is a
   defect.
 - `get(xs, i)` returns `Option<T>`; `length(xs)` returns the element count.
+- `slice(xs, start, end)` is a new list of the elements from `start` up to,
+  not including, `end`. It requires `0 <= start <= end <= length(xs)`, as
+  `slice` on bytes does, so a bound out of range is
+  `BONE-RUNTIME-REQUIRE-VIOLATION` at the call. It is Bone in the prelude and
+  copies the slots, in time proportional to `end - start`; the elements are
+  shared as any value read from a variable is, and appending to the result is
+  in place. There is no slicing syntax. Decided by the owner on 2026-12-15
+  ([design/bytes-iteration-and-list-slicing.md](design/bytes-iteration-and-list-slicing.md)).
 - `T` is any data type. Under the generics rule, a list cannot hold
   capabilities.
 

@@ -1009,6 +1009,7 @@ public function extract(value: Envelope) -> Int64 effects { pure } {
 - `xs[i]` is the element at position `i`, counting from 0; the index is an `Int64`. An index outside `0 .. length(xs) - 1`, including a negative one, is a defect: the program stops with `BONE-RUNTIME-INDEX-OUT-OF-RANGE` and the message `index N is out of range for a list of length M`, located at the `xs[i]` expression. Like overflow, it cannot be recovered.
 - `xs[i]` is also a place, so `xs[i] = v` and `xs[i] += 1` replace one element of a list in a `var` local or an `inout` parameter, and places nest: `grid[r][c] = v`, `order.items[i].count += 1`, `xs[i].name = n` (@mutation).
 - `get(xs, i)` is `Option.some` of the element, or `Option.none` when `i` is not a position in `xs`. `length(xs)` is the number of elements.
+- `slice(xs, start, end)` is a new list of the elements of `xs` from position `start` up to, not including, `end`. It requires `0 <= start <= end <= length(xs)`, as `slice` on bytes does, and takes time in proportion to `end - start`; the result shares nothing with `xs` that a change to either could reach (@collection-values). There is no slicing syntax. Decided by the owner on 2026-12-15.
 - `==` and `!=` compare length and elements (@equality). Lists have no ordering.
 
 Indexing anything other than a list, a map or bytes (@bytes), or a list or bytes by something other than an `Int64`, is `BONE-TYPE-036`. A list cannot hold a capability or a function (`BONE-TYPE-032`), cannot be written with record syntax (`List<Int64> {}`) or matched by a record pattern (`BONE-TYPE-038`), and cannot be matched by a list pattern: there are no list patterns.
@@ -1129,7 +1130,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Patterns, guards, exhaustiveness, zero-arm `match`], [Implemented]),
   ([`Int64` and `Text` literal patterns], [Implemented]),
   ([Or-patterns and `Int64` range patterns, half-open and closed], [Implemented]),
-  ([`List<T>`, `Map<K, V>`: literals, `+`, `+=`, indexing and index places, `get`, `length`, `remove`, `keys`, equality], [Implemented]),
+  ([`List<T>`, `Map<K, V>`: literals, `+`, `+=`, indexing and index places, `get`, `length`, `slice` on lists, `remove`, `keys`, equality], [Implemented]),
   ([Element-type inference for collection literals], [Implemented]),
   ([In-place update of unshared lists, maps and texts; amortized constant-time append and element assignment], [Implemented]),
   ([Sets, sorting and other library algorithms], [Later (Chapter 12)]),
@@ -2241,11 +2242,11 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the integer functions (@expressions), the text functions (@text), `List` (@lists) and `Map` (@maps), and the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas). `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the integer functions (@expressions), the text functions (@text), `List` (@lists) and `Map` (@maps), the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas), and `slice` on lists. `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
-*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `Bytes`, `List<T>` and `Map<K, V>`; `get` for `Bytes`, `List<T>` and `Map<K, V>`; `slice`, `find` and `find_from` for `Text` and `Bytes`; and `to_text` for `Int64` and `Bytes`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
+*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `Bytes`, `List<T>` and `Map<K, V>`; `get` for `Bytes`, `List<T>` and `Map<K, V>`; `slice` for `Text`, `Bytes` and `List<T>`; `find` and `find_from` for `Text` and `Bytes`; and `to_text` for `Int64` and `Bytes`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
 
 `bone contracts` does not list the prelude: it is the same for every program, and this section documents it. The prelude, in full:
 
@@ -2762,6 +2763,20 @@ effects { pure }
         return Option.some(list[index])
     }
     return Option.none
+}
+
+/// The elements of list from start up to, not including, end.
+@stable("bone.prelude.slice.list")
+public function slice<T>(list: List<T>, start: Int64, end: Int64) -> List<T>
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(list) }
+ensures { length(result) == end - start }
+{
+    var part: List<T> = []
+    for index in start .. end {
+        part += [list[index]]
+    }
+    return part
 }
 
 /// The list of transform applied to each element of list, in order.
@@ -3784,6 +3799,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Bare `return` in a function whose result type is `()` (@functions).
 - The integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
 - `bone test` names the false part of a false test, with the operands of a comparison (@tests).
+- `slice(list, start, end)`, a copy of part of a list, written in Bone in the prelude (@lists).
 
 == Changed
 

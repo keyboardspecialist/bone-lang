@@ -1,0 +1,10 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "list_slice",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}
