@@ -216,7 +216,7 @@ ran, not for all executions; static proof is not planned.
 | Document | Contents |
 | --- | --- |
 | [ROADMAP.md](ROADMAP.md) | What v0.1 means and the order of work |
-| [docs/specification.typ](docs/specification.typ) | Language specification (Typst source; [PDF](Bone_Programming_Language_Design_Specification_v0.3.pdf)). Describes the language as decided and the implementation status of each feature |
+| [docs/specification.typ](docs/specification.typ) | Language specification, v0.1 (Typst source; [PDF](Bone_Programming_Language_Design_Specification_v0.1.pdf)). Describes the language as decided and the implementation status of each feature; Appendix C lists the changes since the Sol specification v0.3 |
 | [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) | The contract-centered development workflow Bone is aiming at |
 | [docs/failure.md](docs/failure.md) | Failure as an effect and the prelude `Option`, as implemented, with the settled rules and diagnostics |
 | [docs/data-layer.md](docs/data-layer.md) | Text operations, `List`, `Map`, `for`, quantifiers, `.value`, refined `fails` and copyable function values, as implemented, with the settled rules |

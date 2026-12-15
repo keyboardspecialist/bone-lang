@@ -6,7 +6,7 @@ re-scopes a step; do not keep status anywhere else.
 
 ## What Bone is for
 
-Bone (a working name) is a language for contract-based programs. A declaration's
+Bone is a language for contract-based programs. A declaration's
 contract — its types, effects, capabilities, `requires`, `ensures` and refinement
 predicates — should say what the code means compactly enough that an agent or a
 reviewer can work from the contract instead of reading the implementation. That
@@ -294,7 +294,7 @@ and known gaps"):
 
 ### 11. Apply the specification review to the compiler — done
 
-The compiler now implements the reviewed specification (v0.3).
+The compiler now implements the reviewed specification (then the Sol specification v0.3).
 
 - Removed: `region` blocks, `modify` blocks, uninitialized `var x: T` with the
   definite-initialization analysis, `open enum` with its fallback-arm rule and
@@ -740,8 +740,10 @@ source files as a rendering of that history rather than the thing being merged.
 - **Memory is bump-allocated and reset per entry call** in v0.1.
 - **The specification review is approved.** Every feature of the previous
   specification was kept, simplified, deferred or cut; the specification
-  (v0.3) describes the result, with the cuts in its Appendix B and the
-  deferrals in its chapter "Later". Step 11 applied the review to the compiler.
+  (v0.3 at the time, now v0.1 of Bone, whose version is the language's)
+  describes the result, with the cuts in its Appendix B and the deferrals in
+  its chapter "Later"; its Appendix C lists the changes since v0.3. Step 11
+  applied the review to the compiler.
 - **The language model is value semantics.** Data is copied; aggregates are
   immutable; mutation is local to `var` bindings and `inout` parameters; only
   capabilities and bound capability operations are move-only; other function

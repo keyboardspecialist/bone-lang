@@ -48,15 +48,15 @@ if(TYPST_EXECUTABLE)
     add_custom_target(manual
         COMMAND ${TYPST_EXECUTABLE} compile
             ${CMAKE_CURRENT_SOURCE_DIR}/docs/specification.typ
-            ${CMAKE_CURRENT_SOURCE_DIR}/Bone_Programming_Language_Design_Specification_v0.3.pdf
+            ${CMAKE_CURRENT_SOURCE_DIR}/Bone_Programming_Language_Design_Specification_v0.1.pdf
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/specification.typ
-        COMMENT "Building Bone Design Specification v0.3"
+        COMMENT "Building Bone Design Specification v0.1"
         VERBATIM
     )
 else()
     add_custom_target(manual
         COMMAND ${CMAKE_COMMAND} -E echo
-            "Typst was not found. Install Typst 0.15.1, reconfigure CMake, or run: typst compile docs/specification.typ Bone_Programming_Language_Design_Specification_v0.3.pdf"
+            "Typst was not found. Install Typst 0.15.1, reconfigure CMake, or run: typst compile docs/specification.typ Bone_Programming_Language_Design_Specification_v0.1.pdf"
         COMMAND ${CMAKE_COMMAND} -E false
         VERBATIM
     )
