@@ -189,8 +189,7 @@ function walk_type(r: inout Resolver, written: Type) -> () effects { pure } {
             if row is parameter(name) {
                 let row_parameter = effect_parameter(r)
                 if row_parameter is some(declared) && text_of(r, declared) == text_of(r, name) {
-                    let target = Target.effect_parameter(r.top)
-                    refer(inout r, Role.effect, name, target)
+                    refer(inout r, Role.effect, name, Target.effect_parameter(r.top))
                 } else {
                     r.tails += [Located {
                         source = r.source,
@@ -227,8 +226,7 @@ function walk_effects(r: inout Resolver, entries: List<Effect>, parameters: Bool
             named(_, path, _) => {
                 if parameters && length(path) == 1 && effect_parameter(r) is some(declared)
                     && text_of(r, declared) == text_of(r, path[0]) {
-                        let target = Target.effect_parameter(r.top)
-                        refer(inout r, Role.effect, path[0], target)
+                        refer(inout r, Role.effect, path[0], Target.effect_parameter(r.top))
                     }
             }
             _ => ()
@@ -248,15 +246,13 @@ function resolve_type_name(r: inout Resolver, path: List<Span>) -> () effects { 
     }
     let name = text_of(r, span)
     if r.self_type && name == "Self" {
-        let target = Target.self_type(r.top)
-        refer(inout r, Role.type_name, span, target)
+        refer(inout r, Role.type_name, span, Target.self_type(r.top))
         return
     }
     var index = 0
     for parameter in r.generics {
         if !parameter.row && text_of(r, parameter.name) == name {
-            let target = Target.type_parameter(r.top, index)
-            refer(inout r, Role.type_name, span, target)
+            refer(inout r, Role.type_name, span, Target.type_parameter(r.top, index))
             return
         }
         index += 1
@@ -314,8 +310,7 @@ effects { pure }
         }]
         if kind == LocalKind.parameter { r.parameters += [(span.start, local)] }
     }
-    let depth = r.depth
-    if !discard { push_binding(inout r, Binding { name, local, depth }) }
+    if !discard { push_binding(inout r, Binding { name, local, depth = r.depth }) }
 }
 
 /// The local the lambda at level of the lambdas being resolved copies outer
@@ -513,8 +508,7 @@ function bind_name(r: inout Resolver, span: Span, declared: Int64) -> () effects
     let name = text_of(r, span)
     for index in declared .. r.bound {
         if r.bindings[index].name == name {
-            let target = Target.local(r.bindings[index].local)
-            refer(inout r, Role.alternative, span, target)
+            refer(inout r, Role.alternative, span, Target.local(r.bindings[index].local))
             return
         }
     }
@@ -711,11 +705,9 @@ record Outside { owner: Int64, refinement: Int64, loops: Int64, bound: Int64 }
 /// Declares the lambda at span and makes its body the one being resolved.
 function enter_lambda(r: inout Resolver, span: Span) -> Outside effects { pure } {
     let id = length(r.declarations)
-    let index = r.declarations[r.top].index
-    let source = r.source
     r.declarations += [Declared {
-        source,
-        index,
+        source = r.source,
+        index = r.declarations[r.top].index,
         kind = DeclarationKind.function_,
         name = "function",
         span,

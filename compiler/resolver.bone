@@ -179,8 +179,7 @@ public function resolve(build: Build) -> Resolution effects { pure } {
     check_generics(inout r)
     resolve_traits(inout r)
     resolve_bounds(inout r)
-    let count = length(r.trees)
-    for index in 0 .. count { resolve_declaration(inout r, index) }
+    for index in 0 .. length(r.trees) { resolve_declaration(inout r, index) }
     return Resolution {
         declarations = r.declarations,
         locals = r.locals,
@@ -718,8 +717,7 @@ function generics_of(declaration: Declaration) -> List<GenericParameter> effects
 /// Reports a generic parameter named as one before it, and an effect
 /// parameter named as a type parameter.
 function check_generics(r: inout Resolver) -> () effects { pure } {
-    let count = length(r.trees)
-    for id in 0 .. count {
+    for id in 0 .. length(r.trees) {
         let file = r.declarations[id].source
         let text = r.sources[file].text
         var seen: List<Text> = []
@@ -747,8 +745,7 @@ function check_generics(r: inout Resolver) -> () effects { pure } {
 /// Resolves the trait each implementation implements and the interface
 /// each capability implements.
 function resolve_traits(r: inout Resolver) -> () effects { pure } {
-    let count = length(r.trees)
-    for id in 0 .. count {
+    for id in 0 .. length(r.trees) {
         let file = r.declarations[id].source
         let (written, wanted, message) = match r.trees[id].item {
             implementation_item(trait_name, _, _) => (Option.some(trait_name), DeclarationKind.trait_,
@@ -774,8 +771,7 @@ function resolve_traits(r: inout Resolver) -> () effects { pure } {
 
 /// Resolves the trait bound of every generic parameter.
 function resolve_bounds(r: inout Resolver) -> () effects { pure } {
-    let count = length(r.trees)
-    for id in 0 .. count {
+    for id in 0 .. length(r.trees) {
         let file = r.declarations[id].source
         for parameter in generics_of(r.trees[id]) {
             let some(span) = parameter.bound else { continue }
