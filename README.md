@@ -167,11 +167,13 @@ A built module also runs in Node.js or a browser through
 ```js
 import { instantiate, BoneFailure } from './host/bone.mjs';
 const program = await instantiate(bytes, { configuration: { mode: 'test' } });
-const status = program.run([42n, 'text']);   // Console output goes to stdout
+const result = program.run([42n, 'text']);   // Console output goes to stdout
+const status = program.main([42n, 'text']);  // the exit status `bone run` would use
 ```
 
-`run` takes JavaScript values for the entry point's data parameters and throws
-a `BoneFailure` with the code, message and source location `bone run` reports
+`run` takes JavaScript values for the entry point's data parameters and returns
+the entry point's result, and `main` returns the exit status. Both throw a
+`BoneFailure` with the code, message and source location `bone run` reports
 ([docs/wasm-backend.md](docs/wasm-backend.md), "JavaScript host").
 
 A directory is a package: all `.bone` files in it are compiled together. A

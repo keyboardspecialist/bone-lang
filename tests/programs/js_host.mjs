@@ -1,5 +1,6 @@
 // Runs one corpus run's built module through host/bone.mjs and reports it the
-// way `bone run` does: output on stdout, a failure on stderr, the exit status.
+// way `bone run` does: output on stdout, a failure on stderr, and the exit
+// status program.main returns.
 //
 //     node js_host.mjs <module.wasm> '{"key": "case/run", "args": [...], "config": {...}}'
 //
@@ -63,9 +64,8 @@ async function main() {
     const program = await instantiate(fs.readFileSync(modulePath), { configuration: spec.config || {} });
     const { description } = program;
     const args = VALUES[spec.key] || plain(description, spec.args || []);
-    let result;
     try {
-        result = program.run(args);
+        return program.main(args);
     } catch (error) {
         if (error instanceof BoneFailure) {
             process.stderr.write(`${error}\n`);
@@ -77,11 +77,6 @@ async function main() {
         }
         throw error;
     }
-    if (result === undefined) return 0;
-    if (result >= 0n && result <= 255n) return Number(result);
-    process.stderr.write(`bone: application error [BONE-RUN-002] ${description.program}: ` +
-        'entrypoint Int64 result is outside 0 through 255\n');
-    return 1;
 }
 
 main().then((status) => { process.exitCode = status; }, (error) => {

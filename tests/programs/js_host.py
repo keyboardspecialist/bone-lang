@@ -27,7 +27,8 @@ REPOSITORY = os.path.dirname(os.path.dirname(ROOT))
 # (the others are written Bone values whose parsing the shim does not do).
 WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
          "capability_host_text_values", "cli_configuration", "cli_exit_negative",
-         "error_console_write", "error_console_then_panic"]
+         "error_console_write", "error_console_then_panic", "exit_status_tool", "cli_exit_42",
+         "cli_exit_256", "cli_unit"]
 SOME = {
     "entry_arguments": [
         "every_kind", "other_forms", "unicode_text", "payload_free_variant", "rest_three",

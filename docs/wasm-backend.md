@@ -751,7 +751,8 @@ const program = await instantiate(bytes, {
     configuration: { mode: 'test' },          // or a Map
 });
 try {
-    const result = program.run([42n, 'Ada', { x: 1n, y: 2n }]);
+    const result = program.run([42n, 'Ada', { x: 1n, y: 2n }]);   // the entry's result
+    const status = program.main([42n, 'Ada', { x: 1n, y: 2n }]);  // or its exit status
 } catch (error) {
     if (error instanceof BoneFailure) console.error(String(error));
 }
@@ -759,7 +760,7 @@ try {
 
 - `instantiate(source, options)` compiles and instantiates the module (its
   bytes or a `WebAssembly.Module`) and reads its description. It resolves to
-  `{ description, instance, run }`; `description` is the decoded custom
+  `{ description, instance, run, main }`; `description` is the decoded custom
   section, with the fields named as above (`entryOffset`, `frameBytes`, and
   `lines` as absolute offsets). An instance serves any number of calls.
 - `options.write(bytes)` receives the bytes of each `Console.write`. Without
@@ -784,6 +785,13 @@ try {
   distinct or refined value from its representation; the module checks the
   refined values (see Arguments). `run` returns the result as a `BigInt` for
   `-> Int64` and `undefined` for `-> ()`.
+- `main(args)` calls the entry as `run` does and returns the exit status `bone
+  run` would use, a number: 0 for `-> ()`, and the result for an `Int64` from
+  0 to 255. Any other `Int64` throws a `BoneFailure` with `code`
+  `BONE-RUN-002`, whose `String` is `bone run`'s line `bone: application
+  error [BONE-RUN-002] <program>: entrypoint Int64 result is outside 0 through
+  255`. A host that runs the module as a program exits with `main`'s result,
+  or with 1 on a `BoneFailure` and 2 on a `TypeError`, as `bone run` does.
 - A value that does not fit throws a `TypeError` with `bone run`'s message
   less the argument text it quotes (`argument 4 for 'point: Point': field 'y'
   of Point is missing`, or `launch takes 2 arguments, but 1 was given (a:

@@ -5,6 +5,7 @@
 //     import { instantiate, BoneFailure } from './bone.mjs';
 //     const program = await instantiate(bytes, { write, writeError, configuration });
 //     const result = program.run(['2', 3n]);   // BigInt, or undefined for -> ()
+//     const status = program.main(['2', 3n]);  // the exit status `bone run` uses
 //
 // A failure of the program throws a BoneFailure, as does a refined argument
 // whose predicate does not hold, which the module checks itself; an argument
@@ -38,7 +39,10 @@ const ESCAPES = { '"': '\\"', '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** A Bone runtime failure, located in the program's source. */
+/**
+ * A Bone runtime failure, located in the program's source, or (from main) an
+ * application error such as BONE-RUN-002, located at the program.
+ */
 export class BoneFailure extends Error {
     constructor(code, message, file, line, column, offset) {
         super(message);
@@ -52,6 +56,9 @@ export class BoneFailure extends Error {
 
     /** The line `bone run` prints to standard error, without the newline. */
     toString() {
+        if (this.code.startsWith('BONE-RUN-')) {
+            return `bone: application error [${this.code}] ${this.file}: ${this.message}`;
+        }
         return `bone: runtime error [${this.code}] ${this.file}:${this.line}:${this.column}: ${this.message}`;
     }
 }
@@ -401,7 +408,20 @@ export async function instantiate(source, options = {}) {
         return description.result === 0 ? undefined : result;
     };
 
-    return { description, instance, run };
+    /**
+     * Calls the entry as run does and returns the exit status `bone run`
+     * would use: 0 for -> (), the result for an Int64 from 0 to 255. Any other
+     * Int64 throws a BoneFailure with the code BONE-RUN-002.
+     */
+    const main = (args = []) => {
+        const result = run(args);
+        if (result === undefined) return 0;
+        if (result >= 0n && result <= 255n) return Number(result);
+        throw new BoneFailure('BONE-RUN-002', 'entrypoint Int64 result is outside 0 through 255',
+            description.program, 0, 0, 0);
+    };
+
+    return { description, instance, run, main };
 }
 
 function shown(value) {

@@ -1,0 +1,26 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "clean",
+      "args": ["1", "2", "3"],
+      "status": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "skipped",
+      "args": ["1", "-2", "3", "-4"],
+      "status": 3,
+      "stdout": "4\n"
+    },
+    {
+      "name": "json",
+      "args": ["1", "-2"],
+      "json": true,
+      "status": 3,
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"MQo=\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"c2tpcHBlZCAtMgo=\"},\"exit_status\":3,\"diagnostic\":null}\n",
+      "stderr": ""
+    }
+  ]
+}
