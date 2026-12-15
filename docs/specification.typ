@@ -1270,7 +1270,9 @@ Record update, `p with { field = value }`, builds a new record equal to an exist
   ),
 )
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-004`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
+*The places a call takes.* A call evaluates its arguments from left to right; then it takes the places of its `inout` and `borrow` arguments and of an `inout` receiver, and runs. While the arguments are evaluated, any of them may read a place the call takes, wherever the `inout` argument is written: in `report(inout p, found(code, current(p), message))`, `found` receives the token `p` holds before the call. The read is a value (@value-semantics); nothing the callee does to `p` reaches it. A call inside an argument may also borrow the place, which reads it. A lambda written as an argument may capture the local, and receives the same value. An argument MUST NOT change or move a place the call takes: passing an overlapping place `inout` to a call inside an argument, as in `put(inout p, bump(inout p))` or `put(bump(inout p), inout p)`, is `BONE-OWNERSHIP-002`; assigning to an overlapping place inside an argument, or moving a capability out of it, is `BONE-OWNERSHIP-003`. Decided by the owner on 2026-12-15.
+
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not, and neither is `f(inout p, inout p.at)` or `f(inout p, borrow p)`. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-004`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry. Decided by the owner on 2026-12-15.
 
 #listing([`inout` and disjoint places.], ```bone
 module swapping
@@ -1309,6 +1311,7 @@ test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
   ([Destructuring `let`; `let … else`], [Implemented]),
   ([Index places, nested places, evaluation order of assignment], [Implemented]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
+  ([Reading a place beside an `inout` argument of the same call], [Implemented]),
   ([Record update `with`], [Implemented (@record-update)]),
   ([Call-site marker for `inout`], [Implemented]),
 ))
@@ -1503,7 +1506,7 @@ test "lambdas capture values" {
 *Capture.* A lambda may use the parameters and locals of the bodies that enclose it: the function's, an enclosing lambda's, loop variables and `match` bindings. Each such name is _captured_.
 
 - The value of a captured name is copied when the lambda expression is evaluated. Later changes to a `var` or an `inout` parameter that was captured do not reach the lambda, and the lambda cannot change it. Capture is the same as `let copy = name` written just before the lambda.
-- A captured name is immutable inside the lambda. Assigning to it is `BONE-TYPE-025`, and passing it as an `inout` argument is `BONE-OWNERSHIP-004`. A lambda written as an argument of a call cannot capture a local that an `inout` argument of the same call holds (`BONE-OWNERSHIP-003`), since the snapshot would be taken while the local is lent.
+- A captured name is immutable inside the lambda. Assigning to it is `BONE-TYPE-025`, and passing it as an `inout` argument is `BONE-OWNERSHIP-004`.
 - A name that is a capability, a bound capability operation, or a value that holds one, cannot be captured (`BONE-TYPE-042`). A lambda's parameters and result cannot be or hold a capability either (`BONE-TYPE-042`). A lambda therefore performs no capability effects, and its row holds only `panic`, `diverge`, `fails<E>` and the effect-row parameter of the function around it.
 - A loop variable is a fresh binding in each iteration, so a lambda created in a `for` loop captures that iteration's value.
 - A lambda inside a generic function may use its type parameters. A lambda has no type parameters of its own.
@@ -3803,6 +3806,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Every `Int64` overflow, including negating the smallest value, reports `checked Int64 arithmetic overflow` (@expressions).
 - `panic` and failure messages are printed whole (@runtime-errors).
 - A value may be dropped where nothing uses it, including at the end of a loop body, an `if` without `else` and a `()` function; a dropped value that is not `()` and that no call that passes `inout` or has effects produced is rejected (`BONE-TYPE-043`, @expressions).
+- An argument may read a place that its call takes `inout`, wherever it is written, including in a lambda's capture; no argument may change it, before the `inout` argument or after it (@parameter-modes).
 - `bone test` runs the root package's tests only (@packages).
 - Native back ends are left open, without LLVM, instead of ruled out (@later).
 - Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 (@callbacks, @not-part).
@@ -3945,12 +3949,11 @@ Lambdas (@lambdas) have these codes:
     ([`BONE-TYPE-042`], [A lambda that captures, takes or returns a capability, a bound operation, or a value that holds one.]),
     ([`BONE-TYPE-025`], [Also: assigning to a captured name.]),
     ([`BONE-OWNERSHIP-004`], [Also: passing a captured name as `inout`.]),
-    ([`BONE-OWNERSHIP-003`], [Also: a lambda that captures a local an `inout` argument of the same call holds.]),
     ([`BONE-CONTRACT-003`], [Also: `old` or `result` inside a lambda, even one written in a contract.]),
   ),
 )
 
-Dropped values (decided by the owner on 2026-12-15) have these codes:
+Dropped values and the places a call takes (decided by the owner on 2026-12-15) have these codes:
 
 #spec-table(
   (1.25fr, 2.6fr),
@@ -3958,6 +3961,8 @@ Dropped values (decided by the owner on 2026-12-15) have these codes:
   (
     ([`BONE-TYPE-043`], [A value dropped in statement position that is not `()` and not the result of a call that passes an `inout` argument or has a non-empty effect row. For `==` the message adds: `did you mean '='?`]),
     ([`BONE-TYPE-002`, `BONE-TYPE-004`, `BONE-TYPE-008`], [No longer: a loop body, the block of an `if` without `else`, or a `()` function body that ends in a value.]),
+    ([`BONE-OWNERSHIP-002`], [Also: an argument passes `inout` a place that overlaps an `inout` or `borrow` argument of the same call, wherever it is written.]),
+    ([`BONE-OWNERSHIP-003`], [An argument assigns to, or moves a capability out of, a place its call takes as `inout` or `borrow`. No longer: reading such a place, or capturing it in a lambda.]),
   ),
 )
 

@@ -35,6 +35,9 @@ typedef struct {
     BoneIrExpressionId *loan_places;
     BoneAccessMode *loan_modes;
     size_t loan_count;
+    /* The loans from call_loans on are those of the call whose arguments
+       are being analyzed; the ones before, of the calls around it. */
+    size_t call_loans;
     BoneIrDefinitionId owner;
     /* The moved states cover the locals of the callable being analyzed:
        slots[local] is the local's index among the locals of its owner, and
@@ -237,12 +240,10 @@ static bool paths_overlap(const BoneIr *ir, BoneIrExpressionId left,
         && (path_prefix(ir, a, b) || path_prefix(ir, b, a));
 }
 
-static bool loan_conflicts(Ownership *analysis, BoneIrExpressionId id,
-    BoneAccessMode access) {
+/* Whether the place overlaps one that a call being evaluated takes. */
+static bool loaned(Ownership *analysis, BoneIrExpressionId id) {
     for (size_t index = 0; index < analysis->loan_count; ++index) {
-        if (paths_overlap(analysis->ir, id, analysis->loan_places[index])
-            && (access == BONE_ACCESS_EXCLUSIVE
-                || analysis->loan_modes[index] == BONE_ACCESS_EXCLUSIVE)) return true;
+        if (paths_overlap(analysis->ir, id, analysis->loan_places[index])) return true;
     }
     return false;
 }
@@ -291,9 +292,9 @@ static bool analyze_assignment(Ownership *analysis, const BoneIrStatement *state
     if (was_moved(analysis, moved, target_local)) {
         return used_after_move(analysis, target_local, target->span);
     }
-    if (loan_conflicts(analysis, statement->target, BONE_ACCESS_EXCLUSIVE)) {
+    if (loaned(analysis, statement->target)) {
         return ownership_error_code(analysis, statement->span, "BONE-OWNERSHIP-003",
-            "local place cannot be updated while it is borrowed");
+            "an argument assigns to a place its call takes as inout or borrow");
     }
     analysis->uses[statement->target] = BONE_IR_LOCAL_USE_UPDATE;
     return true;
@@ -355,9 +356,17 @@ static bool begin_loan(Ownership *analysis, BoneIrExpressionId id,
             "BONE-OWNERSHIP-004",
             "exclusive arguments must be mutable local or inout parameter places");
     }
-    if (loan_conflicts(analysis, id, access)) {
-        return ownership_error_code(analysis, expression->span,
-            "BONE-OWNERSHIP-002", "borrow conflicts with an overlapping loan");
+    /* Two arguments of one call may not overlap when either is `inout`. A
+       call inside an argument may read a place a call around it takes, by
+       `borrow` as by value, but not take it `inout`. */
+    for (size_t index = 0; index < analysis->loan_count; ++index) {
+        bool own = index >= analysis->call_loans;
+        if (paths_overlap(analysis->ir, id, analysis->loan_places[index])
+            && (access == BONE_ACCESS_EXCLUSIVE
+                || (own && analysis->loan_modes[index] == BONE_ACCESS_EXCLUSIVE))) {
+            return ownership_error_code(analysis, expression->span,
+                "BONE-OWNERSHIP-002", "borrow conflicts with an overlapping loan");
+        }
     }
     analysis->uses[id] = access == BONE_ACCESS_SHARED
         ? BONE_IR_LOCAL_USE_SHARED : BONE_IR_LOCAL_USE_EXCLUSIVE;
@@ -585,43 +594,47 @@ static bool analyze_arms(Ownership *analysis, const BoneIrExpression *expression
     return valid;
 }
 
+/*
+ * A call evaluates its arguments, then takes the places of its `inout` and
+ * `borrow` arguments and receiver. The other arguments may read those places
+ * but not change or move them, wherever they are written: so the loans begin
+ * first, and what the other arguments do is checked against them.
+ */
 static bool analyze_call(Ownership *analysis, const BoneIrExpression *expression,
     bool *moved, bool *reachable) {
+    const BoneIr *ir = analysis->ir;
     bool direct_operation = (expression->as.call.kind == BONE_IR_CALL_CAPABILITY
             || expression->as.call.kind == BONE_IR_CALL_CALLBACK)
-        && expression->as.call.callee < analysis->ir->expression_count
-        && analysis->ir->expressions[expression->as.call.callee].kind
-            == BONE_IR_EXPR_BOUND_OPERATION;
-    if (direct_operation) {
-        BoneIrExpressionId receiver = analysis->ir->expressions[
-            expression->as.call.callee].as.operation.receiver;
-        BoneAccessMode receiver_access
-            = expression->as.call.kind == BONE_IR_CALL_CAPABILITY
-            ? expression->as.call.receiver_access : BONE_ACCESS_SHARED;
-        if (!begin_loan(analysis, receiver, moved, receiver_access)) return false;
-    } else if ((expression->as.call.kind == BONE_IR_CALL_CALLBACK
+        && expression->as.call.callee < ir->expression_count
+        && ir->expressions[expression->as.call.callee].kind == BONE_IR_EXPR_BOUND_OPERATION;
+    bool borrowed_receiver = expression->as.call.kind == BONE_IR_CALL_METHOD
+        && expression->as.call.receiver_access != BONE_ACCESS_OWNED;
+    if (direct_operation && !begin_loan(analysis,
+            ir->expressions[expression->as.call.callee].as.operation.receiver, moved,
+            expression->as.call.kind == BONE_IR_CALL_CAPABILITY
+                ? expression->as.call.receiver_access : BONE_ACCESS_SHARED)) return false;
+    if (borrowed_receiver && !begin_loan(analysis, expression->as.call.receiver, moved,
+            expression->as.call.receiver_access)) return false;
+    for (size_t index = 0; index < expression->as.call.operands.count; ++index) {
+        const BoneIrOperand *operand
+            = &ir->operands[expression->as.call.operands.offset + index];
+        if (operand->access != BONE_ACCESS_OWNED
+            && !begin_loan(analysis, operand->value, moved, operand->access)) return false;
+    }
+    if (!direct_operation && (expression->as.call.kind == BONE_IR_CALL_CALLBACK
             || expression->as.call.kind == BONE_IR_CALL_CAPABILITY)
         && !analyze_expression(analysis, expression->as.call.callee,
-            moved, BONE_ACCESS_OWNED, reachable)) {
-        return false;
-    }
-    if (expression->as.call.kind == BONE_IR_CALL_METHOD) {
-        if (expression->as.call.receiver_access == BONE_ACCESS_OWNED
-            ? !analyze_expression(analysis, expression->as.call.receiver,
-                moved, BONE_ACCESS_OWNED, reachable)
-            : !begin_loan(analysis, expression->as.call.receiver, moved,
-                expression->as.call.receiver_access)) return false;
-    }
+            moved, BONE_ACCESS_OWNED, reachable)) return false;
+    if (expression->as.call.kind == BONE_IR_CALL_METHOD && !borrowed_receiver
+        && !analyze_expression(analysis, expression->as.call.receiver,
+            moved, BONE_ACCESS_OWNED, reachable)) return false;
     for (size_t index = 0; *reachable
         && index < expression->as.call.operands.count; ++index) {
-        const BoneIrOperand *operand = &analysis->ir->operands[
-            expression->as.call.operands.offset + index];
+        const BoneIrOperand *operand
+            = &ir->operands[expression->as.call.operands.offset + index];
         if (operand->access == BONE_ACCESS_OWNED
-            ? !analyze_expression(analysis, operand->value, moved,
-                BONE_ACCESS_OWNED, reachable)
-            : !begin_loan(analysis, operand->value, moved, operand->access)) {
-            return false;
-        }
+            && !analyze_expression(analysis, operand->value, moved,
+                BONE_ACCESS_OWNED, reachable)) return false;
     }
     return true;
 }
@@ -760,10 +773,11 @@ static bool analyze_expression_inner(Ownership *analysis, BoneIrExpressionId id,
                moved values. */
             bool move = value_is_move_only(analysis, expression);
             analysis->uses[id] = move ? BONE_IR_LOCAL_USE_MOVE : BONE_IR_LOCAL_USE_COPY;
-            if (loan_conflicts(analysis, id,
-                    move ? BONE_ACCESS_EXCLUSIVE : BONE_ACCESS_SHARED)) {
-                return ownership_error_code(analysis, place->root_span,
-                    "BONE-OWNERSHIP-003", "owned use or move occurs while local is borrowed");
+            /* A copy reads the value from before the call that holds the
+               loan; a move would take it away. */
+            if (move && loaned(analysis, id)) {
+                return ownership_error_code(analysis, place->root_span, "BONE-OWNERSHIP-003",
+                    "a capability is moved out of a place its call takes as inout or borrow");
             }
             if (move && analysis->ir->locals[local].access != BONE_ACCESS_OWNED) {
                 return ownership_error_code(analysis, place->root_span,
@@ -807,7 +821,10 @@ static bool analyze_expression_inner(Ownership *analysis, BoneIrExpressionId id,
         case BONE_IR_EXPR_CALL: {
             /* Loans last for the call's own arguments. */
             size_t loan_base = analysis->loan_count;
+            size_t enclosing = analysis->call_loans;
+            analysis->call_loans = loan_base;
             bool valid = analyze_call(analysis, expression, moved, reachable);
+            analysis->call_loans = enclosing;
             analysis->loan_count = loan_base;
             return valid;
         }
@@ -870,26 +887,6 @@ static bool analyze_expression_inner(Ownership *analysis, BoneIrExpressionId id,
                         moved, reachable)) return false;
             }
             return true;
-        case BONE_IR_EXPR_LAMBDA:
-            /* A lambda copies what it captures, which no `inout` argument
-               being passed may hold at the time. */
-            for (size_t capture = 0; capture < expression->as.lambda.captures.count;
-                ++capture) {
-                BoneIrLocalId local = analysis->ir->roots[
-                    expression->as.lambda.captures.offset + capture];
-                for (size_t index = 0; index < analysis->loan_count; ++index) {
-                    const BoneIrPlace *loaned = expression_place(analysis->ir,
-                        analysis->loan_places[index]);
-                    if (loaned != NULL && loaned->root_kind == BONE_IR_PLACE_ROOT_LOCAL
-                        && loaned->local == local
-                        && analysis->loan_modes[index] == BONE_ACCESS_EXCLUSIVE) {
-                        return ownership_error_code(analysis, expression->span,
-                            "BONE-OWNERSHIP-003",
-                            "a lambda captures a local that an inout argument holds");
-                    }
-                }
-            }
-            return true;
         default:
             return true;
     }
@@ -928,6 +925,7 @@ static bool run_ownership(Ownership *analysis) {
             memset(moved, 0, analysis->local_count * sizeof(*moved));
         }
         analysis->loan_count = 0;
+        analysis->call_loans = 0;
         analysis->owner = callable->owner;
         bool reachable = true;
         valid = analyze_expression(analysis, callable->body, moved, BONE_ACCESS_OWNED,

@@ -1,0 +1,114 @@
+module programs.inout_sibling_reads
+
+// An argument may read a place its call takes `inout`, wherever it is
+// written, and gets the value from before the call: what the callee then
+// writes in place must not reach it.
+
+/// A cursor, and what happened to it.
+record Parser {
+    at: Int64,
+    log: Text,
+    items: List<Int64>,
+}
+
+/// What `p` holds, as text.
+function show(p: Parser) -> Text effects { pure } {
+    return p.log + "/" + to_text(length(p.items)) + "/" + to_text(p.at)
+}
+
+/// What `p` holds, read through a borrow.
+function peek(p: borrow Parser) -> Text effects { pure } {
+    return show(p)
+}
+
+/// Changes `p` in place, then shows what `seen` holds.
+function put(p: inout Parser, seen: Parser) -> Text effects { pure } {
+    p.log += "+"
+    p.items += [p.at]
+    p.at += 1
+    return show(seen)
+}
+
+/// Changes `p` in place, then returns `value`.
+function note(p: inout Parser, value: Text) -> Text effects { pure } {
+    p.log += "*"
+    p.items += [0]
+    p.at = 100
+    return value
+}
+
+/// Changes `p` in place, then calls `f`.
+function apply(p: inout Parser, f: function() -> Text effects { pure }) -> Text
+effects { pure } {
+    p.log += "!"
+    p.items += [1]
+    p.at += 50
+    return f()
+}
+
+/// Why a checked call failed.
+enum Refused {
+    negative,
+}
+
+/// `put` for a call that can fail, which hands nothing over.
+function put_checked(p: inout Parser, seen: Parser) -> Text effects { fails<Refused> } {
+    if seen.at < 0 { fail Refused.negative }
+    p.log += "?"
+    p.items += [2]
+    p.at += 1
+    return show(seen)
+}
+
+trait Cursor {
+    function advance(self: inout Self, seen: Text) -> Text effects { pure }
+}
+
+implementation Cursor for Parser {
+    function advance(self: inout Self, seen: Text) -> Text effects { pure } {
+        self.log += "a"
+        self.items += [3]
+        return seen
+    }
+}
+
+/// The read beside `inout q` is the last read of `q`.
+function last_read(p: Parser) -> Text effects { pure } {
+    var q = p
+    return put(inout q, q)
+}
+
+/// The read beside `inout q` comes first, and is the last read of `q`.
+function read_first(p: Parser) -> Text effects { pure } {
+    var q = p
+    return note_after(show(q), inout q)
+}
+
+/// Changes `p` in place, then returns `value`.
+function note_after(value: Text, p: inout Parser) -> Text effects { pure } {
+    p.log += "-"
+    p.items += [4]
+    return value
+}
+
+/// The same calls in a function that can fail.
+function checked(p: inout Parser) -> Text effects { fails<Refused> } {
+    let first = try put_checked(inout p, p)
+    let second = try put_checked(inout p, Parser { at = p.at, log = p.log, items = p.items })
+    return first + " " + second + " " + show(p)
+}
+
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    var p = Parser { at = 1, log = "start", items = [7] }
+    console.write(put(inout p, p) + " " + show(p) + "\n")
+    console.write(note(inout p, show(p)) + " " + show(p) + "\n")
+    console.write(note(inout p, peek(p)) + " " + show(p) + "\n")
+    console.write(note(inout p, p.log) + " " + show(p) + "\n")
+    console.write(apply(inout p, function() -> Text { show(p) }) + " " + show(p) + "\n")
+    console.write(inout p.advance(show(p)) + " " + show(p) + "\n")
+    console.write(last_read(p) + " " + read_first(p) + " " + show(p) + "\n")
+    let checked_result = try checked(inout p) recover { Refused => "failed" }
+    console.write(checked_result + "\n")
+    return 0
+}

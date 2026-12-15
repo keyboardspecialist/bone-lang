@@ -1,9 +1,9 @@
 # Design: dropped values, and reading an `inout` place in another argument
 
-Status: draft for the owner's approval, 2026-12-15. No compiler code lands
-before the rules in section 3 are approved. The one new code proposed here,
-`BONE-TYPE-043`, was free at commit ce7fdd8f on every local branch; check
-again when the work lands, since other designs are in flight.
+Status: accepted by the owner on 2026-12-15 and implemented; the
+specification (`docs/specification.typ`, Expressions and statements, and
+Parameter modes) is the reference. `BONE-TYPE-043` was still free when it
+landed.
 
 
 > **Owner's decisions, 2026-12-15.** All five recommendations in §4 are accepted.

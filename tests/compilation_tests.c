@@ -1565,17 +1565,20 @@ static void test_lambdas(void) {
         "    return g()\n"
         "}\n",
         "BONE-OWNERSHIP-004");
-    check_rejected(
+    /* A lambda written beside an `inout` argument captures the value from
+       before the call. */
+    check_tests_pass(
         "module lambdas\n"
         "function both(x: inout Int64, f: function() -> Int64 effects { pure }) -> Int64 "
         "effects { pure } {\n"
+        "    x = 10\n"
         "    return f()\n"
         "}\n"
         "function g() -> Int64 effects { pure } {\n"
         "    var x = 1\n"
-        "    return both(inout x, function() -> Int64 { x })\n"
-        "}\n",
-        "BONE-OWNERSHIP-003");
+        "    return both(inout x, function() -> Int64 { x }) * 100 + x\n"
+        "}\n"
+        "test \"captured before the call\" g() == 110\n", 1);
 
     /* Capabilities are not captured, taken or returned. */
     check_rejected_with(
@@ -1754,6 +1757,65 @@ static void test_dropped_values(void) {
         "    return s.end\n"
         "}\n"
         "test \"grown\" grown(Span { start = 0, end = 1 }) == 3\n", 1);
+}
+
+#define PLACES_PRELUDE \
+    "module places\n" \
+    "record Parser { at: Int64, log: Text }\n" \
+    "function bump(p: inout Parser) -> Int64 effects { pure } {\n" \
+    "    p.at += 1\n" \
+    "    return p.at\n" \
+    "}\n" \
+    "function put(p: inout Parser, value: Int64) -> () effects { pure } { p.at = value }\n" \
+    "function first(value: Int64, p: inout Parser) -> () effects { pure } { p.at = value }\n" \
+    "function both(p: inout Parser, at: inout Int64) -> () effects { pure } { at = 1 }\n" \
+    "function peek(p: inout Parser, q: borrow Parser) -> () effects { pure } { p.at = q.at }\n" \
+    "function log_of(p: borrow Parser) -> Text effects { pure } { return p.log }\n"
+
+/* Other arguments may read a place a call takes `inout` or `borrow`, wherever
+   they are written, but not change or move it (specification, Parameter
+   modes). */
+static void test_places_a_call_takes(void) {
+    check_tests_pass(
+        PLACES_PRELUDE
+        "function reads() -> Int64 effects { pure } {\n"
+        "    var p = Parser { at = 1, log = \"\" }\n"
+        "    put(inout p, p.at + 10)\n"
+        "    first(p.at * 2, inout p)\n"
+        "    put(inout p, length(log_of(p)) + p.at + 1)\n"
+        "    return p.at\n"
+        "}\n"
+        "test \"reads see the value before the call\" reads() == 23\n", 1);
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { put(inout p, bump(inout p)) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { first(bump(inout p), inout p) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { both(inout p, inout p.at) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { peek(inout p, p) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } {\n"
+        "    put(inout p, {\n"
+        "        p.at = 3\n"
+        "        4\n"
+        "    })\n"
+        "}\n",
+        "BONE-OWNERSHIP-003");
+    check_rejected(
+        "module places\n"
+        "capability Token { function read() -> Int64 effects { pure } }\n"
+        "record Holder { token: capability Token, count: Int64 }\n"
+        "function keep(h: inout Holder, token: capability Token) -> () effects { pure } {}\n"
+        "function f(h: Holder) -> () effects { pure } {\n"
+        "    var held = h\n"
+        "    keep(inout held, held.token)\n"
+        "}\n",
+        "BONE-OWNERSHIP-003");
 }
 
 static void test_capability_interfaces(void) {
@@ -2176,6 +2238,7 @@ int main(void) {
     test_method_contracts();
     test_capability_interfaces();
     test_dropped_values();
+    test_places_a_call_takes();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");
