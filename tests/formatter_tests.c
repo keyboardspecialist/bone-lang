@@ -1119,21 +1119,22 @@ static void test_data_layer_formatting(void) {
         "    return total + count x in xs { x > 0 }\n"
         "}\n";
     check_formats_to(canonical, canonical);
-    /* A map quantifier's `(key, value)` header formats stably. Its spacing
-       after the quantifier word is not pinned here (see the report on
-       `all (k, v)` versus `all(k, v)`). */
-    BoneFormatted formatted;
-    BoneDiagnostics diagnostics;
-    bone_formatted_init(&formatted);
-    bone_diagnostics_init(&diagnostics);
-    CHECK(format_text(
+    /* A quantifier's word is an identifier, spelled like a callee before a
+       tuple header; `for` is a keyword and keeps its space. `panic` hugs its
+       parenthesized message like a call. */
+    check_formats_to(
         "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
-        "{ return all (k, v) in m { v > 0 } || count (k, _) in m { true } > 1 }\n",
-        &formatted, &diagnostics));
-    CHECK(!bone_diagnostics_has_errors(&diagnostics));
-    if (formatted.text != NULL) check_second_pass(&formatted);
-    bone_diagnostics_free(&diagnostics);
-    bone_formatted_free(&formatted);
+        "{ return all (k, v) in m { v > 0 } || count (k, _) in m { true } > 1 }\n"
+        "function g(m: Map<Text, Int64>) -> Int64 {\n"
+        "    for(k, v) in m { if v < 0 { panic (\"negative\") } }\n"
+        "    return sum (_, v) in m { v }\n"
+        "}\n",
+        "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
+        "{ return all(k, v) in m { v > 0 } || count(k, _) in m { true } > 1 }\n"
+        "function g(m: Map<Text, Int64>) -> Int64 {\n"
+        "    for (k, v) in m { if v < 0 { panic(\"negative\") } }\n"
+        "    return sum(_, v) in m { v }\n"
+        "}\n");
 }
 
 int main(void) {

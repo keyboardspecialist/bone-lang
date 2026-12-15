@@ -330,7 +330,7 @@ A source file is UTF-8 text with the extension `.bone`. It begins with a `module
 
 - *Identifiers* are ASCII: a letter or `_`, then letters, digits and `_`. Non-ASCII characters are allowed only in text literals and comments. By convention types and capabilities use `UpperCamelCase`; functions, fields, variants, modules and effect names use `snake_case`. The convention is not enforced.
 - *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when is pure require panic unreachable fail try recover let var return if else match with true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority`, `derives_from` and `from` have special meaning only in the positions described below.
-- *Contextual words.* `in`, `all`, `any`, `count` and `sum` are not reserved. They are read specially only in the header of a `for` loop (`for x in`) and of a quantifier (`all x in`, `all (k, v) in`, …, @quantifiers); everywhere else they are ordinary identifiers, so a variable may be named `count` or `sum`.
+- *Contextual words.* `in`, `all`, `any`, `count` and `sum` are not reserved. They are read specially only in the header of a `for` loop (`for x in`) and of a quantifier (`all x in`, `all(k, v) in`, …, @quantifiers); everywhere else they are ordinary identifiers, so a variable may be named `count` or `sum`.
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Hexadecimal literals* are `0x` followed by one or more digits `0`–`9`, `a`–`f`, `A`–`F`, with `_` between digits: `0x7f`, `0xFFFF_FFFF`. The value MUST fit in `Int64`, with the same allowance for `-` before the smallest value as a decimal literal. `0x` with no digit, a digit outside the base, or `_` not between digits is `BONE-LEX-004`. A hexadecimal literal is an `Int64` literal everywhere, including patterns; `bone fmt` keeps its spelling. Decided by the owner on 2026-12-14.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
@@ -1866,7 +1866,7 @@ Quantifiers let a contract, and ordinary code, speak about every element of a li
   ),
 )
 
-- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
+- The source `s` is a list, a map (named `(k, v)`, as in `all(k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
 - *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
 - *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`BONE-EFFECT-010`), no `var` (`BONE-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`BONE-PARSE-022`), no call that takes an `inout` argument (`BONE-EFFECT-010`), and no call that can fail (`BONE-FAIL-008`). It may read the enclosing function's variables and parameters.
 - Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
@@ -1913,7 +1913,7 @@ test "quantifiers in code and contracts" {
     doubled(inout entries)
     let positive = count e in entries { e.cents > 0 }
     let stock = ["apple": 3, "pear": 0]
-    positive == 1 && balance(entries, "cash") == 1000 && any (_, n) in stock { n == 0 }
+    positive == 1 && balance(entries, "cash") == 1000 && any(_, n) in stock { n == 0 }
 }
 ```)
 

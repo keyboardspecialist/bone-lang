@@ -143,13 +143,10 @@ enum {
     /* A list or map, rather than an index: after a word it is set off by a
        space, as in `return [a, b]` and `for x in [a, b]`. */
     BONE_FORMAT_BEGINS_COLLECTION = 1,
-    /* The `(key, value)` of a `for` loop or a quantifier, which a space sets
-       off from the word before it: `all (k, v) in m`. */
-    BONE_FORMAT_BEGINS_ITERATION_PATTERN = 2,
-    BONE_FORMAT_BEGINS_NEGATION = 4,
-    BONE_FORMAT_BEGINS_NOT = 8,
+    BONE_FORMAT_BEGINS_NEGATION = 2,
+    BONE_FORMAT_BEGINS_NOT = 4,
     /* An integer pattern, whose `-` is unary: `-1`. */
-    BONE_FORMAT_BEGINS_INTEGER_PATTERN = 16,
+    BONE_FORMAT_BEGINS_INTEGER_PATTERN = 8,
 };
 
 /* Indexed by source offset; see the BONE_FORMAT_BEGINS_ flags. */
@@ -168,12 +165,6 @@ static unsigned char *bone_format_beginnings(
                 beginnings[start] |= BONE_FORMAT_BEGINS_NEGATION;
             } else if (expression->as.unary.operator_kind == BONE_TOKEN_BANG) {
                 beginnings[start] |= BONE_FORMAT_BEGINS_NOT;
-            }
-        } else if (expression->kind == BONE_EXPR_ITERATION
-            && expression->as.iteration.pattern < tree->pattern_count) {
-            size_t pattern = tree->patterns[expression->as.iteration.pattern].span.start;
-            if (pattern <= source->length) {
-                beginnings[pattern] |= BONE_FORMAT_BEGINS_ITERATION_PATTERN;
             }
         }
     }
@@ -263,10 +254,12 @@ static bool bone_format_needs_space(
     /* `-> () effects`, `f(x) else`, `xs[0] is 1`: a closing parenthesis or
        bracket never joins the next word. */
     if (bone_format_is_right_delimiter(previous) && bone_format_is_word(current)) return true;
-    /* `return (a, b)`, `if (a) == b`: only a callee or a function type, never
-       another keyword, is followed directly by its parenthesis. */
+    /* `return (a, b)`, `if (a) == b`: only a callee, a function type or
+       `panic`, whose message reads as an argument, is followed directly by its
+       parenthesis. A quantifier's word is an identifier, so its header is
+       spelled like a call: `all(k, v) in m`. */
     if (current == BONE_TOKEN_LEFT_PAREN && bone_format_is_keyword(previous)
-        && previous != BONE_TOKEN_FUNCTION) return true;
+        && previous != BONE_TOKEN_FUNCTION && previous != BONE_TOKEN_PANIC) return true;
     if (current == BONE_TOKEN_LEFT_BRACE) return true;
     if (bone_format_is_word(previous) && bone_format_is_word(current)) return true;
     return false;
@@ -437,11 +430,8 @@ static bool bone_format_render_raw(
                 current_angle,
                 previous_unary,
                 current_unary
-            ) || (bone_format_is_word(previous)
-                && ((token.kind == BONE_TOKEN_LEFT_BRACKET && bone_format_begins(
-                        beginnings, token, BONE_FORMAT_BEGINS_COLLECTION))
-                    || (token.kind == BONE_TOKEN_LEFT_PAREN && bone_format_begins(
-                        beginnings, token, BONE_FORMAT_BEGINS_ITERATION_PATTERN)))))) {
+            ) || (bone_format_is_word(previous) && token.kind == BONE_TOKEN_LEFT_BRACKET
+                && bone_format_begins(beginnings, token, BONE_FORMAT_BEGINS_COLLECTION)))) {
             if (!bone_format_append_byte(&writer, ' ')) goto failure;
         }
 
