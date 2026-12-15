@@ -1,7 +1,7 @@
 # The front end in Bone
 
-The start of Bone's compiler written in Bone (ROADMAP, "Self-hosting and real
-tools", step 3): a lexer and a recursive-descent parser for the whole
+The start of Bone's compiler written in Bone (ROADMAP, "Now: self-hosting",
+step 2): a lexer and a recursive-descent parser for the whole
 grammar, which build a syntax tree of Bone enums and records with byte spans.
 They follow the C front end (`src/lexer.c`, `src/parser.c`) closely, so that
 the two accept the same files and report the same errors.

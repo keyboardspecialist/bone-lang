@@ -964,8 +964,7 @@ little to do (`tests/conformance/e6`: 3,060 → 2,651 bytes) and somewhat larger
 when checked arithmetic dominated (`examples/game_of_life`, then written
 without lists: 2,187 → 2,468 bytes). A loop of 300 million checked additions
 takes 0.31 s instead of 1.08 s, a recursive Fibonacci of 35 takes 0.25 s
-instead of 0.45 s, both including about 0.13 s of startup (see
-[ROADMAP.md](../ROADMAP.md), step 6). With the data layer, module bytes
+instead of 0.45 s, both including about 0.13 s of startup. With the data layer, module bytes
 without and with `-O` are 5,133 → 4,821 for `examples/game_of_life` (now over
 lists) and 13,393 → 12,587 for `examples/ledger`.
 
