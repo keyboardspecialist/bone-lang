@@ -1714,7 +1714,7 @@ A block that recovers from several calls at once; deriving the effect row from t
 
 `requires { … }` lists conditions the caller MUST establish; `ensures { … }` lists conditions the function guarantees on normal return. Conditions are separated by newlines or commas, and each MUST have type `Bool`. Each is resolved on its own in the scope of the signature: parameters and other declarations are visible, the body's locals are not.
 
-In `ensures`, `result` is the returned value, an `inout` parameter has its final value, and `old(e)` is the value of `e` on entry. Each `old(e)` is evaluated once, on entry, after the preconditions have passed. `old` is allowed only in `ensures` and does not nest.
+In `ensures`, `result` is the returned value, an `inout` parameter has its final value, and `old(e)` is the value of `e` on entry. Each `old(e)` is evaluated once, on entry, after the preconditions have passed, so `e` may mention only names that exist then: parameters, declarations and names `e` binds itself. A name the condition binds outside `old(…)`, by a quantifier, a `let` in a block or a `match` arm, does not exist on entry (`BONE-CONTRACT-003`): write `old(pair).0`, not `old(a)` after `let (a, b) = pair`. `old` is allowed only in `ensures` and does not nest.
 
 == Contract purity <purity>
 
@@ -3308,7 +3308,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-TYPE-041`], [An element of a bytes literal, or of `p += [...]` on bytes, that is not an `Int64`, or a constant outside 0 to 255.]),
     ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
     ([`BONE-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
-    ([`BONE-CONTRACT-003`], [Also: `old(…)` that mentions a name a quantifier binds.]),
+    ([`BONE-CONTRACT-003`], [Also: `old(…)` that mentions a name the contract binds outside it, such as a quantifier's.]),
     ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [A list or bytes index outside `0 .. length - 1` (runtime).]),
     ([`BONE-RUNTIME-BYTE-OUT-OF-RANGE`], [A byte outside 0 to 255 in a bytes literal or append (runtime).]),
     ([`BONE-RUNTIME-KEY-NOT-FOUND`], [Reading a map key that is absent (runtime).]),

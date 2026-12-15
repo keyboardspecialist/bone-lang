@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "holds",
+      "args": ["1"],
+      "status": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "snapshot_of_a_match_is_checked",
+      "args": ["-5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_old_binds_its_own_names/main.bone:10:5: ensures contract was not satisfied\n"
+    }
+  ]
+}

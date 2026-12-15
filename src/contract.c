@@ -19,9 +19,6 @@ typedef struct {
     bool depth_reported;
     bool in_loop_specification;
     bool validating_guard;
-    /* The quantifiers whose bodies enclose the expression being walked. */
-    BoneExprId quantifiers[32];
-    size_t quantifier_count;
 } BoneContractLowerer;
 
 void bone_contract_table_init(BoneContractTable *table) {
@@ -360,36 +357,35 @@ static void bone_contract_statements(
 }
 
 /*
- * Whether `old(operand)` reads a name bound by a quantifier it is written
- * in. The snapshot is taken once, on entry, when no such name exists yet.
+ * The first name `old(operand)` reads that does not exist on entry: a local
+ * other than a parameter, bound in the contract outside the operand (by a
+ * quantifier, a block's `let` or a `match` arm). The snapshot is taken once,
+ * on entry, before any such name has a value. Names the operand binds itself
+ * are evaluated with it and are fine.
  */
-static bool bone_contract_old_reads_quantifier(
+static const BoneHirLocal *bone_contract_old_reads_later_name(
     const BoneContractLowerer *lowerer, BoneExprId operand
 ) {
     const BoneSyntaxTree *syntax = lowerer->syntax;
+    const BoneHirModule *hir = lowerer->hir;
     BoneSpan within = syntax->expressions[operand].span;
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const BoneExpr *path = &syntax->expressions[index];
         if (path->kind != BONE_EXPR_PATH || path->span.start < within.start
-            || path->span.end > within.end || index >= lowerer->hir->resolution_count) {
+            || path->span.end > within.end || index >= hir->resolution_count) {
             continue;
         }
-        BoneResolution resolution = lowerer->hir->resolutions[index];
-        if (resolution.kind != BONE_RESOLUTION_LOCAL
-            || resolution.target >= lowerer->hir->local_count
-            || lowerer->hir->locals[resolution.target].kind != BONE_LOCAL_PATTERN
-            || lowerer->hir->locals[resolution.target].syntax_id >= syntax->pattern_count) {
+        BoneResolution resolution = hir->resolutions[index];
+        if (resolution.kind != BONE_RESOLUTION_LOCAL || resolution.target >= hir->local_count) {
             continue;
         }
-        BoneSpan bound = syntax->patterns[
-            lowerer->hir->locals[resolution.target].syntax_id].span;
-        for (size_t depth = 0; depth < lowerer->quantifier_count; ++depth) {
-            BoneSpan pattern = syntax->patterns[syntax->expressions[
-                lowerer->quantifiers[depth]].as.iteration.pattern].span;
-            if (bound.start >= pattern.start && bound.end <= pattern.end) return true;
+        const BoneHirLocal *local = &hir->locals[resolution.target];
+        if (local->kind != BONE_LOCAL_PARAMETER
+            && (local->name.start < within.start || local->name.end > within.end)) {
+            return local;
         }
     }
-    return false;
+    return NULL;
 }
 
 static void bone_contract_expression(
@@ -560,11 +556,16 @@ static void bone_contract_expression(
                     "nested old expressions are not allowed"
                 );
             }
-            if (lowerer->quantifier_count != 0 && bone_contract_old_reads_quantifier(
-                    lowerer, expression->as.old_expression)) {
-                bone_contract_error(lowerer, "BONE-CONTRACT-003", expression->span,
-                    "old(...) is taken once, on entry, so it cannot read a name a "
-                    "quantifier binds; take the whole value, as in old(items)[index]");
+            const BoneHirLocal *later = bone_contract_old_reads_later_name(
+                lowerer, expression->as.old_expression);
+            if (later != NULL) {
+                bone_diagnostics_add(lowerer->diagnostics, "BONE-CONTRACT-003",
+                    BONE_SEVERITY_ERROR, expression->span,
+                    "old(...) is taken once, on entry, so it can read parameters "
+                    "but not '%.*s', which the contract binds; take old of the "
+                    "whole parameter, as in old(items)[index]",
+                    (int)(later->name.end - later->name.start),
+                    lowerer->source->text + later->name.start);
             }
             bone_contract_append_snapshot(
                 lowerer,
@@ -581,11 +582,7 @@ static void bone_contract_expression(
             if (expression->as.iteration.range_end != BONE_AST_NONE) {
                 bone_contract_expression(lowerer, expression->as.iteration.range_end, in_old);
             }
-            bool counted = lowerer->quantifier_count
-                < sizeof(lowerer->quantifiers) / sizeof(lowerer->quantifiers[0]);
-            if (counted) lowerer->quantifiers[lowerer->quantifier_count++] = expression_id;
             bone_contract_expression(lowerer, expression->as.iteration.body, in_old);
-            if (counted) --lowerer->quantifier_count;
             break;
         }
         default:

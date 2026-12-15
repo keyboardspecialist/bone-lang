@@ -379,8 +379,8 @@ argument and no call that can fail (`BONE-PARSE-022`, `BONE-EFFECT-010`,
 Quantifiers may be used in ordinary code and in `requires`, `ensures`,
 `fails … when` and refinement predicates.
 
-*Settled: `old(...)`.* `old(...)` is taken once, on entry, so inside a
-quantifier in `ensures` it cannot read a name the quantifier binds
+*Settled: `old(...)`.* `old(...)` is taken once, on entry, so it cannot read
+a name the contract binds outside it, such as a quantifier's
 (`BONE-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
 
 ## Distinct and refined values

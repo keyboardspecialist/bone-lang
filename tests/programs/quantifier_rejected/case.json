@@ -122,14 +122,14 @@
       "program": "old_of_bound_map_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/old_of_bound_map_value.bone:4:41: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
+      "stderr": "quantifier_rejected/old_of_bound_map_value.bone:4:41: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'v', which the contract binds; take old of the whole parameter, as in old(items)[index]\n"
     },
     {
       "name": "old_of_bound_name",
       "program": "old_of_bound_name.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/old_of_bound_name.bone:4:47: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
+      "stderr": "quantifier_rejected/old_of_bound_name.bone:4:47: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'i', which the contract binds; take old of the whole parameter, as in old(items)[index]\n"
     },
     {
       "name": "panic_inside",

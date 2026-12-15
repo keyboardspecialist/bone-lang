@@ -1,0 +1,17 @@
+module programs.contract_old_rejected.destructured_let
+
+function total(pair: (Int64, Int64)) -> Int64 effects { pure }
+ensures {
+    {
+        let (a, b) = pair
+        result == old(a) + b
+    }
+}
+{
+    return pair.0 + pair.1
+}
+
+@entry
+public function launch(n: Int64) -> Int64 effects { pure } {
+    return total((n, 1))
+}

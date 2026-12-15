@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "destructured_let",
+      "program": "destructured_let.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "contract_old_rejected/destructured_let.bone:7:19: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'a', which the contract binds; take old of the whole parameter, as in old(items)[index]\n"
+    },
+    {
+      "name": "let_in_a_block",
+      "program": "let_in_a_block.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "contract_old_rejected/let_in_a_block.bone:7:19: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'y', which the contract binds; take old of the whole parameter, as in old(items)[index]\n"
+    },
+    {
+      "name": "match_arm_binding",
+      "program": "match_arm_binding.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "contract_old_rejected/match_arm_binding.bone:6:30: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'y', which the contract binds; take old of the whole parameter, as in old(items)[index]\n"
+    }
+  ]
+}

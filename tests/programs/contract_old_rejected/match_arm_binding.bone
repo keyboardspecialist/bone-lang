@@ -1,0 +1,17 @@
+module programs.contract_old_rejected.match_arm_binding
+
+function bump(x: Option<Int64>) -> Int64 effects { pure }
+ensures {
+    match x {
+        some(y) => result == old(y) + 1
+        none => result == 0
+    }
+}
+{
+    return match x { some(v) => v + 1, none => 0 }
+}
+
+@entry
+public function launch(n: Int64) -> Int64 effects { pure } {
+    return bump(Option.some(n))
+}
