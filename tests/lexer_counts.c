@@ -12,11 +12,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { WHITESPACE, NEWLINE, COMMENT, IDENTIFIER, KEYWORD, INTEGER, TEXT, PUNCTUATION, INVALID,
-    KINDS };
+enum { WHITESPACE, NEWLINE, COMMENT, IDENTIFIER, KEYWORD, INTEGER, CHARACTER, TEXT, PUNCTUATION,
+    INVALID, KINDS };
 
 static const char *const NAMES[KINDS] = {
-    "whitespace", "newline", "comment", "identifier", "keyword", "integer", "text",
+    "whitespace", "newline", "comment", "identifier", "keyword", "integer", "character", "text",
     "punctuation", "invalid",
 };
 
@@ -28,6 +28,7 @@ static int group(BoneTokenKind kind) {
         case BONE_TOKEN_BLOCK_COMMENT: return COMMENT;
         case BONE_TOKEN_IDENTIFIER: return IDENTIFIER;
         case BONE_TOKEN_INTEGER: return INTEGER;
+        case BONE_TOKEN_CHARACTER: return CHARACTER;
         case BONE_TOKEN_STRING: return TEXT;
         case BONE_TOKEN_INVALID: return INVALID;
         default: return kind > BONE_TOKEN_IDENTIFIER && kind <= BONE_TOKEN_WHEN

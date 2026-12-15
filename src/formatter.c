@@ -105,7 +105,7 @@ static bool bone_format_is_word(BoneTokenKind kind) {
 }
 
 static bool bone_format_is_keyword(BoneTokenKind kind) {
-    return kind > BONE_TOKEN_STRING && kind <= BONE_TOKEN_WHEN;
+    return kind > BONE_TOKEN_CHARACTER && kind <= BONE_TOKEN_WHEN;
 }
 
 static bool bone_format_is_binary(BoneTokenKind kind) {

@@ -37,7 +37,7 @@ function check_multiline_record(p: Parser, value: Expr) -> () effects { fails<Di
 function at_let_pattern(p: Parser) -> Bool effects { pure } {
     let first = kind(p)
     if first == Kind.identifier { return peek(p, 1) is left_paren | left_brace }
-    return first is left_paren | integer | text | true_ | false_ | minus
+    return first is left_paren | integer | character | text | true_ | false_ | minus
 }
 
 function is_assignment(k: Kind) -> Bool effects { pure } {

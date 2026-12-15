@@ -1,0 +1,6 @@
+module programs.literal_characters_rejected.non_ascii_byte
+
+function f(x: Int64, t: Text) -> Bool effects { pure } {
+    let bytes: Bytes = ['a', 'é']
+    return length(bytes) == x
+}

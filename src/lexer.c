@@ -291,6 +291,42 @@ static bool bone_lex_string(
     return bone_tokens_add(tokens, BONE_TOKEN_STRING, start, *cursor);
 }
 
+/* A character literal, `'a'`: one character or escape in single quotes,
+   on one line. */
+static bool bone_lex_character(
+    const BoneSource *source,
+    BoneTokens *tokens,
+    BoneDiagnostics *diagnostics,
+    size_t *cursor
+) {
+    size_t start = *cursor;
+    ++*cursor;
+    bool terminated = false;
+    while (*cursor < source->length) {
+        char current = source->text[*cursor];
+        if (current == '\'') {
+            ++*cursor;
+            terminated = true;
+            break;
+        }
+        if (current == '\n' || current == '\r') break;
+        *cursor += current == '\\' && *cursor + 1 < source->length ? 2 : 1;
+    }
+    size_t reported = diagnostics->count;
+    size_t characters = bone_lex_literal_body(source, diagnostics, start + 1,
+        terminated ? *cursor - 1 : *cursor);
+    if (!terminated) {
+        bone_diagnostics_add(diagnostics, "BONE-LEX-005", BONE_SEVERITY_ERROR,
+            (BoneSpan){.start = start, .end = *cursor}, "unterminated character literal");
+    } else if (characters != 1 && diagnostics->count == reported) {
+        /* After an invalid escape the count says nothing. */
+        bone_diagnostics_add(diagnostics, "BONE-LEX-005", BONE_SEVERITY_ERROR,
+            (BoneSpan){.start = start, .end = *cursor},
+            "a character literal holds one character; write a text in double quotes");
+    }
+    return bone_tokens_add(tokens, BONE_TOKEN_CHARACTER, start, *cursor);
+}
+
 static bool bone_lex_block_comment(
     const BoneSource *source,
     BoneTokens *tokens,
@@ -419,6 +455,11 @@ bool bone_lex(
 
         if (byte == '"') {
             if (!bone_lex_string(source, tokens, diagnostics, &cursor)) return false;
+            continue;
+        }
+
+        if (byte == '\'') {
+            if (!bone_lex_character(source, tokens, diagnostics, &cursor)) return false;
             continue;
         }
 
@@ -558,12 +599,39 @@ invalid_character:
 #undef BONE_ADD_SINGLE
 #undef BONE_ADD_DOUBLE
 
+/* The code point of a character literal, quotes included: its one
+   character or escape. False when it is malformed. */
+static bool bone_character_literal_value(
+    const BoneSource *source, BoneSpan span, uint64_t *value
+) {
+    if (span.end - span.start < 3 || source->text[span.end - 1] != '\'') return false;
+    size_t end = span.end - 1;
+    size_t index = span.start + 1;
+    uint32_t code_point = 0;
+    if (source->text[index] == '\\') {
+        if (bone_escape_read(source->text, end, &index, &code_point) != BONE_ESCAPE_VALID) {
+            return false;
+        }
+    } else {
+        size_t size = bone_utf8_decode(source->text + index, end - index, &code_point);
+        if (size == 0) return false;
+        index += size;
+    }
+    *value = code_point;
+    return index == end;
+}
+
 static bool bone_integer_literal_magnitude(
     const BoneSource *source,
     BoneSpan span,
     uint64_t limit,
     uint64_t *magnitude
 ) {
+    if (source != NULL && source->text != NULL && magnitude != NULL
+        && span.start < span.end && span.end <= source->length
+        && source->text[span.start] == '\'') {
+        return bone_character_literal_value(source, span, magnitude);
+    }
     if (source == NULL || source->text == NULL || magnitude == NULL
         || span.start >= span.end || span.end > source->length
         || isdigit((unsigned char)source->text[span.start]) == 0) return false;
@@ -633,7 +701,8 @@ bool bone_integer_pattern_value(
         return bone_integer_literal_value(source, span, value);
     }
     size_t literal = span.start + 1;
-    while (literal < span.end && isdigit((unsigned char)source->text[literal]) == 0) {
+    while (literal < span.end && isdigit((unsigned char)source->text[literal]) == 0
+        && source->text[literal] != '\'') {
         ++literal;
     }
     return bone_negated_integer_literal_value(source, span,
@@ -689,7 +758,7 @@ bool bone_text_literals_equal(
 const char *bone_token_kind_name(BoneTokenKind kind) {
     static const char *names[] = {
         "end of file", "invalid token", "whitespace", "newline", "line comment",
-        "block comment", "identifier", "integer", "string", "module",
+        "block comment", "identifier", "integer", "string", "character", "module",
         "use", "public", "private", "record", "enum", "type", "distinct", "refined", "where", "capability",
         "trait", "implementation", "for", "function", "borrow", "inout", "test", "effects", "requires", "ensures", "pure", "require", "panic", "unreachable", "let", "var", "return",
         "if", "else", "match", "with", "true", "false", "loop", "while", "invariant", "decreases", "break", "continue",

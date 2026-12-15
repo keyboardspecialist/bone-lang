@@ -3207,6 +3207,7 @@ static void test_bytes_types(void) {
         code) == (count))
     BYTES_REJECT("BONE-TYPE-041", 2, "let x: Bytes = [256, n, 0xff, -1]");
     BYTES_REJECT("BONE-TYPE-041", 1, "let x: Bytes = [\"a\"]");
+    BYTES_REJECT("BONE-TYPE-041", 2, "let x: Bytes = ['a', '\\u{7F}', '\\u{80}', '\xc3\xa9']");
     BYTES_REJECT("BONE-TYPE-041", 2, "var out: Bytes = []\nout += [true]\nout += [0x100]");
     BYTES_REJECT("BONE-TYPE-025", 1, "var out: Bytes = [1]\nout[0] = 2");
     BYTES_REJECT("BONE-TYPE-036", 1, "let x = b[\"x\"]");

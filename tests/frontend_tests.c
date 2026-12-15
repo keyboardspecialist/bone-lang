@@ -3062,6 +3062,18 @@ static void test_failure_effect_diagnostics(void) {
         "module utf\nfunction f() -> Text { return \"\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\" }\n",
         "BONE-LEX-007") == 0);
 
+    /* A character literal holds one character or escape. */
+    static const char *const characters[] = {"''", "'ab'", "'a", "'e\xcc\x81'"};
+    for (size_t index = 0; index < sizeof(characters) / sizeof(characters[0]); ++index) {
+        char text[128];
+        (void)snprintf(text, sizeof(text),
+            "module character\nfunction f() -> Int64 { return %s }\n", characters[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-LEX-005") == 1);
+    }
+    CHECK(parse_diagnostic_count(
+        "module character\nfunction f() -> Int64 { return '\\'' + '\"' + '\xc3\xa9' + '\\u{1F600}' }\n",
+        "BONE-LEX-005") == 0);
+
     /* `?` is no token any more. */
     static const char question[] =
         "module question\nfunction f(x: Int64) -> Int64 { return x? }\n";

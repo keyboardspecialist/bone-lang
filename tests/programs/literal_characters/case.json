@@ -1,0 +1,17 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values",
+      "args": ["7"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "violated_requires",
+      "args": ["10"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] literal_characters/main.bone:19:12: requires contract was not satisfied\n"
+    }
+  ]
+}

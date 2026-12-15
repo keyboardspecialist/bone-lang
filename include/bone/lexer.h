@@ -14,8 +14,10 @@ bool bone_lex(
     BoneTokens *tokens,
     BoneDiagnostics *diagnostics
 );
-/* Decodes an integer literal span: decimal digits with optional '_' separators.
-   Returns false when the span is not such a literal or its value exceeds Int64. */
+/* Decodes an integer literal span: decimal or hexadecimal digits with
+   optional '_' separators, or a character literal, `'a'`, whose value is its
+   code point. Returns false when the span is not such a literal or its value
+   exceeds Int64. */
 bool bone_integer_literal_value(
     const BoneSource *source,
     BoneSpan span,

@@ -12,6 +12,7 @@ public record Counts {
     identifier: Int64,
     keyword: Int64,
     integer: Int64,
+    character: Int64,
     text: Int64,
     punctuation: Int64,
     invalid: Int64,
@@ -21,7 +22,7 @@ public record Counts {
 public function count(source: Bytes) -> Counts effects { pure } {
     var counts = Counts {
         whitespace = 0, newline = 0, comment = 0, identifier = 0, keyword = 0, integer = 0,
-        text = 0, punctuation = 0, invalid = 0,
+        character = 0, text = 0, punctuation = 0, invalid = 0,
     }
     var offset = 0
     while offset < length(source) decreases { length(source) - offset } {
@@ -32,6 +33,7 @@ public function count(source: Bytes) -> Counts effects { pure } {
             line_comment | block_comment => { counts.comment += 1 }
             identifier => { counts.identifier += 1 }
             integer => { counts.integer += 1 }
+            character => { counts.character += 1 }
             text => { counts.text += 1 }
             invalid => { counts.invalid += 1 }
             _ => {
@@ -51,6 +53,7 @@ public function report(counts: Counts) -> Text effects { pure } {
     + "identifier " + to_text(counts.identifier) + "\n"
     + "keyword " + to_text(counts.keyword) + "\n"
     + "integer " + to_text(counts.integer) + "\n"
+    + "character " + to_text(counts.character) + "\n"
     + "text " + to_text(counts.text) + "\n"
     + "punctuation " + to_text(counts.punctuation) + "\n"
     + "invalid " + to_text(counts.invalid) + "\n"

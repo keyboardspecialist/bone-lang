@@ -6347,9 +6347,13 @@ static bool bone_type_pattern(
                 ? NULL : bone_type_representation(checker->types, nominal);
             bool over = representation != NULL
                 && representation->representation.kind == literal;
+            bool character = integer && checker->source->text[pattern->span.start] == '\'';
             bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 integer
                     ? (over ? "an integer pattern requires an exact Int64 value; match on '.value'"
+                        : character && expected.kind == BONE_TYPE_TEXT
+                        ? "a character literal is an Int64 code point; a text pattern is "
+                          "written in double quotes"
                         : "an integer pattern requires an exact Int64 value")
                     : (over ? "a text pattern requires an exact Text value; match on '.value'"
                         : "a text pattern requires an exact Text value"));
@@ -8144,6 +8148,15 @@ static BoneType bone_type_bytes_literal(BoneTypeChecker *checker, const BoneExpr
             bone_type_error_named(checker, "BONE-TYPE-041", node->span,
                 "a byte is an Int64 from 0 to 255, but this element has type ", actual, "");
             valid = false;
+        } else if (literal && node->kind == BONE_EXPR_INTEGER && constant >= 128
+            && checker->source->text[node->span.start] == '\'') {
+            /* Its code point is not the byte its UTF-8 encoding begins with. */
+            char message[128];
+            (void)snprintf(message, sizeof(message),
+                "a character literal is a code point, %lld, not a byte; "
+                "write to_bytes with a text for its UTF-8 bytes", (long long)constant);
+            bone_type_error(checker, "BONE-TYPE-041", node->span, message);
+            valid = false;
         } else if (literal && (constant < 0 || constant > 255)) {
             char message[64];
             (void)snprintf(message, sizeof(message), "%lld is not a byte (0 to 255)",
@@ -8698,11 +8711,24 @@ static BoneType bone_type_expression_contextual(
             if ((equality && !equal_types)
                 || (!equality
                     && (!bone_type_equal(left, expected) || !bone_type_equal(right, expected)))) {
+                /* `text == 'a'` compares a text with a code point. */
+                const BoneExpr *operands[2] = {
+                    &checker->syntax->expressions[expression->as.binary.left],
+                    &checker->syntax->expressions[expression->as.binary.right],
+                };
+                bool character = false;
+                for (size_t side = 0; side < 2; ++side) {
+                    character = character || (operands[side]->kind == BONE_EXPR_INTEGER
+                        && checker->source->text[operands[side]->span.start] == '\''
+                        && (side == 0 ? right : left).kind == BONE_TYPE_TEXT);
+                }
                 bone_type_error(
                     checker,
                     "BONE-TYPE-002",
                     expression->span,
-                    "invalid operand types for binary operator"
+                    character ? "invalid operand types for binary operator: a character "
+                        "literal is an Int64 code point, and a text is written in double quotes"
+                        : "invalid operand types for binary operator"
                 );
             } else if (equality && equal_types
                 && left.kind != BONE_TYPE_ERROR && left.kind != BONE_TYPE_UNKNOWN

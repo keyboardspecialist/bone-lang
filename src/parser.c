@@ -1440,6 +1440,12 @@ static bool bone_parser_pattern_child(
     return true;
 }
 
+/* Whether a token is an Int64 literal: decimal, hexadecimal or a
+   character, `'a'`. */
+static bool bone_parser_integer_literal(BoneTokenKind kind) {
+    return kind == BONE_TOKEN_INTEGER || kind == BONE_TOKEN_CHARACTER;
+}
+
 /* One alternative of a pattern: a pattern without a `|` at its top. */
 static BonePatternId bone_parser_alternative(
     BoneParser *parser,
@@ -1462,9 +1468,9 @@ static BonePatternId bone_parser_alternative(
         });
     }
     /* A literal pattern; `-` belongs to the literal, as in `-1`. */
-    if (token.kind == BONE_TOKEN_STRING || token.kind == BONE_TOKEN_INTEGER
+    if (token.kind == BONE_TOKEN_STRING || bone_parser_integer_literal(token.kind)
         || (token.kind == BONE_TOKEN_MINUS
-            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_INTEGER)) {
+            && bone_parser_integer_literal(bone_parser_peek_kind(parser, 1)))) {
         bone_parser_advance(parser);
         BoneToken literal = token;
         if (token.kind == BONE_TOKEN_MINUS) literal = bone_parser_advance(parser);
@@ -1481,8 +1487,8 @@ static BonePatternId bone_parser_alternative(
         bone_parser_advance(parser);
         BoneToken high = bone_parser_current(parser);
         bool negative = high.kind == BONE_TOKEN_MINUS
-            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_INTEGER;
-        if (high.kind != BONE_TOKEN_INTEGER && !negative) {
+            && bone_parser_integer_literal(bone_parser_peek_kind(parser, 1));
+        if (!bone_parser_integer_literal(high.kind) && !negative) {
             bone_parser_error(parser, "BONE-PARSE-016", high,
                 "a range bound is an Int64 literal");
             return BONE_AST_NONE;
@@ -2300,7 +2306,7 @@ static BoneExprId bone_parser_lambda(BoneParser *parser) {
 
 static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
     BoneToken token = bone_parser_current(parser);
-    if (token.kind == BONE_TOKEN_INTEGER) {
+    if (bone_parser_integer_literal(token.kind)) {
         bone_parser_advance(parser);
         return bone_parser_add_expression(parser, (BoneExpr){
             .kind = BONE_EXPR_INTEGER,
@@ -3059,7 +3065,7 @@ static bool bone_parser_at_let_pattern(BoneParser *parser) {
         BoneTokenKind second = bone_parser_peek_kind(parser, 1);
         return second == BONE_TOKEN_LEFT_PAREN || second == BONE_TOKEN_LEFT_BRACE;
     }
-    return first == BONE_TOKEN_LEFT_PAREN || first == BONE_TOKEN_INTEGER
+    return first == BONE_TOKEN_LEFT_PAREN || bone_parser_integer_literal(first)
         || first == BONE_TOKEN_STRING || first == BONE_TOKEN_TRUE
         || first == BONE_TOKEN_FALSE || first == BONE_TOKEN_MINUS;
 }

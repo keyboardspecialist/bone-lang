@@ -614,7 +614,7 @@ decreases { deepest() - d }
     let token = current(p)
     let span = span_of(token)
     match token.kind {
-        integer => {
+        integer | character => {
             advance(inout p)
             return Expr.integer(span)
         }

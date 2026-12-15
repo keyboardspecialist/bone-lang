@@ -16,6 +16,8 @@ typedef enum {
     BONE_TOKEN_IDENTIFIER,
     BONE_TOKEN_INTEGER,
     BONE_TOKEN_STRING,
+    /* `'a'`: an Int64 literal, the code point of the one character. */
+    BONE_TOKEN_CHARACTER,
 
     BONE_TOKEN_MODULE,
     BONE_TOKEN_USE,
