@@ -1,0 +1,11 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "reads_see_the_value_before_the_call",
+      "status": 0,
+      "stdout": "start/1/1 start+/2/2\nstart+/2/2 start+*/3/100\nstart+*/3/100 start+**/4/100\nstart+** start+***/5/100\nstart+***/5/100 start+***!/6/150\nstart+***!/6/150 start+***!a/7/150\nstart+***!a/7/150 start+***!a/7/150 start+***!a/7/150\nstart+***!a/7/150 start+***!a?/8/151 start+***!a??/9/152\n",
+      "stderr": ""
+    }
+  ]
+}

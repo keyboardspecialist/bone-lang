@@ -15,9 +15,9 @@ ensures { result > 10 }
 
 /// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
-    try checked(a) recover { Text => 0 }
+    try checked(a) recover { Text => () }
     let unused = try checked(b) recover { Text => 0 }
-    strict(a + b)
+    let _ = strict(a + b)
     return 42
 }
 

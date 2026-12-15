@@ -786,6 +786,15 @@ static void test_affine_ownership(void) {
     CHECK(saw_shared_parameter && saw_shared_operand);
     free_compilation(&compilation);
 
+    /* A by-value argument may read a place an `inout` argument of the same
+       call holds. */
+    CHECK(compile_ir(&compilation,
+        "module exclusive_copy\n"
+        "function clash(left: inout Text, right: Text) -> Int64 { return 0 }\n"
+        "function good(value: Text) -> Int64 { var local = value\n"
+        "return clash(inout local, local) }\n"));
+    free_compilation(&compilation);
+
     const struct { const char *source; const char *code; } borrow_invalid[] = {
         {
             "module borrow_conflict\n"
@@ -803,13 +812,6 @@ static void test_affine_ownership(void) {
             "right: capability Token) -> Int64 { return 0 }\n"
             "function bad(value: capability Token) -> Int64 "
             "{ return clash(value, value) }\n",
-            "BONE-OWNERSHIP-003"
-        },
-        {
-            "module exclusive_copy\n"
-            "function clash(left: inout Text, right: Text) -> Int64 { return 0 }\n"
-            "function bad(value: Text) -> Int64 { var local = value\n"
-            "return clash(inout local, local) }\n",
             "BONE-OWNERSHIP-003"
         },
         {

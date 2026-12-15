@@ -141,11 +141,6 @@ function advance(p: inout Parser) -> Token effects { pure } {
     return token
 }
 
-/// Consumes the current token, unless it is the end.
-function step(p: inout Parser) -> () effects { pure } {
-    let _ = advance(inout p)
-}
-
 /// Consumes the current token when it is of kind k.
 function accept(p: inout Parser, k: Kind) -> Bool effects { pure } {
     if kind(p) != k { return false }
@@ -204,14 +199,12 @@ function abandon(p: inout Parser, diagnostic: Diagnostic) -> () effects { pure }
 
 /// Records an error at the current token.
 function report_current(p: inout Parser, code: Text, message: Text) -> () effects { pure } {
-    let token = current(p)
-    report(inout p, found(code, token, message))
+    report(inout p, found(code, current(p), message))
 }
 
 /// Records an error at the token before the current one.
 function report_previous(p: inout Parser, code: Text, message: Text) -> () effects { pure } {
-    let token = previous(p)
-    report(inout p, found(code, token, message))
+    report(inout p, found(code, previous(p), message))
 }
 
 /// Records an error at the current token and abandons the parse.
@@ -244,7 +237,7 @@ function expect_word(p: inout Parser, word: Text, message: Text) -> Bool effects
         return true
     }
     report(inout p, found("BONE-PARSE-016", token, message))
-    step(inout p)
+    advance(inout p)
     return false
 }
 

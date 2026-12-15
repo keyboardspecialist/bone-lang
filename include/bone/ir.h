@@ -696,6 +696,14 @@ bool bone_ir_type_map_entry(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *k
 bool bone_ir_expression_assigns(const BoneIr *ir, BoneIrExpressionId expression,
     BoneIrLocalId local);
 
+/* Whether `construct`, a block whose last statement is the expression
+   `branch`, or an `if`, `match` or `try` with the branch `branch`, drops the
+   branch's value: the construct is in statement position and has type ()
+   while the branch has a value of another type, which is released and
+   replaced by (). */
+bool bone_ir_drops_value(const BoneIr *ir, BoneIrExpressionId construct,
+    BoneIrExpressionId branch);
+
 void bone_ir_init(BoneIr *ir);
 void bone_ir_free(BoneIr *ir);
 bool bone_ir_lower(

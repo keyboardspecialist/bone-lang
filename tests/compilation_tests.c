@@ -1278,13 +1278,13 @@ static void test_front_end_regressions(void) {
         "    if n > 0 { 1 }\n"
         "    return 0\n"
         "}\n",
-        "BONE-TYPE-008");
+        "BONE-TYPE-043");
     check_rejected(
         "module branches\n"
         "function value(n: Int64) -> Int64 effects { pure } {\n"
         "    if n > 0 { 1 }\n"
         "}\n",
-        "BONE-TYPE-008");
+        "BONE-TYPE-004");
 
     /* A loop that can repeat needs a termination measure unless its function
        declares the diverge effect. */
@@ -1565,17 +1565,20 @@ static void test_lambdas(void) {
         "    return g()\n"
         "}\n",
         "BONE-OWNERSHIP-004");
-    check_rejected(
+    /* A lambda written beside an `inout` argument captures the value from
+       before the call. */
+    check_tests_pass(
         "module lambdas\n"
         "function both(x: inout Int64, f: function() -> Int64 effects { pure }) -> Int64 "
         "effects { pure } {\n"
+        "    x = 10\n"
         "    return f()\n"
         "}\n"
         "function g() -> Int64 effects { pure } {\n"
         "    var x = 1\n"
-        "    return both(inout x, function() -> Int64 { x })\n"
-        "}\n",
-        "BONE-OWNERSHIP-003");
+        "    return both(inout x, function() -> Int64 { x }) * 100 + x\n"
+        "}\n"
+        "test \"captured before the call\" g() == 110\n", 1);
 
     /* Capabilities are not captured, taken or returned. */
     check_rejected_with(
@@ -1687,6 +1690,134 @@ static void test_lambdas(void) {
 
 /* A capability implements an interface by providing each of its operations
    with the same signature, no more effects and no extra `requires`. */
+#define DROPPED_PRELUDE \
+    "module dropped\n" \
+    "record Span { start: Int64, end: Int64 }\n" \
+    "function width(span: Span) -> Int64 effects { pure } { return span.end - span.start }\n" \
+    "function grow(span: inout Span) -> Int64 effects { pure } {\n" \
+    "    span.end += 1\n" \
+    "    return span.end\n" \
+    "}\n"
+
+/* A value nothing uses may be dropped when it is () or a call that passes
+   `inout` or has effects produced it (specification, Expressions and
+   statements); anything else is BONE-TYPE-043. */
+static void test_dropped_values(void) {
+    check_rejected_with(
+        DROPPED_PRELUDE
+        "function f(x: Int64) -> Int64 effects { pure } {\n"
+        "    var v = x\n"
+        "    v == 2\n"
+        "    return v\n"
+        "}\n",
+        "BONE-TYPE-043", "did you mean '='?");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: Span) -> Int64 effects { pure } {\n"
+        "    width(span)\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: Span) -> () effects { pure } {\n"
+        "    span.start\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: inout Span) -> () effects { pure } {\n"
+        "    if span.start > 0 { grow(inout span) } else { width(span) }\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: inout Span) -> () effects { pure } {\n"
+        "    match span.start { 0 => grow(inout span), _ => span.end }\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_tests_pass(
+        DROPPED_PRELUDE
+        "function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 "
+        "effects { E } {\n"
+        "    return f(x)\n"
+        "}\n"
+        "function risky(x: Int64) -> Int64 effects { panic } { return x }\n"
+        "function read(configuration: borrow capability Configuration) -> () "
+        "effects { configuration.read<configuration> } {\n"
+        "    configuration.read(\"key\")\n"
+        "}\n"
+        "function grown(span: Span) -> Int64 effects { panic } {\n"
+        "    var s = span\n"
+        "    let _ = width(s)\n"
+        "    risky(1)\n"
+        "    apply(function(x: Int64) -> Int64 { x }, 1)\n"
+        "    if s.start == 0 { grow(inout s) }\n"
+        "    match s.start { 0 => grow(inout s), _ => () }\n"
+        "    return s.end\n"
+        "}\n"
+        "test \"grown\" grown(Span { start = 0, end = 1 }) == 3\n", 1);
+}
+
+#define PLACES_PRELUDE \
+    "module places\n" \
+    "record Parser { at: Int64, log: Text }\n" \
+    "function bump(p: inout Parser) -> Int64 effects { pure } {\n" \
+    "    p.at += 1\n" \
+    "    return p.at\n" \
+    "}\n" \
+    "function put(p: inout Parser, value: Int64) -> () effects { pure } { p.at = value }\n" \
+    "function first(value: Int64, p: inout Parser) -> () effects { pure } { p.at = value }\n" \
+    "function both(p: inout Parser, at: inout Int64) -> () effects { pure } { at = 1 }\n" \
+    "function peek(p: inout Parser, q: borrow Parser) -> () effects { pure } { p.at = q.at }\n" \
+    "function log_of(p: borrow Parser) -> Text effects { pure } { return p.log }\n"
+
+/* Other arguments may read a place a call takes `inout` or `borrow`, wherever
+   they are written, but not change or move it (specification, Parameter
+   modes). */
+static void test_places_a_call_takes(void) {
+    check_tests_pass(
+        PLACES_PRELUDE
+        "function reads() -> Int64 effects { pure } {\n"
+        "    var p = Parser { at = 1, log = \"\" }\n"
+        "    put(inout p, p.at + 10)\n"
+        "    first(p.at * 2, inout p)\n"
+        "    put(inout p, length(log_of(p)) + p.at + 1)\n"
+        "    return p.at\n"
+        "}\n"
+        "test \"reads see the value before the call\" reads() == 23\n", 1);
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { put(inout p, bump(inout p)) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { first(bump(inout p), inout p) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { both(inout p, inout p.at) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { peek(inout p, p) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } {\n"
+        "    put(inout p, {\n"
+        "        p.at = 3\n"
+        "        4\n"
+        "    })\n"
+        "}\n",
+        "BONE-OWNERSHIP-003");
+    check_rejected(
+        "module places\n"
+        "capability Token { function read() -> Int64 effects { pure } }\n"
+        "record Holder { token: capability Token, count: Int64 }\n"
+        "function keep(h: inout Holder, token: capability Token) -> () effects { pure } {}\n"
+        "function f(h: Holder) -> () effects { pure } {\n"
+        "    var held = h\n"
+        "    keep(inout held, held.token)\n"
+        "}\n",
+        "BONE-OWNERSHIP-003");
+}
+
 static void test_capability_interfaces(void) {
     check_rejected_with(
         CLOCK_INTERFACE
@@ -2106,6 +2237,8 @@ int main(void) {
     test_lambdas();
     test_method_contracts();
     test_capability_interfaces();
+    test_dropped_values();
+    test_places_a_call_takes();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

@@ -58,7 +58,7 @@ decreases { 2 * (64 - depth) + 1 }
                 "a fails line is one pattern without alternatives; write one line for each alternative"))
             break
         }
-        step(inout p)
+        advance(inout p)
         alternatives += [alternative(inout p, depth, bare)]
     }
     if length(alternatives) == 1 { return first }
@@ -82,11 +82,11 @@ decreases { 2 * (64 - depth) }
         return error
     }
     if token.kind is true_ | false_ {
-        step(inout p)
+        advance(inout p)
         return Pattern.boolean(span_of(token), token.kind == Kind.true_)
     }
     if token.kind == Kind.text {
-        step(inout p)
+        advance(inout p)
         return Pattern.text(span_of(token))
     }
     if token.kind is integer | character || (token.kind == Kind.minus && peek(p, 1) is integer | character) {
@@ -117,7 +117,7 @@ decreases { 2 * (64 - depth) }
         while !p.abandoned decreases { length(p.tokens) - p.at } {
             elements += [pattern_depth(inout p, depth + 1, true)]
             if kind(p) != Kind.right_paren {
-                let _ = need(inout p, Kind.comma, "expected ',' between tuple pattern elements")
+                need(inout p, Kind.comma, "expected ',' between tuple pattern elements")
             }
             if accept(inout p, Kind.right_paren) {
                 if length(elements) == 1 {
@@ -132,11 +132,11 @@ decreases { 2 * (64 - depth) }
         return Pattern.tuple(Span { start = opening.start, end = previous(p).end }, elements)
     }
     if token.kind != Kind.identifier {
-        step(inout p)
+        advance(inout p)
         abandon(inout p, found("BONE-PARSE-016", token, "expected a match pattern"))
         return error
     }
-    step(inout p)
+    advance(inout p)
     let name = span_of(token)
     if is_word(p, token, "_") { return Pattern.wildcard(name) }
     // A bare name ends a `fails` pattern line when the next line is a guard,

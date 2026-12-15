@@ -3614,6 +3614,17 @@ static Flow evaluate_block(Interpreter *interpreter,
     return last;
 }
 
+/* A block, `if`, `match` or `try` in statement position has type () and
+   drops the value of the branch that ran (bone_ir_drops_value). */
+static Flow dropped(const BoneIr *ir, const BoneIrExpression *construct, Flow flow) {
+    if (flow.kind == FLOW_VALUE && ir->types[construct->type].kind == BONE_IR_TYPE_UNIT
+        && flow.value.kind != BONE_INTERPRETER_VALUE_UNIT) {
+        bone_interpreter_value_free(&flow.value);
+        bone_interpreter_value_unit(&flow.value);
+    }
+    return flow;
+}
+
 static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId expression_id) {
     const BoneIr *ir = interpreter->request->ir;
     const BoneIrExpression *expression = &ir->expressions[expression_id];
@@ -3854,11 +3865,12 @@ static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId exp
             bone_interpreter_value_free(&condition.value);
             if (!choice) {
                 cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
-                return evaluate(interpreter, expression->as.if_expr.else_branch);
+                return dropped(ir, expression,
+                    evaluate(interpreter, expression->as.if_expr.else_branch));
             }
             Flow value = evaluate(interpreter, expression->as.if_expr.then_branch);
             cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
-            return value;
+            return dropped(ir, expression, value);
         }
         case BONE_IR_EXPR_MATCH: {
             Flow scrutinee = evaluate(interpreter, expression->as.match_expr.scrutinee);
@@ -3866,7 +3878,7 @@ static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId exp
             bool selected = false;
             Flow value = evaluate_arms(interpreter, expression->as.match_expr.arms,
                 &scrutinee.value, BONE_IR_NONE, BONE_IR_NONE, false, &selected);
-            if (selected) return value;
+            if (selected) return dropped(ir, expression, value);
             bone_interpreter_value_free(&scrutinee.value);
             bone_interpreter_fail(interpreter, BONE_INTERPRETER_NO_MATCH, expression->span,
                 "match has no runtime arm");
@@ -3884,18 +3896,20 @@ static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId exp
             BoneIrArmId success = expression->as.try_expr.success;
             bool selected = false;
             if (call.kind == FLOW_VALUE && success != BONE_IR_NONE) {
-                return evaluate_arms(interpreter, expression->as.try_expr.arms,
-                    &call.value, BONE_IR_NONE, success, true, &selected);
+                return dropped(ir, expression, evaluate_arms(interpreter,
+                    expression->as.try_expr.arms, &call.value, BONE_IR_NONE, success, true,
+                    &selected));
             }
             if (call.kind != FLOW_FAIL || expression->as.try_expr.arms.count == 0
                 || call.failed_call != &ir->expressions[expression->as.try_expr.call]) {
-                return call;
+                return dropped(ir, expression, call);
             }
             Flow value = evaluate_arms(interpreter, expression->as.try_expr.arms,
                 &call.value, call.error_type, success, false, &selected);
-            return selected ? value : call;
+            return selected ? dropped(ir, expression, value) : call;
         }
-        case BONE_IR_EXPR_BLOCK: return evaluate_block(interpreter, expression);
+        case BONE_IR_EXPR_BLOCK:
+            return dropped(ir, expression, evaluate_block(interpreter, expression));
         case BONE_IR_EXPR_RESULT:
             if (!clone_runtime(interpreter, expression->span, &output.value,
                     interpreter->frame->contract_result)) return flow_new(FLOW_ERROR);

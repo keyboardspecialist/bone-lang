@@ -2,18 +2,11 @@
   "program": "main.bone",
   "runs": [
     {
-      "name": "first",
+      "name": "unused_list",
       "args": ["0"],
-      "status": 0,
-      "stdout": "310\n",
-      "stderr": ""
-    },
-    {
-      "name": "last",
-      "args": ["2"],
-      "status": 0,
-      "stdout": "330\n",
-      "stderr": ""
+      "status": 1,
+      "stdout": "",
+      "stderr": "index_bracket_on_new_line/main.bone:10:5: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it\n"
     }
   ]
 }

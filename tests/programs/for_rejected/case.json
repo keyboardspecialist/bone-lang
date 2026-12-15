@@ -90,7 +90,7 @@
       "program": "body_with_a_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/body_with_a_value.bone:5:21: error[BONE-TYPE-002]: a for body must have type Unit\n"
+      "stderr": "for_rejected/body_with_a_value.bone:5:23: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it\n"
     },
     {
       "name": "assign_the_variable",

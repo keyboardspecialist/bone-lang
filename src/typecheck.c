@@ -140,6 +140,9 @@ typedef struct {
        every way an arm can be useful instead of stopping at the first. */
     unsigned char *alternative_reached;
     bool tracking_alternatives;
+    /* Set just before an expression in statement position is checked, and
+       taken by it: see bone_type_statement. */
+    bool statement_position;
     bool in_contract;
     bool in_old;
     bool allocation_failed;
@@ -2519,6 +2522,33 @@ static BoneType bone_type_expression(BoneTypeChecker *checker, BoneExprId expres
     return bone_type_expression_expected(
         checker, expression_id, (BoneType){.kind = BONE_TYPE_UNKNOWN});
 }
+/* Checks an expression in statement position, whose value nothing uses. A
+   block, `if`, `match` or `try … recover` there has type () (or Never when
+   it cannot complete), and its branches are in statement position too, so
+   they need not have one type. What is dropped is judged on the IR, once
+   every call's effects are known (BONE-TYPE-043). */
+static BoneType bone_type_statement(BoneTypeChecker *checker, BoneExprId expression_id) {
+    checker->statement_position = true;
+    BoneType type = bone_type_expression(checker, expression_id);
+    checker->statement_position = false;
+    return type;
+}
+/* The type of a construct in statement position so far, `combined`, with
+   one more branch: Never while every branch is, else (). */
+static BoneType bone_type_dropped_branch(BoneType combined, BoneType branch, bool first) {
+    if (branch.kind == BONE_TYPE_ERROR || combined.kind == BONE_TYPE_ERROR) {
+        return (BoneType){.kind = BONE_TYPE_ERROR};
+    }
+    if (branch.kind == BONE_TYPE_NEVER && (first || combined.kind == BONE_TYPE_NEVER)) {
+        return branch;
+    }
+    return (BoneType){.kind = BONE_TYPE_UNIT};
+}
+/* Checks a body: one whose result type is () is in statement position. */
+static BoneType bone_type_body(BoneTypeChecker *checker, BoneExprId body, BoneType result) {
+    if (result.kind == BONE_TYPE_UNIT) return bone_type_statement(checker, body);
+    return bone_type_expression_expected(checker, body, result);
+}
 static BoneType bone_type_variant_call(
     BoneTypeChecker *checker,
     BoneType constructor,
@@ -4203,7 +4233,10 @@ typedef enum {
 static BonePatternCoverage bone_type_pattern_coverage(
     BoneTypeChecker *checker, BonePatternId pattern_id, BoneType type);
 
-static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block) {
+/* A block's statements are in statement position, and so is its last
+   expression when the block is (`dropped`): it then has type () or Never. */
+static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block,
+    bool dropped) {
     BoneType result = {.kind = BONE_TYPE_UNIT};
     bool terminated = false;
     BoneStatementId statement_id = block->as.block.first_statement;
@@ -4279,25 +4312,12 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block)
                 /* Proof-only control forms are diagnosed later and cannot create runtime edges. */
                 checker->loops[checker->loop_count - 1] = (BoneTypeLoopFrame){0};
             }
-            BoneType body = bone_type_expression(
-                checker, statement->as.loop_statement.body
-            );
+            BoneType body = bone_type_statement(checker, statement->as.loop_statement.body);
             BoneTypeLoopFrame body_transfers = pushed
                 ? checker->loops[checker->loop_count - 1]
                 : (BoneTypeLoopFrame){0};
             if (pushed) --checker->loop_count;
             else --checker->loop_overflow;
-            if (body.kind != BONE_TYPE_UNIT && body.kind != BONE_TYPE_NEVER
-                && body.kind != BONE_TYPE_ERROR) {
-                bone_type_error(
-                    checker,
-                    "BONE-TYPE-002",
-                    statement->span,
-                    statement->kind == BONE_STATEMENT_WHILE
-                        ? "a while body must have type Unit"
-                        : "a loop body must have type Unit"
-                );
-            }
             if (statement_id < checker->types->loop_fact_count) {
                 bool body_reachable = condition.kind != BONE_TYPE_NEVER;
                 checker->types->loop_facts[statement_id] = (BoneLoopFact){
@@ -4547,9 +4567,9 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block)
                 ? bone_type_expression_expected(
                     checker, statement->as.expression, checker->expected_return
                 )
-                : (statement->kind == BONE_STATEMENT_EXPRESSION
-                        && statement->next == BONE_AST_NONE && !terminated
-                        && checker->contextual_expected.kind != BONE_TYPE_UNKNOWN)
+                : statement->next != BONE_AST_NONE || dropped
+                    ? bone_type_statement(checker, statement->as.expression)
+                    : !terminated && checker->contextual_expected.kind != BONE_TYPE_UNKNOWN
                     ? bone_type_expression_expected(checker, statement->as.expression,
                         checker->contextual_expected)
                     : bone_type_expression(checker, statement->as.expression);
@@ -4612,6 +4632,9 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block)
             checker->loops[checker->loop_count - 1] = saved_loop;
         }
         statement_id = statement->next;
+    }
+    if (dropped && result.kind != BONE_TYPE_NEVER && result.kind != BONE_TYPE_ERROR) {
+        result = (BoneType){.kind = BONE_TYPE_UNIT};
     }
     return result;
 }
@@ -7313,7 +7336,8 @@ static bool bone_type_arm_useful(
     return useful;
 }
 
-static BoneType bone_type_match(BoneTypeChecker *checker, const BoneExpr *match_expression) {
+static BoneType bone_type_match(BoneTypeChecker *checker, const BoneExpr *match_expression,
+    bool dropped) {
     BoneType scrutinee = bone_type_expression(
         checker, match_expression->as.match_expr.scrutinee
     );
@@ -7384,6 +7408,14 @@ static BoneType bone_type_match(BoneTypeChecker *checker, const BoneExpr *match_
                     checker->syntax->expressions[arm->guard].span,
                     "match guard must have exact type Bool");
             }
+        }
+        if (dropped) {
+            /* The arms of a match in statement position are too. */
+            result = bone_type_dropped_branch(result,
+                bone_type_statement(checker, arm->value), !have_result);
+            have_result = true;
+            arm_id = arm->next;
+            continue;
         }
         /* An arm is expected to have the type the match is expected to
            have, or else the type another arm produced. An arm whose type
@@ -7794,7 +7826,7 @@ static size_t bone_type_error_pattern(
 
 /* `try call` and `try call recover { arms }`. */
 static BoneType bone_type_try(
-    BoneTypeChecker *checker, BoneExprId try_id, const BoneExpr *expression
+    BoneTypeChecker *checker, BoneExprId try_id, const BoneExpr *expression, bool dropped
 ) {
     BoneExprId call_id = expression->as.try_expr.call;
     BoneExprId outer_operand = checker->try_operand;
@@ -7944,6 +7976,13 @@ static BoneType bone_type_try(
         }
         ++arm_count;
         arm_id = arm->next;
+        if (dropped) {
+            /* The arms of a `try` in statement position are too. */
+            result = bone_type_dropped_branch(result,
+                bone_type_statement(checker, arm->value), !have_result);
+            have_result = true;
+            continue;
+        }
         if (!takes_result) {
             /* An arm yields the call's result, or leaves the function. */
             BoneType arm_type = bone_type_expression_expected(checker, arm->value, call_type);
@@ -8045,6 +8084,11 @@ static BoneType bone_type_try(
     free(cells);
     free(mentioned);
     bone_type_list_free(&known);
+    /* Without an arm that takes it, the call's result is one more branch. */
+    if (dropped && !takes_result) {
+        return bone_type_dropped_branch(result, call_type, !have_result);
+    }
+    if (dropped) return result;
     if (!takes_result) return call_type;
     return have_result ? result : (BoneType){.kind = BONE_TYPE_ERROR};
 }
@@ -8414,22 +8458,15 @@ static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *ex
     BoneType expected_body = loop ? (BoneType){.kind = BONE_TYPE_UNKNOWN}
         : kind == BONE_ITERATION_SUM ? (BoneType){.kind = BONE_TYPE_INT64}
         : (BoneType){.kind = BONE_TYPE_BOOL};
-    BoneType body = bone_type_expression_expected(
-        checker, expression->as.iteration.body, expected_body);
+    BoneType body = loop ? bone_type_statement(checker, expression->as.iteration.body)
+        : bone_type_expression_expected(checker, expression->as.iteration.body,
+            expected_body);
     checker->pure_context = enclosing_context;
     if (framed) --checker->loop_count;
     else if (loop) --checker->loop_overflow;
     else if (checker->loop_count != 0) checker->loops[checker->loop_count - 1] = outer_frame;
 
-    if (loop) {
-        if (body.kind != BONE_TYPE_UNIT && body.kind != BONE_TYPE_NEVER
-            && body.kind != BONE_TYPE_ERROR) {
-            bone_type_error(checker, "BONE-TYPE-002",
-                syntax->expressions[expression->as.iteration.body].span,
-                "a for body must have type Unit");
-        }
-        return (BoneType){.kind = BONE_TYPE_UNIT};
-    }
+    if (loop) return (BoneType){.kind = BONE_TYPE_UNIT};
     if (body.kind != expected_body.kind && body.kind != BONE_TYPE_ERROR) {
         bone_type_error(checker, "BONE-TYPE-037",
             syntax->expressions[expression->as.iteration.body].span,
@@ -8540,7 +8577,7 @@ static BoneType bone_type_lambda(BoneTypeChecker *checker, size_t item_index) {
     if (!item->has_effect_clause) {
         checker->function_error_states[item_index] = BONE_FUNCTION_ERRORS_INFERRING;
     }
-    BoneType body = bone_type_expression_expected(checker, item->body, result);
+    BoneType body = bone_type_body(checker, item->body, result);
     if (body.kind != BONE_TYPE_NEVER && !bone_type_assignable(checker, result, body, item->body)) {
         char message[160];
         snprintf(message, sizeof(message), "lambda body type mismatch: expected %s, found %s",
@@ -8572,6 +8609,8 @@ static BoneType bone_type_lambda(BoneTypeChecker *checker, size_t item_index) {
 static BoneType bone_type_expression_contextual(
     BoneTypeChecker *checker, BoneExprId expression_id
 ) {
+    bool dropped = checker->statement_position;
+    checker->statement_position = false;
     if (expression_id >= checker->syntax->expression_count) {
         return (BoneType){.kind = BONE_TYPE_ERROR};
     }
@@ -8798,7 +8837,7 @@ static BoneType bone_type_expression_contextual(
             break;
         }
         case BONE_EXPR_TRY:
-            type = bone_type_try(checker, expression_id, expression);
+            type = bone_type_try(checker, expression_id, expression, dropped);
             break;
         case BONE_EXPR_TUPLE:
             type = bone_type_tuple_expression(checker, expression);
@@ -9005,6 +9044,18 @@ static BoneType bone_type_expression_contextual(
                     "if condition must have type Bool"
                 );
             }
+            /* The block of an `if` without `else` is in statement position,
+               and so are both branches of an `if` that is. */
+            BoneExprId else_id = expression->as.if_expr.else_branch;
+            if (dropped || (else_id < checker->syntax->expression_count
+                    && checker->syntax->expressions[else_id].span.start
+                        == checker->syntax->expressions[else_id].span.end)) {
+                BoneType then_type
+                    = bone_type_statement(checker, expression->as.if_expr.then_branch);
+                BoneType else_type = bone_type_statement(checker, else_id);
+                type = bone_type_dropped_branch(then_type, else_type, false);
+                break;
+            }
             /* When nothing is expected of the `if`, each branch is expected
                to have the other's type; the one whose type does not depend on
                context is checked first. */
@@ -9033,17 +9084,8 @@ static BoneType bone_type_expression_contextual(
             } else if (else_type.kind == BONE_TYPE_NEVER) {
                 type = then_type;
             } else if (!bone_type_equal(then_type, else_type)) {
-                BoneSpan else_span
-                    = checker->syntax->expressions[expression->as.if_expr.else_branch].span;
-                bone_type_error(
-                    checker,
-                    "BONE-TYPE-008",
-                    expression->span,
-                    else_span.start == else_span.end
-                        ? "an 'if' without 'else' cannot produce a value; "
-                            "add an 'else' branch or end its block with ()"
-                        : "if branches must produce the same type"
-                );
+                bone_type_error(checker, "BONE-TYPE-008", expression->span,
+                    "if branches must produce the same type");
                 type = (BoneType){.kind = BONE_TYPE_ERROR};
             } else {
                 type = then_type.kind == BONE_TYPE_UNKNOWN ? else_type : then_type;
@@ -9051,10 +9093,10 @@ static BoneType bone_type_expression_contextual(
             break;
         }
         case BONE_EXPR_MATCH:
-            type = bone_type_match(checker, expression);
+            type = bone_type_match(checker, expression, dropped);
             break;
         case BONE_EXPR_BLOCK:
-            type = bone_type_block(checker, expression);
+            type = bone_type_block(checker, expression, dropped);
             break;
         case BONE_EXPR_COLLECTION:
             type = bone_type_collection(checker, expression);
@@ -9833,9 +9875,7 @@ static void bone_type_function_body(BoneTypeChecker *checker, BoneDefId index) {
     checker->current_trait_method = BONE_AST_NONE;
     checker->expected_return = checker->types->definitions[index];
     ++checker->checked_pass;
-    BoneType body_type = bone_type_expression_expected(
-        checker, item->body, checker->expected_return
-    );
+    BoneType body_type = bone_type_body(checker, item->body, checker->expected_return);
     if (item->result_authority_parameter != BONE_AST_NONE
         && body_type.kind != BONE_TYPE_NEVER
         && !bone_type_provenance_is_singleton(
@@ -10499,9 +10539,7 @@ bool bone_type_check(
             checker.types->implementation_targets[method->owner_item]
         );
         ++checker.checked_pass;
-        BoneType body_type = bone_type_expression_expected(
-            &checker, method->body, checker.expected_return
-        );
+        BoneType body_type = bone_type_body(&checker, method->body, checker.expected_return);
         if (body_type.kind != BONE_TYPE_NEVER && !bone_type_assignable(
             &checker, checker.expected_return, body_type, method->body
         )) {
@@ -10533,9 +10571,7 @@ bool bone_type_check(
         checker.current_trait_method = BONE_AST_NONE;
         checker.expected_return = bone_type_from_id(&checker, member->return_type_id);
         ++checker.checked_pass;
-        BoneType body_type = bone_type_expression_expected(
-            &checker, member->body, checker.expected_return
-        );
+        BoneType body_type = bone_type_body(&checker, member->body, checker.expected_return);
         BoneParameterId expected_authority = member->result_authority_from_self
             ? syntax->items[member->owner_item].capability_source
             : BONE_AST_NONE;

@@ -2636,11 +2636,8 @@ static void test_loop_types_and_reachability(void) {
 
     CHECK(compile_source(&compilation,
         "module bad_loop_types\n"
-        "function condition() -> () { while 1 {} }\n"
-        "function while_body() -> () { while true { 1 } }\n"
-        "function loop_body() -> () { loop { 1 } }\n"));
+        "function condition() -> () { while 1 {} }\n"));
     CHECK(has_diagnostic(&compilation, "BONE-TYPE-003"));
-    CHECK(diagnostic_count(&compilation, "BONE-TYPE-002") == 2);
     free_compilation(&compilation);
 }
 
