@@ -1,0 +1,2 @@
+Bone is a language.
+It compiles to WebAssembly.

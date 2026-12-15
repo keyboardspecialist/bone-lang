@@ -1,0 +1,33 @@
+module word_count.main
+
+use word_count.count.Counts
+use word_count.count.Report
+use word_count.count.deepest
+use word_count.count.total
+use word_count.count.walk
+
+function line(counts: Counts, name: Text) -> Text effects { pure } {
+    return to_text(counts.lines) + " " + to_text(counts.words) + " " + to_text(counts.bytes)
+        + " " + name + "\n"
+}
+
+/// Prints the lines, words and bytes of every file below source and their
+/// total. Exits with 3 when it skipped something, which it names on
+/// standard error.
+@entry
+public function word_count(source: capability ReadDirectory, console: capability Console,
+    errors: capability ErrorConsole) -> Int64
+effects { filesystem.read<source>, console.write<console>, error_console.write<errors>,
+    fails<FileError> }
+{
+    var report = Report { files = [], skipped = [] }
+    try walk(source, "", deepest(), inout report)
+    for (path, counts) in report.files {
+        console.write(line(counts, path))
+    }
+    console.write(line(total(report), "total"))
+    for path in report.skipped {
+        errors.write("skipped " + path + "\n")
+    }
+    return if length(report.skipped) == 0 { 0 } else { 3 }
+}

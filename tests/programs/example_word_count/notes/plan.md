@@ -1,0 +1,4 @@
+# Plan
+
+- read
+- count

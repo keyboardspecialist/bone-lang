@@ -1,0 +1,31 @@
+{
+  "program": "../../../examples/word_count",
+  "runs": [
+    {
+      "name": "counts",
+      "dirs": {"source": "notes"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "skips_link",
+      "dirs": {"source": "notes"},
+      "links": {"source/sub/link": "../about.txt"},
+      "status": 3,
+      "stderr": "skipped sub/link\n"
+    },
+    {
+      "name": "no_root",
+      "args": [],
+      "status": 2,
+      "stdout": "",
+      "stderr": "bone: no --dir for the parameter 'source: capability ReadDirectory'\n"
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

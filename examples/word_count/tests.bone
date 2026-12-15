@@ -1,0 +1,94 @@
+module word_count.tests
+
+use word_count.count.Counts
+use word_count.count.Report
+use word_count.count.count
+use word_count.count.total
+use word_count.count.walk
+
+/// The files of FixedTree and their contents.
+function contents(path: Text) -> Option<Text> effects { pure } {
+    return match path {
+        "notes.txt" => Option.some("two words\nand three more\n")
+        "empty" => Option.some("")
+        "zebra" => Option.some("z")
+        _ => Option.none
+    }
+}
+
+/// What FixedTree holds: three files, a directory that cannot be entered,
+/// and a link.
+function listing() -> List<Entry> effects { pure } {
+    return [
+        Entry { name = "empty", kind = EntryKind.file },
+        Entry { name = "link", kind = EntryKind.link },
+        Entry { name = "notes.txt", kind = EntryKind.file },
+        Entry { name = "private", kind = EntryKind.directory },
+        Entry { name = "zebra", kind = EntryKind.file },
+    ]
+}
+
+/// A fixed tree, as a test's directory, since `bone test` grants none.
+capability FixedTree: ReadDirectory {
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> } {
+        return match contents(path) {
+            some(text) => text
+            none => { fail FileError.not_found(path) }
+        }
+    }
+
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> } {
+        return match contents(path) {
+            some(text) => to_bytes(text)
+            none => { fail FileError.not_found(path) }
+        }
+    }
+
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> } {
+        if path != "" { fail FileError.not_found(path) }
+        return listing()
+    }
+
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> } {
+        if path == "" { return Option.some(EntryKind.directory) }
+        for entry in listing() {
+            if entry.name == path { return Option.some(entry.kind) }
+        }
+        return Option.none
+    }
+
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> } {
+        return path == "" || any entry in listing() { entry.name == path }
+    }
+
+    /// A capability written in Bone cannot mint one, so this only fails.
+    function subdirectory(path: Text) -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> } {
+        fail FileError.denied(path)
+    }
+}
+
+test "counts lines, words and bytes as wc does" {
+    count(to_bytes("")) == Counts { lines = 0, words = 0, bytes = 0 }
+    && count(to_bytes("one  two\tthree\n\nfour")) == Counts { lines = 2, words = 4, bytes = 20 }
+    && count([0xFF, 0x20, 0x0A]) == Counts { lines = 1, words = 1, bytes = 3 }
+}
+
+test "a walk counts the files and names what it skipped" {
+    let tree = FixedTree {}
+    var report = Report { files = [], skipped = [] }
+    try walk(tree, "", 4, inout report) recover { _: FileError => () }
+    report.files == [
+        ("empty", Counts { lines = 0, words = 0, bytes = 0 }),
+        ("notes.txt", Counts { lines = 2, words = 5, bytes = 25 }),
+        ("zebra", Counts { lines = 0, words = 1, bytes = 1 }),
+    ]
+    && report.skipped == ["link", "private/"]
+    && total(report) == Counts { lines = 2, words = 6, bytes = 26 }
+}

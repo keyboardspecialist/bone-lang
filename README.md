@@ -141,6 +141,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/bone check tests/valid.bone                # type, effect and ownership checks
 ./build/bone test examples/expense_policy         # run authored tests
 ./build/bone run examples/lexer -- "$(cat examples/lexer/lexer.bone)" 1  # a lexer written in Bone counts its own tokens
+./build/bone run examples/word_count --dir=source=docs  # lines, words and bytes of every file below a directory
 ./build/bone fmt --check tests/valid.bone          # canonical formatting
 ./build/bone contracts examples/expense_policy    # declarations without bodies
 ./build/bone contracts --targets examples/expense_policy  # with identities and fingerprints
