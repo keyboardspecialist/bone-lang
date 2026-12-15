@@ -739,7 +739,10 @@ static bool bone_resolver_add_binding(
     BoneLocalKind kind,
     size_t syntax_id
 ) {
-    for (size_t index = resolver->binding_count; index > 0; --index) {
+    /* `_` binds nothing: `let _ = …` twice, or two `_` parameters, never
+       collide, and no expression names one. */
+    bool discard = bone_span_text_equal(resolver->source, name, "_");
+    for (size_t index = resolver->binding_count; !discard && index > 0; --index) {
         BoneBinding *binding = &resolver->bindings[index - 1];
         if (binding->scope_depth != resolver->scope_depth) {
             break;
@@ -783,6 +786,7 @@ static bool bone_resolver_add_binding(
         size_t slot = bone_hir_syntax_slot(resolver->module, kind, syntax_id);
         if (slot != SIZE_MAX) resolver->module->syntax_locals[slot] = local;
     }
+    if (discard) return true;
     resolver->bindings[resolver->binding_count++] = (BoneBinding){
         .name = name,
         .resolution = {.kind = BONE_RESOLUTION_LOCAL, .target = local},

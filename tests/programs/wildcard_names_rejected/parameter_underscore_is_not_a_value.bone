@@ -1,0 +1,10 @@
+module programs.wildcard_names_rejected.parameter_underscore_is_not_a_value
+
+function first(left: Int64, _: Int64) -> Int64 effects { pure } {
+    return _
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    return first(a, a)
+}

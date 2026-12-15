@@ -1,0 +1,11 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "repeated_wildcards",
+      "status": 0,
+      "stdout": "2 33 100 3 9 yes\n0 -1 -2\n",
+      "stderr": ""
+    }
+  ]
+}

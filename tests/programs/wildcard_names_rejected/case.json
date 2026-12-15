@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "let_underscore_is_not_a_value",
+      "program": "let_underscore_is_not_a_value.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "wildcard_names_rejected/let_underscore_is_not_a_value.bone:6:12: error[BONE-RESOLVE-002]: unresolved name\n"
+    },
+    {
+      "name": "parameter_underscore_is_not_a_value",
+      "program": "parameter_underscore_is_not_a_value.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "wildcard_names_rejected/parameter_underscore_is_not_a_value.bone:4:12: error[BONE-RESOLVE-002]: unresolved name\n"
+    }
+  ]
+}
