@@ -47,7 +47,7 @@ effects {
     error_console.write<errors>,
 }
 {
-    if length(paths) > 0 && paths[0] is "--resolve" | "--references" | "--types" | "--typed" {
+    if length(paths) > 0 && paths[0] is "--resolve" | "--references" | "--types" | "--typed" | "--effects" {
         return check_paths(source, prelude, console, errors, paths)
     }
     for path in paths {

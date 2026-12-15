@@ -26,10 +26,11 @@ use syntax.{
 }
 use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
-// The type checker of `src/typecheck.c`, stages 1 and 2: the types of
-// declarations and expressions, and the analysis of patterns (see
-// README.md). It runs the passes of `bone_type_check` in the same order and
-// reports their diagnostics in the order the C checker does.
+// The type checker of `src/typecheck.c`, stages 1 to 3: the types of
+// declarations and expressions, the analysis of patterns, failure sites
+// and the authority of capabilities (see README.md). It runs the passes of
+// `bone_type_check` in the same order and reports their diagnostics in the
+// order the C checker does.
 
 /// A declaration as the checker sees it: what the resolver found, its tree
 /// (for a lambda, that of the declaration it is written in), and for a
@@ -52,6 +53,8 @@ record Survey {
     /// The calls whose callee is a name, with whether one of the arguments
     /// is named: (source, start of the callee, named).
     named_calls: List<(Int64, Int64, Bool)>,
+    /// Every call, by its key.
+    calls: Map<(Int64, Int64, Int64), Expr>,
     /// The names, type applications, fields, calls and record literals, in
     /// the order the C parser makes them.
     nodes: List<Node>,
@@ -109,6 +112,16 @@ record Checker {
     member_errors: Map<(Int64, Int64), List<Ty>>,
     /// errors(from) includes errors(to).
     failure_edges: List<(Int64, Int64)>,
+    /// Each call checked, and each update under `try`, in the order they
+    /// are checked, to be judged once every function's errors are known.
+    sites: List<Site>,
+    // Authority (type_authority.bone).
+    capability_origins: Map<(Int64, Int64, Int64), Option<List<(Int64, Int64)>>>,
+    operation_origins: Map<(Int64, Int64, Int64), Option<List<(Int64, Int64)>>>,
+    local_capability_origins: Map<Int64, Option<List<(Int64, Int64)>>>,
+    local_operation_origins: Map<Int64, Option<List<(Int64, Int64)>>>,
+    /// What propagates from each `try` with recover arms.
+    try_errors: Map<(Int64, Int64, Int64), List<Ty>>,
     // What is being checked.
     source: Int64,
     current: Int64,
@@ -120,6 +133,11 @@ record Checker {
     negation: Option<(Int64, Int64, Int64)>,
     callee_path: Option<(Int64, Int64, Int64)>,
     try_call: Option<(Int64, Int64, Int64)>,
+    /// The `try` written before try_call.
+    try_key: Option<(Int64, Int64, Int64)>,
+    /// Whether the operand of a `try` is being checked, and whether that
+    /// operand is an update.
+    try_operand: Option<Bool>,
     pure_context: Text,
     in_contract: Bool,
     in_old: Bool,
@@ -145,6 +163,12 @@ record Checker {
     constructions: Map<(Int64, Int64, Int64), Int64>,
     /// The method calls, with the trait and the method they call.
     method_calls: Map<(Int64, Int64, Int64), (Int64, Int64)>,
+    /// The method calls, with the trait or the implementation and the
+    /// method whose effects they perform.
+    method_targets: Map<(Int64, Int64, Int64), (Int64, Int64)>,
+    /// The function values given where a function type is expected: the
+    /// source and start of the value, its type and the type expected.
+    coercions: List<(Int64, Int64, Ty, Ty)>,
 }
 
 /// The text of span in the source being checked.
@@ -389,6 +413,29 @@ function in_prelude(c: Checker, declaration: Int64) -> Bool effects { pure } {
 /// check` does after resolution; the diagnostics in the C checker's order,
 /// and the checker's tables.
 public function check_types(build: Build, resolution: Resolution) -> Typed effects { pure } {
+    return typed_of(checked_build(build, resolution))
+}
+
+/// Checks the types of a build that resolved without errors and, when they
+/// check, its effects (`bone_effect_check`), as `bone check` does.
+public function check_effects(build: Build, resolution: Resolution) -> (Typed, Effected) effects { pure } {
+    var c = checked_build(build, resolution)
+    if length(c.diagnostics) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [] }) }
+    let effected = check_effects_of(inout c)
+    return (typed_of(c), effected)
+}
+
+function typed_of(c: Checker) -> Typed effects { pure } {
+    return Typed {
+        diagnostics = c.diagnostics,
+        expressions = c.expressions,
+        locals = c.locals,
+        definitions = c.definitions,
+    }
+}
+
+/// The checker once it has checked the types of a build.
+function checked_build(build: Build, resolution: Resolution) -> Checker effects { pure } {
     var c = new_checker(build, resolution)
     declarations(inout c)
     representation_cycles(inout c)
@@ -406,12 +453,7 @@ public function check_types(build: Build, resolution: Resolution) -> Typed effec
     reject_recursive_generics(inout c)
     after_bodies(inout c)
     entrypoints(inout c)
-    return Typed {
-        diagnostics = c.diagnostics,
-        expressions = c.expressions,
-        locals = c.locals,
-        definitions = c.definitions,
-    }
+    return c
 }
 
 /// What checking a build found: its errors, and the types of its
@@ -513,13 +555,19 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         list_type = -1,
         map_type = -1,
         bytes_type = -1,
-        survey = Survey { lambdas = [], names = [], named_calls = [], nodes = [] },
+        survey = Survey { lambdas = [], names = [], named_calls = [], calls = [:], nodes = [] },
         call_uses = [:],
         errors = map(entries, function(entry: Entry) -> List<Ty> effects { pure } { [] }),
         error_states = map(entries, function(entry: Entry) -> Int64 effects { pure } { 0 }),
         doubts = map(entries, function(entry: Entry) -> Bool effects { pure } { false }),
         member_errors = [:],
         failure_edges = [],
+        sites = [],
+        try_errors = [:],
+        capability_origins = [:],
+        operation_origins = [:],
+        local_capability_origins = [:],
+        local_operation_origins = [:],
         source = 0,
         current = 0,
         member = -1,
@@ -530,6 +578,8 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         negation = Option.none,
         callee_path = Option.none,
         try_call = Option.none,
+        try_key = Option.none,
+        try_operand = Option.none,
         pure_context = "",
         in_contract = false,
         in_old = false,
@@ -545,6 +595,8 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         value_reads = [:],
         constructions = [:],
         method_calls = [:],
+        method_targets = [:],
+        coercions = [],
     }
     for index in 0 .. count {
         if in_prelude(c, index) && !entries[index].declared.lambda {
@@ -841,6 +893,7 @@ function parameter_locals(c: inout Checker) -> () effects { pure } {
             ty = replace_self(ty, c.targets[local.owner])
         }
         c.locals[id] = ty
+        if is_capability(c, ty) { c.local_capability_origins[id] = Option.some([(local.source, local.span.start)]) }
     }
 }
 
@@ -911,7 +964,7 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 c.expected_return = replace_self(written_type(inout c, method.result), c.targets[index])
                 c.pass += 1
                 let body_type = body_of(inout c, body, c.expected_return)
-                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
+                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span.start)) {
                     report(inout c, method.span.start, "BONE-TYPE-004",
                         "implementation method body type does not match its result type")
                 }
@@ -933,7 +986,9 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 c.expected_return = written_type(inout c, operation.result)
                 c.pass += 1
                 let body_type = body_of(inout c, body, c.expected_return)
-                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
+                body_authority(inout c, body, body_type, operation.span.start,
+                    "capability member result does not derive from its source root")
+                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span.start)) {
                     report(inout c, operation.span.start, "BONE-TYPE-004",
                         "capability member body type does not match its result type")
                 }
@@ -973,14 +1028,17 @@ function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
     c.expected_return = c.definitions[index]
     c.pass += 1
     let entry = c.entries[index]
-    let (body_type, test_body) = match entry.tree.item {
-        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true)
+    let (body_type, test_body, body_start) = match entry.tree.item {
+        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true, c_start(body))
         _ => {
             let some(body) = function_of(c, index).body else { return }
-            (body_of(inout c, body, c.expected_return), false)
+            let body_type = body_of(inout c, body, c.expected_return)
+            body_authority(inout c, body, body_type, item_span(c, index).start,
+                "function result does not derive from the declared authority parameter")
+            (body_type, false, body.span.start)
         }
     }
-    if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
+    if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body_start)) {
         let what = if test_body { "test body type mismatch: expected " } else { "function body type mismatch: expected " }
         report(inout c, item_span(c, index).start, "BONE-TYPE-004",
             what + kind_name(c.expected_return) + ", found " + kind_name(body_type))

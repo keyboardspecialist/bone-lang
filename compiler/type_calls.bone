@@ -208,6 +208,11 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         }
         return result
     }
+    // An operation is called through a capability whose authority is known.
+    let unknown_authority = operation is some(_) && origin_at(c, key_of(c, callee), false) is none
+    if unknown_authority {
+        report(inout c, c_start(callee), "BONE-TYPE-015", "capability operation receiver has no known parameter authority")
+    }
     if target < 0 && operation is none {
         argument_types(inout c, arguments)
         if !(callee_type is unknown | error) {
@@ -325,17 +330,18 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
             if !explicit && !arguments_are_data(inout c, generic_arguments, call_start) { result = Ty.error }
         }
     }
-    return result
+    return if unknown_authority { Ty.error } else { result }
 }
 
 function method_call(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr) -> Ty effects { pure } {
     let call(_, callee, arguments, receiver_marked) = expression else { return Ty.error }
     let field(_, base, name) = bare(callee) else { return Ty.error }
     let receiver = plain_type(inout c, base)
-    let (trait_id, _, _) = resolve_method(inout c, receiver, name)
+    let (trait_id, implementing, method) = resolve_method(inout c, receiver, name)
     let requirement = trait_method_named(c, trait_id, text_of(c, name))
     if requirement < 0 { return Ty.error }
     c.method_calls[key] = (trait_id, requirement)
+    c.method_targets[key] = if implementing >= 0 { (implementing, method) } else { (trait_id, requirement) }
     let signature = members_of(c, trait_id)[requirement]
     let trait_source = c.entries[trait_id].declared.source
     let receiver_parameter = signature.parameters[0]
@@ -700,6 +706,10 @@ effects { pure }
                 report(inout c, c_start(value), "BONE-TYPE-015", "derived capability source has the wrong capability type")
                 valid = false
             }
+            if origin_at(c, key_of(c, value), true) is none {
+                report(inout c, c_start(value), "BONE-TYPE-015", "derived capability source has no known root authority")
+                valid = false
+            }
         }
     }
     if length(fields) != 1 {
@@ -883,6 +893,27 @@ effects { pure }
     return (known, pending)
 }
 
+/// A call, or an update under `try`, to be judged once the errors of every
+/// function are known: the `try` written before it, whether it is in the
+/// operand of a `try` that does not cover it (and whether that operand is
+/// an update), and what lets its errors leave.
+record Site {
+    key: (Int64, Int64, Int64),
+    expression: Expr,
+    tried: Option<(Int64, Int64, Int64)>,
+    within: Option<Bool>,
+    owner: Owner,
+    pure_context: Text,
+}
+
+function record_site(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr,
+    tried: Option<(Int64, Int64, Int64)>) -> ()
+effects { pure }
+{
+    let within = if tried is none { c.try_operand } else { Option.none }
+    c.sites += [Site { key, expression, tried, within, owner = failure_owner(c), pure_context = c.pure_context }]
+}
+
 /// The current function misuses failure, so what it is inferred to fail
 /// with says nothing reliable to its callers.
 function failure_doubted(c: inout Checker) -> () effects { pure } {
@@ -938,11 +969,30 @@ function single_declared_error(c: Checker, guard_line: Bool) -> Ty effects { pur
 }
 
 /// `fail error`.
-function fail_statement(c: inout Checker, error_expression: Expr) -> () effects { pure } {
+function fail_statement(c: inout Checker, start: Int64, error_expression: Expr) -> () effects { pure } {
     let owner = failure_owner(c)
     let error = expected_type(inout c, error_expression, single_declared_error(c, false))
     if error is error | unknown | never { return }
-    if owner is pure_code || !valid_error_type(c, error) { return }
-    let routine(declaration) = owner else { return }
-    if inferred_owner(c, owner) { c.errors[declaration] = add_error(c.errors[declaration], error) }
+    if owner is pure_code {
+        report(inout c, start, "BONE-FAIL-008", c.pure_context + " cannot fail")
+    } else if !valid_error_type(c, error) {
+        report(inout c, c_start(error_expression), "BONE-FAIL-009", invalid_error())
+    } else if owner is test_body {
+        // A test whose expression fails is a failed test.
+    } else if inferred_owner(c, owner) {
+        let routine(declaration) = owner else { return }
+        c.errors[declaration] = add_error(c.errors[declaration], error)
+    } else if !owner_declares(c, owner, error) {
+        report_named(inout c, c_start(error_expression), "BONE-FAIL-004",
+            "the enclosing function does not declare this error: add fails<", error, "> to its effects")
+    }
+}
+
+/// What an invalid error is told, and an invalid error type.
+function invalid_error() -> Text effects { pure } {
+    return "an error must be a concrete data value that can be copied: it cannot hold a function, a capability or a type parameter"
+}
+
+function invalid_error_type() -> Text effects { pure } {
+    return "an error type must be a concrete data type that can be copied: it cannot hold a function, a capability or a type parameter"
 }

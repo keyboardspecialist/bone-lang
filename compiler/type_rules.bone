@@ -188,10 +188,19 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
         listed(entries) => {
             for entry in entries {
                 match entry {
-                    pure_effect(_) => { saw_pure = true }
+                    pure_effect(span) => {
+                        saw_pure = true
+                        if keyword_argument(c.build.sources[c.source].text, span, 4) is some(_) {
+                            report(inout c, span.start, "BONE-EFFECT-001", "pure cannot have an effect argument")
+                        }
+                    }
                     fails_effect(_, failure) => {
                         let error_type = written_type(inout c, failure)
-                        if error_type == Ty.error || !valid_error_type(c, error_type) { continue }
+                        if error_type == Ty.error { continue }
+                        if !valid_error_type(c, error_type) {
+                            report(inout c, type_span(failure).start, "BONE-FAIL-009", invalid_error_type())
+                            continue
+                        }
                         let atom = Atom.failing(error_type)
                         if any other in atoms { other == atom } {
                             report(inout c, syntax_effect_span(entry).start, "BONE-EFFECT-001", "duplicate effect in function type row")
@@ -525,7 +534,9 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64
         let parameter_type = written_in(inout c, c.entries[owner].declared.source, parameter.written)
         if !loosely_equal(parameter_type, parameters[index]) || parameter.mode != modes[index] { return false }
     }
-    return loosely_equal(given_result, result)
+    if !loosely_equal(given_result, result) { return false }
+    if at is some(start) { c.coercions += [(c.source, start, actual, expected)] }
+    return true
 }
 
 /// Infers type arguments of owner from a value of actual given where pattern
@@ -1017,7 +1028,12 @@ function declared_errors(c: inout Checker, source: Int64, entries: List<Effect>)
     for entry in entries {
         if entry is fails_effect(_, failure) {
             let ty = written_in(inout c, source, failure)
-            if ty != Ty.error && valid_error_type(c, ty) && !(any other in errors { other == ty }) {
+            if ty == Ty.error {
+                // Reported where the type was resolved.
+            } else if !valid_error_type(c, ty) {
+                c.source = source
+                report(inout c, type_span(failure).start, "BONE-FAIL-009", invalid_error_type())
+            } else if !(any other in errors { other == ty }) {
                 errors += [ty]
             }
         }
@@ -1037,13 +1053,21 @@ function declared_failures(c: inout Checker) -> () effects { pure } {
         c.errors[index] = declared_errors(inout c, c.entries[index].declared.source, effect_entries(declared))
         if has_effect_clause(declared) { c.error_states[index] = 2 }
     }
-    for index in 0 .. length(c.entries) {
-        if c.entries[index].declared.lambda || !(kind_of(c, index) is capability_ | trait_ | implementation_) { continue }
-        var at = 0
-        for member in members_of(c, index) {
-            c.current = index
-            c.member_errors[(index, at)] = declared_errors(inout c, c.entries[index].declared.source, effect_entries(member))
-            at += 1
+    // The operations of capabilities first, then the methods, as the C
+    // checker numbers them.
+    for capabilities in [true, false] {
+        for index in 0 .. length(c.entries) {
+            if c.entries[index].declared.lambda || !(kind_of(c, index) is capability_ | trait_ | implementation_)
+                || (kind_of(c, index) == DeclarationKind.capability_) != capabilities {
+                    continue
+                }
+            var at = 0
+            for member in members_of(c, index) {
+                c.current = index
+                c.member_errors[(index, at)] = declared_errors(inout c, c.entries[index].declared.source,
+                    effect_entries(member))
+                at += 1
+            }
         }
     }
 }

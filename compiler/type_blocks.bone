@@ -83,8 +83,8 @@ effects { pure }
             }
             reached(Ty.never)
         }
-        fail_statement(_, failure) => {
-            fail_statement(inout c, failure)
+        fail_statement(span, failure) => {
+            fail_statement(inout c, span.start, failure)
             reached(Ty.never)
         }
         unreachable_statement(_) => (Ty.never, true)
@@ -112,6 +112,12 @@ effects { pure }
         assignment(_, _, _, _) => assignment_effect(inout c, statement)
         return_statement(span, value) => {
             let value_type = expected_type(inout c, value, c.expected_return)
+            if expected_authority(c) is some(root) {
+                if origin_at(c, key_of(c, value), true) != Option.some([root]) {
+                    report(inout c, span.start, "BONE-AUTHORITY-001",
+                        "returned capability does not derive from the declared authority source")
+                }
+            }
             if !assignable(inout c, c.expected_return, value_type, Option.some(c_start(value))) {
                 report(inout c, span.start, "BONE-TYPE-004", "return type mismatch: expected "
                     + kind_name(c.expected_return) + ", found " + kind_name(value_type))
@@ -252,6 +258,9 @@ effects { pure }
     if local is some(id) {
         if variable || get(c.call_uses, id) == Option.some(1) { value = closed_signature(inout c, value) }
         c.locals[id] = value
+        let initializer_key = key_of(c, initializer)
+        c.local_capability_origins[id] = origin_at(c, initializer_key, true)
+        c.local_operation_origins[id] = origin_at(c, initializer_key, false)
     }
     return (if value == Ty.never { value } else { Ty.unit }, true)
 }
@@ -309,6 +318,9 @@ function assignment_effect(c: inout Checker, statement: Statement) -> (Ty, Bool)
         && assignable(inout c, expected, value, Option.some(c_start(value_expression)))
     if valid_target && !fits {
         report(inout c, span.start, "BONE-TYPE-002", "assignment value is not assignable to the mutable local's fixed type")
+    }
+    if fits && value != Ty.never {
+        assignment_authority(inout c, span.start, target, target_type, value_expression, value, root)
     }
     return (if value == Ty.never { value } else { Ty.unit }, true)
 }
@@ -858,9 +870,13 @@ effects { pure }
 function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr, dropped: Bool) -> Ty effects { pure } {
     let try_expr(_, operation, recovery) = expression else { return Ty.error }
     let operation_key = key_of(c, operation)
+    let outer_operand = c.try_operand
     c.try_call = Option.some(operation_key)
+    c.try_key = Option.some(key)
+    c.try_operand = Option.some(bare(operation) is update(_, _, _))
     let call_type = expected_type(inout c, operation, c.expected)
     c.try_call = Option.none
+    c.try_operand = outer_operand
     let (known, pending) = call_failure(c, operation_key, operation, true)
     let doubted = call_doubted(c, operation)
     if doubted { failure_doubted(inout c) }
@@ -1015,6 +1031,7 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
         }
     }
     failure_propagates(inout c, propagated, [])
+    c.try_errors[key] = propagated
     if dropped && !takes_result { return dropped_branch(result, call_type, !have_result) }
     if dropped { return result }
     if !takes_result { return call_type }
@@ -1085,10 +1102,15 @@ function fails_guard(c: inout Checker, error_expression: Expr) -> () effects { p
     c.pure_context = "the error of a fails line"
     let error = expected_type(inout c, error_expression, expected)
     c.pure_context = ""
-    if error is error | unknown | never || !valid_error_type(c, error) { return }
-    if inferred_owner(c, owner) {
+    if error is error | unknown | never { return }
+    if !valid_error_type(c, error) {
+        report(inout c, c_start(error_expression), "BONE-FAIL-009", invalid_error())
+    } else if inferred_owner(c, owner) {
         let routine(declaration) = owner else { return }
         c.errors[declaration] = add_error(c.errors[declaration], error)
+    } else if !owner_declares(c, owner, error) {
+        report_named(inout c, c_start(error_expression), "BONE-FAIL-004",
+            "the function does not declare this error: add fails<", error, "> to its effects")
     }
 }
 
@@ -1104,8 +1126,12 @@ function refinement(c: inout Checker, index: Int64, predicate: Expr, error: Opti
         c.pure_context = "the error of a refined type"
         let error_type = plain_type(inout c, written)
         c.pure_context = ""
-        if !(error_type is error | unknown | never) && valid_error_type(c, error_type) {
+        if error_type is error | unknown | never {
+            // Reported where the error went wrong.
+        } else if valid_error_type(c, error_type) {
             c.refinement_errors[index] = error_type
+        } else {
+            report(inout c, c_start(written), "BONE-FAIL-009", invalid_error())
         }
     }
     c.pure_context = "a refinement predicate"
@@ -1135,6 +1161,7 @@ function settle_failures(c: inout Checker) -> () effects { pure } {
         }
     }
     for index in 0 .. length(c.entries) { c.error_states[index] = 2 }
+    for site in c.sites { settle_site(inout c, site) }
     for index in 0 .. length(c.entries) {
         if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.function_ { continue }
         enter(inout c, index, -1, -1)
@@ -1160,6 +1187,95 @@ function settle_failures(c: inout Checker) -> () effects { pure } {
     }
     c.member = -1
     c.trait_method = -1
+}
+
+/// Whether the owner declares the error.
+function owner_declares(c: Checker, owner: Owner, error: Ty) -> Bool effects { pure } {
+    let errors = match owner {
+        routine(declaration) => c.errors[declaration]
+        member(declaration, index) | method(declaration, index) => member_errors_of(c, declaration, index)
+        _ => []
+    }
+    return any known in errors { known == error }
+}
+
+/// The errors, spelled as the C checker's buffer of 160 bytes holds them.
+function spell_errors(c: Checker, errors: List<Ty>) -> Text effects { pure } {
+    var spelled = ""
+    for failure in errors {
+        if spelled != "" { spelled += ", " }
+        spelled += spell(c, failure, 0)
+    }
+    return if length(spelled) > 159 { slice(spelled, 0, 159) } else { spelled }
+}
+
+/// The rules for `try` applied to a call or an update.
+function settle_site(c: inout Checker, site: Site) -> () effects { pure } {
+    let (source, start, _) = site.key
+    c.source = source
+    let (known, _) = call_failure(c, site.key, site.expression, site.tried is some(_))
+    let update = bare(site.expression) is update(_, _, _)
+    if call_doubted(c, site.expression) || (update && type_at(c, site.key) == Ty.error) {
+        // Reported where the called function, or the update, goes wrong.
+        return
+    }
+    if length(known) == 0 {
+        let some(tried) = site.tried else { return }
+        let (_, try_start, _) = tried
+        if update {
+            report(inout c, try_start, "BONE-FAIL-002",
+                "this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can")
+            return
+        }
+        // A callback with an open effect row fails with whatever the row
+        // stands for; that is the enclosing function's own row.
+        let open_row = match bare(site.expression) {
+            call(_, callee, _, _) => type_at(c, key_of(c, callee)) is signature(_, _, _, _, tail) && tail >= 0
+            _ => false
+        }
+        report(inout c, try_start, "BONE-FAIL-002", if open_row {
+            "this call names no error type: what it can fail with is carried by its effect-row parameter and propagates without 'try'"
+        } else {
+                "this call cannot fail, so it must not be marked with 'try'"
+            })
+        return
+    }
+    let spelled = spell_errors(c, known)
+    if site.owner is pure_code {
+        report(inout c, start, "BONE-FAIL-008", site.pure_context + " cannot fail, but this call can fail with " + spelled)
+        return
+    }
+    let some(tried) = site.tried else {
+        if site.within is some(in_update) {
+            report(inout c, start, "BONE-FAIL-001", "this call can fail with " + spelled
+                + ": mark it with its own 'try'; the 'try' before " + if in_update {
+                    "the update covers only the update, as in 'try (try load(id)) with { ... }'"
+                } else {
+                    "the call covers only that call, not the calls among its operands"
+                })
+        } else {
+            report(inout c, start, "BONE-FAIL-001", "this call can fail with " + spelled + ": mark it with 'try'")
+        }
+        return
+    }
+    let propagated = match get(c.try_errors, tried) {
+        some(errors) => errors
+        none => known
+    }
+    let declared = match site.owner {
+        member(_, _) | method(_, _) => true
+        routine(_) => !inferred_owner(c, site.owner)
+        _ => false
+    }
+    if !declared { return }
+    let (_, try_start, _) = tried
+    for failure in propagated {
+        if !owner_declares(c, site.owner, failure) {
+            report_named(inout c, try_start, "BONE-FAIL-003",
+                "this call's error propagates, but the enclosing function does not declare it: add fails<", failure,
+                "> to its effects, or recover from it")
+        }
+    }
 }
 
 function member_errors_of(c: Checker, declaration: Int64, index: Int64) -> List<Ty> effects { pure } {

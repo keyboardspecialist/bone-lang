@@ -10,9 +10,10 @@ directory of the corpus and the examples that holds Bone files, and
 compiler/, as `bone check DIRECTORY` takes it, goes through the compiler in
 compiler/ and through `bone check`, in these trees:
 
-    corpus      the files as they are: resolver and type checker, with the
-                references and types of every package `bone check` accepts
-                against those `bone inspect` lists
+    corpus      the files as they are: resolver, type checker and effect
+                checker, with the references, types and effect rows of
+                every package `bone check` accepts against those `bone
+                inspect` lists
     unimported  each file without its first `use` line: both
     doubled     each file with its last declaration written twice: resolver
     retyped     each file with its first Int64 written Bool: type checker
@@ -22,7 +23,7 @@ compiler/ and through `bone check`, in these trees:
 
 compiler_resolver.py says what the resolver's comparison requires, and
 compiler_typecheck.py the type checker's; their lines and failures are
-prefixed `resolver:` and `types:`. The compiler runs from --module, a
+prefixed `resolver:`, `types:` and `effects:`. The compiler runs from --module, a
 module `bone build` made of compiler/, else in the interpreter; with many
 units to each run and the runs and `bone check` in parallel.
 """
@@ -48,7 +49,7 @@ ROOT = resolver.ROOT
 # compiler prints the resolver's verdict before the type checker's, so a
 # `--types` run serves both.
 TREES = [
-    ("corpus", None, ["--types"], ["--references", "--typed"], ("resolver", "types")),
+    ("corpus", None, ["--effects"], ["--references", "--typed", "--effects"], ("resolver", "types", "effects")),
     ("unimported", resolver.without_import, ["--types"], ["--types"], ("resolver", "types")),
     ("doubled", resolver.doubled, ["--resolve"], ["--resolve"], ("resolver",)),
     ("retyped", typecheck.retyped, ["--types"], ["--types"], ("types",)),
@@ -92,11 +93,13 @@ def in_c(bone, root, unit, listing):
     types `bone inspect` lists."""
     done = subprocess.run([bone, "check", "--diagnostic-format=json", unit], capture_output=True, cwd=root)
     result = {"resolver": resolver.in_c(done.stdout, done.returncode),
-              "types": typecheck.in_c(done.stdout, done.returncode)}
+              "types": typecheck.in_c(done.stdout, done.returncode),
+              "effects": typecheck.effects_in_c(done.stdout)}
     if listing and done.returncode == 0:
         artifacts = json.loads(bone_runs.run([bone, "inspect", unit], cwd=root))["artifacts"]
         result["references"] = resolver.inspected(artifacts)
         result["typed"] = typecheck.inspected(artifacts)
+        result["rows"] = typecheck.effect_rows(artifacts)
     return result
 
 
@@ -152,6 +155,10 @@ def main():
                     more, counts = typecheck.compare(label, kind, units, bone_results, c, listing)
                     failures += ["types: " + failure for failure in more]
                     totals.update(counts)
+                if "effects" in comparisons:
+                    print("effects: ", end="")
+                    more, counts = typecheck.compare_effects(label, kind, units, bone_results, c, listing)
+                    failures += ["effects: " + failure for failure in more]
             kinds.clear()
             runs.clear()
             checks.clear()

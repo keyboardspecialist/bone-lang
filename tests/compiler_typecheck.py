@@ -21,6 +21,8 @@ the C compiler does not resolve are left to the resolver's comparison
 For every package the C compiler checks without errors, the type the Bone
 checker gives each expression and each local outside the prelude must be
 the one `bone inspect` lists.
+
+On the corpus as it is, the effect checker too (see compare_effects).
 """
 
 import collections
@@ -43,14 +45,9 @@ SHARED = {
 }
 
 # What the C type checker reports that later stages of the port take on:
-# failure sites and authority (stage 3).
-OUT_OF_SCOPE_MESSAGES = {
-    "BONE-TYPE-015": ("capability operation receiver has no known parameter authority",
-                      "capability operation has no known receiver authority",
-                      "derived capability source has no known root authority"),
-}
-OUT_OF_SCOPE_CODES = ("BONE-FAIL-001", "BONE-FAIL-002", "BONE-FAIL-003", "BONE-FAIL-004", "BONE-FAIL-008",
-                      "BONE-FAIL-009", "BONE-AUTHORITY-001")
+# nothing since stage 3.
+OUT_OF_SCOPE_MESSAGES = {}
+OUT_OF_SCOPE_CODES = ()
 
 
 def retyped(text):
@@ -275,4 +272,99 @@ def compare(label, kind, units, bone, c, listing):
           f"alike in scope" + (f"; types alike in {counts['typed alike']}/{counts['typed']} packages, "
                                f"{counts['expressions']} expressions and {counts['locals']} locals"
                                if listing else ""))
+    return failures, counts
+
+
+# The effect checker (src/effectcheck.c) runs once the types check. Of the
+# BONE-EFFECT-010 errors it reports, only these are its own: the others come
+# from validating guards as contract predicates (src/contract.c).
+EFFECT_CHECKER_010 = ("effect requires an explicit lexical capability authority",
+                      "static authority is unavailable; use a lexical capability parameter")
+
+
+def effects_in_c(output):
+    """The errors of the C effect checker for a unit, from the output of
+    `bone check --diagnostic-format=json`: None when its types do not
+    check, else the errors in order."""
+    data = json.loads(output.decode().splitlines()[0])
+    if isinstance(data, dict):
+        return None
+    errors = [d for d in data if d["severity"] == "error"]
+    if any(resolver.from_loader(d) or resolver.from_resolver(d) or from_type_checker(d) for d in errors):
+        return None
+    return [resolver.describe(d) for d in errors if d["code"].startswith("BONE-EFFECT-")
+            and (d["code"] != "BONE-EFFECT-010" or d["message"] in EFFECT_CHECKER_010)]
+
+
+def effect_rows(artifacts):
+    """The effect row `bone inspect` lists for each function, lambda and
+    test outside the prelude, as the Bone checker prints them: `row PLACE
+    inferred|declared open|closed` and the atoms, sorted."""
+    declared = {}
+    for definition in artifacts["hir"]["definitions"]:
+        span = artifacts["syntax"]["declarations"][int(definition["syntaxDeclaration"].split(":")[1])]["span"]
+        declared[definition["semanticId"]] = f"{span['file']} {span['start']}"
+    applications = {application["id"]: application for application in artifacts["types"]["applications"]}
+
+    def spell(ty):
+        simple = {"int64": "Int64", "bool": "Bool", "text": "Text", "unit": "()"}
+        if ty["kind"] in simple:
+            return simple[ty["kind"]]
+        if ty["kind"] == "nominal":
+            return "{" + declared[ty["definition"]] + "}"
+        application = applications[ty["snapshotRef"]]
+        arguments = ", ".join(spell(argument) for argument in application["arguments"])
+        if application["constructor"] == "tuple":
+            return "(" + arguments + ")"
+        return "{" + declared[application["definition"]] + "}<" + arguments + ">"
+
+    lines = []
+    for row in artifacts["effects"]["rows"]:
+        place = declared.get(row["owner"], "<prelude>")
+        if row["ownerKind"] != "function" or place.startswith("<prelude>"):
+            continue
+        line = (f"row {place} {'inferred' if row['inferred'] else 'declared'} "
+                f"{'closed' if row['rowTail'] is None else 'open'}")
+        for atom in row["atoms"]:
+            authority = atom["authority"]
+            if authority["kind"] == "error":
+                line += "; fails " + spell(atom["error"])
+            else:
+                line += f"; {atom['name']} {authority['kind']}" + (
+                    f" {authority['parameter']}" if authority["parameter"] else "")
+        lines.append(line)
+    return sorted(lines)
+
+
+def compare_effects(label, kind, units, bone, c, listing):
+    """Compares the Bone effect checker with the C one on units whose types
+    check: the same errors in order and, with listing, for every package
+    the C compiler accepts, the same rows. The failures and the counts."""
+    failures = []
+    counts = collections.Counter()
+    for unit in units:
+        errors = c[unit]["effects"]
+        if errors is None:
+            continue
+        found = bone.get(unit, {})
+        counts["effects checked"] += 1
+        counts["effects rejected"] += bool(errors)
+        if found.get("effects") != errors:
+            failures.append(f"{label} {unit}: effects\n  C: {errors!r:.3000}\n  Bone: {found.get('effects')!r:.3000}")
+        elif errors:
+            counts["effects rejected alike"] += 1
+        rows = c[unit].get("rows")
+        if listing and rows is not None:
+            counts["rows"] += len(rows)
+            counts["row packages"] += 1
+            have = sorted(found.get("rows", []))
+            if have != rows:
+                failures.append(f"{label} {unit}: effect rows differ\n  only in C {sorted(set(rows) - set(have))[:5]}"
+                                f"\n  only in Bone {sorted(set(have) - set(rows))[:5]}")
+            else:
+                counts["row packages alike"] += 1
+    print(f"{label} {kind}: {counts['effects checked']} units whose types check, "
+          f"{counts['effects rejected alike']}/{counts['effects rejected']} rejected alike"
+          + (f"; rows alike in {counts['row packages alike']}/{counts['row packages']} packages, "
+             f"{counts['rows']} rows" if listing else ""))
     return failures, counts

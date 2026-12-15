@@ -1,0 +1,335 @@
+module typecheck
+
+use resolved.{DeclarationKind, Target}
+use syntax.{Argument, Arm, Block, Clause, Expr, Function, Statement}
+use types.Ty
+
+// The authority of capability values (`bone_type_expression_origin` and
+// its callers): the capability parameters of its function that a
+// capability value, or an operation bound to one, derives from. An origin
+// is a sorted list of roots, a root being a parameter by its source and the
+// start of its name; none when it is not known, and an empty list for a
+// capability built on no source, which holds no authority. A value of a
+// tuple type has the origins of its elements joined.
+
+/// The origin of the expression at key: of its capability, or with
+/// capability false of the operation it is.
+function origin_at(c: Checker, key: (Int64, Int64, Int64), of_capability: Bool) -> Option<List<(Int64, Int64)>>
+effects { pure }
+{
+    let found = if of_capability { get(c.capability_origins, key) } else { get(c.operation_origins, key) }
+    return match found {
+        some(origin) => origin
+        none => Option.none
+    }
+}
+
+function local_origin(c: Checker, local: Int64, of_capability: Bool) -> Option<List<(Int64, Int64)>> effects { pure } {
+    let found = if of_capability { get(c.local_capability_origins, local) } else { get(c.local_operation_origins, local) }
+    return match found {
+        some(origin) => origin
+        none => Option.none
+    }
+}
+
+/// The roots of both origins; none when either is unknown.
+function union_origin(left: Option<List<(Int64, Int64)>>, right: Option<List<(Int64, Int64)>>)
+    -> Option<List<(Int64, Int64)>>
+effects { pure }
+{
+    let some(left_roots) = left else { return Option.none }
+    let some(right_roots) = right else { return Option.none }
+    var roots: List<(Int64, Int64)> = []
+    var at = 0
+    var other = 0
+    while at < length(left_roots) || other < length(right_roots) decreases {
+        length(left_roots) + length(right_roots) - at - other
+    } {
+        if other == length(right_roots) || (at < length(left_roots) && before(left_roots[at], right_roots[other])) {
+            roots += [left_roots[at]]
+            at += 1
+        } else if at == length(left_roots) || before(right_roots[other], left_roots[at]) {
+            roots += [right_roots[other]]
+            other += 1
+        } else {
+            roots += [left_roots[at]]
+            at += 1
+            other += 1
+        }
+    }
+    return Option.some(roots)
+}
+
+function before(left: (Int64, Int64), right: (Int64, Int64)) -> Bool effects { pure } {
+    let (left_source, left_start) = left
+    let (right_source, right_start) = right
+    return left_source < right_source || (left_source == right_source && left_start < right_start)
+}
+
+/// The origin of one root.
+function singleton(root: Option<(Int64, Int64)>) -> Option<List<(Int64, Int64)>> effects { pure } {
+    return match root {
+        some(found) => Option.some([found])
+        none => Option.none
+    }
+}
+
+/// The parameter a function's result derives from, `authority { result
+/// derives_from p }`.
+function authority_parameter(c: Checker, declaration: Int64) -> Option<(Int64, Int64)> effects { pure } {
+    if kind_of(c, declaration) != DeclarationKind.function_ || c.entries[declaration].declared.lambda {
+        return Option.none
+    }
+    let declared = function_of(c, declaration)
+    for clause in declared.clauses {
+        let authority(_, source) = clause else { continue }
+        let name = declared_text(c, declaration, source)
+        for parameter in declared.parameters {
+            if declared_text(c, declaration, parameter.name) == name {
+                return Option.some((c.entries[declaration].declared.source, parameter.name.start))
+            }
+        }
+    }
+    return Option.none
+}
+
+/// Whether an operation's result derives from its capability's source,
+/// `authority { result derives_from Self }`.
+function derives_from_self(operation: Function) -> Bool effects { pure } {
+    return any clause in operation.clauses { clause is authority(_, _) }
+}
+
+/// The source of a capability as a root.
+function source_root(c: Checker, capability_id: Int64) -> Option<(Int64, Int64)> effects { pure } {
+    let some(source) = capability_source(c, capability_id) else { return Option.none }
+    return Option.some((c.entries[capability_id].declared.source, source.name.start))
+}
+
+/// The root the result of the code being checked must derive from.
+function expected_authority(c: Checker) -> Option<(Int64, Int64)> effects { pure } {
+    if c.member >= 0 {
+        if !derives_from_self(members_of(c, c.current)[c.member]) { return Option.none }
+        return source_root(c, c.current)
+    }
+    return authority_parameter(c, c.current)
+}
+
+/// Records the origins of a checked expression.
+function record_origins(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr, ty: Ty) -> () effects { pure } {
+    let of_capability = expression_origin(c, key, expression, ty, true)
+    if of_capability is some(_) || get(c.capability_origins, key) is some(_) { c.capability_origins[key] = of_capability }
+    let operation = expression_origin(c, key, expression, ty, false)
+    if operation is some(_) || get(c.operation_origins, key) is some(_) { c.operation_origins[key] = operation }
+}
+
+/// Records the origins of a checked block.
+function record_block_origins(c: inout Checker, key: (Int64, Int64, Int64), block: Block, ty: Ty) -> () effects { pure } {
+    for of_capability in [true, false] {
+        let origin = if ty is tuple(_) || (if of_capability { is_capability(c, ty) } else { ty is operation(_, _) }) {
+            block_origin(c, block, of_capability)
+        } else {
+            Option.none
+        }
+        if of_capability {
+            if origin is some(_) || get(c.capability_origins, key) is some(_) { c.capability_origins[key] = origin }
+        } else if origin is some(_) || get(c.operation_origins, key) is some(_) {
+            c.operation_origins[key] = origin
+        }
+    }
+}
+
+function expression_origin(c: Checker, key: (Int64, Int64, Int64), expression: Expr, ty: Ty, of_capability: Bool)
+    -> Option<List<(Int64, Int64)>>
+effects { pure }
+{
+    let tuple = ty is tuple(_)
+    if !tuple && !(if of_capability { is_capability(c, ty) } else { ty is operation(_, _) }) { return Option.none }
+    return match expression {
+        old(_, operand) => origin_at(c, key_of(c, operand), of_capability)
+        result(_) => if of_capability && c.in_contract { singleton(expected_authority(c)) } else { Option.none }
+        tuple(_, elements) => {
+            var origin: Option<List<(Int64, Int64)>> = Option.none
+            for element in elements {
+                let element_origin = origin_at(c, key_of(c, element), of_capability)
+                if element_origin is some(_) {
+                    origin = if origin is none { element_origin } else { union_origin(origin, element_origin) }
+                }
+            }
+            origin
+        }
+        field(_, base, _) => {
+            let base_key = key_of(c, base)
+            if type_at(c, base_key) is tuple(_) {
+                origin_at(c, base_key, of_capability)
+            } else if !of_capability {
+                origin_at(c, base_key, true)
+            } else {
+                Option.none
+            }
+        }
+        call(_, callee, arguments, _) => if of_capability { call_origin(c, callee, arguments) } else { Option.none }
+        record_literal(_, type_name, fields) => {
+            if !of_capability { return Option.none }
+            let declaration(capability_id) = callee_target(c, type_name) else { return Option.none }
+            if kind_of(c, capability_id) != DeclarationKind.capability_ { return Option.none }
+            if capability_source(c, capability_id) is none {
+                if length(fields) == 0 { Option.some([]) } else { Option.none }
+            } else if length(fields) == 0 {
+                Option.none
+            } else {
+                origin_at(c, key_of(c, field_value(fields[0])), true)
+            }
+        }
+        name(span) => {
+            let some(local(id)) = get(c.refs, (c.source, span.start)) else { return Option.none }
+            if c.resolution.locals[id].owner != c.current { return Option.none }
+            local_origin(c, id, of_capability)
+        }
+        block(inner) => block_origin(c, inner, of_capability)
+        conditional(_, _, then_block, else_branch) => {
+            var joined = Joined { origin = Option.none, have = false, known = true }
+            joined = join_branch(c, joined, (c.source, then_block.span.start, then_block.span.end), of_capability)
+            joined = match else_branch {
+                some(other) => join_branch(c, joined, key_of(c, other), of_capability)
+                none => Joined { origin = Option.none, have = false, known = false }
+            }
+            joined_origin(joined)
+        }
+        match_expr(_, _, arms) => joined_origin(join_arms(c, Joined { origin = Option.none, have = false, known = true },
+            arms, of_capability))
+        try_expr(_, operation, recovery) => {
+            let first = join_branch(c, Joined { origin = Option.none, have = false, known = true }, key_of(c, operation),
+                of_capability)
+            joined_origin(match recovery {
+                some(arms) => join_arms(c, first, arms, of_capability)
+                none => first
+            })
+        }
+        _ => Option.none
+    }
+}
+
+/// What a call returns derives from the argument given for the callee's
+/// authority parameter, or for an operation from its receiver.
+function call_origin(c: Checker, callee: Expr, arguments: List<Argument>) -> Option<List<(Int64, Int64)>> effects { pure } {
+    let callee_key = key_of(c, callee)
+    match type_at(c, callee_key) {
+        function_value(declaration) => {
+            if authority_parameter(c, declaration) is some((_, start)) {
+                let parameters = function_of(c, declaration).parameters
+                var index = 0
+                for argument in arguments {
+                    if index >= length(parameters) { break }
+                    if parameters[index].name.start == start { return origin_at(c, key_of(c, argument.value), true) }
+                    index += 1
+                }
+            }
+        }
+        operation(capability_id, index) => {
+            if derives_from_self(members_of(c, capability_id)[index]) { return origin_at(c, callee_key, false) }
+        }
+        _ => ()
+    }
+    return Option.none
+}
+
+/// The origins of the branches of an `if`, a `match` or a `try` so far:
+/// whether one has a value, and whether each so far is known.
+record Joined { origin: Option<List<(Int64, Int64)>>, have: Bool, known: Bool }
+
+function join_branch(c: Checker, joined: Joined, key: (Int64, Int64, Int64), of_capability: Bool) -> Joined effects { pure } {
+    if !joined.known { return joined }
+    let ty = type_at(c, key)
+    if ty == Ty.never { return joined }
+    let value_origin = origin_at(c, key, of_capability)
+    if ty is unknown | error || value_origin is none { return Joined { origin = Option.none, have = false, known = false } }
+    if !joined.have { return Joined { origin = value_origin, have = true, known = true } }
+    let origin = union_origin(joined.origin, value_origin)
+    return Joined { origin, have = true, known = origin is some(_) }
+}
+
+function join_arms(c: Checker, joined: Joined, arms: List<Arm>, of_capability: Bool) -> Joined effects { pure } {
+    var result = joined
+    for arm in arms { result = join_branch(c, result, key_of(c, arm.value), of_capability) }
+    return result
+}
+
+function joined_origin(joined: Joined) -> Option<List<(Int64, Int64)>> effects { pure } {
+    return if joined.known && joined.have { joined.origin } else { Option.none }
+}
+
+/// A block's origin is that of the value of its last statement reached.
+function block_origin(c: Checker, block: Block, of_capability: Bool) -> Option<List<(Int64, Int64)>> effects { pure } {
+    var result: Option<List<(Int64, Int64)>> = Option.none
+    var terminated = false
+    for statement in block.statements {
+        let value_key = match statement {
+            while_loop(_, _, _, body) | loop_forever(_, _, body) => Option.some((c.source, body.span.start, body.span.end))
+            break_statement(_) | continue_statement(_) | unreachable_statement(_) => Option.none
+            let_binding(_, _, _, value, _) | var_binding(_, _, _, value, _) | assignment(_, _, _, value) => {
+                Option.some(key_of(c, value))
+            }
+            fail_statement(_, value) | panic_statement(_, value) | return_statement(_, value) | expression(value) => {
+                Option.some(key_of(c, value))
+            }
+            require_statement(_, _, fallback) => Option.some((c.source, fallback.span.start, fallback.span.end))
+            for_loop(span, _) => Option.some((c.source, span.start, span.end))
+        }
+        let some(found) = value_key else {
+            if !terminated { result = Option.none }
+            if statement is unreachable_statement(_) { terminated = true }
+            continue
+        }
+        if terminated { continue }
+        let value = type_at(c, found)
+        let expression_statement = statement is expression(_) | for_loop(_, _)
+        result = if expression_statement && !(value is never | unknown | error) {
+            origin_at(c, found, of_capability)
+        } else {
+            Option.none
+        }
+        terminated = statement is return_statement(_, _) | break_statement(_) | continue_statement(_)
+            | panic_statement(_, _) | fail_statement(_, _)
+            || (!(statement is require_statement(_, _, _)) && value == Ty.never)
+    }
+    return result
+}
+
+/// Whether a value of the type may carry authority that an assignment
+/// replaces (`bone_type_projected_assignment_has_authority`).
+function assignment_has_authority(c: Checker, ty: Ty) -> Bool effects { pure } {
+    if ty is self_type(_) | operation(_, _) { return true }
+    if ty is function_value(_) | signature(_, _, _, _, _) { return false }
+    return has_capability(c, ty, 0, [], false, true)
+}
+
+/// An assignment that fits may not replace authority it cannot track.
+function assignment_authority(c: inout Checker, start: Int64, target: Expr, target_type: Ty, value_expression: Expr,
+    value: Ty, root: Option<(Int64, Bool)>) -> ()
+effects { pure }
+{
+    let some((local, projected)) = root else { return }
+    let target_key = key_of(c, target)
+    let value_key = key_of(c, value_expression)
+    let carries = assignment_has_authority(c, target_type) || assignment_has_authority(c, value)
+    if !projected && carries && origin_at(c, target_key, true) is none && origin_at(c, target_key, false) is none
+        && origin_at(c, value_key, true) is none && origin_at(c, value_key, false) is none {
+            report(inout c, start, "BONE-AUTHORITY-001", "whole assignment cannot replace untracked nested authority")
+        } else if projected && (carries || origin_at(c, target_key, true) is some(_)
+        || origin_at(c, value_key, true) is some(_)) {
+        report(inout c, start, "BONE-AUTHORITY-001", "projected assignment of authority-bearing values is unsupported")
+    } else if !projected && (origin_at(c, value_key, true) != local_origin(c, local, true)
+        || origin_at(c, value_key, false) != local_origin(c, local, false)) {
+        report(inout c, start, "BONE-AUTHORITY-001", "assignment changes the mutable local's authority provenance")
+    }
+}
+
+/// What a function's or an operation's body produces must derive from
+/// the root its authority clause names.
+function body_authority(c: inout Checker, body: Block, body_type: Ty, start: Int64, message: Text) -> () effects { pure } {
+    let some(root) = expected_authority(c) else { return }
+    if body_type == Ty.never { return }
+    if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some([root]) {
+        report(inout c, start, "BONE-AUTHORITY-001", message)
+    }
+}
