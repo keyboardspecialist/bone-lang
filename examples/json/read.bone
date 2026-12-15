@@ -21,21 +21,23 @@ ensures { result >= 0 && result <= 4 && offset + result <= length(input) }
 {
     let first = input[offset]
     let second = byte_at(input, offset + 1)
+    // The size of the character and the range of its second byte, as
+    // table 3-7 of the Unicode standard writes them.
     let (size, low, high) = match first {
-        0x00 .. 0x80 => (1, 0x80, 0xC0)
-        0xC2 .. 0xE0 => (2, 0x80, 0xC0)
-        0xE0 => (3, 0xA0, 0xC0)
-        0xE1 .. 0xED | 0xEE .. 0xF0 => (3, 0x80, 0xC0)
-        0xED => (3, 0x80, 0xA0)
-        0xF0 => (4, 0x90, 0xC0)
-        0xF1 .. 0xF4 => (4, 0x80, 0xC0)
-        0xF4 => (4, 0x80, 0x90)
+        0x00 ..= 0x7F => (1, 0x80, 0xBF)
+        0xC2 ..= 0xDF => (2, 0x80, 0xBF)
+        0xE0 => (3, 0xA0, 0xBF)
+        0xE1 ..= 0xEC | 0xEE ..= 0xEF => (3, 0x80, 0xBF)
+        0xED => (3, 0x80, 0x9F)
+        0xF0 => (4, 0x90, 0xBF)
+        0xF1 ..= 0xF3 => (4, 0x80, 0xBF)
+        0xF4 => (4, 0x80, 0x8F)
         _ => (0, 0, 0)
     }
     if size <= 1 { return size }
-    if second < low || second >= high { return 0 }
+    if second < low || second > high { return 0 }
     for index in offset + 2 .. offset + size {
-        if !(byte_at(input, index) is 0x80 .. 0xC0) { return 0 }
+        if !(byte_at(input, index) is 0x80 ..= 0xBF) { return 0 }
     }
     return size
 }
@@ -65,11 +67,11 @@ ensures { result.0 >= 1 && result.1 >= 1 && result.1 <= offset + 1 }
     var column = 1
     for index in 0 .. offset {
         match input[index] {
-            0x0A => {
+            '\n' => {
                 line += 1
                 column = 1
             }
-            0x80 .. 0xC0 => ()
+            0x80 ..= 0xBF => ()
             _ => { column += 1 }
         }
     }
@@ -101,7 +103,7 @@ requires { offset >= 0 && offset <= length(input) }
 ensures { result >= offset && result <= length(input) }
 {
     var at = offset
-    while at < length(input) && input[at] is 0x20 | 0x09 | 0x0A | 0x0D
+    while at < length(input) && input[at] is ' ' | '\t' | '\n' | '\r'
     decreases { length(input) - at } {
         at += 1
     }
@@ -135,19 +137,19 @@ decreases { 2 * (deepest() - depth) + 1 }
 {
     let start = at
     return match byte_at(input, start) {
-        0x7B => try parse_object(input, text, inout at, depth)
-        0x5B => try parse_array(input, text, inout at, depth)
-        0x22 => Json.text(try parse_text(input, text, inout at))
-        0x2D | 0x30 .. 0x3A => try parse_number(input, text, inout at)
-        0x74 => {
+        '{' => try parse_object(input, text, inout at, depth)
+        '[' => try parse_array(input, text, inout at, depth)
+        '"' => Json.text(try parse_text(input, text, inout at))
+        '-' | '0' ..= '9' => try parse_number(input, text, inout at)
+        't' => {
             try expect_word(input, text, inout at, "true")
             Json.boolean(true)
         }
-        0x66 => {
+        'f' => {
             try expect_word(input, text, inout at, "false")
             Json.boolean(false)
         }
-        0x6E => {
+        'n' => {
             try expect_word(input, text, inout at, "null")
             Json.null
         }
@@ -172,13 +174,13 @@ requires { at >= 0 && at < length(input) }
 /// The array at at, which starts with `[`.
 function parse_array(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
 effects { fails<JsonError> }
-requires { at >= 0 && at < length(input) && input[at] == 0x5B && depth >= 0 }
+requires { at >= 0 && at < length(input) && input[at] == '[' && depth >= 0 }
 decreases { 2 * (deepest() - depth) }
 {
     if depth == deepest() { fail error_at(input, at, Problem.too_deep) }
     at = skip_space(input, at + 1)
     var elements: List<Json> = []
-    if byte_at(input, at) == 0x5D {
+    if byte_at(input, at) == ']' {
         at += 1
         return Json.array(elements)
     }
@@ -186,8 +188,8 @@ decreases { 2 * (deepest() - depth) }
         elements += [try parse_value(input, text, inout at, depth + 1)]
         at = skip_space(input, at)
         match byte_at(input, at) {
-            0x2C => { at = skip_space(input, at + 1) }
-            0x5D => {
+            ',' => { at = skip_space(input, at + 1) }
+            ']' => {
                 at += 1
                 return Json.array(elements)
             }
@@ -199,27 +201,27 @@ decreases { 2 * (deepest() - depth) }
 /// The object at at, which starts with `{`.
 function parse_object(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
 effects { fails<JsonError> }
-requires { at >= 0 && at < length(input) && input[at] == 0x7B && depth >= 0 }
+requires { at >= 0 && at < length(input) && input[at] == '{' && depth >= 0 }
 decreases { 2 * (deepest() - depth) }
 {
     if depth == deepest() { fail error_at(input, at, Problem.too_deep) }
     at = skip_space(input, at + 1)
     var members: List<(Text, Json)> = []
-    if byte_at(input, at) == 0x7D {
+    if byte_at(input, at) == '}' {
         at += 1
         return Json.object(members)
     }
     loop decreases { length(input) - at } {
-        if byte_at(input, at) != 0x22 { fail unexpected(input, text, at, "a string key") }
+        if byte_at(input, at) != '"' { fail unexpected(input, text, at, "a string key") }
         let key = try parse_text(input, text, inout at)
         at = skip_space(input, at)
-        if byte_at(input, at) != 0x3A { fail unexpected(input, text, at, "':'") }
+        if byte_at(input, at) != ':' { fail unexpected(input, text, at, "':'") }
         at = skip_space(input, at + 1)
         members += [(key, try parse_value(input, text, inout at, depth + 1))]
         at = skip_space(input, at)
         match byte_at(input, at) {
-            0x2C => { at = skip_space(input, at + 1) }
-            0x7D => {
+            ',' => { at = skip_space(input, at + 1) }
+            '}' => {
                 at += 1
                 return Json.object(members)
             }
@@ -231,9 +233,9 @@ decreases { 2 * (deepest() - depth) }
 /// The value of a hexadecimal digit, or -1 for any other byte.
 function hex_value(byte: Int64) -> Int64 effects { pure } {
     return match byte {
-        0x30 .. 0x3A => byte - 0x30
-        0x41 .. 0x47 => byte - 0x37
-        0x61 .. 0x67 => byte - 0x57
+        '0' ..= '9' => byte - '0'
+        'A' ..= 'F' => byte - 'A' + 10
+        'a' ..= 'f' => byte - 'a' + 10
         _ => -1
     }
 }
@@ -255,25 +257,25 @@ ensures { result >= -1 && result <= 0xFFFF }
 /// The string at at, which starts with `"`, with its escapes decoded.
 function parse_text(input: Bytes, text: Text, at: inout Int64) -> Text
 effects { fails<JsonError> }
-requires { at >= 0 && at < length(input) && input[at] == 0x22 }
+requires { at >= 0 && at < length(input) && input[at] == '"' }
 {
     at += 1
     var out = ""
     var run = at
     loop decreases { length(input) - at } {
         match byte_at(input, at) {
-            0x22 => {
+            '"' => {
                 out += slice(text, run, at)
                 at += 1
                 return out
             }
-            0x5C => {
+            '\\' => {
                 out += slice(text, run, at)
                 out += try escape(input, text, inout at)
                 run = at
             }
             -1 => { fail unexpected(input, text, at, "'\"'") }
-            0x00 .. 0x20 => { fail error_at(input, at, Problem.control_character(input[at])) }
+            0x00 ..= 0x1F => { fail error_at(input, at, Problem.control_character(input[at])) }
             _ => { at += 1 }
         }
     }
@@ -284,19 +286,19 @@ requires { at >= 0 && at < length(input) && input[at] == 0x22 }
 /// for one character.
 function escape(input: Bytes, text: Text, at: inout Int64) -> Text
 effects { fails<JsonError> }
-requires { at >= 0 && at < length(input) && input[at] == 0x5C }
+requires { at >= 0 && at < length(input) && input[at] == '\\' }
 {
     let start = at
     let simple = match byte_at(input, start + 1) {
-        0x22 => "\""
-        0x5C => "\\"
-        0x2F => "/"
-        0x62 => code_point_text(0x08)
-        0x66 => code_point_text(0x0C)
-        0x6E => "\n"
-        0x72 => "\r"
-        0x74 => "\t"
-        0x75 => ""
+        '"' => "\""
+        '\\' => "\\"
+        '/' => "/"
+        'b' => "\u{8}"
+        'f' => "\u{C}"
+        'n' => "\n"
+        'r' => "\r"
+        't' => "\t"
+        'u' => ""
         _ => { fail error_at(input, start, Problem.invalid_escape) }
     }
     if simple != "" {
@@ -307,19 +309,19 @@ requires { at >= 0 && at < length(input) && input[at] == 0x5C }
     if unit < 0 { fail error_at(input, start, Problem.invalid_escape) }
     at = start + 6
     return match unit {
-        0xD800 .. 0xDC00 => {
-            let low = if byte_at(input, at) == 0x5C && byte_at(input, at + 1) == 0x75 {
+        0xD800 ..= 0xDBFF => {
+            let low = if byte_at(input, at) == '\\' && byte_at(input, at + 1) == 'u' {
                 hex4(input, at + 2)
             } else {
                 -1
             }
-            if !(low is 0xDC00 .. 0xE000) {
+            if !(low is 0xDC00 ..= 0xDFFF) {
                 fail error_at(input, start, Problem.lone_surrogate(unit))
             }
             at += 6
             code_point_text(0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00))
         }
-        0xDC00 .. 0xE000 => { fail error_at(input, start, Problem.lone_surrogate(unit)) }
+        0xDC00 ..= 0xDFFF => { fail error_at(input, start, Problem.lone_surrogate(unit)) }
         _ => code_point_text(unit)
     }
 }
@@ -330,7 +332,7 @@ requires { offset >= 0 && offset <= length(input) }
 ensures { result >= offset && result <= length(input) }
 {
     var at = offset
-    while at < length(input) && input[at] is 0x30 .. 0x3A decreases { length(input) - at } {
+    while at < length(input) && input[at] is '0' ..= '9' decreases { length(input) - at } {
         at += 1
     }
     return at
@@ -352,18 +354,18 @@ effects { fails<JsonError> }
 requires { at >= 0 && at < length(input) }
 {
     let start = at
-    if input[at] == 0x2D { at += 1 }
+    if input[at] == '-' { at += 1 }
     let first = at
     try expect_digits(input, text, inout at)
-    if input[first] == 0x30 && at > first + 1 { fail error_at(input, first, Problem.leading_zero) }
+    if input[first] == '0' && at > first + 1 { fail error_at(input, first, Problem.leading_zero) }
     let whole = at
-    if byte_at(input, at) == 0x2E {
+    if byte_at(input, at) == '.' {
         at += 1
         try expect_digits(input, text, inout at)
     }
-    if byte_at(input, at) is 0x45 | 0x65 {
+    if byte_at(input, at) is 'E' | 'e' {
         at += 1
-        if byte_at(input, at) is 0x2B | 0x2D { at += 1 }
+        if byte_at(input, at) is '+' | '-' { at += 1 }
         try expect_digits(input, text, inout at)
     }
     let spelling = slice(text, start, at)

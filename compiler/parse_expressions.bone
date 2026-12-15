@@ -255,7 +255,7 @@ decreases { deepest() - d }
                 fail found("BONE-PARSE-001", name, "expected a field name or tuple index after '.'")
             }
             advance(inout p)
-            if name.kind == Kind.integer && name.end - name.start > 1 && p.source[name.start] == 0x30 {
+            if name.kind == Kind.integer && name.end - name.start > 1 && p.source[name.start] == '0' {
                 fail found("BONE-PARSE-024", name,
                     "tuple projection indices cannot contain leading zeros")
             }

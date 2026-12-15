@@ -66,14 +66,14 @@ function write_value(value: Json, newline: Text, out: inout Text) -> () effects 
 /// The escape for a byte of a string, or "" when the byte stands for itself.
 function escape(byte: Int64) -> Text effects { pure } {
     return match byte {
-        0x22 => "\\\""
-        0x5C => "\\\\"
-        0x08 => "\\b"
-        0x0C => "\\f"
-        0x0A => "\\n"
-        0x0D => "\\r"
-        0x09 => "\\t"
-        0x00 .. 0x20 => "\\u" + to_lower_hex4(byte)
+        '"' => R"(\")"
+        '\\' => R"(\\)"
+        '\u{8}' => R"(\b)"
+        '\u{C}' => R"(\f)"
+        '\n' => R"(\n)"
+        '\r' => R"(\r)"
+        '\t' => R"(\t)"
+        0x00 ..= 0x1F => R"(\u)" + to_lower_hex4(byte)
         _ => ""
     }
 }
@@ -85,7 +85,7 @@ function write_text(text: Text, out: inout Text) -> () effects { pure } {
     out += "\""
     var run = 0
     for index in 0 .. length(bytes) {
-        if bytes[index] is 0x00 .. 0x20 | 0x22 | 0x5C {
+        if bytes[index] is 0x00 ..= 0x1F | '"' | '\\' {
             out += slice(text, run, index)
             out += escape(bytes[index])
             run = index + 1

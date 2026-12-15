@@ -1,7 +1,9 @@
 # Design: character literals, escapes and text lines
 
-Status: draft for the owner's approval, 2026-12-15. No compiler code lands
-before the rules in section 3 are approved.
+Status: accepted with the change below and implemented, 2026-12-15. The
+final rules, raw text literals included, are in `docs/specification.typ`
+(@lexical, @patterns, @unhandled); where this document differs, the
+specification holds.
 
 > **Owner's decisions, 2026-12-15.** All recommendations in §4 are accepted
 > except decision 5: raw and multi-line text uses the C++ form instead of `\\`

@@ -55,7 +55,7 @@ public function deepest() -> Int64 effects { pure } {
 /// U+XXXX otherwise.
 function character_name(code_point: Int64) -> Text effects { pure } {
     return match code_point {
-        0x20 .. 0x7F => "'" + code_point_text(code_point) + "'"
+        ' ' ..= '~' => "'" + code_point_text(code_point) + "'"
         _ => unicode_name(code_point)
     }
 }
@@ -84,7 +84,7 @@ public function message(problem: Problem) -> Text effects { pure } {
         control_character(code_point) =>
             "unescaped control character " + unicode_name(code_point) + " in a string"
         invalid_escape => "invalid escape in a string"
-        lone_surrogate(unit) => "unpaired surrogate \\u" + to_lower_hex4(unit) + " in a string"
+        lone_surrogate(unit) => R"(unpaired surrogate \u)" + to_lower_hex4(unit) + " in a string"
         leading_zero => "a number may not have a leading zero"
         too_deep => "arrays and objects nest more than " + to_text(deepest()) + " deep"
     }

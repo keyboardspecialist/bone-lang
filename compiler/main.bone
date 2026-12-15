@@ -11,8 +11,8 @@ public function line_and_column(source: Bytes, offset: Int64) -> (Int64, Int64) 
     var index = 0
     while index < offset && index < length(source) decreases { length(source) - index } {
         let byte = source[index]
-        if byte == 10 || byte == 13 {
-            if byte == 13 && index + 1 < length(source) && source[index + 1] == 10 {
+        if byte == '\n' || byte == '\r' {
+            if byte == '\r' && index + 1 < length(source) && source[index + 1] == '\n' {
                 index += 1
             }
             line += 1
