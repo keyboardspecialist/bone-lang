@@ -58,10 +58,10 @@ test "a missing limit is none and a bad one fails" {
 
 test "totals keep first-seen order" {
     let by_name = totals([
-            Entry { name = "carol", amount = 5 },
-            Entry { name = "alice", amount = 10 },
-            Entry { name = "carol", amount = -2 },
-        ])
+        Entry { name = "carol", amount = 5 },
+        Entry { name = "alice", amount = 10 },
+        Entry { name = "carol", amount = -2 },
+    ])
     keys(by_name) == ["carol", "alice"] && by_name["carol"] == 3 && by_name["alice"] == 10
 }
 

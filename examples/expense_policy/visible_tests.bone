@@ -17,13 +17,13 @@ function matches(
 effects { pure }
 {
     let result = decide(ExpenseClaim {
-            amount_cents = amount_cents,
-            category = category,
-            receipt = receipt,
-            employee_active = employee_active,
-            domestic = domestic,
-            submitted_days_ago = submitted_days_ago,
-        })
+        amount_cents = amount_cents,
+        category = category,
+        receipt = receipt,
+        employee_active = employee_active,
+        domestic = domestic,
+        submitted_days_ago = submitted_days_ago,
+    })
     return result.outcome == outcome
     && result.reason == reason
     && result.reimbursable_cents == reimbursable_cents

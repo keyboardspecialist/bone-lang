@@ -951,6 +951,38 @@ static void test_trailing_comma_on_unparsed_source_is_untouched(void) {
 }
 
 /* Lists, maps, indexing, `for` and quantifiers in canonical form. */
+/* Brackets opened on one line indent what follows them once, and the line
+   that closes them returns to the indentation of the line that opened them. */
+static void test_bracket_indentation(void) {
+    check_formats_to(
+        "module brackets\n"
+        "record Point {\n"
+        "    x: Int64,\n"
+        "}\n"
+        "function total(points: List<Point>) -> Int64 effects { pure } { return 0 }\n"
+        "function sample() -> Int64 effects { pure } {\n"
+        "return total([\n"
+        "Point { x = 1 },\n"
+        "Point {\n"
+        "x = 2,\n"
+        "},\n"
+        "])\n"
+        "}\n",
+        "module brackets\n"
+        "record Point {\n"
+        "    x: Int64,\n"
+        "}\n"
+        "function total(points: List<Point>) -> Int64 effects { pure } { return 0 }\n"
+        "function sample() -> Int64 effects { pure } {\n"
+        "    return total([\n"
+        "        Point { x = 1 },\n"
+        "        Point {\n"
+        "            x = 2,\n"
+        "        },\n"
+        "    ])\n"
+        "}\n");
+}
+
 static void test_data_layer_formatting(void) {
     check_formats_to(
         "module   data\n"
@@ -1110,6 +1142,7 @@ int main(void) {
     test_trailing_comma_on_unparsed_source_is_untouched();
     test_guard_and_typed_arm_formatting();
     test_data_layer_formatting();
+    test_bracket_indentation();
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

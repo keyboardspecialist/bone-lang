@@ -388,8 +388,19 @@ static bool bone_format_render_raw(
         free(angle_roles);
         return false;
     }
-    size_t depth = 0;
-    size_t continuation_depth = 0;
+    /* The brackets open, each with the output line it was opened on. A line
+       is indented once for each earlier line that opened a bracket still
+       open, so `f(function(x: Int64) -> Int64 {` indents what follows it
+       once. */
+    struct { size_t line; } *open = tokens->count == 0 ? NULL
+        : malloc(tokens->count * sizeof(*open));
+    if (tokens->count != 0 && open == NULL) {
+        free(beginnings);
+        free(angle_roles);
+        return false;
+    }
+    size_t open_count = 0;
+    size_t line = 0;
     size_t pending_newlines = 0;
     bool have_previous = false;
     bool previous_unary = false;
@@ -414,6 +425,7 @@ static bool bone_format_render_raw(
         BoneFormatAngleRole current_angle = angle_roles[index];
         if (pending_newlines != 0) {
             if (!bone_format_break(&writer, pending_newlines)) goto failure;
+            ++line;
         } else if (have_previous && !bone_format_at_line_start(output)
             && !(in_import_group
                 && (previous == BONE_TOKEN_LEFT_BRACE || token.kind == BONE_TOKEN_RIGHT_BRACE))
@@ -432,13 +444,18 @@ static bool bone_format_render_raw(
             if (!bone_format_append_byte(&writer, ' ')) goto failure;
         }
 
+        bool closer = token.kind == BONE_TOKEN_RIGHT_BRACE
+            || token.kind == BONE_TOKEN_RIGHT_PAREN || token.kind == BONE_TOKEN_RIGHT_BRACKET;
         if (bone_format_at_line_start(output)) {
-            size_t token_depth = depth + continuation_depth;
-            if (token.kind == BONE_TOKEN_RIGHT_BRACE && token_depth != 0) --token_depth;
-            if ((token.kind == BONE_TOKEN_RIGHT_PAREN
-                    || token.kind == BONE_TOKEN_RIGHT_BRACKET)
-                && token_depth != 0) {
-                --token_depth;
+            /* A closing bracket goes back to the line that opened it. */
+            size_t limit = open_count;
+            if (closer && limit != 0) {
+                size_t opened = open[--limit].line;
+                while (limit != 0 && open[limit - 1].line == opened) --limit;
+            }
+            size_t token_depth = 0;
+            for (size_t entry = 0; entry < limit; ++entry) {
+                if (entry == 0 || open[entry].line != open[entry - 1].line) ++token_depth;
             }
             if (!bone_format_indent(&writer, token_depth)) goto failure;
         }
@@ -449,17 +466,11 @@ static bool bone_format_render_raw(
         } else if (token.kind == BONE_TOKEN_RIGHT_BRACE) {
             in_import_group = false;
         }
-        if (token.kind == BONE_TOKEN_LEFT_BRACE) {
-            ++depth;
-        } else if (token.kind == BONE_TOKEN_RIGHT_BRACE && depth != 0) {
-            --depth;
-        } else if (token.kind == BONE_TOKEN_LEFT_PAREN
+        if (token.kind == BONE_TOKEN_LEFT_BRACE || token.kind == BONE_TOKEN_LEFT_PAREN
             || token.kind == BONE_TOKEN_LEFT_BRACKET) {
-            ++continuation_depth;
-        } else if ((token.kind == BONE_TOKEN_RIGHT_PAREN
-                || token.kind == BONE_TOKEN_RIGHT_BRACKET)
-            && continuation_depth != 0) {
-            --continuation_depth;
+            open[open_count++].line = line;
+        } else if (closer && open_count != 0) {
+            --open_count;
         }
         previous = token.kind;
         previous_angle = current_angle;
@@ -475,11 +486,13 @@ static bool bone_format_render_raw(
     }
 
     if (!bone_format_append_byte(&writer, '\n')) goto failure;
+    free(open);
     free(beginnings);
     free(angle_roles);
     return !writer.allocation_failed;
 
 failure:
+    free(open);
     free(beginnings);
     free(angle_roles);
     return false;
