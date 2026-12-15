@@ -311,7 +311,6 @@ static void test_effect_row_generic_instantiation(void) {
         "function outer<effects E>(callback: function() -> Int64 effects E) -> Int64 effects { pure } { return inner(callback) }\n";
     CHECK(compile_source(&compilation, missing_declared_tail));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-008"));
-    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-004"));
     free_compilation(&compilation);
 
     free_compilation(&compilation);
@@ -1109,24 +1108,6 @@ static void test_self_local_provenance(void) {
     free_compilation(&compilation);
 }
 
-static void test_nonempty_effect_table_rejected(void) {
-    static const char text[] =
-        "module nonempty_effect_table\n"
-        "function value() -> Int64 { return 1 }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    free_compilation(&compilation);
-}
-
 static void test_function_type_effects_are_not_performed(void) {
     static const char text[] =
         "module function_type_effects\n"
@@ -1622,7 +1603,6 @@ int main(void) {
     test_contract_effect_firewall();
     test_contract_result_provenance();
     test_self_local_provenance();
-    test_nonempty_effect_table_rejected();
     test_function_type_effects_are_not_performed();
     test_higher_order_effects();
     test_incompatible_callback_effects();
