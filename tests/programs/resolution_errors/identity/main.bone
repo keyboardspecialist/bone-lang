@@ -1,0 +1,29 @@
+module identity
+
+@stable("identity.hidden")
+function hidden() -> Int64 effects { pure } {
+    return 1
+}
+
+@stable("identity bad")
+public function badly_named() -> Int64 effects { pure } {
+    return 2
+}
+
+@stable("identity.shared")
+public function first() -> Int64 effects { pure } {
+    return 3
+}
+
+@stable("identity.shared")
+public function second() -> Int64 effects { pure } {
+    return 4
+}
+
+@intrinsic("text.length")
+public function measured(text: Text) -> Int64 effects { pure }
+
+@entry
+function main() -> Int64 effects { pure } {
+    return 0
+}

@@ -1,0 +1,33 @@
+module generics
+
+function twice<T, T>(value: T) -> T effects { pure } {
+    return value
+}
+
+function apply<T, effects T>(value: T) -> T effects { pure } {
+    return value
+}
+
+function call(callback: function() -> () effects E) -> () effects { pure } {
+}
+
+function bounded<T: Missing>(value: T) -> T effects { pure } {
+    return value
+}
+
+implementation Missing for Int64 {
+    function show(self: Int64) -> Text effects { pure } {
+        return to_text(self)
+    }
+}
+
+capability Wrapped: Missing {
+    function read() -> Int64 effects { pure } {
+        return 0
+    }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

@@ -1,0 +1,10 @@
+module lib.main
+
+use lib.core.Hidden
+use lib.core.Visible
+
+@entry
+public function main() -> Int64 effects { pure } {
+    let visible = Visible { value = 1 }
+    return visible.value
+}

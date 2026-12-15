@@ -1,0 +1,5 @@
+resolution_errors/identity/main.bone:3:9: error[BONE-IDENTITY-001]: @stable is only valid on named public declarations
+resolution_errors/identity/main.bone:8:9: error[BONE-IDENTITY-002]: stable identity must be a non-empty ASCII token using letters, digits, '.', '_', '-', ':', or '/'
+resolution_errors/identity/main.bone:18:9: error[BONE-IDENTITY-003]: semantic declaration identity collides within the package
+resolution_errors/identity/main.bone:23:12: error[BONE-RESOLVE-014]: @intrinsic is reserved for the standard prelude
+resolution_errors/identity/main.bone:26:1: error[BONE-ENTRY-001]: @entry requires a public nongeneric function with a body and an explicit closed effects clause

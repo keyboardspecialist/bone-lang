@@ -1,0 +1,6 @@
+resolution_errors/generics/main.bone:3:19: error[BONE-RESOLVE-005]: duplicate generic parameter name
+resolution_errors/generics/main.bone:7:27: error[BONE-RESOLVE-005]: duplicate type/effect generic parameter name
+resolution_errors/generics/main.bone:18:16: error[BONE-RESOLVE-007]: unresolved trait in implementation
+resolution_errors/generics/main.bone:24:21: error[BONE-RESOLVE-007]: unresolved capability interface
+resolution_errors/generics/main.bone:14:21: error[BONE-RESOLVE-007]: unresolved trait bound
+resolution_errors/generics/main.bone:11:50: error[BONE-RESOLVE-006]: callback effect row tail is not declared by the owning function
