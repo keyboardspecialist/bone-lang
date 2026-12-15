@@ -2122,13 +2122,14 @@ The measure is checked at run time, in both back ends, as a loop's is. It is eva
 A value is a part of itself. A _strict part_ of a value is a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those; a part of a strict part is strict. Besides, a part of the chosen parameter is:
 
 - a name a `let` or `let … else` binds from a part: a name its pattern binds inside a variant, record or tuple pattern is a strict part, and a name bound to the whole value is the same kind of part as the value;
-- the value of a `match`, an `if` or a block, when the value of every branch that completes is a part of the parameter; it is a strict part when every one is. A branch that returns, fails, panics, breaks or continues, or whose type is `Never`, does not complete.
+- the value of a `match`, an `if` or a block, when the value of every branch that completes is a part of the parameter; it is a strict part when every one is. A branch that returns, fails, panics, breaks or continues, or whose type is `Never`, does not complete;
+- a call of a _helper_ whose argument for a parameter `p` of the helper is a part: a strict part when that argument is one. A helper is a function with `effects { pure }`, not on the cycle being checked, whose every result is, by these rules, `p` or a part of it, where `p` is not `inout` and is not assigned to. A helper may be recursive itself: while its results are checked, its calls on its own cycle are taken to return a part of what they are passed for `p`, which holds of every call that returns, by induction on the length of its evaluation.
 
 A name bound by `var`, and every other value the function builds (a record, a variant, a tuple, a list or a map it writes), is not a part. The chosen parameter must not be `inout` or assigned to. A call through a function value, or a function named as a value, never satisfies the rule.
 
 Such a cycle ends. Let the _size_ of a value count its constructors: a record, a variant, a tuple, a distinct or refined value, a list or a map is one more than the sizes of its fields, elements, or keys and values, added up; any other value is one. Values are finite (@records), so sizes are natural numbers. A strict part is smaller than the value it is a part of, and a part is no larger. So along every chain of calls on the cycle, the size of the chosen argument never grows. The calls that pass a part that is not strict form no cycle, so a chain of more calls than the cycle has functions includes a call that passes a strict part, and the size falls; it cannot fall for ever.
 
-A capability operation's parameters include the capability it is called on, `Self`; a wrapper's source (@wrappers) is a strict part of it. So a wrapper's operation that calls an operation on its source, directly or through an interface, recurses on a part of `Self`: a chain of wrappers that each call through to their source needs no measure, since the chain is finite. Decided by the owner on 2026-12-15: names bound by `let`, values of branches, and calls that pass a part that is not strict.
+A capability operation's parameters include the capability it is called on, `Self`; a wrapper's source (@wrappers) is a strict part of it. So a wrapper's operation that calls an operation on its source, directly or through an interface, recurses on a part of `Self`: a chain of wrappers that each call through to their source needs no measure, since the chain is finite. Decided by the owner on 2026-12-15: names bound by `let`, values of branches, helpers, and calls that pass a part that is not strict.
 
 ```bone
 enum Chain { end, link(value: Int64, rest: Chain) }
@@ -2201,7 +2202,7 @@ _held_ means that no input tried broke a contract or stopped the function; when 
   ([Contracts on capability-interface operations, binding every implementation], [Implemented]),
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
   ([Measures for recursion, checked at run time in both back ends], [Implemented]),
-  ([Recursion without a measure on parts of a parameter, through `let`, branches and calls that pass a parameter on], [Implemented]),
+  ([Recursion without a measure on parts of a parameter, through `let`, branches, helpers and calls that pass a parameter on], [Implemented]),
   ([`test` declarations, `bone test`], [Implemented]),
   ([`bone test` names the first false conjunct of a false test, with the operands of a comparison], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
@@ -3851,7 +3852,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 (@callbacks, @not-part).
 - The WebAssembly back end frees memory during an entry call by counting references, and decides in-place update by the same rule as the interpreter (@wasm, @runtime-representation, @collection-values).
 - A runtime error in the prelude's own code is located at the call that entered the prelude, in the program's source, as a violated prelude `requires` already was (@runtime-errors).
-- More recursion needs no measure: a name bound by `let` or `let … else` from a part, the value of a `match`, `if` or block whose branches are parts, and a call that passes the chosen parameter on unchanged as long as such calls form no cycle, are parts of a parameter (@recursion).
+- More recursion needs no measure: a name bound by `let` or `let … else` from a part, the value of a `match`, `if` or block whose branches are parts, a call of a pure helper that returns a part of its argument, and a call that passes the chosen parameter on unchanged as long as such calls form no cycle, are parts of a parameter (@recursion).
 
 == Removed
 

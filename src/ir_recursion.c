@@ -474,6 +474,14 @@ static BoneIrExpressionId argument(const BoneIr *ir, BoneIrExpressionId call,
 
 typedef struct {
     const BoneIr *ir;
+    const size_t *component;
+    /* Per callable: a bit for each input among the first 64 whose argument
+       the result of a call is a part of (a helper); zero for none. */
+    const uint64_t *summary;
+    /* The component of the function whose body is read. A call into it is
+       a call of a helper only while its summary is assumed (`assume`). */
+    size_t own;
+    bool assume;
     /* Per local: its mark. `next` collects the marks of a pass, UNSET where
        no binding has reached; `touched` lists the locals a pass reached. */
     unsigned char *marks;
@@ -580,6 +588,23 @@ static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t d
             return last->kind == BONE_IR_STATEMENT_EXPRESSION
                 ? part_of(parts, last->expression, depth + 1) : NOT_PART;
         }
+        case BONE_IR_EXPR_CALL: {
+            /* A helper's result is a part of its argument for an input of
+               its summary. */
+            BoneIrCallableId callee = expression->as.call.callable;
+            if (expression->as.call.kind != BONE_IR_CALL_FUNCTION
+                || callee >= ir->callable_count
+                || (parts->component[callee] == parts->own && !parts->assume)) return NOT_PART;
+            uint64_t summary = parts->summary[callee];
+            unsigned char kind = NOT_PART;
+            for (size_t input = 0; input < 64 && summary >> input != 0; ++input) {
+                if ((summary >> input & 1u) == 0) continue;
+                unsigned char of = part_of(parts,
+                    argument(ir, id, &ir->callables[callee], input), depth + 1);
+                if (of > kind) kind = of;
+            }
+            return kind;
+        }
         default: return NOT_PART;
     }
 }
@@ -685,6 +710,115 @@ static void find_all_parts(Parts *parts, const BoneIrCallable *callable, size_t 
     }
 }
 
+static void clear_parts(Parts *parts, const BoneIrCallable *callable, size_t input) {
+    const BoneIr *ir = parts->ir;
+    for (size_t index = 0; index < parts->touched_count; ++index) {
+        parts->marks[parts->touched[index]] = NOT_PART;
+    }
+    parts->touched_count = 0;
+    parts->marks[input_local(ir, callable, input)] = NOT_PART;
+    if (callable->capability_source < ir->local_count) {
+        parts->marks[callable->capability_source] = NOT_PART;
+    }
+}
+
+typedef struct {
+    Parts *parts;
+    bool holds;
+} Results;
+
+static void check_returns(void *context, BoneIrExpressionId id) {
+    Results *results = context;
+    const BoneIr *ir = results->parts->ir;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (!results->holds || expression->kind != BONE_IR_EXPR_BLOCK) return;
+    for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
+        const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
+            expression->as.block.statements.offset + index]];
+        if (statement->kind == BONE_IR_STATEMENT_RETURN
+            && part_of(results->parts, statement->expression, 0) == NOT_PART) {
+            results->holds = false;
+        }
+    }
+}
+
+/* Whether a pure function may be a helper: one whose result is a part of an
+   input (specification, Recursion). */
+static bool may_help(const BoneIrCallable *callable) {
+    return callable->kind == BONE_IR_CALLABLE_FUNCTION && callable->body != BONE_IR_NONE
+        && callable->effects.count == 0 && callable->effect_parameter == BONE_IR_NONE;
+}
+
+/*
+ * Finds the helpers: pure functions every result of which is, by the rules
+ * of part_of, a part of an input. Components are summarized callees first
+ * (Tarjan numbers them so). Inside a component the summaries are assumed
+ * for its own calls and inputs that fail are dropped until none does: the
+ * value a call that returns gives back is then, by induction on the length
+ * of its evaluation, a part of what it was passed.
+ */
+static bool summarize(const BoneIr *ir, const size_t *component, size_t components,
+    uint64_t *summary) {
+    size_t count = ir->callable_count;
+    size_t *order = malloc((count + 1) * sizeof(*order));
+    size_t *first = calloc(components + 2, sizeof(*first));
+    Parts parts = {
+        .ir = ir, .component = component, .summary = summary, .assume = true,
+        .marks = calloc(ir->local_count + 1, 1), .next = malloc(ir->local_count + 1),
+    };
+    bool failed = order == NULL || first == NULL || parts.marks == NULL || parts.next == NULL;
+    if (!failed) {
+        memset(parts.next, UNSET, ir->local_count + 1);
+        for (size_t callable = 0; callable < count; ++callable) ++first[component[callable] + 1];
+        for (size_t number = 0; number <= components; ++number) first[number + 1] += first[number];
+        for (size_t callable = 0; callable < count; ++callable) {
+            order[first[component[callable]]++] = callable;
+        }
+        /* first[c] is now where component c + 1 begins. */
+    }
+    size_t begin = 0;
+    for (size_t number = 1; !failed && number <= components; ++number) {
+        size_t end = first[number];
+        for (size_t index = begin; index < end; ++index) {
+            const BoneIrCallable *callable = &ir->callables[order[index]];
+            if (!may_help(callable)) continue;
+            for (size_t input = 0; input < input_count(callable) && input < 64; ++input) {
+                if (choosable(ir, callable, input)) summary[order[index]] |= UINT64_C(1) << input;
+            }
+        }
+        parts.own = number;
+        for (bool changed = true; changed && !failed;) {
+            changed = false;
+            for (size_t index = begin; index < end && !failed; ++index) {
+                const BoneIrCallable *callable = &ir->callables[order[index]];
+                for (size_t input = 0; input < 64; ++input) {
+                    if ((summary[order[index]] >> input & 1u) == 0) continue;
+                    find_all_parts(&parts, callable, input);
+                    Results results = {.parts = &parts, .holds = true};
+                    walk(ir, callable->body, check_returns, &results, 0);
+                    if (!leaves(ir, callable->body, 0)
+                        && part_of(&parts, callable->body, 0) == NOT_PART) {
+                        results.holds = false;
+                    }
+                    failed = parts.failed;
+                    clear_parts(&parts, callable, input);
+                    if (!results.holds) {
+                        summary[order[index]] &= ~(UINT64_C(1) << input);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        begin = end;
+    }
+    free(order);
+    free(first);
+    free(parts.marks);
+    free(parts.next);
+    free(parts.touched);
+    return !failed;
+}
+
 typedef struct {
     const BoneIr *ir;
     const size_t *members;
@@ -701,6 +835,8 @@ typedef struct {
        cycle: per member, whether it is still in the graph. */
     bool *remaining;
     bool *part_edge;
+    const size_t *component;
+    const uint64_t *summary;
     size_t budget;
 } Search;
 
@@ -711,7 +847,10 @@ static unsigned char edge_kind(const Search *search, const Edge *edge) {
     size_t to = search->position[edge->to];
     unsigned char *marks = search->marks[search->input_offset[from] + search->chosen[from]];
     if (edge->call == BONE_IR_NONE || marks == NULL) return NOT_PART;
-    Parts parts = {.ir = ir, .marks = marks};
+    Parts parts = {
+        .ir = ir, .component = search->component, .summary = search->summary,
+        .own = search->component[edge->from], .marks = marks,
+    };
     return part_of(&parts, argument(ir, edge->call, &ir->callables[edge->to],
         search->chosen[to]), 0);
 }
@@ -773,7 +912,8 @@ static bool choose(Search *search, size_t member) {
 /* Whether every call along the cycle passes a part of a parameter, and
    every cycle of calls passes a strict part. */
 static bool structural(const BoneIr *ir, const size_t *members, size_t member_count,
-    const Edge *edges, size_t edge_count, size_t *position, bool *failed) {
+    const Edge *edges, size_t edge_count, size_t *position, const size_t *component,
+    const uint64_t *summary, bool *failed) {
     for (size_t index = 0; index < edge_count; ++index) {
         if (edges[index].call == BONE_IR_NONE) return false;
     }
@@ -801,9 +941,12 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
     unsigned char **marks = calloc(total + 1, sizeof(*marks));
     bool any = marks != NULL;
     if (marks == NULL) *failed = true;
-    Parts parts = {.ir = ir, .next = next};
+    Parts parts = {
+        .ir = ir, .component = component, .summary = summary, .next = next,
+    };
     for (size_t member = 0; marks != NULL && member < member_count && !*failed; ++member) {
         const BoneIrCallable *callable = &ir->callables[members[member]];
+        parts.own = component[members[member]];
         bool member_any = false;
         for (size_t input = 0; input < input_count(callable); ++input) {
             if (!choosable(ir, callable, input)) continue;
@@ -827,7 +970,7 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
             .ir = ir, .members = members, .member_count = member_count, .marks = marks,
             .input_offset = input_offset, .edges = edges, .edge_count = edge_count,
             .chosen = chosen, .position = position, .remaining = remaining,
-            .part_edge = part_edge, .budget = 100000,
+            .part_edge = part_edge, .component = component, .summary = summary, .budget = 100000,
         };
         holds = choose(&search, 0);
     }
@@ -899,9 +1042,10 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t *members = calloc(count, sizeof(*members));
     size_t *position = calloc(count, sizeof(*position));
     bool *cyclic = calloc(count + 1, sizeof(*cyclic));
+    uint64_t *summary = calloc(count, sizeof(*summary));
     bool failed = graph.failed || first == NULL || index == NULL || low == NULL
         || on_stack == NULL || stack == NULL || component == NULL || members == NULL
-        || position == NULL || cyclic == NULL;
+        || position == NULL || cyclic == NULL || summary == NULL;
     if (!failed) {
         if (graph.count > 1) qsort(graph.edges, graph.count, sizeof(*graph.edges), edge_order);
         for (size_t edge = 0; edge < graph.count; ++edge) ++first[graph.edges[edge].from + 1];
@@ -922,6 +1066,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         for (size_t node = 0; node < count; ++node) {
             ir->callables[node].cycle = cyclic[component[node]] ? component[node] : 0;
         }
+        failed = !summarize(ir, component, tarjan.components, summary);
         for (size_t cycle = 1; cycle <= tarjan.components && !failed; ++cycle) {
             if (!cyclic[cycle]) continue;
             size_t member_count = 0;
@@ -948,7 +1093,8 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
                 }
             }
             bool exempt = (!unmeasured && !through_contract)
-                || structural(ir, members, member_count, edges, inside, position, &failed);
+                || structural(ir, members, member_count, edges, inside, position, component,
+                    summary, &failed);
             free(edges);
             for (size_t member = 0; !exempt && !failed && member < member_count; ++member) {
                 const BoneIrCallable *callable = &ir->callables[members[member]];
@@ -976,5 +1122,6 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     free(members);
     free(position);
     free(cyclic);
+    free(summary);
     return !failed;
 }

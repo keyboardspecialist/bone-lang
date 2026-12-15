@@ -1493,6 +1493,32 @@ static void test_recursion_parts_rejected(void) {
         "    return 1 + walk(Tree.node(l, Tree.leaf))\n"
         "}\n",
         "BONE-CONTRACT-006");
+    /* A function that may panic is not a helper. */
+    check_rejected(
+        RECURSION_TREES
+        "function first(t: Tree) -> Tree effects { panic } {\n"
+        "    if t is leaf { panic \"empty\" }\n"
+        "    return t\n"
+        "}\n"
+        "function walk(t: Tree) -> Int64 effects { panic } {\n"
+        "    let node(l, _) = first(t) else { return 0 }\n"
+        "    return 1 + walk(l)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function that may return a value it builds is not a helper. */
+    check_rejected(
+        RECURSION_TREES
+        "function first(t: Tree) -> Tree effects { pure } {\n"
+        "    return match t {\n"
+        "        leaf => Tree.node(Tree.leaf, Tree.leaf)\n"
+        "        _ => t\n"
+        "    }\n"
+        "}\n"
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    let node(l, _) = first(t) else { return 0 }\n"
+        "    return 1 + walk(l)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
     /* A `let`-bound `match` with an arm that completes with something other
        than a part. */
     check_rejected(
@@ -1504,6 +1530,16 @@ static void test_recursion_parts_rejected(void) {
         "    }\n"
         "    if t is leaf { return 0 }\n"
         "    return 1 + walk(next, other)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function on the caller's own cycle is not a helper there. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Tree effects { pure } {\n"
+        "    return match t {\n"
+        "        leaf => t\n"
+        "        node(l, _) => walk(walk(l))\n"
+        "    }\n"
         "}\n",
         "BONE-CONTRACT-006");
 }
