@@ -23,7 +23,7 @@ decreases { deepest() - d }
         statements += [statement(inout p, d + 1)]
         require_separator(inout p, separated, errors_before, start, "expected a newline between statements")
         separated = is_separated(inout p, false)
-        if p.at <= before && kind(p) != Kind.eof { step(inout p) }
+        if p.at <= before && kind(p) != Kind.eof { advance(inout p) }
     }
     let closing = current(p)
     expect(inout p, Kind.right_brace, "expected '}' after block")
@@ -35,8 +35,7 @@ decreases { deepest() - d }
 function check_multiline_record(p: inout Parser, value: Expr) -> () effects { pure } {
     if kind(p) == Kind.left_brace && is_path_like(value)
         && line_break(p, expr_span(bare(value)).end, current(p).start) {
-            let brace = current(p)
-            report(inout p, error_at("BONE-PARSE-015", brace.start,
+            report(inout p, error_at("BONE-PARSE-015", current(p).start,
                 "a record literal's opening brace must be on the same line as its type"))
         }
 }
@@ -69,24 +68,24 @@ decreases { deepest() - d }
     return match start.kind {
         let_ | var_ => binding(inout p, d + 1)
         panic_ => {
-            step(inout p)
+            advance(inout p)
             let message = expression(inout p, d + 1, 1)
             check_multiline_record(inout p, message)
             Statement.panic_statement(Span { start = start.start, end = expr_span(message).end },
                 message)
         }
         fail_ => {
-            step(inout p)
+            advance(inout p)
             let error = expression(inout p, d + 1, 1)
             check_multiline_record(inout p, error)
             Statement.fail_statement(Span { start = start.start, end = expr_span(error).end }, error)
         }
         unreachable_ => {
-            step(inout p)
+            advance(inout p)
             Statement.unreachable_statement(span_of(start))
         }
         require_ => {
-            step(inout p)
+            advance(inout p)
             let tested = condition(inout p, d + 1)
             expect(inout p, Kind.else_, "expected 'else' after require condition")
             let fallback = block(inout p, d + 1)
@@ -94,7 +93,7 @@ decreases { deepest() - d }
                 fallback)
         }
         return_ => {
-            step(inout p)
+            advance(inout p)
             // The value begins on the line of `return`; a bare `return`
             // returns `()`, a unit with an empty span after the keyword.
             let next = current(p)
@@ -107,7 +106,7 @@ decreases { deepest() - d }
             Statement.return_statement(Span { start = start.start, end = expr_span(value).end }, value)
         }
         for_ => {
-            step(inout p)
+            advance(inout p)
             let (header, span) = iteration(inout p, d + 1, true, start)
             match header {
                 some(parsed) => Statement.for_loop(span, parsed)
@@ -116,7 +115,7 @@ decreases { deepest() - d }
         }
         loop_ | while_ => loop_statement(inout p, d + 1)
         break_ | continue_ => {
-            step(inout p)
+            advance(inout p)
             let word = if start.kind == Kind.break_ { "'break'" } else { "'continue'" }
             if p.loop_depth == 0 {
                 report(inout p, found("BONE-PARSE-001", start, word + " is only valid inside a loop"))
@@ -168,7 +167,7 @@ decreases { deepest() - d }
                 "'var' declares one name; destructure with 'let' and copy the parts into a 'var'"))
         }
     } else {
-        let _ = expect(inout p, Kind.identifier, if mutable {
+        expect(inout p, Kind.identifier, if mutable {
             "expected a binding name after 'var'"
         } else {
                 "expected a binding name after 'let'"
@@ -275,7 +274,7 @@ decreases { deepest() - d }
         if !line_break(p, expr_span(bare(held)).end, next.start) {
             report(inout p, found("BONE-PARSE-020", next, "expected a newline or ',' between invariant expressions"))
         }
-        if p.at <= before && kind(p) != Kind.eof { step(inout p) }
+        if p.at <= before && kind(p) != Kind.eof { advance(inout p) }
     }
     if length(conditions) == 0 {
         report_current(inout p, "BONE-PARSE-020", "an invariant block requires at least one expression")
@@ -298,7 +297,7 @@ decreases { deepest() - d }
     if !(kind(p) is right_brace | eof) {
         report_current(inout p, "BONE-PARSE-020", "a decreases block contains exactly one expression")
         while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
-            step(inout p)
+            advance(inout p)
         }
     }
     expect(inout p, Kind.right_brace, "expected '}' after decreases expression")

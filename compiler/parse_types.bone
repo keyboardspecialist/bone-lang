@@ -12,7 +12,7 @@ decreases { deepest() - d }
     if first.kind is borrow_ | inout_ {
         report(inout p, found("BONE-PARSE-021", first,
             "borrow and inout are allowed only as callable parameter qualifiers"))
-        step(inout p)
+        advance(inout p)
         return parse_type(inout p, d + 1)
     }
     if p.type_depth >= 256 {
@@ -30,8 +30,8 @@ function type_body(p: inout Parser, d: Int64, first: Token) -> Type effects { pu
 decreases { deepest() - d }
 {
     if kind(p) == Kind.function_ && peek(p, 1) == Kind.left_paren {
-        step(inout p)
-        step(inout p)
+        advance(inout p)
+        advance(inout p)
         var parameters: List<(Mode, Type)> = []
         if !accept(inout p, Kind.right_paren) {
             while !p.abandoned decreases { length(p.tokens) - p.at } {
@@ -98,8 +98,8 @@ decreases { deepest() - d }
 function skip_tuple_type_name(p: inout Parser) -> () effects { pure } {
     if kind(p) == Kind.identifier && peek(p, 1) == Kind.colon {
         report_current(inout p, "BONE-PARSE-024", "tuple type elements cannot be named")
-        step(inout p)
-        let _ = advance(inout p)
+        advance(inout p)
+        advance(inout p)
     }
 }
 
@@ -141,7 +141,7 @@ decreases { deepest() - d }
             // Like a name, `pure` and `panic` may be followed by an argument,
             // which the checks reject.
             let names = if first.kind is pure_ | panic_ {
-                step(inout p)
+                advance(inout p)
                 [span_of(first)]
             } else {
                 path(inout p, "expected an effect name")
@@ -149,7 +149,7 @@ decreases { deepest() - d }
             var argument: Option<List<Span>> = Option.none
             if accept(inout p, Kind.less) {
                 argument = Option.some(path(inout p, "expected an effect argument"))
-                let _ = need(inout p, Kind.greater, "expected '>' after effect argument")
+                need(inout p, Kind.greater, "expected '>' after effect argument")
             }
             let span = Span { start = first.start, end = previous(p).end }
             match first.kind {
