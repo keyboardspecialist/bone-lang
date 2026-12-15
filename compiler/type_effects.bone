@@ -295,8 +295,8 @@ function has_row(c: Checker, declaration: Int64) -> Bool effects { pure } {
 
 /// The declared rows of functions, operations and methods, and the checks
 /// on them.
-function declared_rows(c: Checker, e: inout EffectState) -> () effects { pure } {
-    for index in 0 .. length(c.entries) {
+function declared_rows(c: Checker, e: inout EffectState, item_order: List<Int64>) -> () effects { pure } {
+    for index in item_order {
         if !has_row(c, index) { continue }
         let source = c.entries[index].declared.source
         let declared = function_of(c, index)
@@ -904,9 +904,30 @@ function walk_routine(c: inout Checker, e: inout EffectState, index: Int64, mode
 
 // Inference.
 
+/// The declarations in the order the C compiler numbers its items: each
+/// lambda follows the declaration it is written in.
+function c_order(c: Checker) -> List<Int64> effects { pure } {
+    var lambdas: Map<Int64, List<Int64>> = [:]
+    for index in 0 .. length(c.entries) {
+        if !c.entries[index].declared.lambda { continue }
+        let owner = c.entries[index].owner
+        lambdas[owner] = match get(lambdas, owner) {
+            some(list) => list + [index]
+            none => [index]
+        }
+    }
+    var order: List<Int64> = []
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda { continue }
+        order += [index]
+        if get(lambdas, index) is some(list) { order += list }
+    }
+    return order
+}
+
 /// The strongly connected components of the call graph, numbered as
 /// `bone_effect_find_components` numbers them.
-function components(e: EffectState) -> (List<Int64>, Int64) effects { pure } {
+function components(e: EffectState, order_of_items: List<Int64>) -> (List<Int64>, Int64) effects { pure } {
     let count = length(e.outgoing)
     var state: List<Int64> = []
     var component: List<Int64> = []
@@ -915,7 +936,7 @@ function components(e: EffectState) -> (List<Int64>, Int64) effects { pure } {
         component += [-1]
     }
     var order: List<Int64> = []
-    for root in 0 .. count {
+    for root in order_of_items {
         if state[root] != 0 { continue }
         // Each frame is a node and how many of its edges, newest first,
         // are done.
@@ -980,10 +1001,11 @@ function inferred_row(c: Checker, index: Int64) -> Bool effects { pure } {
 }
 
 function infer_rows(c: inout Checker, e: inout EffectState) -> () effects { pure } {
-    let (component, count) = components(e)
+    let item_order = c_order(c)
+    let (component, count) = components(e, item_order)
     var members: List<List<Int64>> = []
     for _ in 0 .. count { members += [[]] }
-    for index in 0 .. length(component) {
+    for index in item_order {
         if component[index] >= 0 { members[component[index]] += [index] }
     }
     for index in 0 .. length(c.entries) {
@@ -1080,8 +1102,9 @@ function check_effects_of(c: inout Checker) -> Effected effects { pure } {
         mode = 0,
         source = 0,
     }
-    declared_rows(c, inout e)
-    for index in 0 .. count {
+    let item_order = c_order(c)
+    declared_rows(c, inout e, item_order)
+    for index in item_order {
         if has_row(c, index) { walk_routine(inout c, inout e, index, 0) }
     }
     infer_rows(inout c, inout e)
@@ -1098,7 +1121,7 @@ function check_effects_of(c: inout Checker) -> Effected effects { pure } {
         e.source = source
         effect_call(c, inout e, expression)
     }
-    for index in 0 .. count {
+    for index in item_order {
         if kind_of(c, index) == DeclarationKind.function_ && has_effect_clause(function_of(c, index)) {
             walk_routine(inout c, inout e, index, 2)
         }

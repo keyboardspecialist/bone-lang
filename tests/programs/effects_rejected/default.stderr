@@ -1,0 +1,23 @@
+effects_rejected/main.bone:21:48: error[BONE-EFFECT-001]: duplicate effect in function row
+effects_rejected/main.bone:23:1: error[BONE-EFFECT-001]: pure cannot be combined with other effects
+effects_rejected/main.bone:25:50: error[BONE-EFFECT-001]: pure cannot have an effect argument
+effects_rejected/main.bone:27:39: error[BONE-EFFECT-010]: effect requires an explicit lexical capability authority
+effects_rejected/main.bone:29:68: error[BONE-EFFECT-010]: static authority is unavailable; use a lexical capability parameter
+effects_rejected/main.bone:31:31: error[BONE-EFFECT-008]: an effect parameter must be determined by a callback parameter
+effects_rejected/main.bone:33:27: error[BONE-EFFECT-008]: an effect parameter cannot occur in a result type
+effects_rejected/main.bone:45:24: error[BONE-EFFECT-008]: an effect parameter must occur in its owning function's explicit row
+effects_rejected/main.bone:76:1: error[BONE-EFFECT-005]: public functions must declare an explicit effects clause
+effects_rejected/main.bone:93:11: error[BONE-EFFECT-008]: an effect-row parameter cannot have an authority argument
+effects_rejected/main.bone:10:5: error[BONE-EFFECT-005]: capability members must declare an explicit effects clause
+effects_rejected/main.bone:87:59: error[BONE-EFFECT-010]: static authority is unavailable; use a lexical capability parameter
+effects_rejected/main.bone:87:50: error[BONE-EFFECT-009]: trait method effects cannot depend on parameters or Self
+effects_rejected/main.bone:83:49: error[BONE-EFFECT-009]: an implementation method cannot have an effect the trait's method does not declare
+effects_rejected/main.bone:18:61: error[BONE-EFFECT-011]: an operation cannot have an effect the interface's operation does not declare
+effects_rejected/main.bone:47:95: error[BONE-EFFECT-007]: function value has authority-dependent effects that a closed callback type cannot represent
+effects_rejected/main.bone:59:61: error[BONE-EFFECT-006]: function value performs effects not permitted by the expected callback type
+effects_rejected/main.bone:47:95: error[BONE-EFFECT-007]: effect-row arguments must be authority-independent closed sets
+effects_rejected/main.bone:45:96: error[BONE-EFFECT-008]: an unresolved callee row must be present in the caller's declared row
+effects_rejected/main.bone:51:46: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
+effects_rejected/main.bone:62:15: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller
+effects_rejected/main.bone:68:21: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller
+effects_rejected/main.bone:74:69: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
