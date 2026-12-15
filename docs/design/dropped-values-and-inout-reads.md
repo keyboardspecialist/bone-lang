@@ -5,6 +5,9 @@ before the rules in section 3 are approved. The one new code proposed here,
 `BONE-TYPE-043`, was free at commit ce7fdd8f on every local branch; check
 again when the work lands, since other designs are in flight.
 
+
+> **Owner's decisions, 2026-12-15.** All five recommendations in §4 are accepted.
+
 ## 1. Summary
 
 - **Statement position.** An expression whose value is not used is in
