@@ -3,13 +3,11 @@ module typecheck
 use lexer.Kind
 use resolved.{DeclarationKind, LocalKind, Target}
 use syntax.{
-    Arm,
     Block,
     Clause,
     Expr,
     FailsLine,
     Field,
-    LoopClauses,
     Mode,
     Pattern,
     Span,
@@ -36,9 +34,7 @@ function set_loop(c: inout Checker, breaks: Bool) -> () effects { pure } {
     c.loops[length(c.loops) - 1] = if breaks { (true, saw_continue) } else { (saw_break, true) }
 }
 
-function block_type(c: inout Checker, d: Int64, block: Block, dropped: Bool) -> Ty effects { pure }
-decreases { deepest() - d }
-{
+function block_type(c: inout Checker, block: Block, dropped: Bool) -> Ty effects { pure } {
     var result = Ty.unit
     var terminated = false
     let count = length(block.statements)
@@ -48,7 +44,7 @@ decreases { deepest() - d }
         let last = index == count
         let unreachable_transfer = terminated && length(c.loops) != 0
         let saved_loop = if unreachable_transfer { c.loops[length(c.loops) - 1] } else { (false, false) }
-        let (ty, sets) = statement_effect(inout c, d + 1, statement, last, dropped, terminated)
+        let (ty, sets) = statement_effect(inout c, statement, last, dropped, terminated)
         if !terminated && sets {
             result = ty
             terminated = ty == Ty.never
@@ -61,18 +57,14 @@ decreases { deepest() - d }
 
 /// Checks a statement: what it makes the block's type when it is reached,
 /// and whether it sets it.
-function statement_effect(c: inout Checker, d: Int64, statement: Statement, last: Bool, dropped: Bool,
+function statement_effect(c: inout Checker, statement: Statement, last: Bool, dropped: Bool,
     terminated: Bool) -> (Ty, Bool)
 effects { pure }
-decreases { deepest() - d }
 {
     return match statement {
-        while_loop(span, condition, clauses, body) => {
-            loop_effect(inout c, d + 1, span, Option.some(condition), clauses, body)
-        }
-        loop_forever(span, clauses, body) => loop_effect(inout c, d + 1, span, Option.none, clauses, body)
+        while_loop(span, _, _, _) | loop_forever(span, _, _) => loop_effect(inout c, statement, span)
         for_loop(span, header) => {
-            let ty = iteration_type(inout c, d + 1, span, Option.none, header)
+            let ty = iteration_type(inout c, span, Option.none, header)
             c.expressions[(c.source, span.start, span.end)] = (c.pass, ty)
             reached(if ty == Ty.never { ty } else { Ty.unit })
         }
@@ -85,20 +77,20 @@ decreases { deepest() - d }
             reached(Ty.never)
         }
         panic_statement(_, message) => {
-            let message_type = plain_type(inout c, d + 1, message)
+            let message_type = plain_type(inout c, message)
             if !(message_type is text | error) {
                 report(inout c, c_start(message), "BONE-TYPE-002", "panic message must have type Text")
             }
             reached(Ty.never)
         }
         fail_statement(_, failure) => {
-            fail_statement(inout c, d + 1, failure)
+            fail_statement(inout c, failure)
             reached(Ty.never)
         }
         unreachable_statement(_) => (Ty.never, true)
         require_statement(_, condition, else_block) => {
-            let condition_type = plain_type(inout c, d + 1, condition)
-            let fallback = plain_type(inout c, d + 1, Expr.block(else_block))
+            let condition_type = plain_type(inout c, condition)
+            let fallback = block_expected(inout c, else_block, Ty.unknown, false)
             if !(condition_type is boolean | error) {
                 report(inout c, c_start(condition), "BONE-TYPE-003", "require condition must have type Bool")
             }
@@ -107,19 +99,19 @@ decreases { deepest() - d }
             }
             reached(Ty.unit)
         }
-        let_binding(span, pattern, annotation, value, else_block) => {
+        let_binding(span, pattern, annotation, _, _) => {
             let simple = match pattern {
                 binding(name) => Option.some(name)
                 _ => Option.none
             }
-            binding_effect(inout c, d + 1, span, simple, Option.some(pattern), false, annotation, value, else_block)
+            binding_effect(inout c, statement, span, simple, Option.some(pattern), false, annotation)
         }
-        var_binding(span, name, annotation, value, else_block) => {
-            binding_effect(inout c, d + 1, span, Option.some(name), Option.none, true, annotation, value, else_block)
+        var_binding(span, name, annotation, _, _) => {
+            binding_effect(inout c, statement, span, Option.some(name), Option.none, true, annotation)
         }
-        assignment(span, operator, target, value) => assignment_effect(inout c, d + 1, span, operator, target, value)
+        assignment(_, _, _, _) => assignment_effect(inout c, statement)
         return_statement(span, value) => {
-            let value_type = expected_type(inout c, d + 1, value, c.expected_return)
+            let value_type = expected_type(inout c, value, c.expected_return)
             if !assignable(inout c, c.expected_return, value_type, Option.some(c_start(value))) {
                 report(inout c, span.start, "BONE-TYPE-004", "return type mismatch: expected "
                     + kind_name(c.expected_return) + ", found " + kind_name(value_type))
@@ -128,11 +120,11 @@ decreases { deepest() - d }
         }
         expression(value) => {
             let value_type = if !last || dropped {
-                statement_type(inout c, d + 1, value)
+                statement_type(inout c, value)
             } else if !terminated && c.expected != Ty.unknown {
-                expected_type(inout c, d + 1, value, c.expected)
+                expected_type(inout c, value, c.expected)
             } else {
-                plain_type(inout c, d + 1, value)
+                plain_type(inout c, value)
             }
             return (value_type, true)
         }
@@ -140,11 +132,15 @@ decreases { deepest() - d }
 }
 
 /// `while` and `loop`.
-function loop_effect(c: inout Checker, d: Int64, span: Span, condition: Option<Expr>, clauses: LoopClauses,
-    body: Block) -> (Ty, Bool)
-effects { pure }
-decreases { deepest() - d }
-{
+function loop_effect(c: inout Checker, statement: Statement, span: Span) -> (Ty, Bool) effects { pure } {
+    let clauses = match statement {
+        while_loop(_, _, clauses, _) | loop_forever(_, clauses, _) => clauses
+        _ => { return (Ty.error, true) }
+    }
+    let body = match statement {
+        while_loop(_, _, _, body) | loop_forever(_, _, body) => body
+        _ => { return (Ty.error, true) }
+    }
     let pushed = c.loop_overflow == 0 && length(c.loops) < 256
     if pushed {
         c.loops += [(false, false)]
@@ -153,8 +149,8 @@ decreases { deepest() - d }
         report(inout c, span.start, "BONE-TYPE-007", "nested loops exceed the limit of 256")
     }
     var condition_type = Ty.boolean
-    if condition is some(written) {
-        condition_type = plain_type(inout c, d + 1, written)
+    if statement is while_loop(_, written, _, _) {
+        condition_type = plain_type(inout c, written)
         if !loosely_equal(condition_type, Ty.boolean) {
             report(inout c, c_start(written), "BONE-TYPE-003", "while condition must have type Bool")
         }
@@ -164,7 +160,7 @@ decreases { deepest() - d }
         for condition_line in invariants {
             let enclosing = c.pure_context
             c.pure_context = "a loop invariant"
-            let predicate = plain_type(inout c, d + 1, condition_line)
+            let predicate = plain_type(inout c, condition_line)
             c.pure_context = enclosing
             if !(predicate is boolean | error) {
                 report(inout c, c_start(condition_line), "BONE-CONTRACT-001", "loop invariant must have type Bool")
@@ -174,14 +170,14 @@ decreases { deepest() - d }
     if clauses.measure is some(measure) {
         let enclosing = c.pure_context
         c.pure_context = "a loop measure"
-        let measure_type = plain_type(inout c, d + 1, measure)
+        let measure_type = plain_type(inout c, measure)
         c.pure_context = enclosing
         if !(measure_type is int64 | error) {
             report(inout c, c_start(measure), "BONE-CONTRACT-001", "loop decreases expression must have type Int64")
         }
     }
     if pushed { c.loops[length(c.loops) - 1] = (false, false) }
-    let _ = statement_type(inout c, d + 1, Expr.block(body))
+    let _ = block_expected(inout c, body, Ty.unknown, true)
     let body_transfers = if pushed { c.loops[length(c.loops) - 1] } else { (false, false) }
     if pushed {
         c.loops = slice(c.loops, 0, length(c.loops) - 1)
@@ -190,22 +186,29 @@ decreases { deepest() - d }
     }
     let (condition_breaks, _) = condition_transfers
     let (body_breaks, _) = body_transfers
-    let falls_through = (condition is some(_) && condition_type != Ty.never) || condition_breaks
+    let falls_through = (statement is while_loop(_, _, _, _) && condition_type != Ty.never) || condition_breaks
         || (condition_type != Ty.never && body_breaks)
     return (if falls_through { Ty.unit } else { Ty.never }, true)
 }
 
 /// `let` and `var`.
-function binding_effect(c: inout Checker, d: Int64, span: Span, simple: Option<Span>, pattern: Option<Pattern>,
-    variable: Bool, annotation: Option<Type>, initializer: Expr, else_block: Option<Block>) -> (Ty, Bool)
+function binding_effect(c: inout Checker, statement: Statement, span: Span, simple: Option<Span>,
+    pattern: Option<Pattern>, variable: Bool, annotation: Option<Type>) -> (Ty, Bool)
 effects { pure }
-decreases { deepest() - d }
 {
+    let initializer = match statement {
+        let_binding(_, _, _, value, _) | var_binding(_, _, _, value, _) => value
+        _ => { return (Ty.error, true) }
+    }
+    let else_block = match statement {
+        let_binding(_, _, _, _, block) | var_binding(_, _, _, _, block) => block
+        _ => { return (Ty.error, true) }
+    }
     let declared = match annotation {
         some(written) => written_type(inout c, written)
         none => Ty.unknown
     }
-    var value = expected_type(inout c, d + 1, initializer, declared)
+    var value = expected_type(inout c, initializer, declared)
     if declared != Ty.unknown && value != Ty.never {
         if declared != Ty.error && !assignable(inout c, declared, value, Option.some(c_start(initializer))) {
             report(inout c, span.start, "BONE-TYPE-002", "initializer does not have the binding's declared type")
@@ -229,7 +232,7 @@ decreases { deepest() - d }
         }
     }
     if else_block is some(block) {
-        let leaves = plain_type(inout c, d + 1, Expr.block(block))
+        let leaves = block_expected(inout c, block, Ty.unknown, false)
         if coverage == Coverage.total {
             report(inout c, block.span.start, "BONE-MATCH-001",
                 "this else block never runs: the pattern matches every value of its type")
@@ -279,12 +282,9 @@ function assignment_root(c: Checker, target: Expr) -> Option<(Int64, Bool)> effe
     return Option.none
 }
 
-function assignment_effect(c: inout Checker, d: Int64, span: Span, operator: Kind, target: Expr, value_expression: Expr)
-    -> (Ty, Bool)
-effects { pure }
-decreases { deepest() - d }
-{
-    let target_type = plain_type(inout c, d + 1, target)
+function assignment_effect(c: inout Checker, statement: Statement) -> (Ty, Bool) effects { pure } {
+    let assignment(span, operator, target, value_expression) = statement else { return (Ty.error, true) }
+    let target_type = plain_type(inout c, target)
     let root = assignment_root(c, target)
     var valid_target = false
     var capture = false
@@ -303,7 +303,7 @@ decreases { deepest() - d }
     let compound = operator != Kind.equal
     let joined = operator == Kind.plus_equal && joinable(c, target_type)
     let expected = if compound && !joined { Ty.int64 } else { target_type }
-    let value = expected_type(inout c, d + 1, value_expression, expected)
+    let value = expected_type(inout c, value_expression, expected)
     let fits = valid_target && (!compound || joined || target_type == Ty.int64)
         && (!compound || joined || value is int64 | never | error)
         && assignable(inout c, expected, value, Option.some(c_start(value_expression)))
@@ -315,19 +315,19 @@ decreases { deepest() - d }
 
 // `match`.
 
-function match_type(c: inout Checker, d: Int64, expression: Expr, value: Expr, arms: List<Arm>, dropped: Bool) -> Ty
-effects { pure }
-decreases { deepest() - d }
-{
-    let scrutinee = plain_type(inout c, d + 1, value)
+function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty effects { pure } {
+    let match_expr(_, value, arms) = expression else { return Ty.error }
+    let scrutinee = plain_type(inout c, value)
     let context = c.expected
     var have_result = false
     var result = Ty.unknown
-    var deferred: List<Arm> = []
+    // Whether each arm waits for the type of the others.
+    var deferred: List<Bool> = []
     // The patterns of the unguarded arms so far.
     var rows: List<Option<Pattern>> = []
     var overflow_reported = false
     for arm in arms {
+        deferred += [false]
         if pattern_type(inout c, arm.pattern, scrutinee, 0) {
             let at = pattern_span(arm.pattern).start
             let (useful, overflow) = arm_useful(inout c, rows, Option.some(arm.pattern), scrutinee)
@@ -339,19 +339,19 @@ decreases { deepest() - d }
             }
             if arm.guard is none { rows += [Option.some(arm.pattern)] }
         }
-        if arm.guard is some(guard) { guard_type(inout c, d + 1, guard, "match guard must have exact type Bool") }
+        if arm.guard is some(guard) { guard_type(inout c, guard, "match guard must have exact type Bool") }
         if dropped {
-            result = dropped_branch(result, statement_type(inout c, d + 1, arm.value), !have_result)
+            result = dropped_branch(result, statement_type(inout c, arm.value), !have_result)
             have_result = true
             continue
         }
         var arm_expected = context
         if arm_expected == Ty.unknown && have_result && !(result is never | error) { arm_expected = result }
         if arm_expected == Ty.unknown && needs_context(c, arm.value, 0) {
-            deferred += [arm]
+            deferred[length(deferred) - 1] = true
             continue
         }
-        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        let arm_type = expected_type(inout c, arm.value, arm_expected)
         if !have_result || result == Ty.never {
             result = arm_type
             have_result = true
@@ -360,9 +360,12 @@ decreases { deepest() - d }
             result = Ty.error
         }
     }
-    for arm in deferred {
+    var position = 0
+    for arm in arms {
+        position += 1
+        if !deferred[position - 1] { continue }
         let arm_expected = if have_result && !(result is never | error) { result } else { Ty.unknown }
-        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        let arm_type = expected_type(inout c, arm.value, arm_expected)
         if !have_result || result == Ty.never {
             result = arm_type
             have_result = true
@@ -385,12 +388,10 @@ decreases { deepest() - d }
 }
 
 /// A guard: a pure condition of type Bool.
-function guard_type(c: inout Checker, d: Int64, guard: Expr, message: Text) -> () effects { pure }
-decreases { deepest() - d }
-{
+function guard_type(c: inout Checker, guard: Expr, message: Text) -> () effects { pure } {
     let enclosing = c.pure_context
     c.pure_context = "a guard"
-    let ty = expected_type(inout c, d + 1, guard, Ty.boolean)
+    let ty = expected_type(inout c, guard, Ty.boolean)
     c.pure_context = enclosing
     if !(ty is boolean | error) { report(inout c, c_start(guard), "BONE-TYPE-003", message) }
 }
@@ -854,14 +855,11 @@ effects { pure }
 
 // `try`.
 
-function try_type(c: inout Checker, d: Int64, key: (Int64, Int64, Int64), operation: Expr, recovery: Option<List<Arm>>,
-    dropped: Bool) -> Ty
-effects { pure }
-decreases { deepest() - d }
-{
+function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr, dropped: Bool) -> Ty effects { pure } {
+    let try_expr(_, operation, recovery) = expression else { return Ty.error }
     let operation_key = key_of(c, operation)
     c.try_call = Option.some(operation_key)
-    let call_type = expected_type(inout c, d + 1, operation, c.expected)
+    let call_type = expected_type(inout c, operation, c.expected)
     c.try_call = Option.none
     let (known, pending) = call_failure(c, operation_key, operation, true)
     let doubted = call_doubted(c, operation)
@@ -887,12 +885,14 @@ decreases { deepest() - d }
     var result_taken = false
     var have_result = false
     var result = Ty.unknown
-    var deferred: List<Arm> = []
+    // Whether each arm waits for the type of the others.
+    var deferred: List<Bool> = []
     // Each arm's error type, or -1; its row of the analysis, none for an
     // arm that tests the type alone; and whether it has a guard.
     var arm_rows: List<(Int64, Option<Pattern>, Bool)> = []
     var overflow_reported = false
     for arm in arms {
+        deferred += [false]
         var error_index = -1
         var result_arm = false
         if !resolvable {
@@ -937,14 +937,14 @@ decreases { deepest() - d }
             mentioned[error_index] = true
         }
         arm_rows += [(error_index, row, arm.guard is some(_))]
-        if arm.guard is some(guard) { guard_type(inout c, d + 1, guard, "recover guard must have exact type Bool") }
+        if arm.guard is some(guard) { guard_type(inout c, guard, "recover guard must have exact type Bool") }
         if dropped {
-            result = dropped_branch(result, statement_type(inout c, d + 1, arm.value), !have_result)
+            result = dropped_branch(result, statement_type(inout c, arm.value), !have_result)
             have_result = true
             continue
         }
         if !takes_result {
-            let arm_type = expected_type(inout c, d + 1, arm.value, call_type)
+            let arm_type = expected_type(inout c, arm.value, call_type)
             if !(arm_type is never | error) && !(call_type is error | unknown)
                 && !assignable(inout c, call_type, arm_type, Option.some(c_start(arm.value))) {
                     report(inout c, arm_start, "BONE-FAIL-006",
@@ -955,10 +955,10 @@ decreases { deepest() - d }
         var arm_expected = context
         if arm_expected == Ty.unknown && have_result && !(result is never | error) { arm_expected = result }
         if arm_expected == Ty.unknown && needs_context(c, arm.value, 0) {
-            deferred += [arm]
+            deferred[length(deferred) - 1] = true
             continue
         }
-        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        let arm_type = expected_type(inout c, arm.value, arm_expected)
         if !have_result || result == Ty.never {
             result = arm_type
             have_result = true
@@ -968,9 +968,12 @@ decreases { deepest() - d }
             result = Ty.error
         }
     }
-    for arm in deferred {
+    var position = 0
+    for arm in arms {
+        position += 1
+        if !deferred[position - 1] { continue }
         let arm_expected = if have_result && !(result is never | error) { result } else { Ty.unknown }
-        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        let arm_type = expected_type(inout c, arm.value, arm_expected)
         if !have_result || result == Ty.never {
             result = arm_type
             have_result = true
@@ -1059,7 +1062,7 @@ effects { pure }
     if error is some(written) { fails_guard(inout c, written) }
     c.pure_context = if measure { "a recursion measure" } else { "a contract predicate" }
     let predicate = match condition {
-        some(written) => plain_type(inout c, 0, written)
+        some(written) => plain_type(inout c, written)
         none => Ty.boolean
     }
     c.pure_context = ""
@@ -1080,7 +1083,7 @@ function fails_guard(c: inout Checker, error_expression: Expr) -> () effects { p
     let owner = failure_owner(c)
     let expected = single_declared_error(c, true)
     c.pure_context = "the error of a fails line"
-    let error = expected_type(inout c, 0, error_expression, expected)
+    let error = expected_type(inout c, error_expression, expected)
     c.pure_context = ""
     if error is error | unknown | never || !valid_error_type(c, error) { return }
     if inferred_owner(c, owner) {
@@ -1099,14 +1102,14 @@ function refinement(c: inout Checker, index: Int64, predicate: Expr, error: Opti
     c.pass += 1
     if error is some(written) {
         c.pure_context = "the error of a refined type"
-        let error_type = plain_type(inout c, 0, written)
+        let error_type = plain_type(inout c, written)
         c.pure_context = ""
         if !(error_type is error | unknown | never) && valid_error_type(c, error_type) {
             c.refinement_errors[index] = error_type
         }
     }
     c.pure_context = "a refinement predicate"
-    let predicate_type = plain_type(inout c, 0, predicate)
+    let predicate_type = plain_type(inout c, predicate)
     c.pure_context = ""
     if !(predicate_type is boolean | error) {
         report(inout c, c_start(predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")

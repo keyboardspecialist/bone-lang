@@ -7,33 +7,28 @@ use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, 
 
 // The types of expressions (`bone_type_expression_contextual` and the
 // functions it calls for operators, fields, tuples, lists and maps, indexes,
-// loops and lambdas). Every function on the cycle through expressions takes
-// the depth d it is called at, and its measure is deepest() - d.
+// loops and lambdas). The functions on the cycle through expressions need no
+// measure: each passes on a part of the expression, block or statement it
+// was given, and every cycle of calls passes a part of a part.
 
 /// Checks an expression where a value of expected is expected.
-function expected_type(c: inout Checker, d: Int64, expression: Expr, expected: Ty) -> Ty effects { pure }
-decreases { deepest() - d }
-{
+function expected_type(c: inout Checker, expression: Expr, expected: Ty) -> Ty effects { pure } {
     let previous = c.expected
     c.expected = expected
-    let ty = contextual(inout c, d + 1, expression)
+    let ty = contextual(inout c, expression)
     c.expected = previous
     return ty
 }
 
 /// Checks an expression where nothing in particular is expected.
-function plain_type(c: inout Checker, d: Int64, expression: Expr) -> Ty effects { pure }
-decreases { deepest() - d }
-{
-    return expected_type(inout c, d + 1, expression, Ty.unknown)
+function plain_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
+    return expected_type(inout c, expression, Ty.unknown)
 }
 
 /// Checks an expression in statement position, whose value nothing uses.
-function statement_type(c: inout Checker, d: Int64, expression: Expr) -> Ty effects { pure }
-decreases { deepest() - d }
-{
+function statement_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
     c.statement_position = true
-    let ty = plain_type(inout c, d + 1, expression)
+    let ty = plain_type(inout c, expression)
     c.statement_position = false
     return ty
 }
@@ -46,27 +41,29 @@ function dropped_branch(combined: Ty, branch: Ty, first: Bool) -> Ty effects { p
     return Ty.unit
 }
 
-/// Checks a body: one whose result is () is in statement position.
-function body_type(c: inout Checker, d: Int64, body: Expr, result: Ty) -> Ty effects { pure }
-decreases { deepest() - d }
-{
-    if result == Ty.unit { return statement_type(inout c, d + 1, body) }
-    return expected_type(inout c, d + 1, body, result)
+/// Checks a block body against a result type: one whose result is () is in
+/// statement position.
+function body_of(c: inout Checker, body: Block, result: Ty) -> Ty effects { pure } {
+    if result == Ty.unit { return block_expected(inout c, body, Ty.unknown, true) }
+    return block_expected(inout c, body, result, false)
 }
 
-/// Checks a block body against a result type.
-function body_of(c: inout Checker, d: Int64, body: Block, result: Ty) -> Ty effects { pure }
-decreases { deepest() - d }
-{
-    return body_type(inout c, d + 1, Expr.block(body), result)
+/// Checks a block as the expression `{ … }` where a value of expected is
+/// expected; dropped when it is in statement position.
+function block_expected(c: inout Checker, block: Block, expected: Ty, dropped: Bool) -> Ty effects { pure } {
+    let key = (c.source, block.span.start, block.span.end)
+    if entered(inout c, key) is some(known) { return known }
+    let previous = c.expected
+    c.expected = expected
+    let ty = block_type(inout c, block, dropped)
+    c.expected = previous
+    return checked(inout c, key, ty)
 }
 
 /// The expression the C compiler checks for the expected type it is in;
 /// checks it once in each pass.
-function expression_expected(c: inout Checker, d: Int64, expression: Expr, expected: Ty) -> Ty effects { pure }
-decreases { deepest() - d }
-{
-    return expected_type(inout c, d + 1, expression, expected)
+function expression_expected(c: inout Checker, expression: Expr, expected: Ty) -> Ty effects { pure } {
+    return expected_type(inout c, expression, expected)
 }
 
 /// Gives an expression already checked another type, as the C checker does
@@ -87,25 +84,44 @@ function type_at(c: Checker, key: (Int64, Int64, Int64)) -> Ty effects { pure } 
     }
 }
 
-function contextual(c: inout Checker, d: Int64, written: Expr) -> Ty effects { pure }
-decreases { deepest() - d }
-{
+/// Begins checking the expression at key: none, or its type when it was
+/// checked in this pass or lies too deep to check.
+function entered(c: inout Checker, key: (Int64, Int64, Int64)) -> Option<Ty> effects { pure } {
+    if get(c.expressions, key) is some((pass, known)) {
+        if pass == c.pass { return Option.some(known) }
+    }
+    if c.depth >= 256 {
+        if !c.depth_reported {
+            let (_, start, _) = key
+            report(inout c, start, "BONE-TYPE-007", "expression structure exceeds the type-checking limit of 256")
+            c.depth_reported = true
+        }
+        return Option.some(Ty.error)
+    }
+    c.depth += 1
+    return Option.none
+}
+
+/// Ends checking the expression at key, which has type ty.
+function checked(c: inout Checker, key: (Int64, Int64, Int64), ty: Ty) -> Ty effects { pure } {
+    c.depth -= 1
+    c.expressions[key] = (c.pass, ty)
+    return ty
+}
+
+/// Checks a `true` or `false` that the C parser adds at span.
+function added_boolean(c: inout Checker, span: Span) -> Ty effects { pure } {
+    let key = (c.source, span.start, span.end)
+    if entered(inout c, key) is some(known) { return known }
+    return checked(inout c, key, Ty.boolean)
+}
+
+function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
     let dropped = c.statement_position
     c.statement_position = false
     let expression = bare(written)
     let key = key_of(c, expression)
-    if get(c.expressions, key) is some((pass, known)) {
-        if pass == c.pass { return known }
-    }
-    if c.depth >= 256 {
-        if !c.depth_reported {
-            report(inout c, c_start(expression), "BONE-TYPE-007",
-                "expression structure exceeds the type-checking limit of 256")
-            c.depth_reported = true
-        }
-        return Ty.error
-    }
-    c.depth += 1
+    if entered(inout c, key) is some(known) { return known }
     let ty = match expression {
         error(_) => Ty.error
         integer(span) => {
@@ -136,14 +152,14 @@ decreases { deepest() - d }
             }
             let previous = c.in_old
             c.in_old = true
-            let inner = plain_type(inout c, d + 1, operand)
+            let inner = plain_type(inout c, operand)
             c.in_old = previous
             inner
         }
         unary(_, operator, operand) => {
             let enclosing = c.negation
             c.negation = if operator == Kind.minus { Option.some(key) } else { Option.none }
-            let operand_type = plain_type(inout c, d + 1, operand)
+            let operand_type = plain_type(inout c, operand)
             c.negation = enclosing
             let wanted = if operator == Kind.bang { Ty.boolean } else { Ty.int64 }
             if !loosely_equal(operand_type, wanted) {
@@ -151,18 +167,18 @@ decreases { deepest() - d }
             }
             wanted
         }
-        binary(_, operator, left, right) => {
+        binary(_, operator, _, _) => {
             if operator == Kind.amp_amp {
-                shaped_type(inout c, d + 1, shape(c, expression), dropped, true)
+                conjunction_type(inout c, expression, dropped)
             } else {
-                binary_type(inout c, d + 1, expression, operator, left, right)
+                binary_type(inout c, expression)
             }
         }
-        is_test(_, _, _) => shaped_type(inout c, d + 1, shape(c, expression), dropped, true)
+        is_test(_, _, _) => conjunction_type(inout c, expression, dropped)
         call(_, _, _, _) => {
             let covering = c.try_call == Option.some(key)
             c.try_call = Option.none
-            let call_type = call_type(inout c, d + 1, key, expression)
+            let call_type = call_type(inout c, key, expression)
             if !covering {
                 // A failing call without `try` puts its function's errors
                 // in doubt.
@@ -171,34 +187,26 @@ decreases { deepest() - d }
             }
             call_type
         }
-        try_expr(_, operation, recovery) => try_type(inout c, d + 1, key, operation, recovery, dropped)
-        tuple(_, elements) => tuple_type(inout c, d + 1, elements)
-        type_application(_, base, arguments) => application_type(inout c, d + 1, expression, base, arguments)
-        field(_, base, name) => field_type(inout c, d + 1, key, expression, base, name)
-        record_literal(span, type_name, fields) => record_type(inout c, d + 1, expression, span, type_name, fields)
-        update(_, base, fields) => {
+        try_expr(_, _, _) => try_type(inout c, key, expression, dropped)
+        tuple(_, elements) => tuple_type(inout c, elements)
+        type_application(_, base, arguments) => application_type(inout c, expression, base, arguments)
+        field(_, base, name) => field_type(inout c, key, expression, base, name)
+        record_literal(_, _, _) => record_type(inout c, expression)
+        update(_, _, _) => {
             c.try_call = Option.none
-            update_type(inout c, d + 1, base, fields)
+            update_type(inout c, expression)
         }
-        conditional(_, condition, then_block, else_branch) => {
-            conditional_type(inout c, d + 1, expression, condition, then_block, else_branch, dropped)
-        }
-        match_expr(_, value, arms) => match_type(inout c, d + 1, expression, value, arms, dropped)
-        block(inner) => block_type(inout c, d + 1, inner, dropped)
-        list(_, elements) => collection_type(inout c, d + 1, expression, elements, false)
-        map(_, entries) => {
-            var flat: List<Expr> = []
-            for (entry_key, entry_value) in entries { flat += [entry_key, entry_value] }
-            collection_type(inout c, d + 1, expression, flat, true)
-        }
-        index(_, base, position) => index_type(inout c, d + 1, expression, base, position)
-        quantified(span, quantifier, header) => iteration_type(inout c, d + 1, span, Option.some(quantifier), header)
-        lambda(span, _, _, _, _) => lambda_type(inout c, d + 1, span)
-        parenthesized(_, inner) => plain_type(inout c, d + 1, inner)
+        conditional(_, _, _, _) => conditional_type(inout c, expression, dropped)
+        match_expr(_, _, _) => match_type(inout c, expression, dropped)
+        block(inner) => block_type(inout c, inner, dropped)
+        list(_, _) => collection_type(inout c, expression, false)
+        map(_, _) => collection_type(inout c, expression, true)
+        index(_, _, _) => index_type(inout c, expression)
+        quantified(span, quantifier, header) => iteration_type(inout c, span, Option.some(quantifier), header)
+        lambda(span, _, _, _, body) => lambda_type(inout c, span, body)
+        parenthesized(_, inner) => plain_type(inout c, inner)
     }
-    c.depth -= 1
-    c.expressions[key] = (c.pass, ty)
-    return ty
+    return checked(inout c, key, ty)
 }
 
 // Literals and names.
@@ -391,11 +399,8 @@ function joinable(c: Checker, ty: Ty) -> Bool effects { pure } {
     return ty == Ty.text || is_bytes(c, ty) || list_element(c, ty) is some(_)
 }
 
-function binary_type(c: inout Checker, d: Int64, expression: Expr, operator: Kind, left_operand: Expr,
-    right_operand: Expr) -> Ty
-effects { pure }
-decreases { deepest() - d }
-{
+function binary_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
+    let binary(_, operator, left_operand, right_operand) = expression else { return Ty.error }
     let logical = operator is amp_amp | pipe_pipe
     let equality = operator is equal_equal | bang_equal
     let comparison = operator is less | less_equal | greater | greater_equal
@@ -408,14 +413,14 @@ decreases { deepest() - d }
     var left = Ty.unknown
     var right = Ty.unknown
     if left_contextual && !right_contextual {
-        right = plain_type(inout c, d + 1, right_operand)
-        left = expected_type(inout c, d + 1, left_operand, right)
+        right = plain_type(inout c, right_operand)
+        left = expected_type(inout c, left_operand, right)
     } else {
-        left = plain_type(inout c, d + 1, left_operand)
+        left = plain_type(inout c, left_operand)
         right = if right_contextual {
-            expected_type(inout c, d + 1, right_operand, left)
+            expected_type(inout c, right_operand, left)
         } else {
-            plain_type(inout c, d + 1, right_operand)
+            plain_type(inout c, right_operand)
         }
     }
     let equal_types = loosely_equal(left, right)
@@ -445,34 +450,174 @@ function is_character(c: Checker, operand: Expr) -> Bool effects { pure } {
     }
 }
 
-// Conjunctions and `is` tests, in the shape the C parser gives them: a
-// test that binds names takes the conjuncts after it into its first arm.
+// Conjunctions and `is` tests, in the shape the C parser gives them
+// (`bone_parser_conjoin`): a test is a match whose first arm, for the
+// pattern, is `true` and whose `_` arm is `false`, and a test that binds
+// names takes the conjuncts after it into its first arm. So such a test, and
+// every `&&` on the way to it, is open until the conjunction ends.
 
-/// A conjunction or a test as the C parser builds it.
-enum Shaped {
-    /// Any other expression.
-    plain(expression: Expr),
-    /// `left && right`.
-    both(span: Span, left: Shaped, right: Shaped),
-    /// `value is pattern`: a match whose first arm, for the pattern, has the
-    /// value then, `true` and the conjuncts it took; the `_` arm has false.
-    tested(span: Span, value: Expr, pattern: Pattern, word: Span, binds: Bool, then: Shaped),
+/// A node of a conjunction that is open.
+enum Open {
+    /// `left && right`: where it starts, the type of left, and whether left
+    /// is a character literal.
+    both(start: Int64, left: Ty, character: Bool),
+    /// `value is pattern`.
+    tested(node: Tested),
 }
 
-function shape(c: Checker, expression: Expr) -> Shaped effects { pure } {
-    return match expression {
-        parenthesized(_, inner) => shape(c, inner)
-        binary(_, operator, left, right) => {
-            if operator == Kind.amp_amp { conjoin(shape(c, left), shape(c, right)) } else { Shaped.plain(expression) }
+/// An `is` test whose value and pattern are checked: where it starts, its
+/// pattern and the `is` before it, the type of its value, whether its
+/// pattern is valid and an overflow of the analysis was reported, and the
+/// type of its first arm so far.
+record Tested { start: Int64, pattern: Pattern, word: Span, scrutinee: Ty, valid: Bool, overflow_reported: Bool, first: Ty }
+
+/// The type of a conjunction or a test.
+function conjunction_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty effects { pure } {
+    var open: List<Open> = []
+    if conjunct_type(inout c, expression, inout open, dropped, true) is some(ty) { return ty }
+    return closed_type(inout c, open, conjunction_end(expression), dropped)
+}
+
+/// Checks a conjunction or a test: its type, or none when a test in it
+/// binds names, which leaves the nodes on the way to that test open. top is
+/// the conjunction being checked, whose type its caller remembers.
+function conjunct_type(c: inout Checker, expression: Expr, open: inout List<Open>, dropped: Bool, top: Bool)
+    -> Option<Ty>
+effects { pure }
+{
+    let conjunct = bare(expression)
+    if conjunct is is_test(_, value, pattern) {
+        let start = c_start(value)
+        let scrutinee = plain_type(inout c, value)
+        // The arms of the match: the pattern, then `_`, written at `is`.
+        let valid = pattern_type(inout c, pattern, scrutinee, 0)
+        var overflow_reported = false
+        if valid { overflow_reported = test_arm(inout c, start, [], pattern, scrutinee, false) }
+        let pattern_at = pattern_span(pattern)
+        let first = added_boolean(inout c, pattern_at)
+        let word = is_word(c, expr_span(value).end, pattern_at.start)
+        let node = Tested { start, pattern, word, scrutinee, valid, overflow_reported, first }
+        if binds_names(pattern) {
+            open += [Open.tested(node)]
+            return Option.none
         }
-        is_test(_, value, pattern) => {
-            let pattern_at = pattern_span(pattern)
-            Shaped.tested(Span { start = c_start(value), end = pattern_at.end }, value, pattern,
-                is_word(c, expr_span(value).end, pattern_at.start), binds_names(pattern),
-                Shaped.plain(Expr.boolean(pattern_at, true)))
-        }
-        _ => Shaped.plain(expression)
+        return Option.some(test_type(inout c, node, pattern_at.end, dropped, top))
     }
+    let binary(_, _, left, right) = conjunct else { return Option.some(Ty.error) }
+    if opens(left) {
+        // The conjuncts of right go into the first arm of the last test.
+        let _ = conjunct_type(inout c, left, inout open, dropped, top)
+        let last = length(open) - 1
+        let tested(node) = open[last] else { return Option.none }
+        let start = pattern_span(node.pattern).start
+        open += [Open.both(start, node.first, false)]
+        if operand_type(inout c, right, inout open) is some(right_type) {
+            open = slice(open, 0, last + 1)
+            let first = both_type(inout c, start, conjunction_end(right), node.first, right_type, false,
+                is_character(c, right), false)
+            open[last] = Open.tested(node with { first })
+        }
+        return Option.none
+    }
+    let some(left_type) = operand_type(inout c, left, inout open) else { return Option.none }
+    let start = c_start(left)
+    let character = is_character(c, left)
+    open += [Open.both(start, left_type, character)]
+    let some(right_type) = operand_type(inout c, right, inout open) else { return Option.none }
+    open = slice(open, 0, length(open) - 1)
+    return Option.some(both_type(inout c, start, conjunction_end(right), left_type, right_type, character,
+        is_character(c, right), top))
+}
+
+/// Checks an operand of `&&`.
+function operand_type(c: inout Checker, operand: Expr, open: inout List<Open>) -> Option<Ty> effects { pure } {
+    if conjoined(operand) { return conjunct_type(inout c, operand, inout open, false, false) }
+    return Option.some(plain_type(inout c, operand))
+}
+
+/// Whether an expression is a conjunction or a test.
+function conjoined(expression: Expr) -> Bool effects { pure } {
+    return match bare(expression) {
+        binary(_, operator, _, _) => operator == Kind.amp_amp
+        is_test(_, _, _) => true
+        _ => false
+    }
+}
+
+/// Whether a test in a conjunction binds names.
+function opens(expression: Expr) -> Bool effects { pure } {
+    return match bare(expression) {
+        binary(_, operator, left, right) => operator == Kind.amp_amp && (opens(left) || opens(right))
+        is_test(_, _, pattern) => binds_names(pattern)
+        _ => false
+    }
+}
+
+/// Where a conjunction ends: a test ends with its pattern.
+function conjunction_end(expression: Expr) -> Int64 effects { pure } {
+    return match bare(expression) {
+        binary(_, operator, _, right) => if operator == Kind.amp_amp { conjunction_end(right) } else {
+            c_span(expression).end
+        }
+        is_test(_, _, pattern) => pattern_span(pattern).end
+        _ => c_span(expression).end
+    }
+}
+
+/// The nodes a conjunction left open, innermost first, once every conjunct
+/// is checked; the first is the conjunction itself.
+function closed_type(c: inout Checker, open: List<Open>, end: Int64, dropped: Bool) -> Ty effects { pure } {
+    var ty = Ty.unknown
+    var index = length(open)
+    while index > 0 decreases { index } {
+        index -= 1
+        let outermost = index == 0
+        ty = match open[index] {
+            both(start, left, character) => both_type(inout c, start, end, left, ty, character, false, outermost)
+            tested(node) => {
+                let first = if index == length(open) - 1 { node.first } else { ty }
+                test_type(inout c, node with { first }, end, dropped && outermost, outermost)
+            }
+        }
+    }
+    return ty
+}
+
+/// The type of `left && right`, which ends at end.
+function both_type(c: inout Checker, start: Int64, end: Int64, left: Ty, right: Ty, left_character: Bool,
+    right_character: Bool, top: Bool) -> Ty
+effects { pure }
+{
+    if !loosely_equal(left, Ty.boolean) || !loosely_equal(right, Ty.boolean) {
+        let character = (left_character && right == Ty.text) || (right_character && left == Ty.text)
+        report(inout c, start, "BONE-TYPE-002", if character {
+            "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
+        } else {
+                "invalid operand types for binary operator"
+            })
+    }
+    if !top { c.expressions[(c.source, start, end)] = (c.pass, Ty.boolean) }
+    return Ty.boolean
+}
+
+/// The type of a test, which ends at end, once its first arm is checked.
+function test_type(c: inout Checker, node: Tested, end: Int64, dropped: Bool, top: Bool) -> Ty effects { pure } {
+    let rows = if node.valid { [Option.some(node.pattern)] } else { [] }
+    let _ = test_arm(inout c, node.start, rows, Pattern.wildcard(node.word), node.scrutinee, node.overflow_reported)
+    let first = node.first
+    let second = added_boolean(inout c, node.word)
+    let ty = if dropped {
+        dropped_branch(dropped_branch(Ty.unknown, first, true), second, false)
+    } else if first == Ty.never {
+        second
+    } else if second != Ty.never && !loosely_equal(first, second) {
+        report(inout c, node.word.start, "BONE-TYPE-008", "match arms must produce the same type")
+        Ty.error
+    } else {
+        first
+    }
+    if !top { c.expressions[(c.source, node.start, end)] = (c.pass, ty) }
+    return ty
 }
 
 /// Where the `is` between from and to is written.
@@ -505,116 +650,10 @@ function binds_names(pattern: Pattern) -> Bool effects { pure } {
     }
 }
 
-function shaped_span(shaped: Shaped) -> Span effects { pure } {
-    return match shaped {
-        plain(expression) => c_span(expression)
-        both(span, _, _) | tested(span, _, _, _, _, _) => span
-    }
-}
-
-function ends_in_test(shaped: Shaped) -> Bool effects { pure } {
-    return match shaped {
-        plain(_) => false
-        both(_, _, right) => ends_in_test(right)
-        tested(_, _, _, _, binds, _) => binds
-    }
-}
-
-/// `left && right` (`bone_parser_conjoin`).
-function conjoin(left: Shaped, right: Shaped) -> Shaped effects { pure } {
-    let end = shaped_span(right).end
-    if !ends_in_test(left) { return Shaped.both(Span { start = shaped_span(left).start, end }, left, right) }
-    return match left {
-        both(span, inner_left, inner_right) => Shaped.both(Span { start = span.start, end }, inner_left,
-            conjoin(inner_right, right))
-        tested(span, value, pattern, word, binds, then) => Shaped.tested(Span { start = span.start, end }, value,
-            pattern, word, binds, conjoin(then, right))
-        plain(_) => left
-    }
-}
-
-/// The type of a shaped conjunction or test; top is the expression being
-/// checked, whose type its caller remembers.
-function shaped_type(c: inout Checker, d: Int64, shaped: Shaped, dropped: Bool, top: Bool) -> Ty effects { pure }
-decreases { deepest() - d }
-{
-    if shaped is plain(expression) {
-        if dropped { return statement_type(inout c, d + 1, expression) }
-        return expected_type(inout c, d + 1, expression, c.expected)
-    }
-    let span = shaped_span(shaped)
-    let key = (c.source, span.start, span.end)
-    if !top {
-        if get(c.expressions, key) is some((pass, known)) {
-            if pass == c.pass { return known }
-        }
-    }
-    let expected = c.expected
-    let ty = match shaped {
-        both(_, left, right) => {
-            c.expected = Ty.unknown
-            let left_type = shaped_type(inout c, d + 1, left, false, false)
-            c.expected = Ty.unknown
-            let right_type = shaped_type(inout c, d + 1, right, false, false)
-            c.expected = expected
-            if !loosely_equal(left_type, Ty.boolean) || !loosely_equal(right_type, Ty.boolean) {
-                let character = match (left, right) {
-                    (plain(l), _) => is_character(c, l) && right_type == Ty.text
-                    _ => false
-                } || match (left, right) {
-                    (_, plain(r)) => is_character(c, r) && left_type == Ty.text
-                    _ => false
-                }
-                report(inout c, span.start, "BONE-TYPE-002", if character {
-                    "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
-                } else {
-                        "invalid operand types for binary operator"
-                    })
-            }
-            Ty.boolean
-        }
-        tested(_, value, pattern, word, _, then) => {
-            let scrutinee = plain_type(inout c, d + 1, value)
-            // The arms of the match: the pattern, then `_`, written at `is`.
-            let valid = pattern_type(inout c, pattern, scrutinee, 0)
-            var overflow_reported = false
-            if valid { overflow_reported = test_arm(inout c, span, [], pattern, scrutinee, false) }
-            c.expected = expected
-            let first = shaped_type(inout c, d + 1, then, dropped, false)
-            let rows = if valid { [Option.some(pattern)] } else { [] }
-            let _ = test_arm(inout c, span, rows, Pattern.wildcard(word), scrutinee, overflow_reported)
-            let unmatched = Expr.boolean(word, false)
-            let second = if dropped {
-                statement_type(inout c, d + 1, unmatched)
-            } else {
-                expected_type(inout c, d + 1, unmatched, if expected == Ty.unknown && !(first is never | error) {
-                    first
-                } else {
-                        expected
-                    })
-            }
-            c.expected = expected
-            if dropped {
-                dropped_branch(dropped_branch(Ty.unknown, first, true), second, false)
-            } else if first == Ty.never {
-                second
-            } else if second != Ty.never && !loosely_equal(first, second) {
-                report(inout c, word.start, "BONE-TYPE-008", "match arms must produce the same type")
-                Ty.error
-            } else {
-                first
-            }
-        }
-        plain(_) => Ty.unknown
-    }
-    if !top { c.expressions[key] = (c.pass, ty) }
-    return ty
-}
-
 /// Checks that an arm of the match an `is` test stands for adds to the
 /// rows before it; whether the analysis gave up and that is reported. Only
 /// the `_` arm can be unreachable, and the two arms are exhaustive.
-function test_arm(c: inout Checker, span: Span, rows: List<Option<Pattern>>, pattern: Pattern, scrutinee: Ty,
+function test_arm(c: inout Checker, at: Int64, rows: List<Option<Pattern>>, pattern: Pattern, scrutinee: Ty,
     overflow_reported: Bool) -> Bool
 effects { pure }
 {
@@ -624,7 +663,7 @@ effects { pure }
         return true
     }
     if !overflow && !useful {
-        report(inout c, span.start, "BONE-MATCH-001", "'is' test always holds: its pattern matches every value")
+        report(inout c, at, "BONE-MATCH-001", "'is' test always holds: its pattern matches every value")
     }
     return overflow_reported
 }
@@ -632,114 +671,111 @@ effects { pure }
 // What decides the order operands and branches are checked in.
 
 /// Whether the type of an expression has to come from the type expected of
-/// it (`bone_type_expression_needs_context`).
-function needs_context(c: Checker, written: Expr, depth: Int64) -> Bool effects { pure }
-decreases { 256 - depth }
-{
+/// it (`bone_type_expression_needs_context`), which gives up at depth 256.
+function needs_context(c: Checker, written: Expr, depth: Int64) -> Bool effects { pure } {
     if depth >= 256 { return false }
-    let expression = bare(written)
-    var arguments: List<Expr> = []
-    var head: Option<Expr> = Option.none
-    var variant_name: Option<Span> = Option.none
-    match expression {
-        tuple(_, elements) => { arguments = elements }
-        list(_, elements) => {
-            if length(elements) == 0 { return true }
-            arguments = elements
+    return match bare(written) {
+        tuple(_, elements) => any element in elements { needs_context(c, element, depth + 1) }
+        list(_, elements) => length(elements) == 0 || any element in elements { needs_context(c, element, depth + 1) }
+        map(_, entries) => length(entries) == 0 || any(entry_key, entry_value) in entries {
+            needs_context(c, entry_key, depth + 1) || needs_context(c, entry_value, depth + 1)
         }
-        map(_, entries) => {
-            if length(entries) == 0 { return true }
-            for (entry_key, entry_value) in entries { arguments += [entry_key, entry_value] }
-        }
-        record_literal(_, type_name, fields) => {
-            head = Option.some(type_name)
-            for field in fields {
-                arguments += [match field.value {
-                    some(value) => value
-                    none => Expr.name(field.name)
-                }]
-            }
-        }
-        field(_, base, name) => {
-            head = Option.some(base)
-            variant_name = Option.some(name)
-        }
-        call(_, callee, call_arguments, _) => {
-            let field(_, base, name) = bare(callee) else { return false }
-            head = Option.some(base)
-            variant_name = Option.some(name)
-            for argument in call_arguments { arguments += [argument.value] }
-        }
-        block(inner) => {
-            if length(inner.statements) == 0 { return false }
-            return match inner.statements[length(inner.statements) - 1] {
-                expression(value) => needs_context(c, value, depth + 1)
-                _ => false
-            }
-        }
-        conditional(_, _, then_block, else_branch) => {
-            let some(otherwise) = else_branch else { return false }
-            return needs_context(c, Expr.block(then_block), depth + 1) && needs_context(c, otherwise, depth + 1)
-        }
-        match_expr(_, _, arms) => {
-            if length(arms) == 0 { return false }
-            return all arm in arms { needs_context(c, arm.value, depth + 1) }
-        }
-        _ => { return false }
-    }
-    if head is some(written_head) {
-        let head_expression = bare(written_head)
-        if head_expression is type_application(_, _, _) { return false }
-        let name(head_span) = head_expression else { return false }
-        let some(declaration(definition)) = get(c.refs, (c.source, head_span.start)) else { return false }
-        let wanted = if variant_name is some(_) { DeclarationKind.enum_ } else { DeclarationKind.record_ }
-        if parameter_count(c, definition) == 0 || kind_of(c, definition) != wanted { return false }
-        var fields = record_fields(c, definition)
-        if variant_name is some(name) {
-            let found = variant_named(c, definition, text_of(c, name))
-            if found < 0 { return false }
-            fields = payload_of(variants_of(c, definition)[found])
-        }
-        for index in 0 .. parameter_count(c, definition) {
-            let mentioned = any field in fields {
-                match get(c.written, written_key(c, definition, field.written)) {
-                    some(field_type) => mentions(field_type, definition, index)
+        record_literal(_, type_name, fields) => match head_context(c, type_name, Option.none) {
+            some(decided) => decided
+            none => any field in fields {
+                match field.value {
+                    some(value) => needs_context(c, value, depth + 1)
                     none => false
                 }
             }
-            if !mentioned { return true }
         }
+        field(_, base, name) => head_context(c, base, Option.some(name)) == Option.some(true)
+        call(_, callee, arguments, _) => {
+            let field(_, base, name) = bare(callee) else { return false }
+            match head_context(c, base, Option.some(name)) {
+                some(decided) => decided
+                none => any argument in arguments { needs_context(c, argument.value, depth + 1) }
+            }
+        }
+        block(inner) => block_needs_context(c, inner, depth)
+        conditional(_, _, then_block, else_branch) => match else_branch {
+            some(otherwise) => block_needs_context(c, then_block, depth + 1) && needs_context(c, otherwise, depth + 1)
+            none => false
+        }
+        match_expr(_, _, arms) => length(arms) != 0 && all arm in arms { needs_context(c, arm.value, depth + 1) }
+        _ => false
     }
-    return any argument in arguments { needs_context(c, argument, depth + 1) }
+}
+
+/// Whether the type of a block has to come from the type expected of it.
+function block_needs_context(c: Checker, block: Block, depth: Int64) -> Bool effects { pure } {
+    if depth >= 256 || length(block.statements) == 0 { return false }
+    return match block.statements[length(block.statements) - 1] {
+        expression(value) => needs_context(c, value, depth + 1)
+        _ => false
+    }
+}
+
+/// What the head of a record literal or a variant says: that the type
+/// has to come from the type expected, that it does not, or none when the
+/// operands decide.
+function head_context(c: Checker, head: Expr, variant_name: Option<Span>) -> Option<Bool> effects { pure } {
+    let head_expression = bare(head)
+    if head_expression is type_application(_, _, _) { return Option.some(false) }
+    let name(head_span) = head_expression else { return Option.some(false) }
+    let some(declaration(definition)) = get(c.refs, (c.source, head_span.start)) else { return Option.some(false) }
+    let wanted = if variant_name is some(_) { DeclarationKind.enum_ } else { DeclarationKind.record_ }
+    if parameter_count(c, definition) == 0 || kind_of(c, definition) != wanted { return Option.some(false) }
+    var fields = record_fields(c, definition)
+    if variant_name is some(name) {
+        let found = variant_named(c, definition, text_of(c, name))
+        if found < 0 { return Option.some(false) }
+        fields = payload_of(variants_of(c, definition)[found])
+    }
+    for index in 0 .. parameter_count(c, definition) {
+        let mentioned = any field in fields {
+            match get(c.written, written_key(c, definition, field.written)) {
+                some(field_type) => mentions(field_type, definition, index)
+                none => false
+            }
+        }
+        if !mentioned { return Option.some(true) }
+    }
+    return Option.none
 }
 
 // Conditionals.
 
-function conditional_type(c: inout Checker, d: Int64, expression: Expr, condition: Expr, then_block: Block,
-    else_branch: Option<Expr>, dropped: Bool) -> Ty
-effects { pure }
-decreases { deepest() - d }
-{
-    let condition_type = plain_type(inout c, d + 1, condition)
+function conditional_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty effects { pure } {
+    let conditional(_, condition, then_block, else_branch) = expression else { return Ty.error }
+    let condition_type = plain_type(inout c, condition)
     if !loosely_equal(condition_type, Ty.boolean) {
         report(inout c, c_start(condition), "BONE-TYPE-003", "if condition must have type Bool")
     }
-    let then_branch = Expr.block(then_block)
     let some(otherwise) = else_branch else {
-        let then_type = statement_type(inout c, d + 1, then_branch)
+        let then_type = block_expected(inout c, then_block, Ty.unknown, true)
         return dropped_branch(then_type, Ty.unit, false)
     }
     if dropped {
-        let then_type = statement_type(inout c, d + 1, then_branch)
-        let else_type = statement_type(inout c, d + 1, otherwise)
+        let then_type = block_expected(inout c, then_block, Ty.unknown, true)
+        let else_type = statement_type(inout c, otherwise)
         return dropped_branch(then_type, else_type, false)
     }
     var branch_expected = c.expected
-    let swapped = branch_expected == Ty.unknown && needs_context(c, then_branch, 0) && !needs_context(c, otherwise, 0)
-    let (first_branch, second_branch) = if swapped { (otherwise, then_branch) } else { (then_branch, otherwise) }
-    let first_type = expected_type(inout c, d + 1, first_branch, branch_expected)
+    // The branch that needs the type expected goes second.
+    let swapped = branch_expected == Ty.unknown && block_needs_context(c, then_block, 0)
+        && !needs_context(c, otherwise, 0)
+    let first_type = if swapped {
+        expected_type(inout c, otherwise, branch_expected)
+    } else {
+        block_expected(inout c, then_block, branch_expected, false)
+    }
     if branch_expected == Ty.unknown && !(first_type is never | error) { branch_expected = first_type }
-    let second_type = expected_type(inout c, d + 1, second_branch, branch_expected)
+    let second_type = if swapped {
+        block_expected(inout c, then_block, branch_expected, false)
+    } else {
+        expected_type(inout c, otherwise, branch_expected)
+    }
     let (then_type, else_type) = if swapped { (second_type, first_type) } else { (first_type, second_type) }
     if then_type == Ty.never { return else_type }
     if else_type == Ty.never { return then_type }
@@ -785,12 +821,11 @@ function method_or_error(c: inout Checker, receiver: Ty, name: Span, at: Int64) 
     return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
 }
 
-function field_type(c: inout Checker, d: Int64, key: (Int64, Int64, Int64), expression: Expr, base_expression: Expr,
+function field_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr, base_expression: Expr,
     name: Span) -> Ty
 effects { pure }
-decreases { deepest() - d }
 {
-    let base = plain_type(inout c, d + 1, base_expression)
+    let base = plain_type(inout c, base_expression)
     let ordinal = field_ordinal(c, name)
     if base is tuple(elements) {
         let some(position) = ordinal else {
@@ -863,9 +898,7 @@ decreases { deepest() - d }
     return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
 }
 
-function tuple_type(c: inout Checker, d: Int64, elements: List<Expr>) -> Ty effects { pure }
-decreases { deepest() - d }
-{
+function tuple_type(c: inout Checker, elements: List<Expr>) -> Ty effects { pure } {
     let expected_elements = match c.expected {
         tuple(inner) => inner
         _ => []
@@ -875,9 +908,9 @@ decreases { deepest() - d }
     var index = 0
     for element in elements {
         let ty = if length(expected_elements) == length(elements) && context_available(c, expected_elements[index], 0) {
-            expected_type(inout c, d + 1, element, expected_elements[index])
+            expected_type(inout c, element, expected_elements[index])
         } else {
-            plain_type(inout c, d + 1, element)
+            plain_type(inout c, element)
         }
         valid = valid && ty != Ty.error
         resolved += [ty]
@@ -888,12 +921,11 @@ decreases { deepest() - d }
     return Ty.tuple(resolved)
 }
 
-function application_type(c: inout Checker, d: Int64, expression: Expr, base_expression: Expr,
+function application_type(c: inout Checker, expression: Expr, base_expression: Expr,
     arguments: List<Type>) -> Ty
 effects { pure }
-decreases { deepest() - d }
 {
-    let base = plain_type(inout c, d + 1, base_expression)
+    let base = plain_type(inout c, base_expression)
     let definition = match base {
         function_value(declaration) => declaration
         _ => nominal_declaration(base)
@@ -944,19 +976,24 @@ function written_call_arguments(c: inout Checker, callee: Expr, count: Int64) ->
 
 // Lists and maps, indexes and loops.
 
-function collection_type(c: inout Checker, d: Int64, expression: Expr, elements: List<Expr>, is_map: Bool) -> Ty
-effects { pure }
-decreases { deepest() - d }
-{
-    if !is_map && is_bytes(c, c.expected) { return bytes_literal(inout c, d + 1, elements) }
+/// How the elements of a list or map literal are checked: on their own, to
+/// learn the types of the parts nothing expected says, or against those.
+enum Visit { plain, learn, check }
+
+function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty effects { pure } {
+    if !is_map && is_bytes(c, c.expected) {
+        let list(_, elements) = expression else { return Ty.error }
+        return bytes_literal(inout c, elements)
+    }
     let span = c_span(expression)
+    var parts = [Ty.unknown, Ty.unknown]
+    var valid = true
     if (if is_map { c.map_type } else { c.list_type }) < 0 {
-        for element in elements { let _ = plain_type(inout c, d + 1, element) }
+        element_types(inout c, expression, Visit.plain, inout parts, inout valid)
         report(inout c, span.start, "BONE-TYPE-035", "lists and maps need the standard prelude, which this compilation lacks")
         return Ty.error
     }
     let part_count = if is_map { 2 } else { 1 }
-    var parts = [Ty.unknown, Ty.unknown]
     var expected = false
     if is_map {
         if map_entry(c, c.expected) is some((entry_key, entry_value)) {
@@ -967,40 +1004,18 @@ decreases { deepest() - d }
         parts = [element, Ty.unknown]
         expected = context_available(c, element, 0)
     }
-    if !expected { parts = [Ty.unknown, Ty.unknown] }
-    var position = 0
     if !expected {
-        for element in elements {
-            let part = position % part_count
-            position += 1
-            if parts[part] != Ty.unknown || needs_context(c, element, 0) { continue }
-            let actual = plain_type(inout c, d + 1, element)
-            if !(actual is error | never) { parts[part] = actual }
-        }
+        parts = [Ty.unknown, Ty.unknown]
+        element_types(inout c, expression, Visit.learn, inout parts, inout valid)
     }
-    var valid = true
-    position = 0
-    for element in elements {
-        let part = position % part_count
-        position += 1
-        let actual = expected_type(inout c, d + 1, element, parts[part])
-        if actual is error | unknown {
-            valid = false
-        } else if actual == Ty.never {
-            ()
-        } else if parts[part] == Ty.unknown {
-            parts[part] = actual
-        } else if !assignable(inout c, parts[part], actual, Option.some(c_start(element))) {
-            report_named(inout c, c_start(element), "BONE-TYPE-035", if is_map {
-                "the keys of a map have one type and its values have one type, but this one does not have type "
-            } else {
-                    "the elements of a list have one type, but this one does not have type "
-                }, parts[part], "")
-            valid = false
-        }
-    }
+    element_types(inout c, expression, Visit.check, inout parts, inout valid)
     if !valid { return Ty.error }
-    if length(elements) == 0 {
+    let empty = match expression {
+        list(_, elements) => length(elements) == 0
+        map(_, entries) => length(entries) == 0
+        _ => false
+    }
+    if empty {
         let other = if is_map { list_element(c, c.expected) is some(_) } else { map_entry(c, c.expected) is some(_) }
         if other {
             report(inout c, span.start, "BONE-TYPE-035", if is_map {
@@ -1027,6 +1042,58 @@ decreases { deepest() - d }
     return Ty.applied(if is_map { c.map_type } else { c.list_type }, arguments)
 }
 
+/// Visits the elements of a list literal, or the keys and values of a map
+/// literal, in order.
+function element_types(c: inout Checker, expression: Expr, visit: Visit, parts: inout List<Ty>, valid: inout Bool) -> ()
+effects { pure }
+{
+    match expression {
+        list(_, elements) => {
+            for element in elements { element_type(inout c, element, 0, false, visit, inout parts, inout valid) }
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                element_type(inout c, entry_key, 0, true, visit, inout parts, inout valid)
+                element_type(inout c, entry_value, 1, true, visit, inout parts, inout valid)
+            }
+        }
+        _ => ()
+    }
+}
+
+/// Visits an element of a list, or a key or a value of a map, whose type is
+/// parts[part].
+function element_type(c: inout Checker, element: Expr, part: Int64, is_map: Bool, visit: Visit, parts: inout List<Ty>,
+    valid: inout Bool) -> ()
+effects { pure }
+{
+    if visit == Visit.plain {
+        let _ = plain_type(inout c, element)
+        return
+    }
+    if visit == Visit.learn {
+        if parts[part] != Ty.unknown || needs_context(c, element, 0) { return }
+        let actual = plain_type(inout c, element)
+        if !(actual is error | never) { parts[part] = actual }
+        return
+    }
+    let actual = expected_type(inout c, element, parts[part])
+    if actual is error | unknown {
+        valid = false
+    } else if actual == Ty.never {
+        ()
+    } else if parts[part] == Ty.unknown {
+        parts[part] = actual
+    } else if !assignable(inout c, parts[part], actual, Option.some(c_start(element))) {
+        report_named(inout c, c_start(element), "BONE-TYPE-035", if is_map {
+            "the keys of a map have one type and its values have one type, but this one does not have type "
+        } else {
+                "the elements of a list have one type, but this one does not have type "
+            }, parts[part], "")
+        valid = false
+    }
+}
+
 /// Reports the first type argument that is not data.
 function arguments_are_data(c: inout Checker, arguments: List<Ty>, at: Int64) -> Bool effects { pure } {
     for argument in arguments {
@@ -1039,13 +1106,11 @@ function arguments_are_data(c: inout Checker, arguments: List<Ty>, at: Int64) ->
 }
 
 /// A list literal where Bytes is expected.
-function bytes_literal(c: inout Checker, d: Int64, elements: List<Expr>) -> Ty effects { pure }
-decreases { deepest() - d }
-{
+function bytes_literal(c: inout Checker, elements: List<Expr>) -> Ty effects { pure } {
     var valid = true
     let bytes = source_bytes(c)
     for element in elements {
-        let actual = expected_type(inout c, d + 1, element, Ty.int64)
+        let actual = expected_type(inout c, element, Ty.int64)
         if actual is error | unknown {
             valid = false
             continue
@@ -1087,11 +1152,9 @@ decreases { deepest() - d }
     return if valid { Ty.nominal(c.bytes_type) } else { Ty.error }
 }
 
-function index_type(c: inout Checker, d: Int64, expression: Expr, base_expression: Expr, position: Expr) -> Ty
-effects { pure }
-decreases { deepest() - d }
-{
-    let base = plain_type(inout c, d + 1, base_expression)
+function index_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
+    let index(_, base_expression, position) = expression else { return Ty.error }
+    let base = plain_type(inout c, base_expression)
     var key = Ty.int64
     var value = Ty.error
     var list = false
@@ -1109,7 +1172,7 @@ decreases { deepest() - d }
         key = entry_key
         value = entry_value
     }
-    let index = if indexable { expected_type(inout c, d + 1, position, key) } else { plain_type(inout c, d + 1, position) }
+    let index = if indexable { expected_type(inout c, position, key) } else { plain_type(inout c, position) }
     if base is error | unknown { return Ty.error }
     if !indexable {
         report_named(inout c, c_start(expression), "BONE-TYPE-036",
@@ -1129,17 +1192,16 @@ decreases { deepest() - d }
 }
 
 /// A `for` loop (no quantifier) or a quantifier.
-function iteration_type(c: inout Checker, d: Int64, span: Span, quantifier: Option<Quantifier>, header: Header) -> Ty
+function iteration_type(c: inout Checker, span: Span, quantifier: Option<Quantifier>, header: Header) -> Ty
 effects { pure }
-decreases { deepest() - d }
 {
     let looping = quantifier is none
     let what = if looping { "a 'for' loop" } else { "a quantifier" }
-    let source = plain_type(inout c, d + 1, header.source)
+    let source = plain_type(inout c, header.source)
     var element = Ty.error
     var map = false
     if header.range_end is some(range_end) {
-        let end = plain_type(inout c, d + 1, range_end)
+        let end = plain_type(inout c, range_end)
         if !(source is int64 | error | unknown) || !(end is int64 | error | unknown) {
             report(inout c, c_start(header.source), "BONE-TYPE-037", "the two bounds of a range 'a .. b' have type Int64")
         } else if source == Ty.int64 && end == Ty.int64 {
@@ -1187,12 +1249,7 @@ decreases { deepest() - d }
         some(kind) => if kind == Quantifier.sum { Ty.int64 } else { Ty.boolean }
         none => Ty.unknown
     }
-    let body_expression = Expr.block(header.body)
-    let body = if looping {
-        statement_type(inout c, d + 1, body_expression)
-    } else {
-        expected_type(inout c, d + 1, body_expression, expected_body)
-    }
+    let body = block_expected(inout c, header.body, expected_body, looping)
     c.pure_context = enclosing
     if framed {
         c.loops = slice(c.loops, 0, length(c.loops) - 1)
@@ -1203,7 +1260,7 @@ decreases { deepest() - d }
     }
     let some(kind) = quantifier else { return Ty.unit }
     if !same_kind(body, expected_body) && body != Ty.error {
-        report(inout c, c_start(body_expression), "BONE-TYPE-037", if kind == Quantifier.sum {
+        report(inout c, header.body.span.start, "BONE-TYPE-037", if kind == Quantifier.sum {
             "the body of 'sum' is the Int64 value to add for each element"
         } else {
                 "the body of 'all', 'any' and 'count' is a condition of type Bool"
@@ -1219,9 +1276,7 @@ function same_kind(left: Ty, right: Ty) -> Bool effects { pure } {
 
 // Lambdas.
 
-function lambda_type(c: inout Checker, d: Int64, span: Span) -> Ty effects { pure }
-decreases { deepest() - d }
-{
+function lambda_type(c: inout Checker, span: Span, body: Block) -> Ty effects { pure } {
     let some(lambda) = get(c.lambda_at, (c.source, span.start)) else { return Ty.error }
     var valid = true
     let captured = match get(c.captures, lambda) {
@@ -1279,11 +1334,7 @@ decreases { deepest() - d }
     c.in_old = false
     c.later_alternative = 0
     if !has_effect_clause(declared) { c.error_states[lambda] = 1 }
-    let body = match declared.body {
-        some(block) => block
-        none => Block { span = span, statements = [] }
-    }
-    let body_type = body_of(inout c, d + 1, body, result)
+    let body_type = body_of(inout c, body, result)
     if body_type != Ty.never && !assignable(inout c, result, body_type, Option.some(body.span.start)) {
         report(inout c, body.span.start, "BONE-TYPE-004", "lambda body type mismatch: expected "
             + kind_name(result) + ", found " + kind_name(body_type))

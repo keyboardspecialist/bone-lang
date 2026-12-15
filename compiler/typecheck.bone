@@ -147,13 +147,6 @@ record Checker {
     method_calls: Map<(Int64, Int64, Int64), (Int64, Int64)>,
 }
 
-/// A bound on how deep the checker's functions call one another, far above
-/// the limits on nesting: the measure of every recursive function on the
-/// expression cycle is `deepest() - d`.
-function deepest() -> Int64 effects { pure } {
-    return 1_000_000
-}
-
 /// The text of span in the source being checked.
 function text_of(c: Checker, span: Span) -> Text effects { pure } {
     return slice(c.build.sources[c.source].text, span.start, span.end)
@@ -917,7 +910,7 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 enter(inout c, index, -1, at)
                 c.expected_return = replace_self(written_type(inout c, method.result), c.targets[index])
                 c.pass += 1
-                let body_type = body_of(inout c, 0, body, c.expected_return)
+                let body_type = body_of(inout c, body, c.expected_return)
                 if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
                     report(inout c, method.span.start, "BONE-TYPE-004",
                         "implementation method body type does not match its result type")
@@ -939,7 +932,7 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 enter(inout c, index, at, -1)
                 c.expected_return = written_type(inout c, operation.result)
                 c.pass += 1
-                let body_type = body_of(inout c, 0, body, c.expected_return)
+                let body_type = body_of(inout c, body, c.expected_return)
                 if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
                     report(inout c, operation.span.start, "BONE-TYPE-004",
                         "capability member body type does not match its result type")
@@ -981,10 +974,10 @@ function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
     c.pass += 1
     let entry = c.entries[index]
     let (body_type, test_body) = match entry.tree.item {
-        test_item(_, body) => (expression_expected(inout c, 0, body, Ty.boolean), true)
+        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true)
         _ => {
             let some(body) = function_of(c, index).body else { return }
-            (body_of(inout c, 0, body, c.expected_return), false)
+            (body_of(inout c, body, c.expected_return), false)
         }
     }
     if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
