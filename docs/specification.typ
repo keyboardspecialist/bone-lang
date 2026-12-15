@@ -305,27 +305,19 @@ ensures {
 If a later version adds the precondition `amount <= 1_000` to `withdraw`, `bone diff` reports the change as a contract delta, not as changed lines, says that the body honors the new contract on the inputs it tried, and shows a call that the old version accepted and the new one refuses:
 
 #listing([`bone diff bank bank-new`.], ```text
-changed  function       bank.account::withdraw  (public)
-    requires added:      amount <= 1_000
-    contract:            guarantees less / demands more (may break callers)
-    contract honored:    on 90 inputs (1 from the tests)
-    behavior:            differs on 3 of 93 inputs (1 from the tests)
-      of these:          3 refused by the new version
-      with:              account = Account { balance = 1001, state = State.active }, amount = 1001
-      was:               returned (); account = Account { balance = 0, state = State.active }
-      now:               refused: its requires does not hold
+changed public function bank.account::withdraw
+  requires added: amount <= 1_000
+  contract: guarantees less / demands more (may break callers)
+  contract honored: on 90 inputs (1 from the tests)
+  behavior: differs on 3 of 93 inputs (1 from the tests); 3 refused by the new version
+    with: account = Account { balance = 1001, state = State.active }, amount = 1001
+    was: returned (); account = Account { balance = 0, state = State.active }
+    now: refused: its requires does not hold
 
 summary
-  public API:      unchanged
-  effects:         unchanged
-  authority:       unchanged
-  contracts:       0 compatible, 1 may break callers, 0 unknown
-  failure:         unchanged
-  implementation:  unchanged
-  documentation:   unchanged
-  tests:           unchanged
-  honored:         1 function honors its contract on test and generated inputs, 0 break one, 0 not checked
-  behavior:        1 function differs (0 only where the contract is silent), 1 same on test and generated inputs, 1 not compared
+  contracts: 0 compatible, 1 may break callers, 0 unknown
+  honored: 1 function honors its contract
+  behavior: 1 function differs, 1 same, 1 not compared
 ```)
 
 = Source text and syntax
@@ -2216,7 +2208,7 @@ Doc comments in the contract view are the package's documentation; there is no s
 
 == `bone diff` <bone-diff>
 
-`bone diff [--source|--no-source] [--no-behavior] [--seed N] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), the interface a capability implements, added and removed, documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
+`bone diff [--source|--no-source] [--no-behavior] [--seed N] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed. An entry starts with a header line: `added`, `removed`, `changed` or `affected` (below), `public` for a public declaration (one not so marked is private), its kind and its `module::name`, and, for a changed one, what changed besides the facets below, in parentheses: `(body)`, `(documentation)`, `(body, documentation)` or `(comments)`. Under it comes one line per facet that differs: signature, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), the interface a capability implements, added and removed, and the old name, kind or visibility, the header giving the new one (`name was: bank.account::take`). Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
@@ -2237,77 +2229,63 @@ The facet lines say how a contract changed. They do not say whether the code hon
 Every `requires`, `ensures` and `fails` clause and every refinement is checked as a program runs (Chapter 8), so running a function is a test of its contract. When any declaration differs, each changed or added top-level function is run in the new version on inputs that its `requires` admits: the calls the tests of the new version make to it, and up to 200 generated inputs. Each distinct input is run and counted once. The entry then says one of:
 
 - `contract honored: on n generated inputs`: the function returned, or failed with an error its contract allows, on every one of them. When some of the inputs are calls the tests make, the line reads `on n inputs (t from the tests)`, here and in the lines below.
-- `contract broken: on b of n generated inputs`, with an input and what happened. Broken means that the run stopped on a contract: the function's `ensures` or `fails` clause, a refinement, or the `requires` or `ensures` of something it calls, which is then named, as in `stopped: requires contract was not satisfied (in pay_for)`.
-- `contract check: no ensures to check (ran on n generated inputs)` for a function that states no `ensures`. Nothing is said to be honored, because nothing about the result was promised.
-- `contract check: not run`, with the reason.
+- `contract broken: on b of n generated inputs`, with an input (`with:`) and what happened (`result:`). Broken means that the run stopped on a contract: the function's `ensures` or `fails` clause, a refinement, or the `requires` or `ensures` of something it calls, which is then named, as in `stopped: requires contract was not satisfied (in pay_for)`. When the comparison below shows an input on which the new version stops in the same way, the line gives no input of its own, and neither does a contract broken only as before the change (below).
+- No line for a function that states no `ensures` and did not stop: nothing about its result was promised, so nothing is said to be honored. The summary counts it.
+- `not run:` with the reason.
 
-Where the function also stopped on a defect that no contract describes, such as an overflow, the line says on how many inputs.
+Where the function also stopped on a defect that no contract describes, such as an overflow, the line says on how many inputs; for a function without `ensures` that is a line of its own, `stopped on a defect: on d of n generated inputs`.
 
-Where the old version has the same function with the same signature, each input the new version stops on is given to the old version too. What the old version also stopped on, in the same way, is reported as `as before the change`: it is a hole in the contract, usually a `requires` that admits values the body cannot handle, and not the work of the change under review. @diff-honored shows an unchanged function stopped by what it calls, the body that breaks its postcondition, and a function whose contract was already broken.
+Where the old version has the same function with the same signature, each input the new version stops on is given to the old version too. What the old version also stopped on, in the same way, is reported as `as before the change`: it is a hole in the contract, usually a `requires` that admits values the body cannot handle, and not the work of the change under review, so no input is shown for it (`bone contracts --evidence` shows one). @diff-honored shows an unchanged function stopped by what it calls, the body that breaks its postcondition, and a function whose contract was already broken.
 
 #listing([Contracts checked on generated inputs, in a package without tests (the entries of `bone diff --no-source`).], ```text
-affected function       shop.prices::checkout  (public)
-    contract broken:     on 121 of 131 generated inputs
-      with:              price = 12
-      result:            stopped: ensures contract was not satisfied (in discount)
-    behavior:            differs on 121 of 131 generated inputs
-      of these:          121 break a contract
-      with:              price = 12
-      was:               returned 12
-      now:               stopped: ensures contract was not satisfied (in discount)
-changed  function       shop.prices::discount  (public)
-    implementation:      changed (contract unchanged)
-    contract broken:     on 125 of 135 generated inputs
-      with:              price = 11
-      result:            stopped: ensures contract was not satisfied
-    behavior:            differs on 125 of 135 generated inputs
-      of these:          125 break a contract
-      with:              price = 11
-      was:               returned 10
-      now:               stopped: ensures contract was not satisfied
-changed  function       shop.prices::ratio  (public)
-    implementation:      changed (contract unchanged)
-    contract broken:     on 74 of 200 generated inputs, as before the change
-      with:              part = 2, whole = 1
-      result:            stopped: ensures contract was not satisfied
-    behavior:            same on 200 generated inputs, 126 of which returned
+affected public function shop.prices::checkout
+  contract broken: on 121 of 131 generated inputs
+  behavior: differs on 121 of 131 generated inputs; 121 break a contract
+    with: price = 12
+    was: returned 12
+    now: stopped: ensures contract was not satisfied (in discount)
+changed public function shop.prices::discount (body)
+  contract broken: on 125 of 135 generated inputs
+  behavior: differs on 125 of 135 generated inputs; 125 break a contract
+    with: price = 11
+    was: returned 10
+    now: stopped: ensures contract was not satisfied
+changed public function shop.prices::ratio (body)
+  contract broken: on 74 of 200 generated inputs, as before the change
+  behavior: same on 200 generated inputs, 126 of which returned
 ```) <diff-honored>
 
 === Behavior on test and generated inputs
 
 A contract can be honored by two bodies that do different things. So every top-level function that both versions have with the same signature is also run in both versions on the same inputs, the calls the tests of the old version make to it and up to 200 generated inputs, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
 
-A changed function gets a `behavior:` line: `differs on d of n generated inputs` with one input and what each version did with it (an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared` with the reason. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed.
+A changed function gets a `behavior:` line: `differs on d of n generated inputs` with one input (`with:`) and what the old and the new version did with it (`was:` and `now:`; an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared:` with the reason, left out when it is the reason the function was `not run`. Of two long outcomes that differ in a part, `was:` and `now:` show that part, with `...` for what both share before and after it. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed.
 
-Under a difference, an `of these:` line says what the contract makes of it. The differing inputs are counted by what the new version did: it broke a contract, it refused the input (its `requires`, or a refined type the input no longer satisfies), it stopped on a defect, or it did something its contract allows. The last kind is the one the contract cannot see: `all allowed by the contract, which is silent on the difference`, or, for a function without `ensures`, `none against a contract: it states no ensures to tell the versions apart`. Such a difference is either wanted, or it shows what the contract should state and does not. @diff-behavior is a boundary that moved under a postcondition too weak to notice.
+After `differs`, the line says what the contract makes of the difference. The differing inputs are counted by what the new version did: it broke a contract, it refused the input (its `requires`, or a refined type the input no longer satisfies), it stopped on a defect, or it did something its contract allows, as in `; 3 break a contract, 2 allowed by the contract`. When all of them are of the last kind the contract cannot see the difference: `; all allowed by the contract`, or, for a function without `ensures`, `; no ensures to tell them apart`. Such a difference is either wanted, or it shows what the contract should state and does not. @diff-behavior is a boundary that moved under a postcondition too weak to notice.
 
 #listing([`bone diff` for a change to one body.], ```text
-changed  function       payroll.pay::overtime_minutes  (public)
-    implementation:      changed (contract unchanged)
-    contract honored:    on 129 generated inputs
-    behavior:            differs on 1 of 129 generated inputs
-      of these:          allowed by the contract, which is silent on the difference
-      with:              minutes = 2400
-      was:               returned 0
-      now:               returned 30
-    source:
-      (3 unchanged lines)
-      requires { minutes >= 0 }
-      ensures { result >= 0 }
-      {
-    -     if minutes > threshold() {
-    +     if minutes >= threshold() {
-              return minutes - threshold() + 30
-          }
-          return 0
-      }
-affected function       payroll.pay::overtime_pay  (public)
-    contract check:      no ensures to check (stopped on a defect on 1 of 200 generated inputs)
-    behavior:            differs on 16 of 200 generated inputs
-      of these:          none against a contract: it states no ensures to tell the versions apart
-      with:              minutes = 2400, rate = 5
-      was:               returned 0
-      now:               returned 150
+changed public function payroll.pay::overtime_minutes (body)
+  contract honored: on 129 generated inputs
+  behavior: differs on 1 of 129 generated inputs; allowed by the contract
+    with: minutes = 2400
+    was: returned 0
+    now: returned 30
+  (3 unchanged lines)
+ requires { minutes >= 0 }
+ ensures { result >= 0 }
+ {
+-    if minutes > threshold() {
++    if minutes >= threshold() {
+         return minutes - threshold() + 30
+     }
+     return 0
+ }
+affected public function payroll.pay::overtime_pay
+  stopped on a defect: on 1 of 200 generated inputs
+  behavior: differs on 16 of 200 generated inputs; no ensures to tell them apart
+    with: minutes = 2400, rate = 5
+    was: returned 0
+    now: returned 150
 ```) <diff-behavior>
 
 === Where inputs come from <diff-inputs>
@@ -2331,13 +2309,13 @@ All of this is evidence, not proof. `honored` and `same` mean that no input trie
 
 === Source
 
-Source is what is left when the contract and the runs do not settle a change. A changed declaration whose implementation, documentation or comments changed is followed by a `source:` block with its changed lines: a removed line is marked `-`, an added line `+`, and up to three unchanged lines are kept on each side of a change, a longer unchanged run being replaced by its length. An added declaration is followed by its whole source, every line marked `+`. Lines are compared within one declaration, in its formatted text, so moving a declaration or changing its neighbors shows nothing.
+Source is what is left when the contract and the runs do not settle a change. A changed declaration whose implementation, documentation or comments changed ends in its changed lines, written as in a unified diff: a removed line starts with `-`, an added line with `+`, an unchanged one with a space, and up to three unchanged lines are kept on each side of a change, a longer unchanged run being replaced by its length, `(n unchanged lines)`. An added declaration ends in its whole source, every line marked `+`. Lines are compared within one declaration, in its formatted text, so moving a declaration or changing its neighbors shows nothing.
 
-The block is left out for a function when all that the facet lines do not spell out is its body, the two versions behaved the same on the inputs tried, and no contract was broken that the old version did not break as well. The entry then ends in `source: not shown: the behavior is the same and no contract newly broken (--source shows it)`. `--source` prints every block, `--no-source` none; with `--no-behavior` there is no evidence to go by and every block is printed.
+A function's changed body is settled when the two versions behaved the same on the inputs tried and no contract was broken that the old version did not break as well. Its changed lines are then left out, and if its documentation changed too, only the changed lines of the documentation are shown: documentation is read, not run. When, besides, the function broke no contract at all and nothing else about it changed (no facet line, no documentation), the entry itself is left out: the last line of the summary names it. So the report lists the functions that differ, that break a contract, whose contract, signature or effects changed, or that could not be checked, and a reviewer reads the source only of the first and the last. `--source` prints every entry and all its changed lines, `--no-source` no source lines; with `--no-behavior` there is no evidence to go by, every entry is listed and all changed lines are printed.
 
 === Summary
 
-A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and two lines about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on generated inputs, that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and that were not compared. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs the summary says `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
+A summary ends the report, with a line for each facet callers depend on that changed: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown). Facets that did not change, and what the entries alone show, such as how many bodies, documentation comments or tests changed, get no line. Two lines are about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on the inputs tried and, where there are any, those that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and, where there are any, that were not compared. `same behavior, contract kept, not listed:` names the changed functions whose entries were left out. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs the summary says `behavior: unknown (not analyzed)`. Two packages with the same declarations give the one line `no declaration changes` and no summary. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `bone show`
 
@@ -2367,7 +2345,7 @@ remove <target>
 base fp:<16 hex digits>
 ```
 
-Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `bone diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`. The source blocks are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `bone diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `bone: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
+Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `bone diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`, and a replaced function that kept its contract and behaved as before is named in the summary only. Source lines are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `bone diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `bone: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
 
 == `bone merge` and `bone merge-file`
 
@@ -2655,7 +2633,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `bone contracts --evidence`: whether each function's contract held when it was run (@evidence-status).
 - `bone contracts --stats` names contracts that say nothing and public functions with no postcondition (@empty-contracts).
 - `bone contracts <package> <target>…` shows the named declarations and the contracts they depend on; `--calls` adds those their bodies call (@contracts-selection).
-- `bone diff` checks the new contract on test and generated inputs and compares the behavior of both versions (@bone-diff).
+- `bone diff` checks the new contract on test and generated inputs and compares the behavior of both versions, and lists only the changes that evidence leaves open; a changed function that kept its contract and behaved as before is named in the summary (@bone-diff).
 - Generated inputs start with boundary values, among them those a refinement states; failing inputs are shrunk; `--seed N` draws other inputs (@diff-inputs).
 - `bone patch` reports the contract check and the behavior comparison, and rejects a patch that newly breaks a contract unless given `--accept-broken` (@bone-patch).
 - The trailing-comma rule of `bone fmt` (@canonical).

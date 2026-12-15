@@ -1,110 +1,96 @@
-changed  capability     diffs.api::Store  (public)
-    operation was:       function put(value: Int64) -> () effects { store.put<Self> }
-    operation now:       function put(value: Int64) -> () effects { store.write<Self> }
-    effects added:       put: store.write<Self>
-    effects removed:     put: store.put<Self>
-changed  function       diffs.api::access_mode  (public)
-    signature was:       (text: Text) -> Int64
-    signature now:       (text: borrow Text) -> Int64
-added    function       diffs.api::added_function  (public)
-added    function       diffs.api::added_helper  (private)
-changed  function       diffs.api::authority  (public)
-    signature was:       (a: Int64) -> Int64
-    signature now:       (a: Int64, clock: capability Clock) -> Int64
-    authority added:     clock: capability Clock
-changed  function       diffs.api::body_only  (public)
-    implementation:      changed (contract unchanged)
-changed  function       diffs.api::documented  (public)
-    documentation:       changed
-changed  function       diffs.api::effects_change  (public)
-    effects added:       console.write<console>
-    effects removed:     pure
-    implementation:      also changed
-changed  function       diffs.api::generic  (public)
-    signature was:       <T>(item: T) -> Int64
-    signature now:       <T, U>(item: T, other: U) -> Int64
-changed  function       diffs.api::launch  (public)
-    attributes was:      @entry
-    attributes now:      (none)
-changed  function       diffs.api::long_body  (public)
-    implementation:      changed (contract unchanged)
-changed  function       diffs.api::new_name  (public)
-    name was:            diffs.api::old_name
-    name now:            diffs.api::new_name
-changed  function       diffs.api::parameters  (public)
-    signature was:       (a: Int64) -> Int64
-    signature now:       (a: Int64, b: Int64) -> Int64
-    implementation:      also changed
-removed  function       diffs.api::removed_function  (public)
-changed  function       diffs.api::result_type  (public)
-    signature was:       (a: Int64) -> Int64
-    signature now:       (a: Int64) -> Bool
-    implementation:      also changed
-changed  function       diffs.api::reworded  (public)
-    ensures added:       result > 0
-    ensures removed:     result >= 0
-    contract:            changed (unknown)
-changed  function       diffs.api::stronger  (public)
-    requires removed:    a > 0
-    ensures added:       result == a
-    contract:            guarantees more / demands less (compatible for callers)
-changed  function       diffs.api::was_private  (public)
-    visibility was:      private
-    visibility now:      public
-changed  function       diffs.api::weaker  (public)
-    requires added:      a >= 0
-    ensures removed:     result >= 0
-    contract:            guarantees less / demands more (may break callers)
-    implementation:      also changed
-added    test           diffs.api::"added test"
-changed  test           diffs.api::"edited test"
-    test:                changed
-removed  test           diffs.api::"removed test"
-changed  function       diffs.failure::guard_added  (public)
-    fails added:         StockError.short(count - sku) when count > sku
-    failure:             fails more (may break callers)
-changed  function       diffs.failure::guard_changed  (public)
-    fails added:         StockError.unknown(sku) when sku <= 100
-    fails removed:       StockError.unknown(sku) when sku < 100
-    failure:             changed (unknown)
-changed  function       diffs.failure::guard_exposed  (public)
-    fails removed:       StockError.unknown(sku) when sku == 0
-    failure:             changed (unknown)
-changed  function       diffs.failure::guard_removed  (public)
-    fails removed:       StockError.short(count - sku) when count > sku
-    failure:             fails less (compatible for callers)
-changed  function       diffs.failure::guards_reordered  (public)
-    fails order:         guards reordered
-    failure:             changed (unknown)
-changed  function       diffs.failure::pattern_added  (public)
-    fails added:         closed
-    failure:             fails more (may break callers)
-    implementation:      also changed
-changed  enum           diffs.types::Color  (public)
-    variant added:       blue
-changed  capability     diffs.types::FixedTimer  (public)
-    implements added:    Timer
-changed  type           diffs.types::Identifier  (public)
-    representation was:  distinct Int64
-    representation now:  distinct Text
-changed  record         diffs.types::Ordered  (public)
-    fields:              reordered
-changed  record         diffs.types::Shape  (public)
-    field added:         depth: Int64
-    field removed:       height: Int64
-changed  type           diffs.types::Small  (public)
-    predicate was:       self > 0
-    predicate now:       self > 0 && self < 100
-changed  capability     diffs.types::ZeroTimer  (public)
-    implements removed:  Timer
+changed public capability diffs.api::Store
+  operation was: function put(value: Int64) -> () effects { store.put<Self> }
+  operation now: function put(value: Int64) -> () effects { store.write<Self> }
+  effects added: put: store.write<Self>
+  effects removed: put: store.put<Self>
+changed public function diffs.api::access_mode
+  signature was: (text: Text) -> Int64
+  signature now: (text: borrow Text) -> Int64
+added public function diffs.api::added_function
+added function diffs.api::added_helper
+changed public function diffs.api::authority
+  signature was: (a: Int64) -> Int64
+  signature now: (a: Int64, clock: capability Clock) -> Int64
+  authority added: clock: capability Clock
+changed public function diffs.api::body_only (body)
+changed public function diffs.api::documented (documentation)
+changed public function diffs.api::effects_change (body)
+  effects added: console.write<console>
+  effects removed: pure
+changed public function diffs.api::generic
+  signature was: <T>(item: T) -> Int64
+  signature now: <T, U>(item: T, other: U) -> Int64
+changed public function diffs.api::launch
+  attributes was: @entry
+  attributes now: (none)
+changed public function diffs.api::long_body (body)
+changed public function diffs.api::new_name
+  name was: diffs.api::old_name
+changed public function diffs.api::parameters (body)
+  signature was: (a: Int64) -> Int64
+  signature now: (a: Int64, b: Int64) -> Int64
+removed public function diffs.api::removed_function
+changed public function diffs.api::result_type (body)
+  signature was: (a: Int64) -> Int64
+  signature now: (a: Int64) -> Bool
+changed public function diffs.api::reworded
+  ensures added: result > 0
+  ensures removed: result >= 0
+  contract: changed (unknown)
+changed public function diffs.api::stronger
+  requires removed: a > 0
+  ensures added: result == a
+  contract: guarantees more / demands less (compatible for callers)
+changed public function diffs.api::was_private
+  visibility was: private
+changed public function diffs.api::weaker (body)
+  requires added: a >= 0
+  ensures removed: result >= 0
+  contract: guarantees less / demands more (may break callers)
+added test diffs.api::"added test"
+changed test diffs.api::"edited test"
+removed test diffs.api::"removed test"
+changed public function diffs.failure::guard_added
+  fails added: StockError.short(count - sku) when count > sku
+  failure: fails more (may break callers)
+changed public function diffs.failure::guard_changed
+  fails added: StockError.unknown(sku) when sku <= 100
+  fails removed: StockError.unknown(sku) when sku < 100
+  failure: changed (unknown)
+changed public function diffs.failure::guard_exposed
+  fails removed: StockError.unknown(sku) when sku == 0
+  failure: changed (unknown)
+changed public function diffs.failure::guard_removed
+  fails removed: StockError.short(count - sku) when count > sku
+  failure: fails less (compatible for callers)
+changed public function diffs.failure::guards_reordered
+  fails order: guards reordered
+  failure: changed (unknown)
+changed public function diffs.failure::pattern_added (body)
+  fails added: closed
+  failure: fails more (may break callers)
+changed public enum diffs.types::Color
+  variant added: blue
+changed public capability diffs.types::FixedTimer
+  implements added: Timer
+changed public type diffs.types::Identifier
+  representation was: distinct Int64
+  representation now: distinct Text
+changed public record diffs.types::Ordered
+  fields: reordered
+changed public record diffs.types::Shape
+  field added: depth: Int64
+  field removed: height: Int64
+changed public type diffs.types::Small
+  predicate was: self > 0
+  predicate now: self > 0 && self < 100
+changed public capability diffs.types::ZeroTimer
+  implements removed: Timer
 
 summary
-  public API:      changed (2 added, 1 removed, 15 changed in signature or shape)
-  effects:         changed in 2 declarations (2 added, 2 removed)
-  authority:       changed in 1 declaration (1 capability parameter added, 0 removed)
-  contracts:       1 compatible, 1 may break callers, 1 unknown
-  failure:         1 compatible, 2 may break callers, 3 unknown
-  implementation:  changed in 7 declarations (2 with no contract change)
-  documentation:   changed in 1 declaration
-  tests:           1 added, 1 removed, 1 changed
-  behavior:        unknown (not analyzed)
+  public API: 2 added, 1 removed, 15 changed in signature or shape
+  effects: changed in 2 declarations (2 added, 2 removed)
+  authority: changed in 1 declaration (1 capability parameter added, 0 removed)
+  contracts: 1 compatible, 1 may break callers, 1 unknown
+  failure: 1 compatible, 2 may break callers, 3 unknown
+  behavior: unknown (not analyzed)

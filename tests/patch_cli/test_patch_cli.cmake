@@ -157,15 +157,15 @@ file(WRITE "${WORK_DIR}/round_trip.patch"
 # body keeps is honored, and the function behaves as before.
 run_bone(round_trip_behavior patch --dry-run "${package}" "${WORK_DIR}/round_trip.patch")
 expect_success(round_trip_behavior)
-if(NOT round_trip_behavior_output MATCHES "\n    ensures added:       result == item.price\n    contract:            [^\n]*\n    contract honored:    on [0-9]+ inputs \\(1 from the tests\\)\n    behavior:            same on [0-9]+ inputs"
-    OR NOT round_trip_behavior_output MATCHES "\n  honored:         1 function honors its contract on test and generated inputs, 0 break one, 0 not checked\n  behavior:        0 functions differ, ")
+if(NOT round_trip_behavior_output MATCHES "\n  ensures added: result == item.price\n  contract: [^\n]*\n  contract honored: on [0-9]+ inputs \\(1 from the tests\\)\n  behavior: same on [0-9]+ inputs"
+    OR NOT round_trip_behavior_output MATCHES "\n  honored: 1 function honors its contract\n  behavior: 0 functions differ, ")
     message(FATAL_ERROR "round trip behavior report: ${round_trip_behavior_output}")
 endif()
 expect_fixture_bytes(round_trip_behavior "${package}")
 # --seed draws other generated inputs and names the seed in the summary.
 run_bone(round_trip_seeded patch --dry-run --seed 5 "${package}" "${WORK_DIR}/round_trip.patch")
 expect_success(round_trip_seeded)
-if(NOT round_trip_seeded_output MATCHES "\n  behavior:        0 functions differ, [^\n]*\n  seed:            5\n$"
+if(NOT round_trip_seeded_output MATCHES "\n  behavior: 0 functions differ, [^\n]*\n  seed: 5\n$"
     OR round_trip_behavior_output MATCHES "seed")
     message(FATAL_ERROR "seeded round trip report: ${round_trip_seeded_output}")
 endif()
@@ -190,12 +190,12 @@ expect_failure(round_trip_again 1
 # A patch that newly breaks a contract is rejected: the report shows the broken
 # contract with an input, and nothing is written, also in a dry run.
 fresh_copy(broken_ensures)
-set(broken_report "\n    ensures added:       result \\* 10 == amount\n    contract:            [^\n]*\n    contract broken:     on [0-9]+ of [0-9]+ [^\n]*inputs\n      with:              amount = [0-9]+\n      result:            stopped: ensures contract was not satisfied\n    behavior:            differs on ")
+set(broken_report "\n  ensures added: result \\* 10 == amount\n  contract: [^\n]*\n  contract broken: on [0-9]+ of [0-9]+ [^\n]*inputs\n(    with: amount = [0-9]+\n    result: stopped: ensures contract was not satisfied\n)?  behavior: differs on [^\n]*\n    with: amount = [0-9]+\n    was: [^\n]*\n    now: stopped: ensures contract was not satisfied\n")
 set(broken_rejection "^bone: patch rejected: it breaks the contract of shop.catalog::discount \\(--accept-broken writes it anyway\\); nothing was written\n$")
 foreach(mode "" --dry-run)
     run_bone(broken_ensures patch ${mode} "${package}" "${WORK_DIR}/broken_ensures.patch")
     if(NOT broken_ensures_result EQUAL 1 OR NOT broken_ensures_output MATCHES "${broken_report}"
-        OR NOT broken_ensures_output MATCHES "\n  honored:         0 functions honor their contracts on [^\n]*, 1 breaks one, "
+        OR NOT broken_ensures_output MATCHES "\n  honored: 0 functions honor their contracts, 1 breaks one\n"
         OR NOT broken_ensures_error MATCHES "${broken_rejection}")
         message(FATAL_ERROR "broken ensures ${mode}: exit ${broken_ensures_result}\n"
             "${broken_ensures_output}${broken_ensures_error}")
@@ -226,7 +226,7 @@ file(WRITE "${WORK_DIR}/already_broken.patch"
 run_bone(already_broken patch "${package}" "${WORK_DIR}/already_broken.patch")
 expect_success(already_broken)
 file(READ "${package}/catalog.bone" already_text)
-if(NOT already_broken_output MATCHES "\n    contract broken:     on [0-9]+ of [0-9]+ [^\n]*inputs, as before the change\n"
+if(NOT already_broken_output MATCHES "\n  contract broken: on [0-9]+ of [0-9]+ [^\n]*inputs, as before the change\n"
     OR NOT already_text MATCHES "let tenth = amount / 10")
     message(FATAL_ERROR "already broken: ${already_broken_output}\n${already_text}")
 endif()
@@ -235,8 +235,8 @@ endif()
 fresh_copy(broken_ensures_quiet)
 run_bone(broken_ensures_quiet patch --dry-run --no-behavior "${package}" "${WORK_DIR}/broken_ensures.patch")
 expect_success(broken_ensures_quiet)
-if(broken_ensures_quiet_output MATCHES "contract broken|contract honored|    behavior:"
-    OR NOT broken_ensures_quiet_output MATCHES "\n  behavior:        unknown \\(not analyzed\\)\n$")
+if(broken_ensures_quiet_output MATCHES "contract broken|contract honored|\n  behavior: [sd]"
+    OR NOT broken_ensures_quiet_output MATCHES "\n  behavior: unknown \\(not analyzed\\)\n$")
     message(FATAL_ERROR "--no-behavior report: ${broken_ensures_quiet_output}")
 endif()
 
@@ -245,7 +245,7 @@ endif()
 fresh_copy(append)
 run_bone(append patch "${package}" "${WORK_DIR}/append.patch")
 expect_success(append)
-if(NOT append_output MATCHES "^added    function shop.catalog::double_price  in catalog.bone  new fp:[0-9a-f]+\nwrote [^\n]*/catalog.bone\n\nadded    function       shop.catalog::double_price  \\(public\\)\n")
+if(NOT append_output MATCHES "^added    function shop.catalog::double_price  in catalog.bone  new fp:[0-9a-f]+\nwrote [^\n]*/catalog.bone\n\nadded public function shop.catalog::double_price\n")
     message(FATAL_ERROR "append report: ${append_output}")
 endif()
 file(READ "${package}/catalog.bone" appended)
@@ -283,7 +283,7 @@ fresh_copy(remove)
 run_bone(remove patch "${package}" "${WORK_DIR}/remove.patch")
 expect_success(remove)
 expect_file(remove "${package}/catalog.bone" catalog_removed.bone)
-if(NOT remove_output MATCHES "^removed  function shop.catalog::unused_helper  base fp:${UNUSED_FP}\nwrote [^\n]*/catalog.bone\n\nremoved  function       shop.catalog::unused_helper  \\(private\\)\n")
+if(NOT remove_output MATCHES "^removed  function shop.catalog::unused_helper  base fp:${UNUSED_FP}\nwrote [^\n]*/catalog.bone\n\nremoved function shop.catalog::unused_helper\n")
     message(FATAL_ERROR "remove report: ${remove_output}")
 endif()
 

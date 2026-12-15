@@ -7,11 +7,11 @@ where the errors are, and which side last changed each declaration:
 
 what each side changed:
   ours    changed  function shop.catalog::price_of
-        signature was:       (item: Item) -> Int64
-        signature now:       (item: Item, count: Int64) -> Int64
-        requires added:      count >= 0
-        contract:            guarantees less / demands more (may break callers)
-        implementation:      also changed
+      signature was: (item: Item) -> Int64
+      signature now: (item: Item, count: Int64) -> Int64
+      requires added: count >= 0
+      contract: guarantees less / demands more (may break callers)
+      changed: body
   ours    changed  function shop.main::total
-        implementation:      changed (contract unchanged)
+      changed: body
   theirs  added    function shop.main::price_twice

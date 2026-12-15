@@ -6,18 +6,10 @@ wrote <work>/additions/merged/catalog.bone
 wrote <work>/additions/merged/extra.bone
 wrote <work>/additions/merged/main.bone
 
-added    function       shop.catalog::ours_helper  (private)
-added    function       shop.catalog::shared_helper  (private)
-added    function       shop.catalog::theirs_helper  (private)
-added    test           shop.main::"total of nothing"
+added function shop.catalog::ours_helper
+added function shop.catalog::shared_helper
+added function shop.catalog::theirs_helper
+added test shop.main::"total of nothing"
 
 summary
-  public API:      unchanged
-  effects:         unchanged
-  authority:       unchanged
-  contracts:       unchanged
-  failure:         unchanged
-  implementation:  unchanged
-  documentation:   unchanged
-  tests:           1 added, 0 removed, 0 changed
-  behavior:        unknown (not analyzed)
+  behavior: unknown (not analyzed)

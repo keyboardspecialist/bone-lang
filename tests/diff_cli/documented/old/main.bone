@@ -1,0 +1,8 @@
+module documented.main
+
+/// Halves a value.
+public function half(value: Int64) -> Int64
+effects { pure }
+{
+    return value / 2
+}

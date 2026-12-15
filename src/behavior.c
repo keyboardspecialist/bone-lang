@@ -170,6 +170,67 @@ static char *text_shown(const Text *text) {
     return copy;
 }
 
+/* bytes[start, end) as shown: "..." where something was cut away, and no more
+   than BONE_BEHAVIOR_SHOWN bytes of the text itself. */
+static char *text_piece(const char *bytes, size_t length, size_t start, size_t end) {
+    while (start != 0 && start < length && ((unsigned char)bytes[start] & 0xC0) == 0x80) {
+        --start;
+    }
+    while (end < length && ((unsigned char)bytes[end] & 0xC0) == 0x80) ++end;
+    if (end - start > BONE_BEHAVIOR_SHOWN) {
+        end = start + BONE_BEHAVIOR_SHOWN;
+        while (end > start && ((unsigned char)bytes[end] & 0xC0) == 0x80) --end;
+    }
+    char *copy = malloc(end - start + 7);
+    if (copy == NULL) return NULL;
+    size_t at = 0;
+    if (start != 0) {
+        memcpy(copy, "...", 3);
+        at = 3;
+    }
+    if (end != start) memcpy(copy + at, bytes + start, end - start);
+    at += end - start;
+    if (end != length) {
+        memcpy(copy + at, "...", 3);
+        at += 3;
+    }
+    copy[at] = '\0';
+    return copy;
+}
+
+/* Bytes the two outcomes of a difference keep on each side of where they
+   differ. */
+#define BONE_BEHAVIOR_AROUND 40
+
+/*
+ * Owned copies of two outcomes, cut to where they differ: what both start
+ * with, up to BONE_BEHAVIOR_AROUND bytes before the first difference, and
+ * what both end with, from as far after the last, is left out.
+ */
+static bool texts_shown_apart(const Text *was, const Text *now, char **was_shown,
+    char **now_shown) {
+    size_t shorter = was->length < now->length ? was->length : now->length;
+    size_t prefix = 0;
+    while (prefix < shorter && was->bytes[prefix] == now->bytes[prefix]) ++prefix;
+    size_t suffix = 0;
+    while (suffix < shorter - prefix
+        && was->bytes[was->length - 1 - suffix] == now->bytes[now->length - 1 - suffix]) {
+        ++suffix;
+    }
+    size_t start = prefix > BONE_BEHAVIOR_AROUND ? prefix - BONE_BEHAVIOR_AROUND : 0;
+    /* Start at a word where one is near. */
+    for (size_t back = 0; start != 0 && back < 16 && was->bytes[start - 1] != ' '; ++back) {
+        --start;
+    }
+    if (start != 0 && was->bytes[start - 1] != ' ') {
+        start = prefix > BONE_BEHAVIOR_AROUND ? prefix - BONE_BEHAVIOR_AROUND : 0;
+    }
+    size_t kept_end = suffix > BONE_BEHAVIOR_AROUND ? suffix - BONE_BEHAVIOR_AROUND : 0;
+    *was_shown = text_piece(was->bytes, was->length, start, was->length - kept_end);
+    *now_shown = text_piece(now->bytes, now->length, start, now->length - kept_end);
+    return *was_shown != NULL && *now_shown != NULL;
+}
+
 /* ---- Generator -------------------------------------------------------------- */
 
 typedef struct {
@@ -2134,8 +2195,8 @@ bool bone_behavior_compare(BoneBehavior *behavior, BoneSemanticId old_function,
         Text input = {0};
         render_input(&input, old_ir, callable, example, count);
         result->input = count == 0 ? NULL : text_shown(&input);
-        result->was = text_shown(&difference.pair.was.text);
-        result->now = text_shown(&difference.pair.now.text);
+        (void)texts_shown_apart(&difference.pair.was.text, &difference.pair.now.text,
+            &result->was, &result->now);
         free(input.bytes);
         if (shrink.exhausted || input.failed || (count != 0 && result->input == NULL)
             || result->was == NULL || result->now == NULL) complete = false;

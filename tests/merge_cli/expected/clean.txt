@@ -7,26 +7,18 @@ wrote <work>/clean/merged/catalog.bone
 wrote <work>/clean/merged/extra.bone
 wrote <work>/clean/merged/main.bone
 
-changed  function       shop.catalog::discount  (public)
-    ensures added:       result >= 0
-    contract:            guarantees more / demands less (compatible for callers)
-    implementation:      also changed
-added    function       shop.catalog::free_item  (public)
-changed  function       shop.catalog::price_of  (public)
-    ensures added:       result <= item.price
-    contract:            guarantees more / demands less (compatible for callers)
-    documentation:       changed
-added    function       shop.main::bulk_total  (public)
-added    function       shop.main::discounted_total  (public)
-added    test           shop.main::"bulk total multiplies"
+changed public function shop.catalog::discount (body)
+  ensures added: result >= 0
+  contract: guarantees more / demands less (compatible for callers)
+added public function shop.catalog::free_item
+changed public function shop.catalog::price_of (documentation)
+  ensures added: result <= item.price
+  contract: guarantees more / demands less (compatible for callers)
+added public function shop.main::bulk_total
+added public function shop.main::discounted_total
+added test shop.main::"bulk total multiplies"
 
 summary
-  public API:      changed (3 added, 0 removed, 0 changed in signature or shape)
-  effects:         unchanged
-  authority:       unchanged
-  contracts:       2 compatible, 0 may break callers, 0 unknown
-  failure:         unchanged
-  implementation:  changed in 1 declaration
-  documentation:   changed in 1 declaration
-  tests:           1 added, 0 removed, 0 changed
-  behavior:        unknown (not analyzed)
+  public API: 3 added, 0 removed, 0 changed in signature or shape
+  contracts: 2 compatible, 0 may break callers, 0 unknown
+  behavior: unknown (not analyzed)
