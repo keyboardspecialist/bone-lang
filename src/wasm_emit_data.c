@@ -37,10 +37,8 @@ static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_BYTES_INDEX_FAILURE] = "bone:bytes_index_failure",
     [BONE_WASM_RUNTIME_BYTES_AT] = "bone:bytes_at",
     [BONE_WASM_RUNTIME_BYTE_CHECK] = "bone:byte_check",
-    [BONE_WASM_RUNTIME_LIST_OWN] = "bone:list_own",
     [BONE_WASM_RUNTIME_LIST_APPEND] = "bone:list_append",
     [BONE_WASM_RUNTIME_LIST_CONCAT] = "bone:list_concat",
-    [BONE_WASM_RUNTIME_MAP_OWN] = "bone:map_own",
 };
 
 const char *bone_wasm_data_runtime_name(BoneWasmRuntime routine) {
@@ -117,8 +115,10 @@ static X call(E e, BoneWasmRuntime routine, X *operands, BinaryenIndex count,
     return BinaryenCall(e->module, bone_wasm_runtime(e, routine), operands, count, result);
 }
 
+/* A new object without counted slots: a text, or a list or map whose
+   routine is given no shape. */
 static X alloc(E e, X bytes) {
-    return call(e, BONE_WASM_RUNTIME_ALLOC, &bytes, 1, I64);
+    return bone_wasm_alloc(e, bytes, 0);
 }
 
 static X block(E e, const char *name, X *items, size_t count, BinaryenType type) {
@@ -182,15 +182,16 @@ static X copy_bytes(E e, X destination, X source, X count) {
 }
 
 /* (left, right) -> the text holding left's bytes followed by right's. An
-   empty operand makes the other one the result, which texts being immutable
-   allows. */
+   empty operand makes the other one the result, one more reference to it. */
 static void define_text_concat(E e) {
     enum { LEFT, RIGHT, LEFT_LENGTH, RIGHT_LENGTH, RESULT };
     X body[8] = {
         set(e, LEFT_LENGTH, load(e, local(e, LEFT), 0)),
         set(e, RIGHT_LENGTH, load(e, local(e, RIGHT), 0)),
-        when(e, eq(e, local(e, LEFT_LENGTH), k(e, 0)), give(e, local(e, RIGHT))),
-        when(e, eq(e, local(e, RIGHT_LENGTH), k(e, 0)), give(e, local(e, LEFT))),
+        when(e, eq(e, local(e, LEFT_LENGTH), k(e, 0)),
+            give(e, bone_wasm_retain(e, local(e, RIGHT)))),
+        when(e, eq(e, local(e, RIGHT_LENGTH), k(e, 0)),
+            give(e, bone_wasm_retain(e, local(e, LEFT)))),
         set(e, RESULT, alloc(e, add(e, k(e, 8),
             add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH))))),
         store(e, local(e, RESULT), 0, add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH))),
@@ -204,58 +205,53 @@ static void define_text_concat(E e) {
 }
 
 /*
- * (text, more, spare) -> the text with the bytes of `more` after its own, for
- * `text += more` through a variable that is the text's only holder. `spare`
- * is the address the variable's text may grow to, when the variable allocated
- * it with room; then the bytes are written after the text's own and its
- * length is updated where it is. Otherwise the result is a new text with as
- * much room again as it holds, so that appending piece by piece copies each
- * byte a bounded number of times. The address the result may grow to is left
- * in `bone.text.spare`.
+ * (text, added) -> a text holding the bytes of `text`, then `added` more,
+ * which the caller writes. When the text's holder holds it alone and its
+ * block has room, that is the text itself, lengthened; otherwise a new text
+ * with as much room again as it holds, so that appending piece by piece
+ * copies each byte a bounded number of times. Either way the caller's
+ * reference to `text` is still its own to release.
  */
-/* (text, added, spare) -> the text, `added` bytes longer, whose new bytes
-   the caller writes: in place when they fit before `spare`, else a copy with
-   room for twice the total. Sets `bone.text.spare` to the end of the room. */
 static void define_text_reserve(E e) {
-    enum { TEXT, ADDED, SPARE, LENGTH, TOTAL, ROOM, RESULT };
-    X in_place[3] = {
+    enum { TEXT, ADDED, LENGTH, TOTAL, ROOM, RESULT };
+    X in_place[2] = {
         store(e, local(e, TEXT), 0, local(e, TOTAL)),
-        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_SPARE, local(e, SPARE)),
         give(e, local(e, TEXT)),
     };
-    X body[9] = {
+    X body[8] = {
         set(e, LENGTH, load(e, local(e, TEXT), 0)),
         set(e, TOTAL, add(e, local(e, LENGTH), local(e, ADDED))),
-        when(e, op(e, BinaryenLeUInt64(),
-                add(e, add(e, local(e, TEXT), k(e, 8)), local(e, TOTAL)), local(e, SPARE)),
-            block(e, NULL, in_place, 3, UNREACHABLE)),
+        when(e, both(e, bone_wasm_is_unique(e, local(e, TEXT)),
+                op(e, BinaryenLeUInt64(), add(e, local(e, TOTAL), k(e, 8)),
+                    bone_wasm_block_room(e, local(e, TEXT)))),
+            block(e, NULL, in_place, 2, UNREACHABLE)),
         set(e, ROOM, BinaryenSelect(e->module, lt_u(e, local(e, TOTAL), k(e, 8)),
             k(e, 16), op(e, BinaryenShlInt64(), local(e, TOTAL), k(e, 1)))),
         set(e, RESULT, alloc(e, add(e, k(e, 8), local(e, ROOM)))),
         store(e, local(e, RESULT), 0, local(e, TOTAL)),
         copy_bytes(e, add(e, local(e, RESULT), k(e, 8)), add(e, local(e, TEXT), k(e, 8)),
             local(e, LENGTH)),
-        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_SPARE,
-            add(e, add(e, local(e, RESULT), k(e, 8)), local(e, ROOM))),
         local(e, RESULT),
     };
-    e->spare_used = true;
-    define(e, BONE_WASM_RUNTIME_TEXT_RESERVE, 3, 4, I64, block(e, NULL, body, 9, I64));
+    define(e, BONE_WASM_RUNTIME_TEXT_RESERVE, 2, 4, I64, block(e, NULL, body, 8, I64));
 }
 
-/* (text, more, spare) -> text followed by more, through text_reserve. */
+/* (text, more) -> text followed by more, through text_reserve: `text += more`.
+   Takes over the reference to `text`; `more` is only looked at. */
 static void define_text_append(E e) {
-    enum { TEXT, MORE, SPARE, ADDED, RESULT };
-    X reserve[3] = {local(e, TEXT), local(e, ADDED), local(e, SPARE)};
-    X body[4] = {
+    enum { TEXT, MORE, ADDED, RESULT };
+    X reserve[2] = {local(e, TEXT), local(e, ADDED)};
+    X body[5] = {
         set(e, ADDED, load(e, local(e, MORE), 0)),
-        set(e, RESULT, call(e, BONE_WASM_RUNTIME_TEXT_RESERVE, reserve, 3, I64)),
+        set(e, RESULT, call(e, BONE_WASM_RUNTIME_TEXT_RESERVE, reserve, 2, I64)),
         copy_bytes(e, sub(e, add(e, add(e, local(e, RESULT), k(e, 8)),
                 load(e, local(e, RESULT), 0)), local(e, ADDED)),
             add(e, local(e, MORE), k(e, 8)), local(e, ADDED)),
+        /* Only now: `more` may be the text. */
+        when(e, ne(e, local(e, RESULT), local(e, TEXT)), bone_wasm_release(e, local(e, TEXT))),
         local(e, RESULT),
     };
-    define(e, BONE_WASM_RUNTIME_TEXT_APPEND, 3, 2, I64, block(e, NULL, body, 4, I64));
+    define(e, BONE_WASM_RUNTIME_TEXT_APPEND, 2, 2, I64, block(e, NULL, body, 5, I64));
 }
 
 /* The byte `index` of the text `text`. */
@@ -569,26 +565,13 @@ static void define_text_to_int(E e) {
 /*
  * Lists
  *
- * `[owner][length][capacity][elements...]`. A list is immutable to everyone
- * but the one variable whose token is its owner: assigning to an element or
- * appending through that variable writes the object in place, and through
- * any other it writes a copy the variable then owns. See "In-place update"
- * in docs/wasm-backend.md for why that is never observable.
+ * `[reserved][length][capacity][elements...]`, the first word always 0. A
+ * list is written in place only through a holder that holds it alone: one
+ * whose count is one. See "In-place update" in docs/wasm-backend.md.
  */
 
-enum { OWNER = BONE_WASM_COLLECTION_OWNER, COUNT = BONE_WASM_COLLECTION_COUNT,
+enum { RESERVED = BONE_WASM_COLLECTION_RESERVED, COUNT = BONE_WASM_COLLECTION_COUNT,
     CAPACITY = BONE_WASM_COLLECTION_CAPACITY, HEADER = BONE_WASM_COLLECTION_HEADER };
-
-BoneWasmExpr bone_wasm_fresh_token(BoneWasmEmitter *emitter) {
-    E e = emitter;
-    X items[2] = {
-        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_OWNER,
-            add(e, BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_OWNER, I64), k(e, 1))),
-        BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_OWNER, I64),
-    };
-    e->owner_used = true;
-    return block(e, NULL, items, 2, I64);
-}
 
 /* The address of slot `index` (an expression) after a collection's header. */
 static X slot_address(E e, X collection, X index) {
@@ -611,10 +594,8 @@ static void define_out_of_range(E e, BoneWasmRuntime routine, const char *what) 
     }
     X index = local(e, INDEX);
     X length = local(e, LENGTH);
-    X buffer = BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64);
-    X body[7] = {
-        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
-        store(e, buffer, 0, k(e, 0)),
+    X body[6] = {
+        bone_wasm_render_start(e),
         call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text[0], 1, NONE),
         call(e, BONE_WASM_RUNTIME_RENDER_INT, &index, 1, NONE),
         call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text[1], 1, NONE),
@@ -623,8 +604,7 @@ static void define_out_of_range(E e, BoneWasmRuntime routine, const char *what) 
             address(e, local(e, START)), address(e, local(e, END)),
             BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64)),
     };
-    e->render_used = true;
-    define(e, routine, 4, 0, NONE, block(e, NULL, body, 7, UNREACHABLE));
+    define(e, routine, 4, 0, NONE, block(e, NULL, body, 6, UNREACHABLE));
 }
 
 /* (bytes, index, span start, span end) -> the byte at the index, after
@@ -649,9 +629,8 @@ static void define_byte_check(E e) {
     static const char *const suffix = " is not a byte (0 to 255)";
     X value = local(e, VALUE);
     X text = k(e, (int64_t)bone_wasm_static_text(e, suffix, strlen(suffix)));
-    X failure[5] = {
-        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
-        store(e, BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64), 0, k(e, 0)),
+    X failure[4] = {
+        bone_wasm_render_start(e),
         call(e, BONE_WASM_RUNTIME_RENDER_INT, &value, 1, NONE),
         call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text, 1, NONE),
         bone_wasm_fail_at_text(e, BONE_INTERPRETER_BYTE_OUT_OF_RANGE,
@@ -660,10 +639,9 @@ static void define_byte_check(E e) {
     };
     X body[2] = {
         /* Unsigned, so a negative value is out of range as well. */
-        when(e, lt_u(e, k(e, 255), local(e, VALUE)), block(e, NULL, failure, 5, UNREACHABLE)),
+        when(e, lt_u(e, k(e, 255), local(e, VALUE)), block(e, NULL, failure, 4, UNREACHABLE)),
         local(e, VALUE),
     };
-    e->render_used = true;
     define(e, BONE_WASM_RUNTIME_BYTE_CHECK, 3, 0, I64, block(e, NULL, body, 2, I64));
 }
 
@@ -683,73 +661,69 @@ static void define_list_slot(E e) {
     define(e, BONE_WASM_RUNTIME_LIST_SLOT, 4, 0, I64, block(e, NULL, body, 2, I64));
 }
 
-/* (list, token) -> the list itself when the token owns it, else a copy that
-   the token owns. */
-static void define_list_own(E e) {
-    enum { LIST, TOKEN, LENGTH, COPY };
-    X body[8] = {
-        when(e, eq(e, load(e, local(e, LIST), OWNER), local(e, TOKEN)),
-            give(e, local(e, LIST))),
-        set(e, LENGTH, load(e, local(e, LIST), COUNT)),
-        set(e, COPY, alloc(e, words(e, add(e, local(e, LENGTH), k(e, HEADER))))),
-        store(e, local(e, COPY), OWNER, local(e, TOKEN)),
-        store(e, local(e, COPY), COUNT, local(e, LENGTH)),
-        store(e, local(e, COPY), CAPACITY, local(e, LENGTH)),
-        copy_bytes(e, add(e, local(e, COPY), k(e, 8 * HEADER)),
-            add(e, local(e, LIST), k(e, 8 * HEADER)), words(e, local(e, LENGTH))),
-        local(e, COPY),
-    };
-    define(e, BONE_WASM_RUNTIME_LIST_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
-}
-
 /*
- * (list, token, more) -> the list with the elements of `more` after its own.
- * A list the token owns that has room is extended in place; otherwise the
- * result is a new list the token owns, with as much room again as it holds,
- * so that appending one element at a time copies each element a bounded
- * number of times.
+ * (list, more, shape) -> the list with the elements of `more` after its own,
+ * for `list += more`; takes over the reference to `list`, and only looks at
+ * `more`, which may be the list. A list held alone that has room is extended
+ * in place; otherwise the result is a new list of the shape with as much
+ * room again as it holds, so that appending one element at a time copies
+ * each element a bounded number of times.
  */
 static void define_list_append(E e) {
-    enum { LIST, TOKEN, MORE, LENGTH, ADDED, TOTAL, ROOM, RESULT };
-    X in_place[3] = {
+    enum { LIST, MORE, SHAPE, LENGTH, ADDED, TOTAL, ROOM, RESULT };
+    X in_place[4] = {
         copy_bytes(e, slot_address(e, local(e, LIST), local(e, LENGTH)),
             add(e, local(e, MORE), k(e, 8 * HEADER)), words(e, local(e, ADDED))),
         store(e, local(e, LIST), COUNT, local(e, TOTAL)),
+        bone_wasm_retain_children(e, local(e, LIST), local(e, LENGTH)),
         give(e, local(e, LIST)),
     };
-    X body[12] = {
+    /* The new list's own elements move from the old one when nothing else
+       holds it, else are shared with it. */
+    X moved[2] = {
+        bone_wasm_retain_children(e, local(e, RESULT), local(e, LENGTH)),
+        bone_wasm_free_block(e, local(e, LIST)),
+    };
+    X shared[2] = {
+        bone_wasm_retain_children(e, local(e, RESULT), k(e, 0)),
+        bone_wasm_release(e, local(e, LIST)),
+    };
+    X body[13] = {
         set(e, LENGTH, load(e, local(e, LIST), COUNT)),
         set(e, ADDED, load(e, local(e, MORE), COUNT)),
         set(e, TOTAL, add(e, local(e, LENGTH), local(e, ADDED))),
-        when(e, both(e, eq(e, load(e, local(e, LIST), OWNER), local(e, TOKEN)),
+        when(e, both(e, bone_wasm_is_unique(e, local(e, LIST)),
                 op(e, BinaryenLeUInt64(), local(e, TOTAL),
                     load(e, local(e, LIST), CAPACITY))),
-            block(e, NULL, in_place, 3, UNREACHABLE)),
+            block(e, NULL, in_place, 4, UNREACHABLE)),
         set(e, ROOM, BinaryenSelect(e->module, lt_u(e, local(e, TOTAL), k(e, 2)),
             k(e, 4), op(e, BinaryenShlInt64(), local(e, TOTAL), k(e, 1)))),
-        set(e, RESULT, alloc(e, words(e, add(e, local(e, ROOM), k(e, HEADER))))),
-        store(e, local(e, RESULT), OWNER, local(e, TOKEN)),
+        set(e, RESULT, bone_wasm_alloc_shaped(e, words(e, add(e, local(e, ROOM), k(e, HEADER))),
+            local(e, SHAPE))),
+        store(e, local(e, RESULT), RESERVED, k(e, 0)),
         store(e, local(e, RESULT), COUNT, local(e, TOTAL)),
         store(e, local(e, RESULT), CAPACITY, local(e, ROOM)),
         copy_bytes(e, add(e, local(e, RESULT), k(e, 8 * HEADER)),
             add(e, local(e, LIST), k(e, 8 * HEADER)), words(e, local(e, LENGTH))),
         copy_bytes(e, slot_address(e, local(e, RESULT), local(e, LENGTH)),
             add(e, local(e, MORE), k(e, 8 * HEADER)), words(e, local(e, ADDED))),
+        BinaryenIf(e->module, bone_wasm_is_unique(e, local(e, LIST)),
+            block(e, NULL, moved, 2, NONE), block(e, NULL, shared, 2, NONE)),
         local(e, RESULT),
     };
-    define(e, BONE_WASM_RUNTIME_LIST_APPEND, 3, 5, I64, block(e, NULL, body, 12, I64));
+    define(e, BONE_WASM_RUNTIME_LIST_APPEND, 3, 5, I64, block(e, NULL, body, 13, I64));
 }
 
-/* (left, right) -> a new list, which no variable owns yet, holding the
-   elements of left followed by those of right. */
+/* (left, right, shape) -> a new list of the shape holding the elements of
+   left followed by those of right. */
 static void define_list_concat(E e) {
-    enum { LEFT, RIGHT, LEFT_LENGTH, RIGHT_LENGTH, RESULT };
-    X body[9] = {
+    enum { LEFT, RIGHT, SHAPE, LEFT_LENGTH, RIGHT_LENGTH, RESULT };
+    X body[10] = {
         set(e, LEFT_LENGTH, load(e, local(e, LEFT), COUNT)),
         set(e, RIGHT_LENGTH, load(e, local(e, RIGHT), COUNT)),
-        set(e, RESULT, alloc(e, words(e, add(e, k(e, HEADER),
-            add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH)))))),
-        store(e, local(e, RESULT), OWNER, k(e, 0)),
+        set(e, RESULT, bone_wasm_alloc_shaped(e, words(e, add(e, k(e, HEADER),
+            add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH)))), local(e, SHAPE))),
+        store(e, local(e, RESULT), RESERVED, k(e, 0)),
         store(e, local(e, RESULT), COUNT,
             add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH))),
         store(e, local(e, RESULT), CAPACITY,
@@ -758,43 +732,24 @@ static void define_list_concat(E e) {
             add(e, local(e, LEFT), k(e, 8 * HEADER)), words(e, local(e, LEFT_LENGTH))),
         copy_bytes(e, slot_address(e, local(e, RESULT), local(e, LEFT_LENGTH)),
             add(e, local(e, RIGHT), k(e, 8 * HEADER)), words(e, local(e, RIGHT_LENGTH))),
+        bone_wasm_retain_children(e, local(e, RESULT), k(e, 0)),
         local(e, RESULT),
     };
-    define(e, BONE_WASM_RUNTIME_LIST_CONCAT, 2, 3, I64, block(e, NULL, body, 9, I64));
+    define(e, BONE_WASM_RUNTIME_LIST_CONCAT, 3, 3, I64, block(e, NULL, body, 10, I64));
 }
 
 /*
  * Maps
  *
- * `[owner][count][capacity][key, value, ...]`, entries in insertion order.
+ * `[reserved][count][capacity][key, value, ...]`, entries in insertion order.
  * Looking a key up compares it with the keys in that order, so it takes time
- * proportional to the number of entries. Ownership works as for lists.
+ * proportional to the number of entries. A map is written in place as a list
+ * is.
  */
 
 /* The address of entry `index` (an expression): its key; its value follows. */
 static X entry_address(E e, X map, X index) {
     return add(e, add(e, map, k(e, 8 * HEADER)), op(e, BinaryenShlInt64(), index, k(e, 4)));
-}
-
-/* (map, token) -> the map itself when the token owns it, else a copy that
-   the token owns. */
-static void define_map_own(E e) {
-    enum { MAP, TOKEN, ENTRIES, COPY };
-    X body[8] = {
-        when(e, eq(e, load(e, local(e, MAP), OWNER), local(e, TOKEN)),
-            give(e, local(e, MAP))),
-        set(e, ENTRIES, load(e, local(e, MAP), COUNT)),
-        set(e, COPY, alloc(e, add(e, k(e, 8 * HEADER),
-            op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))))),
-        store(e, local(e, COPY), OWNER, local(e, TOKEN)),
-        store(e, local(e, COPY), COUNT, local(e, ENTRIES)),
-        store(e, local(e, COPY), CAPACITY, local(e, ENTRIES)),
-        copy_bytes(e, add(e, local(e, COPY), k(e, 8 * HEADER)),
-            add(e, local(e, MAP), k(e, 8 * HEADER)),
-            op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))),
-        local(e, COPY),
-    };
-    define(e, BONE_WASM_RUNTIME_MAP_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
 }
 
 static void map_helper_name(BoneWasmTypeId map, BoneWasmMapHelper helper, char *name,
@@ -857,19 +812,31 @@ static void define_map_slot(E e, BoneWasmTypeId map) {
     define_map_helper(e, map, BONE_WASM_MAP_SLOT, 4, 1, block(e, NULL, body, 3, I64));
 }
 
+/* Retains the value when values of the type are counted. */
+static X retain_if(E e, BoneWasmTypeId type, X value) {
+    return bone_wasm_type_counted(e, type) ? bone_wasm_retain(e, value) : value;
+}
+
+/* (map, key) -> the map, held alone, with an entry for the key: the map
+   itself unless it had to grow. The entry's value is 0 until the caller
+   stores one; the key is only looked at. */
 static void define_map_insert(E e, BoneWasmTypeId map) {
-    enum { MAP, TOKEN, KEY, ENTRIES, ROOM, COPY };
-    X grow[7] = {
+    enum { MAP, KEY, ENTRIES, ROOM, COPY };
+    size_t shape = bone_wasm_shape(e, map);
+    BoneWasmTypeId key_type = e->types[map].arguments[0];
+    X grow[8] = {
         set(e, ROOM, BinaryenSelect(e->module, lt_u(e, local(e, ENTRIES), k(e, 2)),
             k(e, 4), op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 1)))),
-        set(e, COPY, alloc(e, add(e, k(e, 8 * HEADER),
-            op(e, BinaryenShlInt64(), local(e, ROOM), k(e, 4))))),
-        store(e, local(e, COPY), OWNER, local(e, TOKEN)),
+        set(e, COPY, bone_wasm_alloc(e, add(e, k(e, 8 * HEADER),
+            op(e, BinaryenShlInt64(), local(e, ROOM), k(e, 4))), shape)),
+        store(e, local(e, COPY), RESERVED, k(e, 0)),
         store(e, local(e, COPY), COUNT, local(e, ENTRIES)),
         store(e, local(e, COPY), CAPACITY, local(e, ROOM)),
         copy_bytes(e, add(e, local(e, COPY), k(e, 8 * HEADER)),
             add(e, local(e, MAP), k(e, 8 * HEADER)),
             op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))),
+        /* The entries moved: nothing else held the map. */
+        bone_wasm_free_block(e, local(e, MAP)),
         set(e, MAP, local(e, COPY)),
     };
     X body[7] = {
@@ -878,25 +845,30 @@ static void define_map_insert(E e, BoneWasmTypeId map) {
             give(e, local(e, MAP))),
         set(e, ENTRIES, load(e, local(e, MAP), COUNT)),
         when(e, ge_u(e, local(e, ENTRIES), load(e, local(e, MAP), CAPACITY)),
-            block(e, NULL, grow, 7, NONE)),
-        store(e, entry_address(e, local(e, MAP), local(e, ENTRIES)), 0, local(e, KEY)),
+            block(e, NULL, grow, 8, NONE)),
+        store(e, entry_address(e, local(e, MAP), local(e, ENTRIES)), 0,
+            retain_if(e, key_type, local(e, KEY))),
         store(e, entry_address(e, local(e, MAP), local(e, ENTRIES)), 1, k(e, 0)),
         store(e, local(e, MAP), COUNT, add(e, local(e, ENTRIES), k(e, 1))),
         local(e, MAP),
     };
-    define_map_helper(e, map, BONE_WASM_MAP_INSERT, 3, 3, block(e, NULL, body, 7, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_INSERT, 2, 3, block(e, NULL, body, 7, I64));
 }
 
+/* (map, key) -> the map without the key's entry: a new map, or the map
+   itself, one more reference to it, when it has no such entry. */
 static void define_map_remove(E e, BoneWasmTypeId map) {
     enum { MAP, KEY, INDEX, REST, RESULT };
+    size_t shape = bone_wasm_shape(e, map);
     X sixteen_index = op(e, BinaryenShlInt64(), local(e, INDEX), k(e, 4));
-    X body[10] = {
+    X body[11] = {
         set(e, INDEX, map_find(e, map, local(e, MAP), local(e, KEY))),
-        when(e, lt_s(e, local(e, INDEX), k(e, 0)), give(e, local(e, MAP))),
+        when(e, lt_s(e, local(e, INDEX), k(e, 0)),
+            give(e, bone_wasm_retain(e, local(e, MAP)))),
         set(e, REST, sub(e, load(e, local(e, MAP), COUNT), k(e, 1))),
-        set(e, RESULT, alloc(e, add(e, k(e, 8 * HEADER),
-            op(e, BinaryenShlInt64(), local(e, REST), k(e, 4))))),
-        store(e, local(e, RESULT), OWNER, k(e, 0)),
+        set(e, RESULT, bone_wasm_alloc(e, add(e, k(e, 8 * HEADER),
+            op(e, BinaryenShlInt64(), local(e, REST), k(e, 4))), shape)),
+        store(e, local(e, RESULT), RESERVED, k(e, 0)),
         store(e, local(e, RESULT), COUNT, local(e, REST)),
         store(e, local(e, RESULT), CAPACITY, local(e, REST)),
         copy_bytes(e, add(e, local(e, RESULT), k(e, 8 * HEADER)),
@@ -904,9 +876,10 @@ static void define_map_remove(E e, BoneWasmTypeId map) {
         copy_bytes(e, entry_address(e, local(e, RESULT), local(e, INDEX)),
             entry_address(e, local(e, MAP), add(e, local(e, INDEX), k(e, 1))),
             op(e, BinaryenShlInt64(), sub(e, local(e, REST), local(e, INDEX)), k(e, 4))),
+        bone_wasm_retain_children(e, local(e, RESULT), k(e, 0)),
         local(e, RESULT),
     };
-    define_map_helper(e, map, BONE_WASM_MAP_REMOVE, 2, 3, block(e, NULL, body, 10, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_REMOVE, 2, 3, block(e, NULL, body, 11, I64));
 }
 
 bool bone_wasm_define_map_helpers(BoneWasmEmitter *emitter) {
@@ -941,10 +914,8 @@ void bone_wasm_define_data_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime rou
         case BONE_WASM_RUNTIME_BYTES_AT: define_bytes_at(emitter); break;
         case BONE_WASM_RUNTIME_BYTE_CHECK: define_byte_check(emitter); break;
         case BONE_WASM_RUNTIME_LIST_SLOT: define_list_slot(emitter); break;
-        case BONE_WASM_RUNTIME_LIST_OWN: define_list_own(emitter); break;
         case BONE_WASM_RUNTIME_LIST_APPEND: define_list_append(emitter); break;
         case BONE_WASM_RUNTIME_LIST_CONCAT: define_list_concat(emitter); break;
-        case BONE_WASM_RUNTIME_MAP_OWN: define_map_own(emitter); break;
         case BONE_WASM_RUNTIME_COPY_BYTES: define_copy_bytes(emitter); break;
         case BONE_WASM_RUNTIME_TEXT_CONCAT: define_text_concat(emitter); break;
         case BONE_WASM_RUNTIME_TEXT_COMPARE: define_text_compare(emitter); break;
@@ -1011,6 +982,12 @@ static X found_option(BoneWasmFunction *function, X text, X needle, X start,
     return block(e, NULL, items, 2, I64);
 }
 
+/* The shape of what the intrinsic function returns. */
+static size_t result_shape(BoneWasmFunction *function) {
+    return bone_wasm_shape(function->emitter, bone_wasm_type(function->emitter,
+        &function->env, function->callable->result, function->callable->span));
+}
+
 BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
     E e = function->emitter;
     const BoneIrCallable *callable = function->callable;
@@ -1037,9 +1014,8 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
         case BONE_INTRINSIC_TEXT_FIND_FROM:
             return found_option(function, parameters[0], parameters[1], parameters[2], true);
         case BONE_INTRINSIC_TEXT_TO_BYTES:
-            /* The same bytes: the caller lends nothing to a call whose
-               result holds them, so they do not grow in place. */
-            return parameters[0];
+            /* The same bytes, one more reference to them. */
+            return bone_wasm_retain(e, parameters[0]);
         case BONE_INTRINSIC_BYTES_SLICE:
             return call(e, BONE_WASM_RUNTIME_SLICE, parameters, 3, I64);
         case BONE_INTRINSIC_BYTES_FIND_FROM:
@@ -1050,9 +1026,9 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
             if (!option_shape(e, &none, &some_tag)) return BinaryenUnreachable(e->module);
             BinaryenIndex some = function->parameter_count + function->local_count++;
             X present[4] = {
-                set(e, some, alloc(e, k(e, 16))),
+                set(e, some, bone_wasm_alloc(e, k(e, 16), result_shape(function))),
                 store(e, local(e, some), 0, k(e, some_tag)),
-                store(e, local(e, some), 1, parameters[0]),
+                store(e, local(e, some), 1, bone_wasm_retain(e, parameters[0])),
                 local(e, some),
             };
             return BinaryenIf(e->module,
@@ -1077,11 +1053,11 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
             BinaryenIndex entry = function->parameter_count + function->local_count++;
             BinaryenIndex found = function->parameter_count + function->local_count++;
             X present[4] = {
-                set(e, found, alloc(e, k(e, 16))),
+                set(e, found, bone_wasm_alloc(e, k(e, 16), result_shape(function))),
                 store(e, local(e, found), 0, k(e, some_tag)),
-                store(e, local(e, found), 1, load(e,
+                store(e, local(e, found), 1, retain_if(e, e->types[map].arguments[1], load(e,
                     entry_address(e, local(e, function->first_parameter),
-                        local(e, entry)), 1)),
+                        local(e, entry)), 1))),
                 local(e, found),
             };
             X items[2] = {

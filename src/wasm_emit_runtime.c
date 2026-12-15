@@ -23,7 +23,6 @@ static const char *const runtime_names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_REM] = "bone:rem",
     [BONE_WASM_RUNTIME_NEG] = "bone:neg",
     [BONE_WASM_RUNTIME_TEXT_EQUAL] = "bone:text_equal",
-    [BONE_WASM_RUNTIME_WITH_SLOT] = "bone:with_slot",
     [BONE_WASM_RUNTIME_RENDER_BYTE] = "bone:render_byte",
     [BONE_WASM_RUNTIME_RENDER_TEXT] = "bone:render_text",
     [BONE_WASM_RUNTIME_RENDER_QUOTED] = "bone:render_quoted",
@@ -35,8 +34,9 @@ static const char *const runtime_names[BONE_WASM_RUNTIME_COUNT] = {
 
 const char *bone_wasm_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime routine) {
     emitter->runtime_used[routine] = true;
-    return runtime_names[routine] != NULL ? runtime_names[routine]
-        : bone_wasm_data_runtime_name(routine);
+    if (runtime_names[routine] != NULL) return runtime_names[routine];
+    const char *memory = bone_wasm_memory_runtime_name(routine);
+    return memory != NULL ? memory : bone_wasm_data_runtime_name(routine);
 }
 
 static BoneWasmExpr fail_call(BoneWasmEmitter *emitter, BoneInterpreterCode code,
@@ -133,59 +133,6 @@ static void define_enter(BoneWasmEmitter *emitter) {
     (void)BinaryenAddFunction(module, runtime_names[BONE_WASM_RUNTIME_ENTER],
         type_of((BinaryenType[]){i32, i32}, 2), BinaryenTypeNone(), NULL, 0,
         BinaryenBlock(module, NULL, body, 2, BinaryenTypeNone()));
-}
-
-/*
- * (size) -> address: bump allocation of 8-aligned storage. Memory grows on
- * demand; reaching the module's maximum is a Bone failure, not a bare trap.
- */
-static void define_alloc(BoneWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { SIZE, ADDRESS, END, MEMORY_END };
-    BoneSpan nowhere = {0, 0};
-    static const char message[] = "Wasm memory limit exceeded";
-    BoneWasmExpr grow_pages = BinaryenUnary(module, BinaryenWrapInt64(),
-        binary(emitter, BinaryenShrUInt64(),
-            binary(emitter, BinaryenAddInt64(),
-                binary(emitter, BinaryenSubInt64(), local_get(emitter, END, i64),
-                    local_get(emitter, MEMORY_END, i64)),
-                bone_wasm_i64(emitter, WASM_PAGE_BYTES - 1)),
-            bone_wasm_i64(emitter, 16)));
-    BoneWasmExpr body[7] = {
-        BinaryenIf(module,
-            binary(emitter, BinaryenGtUInt64(), local_get(emitter, SIZE, i64),
-                bone_wasm_i64(emitter, (int64_t)UINT32_MAX)),
-            bone_wasm_fail(emitter, BONE_INTERPRETER_VALUE_LIMIT, nowhere, message), NULL),
-        BinaryenLocalSet(module, ADDRESS, BinaryenGlobalGet(module, GLOBAL_HEAP, i64)),
-        BinaryenLocalSet(module, END, binary(emitter, BinaryenAddInt64(),
-            local_get(emitter, ADDRESS, i64),
-            binary(emitter, BinaryenAndInt64(),
-                binary(emitter, BinaryenAddInt64(), local_get(emitter, SIZE, i64),
-                    bone_wasm_i64(emitter, 7)),
-                bone_wasm_i64(emitter, -8)))),
-        BinaryenLocalSet(module, MEMORY_END, binary(emitter, BinaryenShlInt64(),
-            BinaryenUnary(module, BinaryenExtendUInt32(),
-                BinaryenMemorySize(module, BONE_WASM_MEMORY, false)),
-            bone_wasm_i64(emitter, 16))),
-        BinaryenIf(module,
-            binary(emitter, BinaryenGtUInt64(), local_get(emitter, END, i64),
-                local_get(emitter, MEMORY_END, i64)),
-            BinaryenIf(module,
-                binary(emitter, BinaryenEqInt32(),
-                    BinaryenMemoryGrow(module, grow_pages, BONE_WASM_MEMORY, false),
-                    bone_wasm_i32(emitter, -1)),
-                bone_wasm_fail(emitter, BONE_INTERPRETER_VALUE_LIMIT, nowhere, message),
-                NULL),
-            NULL),
-        BinaryenGlobalSet(module, GLOBAL_HEAP, local_get(emitter, END, i64)),
-        local_get(emitter, ADDRESS, i64),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[BONE_WASM_RUNTIME_ALLOC],
-        type_of((BinaryenType[]){i64}, 1), i64,
-        (BinaryenType[]){i64, i64, i64}, 3, BinaryenBlock(module, NULL, body, 7, i64));
-    (void)BinaryenAddFunctionExport(module, runtime_names[BONE_WASM_RUNTIME_ALLOC],
-        BONE_WASM_EXPORT_ALLOC);
 }
 
 static const char overflow_message[] = "checked Int64 arithmetic overflow";
@@ -350,56 +297,10 @@ static void define_text_equal(BoneWasmEmitter *emitter) {
 }
 
 /*
- * (object, slot count, slot, value) -> a copy of the object with one slot
- * replaced. Heap objects are immutable, so this is how a place is assigned.
- */
-static void define_with_slot(BoneWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { OBJECT, COUNT, SLOT, VALUE, COPY, OFFSET, BYTES };
-    BoneWasmExpr size[1] = {local_get(emitter, BYTES, i64)};
-    BoneWasmExpr copy_word[3] = {
-        BinaryenBreak(module, "copied",
-            binary(emitter, BinaryenGeUInt64(), local_get(emitter, OFFSET, i64),
-                local_get(emitter, BYTES, i64)), NULL),
-        bone_wasm_store(emitter,
-            binary(emitter, BinaryenAddInt64(), local_get(emitter, COPY, i64),
-                local_get(emitter, OFFSET, i64)), 0,
-            bone_wasm_load(emitter,
-                binary(emitter, BinaryenAddInt64(), local_get(emitter, OBJECT, i64),
-                    local_get(emitter, OFFSET, i64)), 0)),
-        BinaryenLocalSet(module, OFFSET, binary(emitter, BinaryenAddInt64(),
-            local_get(emitter, OFFSET, i64), bone_wasm_i64(emitter, 8))),
-    };
-    BoneWasmExpr loop_body[2] = {
-        BinaryenBlock(module, NULL, copy_word, 3, BinaryenTypeNone()),
-        BinaryenBreak(module, "copy", NULL, NULL),
-    };
-    BoneWasmExpr loop = BinaryenLoop(module, "copy",
-        BinaryenBlock(module, NULL, loop_body, 2, BinaryenTypeUnreachable()));
-    BoneWasmExpr body[5] = {
-        BinaryenLocalSet(module, BYTES, binary(emitter, BinaryenShlInt64(),
-            local_get(emitter, COUNT, i64), bone_wasm_i64(emitter, 3))),
-        BinaryenLocalSet(module, COPY, BinaryenCall(module,
-            bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_ALLOC), size, 1, i64)),
-        BinaryenBlock(module, "copied", &loop, 1, BinaryenTypeNone()),
-        bone_wasm_store(emitter,
-            binary(emitter, BinaryenAddInt64(), local_get(emitter, COPY, i64),
-                binary(emitter, BinaryenShlInt64(), local_get(emitter, SLOT, i64),
-                    bone_wasm_i64(emitter, 3))), 0,
-            local_get(emitter, VALUE, i64)),
-        local_get(emitter, COPY, i64),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[BONE_WASM_RUNTIME_WITH_SLOT],
-        type_of((BinaryenType[]){i64, i64, i64, i64}, 4), i64,
-        (BinaryenType[]){i64, i64, i64}, 3, BinaryenBlock(module, NULL, body, 5, i64));
-}
-
-/*
  * Rendering an error as text. The routines append to the Text in the global
- * `bone.render`, whose length is its first slot. That Text is the last thing
- * allocated, and rendering allocates nothing else, so it grows by allocating
- * past its end.
+ * `bone.render`, whose length is its first slot. That Text is on top of the
+ * heap (bone:render_start), and rendering allocates nothing else, so it grows
+ * by bumping the heap past its end. The entry call ends right after.
  */
 
 static BoneWasmExpr render_buffer(BoneWasmEmitter *emitter) {
@@ -412,8 +313,8 @@ static BoneWasmExpr render_byte_call(BoneWasmEmitter *emitter, BoneWasmExpr byte
         BinaryenTypeNone());
 }
 
-/* (byte): appends one byte, first allocating 8 more bytes when the text
-   has filled the storage it has. */
+/* (byte): appends one byte, first taking 8 more bytes from the heap when the
+   text has filled the storage it has. */
 static void define_render_byte(BoneWasmEmitter *emitter) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
@@ -429,7 +330,7 @@ static void define_render_byte(BoneWasmEmitter *emitter) {
                     local_get(emitter, LENGTH, i64)),
                 BinaryenGlobalGet(module, GLOBAL_HEAP, i64)),
             BinaryenDrop(module, BinaryenCall(module,
-                bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_ALLOC), &more, 1, i64)),
+                bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_BUMP), &more, 1, i64)),
             NULL),
         BinaryenStore(module, 1, 8, 0,
             BinaryenUnary(module, BinaryenWrapInt64(),
@@ -547,10 +448,11 @@ static void define_render_int(BoneWasmEmitter *emitter) {
 }
 
 void bone_wasm_define_runtime(BoneWasmEmitter *emitter) {
-    /* Entry wrappers always need these three; bone_alloc is also an export. */
+    /* Entry wrappers always need these; bone_alloc is an export. */
     emitter->runtime_used[BONE_WASM_RUNTIME_FAIL] = true;
     emitter->runtime_used[BONE_WASM_RUNTIME_ENTER] = true;
-    emitter->runtime_used[BONE_WASM_RUNTIME_ALLOC] = true;
+    emitter->runtime_used[BONE_WASM_RUNTIME_RESET] = true;
+    emitter->runtime_used[BONE_WASM_RUNTIME_HOST_ALLOC] = true;
     /* Routines that use others, so that those are marked before the loop. */
     if (emitter->runtime_used[BONE_WASM_RUNTIME_RENDER_INT]) {
         emitter->runtime_used[BONE_WASM_RUNTIME_RENDER_DIGITS] = true;
@@ -569,7 +471,6 @@ void bone_wasm_define_runtime(BoneWasmEmitter *emitter) {
         switch ((BoneWasmRuntime)routine) {
             case BONE_WASM_RUNTIME_FAIL: define_fail(emitter); break;
             case BONE_WASM_RUNTIME_ENTER: define_enter(emitter); break;
-            case BONE_WASM_RUNTIME_ALLOC: define_alloc(emitter); break;
             case BONE_WASM_RUNTIME_ADD:
             case BONE_WASM_RUNTIME_SUB:
                 define_add_sub(emitter, (BoneWasmRuntime)routine);
@@ -581,7 +482,6 @@ void bone_wasm_define_runtime(BoneWasmEmitter *emitter) {
                 break;
             case BONE_WASM_RUNTIME_NEG: define_neg(emitter); break;
             case BONE_WASM_RUNTIME_TEXT_EQUAL: define_text_equal(emitter); break;
-            case BONE_WASM_RUNTIME_WITH_SLOT: define_with_slot(emitter); break;
             case BONE_WASM_RUNTIME_RENDER_BYTE: define_render_byte(emitter); break;
             case BONE_WASM_RUNTIME_RENDER_TEXT: define_render_text(emitter, false); break;
             case BONE_WASM_RUNTIME_RENDER_QUOTED: define_render_text(emitter, true); break;
@@ -589,7 +489,9 @@ void bone_wasm_define_runtime(BoneWasmEmitter *emitter) {
             case BONE_WASM_RUNTIME_RENDER_INT: define_render_int(emitter); break;
             case BONE_WASM_RUNTIME_COUNT: break;
             default:
-                bone_wasm_define_data_runtime(emitter, (BoneWasmRuntime)routine);
+                if (!bone_wasm_define_memory_runtime(emitter, (BoneWasmRuntime)routine)) {
+                    bone_wasm_define_data_runtime(emitter, (BoneWasmRuntime)routine);
+                }
                 break;
         }
         /* Start over: an earlier routine may have become used. */

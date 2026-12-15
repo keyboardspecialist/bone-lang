@@ -1,0 +1,25 @@
+module memory.deep_chain
+
+enum Chain {
+    end,
+    link(value: Int64, rest: Chain),
+}
+
+/// Builds a chain `depth` links long and drops it, `rounds` times.
+@entry
+public function main(console: capability Console, depth: Int64, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var total = 0
+    for round in 0 .. rounds {
+        var chain = Chain.end
+        for index in 0 .. depth {
+            chain = Chain.link(value = index, rest = chain)
+        }
+        total += match chain {
+            link(value, rest) => value
+            end => 0
+        }
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

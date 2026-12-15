@@ -52,10 +52,11 @@ algorithms, closures, methods called with a dot, floating point.
   without a source location.
   Lists, maps and texts count against these budgets in the interpreter
   ([data-layer.md](data-layer.md), "Budgets"); in Wasm they use memory, which
-  is never freed during an entry call.
+  is freed by reference counting when the last reference goes, so a loop whose
+  live values stay bounded runs in bounded memory.
 - **Performance of collections.** Both back ends update lists, maps and text
-  variables in place when no other holder can see it. A text in a field,
-  element or map value is grown in place by `+=` only in the interpreter.
+  variables in place when no other holder can see it, by the same rule: the
+  place alone holds the object (its reference count is one).
 - **A refinement predicate that constructs its own type** is rejected by the
   Wasm backend (`BONE-WASM-001`); the interpreter runs it and reports the
   call-depth limit.

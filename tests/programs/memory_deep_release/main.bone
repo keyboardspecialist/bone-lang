@@ -1,0 +1,37 @@
+module programs.memory_deep_release
+
+// Values nested 200,000 deep are built and dropped, again and again:
+// releasing one takes no stack, however deep it is.
+
+enum Chain {
+    end,
+    link(value: Int64, rest: Chain),
+}
+
+record Node {
+    value: Int64,
+    children: List<Node>,
+}
+
+@entry
+public function main(console: capability Console, depth: Int64, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var total = 0
+    for round in 0 .. rounds {
+        var chain = Chain.end
+        for index in 0 .. depth {
+            chain = Chain.link(value = index, rest = chain)
+        }
+        total += match chain {
+            link(value, rest) => value
+            end => 0
+        }
+        var tree = Node { value = 0, children = [] }
+        for index in 1 .. depth {
+            tree = Node { value = index, children = [tree, Node { value = 0, children = [] }] }
+        }
+        total += tree.value + length(tree.children)
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

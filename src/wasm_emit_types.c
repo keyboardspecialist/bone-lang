@@ -144,54 +144,138 @@ bool bone_wasm_type_is_bytes(const BoneWasmEmitter *emitter, BoneWasmTypeId type
     return type_is_intrinsic(emitter, type, BONE_INTRINSIC_BYTES);
 }
 
-static bool fields_hold(BoneWasmEmitter *emitter, const BoneWasmTypeEnv *env,
-    BoneIrSlice fields, BoneWasmHeld held) {
-    BoneSpan nowhere = {0, 0};
-    for (size_t index = 0; index < fields.count; ++index) {
-        if (bone_wasm_type_holds(emitter, bone_wasm_type(emitter, env,
-                emitter->ir->fields[fields.offset + index].type, nowhere), held)) {
+bool bone_wasm_type_counted(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
+    const BoneWasmType *type = &emitter->types[id];
+    switch (type->kind) {
+        case BONE_IR_TYPE_TEXT:
+        case BONE_IR_TYPE_TUPLE:
+        case BONE_IR_TYPE_FUNCTION:
             return true;
+        case BONE_IR_TYPE_NOMINAL: {
+            const BoneIrDefinition *definition = &emitter->ir->definitions[type->definition];
+            if (definition->kind != BONE_IR_DEFINITION_DISTINCT
+                && definition->kind != BONE_IR_DEFINITION_REFINED) return true;
+            /* The representation of the underlying type. */
+            BoneWasmTypeEnv env = bone_wasm_nominal_env(emitter, id);
+            return bone_wasm_type_counted(emitter, bone_wasm_type(emitter, &env,
+                definition->representation, definition->span));
         }
+        default:
+            return false;
     }
-    return false;
 }
 
-bool bone_wasm_type_holds(BoneWasmEmitter *emitter, BoneWasmTypeId id, BoneWasmHeld held) {
-    const BoneIr *ir = emitter->ir;
-    if (emitter->types[id].holds[held] >= 2) return emitter->types[id].holds[held] == 3;
-    /* A type met again while it is being decided adds nothing of its own. */
-    if (emitter->types[id].holds[held] == 1) return false;
-    emitter->types[id].holds[held] = 1;
+size_t bone_wasm_slots_shape(BoneWasmEmitter *emitter, const bool *counted, size_t count) {
+    size_t mask_words = (count + 63) / 64;
+    uint64_t *words = calloc(mask_words + 1, sizeof(*words));
+    if (words == NULL) {
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+        return 0;
+    }
+    bool any = false;
+    for (size_t slot = 0; slot < count; ++slot) {
+        if (!counted[slot]) continue;
+        words[1 + slot / 64] |= UINT64_C(1) << (slot % 64);
+        any = true;
+    }
+    words[0] = BONE_WASM_SHAPE_SLOTS | (uint64_t)mask_words << 8;
+    size_t shape = any ? bone_wasm_static_shape(emitter, words, mask_words + 1) : 0;
+    free(words);
+    return shape;
+}
+
+/* The shape of a record, or of an enum variant, whose fields begin at slot `first`. */
+static size_t fields_shape(BoneWasmEmitter *emitter, const BoneWasmTypeEnv *env,
+    BoneIrSlice fields, size_t first) {
+    bool *counted = calloc(first + fields.count + 1, sizeof(*counted));
+    if (counted == NULL) {
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+        return 0;
+    }
+    for (size_t index = 0; index < fields.count; ++index) {
+        const BoneIrField *field = &emitter->ir->fields[fields.offset + index];
+        counted[first + index] = bone_wasm_type_counted(emitter,
+            bone_wasm_type(emitter, env, field->type, emitter->ir->definitions[field->owner].span));
+    }
+    size_t shape = bone_wasm_slots_shape(emitter, counted, first + fields.count);
+    free(counted);
+    return shape;
+}
+
+static size_t compute_shape(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
     /* Copied: looking at nested types may move the type table. */
     BoneWasmType type = emitter->types[id];
-    bool holds = (type.kind == BONE_IR_TYPE_TEXT || bone_wasm_type_is_bytes(emitter, id))
-        && held == BONE_WASM_HELD_TEXT;
-    bool collection = bone_wasm_type_is_list(emitter, id) || bone_wasm_type_is_map(emitter, id);
-    if (collection && held == BONE_WASM_HELD_COLLECTION) holds = true;
-    if (type.kind == BONE_IR_TYPE_TUPLE || collection) {
-        /* The elements of a tuple, list or map. */
-        for (size_t index = 0; !holds && index < type.argument_count; ++index) {
-            holds = bone_wasm_type_holds(emitter, emitter->types[id].arguments[index], held);
-        }
-    } else if (type.kind == BONE_IR_TYPE_NOMINAL && type.definition < ir->definition_count) {
-        const BoneIrDefinition *definition = &ir->definitions[type.definition];
-        BoneWasmTypeEnv env = bone_wasm_nominal_env(emitter, id);
-        BoneSpan nowhere = {0, 0};
-        if (definition->kind == BONE_IR_DEFINITION_RECORD) {
-            holds = fields_hold(emitter, &env, definition->fields, held);
-        } else if (definition->kind == BONE_IR_DEFINITION_ENUM) {
-            for (size_t index = 0; !holds && index < definition->variants.count; ++index) {
-                holds = fields_hold(emitter, &env,
-                    ir->variants[definition->variants.offset + index].fields, held);
-            }
-        } else if (definition->kind == BONE_IR_DEFINITION_DISTINCT
-            || definition->kind == BONE_IR_DEFINITION_REFINED) {
-            holds = bone_wasm_type_holds(emitter,
-                bone_wasm_type(emitter, &env, definition->representation, nowhere), held);
-        }
+    if (!bone_wasm_type_counted(emitter, id) || type.kind == BONE_IR_TYPE_TEXT
+        || bone_wasm_type_is_bytes(emitter, id)) return 0;
+    if (bone_wasm_type_is_list(emitter, id)) {
+        uint64_t word = BONE_WASM_SHAPE_LIST
+            | (uint64_t)bone_wasm_type_counted(emitter, type.arguments[0]) << 8;
+        return bone_wasm_static_shape(emitter, &word, 1);
     }
-    emitter->types[id].holds[held] = holds ? 3 : 2;
-    return holds;
+    if (bone_wasm_type_is_map(emitter, id)) {
+        uint64_t word = BONE_WASM_SHAPE_MAP
+            | (uint64_t)bone_wasm_type_counted(emitter, type.arguments[0]) << 8
+            | (uint64_t)bone_wasm_type_counted(emitter, type.arguments[1]) << 9;
+        return bone_wasm_static_shape(emitter, &word, 1);
+    }
+    if (type.kind == BONE_IR_TYPE_FUNCTION) {
+        /* `[table index][bound receiver, or 0]`. */
+        static const bool slots[2] = {false, true};
+        return bone_wasm_slots_shape(emitter, slots, 2);
+    }
+    if (type.kind == BONE_IR_TYPE_TUPLE) {
+        bool *counted = calloc(type.argument_count + 1, sizeof(*counted));
+        if (counted == NULL) {
+            (void)bone_wasm_internal_error(emitter, "out of memory");
+            return 0;
+        }
+        for (size_t index = 0; index < type.argument_count; ++index) {
+            counted[index] = bone_wasm_type_counted(emitter, emitter->types[id].arguments[index]);
+        }
+        size_t shape = bone_wasm_slots_shape(emitter, counted, type.argument_count);
+        free(counted);
+        return shape;
+    }
+    const BoneIrDefinition *definition = &emitter->ir->definitions[type.definition];
+    BoneWasmTypeEnv env = bone_wasm_nominal_env(emitter, id);
+    switch (definition->kind) {
+        case BONE_IR_DEFINITION_RECORD:
+            return fields_shape(emitter, &env, definition->fields, 0);
+        case BONE_IR_DEFINITION_ENUM: {
+            size_t tags = definition->variants.count;
+            uint64_t *words = calloc(tags + 1, sizeof(*words));
+            if (words == NULL) {
+                (void)bone_wasm_internal_error(emitter, "out of memory");
+                return 0;
+            }
+            bool any = false;
+            words[0] = BONE_WASM_SHAPE_ENUM | (uint64_t)tags << 8;
+            for (size_t tag = 0; tag < tags; ++tag) {
+                words[1 + tag] = fields_shape(emitter, &env,
+                    emitter->ir->variants[definition->variants.offset + tag].fields, 1);
+                any = any || words[1 + tag] != 0;
+            }
+            size_t shape = any ? bone_wasm_static_shape(emitter, words, tags + 1) : 0;
+            free(words);
+            return shape;
+        }
+        case BONE_IR_DEFINITION_DISTINCT:
+        case BONE_IR_DEFINITION_REFINED:
+            return bone_wasm_shape(emitter, bone_wasm_type(emitter, &env,
+                definition->representation, definition->span));
+        default:
+            /* A capability's payload is a handle or a source capability; the
+               emitter says which where it builds one. */
+            return 0;
+    }
+}
+
+size_t bone_wasm_shape(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
+    if (emitter->types[id].shape_known) return emitter->types[id].shape;
+    size_t shape = compute_shape(emitter, id);
+    emitter->types[id].shape = shape;
+    emitter->types[id].shape_known = true;
+    return shape;
 }
 
 void bone_wasm_types_free(BoneWasmEmitter *emitter) {
@@ -1007,14 +1091,8 @@ void bone_wasm_define_unhandled(BoneWasmEmitter *emitter) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
     BoneWasmExprList list = {0};
-    /* The length slot; the text grows as it is rendered. */
-    BoneWasmExpr size = bone_wasm_i64(emitter, 8);
-    (void)bone_wasm_list_push(emitter, &list, BinaryenGlobalSet(module,
-        BONE_WASM_GLOBAL_RENDER, BinaryenCall(module,
-            bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, i64)));
-    (void)bone_wasm_list_push(emitter, &list, bone_wasm_store(emitter,
-        BinaryenGlobalGet(module, BONE_WASM_GLOBAL_RENDER, i64), 0,
-        bone_wasm_i64(emitter, 0)));
+    /* The text grows as it is rendered. */
+    (void)bone_wasm_list_push(emitter, &list, bone_wasm_render_start(emitter));
     (void)bone_wasm_list_push(emitter, &list, render_literal(emitter, "unhandled failure: "));
     for (size_t id = 0; id < emitter->type_count; ++id) {
         if (!emitter->types[id].is_error) continue;

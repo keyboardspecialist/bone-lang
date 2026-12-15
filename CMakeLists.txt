@@ -167,6 +167,8 @@ if(BONE_ENABLE_WASM_BACKEND)
         src/wasm_emit.c
         src/wasm_emit_body.c
         src/wasm_emit_data.c
+        src/wasm_emit_memory.c
+        src/wasm_emit_moves.c
         src/wasm_emit_runtime.c
         src/wasm_emit_types.c
     )

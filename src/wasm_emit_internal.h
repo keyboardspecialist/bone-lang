@@ -24,6 +24,18 @@ typedef enum {
     BONE_WASM_RUNTIME_FAIL,
     BONE_WASM_RUNTIME_ENTER,
     BONE_WASM_RUNTIME_ALLOC,
+    /* Memory; defined in wasm_emit_memory.c. */
+    BONE_WASM_RUNTIME_BUMP,
+    BONE_WASM_RUNTIME_CLASS_SIZE,
+    BONE_WASM_RUNTIME_HOST_ALLOC,
+    BONE_WASM_RUNTIME_RESET,
+    BONE_WASM_RUNTIME_RENDER_START,
+    BONE_WASM_RUNTIME_RETAIN,
+    BONE_WASM_RUNTIME_RELEASE,
+    BONE_WASM_RUNTIME_CHILDREN,
+    BONE_WASM_RUNTIME_FREE_BLOCK,
+    BONE_WASM_RUNTIME_COPY,
+    BONE_WASM_RUNTIME_OWN,
     BONE_WASM_RUNTIME_ADD,
     BONE_WASM_RUNTIME_SUB,
     BONE_WASM_RUNTIME_MUL,
@@ -31,7 +43,6 @@ typedef enum {
     BONE_WASM_RUNTIME_REM,
     BONE_WASM_RUNTIME_NEG,
     BONE_WASM_RUNTIME_TEXT_EQUAL,
-    BONE_WASM_RUNTIME_WITH_SLOT,
     /* Building the text of an unhandled error; see bone_wasm_render. */
     BONE_WASM_RUNTIME_RENDER_BYTE,
     BONE_WASM_RUNTIME_RENDER_TEXT,
@@ -57,10 +68,8 @@ typedef enum {
     BONE_WASM_RUNTIME_BYTES_INDEX_FAILURE,
     BONE_WASM_RUNTIME_BYTES_AT,
     BONE_WASM_RUNTIME_BYTE_CHECK,
-    BONE_WASM_RUNTIME_LIST_OWN,
     BONE_WASM_RUNTIME_LIST_APPEND,
     BONE_WASM_RUNTIME_LIST_CONCAT,
-    BONE_WASM_RUNTIME_MAP_OWN,
     BONE_WASM_RUNTIME_COUNT,
 } BoneWasmRuntime;
 
@@ -85,6 +94,9 @@ typedef struct {
     bool render_defined;
     /* Some `fail` raises an error of this type. */
     bool is_error;
+    /* The shape of the objects of the type (see bone_wasm_shape), once known. */
+    bool shape_known;
+    size_t shape;
     /* The helpers of a map type (see BoneWasmMapHelper): wanted, and defined. */
     bool map_requested;
     bool map_defined;
@@ -92,10 +104,6 @@ typedef struct {
        bone_wasm_refinements_check): wanted, and defined. */
     bool refinements_requested;
     bool refinements_defined;
-    /* Whether a value of the type can hold a list or a map, and whether it
-       can hold a text: 0 while unknown, 1 while being decided, 2 for no and
-       3 for yes. Indexed by BoneWasmHeld. */
-    unsigned char holds[2];
 } BoneWasmType;
 
 /* What the type parameters in scope stand for. */
@@ -169,6 +177,18 @@ typedef struct {
     size_t prefix;
 } BoneWasmArgumentPrefix;
 
+/* The last uses of locals in one callable's body; see wasm_emit_moves.c. */
+typedef struct {
+    bool analyzed;
+    /* The place reads that move, sorted. */
+    BoneIrExpressionId *ids;
+    size_t count;
+    size_t capacity;
+    /* Per parameter, whether the callable owns it: its caller passes a
+       reference the callable releases. NULL when it owns none. */
+    bool *owned;
+} BoneWasmMoves;
+
 typedef struct {
     const BoneIr *ir;
     const BoneWasmEmitRequest *request;
@@ -195,6 +215,10 @@ typedef struct {
     size_t instance_slot_count;
     size_t *text_slots;
     size_t text_slot_count;
+    /* Addresses of the shape table entries in static data; see bone_wasm_shape. */
+    size_t *shapes;
+    size_t shape_count;
+    size_t shape_capacity;
     /* Address of the shared payload-free object `[tag]` per tag, or 0. */
     size_t *tag_objects;
     size_t tag_object_count;
@@ -228,14 +252,12 @@ typedef struct {
     bool failure_used;
     /* Some emitted code builds a failure message at run time in `bone.render`. */
     bool render_used;
-    /* Some emitted code hands out owner tokens. */
-    bool owner_used;
-    /* Some emitted code appends to a text in place. */
-    bool spare_used;
     /* Some prelude function reports a violated `requires` at its call, whose
        span the call leaves in `bone.call.span`. */
     bool call_span_used;
-    /* The local, token, spare and snapshot slots of the function being
+    /* Per callable, allocated on first use. */
+    BoneWasmMoves *moves;
+    /* The local and snapshot slots of the function being
        emitted, all BONE_WASM_NO_LOCAL between functions; see BoneWasmFunction. */
     BinaryenIndex *slots;
 } BoneWasmEmitter;
@@ -251,6 +273,8 @@ typedef struct BoneWasmLoop {
     struct BoneWasmLoop *outer;
     char break_label[24];
     char continue_label[24];
+    /* How many locals were live (BoneWasmFunction.live) when the loop began. */
+    size_t live;
 } BoneWasmLoop;
 
 /* State for lowering one instance into one Wasm function. */
@@ -268,13 +292,6 @@ typedef struct {
     BinaryenIndex local_count;
     /* Wasm local of each Bone local, or BONE_WASM_NO_LOCAL; indexed by BoneIrLocalId. */
     BinaryenIndex *local_slots;
-    /* Wasm local holding the owner token of each Bone local that can write a
-       list or map in place, or BONE_WASM_NO_LOCAL; indexed by BoneIrLocalId. */
-    BinaryenIndex *token_slots;
-    /* Wasm local holding, for each Bone local that can append to a text in
-       place, the address its text may grow to (0 or 1: it may not), or
-       BONE_WASM_NO_LOCAL; indexed by BoneIrLocalId. */
-    BinaryenIndex *spare_slots;
     /* Wasm local of each `old(...)` snapshot; indexed by BoneIrSnapshotId. */
     BinaryenIndex *snapshot_slots;
     /* The slot arrays above belong to the emitter and serve every function:
@@ -290,9 +307,24 @@ typedef struct {
     /* The refined types whose predicates are being lowered inside one another. */
     BoneIrDefinitionId refinements[16];
     size_t refinement_depth;
-    /* Base of this activation's inout cells, and how many call sites use one. */
+    /* Base of this activation's inout cells, and how many call sites use one;
+       which cells hold a counted value. */
     BinaryenIndex cells;
     size_t cell_count;
+    bool *cell_counted;
+    /*
+     * References. Every Wasm local listed in `owned` holds a reference this
+     * activation owns, or 0, and is released at every exit. `live` lists, in
+     * the order they were set, those the code being lowered has set and not
+     * yet dropped: what a `break` or `continue` drops on its way out of a
+     * loop that began with `loop->live` of them live.
+     */
+    BinaryenIndex *owned;
+    size_t owned_count;
+    size_t owned_capacity;
+    BinaryenIndex *live;
+    size_t live_count;
+    size_t live_capacity;
     BoneWasmLoop *loop;
     size_t label_count;
     /* Set by a `try` for the call it covers, and taken by the next call
@@ -304,14 +336,6 @@ typedef struct {
        goes (NULL: out of this function). */
     bool call_may_fail;
     const char *call_failure_label;
-    /* Set for the operand about to be lowered when it is a place whose value
-       is only looked at, not kept: reading it does not make the variable
-       give up the lists and maps it owns. Taken by that operand. */
-    bool lend;
-    /* For the call whose arguments are about to be lowered: whether it only
-       looks at the lists and maps, and at the texts, it takes by value; see
-       call_lends. Indexed by BoneWasmHeld. */
-    bool call_lends[2];
     /* The body branches to BONE_WASM_FAILED_LABEL somewhere. */
     bool fails;
     /* A `fails` guard branches to BONE_WASM_GUARDED_LABEL. */
@@ -343,24 +367,54 @@ size_t *bone_wasm_index_table_find(size_t *slots, size_t slot_count, uint64_t ha
 void bone_wasm_slot_set(BoneWasmFunction *function, BinaryenIndex *slot, BinaryenIndex value);
 
 /*
- * A list is `[owner][length][capacity][elements...]` and a map is
- * `[owner][count][capacity][key, value, ...]`, a key before its value in
- * insertion order. `owner` is the token of the one variable that may write
- * the object in place, or 0; see "In-place update" in docs/wasm-backend.md.
+ * A list is `[reserved][length][capacity][elements...]` and a map is
+ * `[reserved][count][capacity][key, value, ...]`, a key before its value in
+ * insertion order. The reserved word is always 0.
  */
 enum {
-    BONE_WASM_COLLECTION_OWNER,
+    BONE_WASM_COLLECTION_RESERVED,
     BONE_WASM_COLLECTION_COUNT,
     BONE_WASM_COLLECTION_CAPACITY,
     BONE_WASM_COLLECTION_HEADER,
 };
-/* Source of owner tokens: the last one handed out. */
-#define BONE_WASM_GLOBAL_OWNER "bone.owner"
-/* Second result of bone:text_append: the address the text may grow to. */
-#define BONE_WASM_GLOBAL_SPARE "bone.text.spare"
 
 #define BONE_WASM_NO_LOCAL UINT32_MAX
 #define BONE_WASM_STATIC_BASE 8u
+
+/*
+ * Memory. Every heap object is preceded by an 8-byte header at `address - 8`:
+ * `[count: u32][class: u8][shape: u24]`. `count` is the number of references
+ * to the object, or BONE_WASM_STICKY for an object that is never counted or
+ * freed (static data, and what the host builds with bone_alloc). `class` is
+ * the size class of the block the object is in, and `shape` says which of
+ * its slots refer to other objects. See "Memory" in docs/wasm-backend.md.
+ */
+#define BONE_WASM_STICKY UINT32_C(0xFFFFFFFF)
+/* A block of class c holds bone:class_size(c) bytes, header included: 16 and
+   24, then four classes per power of two from 32 up, which covers 2^32. */
+#define BONE_WASM_CLASS_COUNT 116u
+/* The heads of the free lists, one i64 per class, begin static data. */
+#define BONE_WASM_FREE_LISTS BONE_WASM_STATIC_BASE
+/*
+ * A shape is the address, divided by 8, of its entry in static data: a word
+ * `kind | detail << 8`, then for some kinds more words.
+ *   LEAF   no references: a text, or an object with no counted slot. Shape 0.
+ *   SLOTS  detail words follow, a bitmask over the object's slots (64 each):
+ *          the counted ones. Records, tuples, capabilities, function values.
+ *   LIST   `[owner][length][capacity][elements...]`; detail 1 when the
+ *          elements are counted, else 0.
+ *   MAP    `[owner][count][capacity][key, value...]`; detail bit 0 when the
+ *          keys are counted, bit 1 when the values are.
+ *   ENUM   `[tag][payload...]`; detail words follow, one per tag: the shape
+ *          (SLOTS or LEAF) of a value with that tag.
+ */
+typedef enum {
+    BONE_WASM_SHAPE_LEAF,
+    BONE_WASM_SHAPE_SLOTS,
+    BONE_WASM_SHAPE_LIST,
+    BONE_WASM_SHAPE_MAP,
+    BONE_WASM_SHAPE_ENUM,
+} BoneWasmShapeKind;
 #define BONE_WASM_RETURN_LABEL "return"
 /* Target of every branch that ends the function with a pending failure the
    body raised or let through. */
@@ -393,6 +447,10 @@ enum {
 #define BONE_WASM_GLOBAL_CALL_SPAN "bone.call.span"
 /* Next free heap address; see bone.alloc. */
 #define BONE_WASM_GLOBAL_HEAP "bone.heap"
+/* Objects whose count reached zero and that are still to be freed, linked
+   through their count fields; 1 while bone:release is freeing them. */
+#define BONE_WASM_GLOBAL_DEAD "bone.dead"
+#define BONE_WASM_GLOBAL_FREEING "bone.freeing"
 #define BONE_WASM_MEMORY "memory"
 #define BONE_WASM_TABLE "table"
 
@@ -419,6 +477,8 @@ void bone_wasm_list_free(BoneWasmExprList *list);
 
 /* Address of the shared immutable object `[tag]`: a payload-free enum value. */
 size_t bone_wasm_static_tag(BoneWasmEmitter *emitter, size_t tag);
+/* The shape whose entry is these words, added to static data once. */
+size_t bone_wasm_static_shape(BoneWasmEmitter *emitter, const uint64_t *words, size_t count);
 
 BoneWasmExpr bone_wasm_i32(BoneWasmEmitter *emitter, int32_t value);
 /* A source offset as the i32 the failure protocol carries. */
@@ -446,6 +506,50 @@ BoneWasmExpr bone_wasm_fail_at(BoneWasmEmitter *emitter, BoneInterpreterCode cod
 BoneWasmExpr bone_wasm_fail_at_text(BoneWasmEmitter *emitter, BoneInterpreterCode code,
     BoneWasmExpr start, BoneWasmExpr end, BoneWasmExpr message);
 
+/* wasm_emit_memory.c */
+/* The name of a memory routine. */
+const char *bone_wasm_memory_runtime_name(BoneWasmRuntime routine);
+/* Defines one memory routine; false when the routine is not one of them. */
+bool bone_wasm_define_memory_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime routine);
+/* A new object of `size` bytes of the shape, whose count is one. */
+BoneWasmExpr bone_wasm_alloc(BoneWasmEmitter *emitter, BoneWasmExpr size, size_t shape);
+/* As bone_wasm_alloc, with the shape computed at run time. */
+/* Last uses and owned parameters; see wasm_emit_moves.c. */
+const BoneWasmMoves *bone_wasm_moves(BoneWasmEmitter *emitter, BoneIrCallableId callable);
+bool bone_wasm_is_move(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    BoneIrExpressionId id);
+bool bone_wasm_parameter_owned(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    size_t parameter);
+void bone_wasm_moves_free(BoneWasmEmitter *emitter);
+
+BoneWasmExpr bone_wasm_alloc_shaped(BoneWasmEmitter *emitter, BoneWasmExpr size,
+    BoneWasmExpr shape);
+/* `bone.render` set to a new empty Text at the top of the heap, which the
+   render routines grow in place. */
+BoneWasmExpr bone_wasm_render_start(BoneWasmEmitter *emitter);
+/* The value, with one more reference counted to it. */
+BoneWasmExpr bone_wasm_retain(BoneWasmEmitter *emitter, BoneWasmExpr value);
+/* One reference to the value fewer; the object is freed at none. 0 is no object. */
+BoneWasmExpr bone_wasm_release(BoneWasmEmitter *emitter, BoneWasmExpr value);
+/* Retains the counted slots of an object of the shape it has: for a list or
+   map, those of the elements or entries from `first` on. */
+BoneWasmExpr bone_wasm_retain_children(BoneWasmEmitter *emitter, BoneWasmExpr object,
+    BoneWasmExpr first);
+/* Puts the block of an object nothing refers to on its free list, without
+   releasing what it refers to: that has moved to another object. */
+BoneWasmExpr bone_wasm_free_block(BoneWasmEmitter *emitter, BoneWasmExpr object);
+/* Whether an object's count is one: its holder holds it alone (i32). */
+BoneWasmExpr bone_wasm_is_unique(BoneWasmEmitter *emitter, BoneWasmExpr object);
+/* The bytes the block of an object has after its header. */
+BoneWasmExpr bone_wasm_block_room(BoneWasmEmitter *emitter, BoneWasmExpr object);
+/*
+ * Takes over one reference to `object`, of the shape, from the slot that
+ * holds it and returns the reference the slot is to hold instead: the object
+ * itself when that reference was its only one, else a copy of one level
+ * (whose slots refer to what the object's do) that nothing else refers to.
+ */
+BoneWasmExpr bone_wasm_own(BoneWasmEmitter *emitter, BoneWasmExpr object, size_t shape);
+
 /* wasm_emit_data.c */
 /* The name of a text or collection routine. */
 const char *bone_wasm_data_runtime_name(BoneWasmRuntime routine);
@@ -460,9 +564,9 @@ BoneWasmExpr bone_wasm_text_binary(BoneWasmEmitter *emitter, BoneTokenKind opera
  *   FIND   (map, key) -> the entry's position, or -1
  *   SLOT   (map, key, span start, span end) -> the address of the key's
  *          value; a key the map has no entry for is a failure
- *   INSERT (map, token, key) -> the map with an entry for the key, which is
- *          the map itself unless it had to grow; the map is the token's
- *   REMOVE (map, key) -> the map without the key's entry
+ *   INSERT (map, key) -> the map, held alone, with an entry for the key
+ *          (value 0), which is the map itself unless it had to grow
+ *   REMOVE (map, key) -> the map without the key's entry (a new reference)
  */
 typedef enum {
     BONE_WASM_MAP_FIND,
@@ -478,8 +582,6 @@ bool bone_wasm_define_map_helpers(BoneWasmEmitter *emitter);
 /* A call of a text or collection routine whose operands and result are i64. */
 BoneWasmExpr bone_wasm_data_call(BoneWasmEmitter *emitter, BoneWasmRuntime routine,
     BoneWasmExpr *operands, size_t count);
-/* A new owner token: one no object has yet. */
-BoneWasmExpr bone_wasm_fresh_token(BoneWasmEmitter *emitter);
 /* The body of an intrinsic function, applied to the function's parameters. */
 BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function);
 
@@ -494,14 +596,13 @@ bool bone_wasm_type_is_list(const BoneWasmEmitter *emitter, BoneWasmTypeId type)
 bool bone_wasm_type_is_map(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
 /* Whether the type is the standard prelude's Bytes, which is laid out as text. */
 bool bone_wasm_type_is_bytes(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
-/* The heap objects that are ever written in place: lists and maps, by the
-   variable that owns them, and a text a variable is appending to. */
-typedef enum {
-    BONE_WASM_HELD_COLLECTION,
-    BONE_WASM_HELD_TEXT,
-} BoneWasmHeld;
-/* Whether a value of the type is, or holds somewhere inside it, one of those. */
-bool bone_wasm_type_holds(BoneWasmEmitter *emitter, BoneWasmTypeId type, BoneWasmHeld held);
+/* Whether a value of the type is a pointer to a counted heap object. */
+bool bone_wasm_type_counted(BoneWasmEmitter *emitter, BoneWasmTypeId type);
+/* The shape of the heap objects a value of the type points to (0 for a type
+   whose values are not pointers). */
+size_t bone_wasm_shape(BoneWasmEmitter *emitter, BoneWasmTypeId type);
+/* The shape of an object whose counted slots are those marked. */
+size_t bone_wasm_slots_shape(BoneWasmEmitter *emitter, const bool *counted, size_t count);
 /* `left == right` for two values of the type, as a Wasm condition (i32). */
 BoneWasmExpr bone_wasm_equal(BoneWasmEmitter *emitter, BoneWasmTypeId type,
     BoneWasmExpr left, BoneWasmExpr right, BoneSpan span);

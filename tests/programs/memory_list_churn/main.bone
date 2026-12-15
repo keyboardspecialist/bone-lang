@@ -1,0 +1,25 @@
+module programs.memory_list_churn
+
+// Calls a function that joins a 4,096-element list with itself, 20,000
+// times: the joined lists, a local of the function and its result, add up
+// to more than a gigabyte, but each is gone once its call is.
+
+function joined_checksum(base: List<Int64>, round: Int64) -> Int64 effects { pure } {
+    let both = base + base
+    return length(both) + both[round % length(both)]
+}
+
+@entry
+public function main(console: capability Console, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var base: List<Int64> = []
+    for index in 0 .. 4096 {
+        base += [index]
+    }
+    var total = 0
+    for round in 0 .. rounds {
+        total = (total + joined_checksum(base, round)) % 1000003
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

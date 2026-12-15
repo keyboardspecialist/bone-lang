@@ -473,8 +473,8 @@ in), closures, methods called with a dot, floating point.
 `var`, or assigns to its elements, takes time linear in the number of
 operations (amortized constant per operation), in both back ends, with the
 exceptions listed below. Copying a list or map value is cheap in the
-interpreter (the storage is shared and reference-counted) and in Wasm (the
-pointer is copied); a shared collection is copied once, shallowly, the first
+interpreter and in Wasm (the storage is shared and reference-counted in
+both); a shared collection is copied once, shallowly, the first
 time a `var` that holds it is written, and never observably shared.
 [wasm-backend.md](wasm-backend.md), "In-place update", explains the Wasm
 mechanism and why it cannot be observed.
@@ -498,14 +498,11 @@ corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
 
 - Map lookup is linear in the number of entries.
 - A list or map passed as an `inout` argument is copied when the callee
-  first writes it, in each call, in both back ends (in Wasm the caller copies
-  once more before its own next write). A function that appends one element
+  first writes it, in each call, in both back ends. A function that appends one element
   per call to an `inout` list is therefore quadratic; build the list inside
   one function, or return it.
-- Wasm: `+=` grows a text in place only when the text is in a variable; a text
-  in a field, list element or map value is rebuilt by each `+=` (the
-  interpreter grows it in place). Memory is never freed during an entry call,
-  so a loop that produces garbage texts or lists grows memory.
+- Wasm: memory freed during an entry call is reused but never returned to the
+  host; a WebAssembly memory does not shrink.
 - A refinement predicate that constructs a value of its own type is rejected
   by the Wasm back end (`BONE-WASM-001`); the interpreter reports the call-depth
   limit at run time.

@@ -1,0 +1,22 @@
+module memory.map_keys
+
+/// Inserts `count` integer keys and updates each value, then `count / 4`
+/// text keys.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var counts: Map<Int64, Int64> = [:]
+    for index in 0 .. count {
+        counts[index * 7] = index % 10
+    }
+    for index in 0 .. count {
+        counts[index * 7] += 1
+    }
+    var names: Map<Text, Int64> = [:]
+    for index in 0 .. count / 4 {
+        names["key" + to_text(index)] = index
+    }
+    let total = sum (key, value) in counts { key % 3 + value } + length(names)
+    console.write(to_text(total % 1000003) + "\n")
+    return 0
+}

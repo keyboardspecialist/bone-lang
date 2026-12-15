@@ -1,0 +1,40 @@
+module programs.memory_loop_rebinding
+
+// Names bound inside a loop, by `let` and by `match`, hold a new value on
+// every iteration, including ones that `continue` or `break` leaves early;
+// the value of the iteration before is released each time.
+
+enum Shape {
+    small(items: List<Text>),
+    large(text: Text),
+}
+
+@entry
+public function main(console: capability Console, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var chunk = "x"
+    for doubling in 0 .. 16 {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    var round = 0
+    while true decreases { rounds - round } {
+        round += 1
+        let joined = chunk + to_text(round)
+        let shape = if round % 2 == 0 { Shape.small(items = [joined, joined + "!"]) } else {
+            Shape.large(text = joined + chunk)
+        }
+        match shape {
+            small(items) => {
+                if round % 6 != 0 { continue }
+                total = (total + byte_length(items[1])) % 1000003
+            }
+            large(text) => {
+                if round >= rounds { break }
+                total = (total + byte_length(text)) % 1000003
+            }
+        }
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}
