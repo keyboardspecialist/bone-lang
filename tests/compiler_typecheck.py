@@ -54,14 +54,9 @@ SHARED = {
 }
 
 # What the C type checker reports that later stages of the port take on:
-# failure sites and authority (stage 3).
-OUT_OF_SCOPE_MESSAGES = {
-    "BONE-TYPE-015": ("capability operation receiver has no known parameter authority",
-                      "capability operation has no known receiver authority",
-                      "derived capability source has no known root authority"),
-}
-OUT_OF_SCOPE_CODES = ("BONE-FAIL-001", "BONE-FAIL-002", "BONE-FAIL-003", "BONE-FAIL-004", "BONE-FAIL-008",
-                      "BONE-FAIL-009", "BONE-AUTHORITY-001")
+# nothing since stage 3.
+OUT_OF_SCOPE_MESSAGES = {}
+OUT_OF_SCOPE_CODES = ()
 
 
 def retyped(text):

@@ -309,9 +309,14 @@ function after_bodies(c: inout Checker) -> () effects { pure } {
         })
     for key in keys {
         let (source, start, _) = key
-        if type_at(c, key) is method(_, _) && get(callees, key) is none {
-            c.source = source
+        if get(callees, key) is some(_) { continue }
+        let ty = type_at(c, key)
+        c.source = source
+        if ty is method(_, _) {
             report(inout c, start, "BONE-TYPE-021", "trait methods can only be used as immediate dot calls")
+        }
+        if ty is operation(_, _) && origin_at(c, key, false) is none {
+            report(inout c, start, "BONE-TYPE-015", "capability operation has no known receiver authority")
         }
     }
     for key in keys {

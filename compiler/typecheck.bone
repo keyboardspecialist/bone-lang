@@ -109,6 +109,16 @@ record Checker {
     member_errors: Map<(Int64, Int64), List<Ty>>,
     /// errors(from) includes errors(to).
     failure_edges: List<(Int64, Int64)>,
+    /// Each call checked, and each update under `try`, in the order they
+    /// are checked, to be judged once every function's errors are known.
+    sites: List<Site>,
+    // Authority (type_authority.bone).
+    capability_origins: Map<(Int64, Int64, Int64), Option<List<(Int64, Int64)>>>,
+    operation_origins: Map<(Int64, Int64, Int64), Option<List<(Int64, Int64)>>>,
+    local_capability_origins: Map<Int64, Option<List<(Int64, Int64)>>>,
+    local_operation_origins: Map<Int64, Option<List<(Int64, Int64)>>>,
+    /// What propagates from each `try` with recover arms.
+    try_errors: Map<(Int64, Int64, Int64), List<Ty>>,
     // What is being checked.
     source: Int64,
     current: Int64,
@@ -120,6 +130,11 @@ record Checker {
     negation: Option<(Int64, Int64, Int64)>,
     callee_path: Option<(Int64, Int64, Int64)>,
     try_call: Option<(Int64, Int64, Int64)>,
+    /// The `try` written before try_call.
+    try_key: Option<(Int64, Int64, Int64)>,
+    /// Whether the operand of a `try` is being checked, and whether that
+    /// operand is an update.
+    try_operand: Option<Bool>,
     pure_context: Text,
     in_contract: Bool,
     in_old: Bool,
@@ -520,6 +535,12 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         doubts = map(entries, function(entry: Entry) -> Bool effects { pure } { false }),
         member_errors = [:],
         failure_edges = [],
+        sites = [],
+        try_errors = [:],
+        capability_origins = [:],
+        operation_origins = [:],
+        local_capability_origins = [:],
+        local_operation_origins = [:],
         source = 0,
         current = 0,
         member = -1,
@@ -530,6 +551,8 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         negation = Option.none,
         callee_path = Option.none,
         try_call = Option.none,
+        try_key = Option.none,
+        try_operand = Option.none,
         pure_context = "",
         in_contract = false,
         in_old = false,
@@ -841,6 +864,7 @@ function parameter_locals(c: inout Checker) -> () effects { pure } {
             ty = replace_self(ty, c.targets[local.owner])
         }
         c.locals[id] = ty
+        if is_capability(c, ty) { c.local_capability_origins[id] = Option.some([(local.source, local.span.start)]) }
     }
 }
 
@@ -933,6 +957,8 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 c.expected_return = written_type(inout c, operation.result)
                 c.pass += 1
                 let body_type = body_of(inout c, body, c.expected_return)
+                body_authority(inout c, body, body_type, operation.span.start,
+                    "capability member result does not derive from its source root")
                 if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
                     report(inout c, operation.span.start, "BONE-TYPE-004",
                         "capability member body type does not match its result type")
@@ -977,7 +1003,10 @@ function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
         test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true)
         _ => {
             let some(body) = function_of(c, index).body else { return }
-            (body_of(inout c, body, c.expected_return), false)
+            let body_type = body_of(inout c, body, c.expected_return)
+            body_authority(inout c, body, body_type, item_span(c, index).start,
+                "function result does not derive from the declared authority parameter")
+            (body_type, false)
         }
     }
     if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {

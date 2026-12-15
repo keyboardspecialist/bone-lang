@@ -1,0 +1,88 @@
+// What the type checker rejects about the authority of capabilities: a
+// result that does not derive from its declared source, assignments that
+// change or lose where a capability came from, and operations whose
+// capability has no known root.
+module main
+
+capability Restricted {}
+
+capability Root {
+    function restrict() -> capability Restricted
+    authority { result derives_from Self }
+    effects { pure }
+}
+
+capability Narrow from root: capability Root {
+    function get() -> capability Restricted
+    authority { result derives_from Self }
+    effects { pure } { root.restrict() }
+
+    function other_body(other: capability Root) -> capability Restricted
+    authority { result derives_from Self }
+    effects { pure } { other.restrict() }
+
+    function other_return(other: capability Root) -> capability Restricted
+    authority { result derives_from Self }
+    effects { pure } { return other.restrict() }
+}
+
+capability Console {
+    function write(text: Text) -> () effects { pure } {}
+}
+
+record Holder { root: capability Root }
+
+record Box { console: capability Console }
+
+enum Pick { left, right }
+
+function returned(claimed: capability Root, actual: capability Root) -> capability Restricted
+authority { result derives_from claimed }
+effects { pure } { return actual.restrict() }
+
+function either(flag: Bool, claimed: capability Root, other: capability Root) -> capability Root
+authority { result derives_from claimed }
+effects { pure } { if flag { claimed } else { other } }
+
+function matched(pick: Pick, a: capability Root, b: capability Root) -> capability Root
+authority { result derives_from a }
+effects { pure } {
+    match pick {
+        left => a
+        right => b
+    }
+}
+
+function paired(a: capability Root, b: capability Root) -> capability Root
+authority { result derives_from a }
+effects { pure } {
+    let pair = (b, a)
+    pair.1
+}
+
+function wrapped(a: capability Root, b: capability Root) -> capability Restricted
+authority { result derives_from a }
+effects { pure } {
+    let narrow = Narrow { root = b }
+    narrow.get()
+}
+
+function replace(target: inout Holder, source: Holder) -> () { target = source }
+
+function replace_field(target: inout Holder, source: Holder) -> () { target.root = source.root }
+
+function reassigned(left: capability Root, right: capability Root) -> Int64 {
+    var value = left
+    value = right
+    return 0
+}
+
+function from_box(box: Box) -> () effects { pure } { box.console.write("text") }
+
+function operation_value(box: Box) -> () effects { pure } {
+    let write = box.console.write
+}
+
+function narrow_box(box: Holder) -> capability Narrow effects { pure } { Narrow { root = box.root } }
+
+function main() -> Int64 { 0 }
