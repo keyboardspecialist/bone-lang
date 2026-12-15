@@ -212,7 +212,7 @@ Programs to read:
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
 | Hosting | standard output and standard error, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
-| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
+| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, freeing memory by reference counting as they run, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
 Not implemented yet: closures, and text interpolation. Contracts
 are checked at run time, so they establish a property for the executions that

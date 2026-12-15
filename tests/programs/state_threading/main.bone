@@ -1,0 +1,31 @@
+module programs.state_threading
+
+// `state = step(state, value)`: each step takes the state, appends to a list
+// in it and returns it. Every earlier state the program kept stays as it was.
+
+record State {
+    steps: Int64,
+    seen: List<Int64>,
+}
+
+function step(state: State, value: Int64) -> State effects { pure } {
+    var next = state
+    next.steps += 1
+    next.seen += [value]
+    return next
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var state = State { steps = 0, seen = [] }
+    var halfway = state
+    for index in 0 .. count {
+        state = step(state, index)
+        if index == count / 2 { halfway = state }
+    }
+    console.write(to_text(state.steps) + " " + to_text(length(state.seen)) + " "
+        + to_text(sum value in state.seen { value }) + " " + to_text(length(halfway.seen))
+        + "\n")
+    return 0
+}

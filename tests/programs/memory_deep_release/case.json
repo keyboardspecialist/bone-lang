@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "shallow",
+      "args": ["3", "2"],
+      "status": 0,
+      "stdout": "12\n",
+      "stderr": ""
+    },
+    {
+      "name": "deep",
+      "args": ["200000", "3"],
+      "status": 0,
+      "stdout": "1200000\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "small",
+      "args": ["3"],
+      "status": 0,
+      "stdout": "1000 499503\n",
+      "stderr": ""
+    },
+    {
+      "name": "a_gigabyte_of_garbage",
+      "args": ["20000"],
+      "status": 0,
+      "stdout": "1000 519500\n",
+      "stderr": ""
+    }
+  ]
+}

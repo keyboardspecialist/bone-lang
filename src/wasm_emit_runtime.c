@@ -23,7 +23,6 @@ static const char *const runtime_names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_REM] = "bone:rem",
     [BONE_WASM_RUNTIME_NEG] = "bone:neg",
     [BONE_WASM_RUNTIME_TEXT_EQUAL] = "bone:text_equal",
-    [BONE_WASM_RUNTIME_WITH_SLOT] = "bone:with_slot",
     [BONE_WASM_RUNTIME_RENDER_BYTE] = "bone:render_byte",
     [BONE_WASM_RUNTIME_RENDER_TEXT] = "bone:render_text",
     [BONE_WASM_RUNTIME_RENDER_QUOTED] = "bone:render_quoted",
@@ -298,52 +297,6 @@ static void define_text_equal(BoneWasmEmitter *emitter) {
 }
 
 /*
- * (object, slot count, slot, value) -> a copy of the object with one slot
- * replaced. Heap objects are immutable, so this is how a place is assigned.
- */
-static void define_with_slot(BoneWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { OBJECT, COUNT, SLOT, VALUE, COPY, OFFSET, BYTES };
-
-    BoneWasmExpr copy_word[3] = {
-        BinaryenBreak(module, "copied",
-            binary(emitter, BinaryenGeUInt64(), local_get(emitter, OFFSET, i64),
-                local_get(emitter, BYTES, i64)), NULL),
-        bone_wasm_store(emitter,
-            binary(emitter, BinaryenAddInt64(), local_get(emitter, COPY, i64),
-                local_get(emitter, OFFSET, i64)), 0,
-            bone_wasm_load(emitter,
-                binary(emitter, BinaryenAddInt64(), local_get(emitter, OBJECT, i64),
-                    local_get(emitter, OFFSET, i64)), 0)),
-        BinaryenLocalSet(module, OFFSET, binary(emitter, BinaryenAddInt64(),
-            local_get(emitter, OFFSET, i64), bone_wasm_i64(emitter, 8))),
-    };
-    BoneWasmExpr loop_body[2] = {
-        BinaryenBlock(module, NULL, copy_word, 3, BinaryenTypeNone()),
-        BinaryenBreak(module, "copy", NULL, NULL),
-    };
-    BoneWasmExpr loop = BinaryenLoop(module, "copy",
-        BinaryenBlock(module, NULL, loop_body, 2, BinaryenTypeUnreachable()));
-    BoneWasmExpr body[5] = {
-        BinaryenLocalSet(module, BYTES, binary(emitter, BinaryenShlInt64(),
-            local_get(emitter, COUNT, i64), bone_wasm_i64(emitter, 3))),
-        BinaryenLocalSet(module, COPY, bone_wasm_alloc(emitter, local_get(emitter, BYTES, i64),
-            0)),
-        BinaryenBlock(module, "copied", &loop, 1, BinaryenTypeNone()),
-        bone_wasm_store(emitter,
-            binary(emitter, BinaryenAddInt64(), local_get(emitter, COPY, i64),
-                binary(emitter, BinaryenShlInt64(), local_get(emitter, SLOT, i64),
-                    bone_wasm_i64(emitter, 3))), 0,
-            local_get(emitter, VALUE, i64)),
-        local_get(emitter, COPY, i64),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[BONE_WASM_RUNTIME_WITH_SLOT],
-        type_of((BinaryenType[]){i64, i64, i64, i64}, 4), i64,
-        (BinaryenType[]){i64, i64, i64}, 3, BinaryenBlock(module, NULL, body, 5, i64));
-}
-
-/*
  * Rendering an error as text. The routines append to the Text in the global
  * `bone.render`, whose length is its first slot. That Text is on top of the
  * heap (bone:render_start), and rendering allocates nothing else, so it grows
@@ -529,7 +482,6 @@ void bone_wasm_define_runtime(BoneWasmEmitter *emitter) {
                 break;
             case BONE_WASM_RUNTIME_NEG: define_neg(emitter); break;
             case BONE_WASM_RUNTIME_TEXT_EQUAL: define_text_equal(emitter); break;
-            case BONE_WASM_RUNTIME_WITH_SLOT: define_with_slot(emitter); break;
             case BONE_WASM_RUNTIME_RENDER_BYTE: define_render_byte(emitter); break;
             case BONE_WASM_RUNTIME_RENDER_TEXT: define_render_text(emitter, false); break;
             case BONE_WASM_RUNTIME_RENDER_QUOTED: define_render_text(emitter, true); break;

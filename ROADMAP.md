@@ -353,8 +353,7 @@ and known gaps"):
 - Map lookup is linear in the number of entries.
 - A list or map passed as an `inout` argument is copied in every call that
   writes it, so appending one element per call is quadratic.
-- In Wasm, `+=` on a text in a field, element or map value rebuilds the text,
-  and memory is never freed within an entry call.
+- In Wasm, freed memory is reused but a memory never shrinks.
 - A refinement predicate that constructs its own type is `BONE-WASM-001` in the
   Wasm backend.
 - Nesting loops and quantifiers about 20 deep makes compilation very slow, and
@@ -831,7 +830,8 @@ source files as a rendering of that history rather than the thing being merged.
   gone; `master` moves after that.
 - **Every value is one 64-bit slot** in the Wasm representation; aggregates are
   immutable heap objects. Simplicity now, with unboxing left for later.
-- **Memory is bump-allocated and reset per entry call** in v0.1.
+- **Memory is reference counted** in Wasm: an object is freed when its last
+  reference goes, and the heap is reset per entry call (decided 2026-12-14).
 - **The specification review is approved.** Every feature of the previous
   specification was kept, simplified, deferred or cut; the specification
   (v0.3 at the time, now v0.1 of Bone, whose version is the language's)

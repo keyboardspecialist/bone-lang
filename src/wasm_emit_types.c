@@ -144,56 +144,6 @@ bool bone_wasm_type_is_bytes(const BoneWasmEmitter *emitter, BoneWasmTypeId type
     return type_is_intrinsic(emitter, type, BONE_INTRINSIC_BYTES);
 }
 
-static bool fields_hold(BoneWasmEmitter *emitter, const BoneWasmTypeEnv *env,
-    BoneIrSlice fields, BoneWasmHeld held) {
-    BoneSpan nowhere = {0, 0};
-    for (size_t index = 0; index < fields.count; ++index) {
-        if (bone_wasm_type_holds(emitter, bone_wasm_type(emitter, env,
-                emitter->ir->fields[fields.offset + index].type, nowhere), held)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool bone_wasm_type_holds(BoneWasmEmitter *emitter, BoneWasmTypeId id, BoneWasmHeld held) {
-    const BoneIr *ir = emitter->ir;
-    if (emitter->types[id].holds[held] >= 2) return emitter->types[id].holds[held] == 3;
-    /* A type met again while it is being decided adds nothing of its own. */
-    if (emitter->types[id].holds[held] == 1) return false;
-    emitter->types[id].holds[held] = 1;
-    /* Copied: looking at nested types may move the type table. */
-    BoneWasmType type = emitter->types[id];
-    bool holds = (type.kind == BONE_IR_TYPE_TEXT || bone_wasm_type_is_bytes(emitter, id))
-        && held == BONE_WASM_HELD_TEXT;
-    bool collection = bone_wasm_type_is_list(emitter, id) || bone_wasm_type_is_map(emitter, id);
-    if (collection && held == BONE_WASM_HELD_COLLECTION) holds = true;
-    if (type.kind == BONE_IR_TYPE_TUPLE || collection) {
-        /* The elements of a tuple, list or map. */
-        for (size_t index = 0; !holds && index < type.argument_count; ++index) {
-            holds = bone_wasm_type_holds(emitter, emitter->types[id].arguments[index], held);
-        }
-    } else if (type.kind == BONE_IR_TYPE_NOMINAL && type.definition < ir->definition_count) {
-        const BoneIrDefinition *definition = &ir->definitions[type.definition];
-        BoneWasmTypeEnv env = bone_wasm_nominal_env(emitter, id);
-        BoneSpan nowhere = {0, 0};
-        if (definition->kind == BONE_IR_DEFINITION_RECORD) {
-            holds = fields_hold(emitter, &env, definition->fields, held);
-        } else if (definition->kind == BONE_IR_DEFINITION_ENUM) {
-            for (size_t index = 0; !holds && index < definition->variants.count; ++index) {
-                holds = fields_hold(emitter, &env,
-                    ir->variants[definition->variants.offset + index].fields, held);
-            }
-        } else if (definition->kind == BONE_IR_DEFINITION_DISTINCT
-            || definition->kind == BONE_IR_DEFINITION_REFINED) {
-            holds = bone_wasm_type_holds(emitter,
-                bone_wasm_type(emitter, &env, definition->representation, nowhere), held);
-        }
-    }
-    emitter->types[id].holds[held] = holds ? 3 : 2;
-    return holds;
-}
-
 bool bone_wasm_type_counted(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
     const BoneWasmType *type = &emitter->types[id];
     switch (type->kind) {

@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "holders_keep_their_values",
+      "args": [],
+      "status": 0,
+      "stdout": "abbc 7 changed\nabbc 3\nkept 4\ncz 0\nxaa 4 3\n",
+      "stderr": ""
+    }
+  ]
+}

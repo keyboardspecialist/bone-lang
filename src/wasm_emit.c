@@ -564,7 +564,7 @@ static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
         .refinement_self = BONE_WASM_NO_LOCAL,
         .cells = BONE_WASM_NO_LOCAL,
     };
-    size_t slot_count = 3 * ir->local_count + ir->snapshot_count;
+    size_t slot_count = ir->local_count + ir->snapshot_count;
     if (emitter->slots == NULL && slot_count != 0) {
         emitter->slots = malloc(slot_count * sizeof(*emitter->slots));
         for (size_t slot = 0; emitter->slots != NULL && slot < slot_count; ++slot) {
@@ -573,9 +573,7 @@ static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
     }
     if (emitter->slots != NULL) {
         function.local_slots = emitter->slots;
-        function.token_slots = emitter->slots + ir->local_count;
-        function.spare_slots = emitter->slots + 2 * ir->local_count;
-        function.snapshot_slots = emitter->slots + 3 * ir->local_count;
+        function.snapshot_slots = emitter->slots + ir->local_count;
     }
     BinaryenType *parameter_types = malloc((function.parameter_count + 1)
         * sizeof(*parameter_types));
@@ -637,6 +635,9 @@ done:
         *function.set_slots[set] = BONE_WASM_NO_LOCAL;
     }
     free(function.set_slots);
+    free(function.owned);
+    free(function.live);
+    free(function.cell_counted);
 }
 
 void bone_wasm_slot_set(BoneWasmFunction *function, BinaryenIndex *slot, BinaryenIndex value) {
@@ -897,16 +898,12 @@ static void define_globals(BoneWasmEmitter *emitter, size_t heap_base) {
         bone_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         bone_wasm_i64(emitter, (int64_t)heap_base));
-    if (emitter->owner_used) {
-        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_OWNER, BinaryenTypeInt64(), true,
-            bone_wasm_i64(emitter, 0));
-    }
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_DEAD, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_FREEING, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
     if (emitter->call_span_used) {
         (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_CALL_SPAN, BinaryenTypeInt64(), true,
-            bone_wasm_i64(emitter, 0));
-    }
-    if (emitter->spare_used) {
-        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_SPARE, BinaryenTypeInt64(), true,
             bone_wasm_i64(emitter, 0));
     }
     if (emitter->failure_used || emitter->render_used) {

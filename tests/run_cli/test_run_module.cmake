@@ -116,3 +116,13 @@ bone(missing run "${TEST_DIR}/missing.wasm")
 if(NOT missing_result EQUAL 1 OR NOT missing_error MATCHES "cannot read the module")
     message(FATAL_ERROR "missing module: ${missing_result} ${missing_error}")
 endif()
+
+# `bone test --wasm` runs every test in one instance: a test that exhausts
+# memory leaves the next test a fresh heap, and churn does not accumulate.
+bone(reset test --wasm "${FIXTURE_DIR}/memory_reset.bone")
+if(NOT reset_result EQUAL 1
+    OR NOT reset_output MATCHES "FAIL \"hoard\"[^\n]*memory limit"
+    OR NOT reset_output MATCHES "PASS \"churn after\""
+    OR NOT reset_output MATCHES "3 tests, 2 passed, 1 failed")
+    message(FATAL_ERROR "memory reset: ${reset_result} ${reset_output} ${reset_error}")
+endif()

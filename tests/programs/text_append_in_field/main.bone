@@ -1,0 +1,34 @@
+module programs.text_append_in_field
+
+// Appending to a text held in a record field, or in a field of a list
+// element, extends it in place when nothing else holds it: 400,000 appends
+// take time and memory in proportion to the text, not to its square.
+
+record Report {
+    title: Text,
+    body: Text,
+}
+
+record Entry {
+    name: Text,
+    count: Int64,
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var report = Report { title = "report", body = "" }
+    var entries = [Entry { name = "", count = 0 }, Entry { name = "", count = 0 }]
+    for index in 0 .. count {
+        report.body += "x"
+        entries[index % 2].name += "y"
+        entries[index % 2].count += 1
+    }
+    // A copy taken along the way keeps the text it had.
+    let kept = report
+    report.body += "!"
+    console.write(to_text(byte_length(report.body)) + " " + to_text(byte_length(kept.body))
+        + " " + to_text(byte_length(entries[0].name) + byte_length(entries[1].name))
+        + " " + to_text(entries[1].count) + "\n")
+    return 0
+}

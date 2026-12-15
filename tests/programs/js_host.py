@@ -28,7 +28,9 @@ REPOSITORY = os.path.dirname(os.path.dirname(ROOT))
 WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
          "capability_host_text_values", "cli_configuration", "cli_exit_negative",
          "error_console_write", "error_console_then_panic", "exit_status_tool", "cli_exit_42",
-         "cli_exit_256", "cli_unit"]
+         "cli_exit_256", "cli_unit", "memory_text_churn", "memory_list_churn",
+         "memory_map_remove_churn", "memory_recover_churn", "memory_loop_rebinding",
+         "text_append_in_field"]
 SOME = {
     "entry_arguments": [
         "every_kind", "other_forms", "unicode_text", "payload_free_variant", "rest_three",

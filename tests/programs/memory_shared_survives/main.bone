@@ -1,0 +1,55 @@
+module programs.memory_shared_survives
+
+// A value held in several places stays as it was in each of them while one
+// of them is written and another is dropped.
+
+record Holder {
+    label: Text,
+    items: List<Text>,
+}
+
+function total_length(items: List<Text>) -> Int64 effects { pure } {
+    var total = 0
+    for item in items { total += length(item) }
+    return total
+}
+
+/// Rewrites the list it is given; its ensures clause reads the list as it
+/// came in.
+function rewrite(items: inout List<Text>) -> () effects { pure }
+ensures { length(items) == length(old(items)) + 1 && old(items)[0] == "a" }
+{
+    items[0] = "changed"
+    items += ["more"]
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    var items = ["a", "b", "c"]
+    items[1] += "b"
+    let before = items
+    let holder = Holder { label = "kept", items = items }
+    var seen = ""
+    for item in items {
+        // The loop goes through the list as it was when the loop began.
+        items += [item + "!"]
+        seen += item
+    }
+    rewrite(inout items)
+    console.write(seen + " " + to_text(length(items)) + " " + items[0] + "\n")
+    // The other holders still have the list from before.
+    console.write(before[0] + before[1] + before[2] + " " + to_text(length(before)) + "\n")
+    console.write(holder.label + " " + to_text(total_length(holder.items)) + "\n")
+    // Dropping the variable's list leaves the copies alive.
+    items = []
+    var copy = holder.items
+    copy[2] = "z"
+    console.write(holder.items[2] + copy[2] + " " + to_text(length(items)) + "\n")
+    var nested = [before, before]
+    nested[0][0] = "x"
+    nested[1] += ["y"]
+    console.write(nested[0][0] + nested[1][0] + before[0] + " " + to_text(length(nested[1]))
+        + " " + to_text(length(before)) + "\n")
+}

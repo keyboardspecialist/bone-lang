@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Times the memory benchmarks in this directory.
 
-    run.py --bone build/bone [--runs 5] [--only NAME] [--extra-args ...]
+    run.py --bone build/bone [--runs 5] [--only NAME] [--mode MODE]
 
 Each program, and examples/lexer on a 4 MB input, runs with `bone run`, `bone run --wasm` and `bone run --wasm -O`.
 For each the median wall time of the runs and the largest peak resident
@@ -69,12 +69,15 @@ def main():
     parser.add_argument("--bone", required=True)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--only", action="append")
+    parser.add_argument("--mode", action="append", choices=[mode for mode, _ in MODES])
     options = parser.parse_args()
     for name, arguments in BENCHMARKS:
         if options.only and name not in options.only:
             continue
         program = LEXER if name == "lexer" else os.path.join(HERE, name + ".bone")
         for mode, flags in MODES:
+            if options.mode and mode not in options.mode:
+                continue
             times, peaks, output = [], [], ""
             for _ in range(options.runs):
                 elapsed, peak, output = measure(options.bone, flags, program, arguments)

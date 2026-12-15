@@ -26,6 +26,12 @@ static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_HOST_ALLOC] = "bone:host_alloc",
     [BONE_WASM_RUNTIME_RESET] = "bone:reset",
     [BONE_WASM_RUNTIME_RENDER_START] = "bone:render_start",
+    [BONE_WASM_RUNTIME_RETAIN] = "bone:retain",
+    [BONE_WASM_RUNTIME_RELEASE] = "bone:release",
+    [BONE_WASM_RUNTIME_CHILDREN] = "bone:children",
+    [BONE_WASM_RUNTIME_FREE_BLOCK] = "bone:free_block",
+    [BONE_WASM_RUNTIME_COPY] = "bone:copy",
+    [BONE_WASM_RUNTIME_OWN] = "bone:own",
 };
 
 const char *bone_wasm_memory_runtime_name(BoneWasmRuntime routine) {
@@ -47,10 +53,12 @@ static X add(E e, X left, X right) { return op(e, BinaryenAddInt64(), left, righ
 static X sub(E e, X left, X right) { return op(e, BinaryenSubInt64(), left, right); }
 static X shl(E e, X left, X right) { return op(e, BinaryenShlInt64(), left, right); }
 static X shr(E e, X left, X right) { return op(e, BinaryenShrUInt64(), left, right); }
+static X eq(E e, X left, X right) { return op(e, BinaryenEqInt64(), left, right); }
 static X ne(E e, X left, X right) { return op(e, BinaryenNeInt64(), left, right); }
 static X le_u(E e, X left, X right) { return op(e, BinaryenLeUInt64(), left, right); }
 static X lt_u(E e, X left, X right) { return op(e, BinaryenLtUInt64(), left, right); }
 static X when(E e, X condition, X then) { return BinaryenIf(e->module, condition, then, NULL); }
+static X give(E e, X value) { return BinaryenReturn(e->module, value); }
 static X block(E e, const char *name, X *items, size_t count, BinaryenType type) {
     return BinaryenBlock(e->module, name, items, (BinaryenIndex)count, type);
 }
@@ -62,6 +70,30 @@ static X store(E e, X object, size_t slot, X value) {
 static X call(E e, BoneWasmRuntime routine, X *operands, BinaryenIndex count,
     BinaryenType result) {
     return BinaryenCall(e->module, bone_wasm_runtime(e, routine), operands, count, result);
+}
+
+/* The header word of the object at `object`, and its count (an i32). */
+static X header(E e, X object) { return load(e, sub(e, object, k(e, 8)), 0); }
+static X count_of(E e, X object) {
+    return BinaryenLoad(e->module, 4, false, 0, 0, I32, address(e, sub(e, object, k(e, 8))),
+        BONE_WASM_MEMORY);
+}
+static X set_count(E e, X object, X count) {
+    return BinaryenStore(e->module, 4, 0, 0, address(e, sub(e, object, k(e, 8))), count, I32,
+        BONE_WASM_MEMORY);
+}
+static X i32(E e, int32_t value) { return bone_wasm_i32(e, value); }
+static X op32(E e, BinaryenOp operation, X left, X right) {
+    return BinaryenBinary(e->module, operation, left, right);
+}
+/* The bytes a block of the object's class has, header included. */
+static X block_size(E e, X object) {
+    X class = shr(e, shl(e, header(e, object), k(e, 24)), k(e, 56));
+    return call(e, BONE_WASM_RUNTIME_CLASS_SIZE, &class, 1, I64);
+}
+static X copy_words(E e, X destination, X source, X bytes) {
+    X operands[3] = {destination, source, bytes};
+    return call(e, BONE_WASM_RUNTIME_COPY_BYTES, operands, 3, NONE);
 }
 
 /* Sets the header word of the object at `object`. */
@@ -179,7 +211,8 @@ static void define_host_alloc(E e) {
         BONE_WASM_EXPORT_ALLOC);
 }
 
-/* (heap base): the heap of a new entry call, empty, with no free blocks. */
+/* (heap base): the heap of a new entry call, empty, with no free blocks and
+   nothing being freed (a trap may have ended the last call mid-way). */
 static void define_reset(E e) {
     enum { BASE, CLASS };
     X clear[2] = {
@@ -194,11 +227,13 @@ static void define_reset(E e) {
     };
     X repeat[2] = {block(e, NULL, loop_body, 2, NONE), BinaryenBreak(e->module, "clear", NULL, NULL)};
     X loop = BinaryenLoop(e->module, "clear", block(e, NULL, repeat, 2, UNREACHABLE));
-    X body[2] = {
+    X body[4] = {
         BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_HEAP, local(e, BASE)),
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_DEAD, k(e, 0)),
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_FREEING, k(e, 0)),
         block(e, "cleared", &loop, 1, NONE),
     };
-    define(e, BONE_WASM_RUNTIME_RESET, 1, 1, NONE, block(e, NULL, body, 2, NONE));
+    define(e, BONE_WASM_RUNTIME_RESET, 1, 1, NONE, block(e, NULL, body, 4, NONE));
 }
 
 /* (): `bone.render` set to a new empty Text on top of the heap, never freed. */
@@ -214,8 +249,262 @@ static void define_render_start(E e) {
     define(e, BONE_WASM_RUNTIME_RENDER_START, 0, 1, NONE, block(e, NULL, all, 2, NONE));
 }
 
+
+/* (object) -> object, with one more reference counted to it. */
+static void define_retain(E e) {
+    enum { OBJECT };
+    X counted = op32(e, BinaryenNeInt32(), count_of(e, local(e, OBJECT)),
+        i32(e, (int32_t)BONE_WASM_STICKY));
+    X body[2] = {
+        when(e, ne(e, local(e, OBJECT), k(e, 0)), when(e, counted,
+            set_count(e, local(e, OBJECT), op32(e, BinaryenAddInt32(),
+                count_of(e, local(e, OBJECT)), i32(e, 1))))),
+        local(e, OBJECT),
+    };
+    define(e, BONE_WASM_RUNTIME_RETAIN, 1, 0, I64, block(e, NULL, body, 2, I64));
+}
+
+/*
+ * (object): one reference fewer. At none the object is dead: it goes on the
+ * `bone.dead` stack, linked through its count. Unless a release further out
+ * is already freeing, the stack is then emptied: each dead object releases
+ * what it refers to, which may add to the stack, and its block goes on its
+ * free list. So freeing a value of any depth takes no Wasm stack.
+ */
+static void define_release(E e) {
+    enum { OBJECT, COUNT, DEAD };
+    BinaryenModuleRef module = e->module;
+    X dead = BinaryenGlobalGet(module, BONE_WASM_GLOBAL_DEAD, I64);
+    X free_one[4] = {
+        set(e, DEAD, BinaryenGlobalGet(module, BONE_WASM_GLOBAL_DEAD, I64)),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_DEAD, BinaryenUnary(module,
+            BinaryenExtendUInt32(), count_of(e, local(e, DEAD)))),
+        call(e, BONE_WASM_RUNTIME_CHILDREN, (X[]){local(e, DEAD), k(e, 0), k(e, 0)}, 3, NONE),
+        call(e, BONE_WASM_RUNTIME_FREE_BLOCK, (X[]){local(e, DEAD)}, 1, NONE),
+    };
+    X drain[2] = {
+        BinaryenBreak(module, "drained", eq(e, dead, k(e, 0)), NULL),
+        block(e, NULL, free_one, 4, NONE),
+    };
+    X repeat[2] = {block(e, NULL, drain, 2, NONE), BinaryenBreak(module, "drain", NULL, NULL)};
+    X loop = BinaryenLoop(module, "drain", block(e, NULL, repeat, 2, UNREACHABLE));
+    X body[9] = {
+        when(e, eq(e, local(e, OBJECT), k(e, 0)), BinaryenReturn(module, NULL)),
+        set(e, COUNT, BinaryenUnary(module, BinaryenExtendUInt32(),
+            count_of(e, local(e, OBJECT)))),
+        when(e, eq(e, local(e, COUNT), k(e, BONE_WASM_STICKY)), BinaryenReturn(module, NULL)),
+        when(e, ne(e, local(e, COUNT), k(e, 1)), block(e, NULL, (X[]){
+            set_count(e, local(e, OBJECT), BinaryenUnary(module, BinaryenWrapInt64(),
+                sub(e, local(e, COUNT), k(e, 1)))),
+            BinaryenReturn(module, NULL),
+        }, 2, UNREACHABLE)),
+        set_count(e, local(e, OBJECT), BinaryenUnary(module, BinaryenWrapInt64(),
+            BinaryenGlobalGet(module, BONE_WASM_GLOBAL_DEAD, I64))),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_DEAD, local(e, OBJECT)),
+        when(e, ne(e, BinaryenGlobalGet(module, BONE_WASM_GLOBAL_FREEING, I64), k(e, 0)),
+            BinaryenReturn(module, NULL)),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_FREEING, k(e, 1)),
+        block(e, "drained", &loop, 1, NONE),
+    };
+    X all[2] = {
+        block(e, NULL, body, 9, NONE),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_FREEING, k(e, 0)),
+    };
+    define(e, BONE_WASM_RUNTIME_RELEASE, 1, 2, NONE, block(e, NULL, all, 2, NONE));
+}
+
+/* Retains (retain nonzero) or releases one slot's value. */
+static X visit(E e, BinaryenIndex retain, X value) {
+    X copy = BinaryenExpressionCopy(value, e->module);
+    return BinaryenIf(e->module, BinaryenUnary(e->module, BinaryenWrapInt64(), local(e, retain)),
+        BinaryenDrop(e->module, call(e, BONE_WASM_RUNTIME_RETAIN, &value, 1, I64)),
+        call(e, BONE_WASM_RUNTIME_RELEASE, &copy, 1, NONE));
+}
+
+/*
+ * (object, retain, first): retains (retain nonzero) or releases what the
+ * object's counted slots refer to, as its shape says: for a list or map the
+ * elements or entries from `first` on, for anything else every counted slot.
+ */
+static void define_children(E e) {
+    enum { OBJECT, RETAIN, FIRST, ENTRY, WORD, KIND, LIMIT, INDEX, MASK, BASE, SLOT };
+    BinaryenModuleRef module = e->module;
+    /* Slots marked in the bitmask words at ENTRY + 8, WORD of them. */
+    X bits[3] = {
+        set(e, SLOT, add(e, local(e, BASE), shl(e,
+            BinaryenUnary(module, BinaryenCtzInt64(), local(e, MASK)), k(e, 3)))),
+        visit(e, RETAIN, load(e, local(e, SLOT), 0)),
+        set(e, MASK, op(e, BinaryenAndInt64(), local(e, MASK), sub(e, local(e, MASK), k(e, 1)))),
+    };
+    X bit_loop[2] = {
+        BinaryenBreak(module, "bits.done", eq(e, local(e, MASK), k(e, 0)), NULL),
+        block(e, NULL, bits, 3, NONE),
+    };
+    X words[4] = {
+        set(e, MASK, load(e, add(e, local(e, ENTRY), shl(e, add(e, local(e, INDEX), k(e, 1)),
+            k(e, 3))), 0)),
+        set(e, BASE, add(e, local(e, OBJECT), shl(e, local(e, INDEX), k(e, 9)))),
+        block(e, "bits.done", (X[]){BinaryenLoop(module, "bits", block(e, NULL, (X[]){
+            block(e, NULL, bit_loop, 2, NONE), BinaryenBreak(module, "bits", NULL, NULL),
+        }, 2, UNREACHABLE))}, 1, NONE),
+        set(e, INDEX, add(e, local(e, INDEX), k(e, 1))),
+    };
+    X slots_loop = block(e, "words.done", (X[]){BinaryenLoop(module, "words", block(e, NULL, (X[]){
+        BinaryenBreak(module, "words.done", op(e, BinaryenGeUInt64(), local(e, INDEX),
+            local(e, LIMIT)), NULL),
+        block(e, NULL, words, 4, NONE),
+        BinaryenBreak(module, "words", NULL, NULL),
+    }, 3, UNREACHABLE))}, 1, NONE);
+    X slots[3] = {
+        set(e, LIMIT, shr(e, local(e, WORD), k(e, 8))),
+        set(e, INDEX, k(e, 0)),
+        slots_loop,
+    };
+    /* Element or entry INDEX of a list or map: STEP bytes each. */
+    X element = add(e, add(e, local(e, OBJECT), k(e, 8 * BONE_WASM_COLLECTION_HEADER)),
+        shl(e, local(e, INDEX), local(e, SLOT)));
+    X items[2] = {
+        BinaryenIf(module, BinaryenUnary(module, BinaryenWrapInt64(),
+                op(e, BinaryenAndInt64(), local(e, WORD), k(e, 1 << 8))),
+            visit(e, RETAIN, load(e, element, 0)), NULL),
+        BinaryenIf(module, BinaryenUnary(module, BinaryenWrapInt64(),
+                op(e, BinaryenAndInt64(), local(e, WORD), k(e, 2 << 8))),
+            visit(e, RETAIN, load(e, BinaryenExpressionCopy(element, module), 1)), NULL),
+    };
+    X items_loop = block(e, "items.done", (X[]){BinaryenLoop(module, "items", block(e, NULL, (X[]){
+        BinaryenBreak(module, "items.done", op(e, BinaryenGeUInt64(), local(e, INDEX),
+            local(e, LIMIT)), NULL),
+        block(e, NULL, items, 2, NONE),
+        set(e, INDEX, add(e, local(e, INDEX), k(e, 1))),
+        BinaryenBreak(module, "items", NULL, NULL),
+    }, 4, UNREACHABLE))}, 1, NONE);
+    /* A list's elements are one slot each and its flag is bit 0; a map's
+       entries are two, its keys' flag bit 0 and its values' bit 1. */
+    X collection[5] = {
+        when(e, eq(e, shr(e, local(e, WORD), k(e, 8)), k(e, 0)), BinaryenReturn(module, NULL)),
+        set(e, LIMIT, load(e, local(e, OBJECT), BONE_WASM_COLLECTION_COUNT)),
+        set(e, INDEX, local(e, FIRST)),
+        set(e, SLOT, BinaryenSelect(module, eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_LIST)),
+            k(e, 3), k(e, 4))),
+        items_loop,
+    };
+    /* An enum value has the shape of its tag's payload, SLOTS or LEAF. */
+    X variant[4] = {
+        set(e, ENTRY, shl(e, load(e, add(e, local(e, ENTRY), shl(e,
+            add(e, load(e, local(e, OBJECT), 0), k(e, 1)), k(e, 3))), 0), k(e, 3))),
+        when(e, eq(e, local(e, ENTRY), k(e, 0)), BinaryenReturn(module, NULL)),
+        set(e, WORD, load(e, local(e, ENTRY), 0)),
+        set(e, KIND, op(e, BinaryenAndInt64(), local(e, WORD), k(e, 255))),
+    };
+    X body[6] = {
+        set(e, ENTRY, shl(e, shr(e, header(e, local(e, OBJECT)), k(e, 40)), k(e, 3))),
+        when(e, eq(e, local(e, ENTRY), k(e, 0)), BinaryenReturn(module, NULL)),
+        set(e, WORD, load(e, local(e, ENTRY), 0)),
+        set(e, KIND, op(e, BinaryenAndInt64(), local(e, WORD), k(e, 255))),
+        when(e, eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_ENUM)),
+            block(e, NULL, variant, 4, NONE)),
+        BinaryenIf(module, eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_SLOTS)),
+            block(e, NULL, slots, 3, NONE), block(e, NULL, collection, 5, NONE)),
+    };
+    define(e, BONE_WASM_RUNTIME_CHILDREN, 3, 8, NONE, block(e, NULL, body, 6, NONE));
+}
+
+/* (object): the object's block on the free list of its class. */
+static void define_free_block(E e) {
+    enum { OBJECT, HEAD };
+    X class = BinaryenLoad(e->module, 1, false, 0, 0, I64,
+        address(e, sub(e, local(e, OBJECT), k(e, 4))), BONE_WASM_MEMORY);
+    X body[3] = {
+        set(e, HEAD, add(e, k(e, BONE_WASM_FREE_LISTS), shl(e, class, k(e, 3)))),
+        store(e, local(e, OBJECT), 0, load(e, local(e, HEAD), 0)),
+        store(e, local(e, HEAD), 0, local(e, OBJECT)),
+    };
+    define(e, BONE_WASM_RUNTIME_FREE_BLOCK, 1, 1, NONE, block(e, NULL, body, 3, NONE));
+}
+
+/*
+ * (object, shape) -> a copy of one level of the object, with the shape and a
+ * count of one, whose counted slots refer to what the object's do, each of
+ * those retained. A list or map is copied with as much room as it has
+ * elements or entries; anything else, its whole block.
+ */
+static void define_copy(E e) {
+    enum { OBJECT, SHAPE, KIND, BYTES, COPY };
+    BinaryenModuleRef module = e->module;
+    X entries = load(e, local(e, OBJECT), BONE_WASM_COLLECTION_COUNT);
+    X collection_bytes = add(e, k(e, 8 * BONE_WASM_COLLECTION_HEADER),
+        shl(e, entries, BinaryenSelect(module, eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_LIST)),
+            k(e, 3), k(e, 4))));
+    X collection = op32(e, BinaryenOrInt32(), eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_LIST)),
+        eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_MAP)));
+    X body[6] = {
+        set(e, KIND, BinaryenSelect(module, eq(e, local(e, SHAPE), k(e, 0)), k(e, 0),
+            op(e, BinaryenAndInt64(), load(e, shl(e, local(e, SHAPE), k(e, 3)), 0), k(e, 255)))),
+        set(e, BYTES, BinaryenSelect(module, collection, collection_bytes,
+            sub(e, block_size(e, local(e, OBJECT)), k(e, 8)))),
+        set(e, COPY, bone_wasm_alloc_shaped(e, local(e, BYTES), local(e, SHAPE))),
+        copy_words(e, local(e, COPY), local(e, OBJECT), local(e, BYTES)),
+        BinaryenIf(module, BinaryenExpressionCopy(collection, module),
+            store(e, local(e, COPY), BONE_WASM_COLLECTION_CAPACITY,
+                load(e, local(e, COPY), BONE_WASM_COLLECTION_COUNT)), NULL),
+        call(e, BONE_WASM_RUNTIME_CHILDREN, (X[]){local(e, COPY), k(e, 1), k(e, 0)}, 3, NONE),
+    };
+    X all[2] = {block(e, NULL, body, 6, NONE), local(e, COPY)};
+    define(e, BONE_WASM_RUNTIME_COPY, 2, 3, I64, block(e, NULL, all, 2, I64));
+}
+
+/* (object, shape) -> see bone_wasm_own. */
+static void define_own(E e) {
+    enum { OBJECT, SHAPE, COPY };
+    X operands[2] = {local(e, OBJECT), local(e, SHAPE)};
+    X body[4] = {
+        when(e, op32(e, BinaryenEqInt32(), count_of(e, local(e, OBJECT)), i32(e, 1)),
+            give(e, local(e, OBJECT))),
+        set(e, COPY, call(e, BONE_WASM_RUNTIME_COPY, operands, 2, I64)),
+        call(e, BONE_WASM_RUNTIME_RELEASE, (X[]){local(e, OBJECT)}, 1, NONE),
+        local(e, COPY),
+    };
+    define(e, BONE_WASM_RUNTIME_OWN, 2, 1, I64, block(e, NULL, body, 4, I64));
+}
+
+BoneWasmExpr bone_wasm_retain(BoneWasmEmitter *emitter, BoneWasmExpr value) {
+    return call(emitter, BONE_WASM_RUNTIME_RETAIN, &value, 1, I64);
+}
+
+BoneWasmExpr bone_wasm_release(BoneWasmEmitter *emitter, BoneWasmExpr value) {
+    return call(emitter, BONE_WASM_RUNTIME_RELEASE, &value, 1, NONE);
+}
+
+BoneWasmExpr bone_wasm_retain_children(BoneWasmEmitter *emitter, BoneWasmExpr object,
+    BoneWasmExpr first) {
+    X operands[3] = {object, k(emitter, 1), first};
+    return call(emitter, BONE_WASM_RUNTIME_CHILDREN, operands, 3, NONE);
+}
+
+BoneWasmExpr bone_wasm_free_block(BoneWasmEmitter *emitter, BoneWasmExpr object) {
+    return call(emitter, BONE_WASM_RUNTIME_FREE_BLOCK, &object, 1, NONE);
+}
+
+BoneWasmExpr bone_wasm_is_unique(BoneWasmEmitter *emitter, BoneWasmExpr object) {
+    return op32(emitter, BinaryenEqInt32(), count_of(emitter, object), i32(emitter, 1));
+}
+
+BoneWasmExpr bone_wasm_block_room(BoneWasmEmitter *emitter, BoneWasmExpr object) {
+    return sub(emitter, block_size(emitter, object), k(emitter, 8));
+}
+
+BoneWasmExpr bone_wasm_own(BoneWasmEmitter *emitter, BoneWasmExpr object, size_t shape) {
+    X operands[2] = {object, k(emitter, (int64_t)shape)};
+    return call(emitter, BONE_WASM_RUNTIME_OWN, operands, 2, I64);
+}
+
 BoneWasmExpr bone_wasm_alloc(BoneWasmEmitter *emitter, BoneWasmExpr size, size_t shape) {
-    X operands[2] = {size, k(emitter, (int64_t)shape)};
+    return bone_wasm_alloc_shaped(emitter, size, k(emitter, (int64_t)shape));
+}
+
+BoneWasmExpr bone_wasm_alloc_shaped(BoneWasmEmitter *emitter, BoneWasmExpr size,
+    BoneWasmExpr shape) {
+    X operands[2] = {size, shape};
     return call(emitter, BONE_WASM_RUNTIME_ALLOC, operands, 2, I64);
 }
 
@@ -232,6 +521,12 @@ bool bone_wasm_define_memory_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime r
         case BONE_WASM_RUNTIME_HOST_ALLOC: define_host_alloc(emitter); return true;
         case BONE_WASM_RUNTIME_RESET: define_reset(emitter); return true;
         case BONE_WASM_RUNTIME_RENDER_START: define_render_start(emitter); return true;
+        case BONE_WASM_RUNTIME_RETAIN: define_retain(emitter); return true;
+        case BONE_WASM_RUNTIME_RELEASE: define_release(emitter); return true;
+        case BONE_WASM_RUNTIME_CHILDREN: define_children(emitter); return true;
+        case BONE_WASM_RUNTIME_FREE_BLOCK: define_free_block(emitter); return true;
+        case BONE_WASM_RUNTIME_COPY: define_copy(emitter); return true;
+        case BONE_WASM_RUNTIME_OWN: define_own(emitter); return true;
         default: return false;
     }
 }
