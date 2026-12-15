@@ -1,0 +1,10 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "quantifier_bytes",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

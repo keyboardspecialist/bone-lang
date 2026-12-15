@@ -1,0 +1,19 @@
+module programs.list_slice_contract
+
+// Bounds outside 0 <= start <= end <= length violate slice's precondition,
+// which is reported at the call in both back ends.
+
+@entry
+public function main(console: capability Console, mode: Int64) -> () effects { console.write<console> } {
+    let xs = [1, 2, 3]
+    console.write(to_text(length(slice(xs, 0, 3))) + "\n")
+    if mode == 1 {
+        console.write(to_text(length(slice(xs, -1, 2))) + "\n")
+    }
+    if mode == 2 {
+        console.write(to_text(length(slice(xs, 2, 1))) + "\n")
+    }
+    if mode == 3 {
+        console.write(to_text(length(slice(xs, 0, 4))) + "\n")
+    }
+}

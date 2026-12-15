@@ -1,0 +1,11 @@
+whole [10, 20, 30, 40, 50]
+empty at 0 []
+empty at end []
+middle [20, 30, 40]
+of empty []
+part 3 [3, 99] [7]
+nested [3] 3
+grown [40, 50, 60, 70, 80] source [10, 20, 30, 40, 50]
+steps 43210
+three el 3 [30]
+rest total 140

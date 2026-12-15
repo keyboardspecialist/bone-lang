@@ -171,35 +171,35 @@
       "program": "source_is_a_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_function.bone:9:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type function\n"
+      "stderr": "quantifier_rejected/source_is_a_function.bone:9:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type function\n"
     },
     {
       "name": "source_is_a_tuple",
       "program": "source_is_a_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_tuple.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
+      "stderr": "quantifier_rejected/source_is_a_tuple.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
     },
     {
       "name": "source_is_an_integer",
       "program": "source_is_an_integer.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_an_integer.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Int64\n"
+      "stderr": "quantifier_rejected/source_is_an_integer.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Int64\n"
     },
     {
       "name": "source_is_an_option",
       "program": "source_is_an_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_an_option.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Option<Int64>\n"
+      "stderr": "quantifier_rejected/source_is_an_option.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>\n"
     },
     {
       "name": "source_is_text",
       "program": "source_is_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_text.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Text\n"
+      "stderr": "quantifier_rejected/source_is_text.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)\n"
     },
     {
       "name": "sum_body_not_int",

@@ -439,8 +439,7 @@ function patterns_names(r: Resolver, patterns: List<Pattern>) -> List<Text> effe
 /// Every alternative of a pattern binds the names its first binds.
 function check_alternatives(r: inout Resolver, alternatives: List<Pattern>) -> () effects { pure } {
     let first = pattern_names(r, alternatives[0])
-    for index in 1 .. length(alternatives) {
-        let alternative = alternatives[index]
+    for alternative in slice(alternatives, 1, length(alternatives)) {
         let other = pattern_names(r, alternative)
         var message = ""
         for name in other {

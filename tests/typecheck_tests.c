@@ -3208,7 +3208,6 @@ static void test_bytes_types(void) {
     BYTES_REJECT("BONE-TYPE-041", 2, "var out: Bytes = []\nout += [true]\nout += [0x100]");
     BYTES_REJECT("BONE-TYPE-025", 1, "var out: Bytes = [1]\nout[0] = 2");
     BYTES_REJECT("BONE-TYPE-036", 1, "let x = b[\"x\"]");
-    BYTES_REJECT("BONE-TYPE-037", 1, "for x in b { }");
     BYTES_REJECT("BONE-TYPE-002", 2, "let x = b + \"x\"\nlet y = b == \"x\"");
     BYTES_REJECT("BONE-TYPE-035", 1, "let x = []");
 #undef BYTES_REJECT

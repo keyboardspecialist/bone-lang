@@ -990,6 +990,7 @@ Flow bone_interpreter_iteration(Interpreter *interpreter, const BoneIrExpression
     int64_t first = 0;
     int64_t count = 0;
     bool map = source.value.kind == BONE_INTERPRETER_VALUE_MAP;
+    bool bytes = source.value.kind == BONE_INTERPRETER_VALUE_BYTES;
     if (range) {
         Flow end = bone_interpreter_evaluate(interpreter, expression->as.iteration.range_end);
         if (end.kind != FLOW_VALUE) {
@@ -1004,6 +1005,8 @@ Flow bone_interpreter_iteration(Interpreter *interpreter, const BoneIrExpression
             ? (uint64_t)end.value.as.integer - (uint64_t)first : 0;
         count = distance > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)distance;
         bone_interpreter_value_free(&end.value);
+    } else if (bytes) {
+        count = (int64_t)source.value.as.text.length;
     } else {
         count = (int64_t)source.value.as.collection->count;
     }
@@ -1018,6 +1021,10 @@ Flow bone_interpreter_iteration(Interpreter *interpreter, const BoneIrExpression
         if (range) {
             (void)bone_interpreter_value_int64(&number, (int64_t)((uint64_t)first
                 + (uint64_t)index));
+        } else if (bytes) {
+            /* Each byte is an Int64 from 0 to 255. */
+            (void)bone_interpreter_value_int64(&number,
+                (unsigned char)source.value.as.text.bytes[index]);
         } else if (map) {
             element = &source.value.as.collection->items[2 * index];
             value = &source.value.as.collection->items[2 * index + 1];

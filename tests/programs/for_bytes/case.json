@@ -1,0 +1,10 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "for_bytes",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

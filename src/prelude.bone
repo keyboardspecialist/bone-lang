@@ -436,10 +436,8 @@ public function ascii_upper(text: Text) -> Text
 effects { pure }
 ensures { byte_length(result) == byte_length(text) }
 {
-    let bytes = to_bytes(text)
     var upper: Bytes = []
-    for index in 0 .. length(bytes) {
-        let byte = bytes[index]
+    for byte in to_bytes(text) {
         upper += [if byte is 0x61 .. 0x7B { byte - 0x20 } else { byte }]
     }
     match to_text(upper) {
@@ -510,6 +508,20 @@ effects { pure }
         return Option.some(list[index])
     }
     return Option.none
+}
+
+/// The elements of list from start up to, not including, end.
+@stable("bone.prelude.slice.list")
+public function slice<T>(list: List<T>, start: Int64, end: Int64) -> List<T>
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(list) }
+ensures { length(result) == end - start }
+{
+    var part: List<T> = []
+    for index in start .. end {
+        part += [list[index]]
+    }
+    return part
 }
 
 /// The list of transform applied to each element of list, in order.

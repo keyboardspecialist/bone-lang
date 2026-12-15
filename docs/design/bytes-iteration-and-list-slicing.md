@@ -1,6 +1,11 @@
 # Design: `for` over `Bytes`, and list slicing
 
-Status: draft for the owner's approval. No compiler code depends on it yet.
+Status: accepted by the owner on 2026-12-15, decisions 1 to 6 as
+recommended, and implemented; the specification (`docs/specification.typ`,
+`for` loops, Bytes, Lists and the prelude) is the reference. Since this was
+written the resolver's hash table became a `Map`, so its `hash` loop is gone,
+and a literal header such as `for 0 in bytes` is a parse error
+(`BONE-PARSE-030`) rather than `BONE-MATCH-004`.
 
 ## 1. Summary
 

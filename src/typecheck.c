@@ -8369,11 +8369,11 @@ static BoneType bone_type_index(BoneTypeChecker *checker, const BoneExpr *expres
 
 /*
  * A `for` loop or a quantifier: `pattern in source { body }`. What is gone
- * through is a list, a map or a range between two Int64 values and nothing
- * else, which is what makes the number of iterations finite and known before
- * the first one. The pattern matches every element: an element of a list or
- * range, or for a map the pair `(key, value)`; the names it binds are
- * immutable.
+ * through is a list, bytes, a map or a range between two Int64 values and
+ * nothing else, which is what makes the number of iterations finite and known
+ * before the first one. The pattern matches every element: an element of a
+ * list or range, a byte as an Int64 from 0 to 255, or for a map the pair
+ * `(key, value)`; the names it binds are immutable.
  */
 static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *expression) {
     const BoneSyntaxTree *syntax = checker->syntax;
@@ -8401,6 +8401,8 @@ static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *ex
         }
     } else if (bone_type_list_element(checker, source, &element)) {
         /* The element type is set. */
+    } else if (bone_type_is_bytes(checker, source)) {
+        element = (BoneType){.kind = BONE_TYPE_INT64};
     } else if (bone_type_map_entry(checker, source, &key, &value)) {
         map = true;
         BoneType *entry = malloc(2 * sizeof(*entry));
@@ -8414,10 +8416,12 @@ static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *ex
         }
     } else if (source.kind != BONE_TYPE_ERROR && source.kind != BONE_TYPE_UNKNOWN) {
         (void)snprintf(message, sizeof(message),
-            "%s goes through a list, a map or a range 'a .. b', but this value has type ",
-            what);
+            "%s goes through a list, bytes, a map or a range 'a .. b', "
+            "but this value has type ", what);
         bone_type_error_named(checker, "BONE-TYPE-037",
-            syntax->expressions[expression->as.iteration.source].span, message, source, "");
+            syntax->expressions[expression->as.iteration.source].span, message, source,
+            source.kind == BONE_TYPE_TEXT
+                ? "; go through to_bytes(text) or code_points(text)" : "");
     }
 
     /* The pattern cannot fail to match, so the body runs once per element:

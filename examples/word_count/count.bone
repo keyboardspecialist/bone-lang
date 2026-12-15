@@ -32,9 +32,7 @@ ensures { result.bytes == length(bytes) && result.lines <= result.bytes }
     var lines = 0
     var words = 0
     var in_word = false
-    var index = 0
-    while index < length(bytes) decreases { length(bytes) - index } {
-        let byte = bytes[index]
+    for byte in bytes {
         if byte == 0x0A { lines += 1 }
         if is_space(byte) {
             in_word = false
@@ -42,7 +40,6 @@ ensures { result.bytes == length(bytes) && result.lines <= result.bytes }
             in_word = true
             words += 1
         }
-        index += 1
     }
     return Counts { lines = lines, words = words, bytes = length(bytes) }
 }

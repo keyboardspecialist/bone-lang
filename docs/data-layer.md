@@ -134,6 +134,10 @@ by the owner on 2026-12-14; the specification (Text) states the rules.
 - `bytes += [a, b]` appends in WebAssembly without building the literal: each
   element is checked, then the bytes are written after the old ones. The
   interpreter builds the literal and appends it, with the same result.
+- `for byte in bytes` and the quantifiers visit the bytes in order, each an
+  `Int64` from 0 to 255; there is no indexed form. Designed in
+  [design/bytes-iteration-and-list-slicing.md](design/bytes-iteration-and-list-slicing.md)
+  and decided by the owner on 2026-12-15.
 
 *Settled.* `is_boundary` is an intrinsic, not Bone: it needs the byte at an
 offset, and the commit that adds it comes before `Bytes`. `code_point_at` and
@@ -175,6 +179,14 @@ let count = length(scores)
   work on a `var` or `inout` list. An index outside `0 .. length(xs) - 1` is a
   defect.
 - `get(xs, i)` returns `Option<T>`; `length(xs)` returns the element count.
+- `slice(xs, start, end)` is a new list of the elements from `start` up to,
+  not including, `end`. It requires `0 <= start <= end <= length(xs)`, as
+  `slice` on bytes does, so a bound out of range is
+  `BONE-RUNTIME-REQUIRE-VIOLATION` at the call. It is Bone in the prelude and
+  copies the slots, in time proportional to `end - start`; the elements are
+  shared as any value read from a variable is, and appending to the result is
+  in place. There is no slicing syntax. Decided by the owner on 2026-12-15
+  ([design/bytes-iteration-and-list-slicing.md](design/bytes-iteration-and-list-slicing.md)).
 - `T` is any data type. Under the generics rule, a list cannot hold
   capabilities.
 
@@ -294,8 +306,9 @@ for index in 0 .. length(scores) {
 }
 ```
 
-- `for x in list`, `for (k, v) in map`, and `for i in a .. b` (from `a` up to
-  but not including `b`). The loop variable is a fresh immutable binding each
+- `for x in list`, `for byte in bytes` (each byte an `Int64` from 0 to 255),
+  `for (k, v) in map`, and `for i in a .. b` (from `a` up to but not
+  including `b`). The loop variable is a fresh immutable binding each
   time round.
 - The collection or range is evaluated once, before the first iteration;
   changing the variable it came from inside the loop does not affect the loop.
@@ -314,9 +327,10 @@ needed: `for _ in 0 .. 3`, `for (key, _) in m`. Assigning to a name the
 header binds is `BONE-TYPE-025`. A malformed header, or a record pattern at
 its top, is `BONE-PARSE-030`.
 
-*Settled.* What follows `in` must be a list, a map or a range: a `for` loop
-over text, a tuple, an `Option`, a function or a capability is
-`BONE-TYPE-037`. Both bounds of a range are evaluated once, before the first
+*Settled.* What follows `in` must be a list, bytes, a map or a range: a `for`
+loop over text, a tuple, an `Option`, a function or a capability is
+`BONE-TYPE-037`; for text the message suggests `to_bytes(text)` or
+`code_points(text)`. Both bounds of a range are evaluated once, before the first
 iteration, and a range with `a >= b` is empty.
 
 *Settled.* `break` and `continue` must each be the last statement of their

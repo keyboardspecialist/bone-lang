@@ -1,0 +1,37 @@
+module programs.quantifier_bytes
+
+// all, any, count and sum take Bytes as a source, each byte an Int64 from 0
+// to 255.
+
+/// The number of line feeds; the ensures clause quantifies over bytes too.
+function lines(bytes: Bytes) -> Int64 effects { pure }
+ensures { result == count byte in bytes { byte == '\n' } }
+{
+    var found = 0
+    for byte in bytes {
+        if byte == '\n' { found += 1 }
+    }
+    return found
+}
+
+function is_ascii(bytes: Bytes) -> Bool effects { pure } {
+    return all byte in bytes { byte < 0x80 }
+}
+
+function shown(value: Bool) -> Text effects { pure } {
+    return if value { "true" } else { "false" }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let empty: Bytes = []
+    let text = to_bytes("one\ntwo\n\u{E9}")
+    console.write("all " + shown(is_ascii(to_bytes("plain"))) + " "
+        + shown(is_ascii(text)) + " " + shown(is_ascii(empty)) + "\n")
+    console.write("any " + shown(any byte in text { byte == 0xA9 }) + " "
+        + shown(any byte in empty { byte == 0 }) + "\n")
+    console.write("count " + to_text(lines(text)) + " " + to_text(lines(empty)) + "\n")
+    let high: Bytes = [0xff, 0xff, 1]
+    console.write("sum " + to_text(sum byte in high { byte }) + " "
+        + to_text(sum byte in empty { byte }) + "\n")
+}
