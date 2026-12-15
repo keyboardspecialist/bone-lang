@@ -260,8 +260,9 @@ static bool bone_format_needs_space(
     if (previous == BONE_TOKEN_RIGHT_BRACE && bone_format_is_word(current)) return true;
     if (previous == BONE_TOKEN_RIGHT_BRACE && current == BONE_TOKEN_ELSE) return true;
     if (current == BONE_TOKEN_IF && bone_format_is_right_delimiter(previous)) return true;
-    /* `-> () effects`, `f(x) else`: a parenthesis never joins the next word. */
-    if (previous == BONE_TOKEN_RIGHT_PAREN && bone_format_is_word(current)) return true;
+    /* `-> () effects`, `f(x) else`, `xs[0] is 1`: a closing parenthesis or
+       bracket never joins the next word. */
+    if (bone_format_is_right_delimiter(previous) && bone_format_is_word(current)) return true;
     /* `return (a, b)`, `if (a) == b`: only a callee or a function type, never
        another keyword, is followed directly by its parenthesis. */
     if (current == BONE_TOKEN_LEFT_PAREN && bone_format_is_keyword(previous)

@@ -100,6 +100,14 @@ in WebAssembly too, and prints the time each takes
 (`tests/lexer_example.py`). `lexer_example_tests` runs the example's own
 tests.
 
+`json_example` (labels `cli slow`) formats a generated 4 MB JSON document
+with `examples/json`, a JSON reader and formatter written in Bone, in the
+interpreter, and in a Wasm build in WebAssembly too, and requires exactly the
+output of Python's `json.dumps(..., indent=2, ensure_ascii=False)`
+(`tests/json_example.py`). The corpus case `example_json` runs the example on
+small files, valid and not, in every back end and the JavaScript host, and
+runs its tests.
+
 To add a case, create the directory with its `.bone` files and a `case.json`
 naming the runs (the format is described at the top of `run.py`), run
 `run.py --update <case>`, and review the recorded expectations.

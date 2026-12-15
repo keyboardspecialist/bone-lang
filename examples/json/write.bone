@@ -1,0 +1,96 @@
+module json.write
+
+use json.value.Json
+use json.value.to_lower_hex4
+
+/// value as JSON, as Python's `json.dumps(value, indent=2,
+/// ensure_ascii=False)` writes it, followed by a line feed: each element and
+/// member on a line of its own, indented by two spaces per level, `[]` and
+/// `{}` for empty ones, and `": "` after a key. Members keep their order.
+public function format(value: Json) -> Text
+effects { pure }
+ensures { ends_with(result, "\n") }
+{
+    var out = ""
+    write_value(value, "\n", inout out)
+    out += "\n"
+    return out
+}
+
+/// Appends value to out. newline is a line feed and the indentation of the
+/// line value starts on.
+function write_value(value: Json, newline: Text, out: inout Text) -> () effects { pure } {
+    match value {
+        null => { out += "null" }
+        boolean(flag) => { out += if flag { "true" } else { "false" } }
+        integer(number) => { out += to_text(number) }
+        number(spelling) => { out += spelling }
+        text(text) => { write_text(text, inout out) }
+        array(elements) => {
+            if length(elements) == 0 {
+                out += "[]"
+                return ()
+            }
+            let inner = newline + "  "
+            var separator = "["
+            for element in elements {
+                out += separator
+                out += inner
+                write_value(element, inner, inout out)
+                separator = ","
+            }
+            out += newline
+            out += "]"
+        }
+        object(members) => {
+            if length(members) == 0 {
+                out += "{}"
+                return ()
+            }
+            let inner = newline + "  "
+            var separator = "{"
+            for (key, member) in members {
+                out += separator
+                out += inner
+                write_text(key, inout out)
+                out += ": "
+                write_value(member, inner, inout out)
+                separator = ","
+            }
+            out += newline
+            out += "}"
+        }
+    }
+}
+
+/// The escape for a byte of a string, or "" when the byte stands for itself.
+function escape(byte: Int64) -> Text effects { pure } {
+    return match byte {
+        0x22 => "\\\""
+        0x5C => "\\\\"
+        0x08 => "\\b"
+        0x0C => "\\f"
+        0x0A => "\\n"
+        0x0D => "\\r"
+        0x09 => "\\t"
+        0x00 .. 0x20 => "\\u" + to_lower_hex4(byte)
+        _ => ""
+    }
+}
+
+/// Appends text to out as a JSON string. Characters are written as they are
+/// except `"`, `\` and the controls below U+0020.
+function write_text(text: Text, out: inout Text) -> () effects { pure } {
+    let bytes = to_bytes(text)
+    out += "\""
+    var run = 0
+    for index in 0 .. length(bytes) {
+        if bytes[index] is 0x00 .. 0x20 | 0x22 | 0x5C {
+            out += slice(text, run, index)
+            out += escape(bytes[index])
+            run = index + 1
+        }
+    }
+    out += slice(text, run, length(bytes))
+    out += "\""
+}

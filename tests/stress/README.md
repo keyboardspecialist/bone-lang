@@ -28,3 +28,16 @@ workload while diagnosing, add `--case generic_chain` (or `validated_tests` /
 
 Baseline hash or threshold changes require review and an explanation of the changed
 generator, semantics, or expected host performance.
+
+## Hand-run benchmarks
+
+`memory/run.py` times the memory benchmarks in `memory/` (see its docstring;
+`docs/wasm-backend.md` records the results). `json/run.py` times
+`examples/json` on generated 1 MB and 10 MB documents in the interpreter,
+`--wasm` and `--wasm -O`, printing the median wall time and peak resident
+memory, and checks the output against Python's json module;
+`examples/json/README.md` records the results:
+
+```sh
+python3 tests/stress/json/run.py --bone build-release/bone
+```

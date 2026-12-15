@@ -566,11 +566,13 @@ static void test_literal_pattern_formatting(void) {
     static const char source[] =
         "module patterns\nfunction choose(value:Int64,word:Text)->Int64{\n"
         "let found=word is\"add\"||value is - 1\n"
+        "let first=[value][0]is 1\n"
         "return match(value,word){\n(- 1,\"a\")=>0,\n(1_000,_)=>1,\nsome(-2)=>2\n- 3=>3 - 1\n-4=>4\n}\n}\n";
     static const char expected[] =
         "module patterns\n"
         "function choose(value: Int64, word: Text) -> Int64 {\n"
         "    let found = word is \"add\" || value is -1\n"
+        "    let first = [value][0] is 1\n"
         "    return match (value, word) {\n"
         "        (-1, \"a\") => 0,\n"
         "        (1_000, _) => 1,\n"
