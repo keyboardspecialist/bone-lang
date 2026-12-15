@@ -7,6 +7,6 @@ declarations: 236
 sample run (interpreter): status 0, output as recorded
 sample run (wasm): status 0, output as recorded
 visible and hidden tests (wasm): 147 tests, 147 passed, 0 failed
-contracts: source 118758 bytes, view 49249 bytes (41.5%)
+contracts: source 118758 bytes, view 49251 bytes (41.5%)
 contracts: 132 public functions, 35 with requires, 104 with ensures, 17 with fails
 contracts: no postcondition: dispatch.cli::explain_input, dispatch.cli::explain_parcels, dispatch.cli::launch, dispatch.fleet::can_carry, dispatch.fleet::kind_name, dispatch.fleet::kind_named, dispatch.fleet::break_deadline, dispatch.geo::zone_limit, dispatch.geo::zone_name, dispatch.geo::format_blocks, dispatch.loading::within_capacity, dispatch.parcels::priority_name, dispatch.parcels::more_urgent, dispatch.parcels::same_day_latest_end, dispatch.pricing::standard_tariff, dispatch.pricing::volume_discount, dispatch.pricing::format_money, dispatch.reports::join_words, dispatch.routing::same_stops, dispatch.routing::insertion_cost, dispatch.schedule::fits_shift, dispatch.schedule::troubled_routes, dispatch.time::format_window, dispatch.time::format_duration, dispatch.tracking::status_name, dispatch.tracking::current_status
