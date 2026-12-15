@@ -873,8 +873,8 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
 
 static void cleanup_local(Interpreter *interpreter, Frame *frame,
     BoneIrLocalId local) {
-    if (local >= interpreter->request->ir->local_count || !frame->bound[local]) return;
-    bone_interpreter_value_free(&frame->locals[local]);
+    if (local >= interpreter->request->ir->local_count) return;
+    if (frame->bound[local]) bone_interpreter_value_free(&frame->locals[local]);
     frame->bound[local] = false;
     frame->authority_roots[local] = NULL;
     frame->authority_known[local] = false;
@@ -1422,30 +1422,81 @@ static bool validate_authority(Interpreter *interpreter,
     const BoneInterpreterValue *result, BoneSpan span);
 static void free_values(BoneInterpreterValue *values, size_t count);
 
+/*
+ * The per-local arrays of a frame, indexed by local. Every frame has room for
+ * every local of the program, so they are not cleared when they are made: a
+ * local's value and authority root are read only while it is bound. The
+ * arrays of frames that have ended are kept for the next frame of the run:
+ * frame_release leaves `bound`, `registered` and `authority_known` false
+ * again, since every local a frame binds is registered and cleaned up.
+ */
+struct FrameStorage {
+    FrameStorage *next;
+    BoneInterpreterValue *locals;
+    bool *bound;
+    bool *registered;
+    void **authority_roots;
+    bool *authority_known;
+    BoneIrLocalId *binding_order;
+};
+
+static void frame_storage_free(FrameStorage *storage) {
+    if (storage == NULL) return;
+    free(storage->locals);
+    free(storage->bound);
+    free(storage->registered);
+    free(storage->authority_roots);
+    free(storage->authority_known);
+    free(storage->binding_order);
+    free(storage);
+}
+
+static FrameStorage *frame_storage_new(size_t locals) {
+    FrameStorage *storage = calloc(1, sizeof(*storage));
+    if (storage == NULL) return NULL;
+    storage->locals = malloc(locals * sizeof(*storage->locals));
+    storage->bound = calloc(locals, sizeof(*storage->bound));
+    storage->registered = calloc(locals, sizeof(*storage->registered));
+    storage->authority_roots = malloc(locals * sizeof(*storage->authority_roots));
+    storage->authority_known = calloc(locals, sizeof(*storage->authority_known));
+    storage->binding_order = malloc(locals * sizeof(*storage->binding_order));
+    if (storage->locals != NULL && storage->bound != NULL && storage->registered != NULL
+        && storage->authority_roots != NULL && storage->authority_known != NULL
+        && storage->binding_order != NULL) return storage;
+    frame_storage_free(storage);
+    return NULL;
+}
+
+/* Frees the arrays kept for frames to come, at the end of a run. */
+static void frame_storage_release_spare(Interpreter *interpreter) {
+    while (interpreter->spare != NULL) {
+        FrameStorage *next = interpreter->spare->next;
+        frame_storage_free(interpreter->spare);
+        interpreter->spare = next;
+    }
+}
+
 static bool frame_allocate(Interpreter *interpreter, Frame *frame, BoneSpan span) {
     const BoneIr *ir = interpreter->request->ir;
     if (ir->local_count == 0) return true;
-    frame->locals = calloc(ir->local_count, sizeof(*frame->locals));
-    frame->bound = calloc(ir->local_count, sizeof(*frame->bound));
-    frame->registered = calloc(ir->local_count, sizeof(*frame->registered));
-    frame->authority_roots = calloc(ir->local_count,
-        sizeof(*frame->authority_roots));
-    frame->authority_known = calloc(ir->local_count,
-        sizeof(*frame->authority_known));
-    frame->binding_order = malloc(ir->local_count * sizeof(*frame->binding_order));
-    if (frame->locals != NULL && frame->bound != NULL && frame->registered != NULL
-        && frame->authority_roots != NULL && frame->authority_known != NULL
-        && frame->binding_order != NULL) return true;
-    free(frame->locals);
-    free(frame->bound);
-    free(frame->registered);
-    free(frame->authority_roots);
-    free(frame->authority_known);
-    free(frame->binding_order);
-    memset(frame, 0, sizeof(*frame));
-    bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
-        "frame allocation failed");
-    return false;
+    FrameStorage *storage = interpreter->spare;
+    if (storage != NULL) interpreter->spare = storage->next;
+    else storage = frame_storage_new(ir->local_count);
+    if (storage == NULL) {
+        memset(frame, 0, sizeof(*frame));
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+            "frame allocation failed");
+        return false;
+    }
+    storage->next = NULL;
+    frame->storage = storage;
+    frame->locals = storage->locals;
+    frame->bound = storage->bound;
+    frame->registered = storage->registered;
+    frame->authority_roots = storage->authority_roots;
+    frame->authority_known = storage->authority_known;
+    frame->binding_order = storage->binding_order;
+    return true;
 }
 
 static void frame_release(Interpreter *interpreter, Frame *frame) {
@@ -1455,12 +1506,10 @@ static void frame_release(Interpreter *interpreter, Frame *frame) {
     }
     free_values(frame->contract_snapshots,
         interpreter->request->ir->snapshot_count);
-    free(frame->locals);
-    free(frame->bound);
-    free(frame->registered);
-    free(frame->authority_roots);
-    free(frame->authority_known);
-    free(frame->binding_order);
+    if (frame->storage != NULL) {
+        frame->storage->next = interpreter->spare;
+        interpreter->spare = frame->storage;
+    }
 }
 
 /* The index-th obligation a call to the callable checks, in checking order. */
@@ -1489,7 +1538,7 @@ static bool bind_requirement_inputs(Interpreter *interpreter, Frame *contract,
         if (from >= ir->local_count || to >= ir->local_count || !contract->bound[from]) {
             continue;
         }
-        bone_interpreter_value_free(&contract->locals[to]);
+        if (contract->bound[to]) bone_interpreter_value_free(&contract->locals[to]);
         contract->bound[to] = false;
         if (!clone_runtime(interpreter, span, &contract->locals[to],
             &contract->locals[from])) return false;
@@ -1516,8 +1565,10 @@ static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
     contract->evidence = source->evidence;
     contract->evidence_count = source->evidence_count;
     if (!frame_allocate(interpreter, contract, span)) return false;
-    for (size_t local = 0; local < ir->local_count; ++local) {
-        if (!source->bound[local]) continue;
+    /* Every bound local is registered, and found in the binding order. */
+    for (size_t index = 0; index < source->binding_count; ++index) {
+        BoneIrLocalId local = source->binding_order[index];
+        if (!source->bound[local] || contract->bound[local]) continue;
         if (!clone_runtime(interpreter, span, &contract->locals[local],
             &source->locals[local])) {
             frame_release(interpreter, contract);
@@ -1730,7 +1781,7 @@ static bool check_postconditions(Interpreter *interpreter, Frame *contract,
 
 static bool refresh_contract_local(Interpreter *interpreter, Frame *contract,
     const Frame *body, BoneIrLocalId local, BoneSpan span) {
-    bone_interpreter_value_free(&contract->locals[local]);
+    if (contract->bound[local]) bone_interpreter_value_free(&contract->locals[local]);
     contract->bound[local] = false;
     if (!clone_runtime(interpreter, span, &contract->locals[local],
         &body->locals[local])) return false;
@@ -3666,6 +3717,9 @@ static BoneInterpreterLimits default_limits(void) {
 }
 
 /* Runs the request; `entry_point` checks the refined values among its arguments first. */
+static bool interpret_run(Interpreter *interpreter, const BoneInterpreterRequest *request,
+    BoneInterpreterResult *result, bool entry_point);
+
 static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResult *result,
     bool entry_point) {
     if (result == NULL) return false;
@@ -3684,11 +3738,18 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     Interpreter interpreter = {
         .request = &normalized, .result = result, .stack_base = stack_position(),
     };
+    bool done = interpret_run(&interpreter, request, result, entry_point);
+    frame_storage_release_spare(&interpreter);
+    return done;
+}
+
+static bool interpret_run(Interpreter *interpreter, const BoneInterpreterRequest *request,
+    BoneInterpreterResult *result, bool entry_point) {
     BoneIrCallableId callable = request->callable;
     bool selected_definition = callable == BONE_IR_NONE;
     if (callable == BONE_IR_NONE) {
         if (request->definition >= request->ir->definition_count) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 (BoneSpan){0}, "request selects no valid callable or definition");
             return false;
         }
@@ -3698,7 +3759,7 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
         || (request->argument_count != 0 && request->arguments == NULL)
         || (request->type_argument_count != 0 && request->type_arguments == NULL)
         || (request->evidence.count != 0 && request->evidence.items == NULL)) {
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
             (BoneSpan){0}, "request argument or callable domain is malformed");
         return false;
     }
@@ -3710,14 +3771,14 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
             ? BONE_IR_DEFINITION_TEST : BONE_IR_DEFINITION_FUNCTION;
         if (definition->kind != expected
             || request->ir->callables[callable].owner != request->definition) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 (BoneSpan){0}, "definition does not own the requested entry kind");
             return false;
         }
     }
     if ((!request->test_entry && kind != BONE_IR_CALLABLE_FUNCTION)
         || (request->test_entry && kind != BONE_IR_CALLABLE_TEST)) {
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
             (BoneSpan){0}, request->test_entry
                 ? "test request must select a test callable"
                 : "request must select a free-function callable");
@@ -3726,18 +3787,18 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     const BoneIrCallable *entry = &request->ir->callables[callable];
     if (request->argument_count != entry->parameters.count
         || request->type_argument_count != entry->generic_parameters.count) {
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
             "request argument count does not match the callable");
         return false;
     }
-    if (!validate_invocation_evidence(&interpreter, entry, request->type_arguments,
+    if (!validate_invocation_evidence(interpreter, entry, request->type_arguments,
             request->type_argument_count, request->evidence.items, request->evidence.count,
             entry->span)) return false;
     for (size_t index = 0; index < entry->parameters.count; ++index) {
         BoneIrLocalId local = request->ir->roots[entry->parameters.offset + index];
         if (request->ir->locals[local].access == BONE_ACCESS_EXCLUSIVE
             && request->argument_writebacks == NULL) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 entry->span,
                 "top-level exclusive parameters require a mutable argument ABI");
             return false;
@@ -3747,7 +3808,7 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     BoneInterpreterValue *arguments = entry->parameters.count == 0 ? NULL
         : calloc(entry->parameters.count, sizeof(*arguments));
     if (entry->parameters.count != 0 && arguments == NULL) {
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, entry->span,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, entry->span,
             "argument allocation failed");
         return false;
     }
@@ -3755,26 +3816,26 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     for (size_t index = 0; imported && index < entry->parameters.count; ++index) {
         imported = value_shape_valid(&request->arguments[index]);
         if (!imported) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
                 "call argument does not match its substituted IR type");
         } else {
-            imported = import_runtime(&interpreter, entry->span, &arguments[index],
+            imported = import_runtime(interpreter, entry->span, &arguments[index],
                 &request->arguments[index]);
         }
     }
     if (!imported || (entry_point
-            && !entry_arguments_hold(&interpreter, callable, arguments))) {
+            && !entry_arguments_hold(interpreter, callable, arguments))) {
         free_values(arguments, entry->parameters.count);
         return false;
     }
-    Flow flow = invoke(&interpreter, callable, NULL, arguments,
+    Flow flow = invoke(interpreter, callable, NULL, arguments,
         request->argument_count, request->type_arguments, request->type_argument_count,
         request->evidence.items, request->evidence.count, NULL,
         request->argument_writebacks, request->ir->callables[callable].span);
     free_values(arguments, entry->parameters.count);
     if (flow.kind == FLOW_ERROR) {
         if (result->diagnostic.code == BONE_INTERPRETER_OK) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
                 request->ir->callables[callable].span,
                 "execution failed without a more specific diagnostic");
         }
@@ -3784,7 +3845,7 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
         /* Nothing recovered the failure: the run ends with it. */
         size_t length = 0;
         char *rendered = bone_interpreter_value_render(request->ir, &flow.value, &length);
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
             "unhandled failure: %s", rendered == NULL ? no_memory_message : rendered);
         free(rendered);
         result->value = flow.value;
@@ -3863,8 +3924,10 @@ bool bone_validated_ir_refinement_holds(
     const BoneIrDefinition *refined = &validated->ir.definitions[definition];
     Flow failure = flow_new(FLOW_ERROR);
     bool failed = false;
-    return check_refinement(&interpreter, definition, refined->declared_type,
+    bool holds = check_refinement(&interpreter, definition, refined->declared_type,
         refined->span, value, false, &failure, &failed, NULL);
+    frame_storage_release_spare(&interpreter);
+    return holds;
 }
 
 static const BoneHostGrant *host_registry_grant(

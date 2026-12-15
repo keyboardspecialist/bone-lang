@@ -95,7 +95,9 @@ is larger than the text diff it describes.
 1. C3: make the report smaller than the diff it describes.
 2. Performance that larger packages hit: compile time grows
    quadratically with the number of functions; a full `bone diff` of a
-   3,500-line package takes about a minute.
+   3,500-line package takes 7 to 11 seconds (it took 20 to 46 before the
+   interpreter shared values and reused frames), much of it now spent
+   locating the failures of generated inputs that refinements reject.
 3. C1: one declaration together with what it depends on.
 4. C5: a third experiment, with changes a careful diff reader gets wrong
    and an arm that has both the source and the report.

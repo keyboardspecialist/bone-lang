@@ -28,9 +28,12 @@ typedef struct {
 } Flow;
 
 typedef struct Frame Frame;
+typedef struct FrameStorage FrameStorage;
 
 struct Frame {
     Frame *parent;
+    /* Where the arrays below are kept (interpreter.c). */
+    FrameStorage *storage;
     BoneInterpreterValue *locals;
     bool *bound;
     bool *registered;
@@ -65,6 +68,8 @@ typedef struct {
        measure, and while contracts are evaluated. */
     size_t measure_cycle;
     int64_t measure;
+    /* Arrays of frames that have ended, for the frames to come. */
+    FrameStorage *spare;
 } Interpreter;
 
 /*
