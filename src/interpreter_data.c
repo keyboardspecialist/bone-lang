@@ -582,8 +582,7 @@ static bool assign_text_append(Interpreter *interpreter, const SolIrStatement *s
         return false;
     }
     SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
-    SolInterpreterValue *slot = root == NULL
-            || !sol_interpreter_charge_place(interpreter, place, span) ? NULL
+    SolInterpreterValue *slot = !sol_interpreter_charge_place(interpreter, place, span) ? NULL
         : place_slot(interpreter, root, place, keys, PLACE_WRITE);
     bool stored = slot != NULL
         && text_append(interpreter, &slot->as.text, &right.value.as.text, span);
@@ -601,8 +600,7 @@ static bool assign_compound(Interpreter *interpreter, const SolIrStatement *stat
     const SolIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
     SolSpan span = statement->span;
     SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
-    SolInterpreterValue *slot = root == NULL ? NULL
-        : place_slot(interpreter, root, place, keys, PLACE_READ);
+    SolInterpreterValue *slot = place_slot(interpreter, root, place, keys, PLACE_READ);
     if (slot != NULL && slot->kind == SOL_INTERPRETER_VALUE_TEXT
         && !sol_ir_expression_assigns(interpreter->request->ir, statement->expression,
             place->local)) {
@@ -633,7 +631,7 @@ static bool assign_compound(Interpreter *interpreter, const SolIrStatement *stat
         computed = append = true;
     }
     root = sol_interpreter_local(interpreter, place->local);
-    slot = !computed || root == NULL
+    slot = !computed
             || !sol_interpreter_charge_place(interpreter, place, span) ? NULL
         : place_slot(interpreter, root, place, keys, PLACE_WRITE);
     bool stored = slot != NULL;
@@ -680,8 +678,8 @@ Flow sol_interpreter_assign(Interpreter *interpreter, const SolIrStatement *stat
             stored = true;
         } else {
             SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
-            SolInterpreterValue *slot = root == NULL ? NULL
-                : place_slot(interpreter, root, place, &keys, PLACE_INSERT);
+            SolInterpreterValue *slot
+                = place_slot(interpreter, root, place, &keys, PLACE_INSERT);
             stored = slot != NULL;
             if (stored) slot_store(slot, &value.value);
             sol_interpreter_value_free(&value.value);

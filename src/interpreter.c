@@ -633,13 +633,10 @@ static bool clone_runtime(Interpreter *interpreter, SolSpan span,
 
 static SolInterpreterValue *lookup_local(Interpreter *interpreter,
     SolIrLocalId local, Frame **owner) {
-    for (Frame *frame = interpreter->frame; frame != NULL; frame = frame->parent) {
-        if (local < interpreter->request->ir->local_count && frame->bound[local]) {
-            if (owner != NULL) *owner = frame;
-            return &frame->locals[local];
-        }
-    }
-    return NULL;
+    Frame *frame = interpreter->frame;
+    while (!frame->bound[local]) frame = frame->parent;
+    if (owner != NULL) *owner = frame;
+    return &frame->locals[local];
 }
 
 static bool bind_local(Interpreter *interpreter, Frame *frame,
@@ -780,35 +777,24 @@ static void update_local(Interpreter *interpreter, SolIrLocalId local,
 
 static SolInterpreterValue *place_field(Interpreter *interpreter,
     SolInterpreterValue *base, const SolIrProjection *projection) {
-    const SolIr *ir = interpreter->request->ir;
-    if (base != NULL && projection->kind == SOL_IR_PROJECTION_VALUE) {
-        return base->kind == SOL_INTERPRETER_VALUE_DISTINCT ? base->as.distinct.value : NULL;
-    }
-    if (base != NULL && projection->kind == SOL_IR_PROJECTION_TUPLE_FIELD) {
-        if (base->kind != SOL_INTERPRETER_VALUE_TUPLE
-            || projection->ordinal >= base->as.aggregate.field_count) return NULL;
+    if (projection->kind == SOL_IR_PROJECTION_VALUE) return base->as.distinct.value;
+    if (projection->kind == SOL_IR_PROJECTION_TUPLE_FIELD) {
         return &base->as.aggregate.fields[projection->ordinal];
     }
-    if (base == NULL || base->kind != SOL_INTERPRETER_VALUE_RECORD
-        || base->as.aggregate.definition >= ir->definition_count) return NULL;
-    SolIrSlice fields = ir->definitions[base->as.aggregate.definition].fields;
-    if (projection->field < fields.offset
-        || projection->field - fields.offset >= fields.count) return NULL;
-    size_t ordinal = projection->field - fields.offset;
-    if (ordinal >= base->as.aggregate.field_count) return NULL;
-    return &base->as.aggregate.fields[ordinal];
+    SolIrSlice fields
+        = interpreter->request->ir->definitions[base->as.aggregate.definition].fields;
+    return &base->as.aggregate.fields[projection->field - fields.offset];
 }
 
 static SolInterpreterValue *local_place_slot(Interpreter *interpreter,
     const SolIrPlace *place, Frame **owner) {
     SolInterpreterValue *slot = lookup_local(interpreter, place->local, owner);
     const SolIr *ir = interpreter->request->ir;
-    for (size_t index = 0; slot != NULL && index < place->projections.count; ++index) {
-        if (slot->kind == SOL_INTERPRETER_VALUE_INVALID) return NULL;
+    for (size_t index = 0; index < place->projections.count; ++index) {
         slot = place_field(interpreter, slot,
             &ir->projections[place->projections.offset + index]);
     }
-    return slot != NULL && slot->kind != SOL_INTERPRETER_VALUE_INVALID ? slot : NULL;
+    return slot;
 }
 
 static const SolIrPlace *runtime_expression_place(const SolIr *ir,
@@ -1968,35 +1954,6 @@ static SolIrCallableId resolve_evidence(Interpreter *interpreter,
     return selected == NULL ? SOL_IR_NONE : selected->method;
 }
 
-static bool evidence_domain_valid(const SolIr *ir,
-    const SolIrDispatchEvidence *evidence) {
-    if (evidence->trait >= ir->definition_count
-        || evidence->requirement >= ir->callable_count
-        || ir->definitions[evidence->trait].kind != SOL_IR_DEFINITION_TRAIT
-        || ir->callables[evidence->requirement].kind
-            != SOL_IR_CALLABLE_TRAIT_REQUIREMENT
-        || ir->callables[evidence->requirement].owner != evidence->trait) return false;
-    if (evidence->forwarded) {
-        return evidence->parameter < ir->generic_parameter_count
-            && ir->generic_parameters[evidence->parameter].trait_bound
-                == evidence->trait
-            && evidence->implementation == SOL_IR_NONE
-            && evidence->method == SOL_IR_NONE && evidence->type == SOL_IR_NONE;
-    }
-    return evidence->parameter == SOL_IR_NONE
-        && evidence->implementation < ir->definition_count
-        && evidence->method < ir->callable_count && evidence->type < ir->type_count
-        && ir->definitions[evidence->implementation].kind
-            == SOL_IR_DEFINITION_IMPLEMENTATION
-        && ir->definitions[evidence->implementation].implementation_trait
-            == evidence->trait
-        && ir->definitions[evidence->implementation].implementation_target
-            == evidence->type
-        && ir->callables[evidence->method].kind
-            == SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION
-        && ir->callables[evidence->method].owner == evidence->implementation;
-}
-
 /* The type arguments and evidence a request supplies for a generic entry. */
 static bool validate_invocation_evidence(Interpreter *interpreter,
     const SolIrCallable *callable, const SolIrTypeId *type_arguments,
@@ -2019,8 +1976,7 @@ static bool validate_invocation_evidence(Interpreter *interpreter,
     }
     for (size_t index = 0; index < evidence_count; ++index) {
         const SolIrDispatchEvidence *entry = &evidence[index];
-        if (!evidence_domain_valid(ir, entry)
-            || entry->binding < callable->generic_parameters.offset
+        if (entry->binding < callable->generic_parameters.offset
             || entry->binding - callable->generic_parameters.offset
                 >= callable->generic_parameters.count
             || ir->generic_parameters[entry->binding].trait_bound != entry->trait) {
