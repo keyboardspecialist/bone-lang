@@ -223,7 +223,10 @@ function integer_literal(c: inout Checker, key: (Int64, Int64, Int64), span: Spa
 /// a `-` and may be 2^63.
 function literal_value(bytes: Bytes, span: Span, negated: Bool) -> Option<Int64> effects { pure } {
     if span.end <= span.start || span.end > length(bytes) { return Option.none }
-    if bytes[span.start] == '\'' { return character_value(bytes, span) }
+    if bytes[span.start] == '\'' {
+        let some(code) = character_value(bytes, span) else { return Option.none }
+        return Option.some(if negated { -code } else { code })
+    }
     if !(bytes[span.start] is '0' ..= '9') { return Option.none }
     var base = 10
     var at = span.start
