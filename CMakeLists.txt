@@ -451,6 +451,21 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/js_host.py
                 --bone $<TARGET_FILE:bone> --node ${BONE_NODE_EXECUTABLE})
     endif()
+    # examples/lexer, a lexer in Bone, against the C lexer on every corpus file.
+    add_executable(bone_lexer_counts tests/lexer_counts.c)
+    target_link_libraries(bone_lexer_counts PRIVATE bone_compiler)
+    bone_configure_target(bone_lexer_counts)
+    if(BONE_ENABLE_WASM_BACKEND)
+        set(BONE_LEXER_EXAMPLE_WASM --wasm)
+    else()
+        set(BONE_LEXER_EXAMPLE_WASM "")
+    endif()
+    bone_add_test(lexer_example_tests LABELS cli
+        COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/examples/lexer)
+    bone_add_test(lexer_example LABELS cli slow
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
+            --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
+            ${BONE_LEXER_EXAMPLE_WASM})
     # Its time grows with every new case; give it room beyond the unit-test limit.
     set_tests_properties(${BONE_CORPUS_TESTS} PROPERTIES
         PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
