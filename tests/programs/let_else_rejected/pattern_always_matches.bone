@@ -1,0 +1,6 @@
+module programs.let_else_rejected.pattern_always_matches
+
+function f(pair: (Int64, Int64)) -> Int64 effects { pure } {
+    let (a, b) = pair else { return 0 }
+    return a + b
+}

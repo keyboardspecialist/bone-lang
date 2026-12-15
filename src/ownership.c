@@ -680,6 +680,21 @@ static bool analyze_statement(Ownership *analysis, const BoneIrStatement *statem
         case BONE_IR_STATEMENT_LET:
             if (!analyze_expression(analysis, statement->expression, moved,
                     BONE_ACCESS_OWNED, reachable)) return false;
+            if (statement->else_block != BONE_IR_NONE && *reachable) {
+                /* The else block leaves, as a require fallback does. */
+                size_t count = analysis->local_count;
+                bool *otherwise = count == 0 ? NULL : malloc(count * sizeof(*otherwise));
+                if (count != 0 && otherwise == NULL) {
+                    return ownership_allocation_error(analysis, statement->span,
+                        "ownership let-else branch allocation failed");
+                }
+                if (count != 0) memcpy(otherwise, moved, count * sizeof(*otherwise));
+                bool otherwise_reachable = true;
+                bool valid = analyze_expression(analysis, statement->else_block,
+                    otherwise, BONE_ACCESS_OWNED, &otherwise_reachable);
+                free(otherwise);
+                if (!valid) return false;
+            }
             if (statement->pattern == BONE_IR_NONE) {
                 bool *state = *reachable
                     ? moved_state(analysis, moved, statement->local) : NULL;

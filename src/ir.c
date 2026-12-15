@@ -2313,9 +2313,11 @@ static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
         output->condition = BONE_IR_NONE;
         output->operator_kind = BONE_TOKEN_EOF;
         output->pattern = BONE_IR_NONE;
+        output->else_block = BONE_IR_NONE;
         if (source->kind == BONE_STATEMENT_LET || source->kind == BONE_STATEMENT_VAR) {
             output->kind = BONE_IR_STATEMENT_LET;
             output->expression = source->as.let_statement.value;
+            output->else_block = source->as.let_statement.else_block;
             if (source->as.let_statement.pattern == BONE_AST_NONE) {
                 output->local = lowerer->binding_locals[index];
                 continue;

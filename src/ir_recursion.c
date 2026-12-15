@@ -144,6 +144,7 @@ static void walk(const BoneIr *ir, BoneIrExpressionId id, Visit visit, void *con
                 walk(ir, statement->target, visit, context, depth);
                 walk(ir, statement->condition, visit, context, depth);
                 walk(ir, statement->expression, visit, context, depth);
+                walk(ir, statement->else_block, visit, context, depth);
                 for (size_t clause = 0; clause < statement->loop_obligations.count; ++clause) {
                     walk(ir, ir->loop_obligations[
                         statement->loop_obligations.offset + clause].expression,

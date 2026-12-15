@@ -1,0 +1,82 @@
+module programs.let_else
+
+// `let pattern = value else { … }` binds the names when the value matches
+// and otherwise runs the block, which leaves: return, fail, panic, break or
+// continue.
+
+enum Token {
+    number(value: Int64),
+    word(text: Text),
+    end,
+}
+
+enum ParseError {
+    not_a_number(text: Text),
+}
+
+function first_width(widths: List<Int64>) -> Int64 effects { pure } {
+    let some(width) = get(widths, 0) else { return 0 }
+    return width * 2
+}
+
+function number(token: Token) -> Int64 effects { fails<ParseError> } {
+    let number(value) = token else {
+        fail ParseError.not_a_number(match token {
+            word(text) => text
+            _ => "end"
+        })
+    }
+    return value
+}
+
+function sum_numbers(tokens: List<Token>) -> Int64 effects { pure } {
+    var total = 0
+    for token in tokens {
+        let end() = token else {
+            let number(value) = token else { continue }
+            total += value
+            continue
+        }
+        break
+    }
+    return total
+}
+
+function described(pair: (Int64, Option<Text>)) -> Text effects { pure } {
+    let (count, some(name)) = pair else { return "nothing" }
+    return name + " x" + to_text(count)
+}
+
+function counted(calls: inout Int64) -> Option<Int64> effects { pure } {
+    calls += 1
+    return Option.some(calls)
+}
+
+function checked(value: Option<Int64>) -> Int64 effects { panic } {
+    let some(inner) = value else { panic "no value" }
+    return inner
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console>, panic }
+{
+    console.write(to_text(first_width([4, 5])) + " " + to_text(first_width([])) + "\n")
+    let parsed = try number(Token.word("seven")) recover {
+        not_a_number(text) => { console.write("not a number: " + text + "\n")
+            0 }
+    }
+    let direct = try number(Token.number(7)) recover {
+        not_a_number(_) => 0
+    }
+    console.write(to_text(parsed + direct) + "\n")
+    console.write(to_text(sum_numbers([Token.number(1), Token.word("x"), Token.number(2),
+        Token.end, Token.number(100)])) + "\n")
+    console.write(described((3, Option.some("pear"))) + ", " + described((1, Option.none))
+        + "\n")
+    var calls = 0
+    let some(times) = counted(inout calls) else { return () }
+    console.write("calls " + to_text(calls) + " " + to_text(times) + "\n")
+    console.write(to_text(checked(Option.some(5))) + "\n")
+    console.write(to_text(checked(Option.none)) + "\n")
+}

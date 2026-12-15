@@ -2093,12 +2093,16 @@ static BoneWasmExpr lower_let_pattern(BoneWasmFunction *function,
     BoneWasmExpr matched = BinaryenBlock(module, miss, tests.items,
         (BinaryenIndex)tests.count, BinaryenTypeNone());
     bone_wasm_list_free(&tests);
-    BoneWasmExpr children[2] = {
-        matched,
-        fail(function, BONE_INTERPRETER_NO_MATCH, statement->span,
-            "let pattern did not match"),
-    };
-    return BinaryenBlock(module, done, children, 2, BinaryenTypeNone());
+    /* A miss runs the else block, which leaves. */
+    BoneWasmExpr children[3] = {matched};
+    BinaryenIndex count = 1;
+    if (statement->else_block != BONE_IR_NONE) {
+        children[count++] = BinaryenDrop(module,
+            lower_expression(function, statement->else_block));
+    }
+    children[count++] = fail(function, BONE_INTERPRETER_NO_MATCH, statement->span,
+        "let pattern did not match");
+    return BinaryenBlock(module, done, children, count, BinaryenTypeNone());
 }
 
 static BoneWasmExpr lower_statement(BoneWasmFunction *function,

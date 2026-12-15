@@ -6,14 +6,14 @@
       "program": "refutable_variant.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "let_destructure_rejected/refutable_variant.bone:5:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; use 'match' for a value that may not match\n"
+      "stderr": "let_destructure_rejected/refutable_variant.bone:5:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'\n"
     },
     {
       "name": "refutable_literal",
       "program": "refutable_literal.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "let_destructure_rejected/refutable_literal.bone:5:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; use 'match' for a value that may not match\n"
+      "stderr": "let_destructure_rejected/refutable_literal.bone:5:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'\n"
     },
     {
       "name": "var_with_a_pattern",

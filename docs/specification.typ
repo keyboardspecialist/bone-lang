@@ -401,7 +401,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   (1fr, 2.4fr),
   ([Form], [Meaning]),
   (
-    ([`let x = e`, `let x: T = e`, `let (a, b) = e`], [Immutable binding, or destructuring (@destructuring).]),
+    ([`let x = e`, `let x: T = e`, `let (a, b) = e`, `let p = e else { … }`], [Immutable binding, or destructuring, with a block that leaves when the value does not match (@destructuring).]),
     ([`var x = e`, `var x: T = e`], [Mutable local (@bindings).]),
     ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a path of fields, tuple elements and indexes rooted in one (@mutation). Compound assignment is checked `Int64` arithmetic; `+=` also appends to a `Text` or a list.]),
     ([`if c { … } else { … }`], [Expression; without `else` it is a statement.]),
@@ -1026,15 +1026,17 @@ test "a function value is data" {
 
 `let` may bind several names at once by giving a pattern in place of the name: `let (quotient, remainder) = divide(17, 5)`. The pattern is a tuple pattern or a record pattern, written as in a `match` arm (@patterns): its parts may be names, `_`, literals, variants, ranges, alternatives, and further tuple and record patterns, and a bare name inside it always binds. `let name = e` and `let _ = e` keep their meaning. Decided by the owner on 2026-12-14.
 
-- The pattern MUST be irrefutable: it matches every value of its type, which means a `match` with this pattern as its only arm would be exhaustive. A tuple or record pattern whose parts are names and `_` is irrefutable. A literal or a variant of an enum that has more than one variant is not (`BONE-MATCH-004`, whose message points to `match`).
+- The pattern MUST be irrefutable: it matches every value of its type, which means a `match` with this pattern as its only arm would be exhaustive. A tuple or record pattern whose parts are names and `_` is irrefutable. A literal, a range, or a variant of an enum that has more than one variant is not (`BONE-MATCH-004`, whose message points to `let … else` and `match`).
 - In `let (a, b): (Int64, Text) = e` the type is the type of the whole value, and the pattern is checked against it.
 - `e` is evaluated once. Then the parts are bound from left to right as written. The names are immutable bindings for the rest of the block, as with `let`. Two names in one pattern MUST differ (`BONE-RESOLVE-003`).
 - Every name binds data (`BONE-TYPE-028`, as in every pattern). A position that holds a capability or a bound operation is written `_`. A destructuring `let` uses the value of `e` the way `let x = e` does. So when `e` is a local that holds a capability, the whole local is moved, and the capability in the `_` position is not bound to anything (@value-semantics). To read the data parts of such a local without moving it, read them by field or element: `let n = pair.1`.
 - `var` declares exactly one name. `var (a, b) = e` is `BONE-PARSE-032`: destructure with `let` and copy into a `var`. A tuple of places is not a place, so `(a, b) = (b, a)` is `BONE-TYPE-025`. Parameters are names (@functions).
 
+*`let … else`.* `let pattern = e else { … }` accepts any pattern, including a refutable one. When the value matches, the names are bound as above. When it does not match, the block runs, and the block MUST NOT complete normally: like the block of `require … else` (@defects), it ends with `return`, `fail`, `panic`, `break` or `continue` (`BONE-TYPE-002`). The names are not visible in the block. If the pattern always matches, the block is unreachable (`BONE-MATCH-001`); so is the block after a plain name, `let x = e else { … }`. At the top of the pattern a bare name binds, so a payloadless variant is written `empty()`. Like `require`, `let … else` is a termination statement, which a contract or predicate block does not contain (`BONE-CONTRACT-002`).
+
 Matching counts toward the interpreter's step limit in the same way as matching a `match` arm.
 
-#listing([Destructuring with `let`.], ```bone
+#listing([Destructuring with `let`, and `let … else`.], ```bone
 module spans
 
 record Span {
@@ -1054,10 +1056,16 @@ function width(span: Span) -> Int64 effects { pure } {
     return end - start
 }
 
+function first_width(spans: List<Span>) -> Int64 effects { pure } {
+    let some(Span { start, end = stop }) = get(spans, 0) else { return 0 }
+    return stop - start
+}
+
 test "destructuring" {
     let (q, r) = divide(17, 5)
     let (_, (low, high)) = ("bounds", (q, r))
-    low == 3 && high == 2 && width(Span { start = 2, end = 7 }) == 5
+    let spans = [Span { start = 2, end = 7 }]
+    low == 3 && high == 2 && width(spans[0]) == 5 && first_width(spans) == 5 && first_width([]) == 0
 }
 ```)
 
@@ -1119,7 +1127,7 @@ test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
   ([Move-only capabilities and bound capability operations; no partial moves], [Implemented]),
   ([Copyable function values], [Implemented]),
   ([`let`, initialized `var`, place assignment, compound assignment], [Implemented]),
-  ([Destructuring `let`], [Implemented]),
+  ([Destructuring `let`; `let … else`], [Implemented]),
   ([Index places, nested places, evaluation order of assignment], [Implemented]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
   ([Record update `with`], [Implemented (@record-update)]),
@@ -2570,7 +2578,7 @@ type            := NAME type_args? | "(" ")" | "(" type ("," type)+ ","? ")"
 type_args       := "<" type ("," type)* ","? ">"
 
 block           := "{" statement* expression? "}"
-statement       := "let" let_pattern (":" type)? "=" expression
+statement       := "let" let_pattern (":" type)? "=" expression ("else" block)?
                  | "var" NAME (":" type)? "=" expression
                  | place assign_op expression
                  | "return" expression?
@@ -2729,7 +2737,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `bone patch` reports the contract check and the behavior comparison, and rejects a patch that newly breaks a contract unless given `--accept-broken` (@bone-patch).
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
-- Destructuring `let`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
+- Destructuring `let`, `let … else`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
 
 == Changed
 
@@ -2851,11 +2859,11 @@ Patterns have these codes:
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
-    ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let`, the header of a `for` loop or a quantifier.]),
+    ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let` without `else`, the header of a `for` loop or a quantifier.]),
     ([`BONE-PARSE-032`], [A pattern after `var`.]),
     ([`BONE-MATCH-003`], [The alternatives of a pattern bind different names, or one name with different types.]),
     ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
-    ([`BONE-MATCH-001`], [Also: an empty range; an unreachable alternative.]),
+    ([`BONE-MATCH-001`], [Also: an empty range; an unreachable alternative; an `else` block after a pattern that always matches.]),
   ),
 )
 

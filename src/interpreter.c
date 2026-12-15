@@ -3040,9 +3040,17 @@ static Flow bind_pattern(Interpreter *interpreter, const BoneIrStatement *statem
     size_t leaf_count = 0;
     int matched = match_pattern(interpreter, statement->pattern, value,
         leaves, &leaf_count, count, 0);
+    if (matched == 0 && statement->else_block != BONE_IR_NONE) {
+        /* The else block leaves; it has the never type. */
+        free(leaves);
+        Flow left = evaluate(interpreter, statement->else_block);
+        if (left.kind != FLOW_VALUE) return left;
+        bone_interpreter_value_free(&left.value);
+    }
     if (matched == 0) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_NO_MATCH, statement->span,
             "let pattern did not match");
+        if (statement->else_block != BONE_IR_NONE) return flow_new(FLOW_ERROR);
     }
     for (size_t index = 0; matched == 1 && index < count; ++index) {
         if (!bind_local(interpreter, interpreter->frame,

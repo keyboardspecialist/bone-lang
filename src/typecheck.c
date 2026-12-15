@@ -4340,14 +4340,30 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block)
             BonePatternId pattern = statement->as.let_statement.pattern;
             BoneLocalId local = pattern != BONE_AST_NONE ? BONE_AST_NONE
                 : bone_type_find_local(checker, BONE_LOCAL_BINDING, statement_id);
-            /* A destructuring `let` matches every value of its type. */
-            if (pattern != BONE_AST_NONE
-                && bone_type_pattern_coverage(checker, pattern, value)
-                    == BONE_COVERAGE_PART) {
+            /* A destructuring `let` matches every value of its type, unless
+               an `else` block leaves when the value does not match. */
+            BoneExprId else_block = statement->as.let_statement.else_block;
+            BonePatternCoverage coverage = pattern == BONE_AST_NONE ? BONE_COVERAGE_ALL
+                : bone_type_pattern_coverage(checker, pattern, value);
+            if (coverage == BONE_COVERAGE_PART && else_block == BONE_AST_NONE) {
                 bone_type_error(checker, "BONE-MATCH-004",
                     checker->syntax->patterns[pattern].span,
                     "this pattern does not match every value of its type; "
-                    "use 'match' for a value that may not match");
+                    "add 'else { … }' that leaves, or use 'match'");
+            }
+            if (else_block != BONE_AST_NONE) {
+                BoneType leaves = bone_type_expression(checker, else_block);
+                if (coverage == BONE_COVERAGE_ALL) {
+                    bone_type_error(checker, "BONE-MATCH-001",
+                        checker->syntax->expressions[else_block].span,
+                        "this else block never runs: the pattern matches every value "
+                        "of its type");
+                } else if (leaves.kind != BONE_TYPE_NEVER && leaves.kind != BONE_TYPE_ERROR) {
+                    bone_type_error(checker, "BONE-TYPE-002",
+                        checker->syntax->expressions[else_block].span,
+                        "the else block of a 'let' must leave: end it with 'return', "
+                        "'fail', 'panic', 'break' or 'continue'");
+                }
             }
             /* A generic function has no one type to be a value of. */
             if (value.kind == BONE_TYPE_FUNCTION

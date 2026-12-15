@@ -617,6 +617,8 @@ static void bone_package_relocate_arenas(BoneSyntaxTree *tree, BoneArenaOffsets 
                 entry->as.let_statement.name, base);
             entry->as.let_statement.pattern = bone_relocate_id(
                 entry->as.let_statement.pattern, o.patterns);
+            entry->as.let_statement.else_block = bone_relocate_id(
+                entry->as.let_statement.else_block, o.expressions);
             entry->as.let_statement.value = bone_relocate_id(
                 entry->as.let_statement.value, o.expressions
             );

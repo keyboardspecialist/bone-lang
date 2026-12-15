@@ -201,12 +201,14 @@ typedef struct {
     union {
         /* `let name = value`, or with a pattern in place of the name,
            `let (a, b) = value`: then `pattern` is set and `name` is empty;
-           otherwise `pattern` is BONE_AST_NONE. */
+           otherwise `pattern` is BONE_AST_NONE. `let p = value else { … }`
+           sets `else_block`, which runs when the value does not match. */
         struct {
             BoneSpan name;
             BoneExprId value;
             BoneTypeId type_id;
             BonePatternId pattern;
+            BoneExprId else_block;
         } let_statement;
         struct {
             BoneExprId target;

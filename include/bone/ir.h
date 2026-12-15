@@ -428,6 +428,9 @@ typedef struct {
        BONE_IR_NONE for every other statement. */
     BoneIrPatternId pattern;
     BoneIrSlice bindings;
+    /* `let pattern = expression else { … }`: the block, of the never type,
+       that runs when the value does not match; otherwise BONE_IR_NONE. */
+    BoneIrExpressionId else_block;
 } BoneIrStatement;
 
 typedef enum {

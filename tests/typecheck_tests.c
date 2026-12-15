@@ -3401,6 +3401,24 @@ static void test_destructuring_let(void) {
     CHECK(diagnostic_count(&compilation, "BONE-MATCH-004") == 2);
     free_compilation(&compilation);
 
+    /* With an else block that leaves, the pattern may be refutable; the
+       block must leave, and is unreachable after a pattern that always
+       matches. */
+    static const char otherwise[] =
+        "module m\n"
+        "function f(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {\n"
+        "    let some(x) = o else { return 0 }\n"
+        "    let (y, true) = p else { return 1 }\n"
+        "    let (z, _) = p else { return 2 }\n"
+        "    let some(w) = o else { 3 }\n"
+        "    return x + y + z + w\n"
+        "}\n";
+    CHECK(compile_source(&compilation, otherwise));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "{ return 2 }"));
+    CHECK(diagnostic_at(&compilation, "BONE-TYPE-002", "{ 3 }"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-004") == 0);
+    free_compilation(&compilation);
+
     /* The names are typed from the value; a wrong use is reported once. */
     static const char mistyped[] =
         "module m\n"

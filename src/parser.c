@@ -2929,14 +2929,21 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                 : "expected '=' after binding name");
         value = bone_parser_expression(parser, 1);
         bone_parser_check_multiline_record(parser, value);
+        BoneExprId else_block = BONE_AST_NONE;
+        if (bone_parser_match(parser, BONE_TOKEN_ELSE)) {
+            else_block = bone_parser_block_expression(parser);
+        }
         statement.kind = mutable ? BONE_STATEMENT_VAR : BONE_STATEMENT_LET;
         statement.as.let_statement.name = name.span;
         statement.as.let_statement.value = value;
         statement.as.let_statement.type_id = type_id;
         statement.as.let_statement.pattern = pattern;
+        statement.as.let_statement.else_block = else_block;
         statement.span = (BoneSpan){
             .start = start.span.start,
-            .end = value != BONE_AST_NONE ? parser->tree->expressions[value].span.end
+            .end = else_block != BONE_AST_NONE
+                ? parser->tree->expressions[else_block].span.end
+                : value != BONE_AST_NONE ? parser->tree->expressions[value].span.end
                 : type_id != BONE_AST_NONE ? type_span.end
                 : pattern != BONE_AST_NONE ? parser->tree->patterns[pattern].span.end
                 : name.span.end,

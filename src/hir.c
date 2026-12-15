@@ -935,6 +935,10 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
         } else if (statement->kind == BONE_STATEMENT_LET
             || statement->kind == BONE_STATEMENT_VAR) {
             bone_resolver_expression(resolver, statement->as.let_statement.value);
+            /* The names a `let` binds are not visible in its `else`. */
+            if (statement->as.let_statement.else_block != BONE_AST_NONE) {
+                bone_resolver_expression(resolver, statement->as.let_statement.else_block);
+            }
             if (statement->as.let_statement.pattern != BONE_AST_NONE) {
                 bone_resolver_pattern_bindings(
                     resolver, statement->as.let_statement.pattern);

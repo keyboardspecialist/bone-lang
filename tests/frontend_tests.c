@@ -3507,6 +3507,7 @@ static void test_destructuring_syntax(void) {
         "    let Point { x, y = _ } = q\n"
         "    let wrapped(v): Wrapped = o\n"
         "    let c = a\n"
+        "    let some(d) = o else { return () }\n"
         "}\n");
     CHECK(parse.clean);
     const BonePattern *tuple = data_let_pattern(&parse, 0);
@@ -3526,6 +3527,11 @@ static void test_destructuring_syntax(void) {
     const BoneStatement *plain = data_statement(&parse, 3);
     CHECK(plain != NULL && plain->as.let_statement.pattern == BONE_AST_NONE);
     CHECK(plain != NULL && span_text_equal(&parse.source, plain->as.let_statement.name, "c"));
+    CHECK(plain != NULL && plain->as.let_statement.else_block == BONE_AST_NONE);
+    const BoneStatement *otherwise = data_statement(&parse, 4);
+    CHECK(otherwise != NULL && otherwise->as.let_statement.else_block != BONE_AST_NONE);
+    CHECK(otherwise != NULL && span_text_equal(&parse.source, otherwise->span,
+        "let some(d) = o else { return () }"));
     data_parse_close(&parse);
 
     CHECK(parse_has_code("module bad\nfunction f(p: (Int64, Int64)) -> () { var (a, b) = p }\n",
