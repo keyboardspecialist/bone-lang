@@ -245,6 +245,8 @@ static void test_blank_line_collapse_and_final_newline(void) {
     bone_formatted_free(&formatted);
 }
 
+static void check_formats_to(const char *source, const char *expected);
+
 static void test_continuation_indentation(void) {
     static const char source_text[] =
         "module continuation\n"
@@ -270,6 +272,52 @@ static void test_continuation_indentation(void) {
     check_output(&formatted, expected);
     bone_diagnostics_free(&diagnostics);
     bone_formatted_free(&formatted);
+
+    /* A line that begins with a binary operator, or follows a line that ends
+       with one, continues an expression and is indented once more; what its
+       brackets enclose is indented from it, and their closing line returns
+       to it. A unary `-` or `!` begins no continuation. */
+    check_formats_to(
+        "module continuation\n"
+
+        "function f(a: Int64, b: Int64) -> Bool {\n"
+        "let total = a +\n"
+        "b\n"
+        "// a comment\n"
+        "let ok = total == 1\n"
+        "&& g(\n"
+        "a,\n"
+        ")\n"
+        "|| b > 0\n"
+        "if ok\n"
+        "&& b < 0 {\n"
+        "return false\n"
+        "}\n"
+        "return match a {\n"
+        "-1 => false\n"
+        "_ => !ok\n"
+        "}\n"
+        "}\n",
+        "module continuation\n"
+
+        "function f(a: Int64, b: Int64) -> Bool {\n"
+        "    let total = a +\n"
+        "        b\n"
+        "    // a comment\n"
+        "    let ok = total == 1\n"
+        "        && g(\n"
+        "            a,\n"
+        "        )\n"
+        "        || b > 0\n"
+        "    if ok\n"
+        "        && b < 0 {\n"
+        "            return false\n"
+        "        }\n"
+        "    return match a {\n"
+        "        -1 => false\n"
+        "        _ => !ok\n"
+        "    }\n"
+        "}\n");
 }
 
 static void test_malformed_source_preserves_output(void) {
@@ -603,7 +651,7 @@ static void test_alternative_and_range_pattern_formatting(void) {
         "    return match p {\n"
         "        (0, _) | (_, 0) => 0,\n"
         "        (1, _)\n"
-        "        | (_, 1) => 1,\n"
+        "            | (_, 1) => 1,\n"
         "        (-3 .. 0, 2 .. -1) => 3\n"
         "        _ => 2\n"
         "    }\n"
