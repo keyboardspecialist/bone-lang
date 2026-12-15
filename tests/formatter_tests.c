@@ -591,17 +591,18 @@ static void test_literal_pattern_formatting(void) {
     bone_formatted_free(&formatted);
 }
 
-static void test_alternative_pattern_formatting(void) {
+static void test_alternative_and_range_pattern_formatting(void) {
     static const char source[] =
         "module m\nfunction f(p:(Int64,Int64))->Int64{\nreturn match p{\n"
-        "(0,_)|(_,0)=>0,\n(1,_)\n|(_,1)=>1\n_=>2\n}\n}\n";
+        "(0,_)|(_,0)=>0,\n(1,_)\n|(_,1)=>1,\n(-3..0,2..- 1)=>3\n_=>2\n}\n}\n";
     static const char expected[] =
         "module m\n"
         "function f(p: (Int64, Int64)) -> Int64 {\n"
         "    return match p {\n"
         "        (0, _) | (_, 0) => 0,\n"
         "        (1, _)\n"
-        "        | (_, 1) => 1\n"
+        "        | (_, 1) => 1,\n"
+        "        (-3 .. 0, 2 .. -1) => 3\n"
         "        _ => 2\n"
         "    }\n"
         "}\n";
@@ -1099,7 +1100,7 @@ int main(void) {
     test_tuple_formatting();
     test_nested_pattern_formatting();
     test_literal_pattern_formatting();
-    test_alternative_pattern_formatting();
+    test_alternative_and_range_pattern_formatting();
     test_keyword_and_parenthesis_spacing();
     test_trailing_comma_added_to_multiline_lists();
     test_trailing_comma_removed_from_single_line_lists();

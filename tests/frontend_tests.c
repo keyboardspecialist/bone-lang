@@ -3551,6 +3551,7 @@ static void test_alternative_syntax(void) {
         "    let (a, 0) | (0, a)\n"
         "        | (a, _) = p\n"
         "    let (b, some(1 | 2)) = q\n"
+        "    let (-5 .. -1, c) = r\n"
         "}\n");
     CHECK(parse.clean);
     const BonePattern *top = data_let_pattern(&parse, 0);
@@ -3571,10 +3572,32 @@ static void test_alternative_syntax(void) {
     }
     const BonePattern *nested = data_let_pattern(&parse, 1);
     CHECK(nested != NULL && nested->kind == BONE_PATTERN_TUPLE);
+    /* A range holds its two bounds, each a literal with its sign. */
+    const BonePattern *ranged = data_let_pattern(&parse, 2);
+    CHECK(ranged != NULL && ranged->kind == BONE_PATTERN_TUPLE);
+    if (ranged != NULL) {
+        const BonePattern *range = &parse.tree.patterns[
+            parse.tree.pattern_bindings[ranged->first_binding].pattern];
+        CHECK(range->kind == BONE_PATTERN_RANGE
+            && span_text_equal(&parse.source, range->span, "-5 .. -1"));
+        BonePatternBindingId low = range->first_binding;
+        CHECK(low != BONE_AST_NONE);
+        if (low != BONE_AST_NONE) {
+            BonePatternBindingId high = parse.tree.pattern_bindings[low].next;
+            const BonePattern *low_pattern
+                = &parse.tree.patterns[parse.tree.pattern_bindings[low].pattern];
+            CHECK(low_pattern->kind == BONE_PATTERN_INTEGER
+                && span_text_equal(&parse.source, low_pattern->span, "-5"));
+            CHECK(high != BONE_AST_NONE && span_text_equal(&parse.source,
+                parse.tree.patterns[parse.tree.pattern_bindings[high].pattern].span, "-1"));
+        }
+    }
     data_parse_close(&parse);
 
     CHECK(parse_has_code("module bad\nfunction f(c: Color) -> Int64 {\n"
         "    return match c { red || green => 0\n _ => 1 }\n}\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64, n: Int64) -> Int64 {\n"
+        "    return match v { 0 .. n => 0\n _ => 1 }\n}\n", "BONE-PARSE-016"));
     CHECK(parse_has_code("module ok\nfunction f(c: Color, d: Color) -> Bool {\n"
         "    return c is red || d is green | blue\n}\n", NULL));
     CHECK(parse_has_code("module bad\nfunction f(v: Int64) -> Int64 effects { fails<E> }\n"

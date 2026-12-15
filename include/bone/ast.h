@@ -327,6 +327,9 @@ typedef enum {
     BONE_PATTERN_TEXT,
     /* Alternatives, `p | q`: the children are the alternatives in order. */
     BONE_PATTERN_OR,
+    /* An Int64 range, `0 .. 10`: two BONE_PATTERN_INTEGER children, the low
+       bound and the high bound, which the range does not include. */
+    BONE_PATTERN_RANGE,
 } BonePatternKind;
 
 typedef struct {

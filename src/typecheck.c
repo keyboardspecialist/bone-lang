@@ -6115,6 +6115,40 @@ static size_t bone_type_pattern_child_count(
     return count;
 }
 
+/*
+ * The Int64 values a literal or range pattern matches, as the inclusive
+ * interval [*low, *high]; false when it is neither or a bound does not parse.
+ * A range's high bound is excluded, so an empty range has *low > *high.
+ */
+static bool bone_type_pattern_interval(
+    const BoneTypeChecker *checker, BonePatternId pattern_id, int64_t *low, int64_t *high
+) {
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_INTEGER) {
+        if (!bone_integer_pattern_value(checker->source, pattern->span, low)) return false;
+        *high = *low;
+        return true;
+    }
+    if (pattern->kind != BONE_PATTERN_RANGE || pattern->first_binding == BONE_AST_NONE) {
+        return false;
+    }
+    const BonePatternBinding *first = &checker->syntax->pattern_bindings[pattern->first_binding];
+    if (first->next == BONE_AST_NONE) return false;
+    const BonePatternBinding *second = &checker->syntax->pattern_bindings[first->next];
+    int64_t end = 0;
+    if (!bone_integer_pattern_value(checker->source,
+            checker->syntax->patterns[first->pattern].span, low)
+        || !bone_integer_pattern_value(checker->source,
+            checker->syntax->patterns[second->pattern].span, &end)) return false;
+    if (end == INT64_MIN) {
+        *high = INT64_MIN;
+        if (*low == INT64_MIN) *low = INT64_MAX;
+        return true;
+    }
+    *high = end - 1;
+    return true;
+}
+
 static bool bone_type_pattern(
     BoneTypeChecker *checker,
     BonePatternId pattern_id,
@@ -6192,6 +6226,29 @@ static bool bone_type_pattern(
             return false;
         }
         return true;
+    }
+    if (pattern->kind == BONE_PATTERN_RANGE) {
+        if (expected.kind == BONE_TYPE_ERROR) return false;
+        if (expected.kind != BONE_TYPE_INT64) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
+                "a range pattern requires an exact Int64 value");
+            return false;
+        }
+        bool valid = true;
+        for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+            child = checker->syntax->pattern_bindings[child].next) {
+            valid = bone_type_pattern(checker, checker->syntax->pattern_bindings[child].pattern,
+                expected, depth + 1) && valid;
+        }
+        int64_t low = 0;
+        int64_t high = 0;
+        if (valid && bone_type_pattern_interval(checker, pattern_id, &low, &high)
+            && low > high) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
+                "this range matches nothing: its first bound must be less than its second");
+            return false;
+        }
+        return valid;
     }
     if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
         bool integer = pattern->kind == BONE_PATTERN_INTEGER;
@@ -6364,9 +6421,10 @@ static bool bone_type_pattern_constructor(
     }
     /* A literal is a constructor of no fields among infinitely many; it is
        identified by its pattern and compared by value. */
-    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
+    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT
+        || pattern->kind == BONE_PATTERN_RANGE) {
         *constructor = (BoneMatchConstructor){
-            pattern->kind == BONE_PATTERN_INTEGER ? 4 : 5, pattern_id
+            pattern->kind == BONE_PATTERN_TEXT ? 5 : 4, pattern_id
         };
         return true;
     }
@@ -6450,6 +6508,15 @@ static bool bone_type_match_constructor_same(
     BoneMatchConstructor left,
     BoneMatchConstructor right
 ) {
+    /* Kind 7 is one Int64 value, held in the id: a literal or range
+       pattern (kind 4) is the same when it contains the value. */
+    if (left.kind == 4 && right.kind == 7) {
+        int64_t low = 0;
+        int64_t high = 0;
+        int64_t value = (int64_t)right.id;
+        return bone_type_pattern_interval(checker, left.id, &low, &high)
+            && low <= value && value <= high;
+    }
     if (left.kind != right.kind) return false;
     if (left.kind == 4) {
         int64_t left_value = 0;
@@ -6758,6 +6825,82 @@ static bool bone_type_match_useful(
     size_t depth,
     size_t *steps,
     bool *overflow
+);
+
+static int bone_type_compare_int64(const void *left, const void *right) {
+    int64_t a = *(const int64_t *)left;
+    int64_t b = *(const int64_t *)right;
+    return (a > b) - (a < b);
+}
+
+/*
+ * Usefulness of a candidate whose first cell is an Int64 literal or range.
+ * Its interval is split at the bounds of the rows' literals and ranges into
+ * pieces that each row either contains or misses; the candidate is useful
+ * when, for one piece, the rows that contain it leave the rest of the
+ * candidate useful.
+ */
+static bool bone_type_match_useful_interval(
+    BoneTypeChecker *checker,
+    const BoneMatchMatrix *matrix,
+    const BoneMatchCell *candidate,
+    const BoneType *types,
+    size_t depth,
+    size_t *steps,
+    bool *overflow
+) {
+    int64_t low = 0;
+    int64_t high = 0;
+    if (!bone_type_pattern_interval(checker, candidate[0].pattern, &low, &high)
+        || low > high) return false;
+    /* The pieces start at `low` and at every row bound inside the interval. */
+    int64_t *starts = malloc((2 * matrix->row_count + 1) * sizeof(*starts));
+    if (starts == NULL) {
+        checker->allocation_failed = true;
+        return false;
+    }
+    size_t count = 0;
+    starts[count++] = low;
+    for (size_t row = 0; row < matrix->row_count; ++row) {
+        int64_t row_low = 0;
+        int64_t row_high = 0;
+        if (!bone_type_pattern_interval(checker,
+                matrix->cells[row * matrix->column_count].pattern, &row_low, &row_high)
+            || row_low > row_high) continue;
+        if (row_low > low && row_low <= high) starts[count++] = row_low;
+        if (row_high >= low && row_high < high) starts[count++] = row_high + 1;
+    }
+    qsort(starts, count, sizeof(*starts), bone_type_compare_int64);
+    bool found = false;
+    for (size_t index = 0; index < count && !*overflow; ++index) {
+        if (index != 0 && starts[index] == starts[index - 1]) continue;
+        BoneMatchMatrix specialized;
+        if (!bone_type_match_specialize(checker, matrix,
+                (BoneMatchConstructor){7, (size_t)starts[index]}, 0, NULL,
+                &specialized, overflow)) {
+            if (!*overflow) checker->allocation_failed = true;
+            break;
+        }
+        bool useful = bone_type_match_useful(checker, &specialized, candidate + 1,
+            types + 1, depth + 1, steps, overflow);
+        free(specialized.cells);
+        if (useful) {
+            found = true;
+            if (!checker->tracking_alternatives) break;
+        }
+    }
+    free(starts);
+    return found;
+}
+
+static bool bone_type_match_useful(
+    BoneTypeChecker *checker,
+    const BoneMatchMatrix *matrix,
+    const BoneMatchCell *candidate,
+    const BoneType *types,
+    size_t depth,
+    size_t *steps,
+    bool *overflow
 ) {
     if (*overflow) return false;
     if (depth >= 64 || (*steps)++ >= 8192) {
@@ -6847,6 +6990,10 @@ static bool bone_type_match_useful(
     BoneMatchConstructor direct;
     bool has_direct = bone_type_pattern_constructor(
         checker, candidate[0].pattern, &direct);
+    if (has_direct && direct.kind == 4) {
+        return bone_type_match_useful_interval(checker, matrix, candidate, types,
+            depth, steps, overflow);
+    }
     BoneDefId definition = bone_type_nominal_definition(checker, types[0]);
     bool product = bone_type_application(checker->types, types[0]) != NULL
         && bone_type_application(checker->types, types[0])->constructor
@@ -6957,7 +7104,8 @@ static bool bone_type_pattern_has_literal(
 ) {
     if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return false;
     const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
-    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
+    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT
+        || pattern->kind == BONE_PATTERN_RANGE) {
         return true;
     }
     for (BonePatternBindingId child = pattern->first_binding;
@@ -7299,6 +7447,7 @@ static bool bone_type_error_pattern_fits(
         case BONE_PATTERN_BOOL:
             return type.kind == BONE_TYPE_BOOL;
         case BONE_PATTERN_INTEGER:
+        case BONE_PATTERN_RANGE:
             return type.kind == BONE_TYPE_INT64;
         case BONE_PATTERN_TEXT:
             return type.kind == BONE_TYPE_TEXT;

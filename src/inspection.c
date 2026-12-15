@@ -254,7 +254,7 @@ static const char *bone_inspection_expr_kind(BoneExprKind kind) {
 static const char *bone_inspection_pattern_kind(BonePatternKind kind) {
     static const char *const names[] = {
         "wildcard", "variant", "bool", "binding", "record", "tuple", "integer", "text",
-        "alternatives"
+        "alternatives", "range"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }

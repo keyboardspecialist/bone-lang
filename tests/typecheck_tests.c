@@ -3413,7 +3413,7 @@ static void test_destructuring_let(void) {
     free_compilation(&compilation);
 }
 
-static void test_alternatives(void) {
+static void test_alternatives_and_ranges(void) {
     static const char valid[] =
         "module m\n"
         "enum Shape { circle(radius: Int64), ring(radius: Int64, width: Int64), empty, }\n"
@@ -3484,6 +3484,25 @@ static void test_alternatives(void) {
         "}\n";
     CHECK(compile_source(&compilation, exponential));
     CHECK(diagnostic_count(&compilation, "BONE-MATCH-002") == 1);
+    free_compilation(&compilation);
+    /* Ranges split at each other's bounds: an arm is unreachable only when
+       earlier ranges and literals cover all of it. */
+    static const char ranges[] =
+        "module m\n"
+        "function f(p: (Int64, Bool)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (0 .. 5, true) => 1,\n"
+        "        (5 .. 10, _) => 2,\n"
+        "        (3 .. 7, true) => 3,\n"
+        "        (2 .. 8, false) => 4,\n"
+        "        (6, false) => 5,\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, ranges));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "(3 .. 7, true)"));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "(6, false)"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 2);
     free_compilation(&compilation);
 }
 
@@ -3573,7 +3592,7 @@ int main(void) {
     test_collection_and_iteration_types();
     test_collection_and_iteration_diagnostics();
     test_destructuring_let();
-    test_alternatives();
+    test_alternatives_and_ranges();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

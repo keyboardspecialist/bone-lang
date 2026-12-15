@@ -2181,6 +2181,7 @@ static bool bone_ir_lower_pattern(
         case BONE_PATTERN_INTEGER: pattern->kind = BONE_IR_PATTERN_INTEGER; break;
         case BONE_PATTERN_TEXT: pattern->kind = BONE_IR_PATTERN_TEXT; break;
         case BONE_PATTERN_OR: pattern->kind = BONE_IR_PATTERN_OR; break;
+        case BONE_PATTERN_RANGE: pattern->kind = BONE_IR_PATTERN_RANGE; break;
     }
     pattern->type = bone_ir_type(lowerer, lowerer->types->pattern_types[source_id]);
     pattern->span = source->span;

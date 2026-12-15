@@ -1460,10 +1460,43 @@ static BonePatternId bone_parser_alternative(
         bone_parser_advance(parser);
         BoneToken literal = token;
         if (token.kind == BONE_TOKEN_MINUS) literal = bone_parser_advance(parser);
-        return bone_parser_add_pattern(parser, (BonePattern){
+        BonePatternId low = bone_parser_add_pattern(parser, (BonePattern){
             .kind = token.kind == BONE_TOKEN_STRING ? BONE_PATTERN_TEXT : BONE_PATTERN_INTEGER,
             .span = {.start = token.span.start, .end = literal.span.end},
             .first_binding = BONE_AST_NONE,
+        });
+        if (token.kind == BONE_TOKEN_STRING || bone_parser_kind(parser) != BONE_TOKEN_DOT_DOT
+            || low == BONE_AST_NONE) {
+            return low;
+        }
+        /* A range, `low .. high`: both bounds are Int64 literals. */
+        bone_parser_advance(parser);
+        BoneToken high = bone_parser_current(parser);
+        bool negative = high.kind == BONE_TOKEN_MINUS
+            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_INTEGER;
+        if (high.kind != BONE_TOKEN_INTEGER && !negative) {
+            bone_parser_error(parser, "BONE-PARSE-016", high,
+                "a range bound is an Int64 literal");
+            return BONE_AST_NONE;
+        }
+        bone_parser_advance(parser);
+        BoneToken high_literal = negative ? bone_parser_advance(parser) : high;
+        BonePatternId upper = bone_parser_add_pattern(parser, (BonePattern){
+            .kind = BONE_PATTERN_INTEGER,
+            .span = {.start = high.span.start, .end = high_literal.span.end},
+            .first_binding = BONE_AST_NONE,
+        });
+        BonePatternBindingId first = BONE_AST_NONE;
+        BonePatternBindingId last = BONE_AST_NONE;
+        if (upper == BONE_AST_NONE
+            || !bone_parser_pattern_child(parser, &first, &last, low, (BoneSpan){0})
+            || !bone_parser_pattern_child(parser, &first, &last, upper, (BoneSpan){0})) {
+            return BONE_AST_NONE;
+        }
+        return bone_parser_add_pattern(parser, (BonePattern){
+            .kind = BONE_PATTERN_RANGE,
+            .span = {.start = token.span.start, .end = high_literal.span.end},
+            .first_binding = first,
         });
     }
     if (token.kind == BONE_TOKEN_LEFT_PAREN) {
@@ -1619,6 +1652,11 @@ static BonePatternId bone_parser_pattern_depth(
     BonePatternId last = first;
     while (last != BONE_AST_NONE) {
         BoneToken separator = bone_parser_current(parser);
+        if (separator.kind == BONE_TOKEN_DOT_DOT) {
+            bone_parser_error(parser, "BONE-PARSE-016", separator,
+                "a range bound is an Int64 literal");
+            return BONE_AST_NONE;
+        }
         if (separator.kind != BONE_TOKEN_PIPE) break;
         if (parser->contract_context == BONE_PARSER_CONTRACT_FAILS) {
             bone_parser_error(parser, "BONE-PARSE-016", separator,

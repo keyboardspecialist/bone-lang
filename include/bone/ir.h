@@ -442,6 +442,9 @@ typedef enum {
     /* Alternatives: the children are tried in order, and the first that
        matches binds. */
     BONE_IR_PATTERN_OR,
+    /* Two BONE_IR_PATTERN_INTEGER children, the low bound and the excluded
+       high bound. */
+    BONE_IR_PATTERN_RANGE,
 } BoneIrPatternKind;
 
 typedef struct {

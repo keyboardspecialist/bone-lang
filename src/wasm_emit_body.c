@@ -1600,6 +1600,16 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
                 BinaryenBinary(module, BinaryenNeInt64(), get(function, subject),
                     constant(function, pattern->integer)), NULL));
             return;
+        case BONE_IR_PATTERN_RANGE: {
+            const BoneIrPatternChild *bounds = &ir->pattern_children[pattern->children.offset];
+            push(function, tests, BinaryenBreak(module, miss,
+                BinaryenBinary(module, BinaryenLtSInt64(), get(function, subject),
+                    constant(function, ir->patterns[bounds[0].pattern].integer)), NULL));
+            push(function, tests, BinaryenBreak(module, miss,
+                BinaryenBinary(module, BinaryenGeSInt64(), get(function, subject),
+                    constant(function, ir->patterns[bounds[1].pattern].integer)), NULL));
+            return;
+        }
         case BONE_IR_PATTERN_TEXT: {
             BoneWasmExpr operands[2] = {
                 get(function, subject),
