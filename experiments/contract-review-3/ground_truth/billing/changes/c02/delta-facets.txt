@@ -1,0 +1,22 @@
+changed public enum billing.commands::Command
+  variant added: prices(sku: Text)
+changed public function billing.commands::execute (body)
+changed public function billing.commands::explain_invoice (body)
+changed function billing.commands::invoice_command (body, documentation)
+changed function billing.commands::order_of (body, documentation)
+changed public function billing.commands::parse_commands (body)
+changed public enum billing.invoices::InvoiceError
+  variant added: bad_quantity(sku: Text, quantity: Int64)
+changed public type billing.pricing::Quantity (documentation)
+  predicate was: self > 0 && self <= 10_000
+  predicate now: self > 0 && self <= 100_000
+changed public function billing.pricing::with_break
+  requires added: min_quantity > 1 && min_quantity <= 100_000
+  requires removed: min_quantity > 1 && min_quantity <= 10_000
+  contract: changed (unknown)
+added public function billing.statements::price_list
+
+summary
+  public API: 1 added, 0 removed, 3 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  behavior: unknown (not analyzed)

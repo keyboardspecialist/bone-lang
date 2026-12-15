@@ -1,0 +1,18 @@
+changed public enum billing.commands::Command
+  variant added: list_promos
+changed public function billing.commands::execute (body)
+changed public function billing.commands::explain_pricing (body)
+changed public function billing.commands::parse_commands (body)
+changed public enum billing.pricing::PricingError
+  variant added: promo_repeated(code: Text)
+added public function billing.pricing::check_combination
+changed public function billing.pricing::order_discount (body, documentation)
+  fails added: promo_repeated(_)
+  failure: fails more (may break callers)
+added public function billing.pricing::repeated_code
+added public function billing.statements::promo_line
+
+summary
+  public API: 3 added, 0 removed, 2 changed in signature or shape
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  behavior: unknown (not analyzed)

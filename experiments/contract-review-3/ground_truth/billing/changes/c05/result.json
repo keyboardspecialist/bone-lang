@@ -1,0 +1,23 @@
+{
+  "kind": "G3",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 107,
+  "lines_removed": 16,
+  "declarations_touched": 9,
+  "touched": [
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::parse_commands",
+    "billing.pricing::DiscountPolicy",
+    "billing.pricing::order_discount",
+    "billing.pricing::tier_fits",
+    "billing.pricing::volume_rate",
+    "billing.pricing::with_cap",
+    "billing.pricing::with_tier"
+  ],
+  "report_bytes": 8569,
+  "diff_bytes": 8900
+}

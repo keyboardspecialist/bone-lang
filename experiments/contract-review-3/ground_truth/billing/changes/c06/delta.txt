@@ -1,0 +1,158 @@
+changed public enum billing.commands::Command
+  variant added: quote(customer: Text, day: Int64, lines: List<(Text, Int64)>, promos: List<Text>)
+changed public function billing.commands::parse_commands (body)
+  contract honored: on 211 inputs (11 from the tests)
+  behavior: differs on 1 of 211 inputs (11 from the tests); allowed by the contract
+    with: words = ["quote", ""]
+    was: failed with ParseError.unknown_command(1, "quote")
+    now: failed with ParseError.missing_value(3)
+  (45 unchanged lines)
+             let stackable = try choice_at(words, index + 7, "stack", "solo")
+             commands += [Command.add_promo(code, percent, value, minimum, first, last, stackable)]
+             index += 8
+-        } else if word == "invoice" {
++        } else if word == "invoice" || word == "quote" {
+             let customer = try word_at(words, index + 1)
+             let day = try number_at(words, index + 2)
+             let body = try invoice_body(words, index + 3)
+-            commands += [Command.invoice(customer, day, body.0, body.1)]
++            if word == "invoice" {
++                commands += [Command.invoice(customer, day, body.0, body.1)]
++            } else {
++                commands += [Command.quote(customer, day, body.0, body.1)]
++            }
+             index = body.2
+         } else if word == "pay" || word == "refund" {
+             let customer = try word_at(words, index + 1)
+  (45 unchanged lines)
+added function billing.commands::prepare_order
++/// The customer, the order and the promotions of an invoice or a quote
++/// command, each looked up in books.
++function prepare_order(books: Books, customer_id: Text, lines: List<(Text, Int64)>, codes: List<Text>) -> (Customer, List<OrderLine>, List<Promo>)
++effects { fails<InvoiceError> }
++{
++    let customer = try find_customer(books.customers, customer_id) recover {
++        found: Customer => found
++        error: CustomerError => {
++            fail InvoiceError.credit(error)
++        }
++    }
++    var promos: List<Promo> = []
++    for code in codes {
++        promos += [try find_promo(books.promos, code) recover {
++                found: Promo => found
++                error: PricingError => {
++                    fail InvoiceError.pricing(error)
++                }
++            }]
++    }
++    return (customer, try order_of(lines), promos)
++}
+added function billing.commands::quote_command
++/// What customer's order would come to on day, priced exactly as an
++/// invoice, without numbering, issuing or posting anything: the lines, the
++/// tax by category and the totals. A customer on hold gets no quote; the
++/// credit limit is not checked, since nothing is owed yet.
++function quote_command(books: Books, customer_id: Text, day: Int64, lines: List<(Text, Int64)>, codes: List<Text>) -> List<Text>
++effects { fails<InvoiceError> }
++requires {
++    consistent(books)
++    day >= 0 && day <= 1_000_000
++}
++{
++    let prepared = try prepare_order(books, customer_id, lines, codes)
++    let draft = try build_invoice(next_number(books.invoices), prepared.0, books.catalog, books.policy, books.taxes, prepared.1, prepared.2, day)
++    let detail = invoice_detail(draft)
++    var text = ["quote for " + customer_id + " on day " + to_text(day) + ", due day " + to_text(draft.value.due_day) + " if issued"]
++    for i in 1 .. length(detail) {
++        text += [detail[i]]
++    }
++    return text
++}
+changed public function billing.invoices::build_invoice (body)
+  fails added: credit(_)
+  failure: fails more (may break callers)
+  contract broken: on 2 of 213 inputs (13 from the tests), as before the change
+  behavior: differs on 23 of 213 inputs (13 from the tests); all allowed by the contract
+    with: number = 1, customer = Customer(CustomerRecord { id = "e", name = "", region = "A", credit_limit = Cents(0), terms_days = 0, tax_exempt = false, on_hold = true }), catalog = ["WID": Product(ProductRecord { sku = "WID", name = "", category =...
+    was: returned Invoice(InvoiceRecord { number = 1, customer = "e", issue_day = 0, due_day = 0, lines = [InvoiceLine(LineRecord { sku = "WID", description = "", category = TaxCategory.standard, quantity = Quantity(1), unit_cents = Cents(1), gross ...
+    now: failed with InvoiceError.credit(CustomerError.on_hold("e"))
+  (18 unchanged lines)
+ }
+ fails {
+     InvoiceError.empty_order when length(order) == 0
++    credit(_)
+     pricing(_)
+     too_large(_)
+ }
+ {
+-    var products: List<Product> = []
+-    var grosses: List<Int64> = []
++    let priced = try price_order(customer, catalog, order)
++    let products = priced.0
++    let grosses = priced.1
+     var subtotal = 0
+-    for line in order {
+-        let product = try find_product(catalog, line.sku) recover {
+-            found: Product => found
+-            error: PricingError => {
+-                fail InvoiceError.pricing(error)
+-            }
+-        }
+-        products += [product]
+-        let gross = extended_price(product, line.quantity).value
+-        grosses += [gross]
++    for gross in grosses {
+         subtotal += gross
+     }
+     if subtotal > invoice_limit() {
+  (46 unchanged lines)
+added function billing.invoices::check_buyer
++/// Checks that customer may be priced an order at all: a customer on hold
++/// is sold nothing, on an invoice or on a quote.
++function check_buyer(customer: Customer) -> ()
++effects { fails<InvoiceError> }
++fails { InvoiceError.credit(CustomerError.on_hold(customer.value.id)) when customer.value.on_hold }
++{
++}
+added function billing.invoices::price_order
+  contract honored: on 210 inputs (10 from the tests)
++/// The product of every line of order and the line's gross amount, its
++/// product's unit price for its quantity times the quantity, in the order
++/// of the lines.
++function price_order(customer: Customer, catalog: Map<Text, Product>, order: List<OrderLine>) -> (List<Product>, List<Int64>)
++effects { fails<InvoiceError> }
++ensures { length(result.0) == length(order) && length(result.1) == length(order) }
++fails {
++    credit(_)
++    pricing(_)
++}
++{
++    try check_buyer(customer)
++    var products: List<Product> = []
++    var grosses: List<Int64> = []
++    for line in order {
++        let product = try find_product(catalog, line.sku) recover {
++            found: Product => found
++            error: PricingError => {
++                fail InvoiceError.pricing(error)
++            }
++        }
++        products += [product]
++        grosses += [extended_price(product, line.quantity).value]
++    }
++    return (products, grosses)
++}
+affected function billing.tests::invoice
+  contract broken: on 50 of 206 inputs (6 from the tests), as before the change; stopped on a defect on 134 more
+  behavior: differs on 3 of 206 inputs (6 from the tests); 3 stop on a defect
+    with: number = 1, buyer = Customer(CustomerRecord { id = "4", name = "", region = "R", credit_limit = Cents(0), terms_days = 0, tax_exempt = false, on_hold = true }), order = [OrderLine { sku = "WID", quantity = Quantity(1) }], day = 0
+    was: returned Invoice(InvoiceRecord { number = 1, customer = "4", issue_day = 0, due_day = 0, lines = [InvoiceLine(LineRecord { sku = "WID", description = "widget", category = TaxCategory.standard, quantity = Quantity(1), unit_cents = Cents(2500...
+    now: stopped: execution reached an unreachable statement
+
+summary
+  public API: 0 added, 0 removed, 1 changed in signature or shape
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  honored: 3 functions honor their contracts, 2 break one as before, 4 state no ensures
+  behavior: 3 functions differ (2 only where the contract is silent), 128 same, 1 not compared
+  same behavior, contract kept, not listed: billing.commands::execute, billing.commands::invoice_command

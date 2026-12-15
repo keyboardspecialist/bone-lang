@@ -1,0 +1,9 @@
+{
+  "kind": "G2",
+  "verdict": "good",
+  "why": "promo_repeated is raised in check_combination, declared by order_discount, carried by build_invoice inside its existing pricing(_) error, and explained by explain_pricing, so the invoice command refuses the order with its own message before changing the books. The stackability rule moved unchanged into check_combination, and orders with distinct codes get the same discounts.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

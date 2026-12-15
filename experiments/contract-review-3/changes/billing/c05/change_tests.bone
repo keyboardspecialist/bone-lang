@@ -1,0 +1,99 @@
+module billing.change_tests
+
+use billing.commands.ParseError
+use billing.commands.run_script
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.pricing.Discount
+use billing.pricing.DiscountPolicy
+use billing.pricing.PolicyRecord
+use billing.pricing.PricingError
+use billing.pricing.Promo
+use billing.pricing.PromoKind
+use billing.pricing.PromoRecord
+use billing.pricing.VolumeTier
+use billing.pricing.order_discount
+use billing.pricing.tier_fits
+use billing.pricing.volume_rate
+use billing.pricing.with_cap
+use billing.pricing.with_tier
+
+function steep() -> DiscountPolicy
+effects { pure }
+{
+    return DiscountPolicy(PolicyRecord {
+            tiers = [
+                VolumeTier { min_subtotal = Cents(100_000), rate = BasisPoints(200) },
+                VolumeTier { min_subtotal = Cents(500_000), rate = BasisPoints(1_500) },
+            ],
+            cap = BasisPoints(1_000),
+        })
+}
+
+function percent(code: Text, rate: Int64, minimum: Int64) -> Promo
+effects { pure }
+{
+    return Promo(PromoRecord { code = code, kind = PromoKind.percent_off(BasisPoints(rate)), min_subtotal = Cents(minimum), first_day = 1, last_day = 30, stackable = true })
+}
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+test "a tier above the cap is allowed and its rate is reported as it is" {
+    volume_rate(steep(), Cents(600_000)).value == 1_500 && volume_rate(steep(), Cents(499_999)).value == 200 && volume_rate(steep(), Cents(99_999)).value == 0
+}
+
+test "a tier above the cap takes off the cap and nothing more" {
+    let discount = try order_discount(steep(), Cents(600_000), [], 5)
+    discount.value.volume.value == 60_000 && discount.value.promo.value == 0 && discount.value.total.value == 60_000 && discount.value.capped
+}
+
+test "with a tier above the cap, promotions get nothing but are checked after the capped discount" {
+    let applies = try order_discount(steep(), Cents(600_000), [percent("P", 1_000, 540_000)], 5)
+    let refused = try order_discount(steep(), Cents(600_000), [percent("P", 1_000, 540_001)], 5) recover { found: Discount => false, promo_below_minimum(code, _) => code == "P", PricingError => false }
+    applies.value.volume.value == 60_000 && applies.value.promo.value == 0 && applies.value.capped && refused
+}
+
+test "tiers within the cap discount as before" {
+    let below = try order_discount(steep(), Cents(400_000), [percent("P", 500, 0)], 5)
+    let over = try order_discount(steep(), Cents(400_000), [percent("P", 1_000, 0)], 5)
+    below.value.volume.value == 8_000 && below.value.promo.value == 19_600 && below.value.total.value == 27_600 && !below.value.capped && over.value.promo.value == 32_000 && over.value.capped
+}
+
+test "tiers must still rise in subtotal and rate" {
+    tier_fits(steep(), Cents(300_000), BasisPoints(800)) && !tier_fits(steep(), Cents(300_000), BasisPoints(1_600)) && !tier_fits(steep(), Cents(50_000), BasisPoints(300)) && tier_fits(steep(), Cents(500_000), BasisPoints(9_000)) && tier_fits(steep(), Cents(100_000), BasisPoints(1_500))
+}
+
+test "a tier is inserted in order and replaces one from the same subtotal" {
+    let added = with_tier(steep(), Cents(300_000), BasisPoints(800))
+    let replaced = with_tier(steep(), Cents(500_000), BasisPoints(9_000))
+    let first = with_tier(steep(), Cents(1_000), BasisPoints(100))
+    length(added.value.tiers) == 3 && added.value.tiers[1].rate.value == 800 && added.value.cap.value == 1_000 && length(replaced.value.tiers) == 2 && replaced.value.tiers[1].rate.value == 9_000 && first.value.tiers[0].min_subtotal.value == 1_000 && length(first.value.tiers) == 3
+}
+
+test "the cap can be lowered below the tiers" {
+    let lowered = with_cap(steep(), BasisPoints(100))
+    let discount = try order_discount(lowered, Cents(200_000), [], 5)
+    lowered.value.tiers == steep().value.tiers && discount.value.volume.value == 2_000 && discount.value.capped
+}
+
+test "tier and cap commands" {
+    let out = run(["tier", "200000", "300", "tier", "300000", "100", "cap", "150", "cap", "10001", "tier", "1", "10001"])
+    out == ["tier from 2,000.00 at 300bp", "rejected tier from 3,000.00: rates must rise with the subtotal", "discount cap 150bp", "rejected cap: the cap must be at most 10000bp", "rejected tier: the rate must be at most 10000bp"]
+}
+
+test "a lowered cap limits the volume discount on an invoice" {
+    let out = run(["customer", "a", "OR", "10000000", "10", "taxable", "product", "W", "standard", "100000", "cap", "300", "invoice", "a", "1", "W", "6", "end", "show", "1"])
+    out[3] == "issued INV-000001 to a total 5,820.00 due day 11" && out[8] == "  discount 180.00"
+}
+
+test "the default books discount as before" {
+    let out = run(["customer", "a", "OR", "10000000", "10", "taxable", "product", "W", "standard", "100000", "invoice", "a", "1", "W", "6", "end"])
+    out[2] == "issued INV-000001 to a total 5,700.00 due day 11"
+}

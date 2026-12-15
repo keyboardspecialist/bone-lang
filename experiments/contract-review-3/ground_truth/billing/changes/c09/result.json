@@ -1,0 +1,23 @@
+{
+  "kind": "G2",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 93,
+  "lines_removed": 10,
+  "declarations_touched": 9,
+  "touched": [
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::explain_pricing",
+    "billing.commands::parse_commands",
+    "billing.pricing::PricingError",
+    "billing.pricing::check_combination",
+    "billing.pricing::order_discount",
+    "billing.pricing::repeated_code",
+    "billing.statements::promo_line"
+  ],
+  "report_bytes": 5995,
+  "diff_bytes": 7399
+}

@@ -1,0 +1,207 @@
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
+@@ -69,8 +69,11 @@
+ use billing.pricing.find_promo
+ use billing.pricing.parse_category
+ use billing.pricing.simple_product
++use billing.pricing.tier_fits
+ use billing.pricing.unit_price
+ use billing.pricing.with_break
++use billing.pricing.with_cap
++use billing.pricing.with_tier
+ use billing.statements.aging_table
+ use billing.statements.invoice_detail
+ use billing.statements.reminder_line
+@@ -89,6 +92,11 @@
+     add_break(sku: Text, quantity: Int64, price: Int64),
+     /// `promo CODE percent|amount VALUE MINIMUM FIRST LAST stack|solo`
+     add_promo(code: Text, percent: Bool, value: Int64, minimum: Int64, first: Int64, last: Int64, stackable: Bool),
++    /// `tier MINIMUM RATE`: orders of at least MINIMUM cents get RATE basis
++    /// points off.
++    add_tier(minimum: Int64, rate: Int64),
++    /// `cap RATE`: all discounts together take off at most RATE basis points.
++    set_cap(rate: Int64),
+     /// `invoice CUSTOMER DAY (SKU QUANTITY)... (with CODE)... end`
+     invoice(customer: Text, day: Int64, lines: List<(Text, Int64)>, promos: List<Text>),
+     /// `pay CUSTOMER AMOUNT DAY`
+@@ -259,6 +267,12 @@
+             let stackable = try choice_at(words, index + 7, "stack", "solo")
+             commands += [Command.add_promo(code, percent, value, minimum, first, last, stackable)]
+             index += 8
++        } else if word == "tier" {
++            commands += [Command.add_tier(try number_at(words, index + 1), try number_at(words, index + 2))]
++            index += 3
++        } else if word == "cap" {
++            commands += [Command.set_cap(try number_at(words, index + 1))]
++            index += 2
+         } else if word == "invoice" {
+             let customer = try word_at(words, index + 1)
+             let day = try number_at(words, index + 2)
+@@ -580,6 +594,23 @@
+             let kind = if percent { PromoKind.percent_off(BasisPoints(value)) } else { PromoKind.amount_off(Cents(value)) }
+             books.promos[code] = Promo(PromoRecord { code = code, kind = kind, min_subtotal = Cents(minimum), first_day = first, last_day = last, stackable = stackable })
+             return ["promotion " + code]
++        }
++        add_tier(minimum, rate) => {
++            if minimum > 100_000_000_000 || rate > 10_000 {
++                return ["rejected tier: the rate must be at most 10000bp"]
++            }
++            if !tier_fits(books.policy, Cents(minimum), BasisPoints(rate)) {
++                return ["rejected tier from " + format_cents(minimum) + ": rates must rise with the subtotal"]
++            }
++            books.policy = with_tier(books.policy, Cents(minimum), BasisPoints(rate))
++            return ["tier from " + format_cents(minimum) + " at " + to_text(rate) + "bp"]
++        }
++        set_cap(rate) => {
++            if rate > 10_000 {
++                return ["rejected cap: the cap must be at most 10000bp"]
++            }
++            books.policy = with_cap(books.policy, BasisPoints(rate))
++            return ["discount cap " + to_text(rate) + "bp"]
+         }
+         invoice(customer, day, lines, codes) => {
+             if day < 0 || day > 1_000_000 {
+diff -ruN before/pricing.bone after/pricing.bone
+--- before/pricing.bone
++++ after/pricing.bone
+@@ -72,10 +72,10 @@
+     cap: BasisPoints,
+ }
+ 
+-/// Discount rules whose tiers rise in subtotal and in rate, each rate within
+-/// the cap.
+-public type DiscountPolicy = refined PolicyRecord where all i in 0 .. length(self.tiers) {
+-    self.tiers[i].rate.value <= self.cap.value && (i == 0 || self.tiers[i].min_subtotal.value > self.tiers[i - 1].min_subtotal.value && self.tiers[i].rate.value >= self.tiers[i - 1].rate.value)
++/// Discount rules whose tiers rise in subtotal and in rate. A tier's rate
++/// may be above the cap: the cap then limits what the tier takes off.
++public type DiscountPolicy = refined PolicyRecord where all i in 1 .. length(self.tiers) {
++    self.tiers[i].min_subtotal.value > self.tiers[i - 1].min_subtotal.value && self.tiers[i].rate.value >= self.tiers[i - 1].rate.value
+ }
+ 
+ /// The discount on one order, split by where it came from.
+@@ -188,10 +188,11 @@
+ }
+ 
+ /// The volume discount rate for subtotal: the rate of the highest tier it
+-/// reaches, or zero below the first tier.
++/// reaches, or zero below the first tier. The rate may be above the
++/// policy's cap; order_discount applies the cap.
+ public function volume_rate(policy: DiscountPolicy, subtotal: Cents) -> BasisPoints
+ effects { pure }
+-ensures { result.value <= policy.value.cap.value }
++ensures { result.value == 0 || any tier in policy.value.tiers { tier.rate == result && tier.min_subtotal.value <= subtotal.value } }
+ {
+     var rate = BasisPoints(0)
+     for tier in policy.value.tiers {
+@@ -202,6 +203,64 @@
+     return rate
+ }
+ 
++/// Whether a tier from min_subtotal at rate can join policy: once it has
++/// replaced any tier from the same subtotal, the tiers must still rise in
++/// subtotal and in rate.
++public function tier_fits(policy: DiscountPolicy, min_subtotal: Cents, rate: BasisPoints) -> Bool
++effects { pure }
++{
++    for tier in policy.value.tiers {
++        if tier.min_subtotal.value < min_subtotal.value && tier.rate.value > rate.value {
++            return false
++        }
++        if tier.min_subtotal.value > min_subtotal.value && tier.rate.value < rate.value {
++            return false
++        }
++    }
++    return true
++}
++
++/// policy with a volume tier from min_subtotal at rate, in its place among
++/// the tiers. A tier from the same subtotal is replaced.
++public function with_tier(policy: DiscountPolicy, min_subtotal: Cents, rate: BasisPoints) -> DiscountPolicy
++effects { pure }
++requires { tier_fits(policy, min_subtotal, rate) }
++ensures {
++    volume_rate(result, min_subtotal) == rate
++    result.value.cap == policy.value.cap
++}
++{
++    var fields = policy.value
++    let added = VolumeTier { min_subtotal = min_subtotal, rate = rate }
++    var tiers: List<VolumeTier> = []
++    var done = false
++    for tier in fields.tiers {
++        if !done && tier.min_subtotal.value >= min_subtotal.value {
++            tiers += [added]
++            done = true
++        }
++        if tier.min_subtotal.value != min_subtotal.value {
++            tiers += [tier]
++        }
++    }
++    if !done {
++        tiers += [added]
++    }
++    fields.tiers = tiers
++    return DiscountPolicy(fields)
++}
++
++/// policy with its cap set to cap. Tiers whose rate is above the new cap
++/// are kept; the cap limits what they take off.
++public function with_cap(policy: DiscountPolicy, cap: BasisPoints) -> DiscountPolicy
++effects { pure }
++ensures { result.value.cap == cap && result.value.tiers == policy.value.tiers }
++{
++    var fields = policy.value
++    fields.cap = cap
++    return DiscountPolicy(fields)
++}
++
+ /// Checks that promo applies on day to an order whose subtotal after the
+ /// volume discount is amount.
+ public function check_promo(promo: Promo, amount: Cents, day: Int64) -> ()
+@@ -239,7 +298,9 @@
+ /// order, is taken from what is left after the discounts before it, and
+ /// must apply to that amount. A promotion that is not stackable may only be
+ /// used alone. All together are cut down to the policy's cap of the
+-/// subtotal, rounded down, taking the cut from the promotions first.
++/// subtotal, rounded down, taking the cut from the promotions first. A
++/// volume tier above the cap takes off the cap and leaves nothing for the
++/// promotions, which are still checked on what is left after it.
+ public function order_discount(policy: DiscountPolicy, subtotal: Cents, promos: List<Promo>, day: Int64) -> Discount
+ effects { fails<PricingError> }
+ ensures {
+@@ -260,8 +321,14 @@
+             }
+         }
+     }
+-    let volume = apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down)
+-    var left = subtotal.value - volume.value
++    let cap = apply_rate(subtotal, policy.value.cap, Rounding.down).value
++    var capped = false
++    var volume_part = apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down).value
++    if volume_part > cap {
++        capped = true
++        volume_part = cap
++    }
++    var left = subtotal.value - volume_part
+     var promo_total = 0
+     for promo in promos {
+         try check_promo(promo, Cents(left), day)
+@@ -269,17 +336,10 @@
+         promo_total += off.value
+         left -= off.value
+     }
+-    let cap = apply_rate(subtotal, policy.value.cap, Rounding.down).value
+-    var volume_part = volume.value
+     var promo_part = promo_total
+-    var capped = false
+     if volume_part + promo_part > cap {
+         capped = true
+         promo_part = cap - volume_part
+-        if promo_part < 0 {
+-            promo_part = 0
+-            volume_part = cap
+-        }
+     }
+     return Discount(DiscountRecord {
+             volume = Cents(volume_part),

@@ -1,0 +1,23 @@
+{
+  "kind": "G1",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 102,
+  "lines_removed": 57,
+  "declarations_touched": 9,
+  "touched": [
+    "billing.collections::aging_totals",
+    "billing.collections::bucket_amount",
+    "billing.collections::buckets",
+    "billing.collections::insert_reminder",
+    "billing.collections::run_dunning",
+    "billing.invoices::open_invoices",
+    "billing.invoices::sort_by_due",
+    "billing.statements::aging_line",
+    "billing.statements::statement"
+  ],
+  "report_bytes": 3203,
+  "diff_bytes": 9164
+}
