@@ -37,8 +37,6 @@ record Facts {
     negation: List<Bool>,
     /// A `!` that negates.
     inversion: List<Bool>,
-    /// The first token of the pattern of a `for` loop or a quantifier.
-    iteration: List<Bool>,
     /// A `<` or `>` that compares, rather than delimits type arguments.
     comparison: List<Bool>,
 }
@@ -107,8 +105,8 @@ function pattern_ends(patterns: List<Pattern>) -> List<Span> effects { pure } {
     return map(patterns, function(e: Pattern) -> Span effects { pure } { pattern_span(e) })
 }
 
-// The walk over the tree, in which every list, collection, negation,
-// comparison and iteration pattern adds its facts.
+// The walk over the tree, in which every list, collection, negation and
+// comparison adds its facts.
 
 function walk_type(f: inout Facts, written: Type) -> () effects { pure } {
     match written {
@@ -329,7 +327,6 @@ function walk_arms(f: inout Facts, arms: List<Arm>) -> () effects { pure } {
 }
 
 function walk_header(f: inout Facts, loop_header: Header) -> () effects { pure } {
-    f.iteration[index_at(f, pattern_span(loop_header.pattern).start)] = true
     walk_pattern(inout f, loop_header.pattern)
     walk_expr(inout f, loop_header.source)
     walk_option(inout f, loop_header.range_end)
@@ -523,7 +520,6 @@ function facts(tokens: List<Token>, file: File) -> Facts effects { pure } {
         collection = falses(count),
         negation = falses(count),
         inversion = falses(count),
-        iteration = falses(count),
         comparison = falses(count),
     }
     for import in file.imports {
@@ -604,8 +600,8 @@ function sort_imports(source: Bytes, tokens: List<Token>, file: File) -> Bytes e
 
 function is_binary(kind: Kind) -> Bool effects { pure } {
     return kind is less_equal | greater_equal | equal | equal_equal | bang_equal | plus | minus
-    | star | slash | percent | plus_equal | minus_equal | star_equal | slash_equal
-    | percent_equal | amp_amp | pipe_pipe | arrow | fat_arrow | dot_dot | pipe
+        | star | slash | percent | plus_equal | minus_equal | star_equal | slash_equal
+        | percent_equal | amp_amp | pipe_pipe | arrow | fat_arrow | dot_dot | pipe
 }
 
 function is_opening(kind: Kind) -> Bool effects { pure } {
@@ -623,32 +619,47 @@ function is_comment(kind: Kind) -> Bool effects { pure } {
     return kind is line_comment | block_comment
 }
 
+/// Whether a token is a binary operator: what a line that continues an
+/// expression begins or ends with.
+function is_operator(kind: Kind, angle: Angle, unary: Bool) -> Bool effects { pure } {
+    if angle == Angle.comparison { return true }
+    if kind == Kind.is_ { return true }
+    return is_binary(kind) && !unary
+}
+
 /// Whether a space separates two tokens on a line.
 function needs_space(previous: Kind, current: Kind, previous_angle: Angle, current_angle: Angle,
     previous_unary: Bool, current_unary: Bool) -> Bool effects { pure } {
     if is_comment(current) || is_comment(previous) { return true }
     if previous_angle == Angle.comparison || current_angle == Angle.comparison { return true }
     if current_angle == Angle.delimiter
-    || (previous_angle == Angle.delimiter && previous == Kind.less) { return false }
+        || (previous_angle == Angle.delimiter && previous == Kind.less) { return false }
     if previous_angle == Angle.delimiter && previous == Kind.greater && is_word(current) {
         return true
     }
     if current is comma | dot | colon || is_closing(current) { return false }
     if previous is dot | at || is_opening(previous) { return false }
     if previous is comma | colon || (is_binary(previous) && !previous_unary)
-    || (is_binary(current) && !current_unary) { return true }
+        || (is_binary(current) && !current_unary) { return true }
     if current_unary && is_word(previous) { return true }
     if previous_unary { return false }
     if previous == Kind.left_brace { return current != Kind.right_brace }
     if current == Kind.right_brace { return previous != Kind.left_brace }
     if previous == Kind.right_brace && is_word(current) { return true }
     if is_closing(previous) && is_word(current) { return true }
-    if current == Kind.left_paren && is_keyword(previous) && previous != Kind.function_ {
+    // Only a callee, a function type or `panic`, whose message reads as an
+    // argument, is followed directly by its parenthesis.
+    if current == Kind.left_paren && is_keyword(previous) && !(previous is function_ | panic_) {
         return true
     }
     if current == Kind.left_brace { return true }
     return is_word(previous) && is_word(current)
 }
+
+/// A bracket still open: the output line it was opened on, whether that line
+/// continues an expression, and whether the bracket's contents begin on that
+/// line.
+record Opening { line: Int64, continues: Bool, hanging: Bool }
 
 /// The output so far, as pieces, and how many line breaks end it.
 record Writer { pieces: List<Bytes>, empty: Bool, newlines: Int64 }
@@ -698,11 +709,21 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
     }
 
     var w = Writer { pieces = [], empty = true, newlines = 0 }
-    // The output line of each bracket still open.
-    var open: List<Int64> = []
+    // The brackets open. A line is indented once for each earlier line that
+    // opened a bracket still open, and once more for each of those lines that
+    // is a continuation. A line that continues an expression, by beginning
+    // with a binary operator or following a line that ends with one, is
+    // indented once more itself, unless the innermost bracket open has
+    // contents on its first line: there the bracket's indentation already
+    // sets the line off.
+    var open: List<Opening> = []
     var open_count = 0
     var line = 0
+    var line_continues = false
     var pending = 0
+    // Whether the last token that is not a comment is a binary operator, so
+    // that the next line continues its expression.
+    var previous_operator = false
     var have_previous = false
     var previous_unary = false
     var previous_angle = Angle.neither
@@ -732,27 +753,35 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
             line_breaks(inout w, pending)
             line += 1
         } else if have_previous && !at_line_start(w)
-        && !(in_import_group && (previous == Kind.left_brace || token.kind == Kind.right_brace))
-        && (needs_space(previous, token.kind, previous_angle, current_angle, previous_unary,
-            current_unary)
-            || (is_word(previous) && counted
-                && (token.kind == Kind.left_bracket && f.collection[index]
-                    || token.kind == Kind.left_paren && f.iteration[index]))) {
+            && !(in_import_group && (previous == Kind.left_brace || token.kind == Kind.right_brace))
+            && (needs_space(previous, token.kind, previous_angle, current_angle, previous_unary,
+                current_unary)
+                || (is_word(previous) && counted && token.kind == Kind.left_bracket
+                    && f.collection[index])) {
             write(inout w, to_bytes(" "))
         }
         let closer = token.kind is right_brace | right_paren | right_bracket
+        let operator = is_operator(token.kind, current_angle, current_unary)
         if at_line_start(w) {
             // A closing bracket goes back to the line that opened it.
             var limit = open_count
+            var depth = 0
+            line_continues = !closer && (operator || previous_operator)
+                && !(open_count != 0 && open[open_count - 1].hanging)
+            if line_continues { depth += 1 }
             if closer && limit != 0 {
                 limit -= 1
-                let opened = open[limit]
-                while limit != 0 && open[limit - 1] == opened decreases { limit } { limit -= 1 }
+                let opened = open[limit].line
+                if open[limit].continues { depth += 1 }
+                while limit != 0 && open[limit - 1].line == opened decreases { limit } {
+                    limit -= 1
+                }
             }
-            var depth = 0
             var entry = 0
             while entry < limit decreases { limit - entry } {
-                if entry == 0 || open[entry] != open[entry - 1] { depth += 1 }
+                if entry == 0 || open[entry].line != open[entry - 1].line {
+                    depth += if open[entry].continues { 2 } else { 1 }
+                }
                 entry += 1
             }
             var indent = ""
@@ -769,18 +798,24 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
         } else if token.kind == Kind.right_brace {
             in_import_group = false
         }
+        if counted && open_count != 0 && open[open_count - 1].line == line {
+            open[open_count - 1].hanging = true
+        }
         if token.kind is left_brace | left_paren | left_bracket {
-            if open_count < length(open) { open[open_count] = line } else { open += [line] }
+            let opening = Opening { line = line, continues = line_continues, hanging = false }
+            if open_count < length(open) { open[open_count] = opening } else { open += [opening] }
             open_count += 1
         } else if closer && open_count != 0 {
             open_count -= 1
         }
+        if counted { previous_operator = operator }
         previous = token.kind
         previous_angle = current_angle
         previous_unary = current_unary
         if counted && comma_after[index] {
             write(inout w, to_bytes(","))
             previous = Kind.comma
+            previous_operator = false
             previous_angle = Angle.neither
             previous_unary = false
         }
