@@ -7,7 +7,7 @@ The Bone type checker checks every Bone file of the program corpus, the
 examples, the prelude and compiler/ itself, each on its own as `bone check
 FILE` takes it, and every directory of the corpus and the examples that
 holds Bone files, and compiler/, as `bone check DIRECTORY` takes it; then
-the same units altered three ways, so that more of them are rejected. Units
+the same units altered four ways, so that more of them are rejected. Units
 the C compiler does not resolve are left to compiler_resolver.py. For the
 others:
 
@@ -54,18 +54,14 @@ SHARED = {
 }
 
 # What the C type checker reports that later stages of the port take on:
-# exhaustiveness and reachability (stage 2), failure sites and authority
-# (stage 3).
+# failure sites and authority (stage 3).
 OUT_OF_SCOPE_MESSAGES = {
-    "BONE-MATCH-001": ("match expression is not exhaustive", "match arm is structurally unreachable",
-                       "recover arm is structurally unreachable", "'is' test always holds",
-                       "this alternative is unreachable", "this else block never runs"),
     "BONE-TYPE-015": ("capability operation receiver has no known parameter authority",
                       "capability operation has no known receiver authority",
                       "derived capability source has no known root authority"),
 }
-OUT_OF_SCOPE_CODES = ("BONE-MATCH-002", "BONE-MATCH-004", "BONE-FAIL-001", "BONE-FAIL-002", "BONE-FAIL-003",
-                      "BONE-FAIL-004", "BONE-FAIL-005", "BONE-FAIL-008", "BONE-FAIL-009", "BONE-AUTHORITY-001")
+OUT_OF_SCOPE_CODES = ("BONE-FAIL-001", "BONE-FAIL-002", "BONE-FAIL-003", "BONE-FAIL-004", "BONE-FAIL-008",
+                      "BONE-FAIL-009", "BONE-AUTHORITY-001")
 
 
 def retyped(text):
@@ -76,6 +72,25 @@ def retyped(text):
 def quoted(text):
     """text with its first `true` a text."""
     return text.replace(b"true", b'"true"', 1)
+
+
+def without_last_arm(text):
+    """text without the last arm of its first `match` whose arms each take
+    one line, so that the match may no longer be exhaustive."""
+    lines = text.split(b"\n")
+    for index, line in enumerate(lines):
+        stripped = line.lstrip()
+        if not line.endswith(b"{") or b"match " not in line or stripped.startswith(b"//"):
+            continue
+        indent = line[:len(line) - len(stripped)]
+        end = index + 1
+        while end < len(lines) and lines[end] != indent + b"}" and lines[end].startswith(indent + b"    "):
+            end += 1
+        arms = lines[index + 1:end]
+        if end < len(lines) and len(arms) > 1 and all(arm.startswith(indent + b"    ") and not arm.startswith(
+                indent + b"     ") and b"=>" in arm for arm in arms):
+            return b"\n".join(lines[:end - 1] + lines[end:])
+    return text
 
 
 def from_type_checker(diagnostic):
@@ -319,7 +334,8 @@ def main():
 
     print("wasm" if options.wasm else "interpreter")
     failures, totals = compare(bone, options.wasm, ROOT, "corpus", True)
-    for label, change in [("unimported", resolver.without_import), ("retyped", retyped), ("quoted", quoted)]:
+    for label, change in [("unimported", resolver.without_import), ("retyped", retyped), ("quoted", quoted),
+                          ("armless", without_last_arm)]:
         with tempfile.TemporaryDirectory() as directory:
             resolver.altered(directory, change)
             more, counts = compare(bone, options.wasm, directory, label, False)
