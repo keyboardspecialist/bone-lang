@@ -975,8 +975,8 @@ again, and is then serialized; without it the module is written as emitted.
 - `trapsNeverHappen` stays off. A failure's stores to the exported failure
   globals are therefore kept and stay ordered before its `unreachable`, as do
   the call-depth accounting and the heap reset at entry. The corpus checks
-  this: `programs_wasm_optimized` (`run.py --wasm-optimized`, labels `cli wasm
-  slow`) compares `bone run --wasm -O` and `bone test --wasm -O` with the
+  this: `programs_wasm` (`run.py --wasm --wasm-optimized`, labels `cli wasm`)
+  compares `bone run --wasm -O` and `bone test --wasm -O` with the
   interpreter for every case.
 - Inlining merges frames, so the stack bound the emitter reports grows by the
   largest optimized function's locals.

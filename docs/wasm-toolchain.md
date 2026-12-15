@@ -30,7 +30,7 @@ cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DBONE_BINARYEN_ROOT=/absolute/path/to/binaryen-129 \
   -DBONE_WASMTIME_ROOT=/absolute/path/to/wasmtime-49.0.1
 cmake --build build-wasm
-ctest --test-dir build-wasm -LE slow -j 8
+ctest --test-dir build-wasm -j 8        # a Wasm build has no slow tests
 ```
 
 Rules enforced by `cmake/BoneWasmDependencies.cmake`:
