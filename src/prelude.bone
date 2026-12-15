@@ -70,6 +70,12 @@ public capability ReadDirectory {
     function exists(path: Text) -> Bool
     effects { filesystem.read<Self>, fails<FileError> }
     requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
 }
 
 /// A directory the host grants for reading and writing.
@@ -98,6 +104,17 @@ public capability Directory {
     function exists(path: Text) -> Bool
     effects { filesystem.read<Self>, fails<FileError> }
     requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability Directory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The same directory, for reading only.
+    function read_only() -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { pure }
 
     /// Creates the file at path or replaces its contents.
     function write_text(path: Text, contents: Text) -> ()

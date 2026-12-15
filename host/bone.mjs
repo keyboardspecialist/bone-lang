@@ -254,8 +254,15 @@ export async function instantiate(source, options = {}) {
         }
     };
     // The capabilities the host gave in this entry call, by handle: an entry
-    // root's handle is its parameter's position plus 1.
+    // root's handle is its parameter's position plus 1, and one an operation
+    // mints is the next from 2^32 up.
     let grants = new Map();
+    let nextHandle = 0n;
+    const mint = (name, store, prefix) => {
+        const handle = nextHandle++;
+        grants.set(handle, { name, store, prefix });
+        return handle;
+    };
     const granted = (handle, name, operation) => {
         const grant = grants.get(handle);
         if (!grant || grant.name !== name) {
@@ -298,7 +305,15 @@ export async function instantiate(source, options = {}) {
         });
         fileImports[`${name}.exists`] = fileOperation(name, 'exists',
             (store, at) => (pathKind(store, at) === null ? 0n : 1n));
+        fileImports[`${name}.subdirectory`] = fileOperation(name, 'subdirectory', (store, at) => {
+            checkDirectory(store, at);
+            return mint(name, store, at);
+        });
     }
+    fileImports['Directory.read_only'] = (handle) => {
+        const grant = granted(handle, 'Directory', 'read_only');
+        return mint('ReadDirectory', grant.store, grant.prefix);
+    };
     for (const operation of ['write_text', 'write_bytes']) {
         fileImports[`Directory.${operation}`] = fileOperation('Directory', operation,
             (store, at, contents) => {
@@ -453,6 +468,7 @@ export async function instantiate(source, options = {}) {
      */
     const run = (args = []) => {
         grants = bindRoots(description, directories, fs);
+        nextHandle = 1n << 32n;
         const data = parameters.map((parameter, position) => ({ parameter, position }))
             .filter(({ parameter }) => types[parameter.type].kind !== CAPABILITY);
         const last = data[data.length - 1];
@@ -664,13 +680,18 @@ function readFile(store, components) {
     }
 }
 
-// The directory's entries, ordered by name bytewise: [name, kind] pairs.
-function listDirectory(store, components) {
+// Checks that the components name a directory that is not a link.
+function checkDirectory(store, components) {
     resolveParent(store, components);
     const kind = components.length === 0 ? DIRECTORY : kindAt(store, components);
     if (kind === null) throw new FileProblem(NOT_FOUND);
     if (kind === LINK) throw new FileProblem(SYMBOLIC_LINK);
     if (kind !== DIRECTORY) throw new FileProblem(NOT_A_DIRECTORY);
+}
+
+// The directory's entries, ordered by name bytewise: [name, kind] pairs.
+function listDirectory(store, components) {
+    checkDirectory(store, components);
     let names;
     if (store.map) {
         const key = mapKey(components);

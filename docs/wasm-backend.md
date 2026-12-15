@@ -544,8 +544,9 @@ interface and calls that implementation's dispatch function, whose contract
 list checks the interface's clauses before its own; a receiver the host
 supplied calls the import, and the dispatch function checks the interface
 operation's `requires` and `ensures` around it. An interface the entry point
-takes no parameter of is never served by the host, so its dispatch function
-ends in `unreachable` rather than an import.
+takes no parameter of, and that no operation of a capability the host serves
+mints, is never served by the host, so its dispatch function ends in
+`unreachable` rather than an import.
 
 A host function reports a defect by trapping. Before calling an import the
 dispatch function stores the call's span in the failure span globals, so the
@@ -609,17 +610,21 @@ point can reach:
 | `Configuration.read` | `(configuration: i64, key: i64) -> i64` | the value configured for the `Text` key, as an `Option<Text>`: an object `[0]` for none or `[1][text]` for some, built with `bone_alloc` |
 | `ReadDirectory.<operation>`, `Directory.<operation>` | `(directory: i64, arguments: i64…) -> i64` | the operation of the specification's Files and directories on the directory, with its `Text` and `Bytes` arguments; returns an outcome object |
 
-The directory operations are `read_text`, `read_bytes`, `entries`, `kind`
-and `exists` of both capabilities, and `write_text`, `write_bytes` and
-`create_directory` of `Directory`. Each fails with `FileError`, so each
-returns an _outcome object_ built with `bone_alloc`: `[0][value]` when it
+The directory operations are `read_text`, `read_bytes`, `entries`, `kind`,
+`exists` and `subdirectory` of both capabilities, and `read_only`,
+`write_text`, `write_bytes` and `create_directory` of `Directory`. Each but
+`read_only` fails with `FileError`, so each returns an _outcome object_ built with `bone_alloc`: `[0][value]` when it
 returned `value`, or `[k][error]` when it failed with an error of the k-th
 error type of its row (here always `[1][FileError]`). `FileError`,
 `EntryKind`, `Entry`, `List<Entry>` and `Option<EntryKind>` use the
 representation of any enum, record, list and option (see Values), and
 `Bytes` that of `Text`. The module makes a failure the call's own, at the
-call's span. A handle that is not one the host gave for that capability fails
-with code 5.
+call's span. `subdirectory` and `read_only` return a capability the host
+mints: a handle it chooses, not 0 and not the handle of any other capability
+in the same entry call (`bone run` counts them up from 2^32), which the module
+boxes as a capability of the operation's result type. A handle is valid until
+the entry call returns. A handle that is not one the host gave for that
+capability fails with code 5.
 
 `bone build` refuses an entry point that takes any capability other than the
 prelude's `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and

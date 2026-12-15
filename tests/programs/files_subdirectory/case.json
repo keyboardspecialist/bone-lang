@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "below",
+      "dirs": {"source": "tree"},
+      "links": {"source/link": "sub"},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

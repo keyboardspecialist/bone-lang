@@ -14,9 +14,10 @@
  *
  * Every capability is a handle: a root's is the position of its entry
  * parameter plus 1, as for every host capability, and a capability an
- * operation mints gets the next free handle. A path is resolved one
- * component at a time from the root's descriptor with openat and
- * O_NOFOLLOW, so no symbolic link below a root is ever followed.
+ * operation mints gets the next free handle from 2^32 up, so the two never
+ * meet. A path is resolved one component at a time from the root's
+ * descriptor with openat and O_NOFOLLOW, so no symbolic link below a root is
+ * ever followed.
  */
 typedef struct BoneHostFiles BoneHostFiles;
 
@@ -25,11 +26,15 @@ void bone_host_files_free(BoneHostFiles *files);
 
 /*
  * Opens the directory at path, following symbolic links, as the root with
- * this handle. False when it is not a directory the host can open; *reason
- * then says why.
+ * this handle, given as capability ("ReadDirectory" or "Directory"). False
+ * when it is not a directory the host can open; *reason then says why.
  */
-bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *path,
-    const char **reason);
+bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *capability,
+    const char *path, const char **reason);
+
+/* What the handle was given as, a root or a minted capability, or NULL when
+   the host gave no such handle. */
+const char *bone_host_files_capability(const BoneHostFiles *files, uint64_t handle);
 
 /* One operation of ReadDirectory or Directory. */
 typedef struct {

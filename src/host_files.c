@@ -25,8 +25,13 @@ enum {
 };
 enum { KIND_FILE, KIND_DIRECTORY, KIND_LINK, KIND_OTHER };
 
+/* Minted handles start here, above every entry parameter's handle. */
+#define FIRST_MINTED_HANDLE ((uint64_t)1 << 32)
+
 typedef struct {
     uint64_t handle;
+    /* "ReadDirectory" or "Directory": what the handle was given as. */
+    const char *capability;
     /* The root's descriptor, shared by the capabilities minted from it. */
     int fd;
     bool owns_fd;
@@ -46,7 +51,9 @@ struct BoneHostFiles {
 };
 
 BoneHostFiles *bone_host_files_create(void) {
-    return calloc(1, sizeof(BoneHostFiles));
+    BoneHostFiles *files = calloc(1, sizeof(BoneHostFiles));
+    if (files != NULL) files->next_handle = FIRST_MINTED_HANDLE;
+    return files;
 }
 
 static void scratch_release(BoneHostFiles *files) {
@@ -89,12 +96,11 @@ static bool add_directory(BoneHostFiles *files, Directory directory) {
         files->capacity = capacity;
     }
     files->directories[files->count++] = directory;
-    if (directory.handle >= files->next_handle) files->next_handle = directory.handle + 1;
     return true;
 }
 
-bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *path,
-    const char **reason) {
+bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *capability,
+    const char *path, const char **reason) {
     int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) {
         *reason = errno == ENOENT ? "no such directory"
@@ -102,7 +108,8 @@ bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char
         return false;
     }
     char *prefix = calloc(1, 1);
-    if (prefix == NULL || !add_directory(files, (Directory){handle, fd, true, prefix})) {
+    if (prefix == NULL
+        || !add_directory(files, (Directory){handle, capability, fd, true, prefix})) {
         free(prefix);
         (void)close(fd);
         *reason = "out of memory";
@@ -116,6 +123,11 @@ static const Directory *find_directory(const BoneHostFiles *files, uint64_t hand
         if (files->directories[index].handle == handle) return &files->directories[index];
     }
     return NULL;
+}
+
+const char *bone_host_files_capability(const BoneHostFiles *files, uint64_t handle) {
+    const Directory *directory = find_directory(files, handle);
+    return directory == NULL ? NULL : directory->capability;
 }
 
 /* Results */
@@ -574,17 +586,85 @@ static bool create_directory(void *context, uint64_t receiver, const BoneHostVal
     return true;
 }
 
+/*
+ * A new handle, given as capability, for the directory at path below the
+ * receiver's. Its paths resolve from the root's descriptor through the
+ * receiver's prefix and path, one component at a time like any other, so it
+ * cannot reach above that directory.
+ */
+static bool mint(BoneHostFiles *files, const Directory *receiver, const char *capability,
+    const char *path, size_t length, BoneHostValue *result,
+    BoneInterpreterHostFailure *failure) {
+    size_t prefix = strlen(receiver->prefix);
+    char *copy = malloc(prefix + 1 + length + 1);
+    if (copy == NULL) return out_of_memory(failure);
+    memcpy(copy, receiver->prefix, prefix);
+    size_t used = prefix;
+    if (prefix != 0 && length != 0) copy[used++] = '/';
+    if (length != 0) memcpy(copy + used, path, length);
+    copy[used + length] = '\0';
+    Directory minted = {files->next_handle, capability, receiver->fd, false, copy};
+    if (!add_directory(files, minted)) {
+        free(copy);
+        return out_of_memory(failure);
+    }
+    ++files->next_handle;
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_CAPABILITY,
+        .as.capability = {minted.handle}};
+    return true;
+}
+
+static bool subdirectory(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    BoneHostFiles *files = context;
+    const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
+        failure);
+    if (directory == NULL) return false;
+    Resolved resolved;
+    int error = 0;
+    int variant = resolve(directory, &arguments[0], &resolved, &error);
+    struct stat status;
+    if (variant < 0 && resolved.last[0] != '\0') {
+        if (fstatat(resolved.parent, resolved.last, &status, AT_SYMLINK_NOFOLLOW) != 0) {
+            error = errno;
+            variant = variant_of(error);
+        } else if (S_ISLNK(status.st_mode)) {
+            variant = SYMBOLIC_LINK;
+        } else if (!S_ISDIR(status.st_mode)) {
+            variant = NOT_A_DIRECTORY;
+        }
+    }
+    bool done = variant >= 0
+        ? raise(files, variant, &arguments[0], error, result, failure)
+        : mint(files, directory, directory->capability, arguments[0].as.text.bytes,
+            arguments[0].as.text.length, result, failure);
+    resolved_free(&resolved);
+    return done;
+}
+
+static bool read_only(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    BoneHostFiles *files = context;
+    const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 0,
+        failure);
+    if (directory == NULL) return false;
+    return mint(files, directory, "ReadDirectory", "", 0, result, failure);
+}
+
 static const BoneHostFileOperation operations[] = {
     {"ReadDirectory", "read_text", 1, true, NULL, read_text},
     {"ReadDirectory", "read_bytes", 1, true, NULL, read_bytes},
     {"ReadDirectory", "entries", 1, true, NULL, entries},
     {"ReadDirectory", "kind", 1, true, NULL, kind},
     {"ReadDirectory", "exists", 1, true, NULL, exists},
+    {"ReadDirectory", "subdirectory", 1, true, "ReadDirectory", subdirectory},
     {"Directory", "read_text", 1, true, NULL, read_text},
     {"Directory", "read_bytes", 1, true, NULL, read_bytes},
     {"Directory", "entries", 1, true, NULL, entries},
     {"Directory", "kind", 1, true, NULL, kind},
     {"Directory", "exists", 1, true, NULL, exists},
+    {"Directory", "subdirectory", 1, true, "Directory", subdirectory},
+    {"Directory", "read_only", 0, false, "ReadDirectory", read_only},
     {"Directory", "write_text", 2, true, NULL, write_file},
     {"Directory", "write_bytes", 2, true, NULL, write_file},
     {"Directory", "create_directory", 1, true, NULL, create_directory},

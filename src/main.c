@@ -1048,6 +1048,7 @@ static bool bone_run_wire_host(
     size_t file_operation_count = 0;
     const BoneHostFileOperation *file_operations
         = bone_host_file_operations(&file_operation_count);
+    bool served_files = false;
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
         BoneEntrypointParameterView parameter;
         if (!bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
@@ -1077,6 +1078,15 @@ static bool bone_run_wire_host(
         if (parameter.capability_definition == configuration
             && !bone_host_registry_allow(
                 registry, index, "read", bone_run_configuration_read, host)) return false;
+        served_files = served_files || files;
+    }
+    /* The directories a root's operations mint (subdirectory, read_only). */
+    for (size_t operation = 0; served_files && operation < file_operation_count; ++operation) {
+        BoneIrDefinitionId minted = strcmp(file_operations[operation].capability,
+            "Directory") == 0 ? directory : read_directory;
+        if (!bone_host_registry_allow_minted(registry, minted,
+                file_operations[operation].operation, file_operations[operation].callback,
+                host->files)) return false;
     }
     return true;
 }
@@ -1174,6 +1184,7 @@ static int bone_run_bind_directories(BoneRunHost *host, const char *entry, size_
                 "no --dir for the parameter '%s: capability %s'", names[index],
                 capabilities[index]);
         } else if (!bone_host_files_open_root(host->files, (uint64_t)index + 1,
+                strcmp(capabilities[index], "Directory") == 0 ? "Directory" : "ReadDirectory",
                 directory->path, &reason)) {
             (void)snprintf(message, sizeof(message), "--dir=%s=%s: %s", names[index],
                 directory->path, reason);

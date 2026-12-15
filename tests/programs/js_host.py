@@ -35,7 +35,8 @@ WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
          "files_entries_sorted", "files_kind_exists", "files_write_read_back",
          "files_create_directory", "files_invalid_path", "files_symbolic_link_refused",
          "files_two_roots_by_name", "files_wrapper_propagates", "files_text_not_validated",
-         "files_bytes_round_trip"]
+         "files_bytes_round_trip", "files_subdirectory", "files_read_only_view",
+         "files_read_only_root"]
 SOME = {
     "entry_arguments": [
         "every_kind", "other_forms", "unicode_text", "payload_free_variant", "rest_three",

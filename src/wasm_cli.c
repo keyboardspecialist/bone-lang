@@ -714,8 +714,8 @@ typedef struct {
 
 /*
  * Capability.operation(handle, arguments…) for ReadDirectory and Directory.
- * The handle must be one the host gave for that capability: an entry
- * parameter of it. An operation that can fail returns the outcome object
+ * The handle must be one the host gave for that capability: a root, or a
+ * capability an operation minted. An operation that can fail returns the outcome object
  * `[tag][value]`: tag 0 with its result, or k with an error of the k-th
  * error type of its row.
  */
@@ -724,13 +724,10 @@ static bool file_operation(void *context, BoneWasmHostCall *call, const int64_t 
     const FileImport *import = context;
     HostState *state = import->state;
     const BoneHostFileOperation *operation = import->operation;
-    const BoneProgramDescription *description = state->description;
     int64_t handle = argument_count == operation->parameter_count + 1 ? arguments[0] : 0;
-    const BoneDescribedType *type = handle < 1 || (uint64_t)handle > description->parameter_count
-        ? NULL : &description->types[description->parameters[handle - 1].type];
-    if (type == NULL || type->kind != BONE_DESCRIBED_CAPABILITY
-        || strcmp(type->name, operation->capability) != 0 || state->host == NULL
-        || state->host->files == NULL) {
+    const char *given = state->host == NULL || state->host->files == NULL ? NULL
+        : bone_host_files_capability(state->host->files, (uint64_t)handle);
+    if (given == NULL || strcmp(given, operation->capability) != 0) {
         char message[160];
         (void)snprintf(message, sizeof(message),
             "capability operation '%s' is not allowed for this root", operation->operation);

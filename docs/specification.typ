@@ -2142,6 +2142,12 @@ public capability ReadDirectory {
     function exists(path: Text) -> Bool
     effects { filesystem.read<Self>, fails<FileError> }
     requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
 }
 
 /// A directory the host grants for reading and writing.
@@ -2170,6 +2176,17 @@ public capability Directory {
     function exists(path: Text) -> Bool
     effects { filesystem.read<Self>, fails<FileError> }
     requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability Directory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The same directory, for reading only.
+    function read_only() -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { pure }
 
     /// Creates the file at path or replaces its contents.
     function write_text(path: Text, contents: Text) -> ()
@@ -2720,6 +2737,8 @@ effects { console.write<console> } {
     ([`read_text`, `read_bytes`], [The contents of the regular file at `path`, unchanged and not validated.]),
     ([`entries`], [One `Entry` for each name in the directory at `path` except `.` and `..`, ordered by name, bytewise.]),
     ([`kind`, `exists`], [What `path` names, or `Option.none` and `false` when it names nothing.]),
+    ([`subdirectory`], [A capability for the directory at `path`, with the receiver's access.]),
+    ([`read_only`], [A `ReadDirectory` for the receiver's directory.]),
     ([`write_text`, `write_bytes`], [Creates the regular file at `path`, or replaces its contents, with exactly these bytes.]),
     ([`create_directory`], [Creates the directory at `path`.]),
   ),
@@ -2751,7 +2770,7 @@ Given a module that `bone build` wrote, `bone run` runs it as built, with the sa
     ([`not_found`], [A component does not exist; for a write or `create_directory`, a parent does not.]),
     ([`already_exists`], [`create_directory` on a path that names anything.]),
     ([`not_a_file`], [Reading or writing a path that names a directory, device, socket or FIFO. A file that is not regular is never opened.]),
-    ([`not_a_directory`], [`entries` on something other than a directory, or a component before the last that is not one.]),
+    ([`not_a_directory`], [`entries` or `subdirectory` on something other than a directory, or a component before the last that is not one.]),
     ([`symbolic_link`], [A symbolic link on the path, other than the final one that `kind`, `exists` and `entries` report.]),
     ([`denied`], [The operating system refused access.]),
     ([`too_large`], [Reading a file longer than 64 MiB (67,108,864 bytes); the size is checked before reading.]),
@@ -2761,7 +2780,7 @@ Given a module that `bone build` wrote, `bone run` runs it as built, with the sa
 
 `kind` and `exists` report a missing name, or a missing directory on the way to it, as `Option.none` and `false`; they fail only when the path cannot be followed. A write is not atomic: a failed write may leave a partial file. Files are created with mode `0666` and directories with `0777`, less the process's umask.
 
-A program may implement `ReadDirectory` or `Directory` in Bone (@interfaces), as a fixed tree in a test for example.
+*Attenuation.* `read_only()` and `subdirectory(path)` return a new capability, minted by the host, whose authority derives from the receiver (@wrappers): an effect performed on it counts as an effect on the receiver's source, as a wrapper's does. The receiver is borrowed, so a program keeps its `Directory` and can give a library a `ReadDirectory` of one subdirectory. `subdirectory` fails unless `path` names a directory; operations through the new capability resolve their paths from that directory and cannot reach above it. Decided by the owner on 2026-12-14. A program may implement `ReadDirectory` or `Directory` in Bone (@interfaces), as a fixed tree in a test for example; its `subdirectory` can only fail, since a capability written in Bone cannot mint one that derives from `Self`.
 
 *Budgets.* Each host operation counts one host call. In the interpreter the texts and bytes it returns count against the text budget, and each `Entry` of `entries` counts one value and one step; in WebAssembly they count against the memory limit (@wasm).
 
@@ -3374,8 +3393,8 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `main` in `host/bone.mjs`, which returns the exit status `bone run` would use, so all four hosts agree on it (@entry).
 - Standard error: the prelude capability `ErrorConsole`, served by `bone run`, built modules (the import `ErrorConsole.write`, added to module interface version 1) and `host/bone.mjs`, and the field `error_console` of the JSON run result, which is now version 2 (@host, @wasm).
 - Failure raised by the host: a host operation may fail with an error of its row, and may return a capability it mints that derives from its receiver (@host-failure).
-- Directories: the prelude capabilities `ReadDirectory` and `Directory`, granted by name with `bone run --dir=NAME=PATH`, with paths that cannot leave the directory and symbolic links never followed (@host, @host-files).
-- Module interface version 2: an import of an operation that can fail returns an outcome object, and the imports of the directory operations; version 1 modules still run (@wasm).
+- Directories: the prelude capabilities `ReadDirectory` and `Directory`, granted by name with `bone run --dir=NAME=PATH`, with paths that cannot leave the directory and symbolic links never followed; `subdirectory` and `read_only` attenuate one with a capability the host mints (@host, @host-files).
+- Module interface version 2: an import of an operation that can fail returns an outcome object, a capability the host mints is a handle the module boxes, and the imports of the directory operations; version 1 modules still run (@wasm).
 - A violated `requires` of an operation of a prelude capability is reported at the program's call (@text).
 - `bone contracts --evidence`: whether each function's contract held when it was run (@evidence-status).
 - `bone contracts --stats` names contracts that say nothing and public functions with no postcondition (@empty-contracts).

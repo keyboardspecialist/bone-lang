@@ -1,0 +1,11 @@
+inner
+sub has deeper
+sub has inner.txt
+deepest
+deepest
+top
+a.txt: not_a_directory(a.txt)
+missing: not_found(missing)
+link: symbolic_link(link)
+sub: a directory of 2 entries
+sub from sub: not_found(sub)

@@ -527,6 +527,45 @@ static void test_directory_effects(void) {
         "effects { filesystem.write<target>, fails<FileError> } {\n"
         "    try target.write_text(\"a.txt\", \"a\")\n"
         "}\n", "BONE-EFFECT-002") == 0);
+    /* A minted subdirectory's effects are charged to the capability it
+       derives from. */
+    static const char below[] =
+        "module files\n"
+        "function save(target: borrow capability Directory) -> ()\n"
+        "effects { filesystem.read<target>, %s fails<FileError> } {\n"
+        "    let inner = try target.subdirectory(\"x\")\n"
+        "    try inner.write_text(\"a.txt\", \"a\")\n"
+        "}\n";
+    char text[512];
+    (void)snprintf(text, sizeof(text), below, "");
+    CHECK(prelude_code_count(text, "BONE-EFFECT-002") == 1);
+    (void)snprintf(text, sizeof(text), below, "filesystem.write<target>,");
+    CHECK(prelude_code_count(text, "BONE-EFFECT-002") == 0);
+    /* A Bone ReadDirectory may not do more than the interface allows. */
+    static const char implementation[] =
+        "module files\n"
+        "capability Fixed: ReadDirectory {\n"
+        "    function read_text(path: Text) -> Text\n"
+        "    effects { filesystem.read<Self>, %s fails<FileError> } { return \"\" }\n"
+        "    function read_bytes(path: Text) -> Bytes\n"
+        "    effects { filesystem.read<Self>, fails<FileError> } { return [] }\n"
+        "    function entries(path: Text) -> List<Entry>\n"
+        "    effects { filesystem.read<Self>, fails<FileError> } { return [] }\n"
+        "    function kind(path: Text) -> Option<EntryKind>\n"
+        "    effects { filesystem.read<Self>, fails<FileError> } { return Option.none }\n"
+        "    function exists(path: Text) -> Bool\n"
+        "    effects { filesystem.read<Self>, fails<FileError> } { return false }\n"
+        "    function subdirectory(path: Text) -> capability ReadDirectory\n"
+        "    authority { result derives_from Self }\n"
+        "    effects { filesystem.read<Self>, fails<FileError> } {\n"
+        "        fail FileError.denied(path)\n"
+        "    }\n"
+        "}\n";
+    char source[2048];
+    (void)snprintf(source, sizeof(source), implementation, "filesystem.write<Self>,");
+    CHECK(prelude_code_count(source, "BONE-EFFECT-011") == 1);
+    (void)snprintf(source, sizeof(source), implementation, "");
+    CHECK(prelude_code_count(source, "BONE-EFFECT-011") == 0);
 }
 
 static void test_explicit_effect_boundaries(void) {

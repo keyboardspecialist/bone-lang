@@ -2800,6 +2800,19 @@ static void pass_call_span(BoneWasmFunction *function, BoneWasmExprList *list) {
             BinaryenUnary(module, BinaryenExtendUInt32(), span_parameter(function, 1)))));
 }
 
+/* The capability a host operation mints, a result that derives from Self,
+   or BONE_IR_NONE when it returns data. */
+static BoneIrDefinitionId minted_capability(const BoneIr *ir, const BoneIrCallable *callable) {
+    if (callable->body != BONE_IR_NONE
+        || callable->result_authority_kind != BONE_IR_AUTHORITY_SELF
+        || callable->result >= ir->type_count
+        || ir->types[callable->result].kind != BONE_IR_TYPE_NOMINAL) return BONE_IR_NONE;
+    BoneIrDefinitionId definition = ir->types[callable->result].definition;
+    return definition < ir->definition_count
+        && ir->definitions[definition].kind == BONE_IR_DEFINITION_CAPABILITY
+        ? definition : BONE_IR_NONE;
+}
+
 /* Whether the operation's row has a `fails<E>`. */
 static bool host_operation_fails(const BoneIr *ir, const BoneIrCallable *callable) {
     for (size_t index = 0; index < callable->effects.count; ++index) {
@@ -2890,14 +2903,19 @@ static BoneWasmExpr lower_host_operation(BoneWasmFunction *function) {
     if (host_operation_fails(function->emitter->ir, callable)) {
         lower_host_outcome(function, &list, result);
     }
+    BoneIrDefinitionId minted = minted_capability(function->emitter->ir, callable);
+    if (minted != BONE_IR_NONE) {
+        /* The host returned the handle it chose; the module boxes it. */
+        BoneWasmExpr slots[2] = {constant(function, (int64_t)minted), get(function, result)};
+        push(function, &list, set(function, result, allocate(function, slots, 2)));
+    }
     lower_postconditions(function, &list, result);
     push(function, &list, get(function, result));
     return sequence(function, &list, I64);
 }
 
-/* Whether the entry point takes a capability of this definition, which the
-   host then supplies: capabilities come into a program only there. */
-static bool host_supplies(const BoneIr *ir, BoneIrDefinitionId capability) {
+/* Whether the entry point takes a capability of this definition. */
+static bool entry_takes(const BoneIr *ir, BoneIrDefinitionId capability) {
     for (size_t index = 0; index < ir->definition_count; ++index) {
         if (!ir->definitions[index].is_entrypoint
             || ir->definitions[index].callable >= ir->callable_count) continue;
@@ -2909,6 +2927,35 @@ static bool host_supplies(const BoneIr *ir, BoneIrDefinitionId capability) {
         }
     }
     return false;
+}
+
+/*
+ * Whether the host supplies capabilities of this definition: the entry point
+ * takes one, or an operation of a capability the host supplies mints one.
+ * Capabilities come into a program only there.
+ */
+static bool host_supplies(const BoneIr *ir, BoneIrDefinitionId capability) {
+    bool *supplied = calloc(ir->definition_count + 1, sizeof(*supplied));
+    if (supplied == NULL) return entry_takes(ir, capability);
+    for (BoneIrDefinitionId index = 0; index < ir->definition_count; ++index) {
+        supplied[index] = ir->definitions[index].kind == BONE_IR_DEFINITION_CAPABILITY
+            && entry_takes(ir, index);
+    }
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (BoneIrCallableId index = 0; index < ir->callable_count; ++index) {
+            const BoneIrCallable *callable = &ir->callables[index];
+            BoneIrDefinitionId minted = minted_capability(ir, callable);
+            if (callable->kind != BONE_IR_CALLABLE_CAPABILITY || minted == BONE_IR_NONE
+                || callable->owner >= ir->definition_count || !supplied[callable->owner]
+                || supplied[minted]) continue;
+            supplied[minted] = true;
+            grew = true;
+        }
+    }
+    bool result = capability < ir->definition_count && supplied[capability];
+    free(supplied);
+    return result;
 }
 
 /*
