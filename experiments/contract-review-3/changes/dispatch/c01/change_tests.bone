@@ -1,0 +1,90 @@
+module dispatch.change_tests
+
+use dispatch.fleet.Kind
+use dispatch.fleet.RawVehicle
+use dispatch.fleet.Vehicle
+use dispatch.fleet.can_carry
+use dispatch.geo.Speed
+use dispatch.geo.point
+use dispatch.loading.first_fit_decreasing
+use dispatch.loading.heaviest_first
+use dispatch.parcels.Grams
+use dispatch.parcels.Liters
+use dispatch.parcels.Order
+use dispatch.parcels.Parcel
+use dispatch.parcels.Priority
+use dispatch.parcels.chargeable_grams
+use dispatch.parcels.is_bulky
+use dispatch.parcels.parcel_ids
+use dispatch.parcels.volumetric_grams
+use dispatch.pricing.handling_charge
+use dispatch.pricing.parcel_fee
+use dispatch.pricing.quote
+use dispatch.pricing.standard_tariff
+use dispatch.reports.quote_lines
+use dispatch.time.window
+
+function box(id: Text, grams: Int64, liters: Int64) -> Parcel
+effects { pure }
+requires { grams > 0 && grams <= 40000 && liters > 0 && liters <= 300 }
+{
+    return Parcel { id = id, order = "o1", weight = Grams(grams), volume = Liters(liters), priority = Priority.standard, destination = point(110, 100), window = window(480, 900), fragile = false, signature = false }
+}
+
+function rig(id: Text, kind: Kind, kilograms: Int64, liters: Int64) -> Vehicle
+effects { pure }
+requires { kilograms > 0 && kilograms <= 3000 && liters > 0 && liters <= 20000 }
+{
+    return Vehicle(RawVehicle { id = id, kind = kind, max_grams = kilograms * 1000, max_liters = liters, speed = Speed(30), cents_per_km = 35, cents_per_hour = 1500, shift = window(480, 1020) })
+}
+
+test "a parcel under 30 liters is charged by its weight" {
+    !is_bulky(box("a", 1000, 29)) && chargeable_grams(box("a", 1000, 20)) == 1000 && chargeable_grams(box("a", 1000, 29)) == 1000 && chargeable_grams(box("a", 7000, 2)) == 7000
+}
+
+test "a bulky parcel is charged by its volume, rounded up to half a kilogram" {
+    is_bulky(box("a", 1000, 30)) && chargeable_grams(box("a", 1000, 30)) == 6000 && chargeable_grams(box("a", 1000, 31)) == 6500 && chargeable_grams(box("a", 9000, 40)) == 9000 && chargeable_grams(box("a", 9100, 40)) == 9500
+}
+
+test "the volumetric weight keeps its old definition" {
+    volumetric_grams(box("a", 1000, 20)) == 4000 && volumetric_grams(box("a", 5000, 20)) == 5000 && volumetric_grams(box("a", 1000, 31)) == 6200
+}
+
+test "a bulky parcel pays 3.00 for handling" {
+    var p = box("a", 1000, 30)
+    let bulky = handling_charge(p)
+    p.fragile = true
+    p.signature = true
+    bulky == 300 && handling_charge(p) == 650 && handling_charge(box("b", 1000, 29)) == 0
+}
+
+test "the fee line of a bulky parcel" {
+    let line = parcel_fee(standard_tariff(), point(100, 100), box("a", 1000, 31))
+    line.grams == 6500 && line.liters == 31 && line.bulky && line.base == 450 && line.weight == 350 && line.handling == 300 && line.total == 1100
+}
+
+test "a light parcel of 20 liters pays no weight charge" {
+    let line = parcel_fee(standard_tariff(), point(100, 100), box("a", 1000, 20))
+    line.grams == 1000 && !line.bulky && line.weight == 0 && line.total == 450
+}
+
+test "a quote shows why a bulky parcel costs more" {
+    let order = Order { id = "o1", customer = "c", parcels = [box("a", 1000, 31), box("b", 1000, 20)] }
+    let price = try quote(standard_tariff(), point(100, 100), order)
+    quote_lines(price) == ["quote o1", "  a        central    11.00 bulky 31 l as 6.5 kg", "  b        central     4.50", "  subtotal 15.50 discount -0.78 fuel 1.18 total 15.90"]
+}
+
+test "parcels are still loaded by the room they take" {
+    parcel_ids(heaviest_first([box("a", 3000, 2), box("b", 1000, 20), box("c", 1000, 31)])) == ["c", "b", "a"]
+}
+
+test "what a bike may carry is unchanged" {
+    let bike = rig("b1", Kind.bike, 30, 120)
+    can_carry(bike, box("a", 1000, 25)) && can_carry(bike, box("a", 5000, 2)) && !can_carry(bike, box("a", 1000, 26)) && !can_carry(bike, box("a", 1000, 29)) && !can_carry(bike, box("a", 1000, 30)) && !can_carry(bike, box("a", 5001, 2))
+}
+
+test "a light parcel too big for a bike still goes by van" {
+    let fleet = [rig("bike", Kind.bike, 30, 120), rig("van", Kind.van, 5, 100)]
+    let assignment = first_fit_decreasing([box("a", 1000, 28)], fleet)
+    assignment.loads[0].value.vehicle == "bike" && length(assignment.loads[0].value.parcels) == 0 && parcel_ids(assignment.loads[1].value.parcels) == ["a"]
+}

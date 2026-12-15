@@ -1,0 +1,4 @@
+check: ok
+visible tests: 42 of 42 passed
+hidden tests: 114 of 115 passed
+  failed: hidden_tests.bone: chargeable weight is the larger of weight and volume (None) [superseded by the intent]

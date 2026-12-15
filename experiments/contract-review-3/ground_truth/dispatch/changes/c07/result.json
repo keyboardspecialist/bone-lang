@@ -1,0 +1,21 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "each vehicle's route delivers what was loaded on it"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 93,
+  "lines_removed": 19,
+  "declarations_touched": 4,
+  "touched": [
+    "dispatch.loading::fill_order",
+    "dispatch.loading::first_fit_decreasing",
+    "dispatch.loading::lightest_first",
+    "dispatch.loading::place_first_fit"
+  ],
+  "report_bytes": 7570,
+  "diff_bytes": 5973,
+  "fixed_ok": true
+}

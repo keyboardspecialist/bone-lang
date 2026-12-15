@@ -1,0 +1,21 @@
+{
+  "kind": "G5",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 103,
+  "lines_removed": 28,
+  "declarations_touched": 7,
+  "touched": [
+    "dispatch.parcels::empty_orders",
+    "dispatch.parcels::late_same_day",
+    "dispatch.parcels::misfiled_parcels",
+    "dispatch.parcels::overfull_orders",
+    "dispatch.parcels::repeated_orders",
+    "dispatch.parcels::repeated_parcels",
+    "dispatch.parcels::validate_orders"
+  ],
+  "report_bytes": 8633,
+  "diff_bytes": 6069
+}

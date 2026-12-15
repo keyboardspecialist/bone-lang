@@ -1,0 +1,89 @@
+module dispatch.change_tests
+
+use dispatch.cli.InputError
+use dispatch.cli.Request
+use dispatch.cli.apply_credits
+use dispatch.cli.explain_input
+use dispatch.cli.parse_parcel
+use dispatch.cli.parse_request
+use dispatch.pricing.PricingError
+use dispatch.pricing.Quote
+use dispatch.pricing.RawQuote
+use dispatch.pricing.standard_tariff
+
+function priced(order: Text, total: Int64) -> Quote
+effects { pure }
+requires { total >= 0 && total <= 10000000 }
+{
+    return Quote(RawQuote { order = order, lines = [], subtotal = 0, discount = 0, fuel = 0, total = total })
+}
+
+function base_words() -> List<Text>
+effects { pure }
+{
+    return ["depot", "100", "100", "vehicle", "v1", "van", "800", "3000", "30", "800", "1700", "35", "1500", "order", "o1", "acme", "parcel", "p1", "110", "100", "1000", "2", "express", "900", "1200"]
+}
+
+test "flags are read in either order" {
+    let first = try parse_parcel(["p1", "10", "20", "1500", "4", "standard", "1000", "1400", "fragile", "signature", "show"], 0, "o1")
+    let second = try parse_parcel(["p1", "10", "20", "1500", "4", "standard", "1000", "1400", "signature", "fragile", "show"], 0, "o1")
+    let alone = try parse_parcel(["p1", "10", "20", "1500", "4", "standard", "1000", "1400", "signature"], 0, "o1")
+    let none = try parse_parcel(["p1", "10", "20", "1500", "4", "standard", "1000", "1400", "parcel"], 0, "o1")
+    first.0.fragile && first.0.signature && first.1 == 10 && second.0.fragile && second.0.signature && second.1 == 10 && !alone.0.fragile && alone.0.signature && alone.1 == 9 && !none.0.fragile && !none.0.signature && none.1 == 8
+}
+
+test "a request with both flags in either order reads its next parcel" {
+    let words = base_words() + ["signature", "fragile", "parcel", "p2", "120", "100", "1000", "2", "standard", "900", "1200", "show", "quotes"]
+    let request = try parse_request(words)
+    let parcels = request.orders[0].parcels
+    length(parcels) == 2 && parcels[0].fragile && parcels[0].signature && !parcels[1].fragile && request.shows == ["quotes"]
+}
+
+test "credits are read and add up per order" {
+    let words = base_words() + ["credit", "o1", "250", "order", "o2", "bolt", "parcel", "p2", "120", "100", "1000", "2", "standard", "900", "1200", "credit", "o1", "100", "credit", "o2", "50"]
+    let request = try parse_request(words)
+    request.credits == ["o1": 350, "o2": 50] && length(request.orders) == 2 && length(request.orders[1].parcels) == 1
+}
+
+test "a request without credits has none" {
+    let request = try parse_request(base_words())
+    length(request.credits) == 0 && request.shows == ["all"]
+}
+
+test "a credit must name an order given before it" {
+    let refused = try parse_request(["depot", "1", "1", "credit", "o1", "100"]) recover {
+        r: Request => false
+        unknown_order(position, text) => position == 5 && text == "o1"
+        InputError => false
+    }
+    let zero = try parse_request(base_words() + ["credit", "o1", "0"]) recover {
+        r: Request => false
+        out_of_range(position, text) => position == 28 && text == "0"
+        InputError => false
+    }
+    refused && zero && explain_input(InputError.unknown_order(5, "o1")) == "word 5 names no order given before it: o1"
+}
+
+test "a tariff is still read whole" {
+    let request = try parse_request(["tariff", "300", "400", "500", "600", "10", "250", "depot", "5", "5"])
+    let odd = try parse_request(["depot", "5", "5", "tariff", "300", "400", "500", "600", "10", "252"]) recover {
+        r: Request => false
+        out_of_range(position, text) => position == 10 && text == "252"
+        InputError => false
+    }
+    request.tariff.value.central == 300 && request.tariff.value.remote == 600 && request.tariff.value.minimum == 250 && odd
+}
+
+test "credits come off the quotes, never below the minimum" {
+    let quotes = [priced("o1", 900), priced("o2", 700), priced("o3", 1200)]
+    let result = try apply_credits(quotes, ["o1": 100, "o2": 500], standard_tariff())
+    result.0[0].value.total == 800 && result.0[1].value.total == 500 && result.0[2].value.total == 1200 && result.1 == [100, 200, 0]
+}
+
+test "a credit larger than its order's price is refused" {
+    try apply_credits([priced("o1", 900)], ["o1": 901], standard_tariff()) recover {
+        r: (List<Quote>, List<Int64>) => false
+        credit_too_large(credit, total) => credit == 901 && total == 900
+        PricingError => false
+    }
+}

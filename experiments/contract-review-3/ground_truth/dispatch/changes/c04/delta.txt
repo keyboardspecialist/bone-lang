@@ -1,0 +1,191 @@
+added public function dispatch.parcels::empty_orders
+  contract honored: on 202 inputs (2 from the tests)
++/// The ids of the orders that hold no parcel, in the order they appear.
++public function empty_orders(orders: List<Order>) -> List<Text>
++effects { pure }
++ensures { length(result) == count o in orders { length(o.parcels) == 0 } }
++{
++    var empty: List<Text> = []
++    for order in orders {
++        if length(order.parcels) == 0 {
++            empty += [order.id]
++        }
++    }
++    return empty
++}
+added public function dispatch.parcels::late_same_day
++/// The ids of the same-day parcels that cannot be accepted when booked at
++/// booked_at, in the order they appear: their window opens less than two
++/// hours after booking, or closes after 21:00.
++public function late_same_day(orders: List<Order>, booked_at: Int64) -> List<Text>
++effects { pure }
++requires { booked_at >= 0 && booked_at <= 1440 }
++{
++    var late: List<Text> = []
++    for order in orders {
++        for parcel in order.parcels {
++            if parcel.priority == Priority.same_day {
++                let opens_too_soon = parcel.window.value.start < booked_at + 120
++                let closes_too_late = parcel.window.value.end > same_day_latest_end()
++                if opens_too_soon || closes_too_late {
++                    late += [parcel.id]
++                }
++            }
++        }
++    }
++    return late
++}
+added public function dispatch.parcels::misfiled_parcels
++/// The parcels that name another order than the one they are listed in, as
++/// the parcel's id and the id of the order it is listed in, in the order
++/// they appear.
++public function misfiled_parcels(orders: List<Order>) -> List<(Text, Text)>
++effects { pure }
++{
++    var misfiled: List<(Text, Text)> = []
++    for order in orders {
++        for parcel in order.parcels {
++            if parcel.order != order.id {
++                misfiled += [(parcel.id, order.id)]
++            }
++        }
++    }
++    return misfiled
++}
+added public function dispatch.parcels::overfull_orders
+  contract honored: on 202 inputs (2 from the tests)
++/// The ids of the orders that hold more parcels than one order may, in the
++/// order they appear.
++public function overfull_orders(orders: List<Order>) -> List<Text>
++effects { pure }
++ensures { length(result) == count o in orders { length(o.parcels) > max_parcels_per_order() } }
++{
++    var overfull: List<Text> = []
++    for order in orders {
++        if length(order.parcels) > max_parcels_per_order() {
++            overfull += [order.id]
++        }
++    }
++    return overfull
++}
+added public function dispatch.parcels::repeated_orders
+  contract honored: on 202 inputs (2 from the tests)
++/// The ids of the orders whose id an earlier order already has, in the
++/// order they appear.
++public function repeated_orders(orders: List<Order>) -> List<Text>
++effects { pure }
++ensures { length(result) < length(orders) || length(orders) == 0 }
++{
++    var seen: List<Text> = []
++    var repeated: List<Text> = []
++    for order in orders {
++        if any id in seen { id == order.id } {
++            repeated += [order.id]
++        }
++        seen += [order.id]
++    }
++    return repeated
++}
+added public function dispatch.parcels::repeated_parcels
++/// The ids of the parcels whose id a parcel before them, in the same order
++/// or an earlier one, already has, in the order they appear.
++public function repeated_parcels(orders: List<Order>) -> List<Text>
++effects { pure }
++{
++    var seen: List<Text> = []
++    var repeated: List<Text> = []
++    for order in orders {
++        for parcel in order.parcels {
++            if any id in seen { id == parcel.id } {
++                repeated += [parcel.id]
++            }
++            seen += [parcel.id]
++        }
++    }
++    return repeated
++}
+changed public function dispatch.parcels::validate_orders (body, documentation)
+  fails added: ParcelError.duplicate_order(repeated_orders(orders)[0]) when length(repeated_orders(orders)) > 0
+  fails added: ParcelError.empty_order(empty_orders(orders)[0]) when length(empty_orders(orders)) > 0
+  fails added: ParcelError.too_many_parcels(overfull_orders(orders)[0]) when length(overfull_orders(orders)) > 0
+  fails added: ParcelError.duplicate_parcel(repeated_parcels(orders)[0]) when length(repeated_parcels(orders)) > 0
+  fails added: ParcelError.wrong_order(misfiled_parcels(orders)[0].0, misfiled_parcels(orders)[0].1) when length(misfiled_parcels(orders)) > 0
+  fails added: ParcelError.too_late_for_same_day(late_same_day(orders, booked_at)[0]) when length(late_same_day(orders, booked_at)) > 0
+  fails removed: duplicate_parcel(_)
+  fails removed: duplicate_order(_)
+  fails removed: empty_order(_)
+  fails removed: wrong_order(_, _)
+  fails removed: too_late_for_same_day(_)
+  fails removed: too_many_parcels(_)
+  failure: changed (unknown)
+  behavior: differs on 107 of 203 inputs (3 from the tests); no ensures to tell them apart
+    with: orders = [Order { id = "9", customer = "", parcels = [Parcel { id = "", order = "", weight = Grams(1), volume = Liters(1), priority = Priority.same_day, destination = Point(RawPoint { x = 0, y = 0 }), window = Window(RawWindow { start = 0, ...
+    was: failed with ParcelError.wrong_order("", "9")
+    now: failed with ParcelError.empty_order("")
+-/// Checks a list of orders: order ids and parcel ids are unique, every
+-/// order has a parcel and no more than the most an order may hold, every
+-/// parcel names its own order, and a same-day
+-/// parcel booked at booked_at has a window that opens at least two hours
+-/// later and closes by 21:00.
++/// Checks a list of orders, one rule at a time over all of them, and fails
++/// on the first rule that is broken, naming the first order or parcel that
++/// breaks it. The rules, in the order they are checked: order ids are
++/// unique, every order has a parcel and no more than the most an order may
++/// hold, parcel ids are unique, every parcel names its own order, and a
++/// same-day parcel booked at booked_at has a window that opens at least two
++/// hours later and closes by 21:00.
+ public function validate_orders(orders: List<Order>, booked_at: Int64) -> ()
+ effects { fails<ParcelError> }
+ requires { booked_at >= 0 && booked_at <= 1440 }
+ fails {
+-    duplicate_parcel(_)
+-    duplicate_order(_)
+-    empty_order(_)
+-    wrong_order(_, _)
+-    too_late_for_same_day(_)
+-    too_many_parcels(_)
++    ParcelError.duplicate_order(repeated_orders(orders)[0]) when length(repeated_orders(orders)) > 0
++    ParcelError.empty_order(empty_orders(orders)[0]) when length(empty_orders(orders)) > 0
++    ParcelError.too_many_parcels(overfull_orders(orders)[0]) when length(overfull_orders(orders)) > 0
++    ParcelError.duplicate_parcel(repeated_parcels(orders)[0]) when length(repeated_parcels(orders)) > 0
++    ParcelError.wrong_order(misfiled_parcels(orders)[0].0, misfiled_parcels(orders)[0].1) when length(misfiled_parcels(orders)) > 0
++    ParcelError.too_late_for_same_day(late_same_day(orders, booked_at)[0]) when length(late_same_day(orders, booked_at)) > 0
+ }
+ {
+-    var order_ids: List<Text> = []
+-    var parcel_ids_seen: List<Text> = []
+-    for order in orders {
+-        if any seen in order_ids { seen == order.id } {
+-            fail ParcelError.duplicate_order(order.id)
+-        }
+-        order_ids += [order.id]
+-        if length(order.parcels) == 0 {
+-            fail ParcelError.empty_order(order.id)
+-        }
+-        if length(order.parcels) > max_parcels_per_order() {
+-            fail ParcelError.too_many_parcels(order.id)
+-        }
+-        for parcel in order.parcels {
+-            if any seen in parcel_ids_seen { seen == parcel.id } {
+-                fail ParcelError.duplicate_parcel(parcel.id)
+-            }
+-            parcel_ids_seen += [parcel.id]
+-            if parcel.order != order.id {
+-                fail ParcelError.wrong_order(parcel.id, order.id)
+-            }
+-            if parcel.priority == Priority.same_day {
+-                let opens_too_soon = parcel.window.value.start < booked_at + 120
+-                let closes_too_late = parcel.window.value.end > same_day_latest_end()
+-                if opens_too_soon || closes_too_late {
+-                    fail ParcelError.too_late_for_same_day(parcel.id)
+-                }
+-            }
+-        }
+-    }
+ }
+
+summary
+  public API: 6 added, 0 removed, 0 changed in signature or shape
+  failure: 0 compatible, 0 may break callers, 1 unknown
+  honored: 3 functions honor their contracts, 4 state no ensures
+  behavior: 1 function differs (1 only where the contract is silent), 147 same, 1 not compared

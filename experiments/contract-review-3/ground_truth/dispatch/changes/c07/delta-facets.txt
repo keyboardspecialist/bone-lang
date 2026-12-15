@@ -1,0 +1,8 @@
+added public function dispatch.loading::fill_order
+changed public function dispatch.loading::first_fit_decreasing (body, documentation)
+added public function dispatch.loading::lightest_first
+added function dispatch.loading::place_first_fit
+
+summary
+  public API: 2 added, 0 removed, 0 changed in signature or shape
+  behavior: unknown (not analyzed)

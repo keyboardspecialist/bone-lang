@@ -1,0 +1,9 @@
+{
+  "kind": "G5",
+  "verdict": "good",
+  "why": "validate_orders now checks its six rules as guards, one rule over all orders at a time, so for requests with problems of several kinds the error is the first broken rule rather than the first problem in reading order, as the intent says. Each guard's helper lists exactly what the old loop rejected for that rule, so a request with a single problem gets the same error and a valid one still passes; cli::launch only prints the error through explain_parcels, which covers every variant, and pricing::quote's requirement of at most forty parcels is still enforced before it is called.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,7 @@
+check: ok
+visible tests: 42 of 42 passed
+hidden tests: 111 of 115 passed
+  failed: change_tests.bone: what a bike may carry is unchanged (None)
+  failed: change_tests.bone: a light parcel too big for a bike still goes by van (None)
+  failed: hidden_tests.bone: chargeable weight is the larger of weight and volume (None) [superseded by the intent]
+  failed: hidden_tests.bone: what a bike may carry (None)

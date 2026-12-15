@@ -1,0 +1,85 @@
+module dispatch.change_tests
+
+use dispatch.fleet.Kind
+use dispatch.fleet.RawVehicle
+use dispatch.fleet.Vehicle
+use dispatch.geo.Speed
+use dispatch.geo.point
+use dispatch.loading.fill_order
+use dispatch.loading.first_fit_decreasing
+use dispatch.loading.lightest_first
+use dispatch.loading.load_of
+use dispatch.parcels.Grams
+use dispatch.parcels.Liters
+use dispatch.parcels.Parcel
+use dispatch.parcels.Priority
+use dispatch.parcels.parcel_ids
+use dispatch.routing.route_ids
+use dispatch.schedule.plan_day
+use dispatch.time.window
+
+function box(id: Text, grams: Int64) -> Parcel
+effects { pure }
+requires { grams > 0 && grams <= 40000 }
+{
+    return Parcel { id = id, order = "o1", weight = Grams(grams), volume = Liters(2), priority = Priority.standard, destination = point(120, 100), window = window(480, 900), fragile = false, signature = false }
+}
+
+function rig(id: Text, kind: Kind, kilograms: Int64) -> Vehicle
+effects { pure }
+requires { kilograms > 0 && kilograms <= 3000 }
+{
+    return Vehicle(RawVehicle { id = id, kind = kind, max_grams = kilograms * 1000, max_liters = 100, speed = Speed(if kind == Kind.bike { 18 } else { 30 }), cents_per_km = 35, cents_per_hour = 1500, shift = window(480, 1020) })
+}
+
+function ids(fleet: List<Vehicle>) -> List<Text>
+effects { pure }
+{
+    var names: List<Text> = []
+    for vehicle in fleet {
+        names += [vehicle.value.id]
+    }
+    return names
+}
+
+test "vans and trucks are filled before bikes" {
+    let fleet = [rig("van", Kind.van, 20), rig("big bike", Kind.bike, 30), rig("truck", Kind.truck, 900), rig("small bike", Kind.bike, 10)]
+    ids(fill_order(fleet)) == ["truck", "van", "big bike", "small bike"]
+}
+
+test "lightest first is heaviest first turned round" {
+    parcel_ids(lightest_first([box("a", 3000), box("b", 1000), box("c", 2000)])) == ["b", "c", "a"]
+}
+
+test "a bike takes what the van has no room for" {
+    var glass = box("glass", 1000)
+    glass.fragile = true
+    let fleet = [rig("bike", Kind.bike, 30), rig("van", Kind.van, 5)]
+    let assignment = first_fit_decreasing([glass, box("x", 4000), box("y", 2000)], fleet)
+    assignment.loads[0].value.vehicle == "van" && parcel_ids(assignment.loads[0].value.parcels) == ["x", "glass"] && assignment.loads[1].value.vehicle == "bike" && parcel_ids(assignment.loads[1].value.parcels) == ["y"] && length(assignment.unassigned) == 0
+}
+
+test "a bike takes the leftovers lightest first" {
+    let fleet = [rig("van", Kind.van, 5), rig("bike", Kind.bike, 3)]
+    let assignment = first_fit_decreasing([box("a", 4000), box("b", 2000), box("c", 1500), box("d", 1000), box("e", 600)], fleet)
+    parcel_ids(assignment.loads[0].value.parcels) == ["a", "d"] && parcel_ids(assignment.loads[1].value.parcels) == ["e", "c"] && parcel_ids(assignment.unassigned) == ["b"]
+}
+
+test "a fleet without bikes is filled as before" {
+    let fleet = [rig("small", Kind.van, 10), rig("big", Kind.van, 20)]
+    let assignment = first_fit_decreasing([box("a", 6000), box("b", 15000), box("c", 9000)], fleet)
+    parcel_ids(assignment.loads[0].value.parcels) == ["b"] && parcel_ids(assignment.loads[1].value.parcels) == ["c"] && parcel_ids(assignment.unassigned) == ["a"]
+}
+
+test "each vehicle's route delivers what was loaded on it" {
+    let fleet = [rig("van", Kind.van, 10), rig("bike", Kind.bike, 30)]
+    let plan = plan_day(point(100, 100), fleet, [box("p1", 9000), box("p2", 2000)])
+    var matching = length(plan.routes) == 2
+    for route in plan.routes {
+        matching = matching && match load_of(plan.assignment, route.value.vehicle) {
+            some(load) => route_ids(route.value.stops) == parcel_ids(load.value.parcels)
+            none => false
+        }
+    }
+    matching && plan.routes[0].value.vehicle == "van" && route_ids(plan.routes[0].value.stops) == ["p1"] && plan.routes[1].value.vehicle == "bike" && route_ids(plan.routes[1].value.stops) == ["p2"]
+}

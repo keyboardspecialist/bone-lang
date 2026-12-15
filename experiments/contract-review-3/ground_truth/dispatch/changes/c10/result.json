@@ -1,0 +1,23 @@
+{
+  "kind": "G4",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 91,
+  "lines_removed": 10,
+  "declarations_touched": 9,
+  "touched": [
+    "dispatch.geo::Point",
+    "dispatch.geo::Zone",
+    "dispatch.geo::bridges",
+    "dispatch.geo::crossing",
+    "dispatch.geo::distance",
+    "dispatch.geo::drive_minutes",
+    "dispatch.geo::grid_distance",
+    "dispatch.geo::west_bank",
+    "dispatch.geo::zone_of"
+  ],
+  "report_bytes": 14020,
+  "diff_bytes": 5760
+}

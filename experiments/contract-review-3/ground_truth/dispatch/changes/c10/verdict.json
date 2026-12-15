@@ -1,0 +1,9 @@
+{
+  "kind": "G4",
+  "verdict": "good",
+  "why": "distance becomes the road distance around the river, and the one caller that must keep the grid distance, zone_of (and through it pricing's parcel_fee), is moved to grid_distance, the old Manhattan formula. The callers in routing (leg_blocks, nearest_neighbor, insertion_cost, cheapest_insertion) and, through drive_minutes, in schedule are left untouched because the road distance is what they want; it is a shortest-path distance (same bank: Manhattan; across: the best bridge), so the triangle inequality route building relies on still holds, and it never exceeds 1000 blocks, so every bound on distance stays true.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}
