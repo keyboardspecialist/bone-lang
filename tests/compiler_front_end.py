@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the Bone front end in compiler/ against the C compiler.
 
-    compiler_front_end.py --bone build/bone [--wasm]
+    compiler_front_end.py --bone build/bone [--module build/compiler.wasm] [--jobs N]
 
 The Bone parser reads every Bone file of the program corpus, the examples,
 the prelude and compiler/ itself, and prints each file back as canonical
@@ -11,8 +11,9 @@ compiler's, all of them and in order, in code, line, column and message:
 those of the lexer, or else those of the parser. Two altered copies
 of each file, one without its middle line and one cut short, go through the
 same comparison, which reaches far more of the parser's errors than the
-corpus does. The program runs in WebAssembly with --wasm, else in the
-interpreter, and the time it takes is printed.
+corpus does. The compiler runs from --module, a module `bone build` made of
+compiler/, else in the interpreter; with many files to each run and the runs
+and `bone fmt` in parallel. The time the runs take is printed.
 """
 
 import argparse
@@ -23,6 +24,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+import bone_runs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "compiler")
@@ -54,41 +57,31 @@ def in_c(bone, directory, path):
     return ("error", errors)
 
 
-def in_bone(bone, wasm, directory, paths):
+def in_bone(program, directory, paths):
     """What the Bone front end makes of each path below directory, and the
     time it takes."""
     results = {}
-    elapsed = 0.0
-    # A run takes at most 256 arguments.
-    for first in range(0, len(paths), 250):
-        command = [bone, "run"] + (["--wasm"] if wasm else []) + [
-            PACKAGE, "--dir=source=" + directory, "--dir=prelude=" + os.path.join(ROOT, "src"),
-            "--"] + paths[first:first + 250]
-        start = time.monotonic()
-        done = subprocess.run(command, capture_output=True)
-        elapsed += time.monotonic() - start
-        if done.returncode != 0:
-            raise RuntimeError(f"bone run compiler exited with {done.returncode}: "
-                               f"{done.stderr.decode(errors='replace')}")
-        output = done.stdout
-        at = 0
-        while at < len(output):
-            end = output.index(b"\n", at)
-            header = output[at:end].decode()
-            at = end + 1
-            _, path, verdict, rest = header.split(" ", 3)
-            if verdict == "ok":
-                size = int(rest)
-                results[path] = ("ok", output[at:at + size])
-                at += size
-            else:
-                count = int(rest)
-                errors = []
-                for _ in range(count):
-                    end = output.index(b"\n", at)
-                    errors.append(output[at:end].decode())
-                    at = end + 1
-                results[path] = ("error", errors)
+    start = time.monotonic()
+    output = program.run(["--dir=source=" + directory, "--dir=prelude=" + os.path.join(ROOT, "src")], paths)
+    elapsed = time.monotonic() - start
+    at = 0
+    while at < len(output):
+        end = output.index(b"\n", at)
+        header = output[at:end].decode()
+        at = end + 1
+        _, path, verdict, rest = header.split(" ", 3)
+        if verdict == "ok":
+            size = int(rest)
+            results[path] = ("ok", output[at:at + size])
+            at += size
+        else:
+            count = int(rest)
+            errors = []
+            for _ in range(count):
+                end = output.index(b"\n", at)
+                errors.append(output[at:end].decode())
+                at = end + 1
+            results[path] = ("error", errors)
     return results, elapsed
 
 
@@ -113,13 +106,25 @@ def variants(directory, paths):
     return names
 
 
-def compare(bone, wasm, directory, paths):
-    got, elapsed = in_bone(bone, wasm, directory, paths)
+def submit(pool, bone, program, directory, paths):
+    """Starts the comparison of the two front ends on paths below
+    directory."""
+    runs = [pool.submit(in_bone, program, directory, batch) for batch in bone_runs.batches(directory, paths)]
+    return paths, runs, {path: pool.submit(in_c, bone, directory, path) for path in paths}
+
+
+def compare(paths, runs, checks):
+    got = {}
+    elapsed = 0.0
+    for run in runs:
+        results, seconds = run.result()
+        got.update(results)
+        elapsed += seconds
     failures = []
     formatted = 0
     errors = 0
     for path in paths:
-        expected = in_c(bone, directory, path)
+        expected = checks[path].result()
         formatted += expected[0] == "ok"
         if expected[0] == "error":
             errors += len(expected[1])
@@ -127,23 +132,28 @@ def compare(bone, wasm, directory, paths):
             failures.append(f"{path}:\n  C: {expected!r:.1000}\n  Bone: {got.get(path)!r:.1000}")
     print(f"{len(paths) - len(failures)}/{len(paths)} alike "
           f"({formatted} formatted, {len(paths) - formatted} rejected with {errors} errors) "
-          f"in {elapsed:.2f} s")
+          f"in {elapsed:.2f} s of runs")
     return failures
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bone", required=True)
-    parser.add_argument("--wasm", action="store_true")
+    parser.add_argument("--module", help="compiler/ built with `bone build`")
+    bone_runs.add_jobs(parser)
     options = parser.parse_args()
+    bone = os.path.abspath(options.bone)
+    program = bone_runs.Program(bone, os.path.abspath(options.module) if options.module else PACKAGE)
 
-    print("wasm" if options.wasm else "interpreter")
+    print("wasm module" if options.module else "interpreter")
     paths = corpus()
-    print("corpus: ", end="")
-    failures = compare(options.bone, options.wasm, ROOT, paths)
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory() as directory, bone_runs.pool(options.jobs) as pool:
+        corpus_work = submit(pool, bone, program, ROOT, paths)
+        altered_work = submit(pool, bone, program, directory, variants(directory, paths))
+        print("corpus: ", end="")
+        failures = compare(*corpus_work)
         print("altered: ", end="")
-        failures += compare(options.bone, options.wasm, directory, variants(directory, paths))
+        failures += compare(*altered_work)
     for failure in failures:
         print(failure, file=sys.stderr)
     return 1 if failures else 0
