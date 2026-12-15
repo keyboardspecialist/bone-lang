@@ -11,8 +11,7 @@ typedef struct {
     const BoneDeclarationIndex *index;
     const BoneIndexFile *file;
     const BoneSyntaxItem *item;
-    const size_t *refined;
-    size_t refined_count;
+    const BoneVacuityTypes *types;
 } Function;
 
 /*
@@ -26,6 +25,14 @@ typedef struct {
     const BoneSyntaxItem *type;
     BoneExprId predicate;
 } Subject;
+
+static size_t name_hash(const BoneSource *source, BoneSpan name) {
+    uint64_t hash = 1469598103934665603u;
+    for (size_t offset = name.start; offset < name.end; ++offset) {
+        hash = (hash ^ (unsigned char)source->text[offset]) * 1099511628211u;
+    }
+    return (size_t)hash;
+}
 
 static bool text_is(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = strlen(text);
@@ -119,8 +126,10 @@ static bool refined_subject(const Function *function, BoneTypeId type, Subject *
     }
     size_t found = 0;
     const BoneDeclarationIndex *index = function->index;
-    for (size_t entry = 0; entry < function->refined_count; ++entry) {
-        const BoneIndexDeclaration *declaration = &index->declarations[function->refined[entry]];
+    size_t bucket = name_hash(source, name) & function->types->mask;
+    for (size_t position = function->types->heads[bucket]; position != SIZE_MAX;
+         position = function->types->next[position]) {
+        const BoneIndexDeclaration *declaration = &index->declarations[position];
         const BoneSyntaxItem *item = bone_declaration_item(index, declaration);
         const BoneIndexFile *file = &index->files[declaration->file];
         if (!text_equal(&file->source, item->name, source, name)) continue;
@@ -375,30 +384,48 @@ static void append_collapsed(BoneText *out, const BoneSource *source, BoneSpan s
     }
 }
 
-size_t *bone_contract_vacuity_refined_types(const BoneDeclarationIndex *index, size_t *count) {
-    *count = 0;
-    size_t *positions = malloc((index->declaration_count + 1) * sizeof(*positions));
-    if (positions == NULL) return NULL;
-    for (size_t position = 0; position < index->declaration_count; ++position) {
-        const BoneSyntaxItem *item = bone_declaration_item(index, &index->declarations[position]);
-        if (item->kind == BONE_ITEM_TYPE && item->flavor == BONE_TYPE_DECLARATION_REFINED) {
-            positions[(*count)++] = position;
-        }
+bool bone_contract_vacuity_types_index(const BoneDeclarationIndex *index,
+    BoneVacuityTypes *types) {
+    size_t count = index->declaration_count;
+    size_t buckets = 1;
+    while (buckets < count * 2) buckets *= 2;
+    types->heads = malloc(buckets * sizeof(*types->heads));
+    types->next = malloc((count == 0 ? 1 : count) * sizeof(*types->next));
+    types->mask = buckets - 1;
+    if (types->heads == NULL || types->next == NULL) {
+        bone_contract_vacuity_types_free(types);
+        return false;
     }
-    return positions;
+    for (size_t bucket = 0; bucket < buckets; ++bucket) types->heads[bucket] = SIZE_MAX;
+    for (size_t position = count; position-- > 0;) {
+        const BoneIndexDeclaration *declaration = &index->declarations[position];
+        const BoneSyntaxItem *item = bone_declaration_item(index, declaration);
+        types->next[position] = SIZE_MAX;
+        if (item->kind != BONE_ITEM_TYPE || item->flavor != BONE_TYPE_DECLARATION_REFINED) continue;
+        size_t bucket = name_hash(&index->files[declaration->file].source, item->name)
+            & types->mask;
+        types->next[position] = types->heads[bucket];
+        types->heads[bucket] = position;
+    }
+    return true;
+}
+
+void bone_contract_vacuity_types_free(BoneVacuityTypes *types) {
+    free(types->heads);
+    free(types->next);
+    *types = (BoneVacuityTypes){0};
 }
 
 void bone_contract_vacuity_append(
     BoneText *out,
     const BoneDeclarationIndex *index,
     const BoneIndexDeclaration *declaration,
-    const size_t *refined,
-    size_t refined_count
+    const BoneVacuityTypes *types
 ) {
     const BoneSyntaxItem *item = bone_declaration_item(index, declaration);
     /* Only a stated condition can say nothing. */
     if (item->kind != BONE_ITEM_FUNCTION || item->first_contract == BONE_AST_NONE) return;
-    Function function = {index, &index->files[declaration->file], item, refined, refined_count};
+    Function function = {index, &index->files[declaration->file], item, types};
     const BoneSyntaxTree *tree = &function.file->tree;
 
     /* `result` first, then each parameter of a refined type. */

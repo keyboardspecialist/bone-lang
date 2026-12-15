@@ -70,6 +70,7 @@ void bone_ir_free(BoneIr *ir) {
     if (ir == NULL) return;
     free(ir->source_path);
     free(ir->source_bytes);
+    free(ir->line_starts);
     for (size_t index = 0; index < ir->definition_count; ++index) {
         free(ir->definitions[index].name);
     }
@@ -2653,6 +2654,14 @@ bool bone_ir_lower_scoped(
     lowered.source_path = bone_ir_copy_text(path, strlen(path));
     lowered.source_bytes = bone_ir_copy_text(source->text, source->length);
     lowered.source_length = source->length;
+    if (source->line_starts != NULL && source->line_count != 0) {
+        lowered.line_starts = malloc(source->line_count * sizeof(*lowered.line_starts));
+        if (lowered.line_starts != NULL) {
+            memcpy(lowered.line_starts, source->line_starts,
+                source->line_count * sizeof(*lowered.line_starts));
+            lowered.line_count = source->line_count;
+        }
+    }
     lowered.prelude_definition_count = syntax->prelude_item_count;
     bool valid = lowered.source_path != NULL && lowered.source_bytes != NULL;
     if (valid && !bone_ir_allocate_maps(&lowerer)) valid = bone_ir_error(diagnostics, "IR map lowering failed");

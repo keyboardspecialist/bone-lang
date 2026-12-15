@@ -374,8 +374,8 @@ static bool bone_view_assemble(const BoneViewState *state,
     BoneText vacuous = {0};
     size_t next = 0;
     const BoneDeclarationIndex *index = state->index;
-    size_t refined_count = 0;
-    size_t *refined = bone_contract_vacuity_refined_types(index, &refined_count);
+    BoneVacuityTypes types = {0};
+    bool indexed = bone_contract_vacuity_types_index(index, &types);
     for (size_t file_index = 0; file_index < index->file_count; ++file_index) {
         const BoneIndexFile *file = &index->files[file_index];
         bool module_written = false;
@@ -388,8 +388,10 @@ static bool bone_view_assemble(const BoneViewState *state,
                     ? "contracts: no postcondition: " : ", ");
                 bone_declaration_append_path(&lacking, &index->declarations[next]);
             }
-            bone_contract_vacuity_append(&vacuous, index, &index->declarations[next],
-                refined, refined_count);
+            if (indexed) {
+                bone_contract_vacuity_append(&vacuous, index, &index->declarations[next],
+                    &types);
+            }
             if (!module_written) {
                 if (out.length != 0) bone_text_append(&out, "\n", 1);
                 bone_text_append_string(&out, "module ");
@@ -417,11 +419,11 @@ static bool bone_view_assemble(const BoneViewState *state,
     }
     if (lacking.length != 0) bone_text_append(&lacking, "\n", 1);
     bone_text_append(&lacking, vacuous.text, vacuous.length);
-    bool complete = !raw.failed && !vacuous.failed && bone_text_finish(&lacking)
+    bool complete = indexed && !raw.failed && !vacuous.failed && bone_text_finish(&lacking)
         && bone_text_finish(&out);
     bone_text_free(&raw);
     bone_text_free(&vacuous);
-    free(refined);
+    bone_contract_vacuity_types_free(&types);
     if (!complete) {
         bone_text_free(&lacking);
         bone_text_free(&out);

@@ -621,6 +621,18 @@ static Flow flow_new(FlowKind kind) {
     return flow;
 }
 
+/* Index of the line holding offset: the last line start at or before it. */
+static size_t bone_interpreter_line_of(const BoneIr *ir, size_t offset) {
+    size_t low = 0;
+    size_t high = ir->line_count;
+    while (low + 1 < high) {
+        size_t middle = low + (high - low) / 2;
+        if (ir->line_starts[middle] <= offset) low = middle;
+        else high = middle;
+    }
+    return low;
+}
+
 void bone_interpreter_diagnostic_locate(const BoneIr *ir, BoneSpan span,
     BoneInterpreterDiagnostic *diagnostic) {
     const char *file = ir != NULL ? ir->source_path : NULL;
@@ -637,7 +649,13 @@ void bone_interpreter_diagnostic_locate(const BoneIr *ir, BoneSpan span,
                 break;
             }
         }
-        if (ir->source_bytes != NULL && span.start <= ir->source_length) {
+        if (ir->line_starts != NULL && span.start <= ir->source_length) {
+            size_t line = bone_interpreter_line_of(ir, span.start);
+            size_t first = bone_interpreter_line_of(ir, file_start);
+            size_t line_start = ir->line_starts[line];
+            diagnostic->line = line - first + 1;
+            diagnostic->column = span.start - (line_start > file_start ? line_start : file_start) + 1;
+        } else if (ir->source_bytes != NULL && span.start <= ir->source_length) {
             /* Same line rules as bone_source_position: LF, CR, or CRLF. */
             size_t line_start = file_start;
             diagnostic->line = 1;

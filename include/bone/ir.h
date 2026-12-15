@@ -518,6 +518,10 @@ typedef struct {
     char *source_path;
     char *source_bytes;
     size_t source_length;
+    /* Offsets in source_bytes where each line begins, ascending; NULL when
+       the source was not indexed. */
+    size_t *line_starts;
+    size_t line_count;
     BoneIrType *types;
     size_t type_count;
     BoneIrTypeId *type_ids;
