@@ -77,7 +77,7 @@ public function message(problem: Problem) -> Text effects { pure } {
             "unescaped control character " + unicode_name(code_point) + " in a string"
         invalid_escape => "invalid escape in a string"
         lone_surrogate(unit) =>
-        "unpaired surrogate \\u" + pad_start(to_text_base(unit, 16), 4, "0") + " in a string"
+            "unpaired surrogate \\u" + pad_start(to_text_base(unit, 16), 4, "0") + " in a string"
         leading_zero => "a number may not have a leading zero"
         too_deep => "arrays and objects nest more than " + to_text(deepest()) + " deep"
     }
