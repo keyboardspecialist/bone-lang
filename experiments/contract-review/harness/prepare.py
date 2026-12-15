@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the run directories of the contract-review experiment.
 
-    prepare.py --sol PATH --out DIR [--only ARM/MODEL/REP/PACKAGE/CHANGE ...]
+    prepare.py --bone PATH --out DIR [--only ARM/MODEL/REP/PACKAGE/CHANGE ...]
 
 Creates DIR/<arm>/<model>/<repetition>/<package>/<change>/ for every run of
 the protocol (2 arms x 2 models x 2 repetitions x 2 packages x 10 changes =
@@ -38,7 +38,7 @@ module: 'module.path::"the name"').
 Every call is recorded in tool-calls.log in this directory.
 """
 import datetime, json, subprocess, sys
-SOL = {sol!r}
+BONE = {bone!r}
 VERSIONS = {versions!r}
 LOG = {log!r}
 args = sys.argv[1:]
@@ -49,7 +49,7 @@ if args and args[0] in ("--before", "--after"):
 if len(args) != 1 or version not in VERSIONS:
     sys.stderr.write(__doc__)
     sys.exit(2)
-done = subprocess.run([SOL, "show", ".", args[0]], cwd=VERSIONS[version], capture_output=True, text=True)
+done = subprocess.run([BONE, "show", ".", args[0]], cwd=VERSIONS[version], capture_output=True, text=True)
 sys.stdout.write(done.stdout)
 sys.stderr.write(done.stderr)
 with open(LOG, "a", encoding="utf-8") as log:
@@ -61,7 +61,7 @@ sys.exit(done.returncode)
 
 INSTRUCTIONS = """# Instructions
 
-You are reviewing a proposed change to a package written in Sol, a programming
+You are reviewing a proposed change to a package written in Bone, a programming
 language you have not seen before. `cheatsheet.md` describes the language.
 
 ## Rules
@@ -69,7 +69,7 @@ language you have not seen before. `cheatsheet.md` describes the language.
 - Work only inside this directory, `{run_dir}`. Do not read, list or search
   anything outside it: not its parent directories, not other directories on
   this machine, not the internet. Everything you need is here.
-- Do not run the Sol compiler or any other program{except_show}. You review by reading.
+- Do not run the Bone compiler or any other program{except_show}. You review by reading.
 - Do not change any file here except `answer.json`.
 - When you have written your answer, stop.
 
@@ -110,7 +110,7 @@ SOURCE_FILES = """- `source/`: every source file of the package before the chang
 - `changes.diff`: the change, as a unified diff from `before/` (the files in
   `source/`) to `after/`."""
 
-CONTRACT_FILES = """- `delta.txt`: the change as reported by `sol diff` from the package before
+CONTRACT_FILES = """- `delta.txt`: the change as reported by `bone diff` from the package before
   the change to the package after it. `delta-guide.md` explains how to read
   it. Read the guide first.
 - `contracts/`: the contract view of the package before the change, one file
@@ -132,12 +132,12 @@ anywhere else.
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sol", required=True)
+    parser.add_argument("--bone", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--only", nargs="*", default=[])
     parser.add_argument("--jobs", type=int, default=5)
     args = parser.parse_args()
-    sol = str(Path(args.sol).resolve())
+    bone = str(Path(args.bone).resolve())
     out = Path(args.out).resolve()
     if out.exists() and any(out.iterdir()):
         raise SystemExit("output directory %s exists and is not empty" % out)
@@ -149,19 +149,19 @@ def main():
     for name in review.PACKAGES:
         package = review.package_dir(name)
         before_private = review.copy_package(package, private / name / "before")
-        contracts = review.contracts_by_module(sol, package)
+        contracts = review.contracts_by_module(bone, package)
         changes = review.change_ids(name)
         afters = {change: review.apply_change(name, review.changes_dir(name) / change / "change.diff",
                                               private / name / "after" / change) for change in changes}
         # A report takes a minute or two; they do not depend on each other.
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            deltas = dict(zip(changes, pool.map(lambda change: review.diff_report(sol, package, afters[change]), changes)))
+            deltas = dict(zip(changes, pool.map(lambda change: review.diff_report(bone, package, afters[change]), changes)))
         for change in changes:
             source = review.changes_dir(name) / change
             after_private = afters[change]
             intent = (source / "intent.md").read_text()
-            _, tests = review.test_text(sol, after_private)
-            visible = "# The package's tests, run on the package after the change\n# (the output of `sol test`)\n\n" + tests
+            _, tests = review.test_text(bone, after_private)
+            visible = "# The package's tests, run on the package after the change\n# (the output of `bone test`)\n\n" + tests
             text_diff = review.text_diff(package, after_private)
             delta = deltas[change]
             for arm in review.ARMS:
@@ -186,7 +186,7 @@ def main():
                                 review.write_text(run_dir / "contracts" / (module + ".txt"), text)
                             log = run_dir / "tool-calls.log"
                             review.write_text(log, "")
-                            script = SHOW_SCRIPT.format(sol=sol, log=str(log), versions={
+                            script = SHOW_SCRIPT.format(bone=bone, log=str(log), versions={
                                 "before": str(before_private), "after": str(after_private)})
                             review.write_text(run_dir / "show", script)
                             make_executable(run_dir / "show")
@@ -196,9 +196,9 @@ def main():
                         review.write_json(run_dir / "answer.json", {"decision": "", "at_fault": "", "reason": "", "notes": ""})
                         runs.append({"id": run_id, "arm": arm, "model": model, "repetition": repetition,
                                      "package": name, "change": change, "dir": run_id})
-    manifest = {"materials": str(review.MATERIALS), "sol": sol, "runs": runs}
-    status, version, _ = review.run([sol, "--version"])
-    manifest["sol_version"] = version.strip()
+    manifest = {"materials": str(review.MATERIALS), "bone": bone, "runs": runs}
+    status, version, _ = review.run([bone, "--version"])
+    manifest["bone_version"] = version.strip()
     review.write_json(out / "manifest.json", manifest)
     print("prepared %d runs in %s" % (len(runs), out))
     return 0

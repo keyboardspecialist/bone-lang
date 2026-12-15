@@ -1,2 +1,2 @@
-value_trait_method_precedence/not_a_field.sol:18:12: error[SOL-TYPE-002]: invalid operand types for binary operator
-value_trait_method_precedence/not_a_field.sol:18:12: error[SOL-TYPE-021]: trait methods can only be used as immediate dot calls
+value_trait_method_precedence/not_a_field.bone:18:12: error[BONE-TYPE-002]: invalid operand types for binary operator
+value_trait_method_precedence/not_a_field.bone:18:12: error[BONE-TYPE-021]: trait methods can only be used as immediate dot calls

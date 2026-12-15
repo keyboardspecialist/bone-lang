@@ -3,13 +3,13 @@
   "runs": [
     {
       "name": "copies_and_moves",
-      "program": "main.sol",
+      "program": "main.bone",
       "status": 42,
       "stderr": ""
     },
     {
       "name": "generic_values_copy_and_compare",
-      "program": "generic_data.sol",
+      "program": "generic_data.bone",
       "args": ["3", "3"],
       "status": 0,
       "stdout": "111111102\n",
@@ -17,7 +17,7 @@
     },
     {
       "name": "generic_values_differ",
-      "program": "generic_data.sol",
+      "program": "generic_data.bone",
       "args": ["3", "4"],
       "status": 0,
       "stdout": "110111100\n",
@@ -25,14 +25,14 @@
     },
     {
       "name": "capability_used_after_move",
-      "program": "moved_capability.sol",
+      "program": "moved_capability.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/moved_capability.sol:12:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
+      "stderr": "value_semantics_moves/moved_capability.bone:12:5: error[BONE-OWNERSHIP-001]: 'console' is used after it was moved\n"
     },
     {
       "name": "function_value_called_twice_and_copied",
-      "program": "function_called_twice.sol",
+      "program": "function_called_twice.bone",
       "args": ["3"],
       "status": 0,
       "stdout": "24\n",
@@ -40,7 +40,7 @@
     },
     {
       "name": "record_used_after_its_field_is_read",
-      "program": "field_moved_out.sol",
+      "program": "field_moved_out.bone",
       "args": ["3"],
       "status": 0,
       "stdout": "11999\n",
@@ -48,7 +48,7 @@
     },
     {
       "name": "function_value_called_in_a_loop",
-      "program": "moved_in_loop.sol",
+      "program": "moved_in_loop.bone",
       "args": ["3"],
       "status": 0,
       "stdout": "15\n",
@@ -56,44 +56,44 @@
     },
     {
       "name": "capability_moved_out_of_a_borrow",
-      "program": "moved_from_borrow.sol",
+      "program": "moved_from_borrow.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/moved_from_borrow.sol:8:12: error[SOL-OWNERSHIP-004]: a capability or bound operation cannot be moved out of a borrow or inout parameter\n"
+      "stderr": "value_semantics_moves/moved_from_borrow.bone:8:12: error[BONE-OWNERSHIP-004]: a capability or bound operation cannot be moved out of a borrow or inout parameter\n"
     },
     {
       "name": "type_arguments_must_be_data",
-      "program": "capability_type_argument.sol",
+      "program": "capability_type_argument.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "bound_operation_called_twice",
-      "program": "bound_called_twice.sol",
+      "program": "bound_called_twice.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/bound_called_twice.sol:10:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "stderr": "value_semantics_moves/bound_called_twice.bone:10:5: error[BONE-OWNERSHIP-001]: 'write' is used after it was moved\n"
     },
     {
       "name": "bound_operation_copied",
-      "program": "bound_copied.sol",
+      "program": "bound_copied.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/bound_copied.sol:9:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "stderr": "value_semantics_moves/bound_copied.bone:9:5: error[BONE-OWNERSHIP-001]: 'write' is used after it was moved\n"
     },
     {
       "name": "bound_operation_called_in_a_loop",
-      "program": "bound_in_loop.sol",
+      "program": "bound_in_loop.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/bound_in_loop.sol:10:9: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "stderr": "value_semantics_moves/bound_in_loop.bone:10:9: error[BONE-OWNERSHIP-001]: 'write' is used after it was moved\n"
     },
     {
       "name": "capability_used_after_binding_an_operation",
-      "program": "capability_after_bound.sol",
+      "program": "capability_after_bound.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/capability_after_bound.sol:9:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
+      "stderr": "value_semantics_moves/capability_after_bound.bone:9:5: error[BONE-OWNERSHIP-001]: 'console' is used after it was moved\n"
     }
   ]
 }

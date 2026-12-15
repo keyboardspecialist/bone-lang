@@ -1,7 +1,7 @@
-#include "sol/contract_diff.h"
+#include "bone/contract_diff.h"
 
-#include "sol/parser.h"
-#include "sol/token.h"
+#include "bone/parser.h"
+#include "bone/token.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -12,7 +12,7 @@ typedef struct {
     char **items;
     size_t count;
     size_t capacity;
-} SolStrings;
+} BoneStrings;
 
 /* The comparable facets of one declaration, all normalized single-line text. */
 typedef struct {
@@ -23,35 +23,35 @@ typedef struct {
     char *attributes;
     char *representation;
     char *predicate;
-    SolStrings effects;
-    SolStrings authority;
-    SolStrings requires;
-    SolStrings ensures;
+    BoneStrings effects;
+    BoneStrings authority;
+    BoneStrings requires;
+    BoneStrings ensures;
     /* The measure of a recursive function. */
-    SolStrings decreases;
+    BoneStrings decreases;
     /* The lines of the `fails` clause, and the E of each `fails<E>` effect. */
-    SolStrings fails;
-    SolStrings error_types;
+    BoneStrings fails;
+    BoneStrings error_types;
     /* Those `fails` lines that are guards, in the order they are tried. */
-    SolStrings guards;
-    SolStrings shape;
+    BoneStrings guards;
+    BoneStrings shape;
     /* The name of each shape entry: field, variant, operation or method. */
-    SolStrings shape_names;
+    BoneStrings shape_names;
     char *docs;
     char *surface;
     char *body;
     bool failed;
-} SolSurface;
+} BoneSurface;
 
 typedef struct {
-    const SolDeclarationIndex *index;
-    const SolIndexDeclaration *declaration;
-    const SolIndexFile *file;
-    const SolSyntaxItem *item;
-    SolSurface *surface;
-} SolSurfaceBuilder;
+    const BoneDeclarationIndex *index;
+    const BoneIndexDeclaration *declaration;
+    const BoneIndexFile *file;
+    const BoneSyntaxItem *item;
+    BoneSurface *surface;
+} BoneSurfaceBuilder;
 
-static void sol_strings_add(SolSurface *surface, SolStrings *list, char *item) {
+static void bone_strings_add(BoneSurface *surface, BoneStrings *list, char *item) {
     if (item == NULL) {
         surface->failed = true;
         return;
@@ -71,20 +71,20 @@ static void sol_strings_add(SolSurface *surface, SolStrings *list, char *item) {
     list->items[list->count++] = item;
 }
 
-static void sol_strings_free(SolStrings *list) {
+static void bone_strings_free(BoneStrings *list) {
     for (size_t index = 0; index < list->count; ++index) free(list->items[index]);
     free(list->items);
     memset(list, 0, sizeof(*list));
 }
 
-static bool sol_strings_contains(const SolStrings *list, const char *item) {
+static bool bone_strings_contains(const BoneStrings *list, const char *item) {
     for (size_t index = 0; index < list->count; ++index) {
         if (strcmp(list->items[index], item) == 0) return true;
     }
     return false;
 }
 
-static bool sol_strings_same_sequence(const SolStrings *left, const SolStrings *right) {
+static bool bone_strings_same_sequence(const BoneStrings *left, const BoneStrings *right) {
     if (left->count != right->count) return false;
     for (size_t index = 0; index < left->count; ++index) {
         if (strcmp(left->items[index], right->items[index]) != 0) return false;
@@ -92,37 +92,37 @@ static bool sol_strings_same_sequence(const SolStrings *left, const SolStrings *
     return true;
 }
 
-static void sol_surface_free(SolSurface *surface) {
+static void bone_surface_free(BoneSurface *surface) {
     free(surface->header);
     free(surface->implements);
     free(surface->signature);
     free(surface->attributes);
     free(surface->representation);
     free(surface->predicate);
-    sol_strings_free(&surface->effects);
-    sol_strings_free(&surface->authority);
-    sol_strings_free(&surface->requires);
-    sol_strings_free(&surface->ensures);
-    sol_strings_free(&surface->decreases);
-    sol_strings_free(&surface->fails);
-    sol_strings_free(&surface->error_types);
-    sol_strings_free(&surface->guards);
-    sol_strings_free(&surface->shape);
-    sol_strings_free(&surface->shape_names);
+    bone_strings_free(&surface->effects);
+    bone_strings_free(&surface->authority);
+    bone_strings_free(&surface->requires);
+    bone_strings_free(&surface->ensures);
+    bone_strings_free(&surface->decreases);
+    bone_strings_free(&surface->fails);
+    bone_strings_free(&surface->error_types);
+    bone_strings_free(&surface->guards);
+    bone_strings_free(&surface->shape);
+    bone_strings_free(&surface->shape_names);
     free(surface->docs);
     free(surface->surface);
     free(surface->body);
     memset(surface, 0, sizeof(*surface));
 }
 
-static bool sol_diff_trivia(SolTokenKind kind) {
-    return kind == SOL_TOKEN_WHITESPACE || kind == SOL_TOKEN_NEWLINE
-        || kind == SOL_TOKEN_LINE_COMMENT || kind == SOL_TOKEN_BLOCK_COMMENT;
+static bool bone_diff_trivia(BoneTokenKind kind) {
+    return kind == BONE_TOKEN_WHITESPACE || kind == BONE_TOKEN_NEWLINE
+        || kind == BONE_TOKEN_LINE_COMMENT || kind == BONE_TOKEN_BLOCK_COMMENT;
 }
 
-static bool sol_diff_skipped(const SolSurfaceBuilder *builder, SolToken token, bool skip_bodies) {
-    return sol_diff_trivia(token.kind)
-        || (skip_bodies && sol_declaration_in_body(builder->index, builder->declaration,
+static bool bone_diff_skipped(const BoneSurfaceBuilder *builder, BoneToken token, bool skip_bodies) {
+    return bone_diff_trivia(token.kind)
+        || (skip_bodies && bone_declaration_in_body(builder->index, builder->declaration,
             token.span.start));
 }
 
@@ -131,58 +131,58 @@ static bool sol_diff_skipped(const SolSurfaceBuilder *builder, SolToken token, b
  * where the source had any whitespace, none just inside brackets, and no
  * trailing comma before a closing bracket. Comments are dropped.
  */
-static char *sol_diff_collapse(
-    const SolSurfaceBuilder *builder,
+static char *bone_diff_collapse(
+    const BoneSurfaceBuilder *builder,
     size_t from,
     size_t to,
     bool skip_bodies
 ) {
-    const SolTokens *tokens = &builder->file->tokens;
+    const BoneTokens *tokens = &builder->file->tokens;
     const char *source = builder->file->source.text;
-    SolText text = {0};
+    BoneText text = {0};
     bool gap = false;
     bool have_previous = false;
-    SolTokenKind previous = SOL_TOKEN_EOF;
-    for (size_t index = sol_declaration_token_at(tokens, from); index < tokens->count; ++index) {
-        SolToken token = tokens->items[index];
-        if (token.kind == SOL_TOKEN_EOF || token.span.start >= to) break;
-        if (sol_diff_skipped(builder, token, skip_bodies)) {
+    BoneTokenKind previous = BONE_TOKEN_EOF;
+    for (size_t index = bone_declaration_token_at(tokens, from); index < tokens->count; ++index) {
+        BoneToken token = tokens->items[index];
+        if (token.kind == BONE_TOKEN_EOF || token.span.start >= to) break;
+        if (bone_diff_skipped(builder, token, skip_bodies)) {
             gap = true;
             continue;
         }
-        if (token.kind == SOL_TOKEN_COMMA) {
+        if (token.kind == BONE_TOKEN_COMMA) {
             size_t next = index + 1;
-            while (next < tokens->count && tokens->items[next].kind != SOL_TOKEN_EOF
+            while (next < tokens->count && tokens->items[next].kind != BONE_TOKEN_EOF
                 && tokens->items[next].span.start < to
-                && sol_diff_skipped(builder, tokens->items[next], skip_bodies)) ++next;
-            SolTokenKind following = next < tokens->count
+                && bone_diff_skipped(builder, tokens->items[next], skip_bodies)) ++next;
+            BoneTokenKind following = next < tokens->count
                 && tokens->items[next].span.start < to
-                ? tokens->items[next].kind : SOL_TOKEN_EOF;
-            if (following == SOL_TOKEN_RIGHT_PAREN || following == SOL_TOKEN_RIGHT_BRACKET
-                || following == SOL_TOKEN_RIGHT_BRACE || following == SOL_TOKEN_GREATER
-                || following == SOL_TOKEN_EOF) {
+                ? tokens->items[next].kind : BONE_TOKEN_EOF;
+            if (following == BONE_TOKEN_RIGHT_PAREN || following == BONE_TOKEN_RIGHT_BRACKET
+                || following == BONE_TOKEN_RIGHT_BRACE || following == BONE_TOKEN_GREATER
+                || following == BONE_TOKEN_EOF) {
                 gap = true;
                 continue;
             }
         }
-        if (have_previous && gap && previous != SOL_TOKEN_LEFT_PAREN
-            && previous != SOL_TOKEN_LEFT_BRACKET && token.kind != SOL_TOKEN_RIGHT_PAREN
-            && token.kind != SOL_TOKEN_RIGHT_BRACKET) {
-            sol_text_append(&text, " ", 1);
+        if (have_previous && gap && previous != BONE_TOKEN_LEFT_PAREN
+            && previous != BONE_TOKEN_LEFT_BRACKET && token.kind != BONE_TOKEN_RIGHT_PAREN
+            && token.kind != BONE_TOKEN_RIGHT_BRACKET) {
+            bone_text_append(&text, " ", 1);
         }
-        sol_text_append(&text, source + token.span.start, token.span.end - token.span.start);
+        bone_text_append(&text, source + token.span.start, token.span.end - token.span.start);
         previous = token.kind;
         have_previous = true;
         gap = false;
     }
-    if (!sol_text_finish(&text)) {
-        sol_text_free(&text);
+    if (!bone_text_finish(&text)) {
+        bone_text_free(&text);
         return NULL;
     }
     return text.text;
 }
 
-static char *sol_diff_copy(const char *bytes, size_t length) {
+static char *bone_diff_copy(const char *bytes, size_t length) {
     char *copy = malloc(length + 1);
     if (copy == NULL) return NULL;
     if (length != 0) memcpy(copy, bytes, length);
@@ -190,364 +190,364 @@ static char *sol_diff_copy(const char *bytes, size_t length) {
     return copy;
 }
 
-static char *sol_diff_prefixed(const char *prefix, char *text) {
+static char *bone_diff_prefixed(const char *prefix, char *text) {
     if (text == NULL) return NULL;
     if (prefix == NULL) return text;
-    SolText joined = {0};
-    sol_text_append_string(&joined, prefix);
-    sol_text_append_string(&joined, ": ");
-    sol_text_append_string(&joined, text);
+    BoneText joined = {0};
+    bone_text_append_string(&joined, prefix);
+    bone_text_append_string(&joined, ": ");
+    bone_text_append_string(&joined, text);
     free(text);
-    if (!sol_text_finish(&joined)) {
-        sol_text_free(&joined);
+    if (!bone_text_finish(&joined)) {
+        bone_text_free(&joined);
         return NULL;
     }
     return joined.text;
 }
 
 /* Finds the first token of kind at bracket depth zero in [from, to). */
-static bool sol_diff_find(
-    const SolSurfaceBuilder *builder,
+static bool bone_diff_find(
+    const BoneSurfaceBuilder *builder,
     size_t from,
     size_t to,
-    SolTokenKind kind,
+    BoneTokenKind kind,
     bool track_angles,
-    SolToken *found
+    BoneToken *found
 ) {
-    const SolTokens *tokens = &builder->file->tokens;
+    const BoneTokens *tokens = &builder->file->tokens;
     int depth = 0;
-    for (size_t index = sol_declaration_token_at(tokens, from); index < tokens->count; ++index) {
-        SolToken token = tokens->items[index];
-        if (token.kind == SOL_TOKEN_EOF || token.span.start >= to) break;
-        if (sol_diff_trivia(token.kind)) continue;
+    for (size_t index = bone_declaration_token_at(tokens, from); index < tokens->count; ++index) {
+        BoneToken token = tokens->items[index];
+        if (token.kind == BONE_TOKEN_EOF || token.span.start >= to) break;
+        if (bone_diff_trivia(token.kind)) continue;
         if (depth == 0 && token.kind == kind) {
             *found = token;
             return true;
         }
-        if (token.kind == SOL_TOKEN_LEFT_PAREN || token.kind == SOL_TOKEN_LEFT_BRACKET
-            || token.kind == SOL_TOKEN_LEFT_BRACE
-            || (track_angles && token.kind == SOL_TOKEN_LESS)) ++depth;
-        if (token.kind == SOL_TOKEN_RIGHT_PAREN || token.kind == SOL_TOKEN_RIGHT_BRACKET
-            || token.kind == SOL_TOKEN_RIGHT_BRACE
-            || (track_angles && token.kind == SOL_TOKEN_GREATER)) --depth;
+        if (token.kind == BONE_TOKEN_LEFT_PAREN || token.kind == BONE_TOKEN_LEFT_BRACKET
+            || token.kind == BONE_TOKEN_LEFT_BRACE
+            || (track_angles && token.kind == BONE_TOKEN_LESS)) ++depth;
+        if (token.kind == BONE_TOKEN_RIGHT_PAREN || token.kind == BONE_TOKEN_RIGHT_BRACKET
+            || token.kind == BONE_TOKEN_RIGHT_BRACE
+            || (track_angles && token.kind == BONE_TOKEN_GREATER)) --depth;
     }
     return false;
 }
 
 /* End of a parameter list that opens at open, or open's end when unbalanced. */
-static size_t sol_diff_parameters_end(const SolSurfaceBuilder *builder, SolToken open) {
-    const SolTokens *tokens = &builder->file->tokens;
+static size_t bone_diff_parameters_end(const BoneSurfaceBuilder *builder, BoneToken open) {
+    const BoneTokens *tokens = &builder->file->tokens;
     int depth = 0;
-    for (size_t index = sol_declaration_token_at(tokens, open.span.start);
+    for (size_t index = bone_declaration_token_at(tokens, open.span.start);
          index < tokens->count; ++index) {
-        SolToken token = tokens->items[index];
-        if (token.kind == SOL_TOKEN_EOF) break;
-        if (token.kind == SOL_TOKEN_LEFT_PAREN) ++depth;
-        if (token.kind == SOL_TOKEN_RIGHT_PAREN && --depth == 0) return token.span.end;
+        BoneToken token = tokens->items[index];
+        if (token.kind == BONE_TOKEN_EOF) break;
+        if (token.kind == BONE_TOKEN_LEFT_PAREN) ++depth;
+        if (token.kind == BONE_TOKEN_RIGHT_PAREN && --depth == 0) return token.span.end;
     }
     return open.span.end;
 }
 
 /* Generic parameters, parameters with access modes, and the result type. */
-static char *sol_diff_function_signature(
-    const SolSurfaceBuilder *builder,
-    SolSpan name,
-    SolSpan return_type,
+static char *bone_diff_function_signature(
+    const BoneSurfaceBuilder *builder,
+    BoneSpan name,
+    BoneSpan return_type,
     size_t end
 ) {
-    SolToken open;
-    if (!sol_diff_find(builder, name.end, end, SOL_TOKEN_LEFT_PAREN, true, &open)) {
-        return sol_diff_collapse(builder, name.end, name.end, false);
+    BoneToken open;
+    if (!bone_diff_find(builder, name.end, end, BONE_TOKEN_LEFT_PAREN, true, &open)) {
+        return bone_diff_collapse(builder, name.end, name.end, false);
     }
-    size_t signature_end = sol_diff_parameters_end(builder, open);
+    size_t signature_end = bone_diff_parameters_end(builder, open);
     if (return_type.end > signature_end && return_type.end <= end) {
         signature_end = return_type.end;
     }
-    return sol_diff_collapse(builder, name.end, signature_end, false);
+    return bone_diff_collapse(builder, name.end, signature_end, false);
 }
 
-static void sol_diff_effects(
-    SolSurfaceBuilder *builder,
-    SolEffectId first,
+static void bone_diff_effects(
+    BoneSurfaceBuilder *builder,
+    BoneEffectId first,
     bool has_clause,
     const char *prefix
 ) {
-    const SolSyntaxTree *tree = &builder->file->tree;
+    const BoneSyntaxTree *tree = &builder->file->tree;
     if (!has_clause) {
-        sol_strings_add(builder->surface, &builder->surface->effects,
-            sol_diff_prefixed(prefix, sol_diff_copy("(no effects clause)", 19)));
+        bone_strings_add(builder->surface, &builder->surface->effects,
+            bone_diff_prefixed(prefix, bone_diff_copy("(no effects clause)", 19)));
         return;
     }
     size_t steps = 0;
-    for (SolEffectId effect = first; effect != SOL_AST_NONE && effect < tree->effect_count
+    for (BoneEffectId effect = first; effect != BONE_AST_NONE && effect < tree->effect_count
          && steps++ < tree->effect_count; effect = tree->effects[effect].next) {
-        SolSpan span = tree->effects[effect].span;
+        BoneSpan span = tree->effects[effect].span;
         /* What a declaration can fail with is compared as its own facet. */
         if (tree->effects[effect].is_fails
             && tree->effects[effect].error_type < tree->type_count) {
-            SolSpan type = tree->types[tree->effects[effect].error_type].span;
-            sol_strings_add(builder->surface, &builder->surface->error_types,
-                sol_diff_prefixed(prefix,
-                    sol_diff_collapse(builder, type.start, type.end, false)));
+            BoneSpan type = tree->types[tree->effects[effect].error_type].span;
+            bone_strings_add(builder->surface, &builder->surface->error_types,
+                bone_diff_prefixed(prefix,
+                    bone_diff_collapse(builder, type.start, type.end, false)));
             continue;
         }
-        sol_strings_add(builder->surface, &builder->surface->effects,
-            sol_diff_prefixed(prefix, sol_diff_collapse(builder, span.start, span.end, false)));
+        bone_strings_add(builder->surface, &builder->surface->effects,
+            bone_diff_prefixed(prefix, bone_diff_collapse(builder, span.start, span.end, false)));
     }
 }
 
-static void sol_diff_authority(SolSurfaceBuilder *builder, SolParameterId first, const char *prefix) {
-    const SolSyntaxTree *tree = &builder->file->tree;
+static void bone_diff_authority(BoneSurfaceBuilder *builder, BoneParameterId first, const char *prefix) {
+    const BoneSyntaxTree *tree = &builder->file->tree;
     size_t steps = 0;
-    for (SolParameterId parameter = first;
-         parameter != SOL_AST_NONE && parameter < tree->parameter_count
+    for (BoneParameterId parameter = first;
+         parameter != BONE_AST_NONE && parameter < tree->parameter_count
              && steps++ < tree->parameter_count;
          parameter = tree->parameters[parameter].next) {
-        const SolParameter *entry = &tree->parameters[parameter];
-        if (entry->type_id == SOL_AST_NONE || entry->type_id >= tree->type_count
+        const BoneParameter *entry = &tree->parameters[parameter];
+        if (entry->type_id == BONE_AST_NONE || entry->type_id >= tree->type_count
             || !tree->types[entry->type_id].is_capability) continue;
-        sol_strings_add(builder->surface, &builder->surface->authority,
-            sol_diff_prefixed(prefix,
-                sol_diff_collapse(builder, entry->name.start, entry->type.end, false)));
+        bone_strings_add(builder->surface, &builder->surface->authority,
+            bone_diff_prefixed(prefix,
+                bone_diff_collapse(builder, entry->name.start, entry->type.end, false)));
     }
 }
 
-static void sol_diff_contracts(
-    SolSurfaceBuilder *builder,
-    SolContractClauseId first,
+static void bone_diff_contracts(
+    BoneSurfaceBuilder *builder,
+    BoneContractClauseId first,
     const char *prefix
 ) {
-    const SolSyntaxTree *tree = &builder->file->tree;
+    const BoneSyntaxTree *tree = &builder->file->tree;
     size_t steps = 0;
-    for (SolContractClauseId clause = first;
-         clause != SOL_AST_NONE && clause < tree->contract_clause_count
+    for (BoneContractClauseId clause = first;
+         clause != BONE_AST_NONE && clause < tree->contract_clause_count
              && steps++ < tree->contract_clause_count;
          clause = tree->contract_clauses[clause].next) {
-        SolContractClauseKind kind = tree->contract_clauses[clause].kind;
-        SolStrings *list = kind == SOL_CONTRACT_REQUIRES ? &builder->surface->requires
-            : kind == SOL_CONTRACT_FAILS ? &builder->surface->fails
-            : kind == SOL_CONTRACT_DECREASES ? &builder->surface->decreases
+        BoneContractClauseKind kind = tree->contract_clauses[clause].kind;
+        BoneStrings *list = kind == BONE_CONTRACT_REQUIRES ? &builder->surface->requires
+            : kind == BONE_CONTRACT_FAILS ? &builder->surface->fails
+            : kind == BONE_CONTRACT_DECREASES ? &builder->surface->decreases
             : &builder->surface->ensures;
         size_t inner = 0;
-        for (SolContractConditionId condition = tree->contract_clauses[clause].first_condition;
-             condition != SOL_AST_NONE && condition < tree->contract_condition_count
+        for (BoneContractConditionId condition = tree->contract_clauses[clause].first_condition;
+             condition != BONE_AST_NONE && condition < tree->contract_condition_count
                  && inner++ < tree->contract_condition_count;
              condition = tree->contract_conditions[condition].next) {
-            SolSpan span = tree->contract_conditions[condition].span;
-            sol_strings_add(builder->surface, list, sol_diff_prefixed(prefix,
-                sol_diff_collapse(builder, span.start, span.end, false)));
-            if (kind == SOL_CONTRACT_FAILS
-                && tree->contract_conditions[condition].error != SOL_AST_NONE) {
-                sol_strings_add(builder->surface, &builder->surface->guards,
-                    sol_diff_prefixed(prefix,
-                        sol_diff_collapse(builder, span.start, span.end, false)));
+            BoneSpan span = tree->contract_conditions[condition].span;
+            bone_strings_add(builder->surface, list, bone_diff_prefixed(prefix,
+                bone_diff_collapse(builder, span.start, span.end, false)));
+            if (kind == BONE_CONTRACT_FAILS
+                && tree->contract_conditions[condition].error != BONE_AST_NONE) {
+                bone_strings_add(builder->surface, &builder->surface->guards,
+                    bone_diff_prefixed(prefix,
+                        bone_diff_collapse(builder, span.start, span.end, false)));
             }
         }
     }
 }
 
-static char *sol_diff_span_name(const SolSurfaceBuilder *builder, SolSpan span) {
-    return sol_diff_collapse(builder, span.start, span.end, false);
+static char *bone_diff_span_name(const BoneSurfaceBuilder *builder, BoneSpan span) {
+    return bone_diff_collapse(builder, span.start, span.end, false);
 }
 
-static void sol_diff_members(SolSurfaceBuilder *builder) {
-    const SolSyntaxTree *tree = &builder->file->tree;
-    const SolSyntaxItem *item = builder->item;
-    SolSurface *surface = builder->surface;
-    if (item->kind == SOL_ITEM_CAPABILITY) {
+static void bone_diff_members(BoneSurfaceBuilder *builder) {
+    const BoneSyntaxTree *tree = &builder->file->tree;
+    const BoneSyntaxItem *item = builder->item;
+    BoneSurface *surface = builder->surface;
+    if (item->kind == BONE_ITEM_CAPABILITY) {
         size_t steps = 0;
-        for (SolCapabilityMemberId member = item->first_member;
-             member != SOL_AST_NONE && member < tree->capability_member_count
+        for (BoneCapabilityMemberId member = item->first_member;
+             member != BONE_AST_NONE && member < tree->capability_member_count
                  && steps++ < tree->capability_member_count;
              member = tree->capability_members[member].next) {
-            const SolCapabilityMember *entry = &tree->capability_members[member];
-            char *name = sol_diff_span_name(builder, entry->name);
+            const BoneCapabilityMember *entry = &tree->capability_members[member];
+            char *name = bone_diff_span_name(builder, entry->name);
             if (name == NULL) {
                 surface->failed = true;
                 return;
             }
-            sol_strings_add(surface, &surface->shape,
-                sol_diff_collapse(builder, entry->span.start, entry->span.end, true));
-            sol_diff_effects(builder, entry->first_effect, entry->has_effect_clause, name);
-            sol_diff_authority(builder, entry->first_parameter, name);
-            sol_diff_contracts(builder, entry->first_contract, name);
-            sol_strings_add(surface, &surface->shape_names, name);
+            bone_strings_add(surface, &surface->shape,
+                bone_diff_collapse(builder, entry->span.start, entry->span.end, true));
+            bone_diff_effects(builder, entry->first_effect, entry->has_effect_clause, name);
+            bone_diff_authority(builder, entry->first_parameter, name);
+            bone_diff_contracts(builder, entry->first_contract, name);
+            bone_strings_add(surface, &surface->shape_names, name);
         }
         return;
     }
     size_t steps = 0;
-    for (SolTraitMethodId method = item->first_trait_method;
-         method != SOL_AST_NONE && method < tree->trait_method_count
+    for (BoneTraitMethodId method = item->first_trait_method;
+         method != BONE_AST_NONE && method < tree->trait_method_count
              && steps++ < tree->trait_method_count;
          method = tree->trait_methods[method].next) {
-        const SolTraitMethod *entry = &tree->trait_methods[method];
-        char *name = sol_diff_span_name(builder, entry->name);
+        const BoneTraitMethod *entry = &tree->trait_methods[method];
+        char *name = bone_diff_span_name(builder, entry->name);
         if (name == NULL) {
             surface->failed = true;
             return;
         }
-        sol_strings_add(surface, &surface->shape,
-            sol_diff_collapse(builder, entry->span.start, entry->span.end, true));
-        sol_diff_effects(builder, entry->first_effect, entry->has_effect_clause, name);
-        sol_diff_authority(builder, entry->first_parameter, name);
-        sol_diff_contracts(builder, entry->first_contract, name);
-        sol_strings_add(surface, &surface->shape_names, name);
+        bone_strings_add(surface, &surface->shape,
+            bone_diff_collapse(builder, entry->span.start, entry->span.end, true));
+        bone_diff_effects(builder, entry->first_effect, entry->has_effect_clause, name);
+        bone_diff_authority(builder, entry->first_parameter, name);
+        bone_diff_contracts(builder, entry->first_contract, name);
+        bone_strings_add(surface, &surface->shape_names, name);
     }
 }
 
-static void sol_diff_type_shape(SolSurfaceBuilder *builder) {
-    const SolSyntaxItem *item = builder->item;
-    const SolSyntaxTree *tree = &builder->file->tree;
-    SolSurface *surface = builder->surface;
+static void bone_diff_type_shape(BoneSurfaceBuilder *builder) {
+    const BoneSyntaxItem *item = builder->item;
+    const BoneSyntaxTree *tree = &builder->file->tree;
+    BoneSurface *surface = builder->surface;
     size_t end = builder->declaration->end;
-    if (item->kind == SOL_ITEM_RECORD) {
+    if (item->kind == BONE_ITEM_RECORD) {
         size_t steps = 0;
-        for (SolFieldId field = item->first_field;
-             field != SOL_AST_NONE && field < tree->field_count && steps++ < tree->field_count;
+        for (BoneFieldId field = item->first_field;
+             field != BONE_AST_NONE && field < tree->field_count && steps++ < tree->field_count;
              field = tree->fields[field].next) {
-            SolSpan span = tree->fields[field].span;
-            sol_strings_add(surface, &surface->shape,
-                sol_diff_collapse(builder, span.start, span.end, false));
-            sol_strings_add(surface, &surface->shape_names,
-                sol_diff_span_name(builder, tree->fields[field].name));
+            BoneSpan span = tree->fields[field].span;
+            bone_strings_add(surface, &surface->shape,
+                bone_diff_collapse(builder, span.start, span.end, false));
+            bone_strings_add(surface, &surface->shape_names,
+                bone_diff_span_name(builder, tree->fields[field].name));
         }
-    } else if (item->kind == SOL_ITEM_ENUM) {
+    } else if (item->kind == BONE_ITEM_ENUM) {
         size_t steps = 0;
-        for (SolVariantId variant = item->first_variant;
-             variant != SOL_AST_NONE && variant < tree->variant_count
+        for (BoneVariantId variant = item->first_variant;
+             variant != BONE_AST_NONE && variant < tree->variant_count
                  && steps++ < tree->variant_count;
              variant = tree->variants[variant].next) {
-            SolSpan span = tree->variants[variant].span;
-            sol_strings_add(surface, &surface->shape,
-                sol_diff_collapse(builder, span.start, span.end, false));
-            sol_strings_add(surface, &surface->shape_names,
-                sol_diff_span_name(builder, tree->variants[variant].name));
+            BoneSpan span = tree->variants[variant].span;
+            bone_strings_add(surface, &surface->shape,
+                bone_diff_collapse(builder, span.start, span.end, false));
+            bone_strings_add(surface, &surface->shape_names,
+                bone_diff_span_name(builder, tree->variants[variant].name));
         }
-    } else if (item->kind == SOL_ITEM_TYPE) {
-        SolToken equal;
-        SolToken where;
-        size_t start = sol_diff_find(builder, item->name.end, end, SOL_TOKEN_EQUAL, true, &equal)
+    } else if (item->kind == BONE_ITEM_TYPE) {
+        BoneToken equal;
+        BoneToken where;
+        size_t start = bone_diff_find(builder, item->name.end, end, BONE_TOKEN_EQUAL, true, &equal)
             ? equal.span.end : item->name.end;
-        bool refined = sol_diff_find(builder, start, end, SOL_TOKEN_WHERE, false, &where);
-        surface->representation = sol_diff_collapse(builder, start,
+        bool refined = bone_diff_find(builder, start, end, BONE_TOKEN_WHERE, false, &where);
+        surface->representation = bone_diff_collapse(builder, start,
             refined ? where.span.start : end, false);
         surface->predicate = refined
-            ? sol_diff_collapse(builder, where.span.end, end, false)
-            : sol_diff_copy("(none)", 6);
+            ? bone_diff_collapse(builder, where.span.end, end, false)
+            : bone_diff_copy("(none)", 6);
         if (surface->representation == NULL || surface->predicate == NULL) {
             surface->failed = true;
         }
     }
 }
 
-static char *sol_diff_docs(const SolSurfaceBuilder *builder) {
-    const SolTokens *tokens = &builder->file->tokens;
-    SolText text = {0};
-    for (size_t index = sol_declaration_token_at(tokens, builder->declaration->start);
+static char *bone_diff_docs(const BoneSurfaceBuilder *builder) {
+    const BoneTokens *tokens = &builder->file->tokens;
+    BoneText text = {0};
+    for (size_t index = bone_declaration_token_at(tokens, builder->declaration->start);
          index < tokens->count; ++index) {
-        SolToken token = tokens->items[index];
-        if (token.kind == SOL_TOKEN_EOF || token.span.start >= builder->declaration->code_start) {
+        BoneToken token = tokens->items[index];
+        if (token.kind == BONE_TOKEN_EOF || token.span.start >= builder->declaration->code_start) {
             break;
         }
-        if (!sol_declaration_is_doc_comment(&builder->file->source, token)) continue;
-        sol_text_append(&text, builder->file->source.text + token.span.start,
+        if (!bone_declaration_is_doc_comment(&builder->file->source, token)) continue;
+        bone_text_append(&text, builder->file->source.text + token.span.start,
             token.span.end - token.span.start);
-        sol_text_append(&text, "\n", 1);
+        bone_text_append(&text, "\n", 1);
     }
-    if (!sol_text_finish(&text)) {
-        sol_text_free(&text);
+    if (!bone_text_finish(&text)) {
+        bone_text_free(&text);
         return NULL;
     }
     return text.text;
 }
 
-static char *sol_diff_body(const SolSurfaceBuilder *builder) {
-    const SolIndexDeclaration *declaration = builder->declaration;
+static char *bone_diff_body(const BoneSurfaceBuilder *builder) {
+    const BoneIndexDeclaration *declaration = builder->declaration;
     const char *source = builder->file->source.text;
-    SolText text = {0};
-    if (builder->item->kind == SOL_ITEM_TEST) {
-        sol_text_append(&text, source + builder->item->name.end,
+    BoneText text = {0};
+    if (builder->item->kind == BONE_ITEM_TEST) {
+        bone_text_append(&text, source + builder->item->name.end,
             declaration->end - builder->item->name.end);
     }
     for (size_t hole = 0; hole < declaration->hole_count; ++hole) {
-        SolSpan span = builder->index->holes[declaration->first_hole + hole];
-        sol_text_append(&text, source + span.start, span.end - span.start);
-        sol_text_append(&text, "\n", 1);
+        BoneSpan span = builder->index->holes[declaration->first_hole + hole];
+        bone_text_append(&text, source + span.start, span.end - span.start);
+        bone_text_append(&text, "\n", 1);
     }
-    if (!sol_text_finish(&text)) {
-        sol_text_free(&text);
+    if (!bone_text_finish(&text)) {
+        bone_text_free(&text);
         return NULL;
     }
     return text.text;
 }
 
-static bool sol_surface_build(
-    SolSurface *surface,
-    const SolDeclarationIndex *index,
-    const SolIndexDeclaration *declaration
+static bool bone_surface_build(
+    BoneSurface *surface,
+    const BoneDeclarationIndex *index,
+    const BoneIndexDeclaration *declaration
 ) {
     memset(surface, 0, sizeof(*surface));
-    SolSurfaceBuilder builder = {
+    BoneSurfaceBuilder builder = {
         .index = index,
         .declaration = declaration,
         .file = &index->files[declaration->file],
-        .item = sol_declaration_item(index, declaration),
+        .item = bone_declaration_item(index, declaration),
         .surface = surface,
     };
-    const SolSyntaxItem *item = builder.item;
+    const BoneSyntaxItem *item = builder.item;
     size_t end = declaration->end;
 
-    SolText attributes = {0};
-    if (declaration->is_entrypoint) sol_text_append_string(&attributes, "@entry");
+    BoneText attributes = {0};
+    if (declaration->is_entrypoint) bone_text_append_string(&attributes, "@entry");
     if (declaration->stable != NULL) {
-        if (attributes.length != 0) sol_text_append_string(&attributes, " ");
-        sol_text_appendf(&attributes, "@stable(\"%s\")", declaration->stable);
+        if (attributes.length != 0) bone_text_append_string(&attributes, " ");
+        bone_text_appendf(&attributes, "@stable(\"%s\")", declaration->stable);
     }
-    if (attributes.length == 0) sol_text_append_string(&attributes, "(none)");
-    if (sol_text_finish(&attributes)) surface->attributes = attributes.text;
-    else sol_text_free(&attributes);
+    if (attributes.length == 0) bone_text_append_string(&attributes, "(none)");
+    if (bone_text_finish(&attributes)) surface->attributes = attributes.text;
+    else bone_text_free(&attributes);
 
-    if (item->kind == SOL_ITEM_FUNCTION) {
-        surface->signature = sol_diff_function_signature(&builder, item->name,
+    if (item->kind == BONE_ITEM_FUNCTION) {
+        surface->signature = bone_diff_function_signature(&builder, item->name,
             item->return_type, end);
-        sol_diff_effects(&builder, item->first_effect, item->has_effect_clause, NULL);
-        sol_diff_authority(&builder, item->first_parameter, NULL);
-        sol_diff_contracts(&builder, item->first_contract, NULL);
-    } else if (item->kind == SOL_ITEM_TEST) {
-        surface->header = sol_diff_copy("", 0);
-    } else if (item->kind == SOL_ITEM_TYPE) {
-        SolToken equal;
-        surface->header = sol_diff_find(&builder, item->name.end, end, SOL_TOKEN_EQUAL, true,
-            &equal) ? sol_diff_collapse(&builder, item->name.end, equal.span.start, false)
-            : sol_diff_copy("", 0);
+        bone_diff_effects(&builder, item->first_effect, item->has_effect_clause, NULL);
+        bone_diff_authority(&builder, item->first_parameter, NULL);
+        bone_diff_contracts(&builder, item->first_contract, NULL);
+    } else if (item->kind == BONE_ITEM_TEST) {
+        surface->header = bone_diff_copy("", 0);
+    } else if (item->kind == BONE_ITEM_TYPE) {
+        BoneToken equal;
+        surface->header = bone_diff_find(&builder, item->name.end, end, BONE_TOKEN_EQUAL, true,
+            &equal) ? bone_diff_collapse(&builder, item->name.end, equal.span.start, false)
+            : bone_diff_copy("", 0);
     } else {
         /* A capability's `: Interface` is its own facet; the header is the
            rest, such as a wrapper's source. */
         size_t header_start = item->name.end;
-        if (item->kind == SOL_ITEM_CAPABILITY && item->trait_name.end > item->trait_name.start) {
-            surface->implements = sol_diff_copy(builder.file->source.text + item->trait_name.start,
+        if (item->kind == BONE_ITEM_CAPABILITY && item->trait_name.end > item->trait_name.start) {
+            surface->implements = bone_diff_copy(builder.file->source.text + item->trait_name.start,
                 item->trait_name.end - item->trait_name.start);
             header_start = item->trait_name.end;
         }
-        SolToken brace;
-        surface->header = sol_diff_find(&builder, header_start, end, SOL_TOKEN_LEFT_BRACE,
-            false, &brace) ? sol_diff_collapse(&builder, header_start, brace.span.start, false)
-            : sol_diff_copy("", 0);
+        BoneToken brace;
+        surface->header = bone_diff_find(&builder, header_start, end, BONE_TOKEN_LEFT_BRACE,
+            false, &brace) ? bone_diff_collapse(&builder, header_start, brace.span.start, false)
+            : bone_diff_copy("", 0);
     }
-    if (item->kind == SOL_ITEM_CAPABILITY || item->kind == SOL_ITEM_TRAIT
-        || item->kind == SOL_ITEM_IMPLEMENTATION) {
-        sol_diff_members(&builder);
+    if (item->kind == BONE_ITEM_CAPABILITY || item->kind == BONE_ITEM_TRAIT
+        || item->kind == BONE_ITEM_IMPLEMENTATION) {
+        bone_diff_members(&builder);
     }
-    sol_diff_type_shape(&builder);
-    if (surface->signature == NULL) surface->signature = sol_diff_copy("", 0);
-    if (surface->header == NULL) surface->header = sol_diff_copy("", 0);
-    if (surface->implements == NULL) surface->implements = sol_diff_copy("", 0);
-    if (surface->representation == NULL) surface->representation = sol_diff_copy("", 0);
-    if (surface->predicate == NULL) surface->predicate = sol_diff_copy("", 0);
-    surface->docs = sol_diff_docs(&builder);
-    surface->surface = sol_diff_collapse(&builder, declaration->code_start,
-        item->kind == SOL_ITEM_TEST ? item->name.end : end, true);
-    surface->body = sol_diff_body(&builder);
+    bone_diff_type_shape(&builder);
+    if (surface->signature == NULL) surface->signature = bone_diff_copy("", 0);
+    if (surface->header == NULL) surface->header = bone_diff_copy("", 0);
+    if (surface->implements == NULL) surface->implements = bone_diff_copy("", 0);
+    if (surface->representation == NULL) surface->representation = bone_diff_copy("", 0);
+    if (surface->predicate == NULL) surface->predicate = bone_diff_copy("", 0);
+    surface->docs = bone_diff_docs(&builder);
+    surface->surface = bone_diff_collapse(&builder, declaration->code_start,
+        item->kind == BONE_ITEM_TEST ? item->name.end : end, true);
+    surface->body = bone_diff_body(&builder);
     if (surface->attributes == NULL || surface->signature == NULL || surface->header == NULL
         || surface->implements == NULL
         || surface->representation == NULL || surface->predicate == NULL
@@ -563,15 +563,15 @@ typedef struct {
     size_t old_index;
     size_t new_index;
     /* The side that names the entry: new when present, else old. */
-    const SolIndexDeclaration *key;
-} SolDiffPair;
+    const BoneIndexDeclaration *key;
+} BoneDiffPair;
 
-#define SOL_DIFF_NONE SIZE_MAX
+#define BONE_DIFF_NONE SIZE_MAX
 
 typedef struct {
-    const SolDeclarationIndex *old_index;
-    const SolDeclarationIndex *new_index;
-    SolText *out;
+    const BoneDeclarationIndex *old_index;
+    const BoneDeclarationIndex *new_index;
+    BoneText *out;
     size_t public_added;
     size_t public_removed;
     size_t public_changed;
@@ -597,16 +597,16 @@ typedef struct {
     size_t tests_changed;
     size_t entries;
     /* Which changed lines of declarations and sources of added ones to print. */
-    SolContractDiffSource source;
-    /* Set by sol_diff_changed: the facet lines do not spell the change out,
+    BoneContractDiffSource source;
+    /* Set by bone_diff_changed: the facet lines do not spell the change out,
        and whether all they leave out is a changed body. */
     bool source_wanted;
     bool source_body_only;
     /* Runs functions of both versions on generated inputs; may be NULL. */
-    SolBehavior *behavior;
+    BoneBehavior *behavior;
     /* Receives the paths of the functions that newly break a contract; may
        be NULL. */
-    SolText *newly_broken;
+    BoneText *newly_broken;
     size_t honored;
     size_t honored_nothing;
     size_t honored_broken;
@@ -620,42 +620,42 @@ typedef struct {
     size_t behavior_same;
     size_t behavior_not_compared;
     bool failed;
-} SolDiffReport;
+} BoneDiffReport;
 
-static const SolIndexDeclaration *sol_diff_pair_side(
-    const SolDiffReport *report,
-    const SolDiffPair *pair,
+static const BoneIndexDeclaration *bone_diff_pair_side(
+    const BoneDiffReport *report,
+    const BoneDiffPair *pair,
     bool prefer_new
 ) {
-    if (pair->new_index != SOL_DIFF_NONE && (prefer_new || pair->old_index == SOL_DIFF_NONE)) {
+    if (pair->new_index != BONE_DIFF_NONE && (prefer_new || pair->old_index == BONE_DIFF_NONE)) {
         return &report->new_index->declarations[pair->new_index];
     }
     return &report->old_index->declarations[pair->old_index];
 }
 
-static int sol_diff_compare_pairs(const void *left, const void *right) {
-    const SolIndexDeclaration *a = ((const SolDiffPair *)left)->key;
-    const SolIndexDeclaration *b = ((const SolDiffPair *)right)->key;
+static int bone_diff_compare_pairs(const void *left, const void *right) {
+    const BoneIndexDeclaration *a = ((const BoneDiffPair *)left)->key;
+    const BoneIndexDeclaration *b = ((const BoneDiffPair *)right)->key;
     int order = strcmp(a->module, b->module);
     /* Tests follow the declarations of their module. */
-    if (order == 0) order = (a->kind == SOL_ITEM_TEST) - (b->kind == SOL_ITEM_TEST);
+    if (order == 0) order = (a->kind == BONE_ITEM_TEST) - (b->kind == BONE_ITEM_TEST);
     if (order == 0) order = strcmp(a->name, b->name);
     if (order == 0) {
-        order = strcmp(sol_declaration_kind_word(a->kind), sol_declaration_kind_word(b->kind));
+        order = strcmp(bone_declaration_kind_word(a->kind), bone_declaration_kind_word(b->kind));
     }
     if (order == 0) {
-        const SolDiffPair *x = left;
-        const SolDiffPair *y = right;
-        size_t first = x->old_index == SOL_DIFF_NONE ? x->new_index : x->old_index;
-        size_t second = y->old_index == SOL_DIFF_NONE ? y->new_index : y->old_index;
+        const BoneDiffPair *x = left;
+        const BoneDiffPair *y = right;
+        size_t first = x->old_index == BONE_DIFF_NONE ? x->new_index : x->old_index;
+        size_t second = y->old_index == BONE_DIFF_NONE ? y->new_index : y->old_index;
         order = first < second ? -1 : first > second ? 1 : 0;
     }
     return order;
 }
 
-static bool sol_diff_same_identity(
-    const SolIndexDeclaration *left,
-    const SolIndexDeclaration *right
+static bool bone_diff_same_identity(
+    const BoneIndexDeclaration *left,
+    const BoneIndexDeclaration *right
 ) {
     if (left->has_id && right->has_id) {
         return left->id.high == right->id.high && left->id.low == right->id.low;
@@ -664,53 +664,53 @@ static bool sol_diff_same_identity(
         && strcmp(left->name, right->name) == 0;
 }
 
-static void sol_diff_line(SolText *out, const char *label, const char *value) {
-    sol_text_appendf(out, "    %-20s %s\n", label, value);
+static void bone_diff_line(BoneText *out, const char *label, const char *value) {
+    bone_text_appendf(out, "    %-20s %s\n", label, value);
 }
 
-static void sol_diff_entry_header(
-    SolText *out,
+static void bone_diff_entry_header(
+    BoneText *out,
     const char *status,
-    const SolIndexDeclaration *declaration
+    const BoneIndexDeclaration *declaration
 ) {
-    sol_text_appendf(out, "%-8s %-14s ", status, sol_declaration_kind_word(declaration->kind));
-    sol_declaration_append_path(out, declaration);
-    if (declaration->kind != SOL_ITEM_TEST && declaration->kind != SOL_ITEM_IMPLEMENTATION) {
-        sol_text_append_string(out, declaration->is_public ? "  (public)" : "  (private)");
+    bone_text_appendf(out, "%-8s %-14s ", status, bone_declaration_kind_word(declaration->kind));
+    bone_declaration_append_path(out, declaration);
+    if (declaration->kind != BONE_ITEM_TEST && declaration->kind != BONE_ITEM_IMPLEMENTATION) {
+        bone_text_append_string(out, declaration->is_public ? "  (public)" : "  (private)");
     }
-    sol_text_append_string(out, "\n");
+    bone_text_append_string(out, "\n");
 }
 
-static void sol_diff_was_now(SolText *out, const char *facet, const char *was, const char *now) {
+static void bone_diff_was_now(BoneText *out, const char *facet, const char *was, const char *now) {
     char label[48];
     snprintf(label, sizeof(label), "%s was:", facet);
-    sol_diff_line(out, label, was[0] == '\0' ? "(none)" : was);
+    bone_diff_line(out, label, was[0] == '\0' ? "(none)" : was);
     snprintf(label, sizeof(label), "%s now:", facet);
-    sol_diff_line(out, label, now[0] == '\0' ? "(none)" : now);
+    bone_diff_line(out, label, now[0] == '\0' ? "(none)" : now);
 }
 
 /* Lists items of one side the other lacks; returns how many. */
-static size_t sol_diff_set_lines(
-    SolText *out,
+static size_t bone_diff_set_lines(
+    BoneText *out,
     const char *label,
-    const SolStrings *from,
-    const SolStrings *against
+    const BoneStrings *from,
+    const BoneStrings *against
 ) {
     size_t count = 0;
     for (size_t index = 0; index < from->count; ++index) {
-        if (sol_strings_contains(against, from->items[index])) continue;
-        sol_diff_line(out, label, from->items[index]);
+        if (bone_strings_contains(against, from->items[index])) continue;
+        bone_diff_line(out, label, from->items[index]);
         ++count;
     }
     return count;
 }
 
 /* Whether the guards both versions have are tried in a different order. */
-static bool sol_diff_guards_reordered(const SolStrings *was, const SolStrings *now) {
+static bool bone_diff_guards_reordered(const BoneStrings *was, const BoneStrings *now) {
     size_t next = 0;
     for (size_t index = 0; index < was->count; ++index) {
-        if (!sol_strings_contains(now, was->items[index])) continue;
-        while (next < now->count && !sol_strings_contains(was, now->items[next])) ++next;
+        if (!bone_strings_contains(now, was->items[index])) continue;
+        while (next < now->count && !bone_strings_contains(was, now->items[next])) ++next;
         if (next == now->count || strcmp(was->items[index], now->items[next]) != 0) {
             return true;
         }
@@ -720,21 +720,21 @@ static bool sol_diff_guards_reordered(const SolStrings *was, const SolStrings *n
 }
 
 /* Whether a guard was taken away from before one that stays. */
-static bool sol_diff_guards_exposed(const SolStrings *was, const SolStrings *now) {
+static bool bone_diff_guards_exposed(const BoneStrings *was, const BoneStrings *now) {
     bool removed = false;
     for (size_t index = 0; index < was->count; ++index) {
-        if (!sol_strings_contains(now, was->items[index])) removed = true;
+        if (!bone_strings_contains(now, was->items[index])) removed = true;
         else if (removed) return true;
     }
     return false;
 }
 
-static void sol_diff_path_text(SolText *out, const SolIndexDeclaration *declaration) {
-    sol_declaration_append_path(out, declaration);
+static void bone_diff_path_text(BoneText *out, const BoneIndexDeclaration *declaration) {
+    bone_declaration_append_path(out, declaration);
 }
 
 /* Index of name in list, or SIZE_MAX. */
-static size_t sol_strings_find(const SolStrings *list, const char *name) {
+static size_t bone_strings_find(const BoneStrings *list, const char *name) {
     for (size_t index = 0; index < list->count; ++index) {
         if (strcmp(list->items[index], name) == 0) return index;
     }
@@ -747,38 +747,38 @@ static size_t sol_strings_find(const SolStrings *list, const char *name) {
  * differs under the same name are changed, and otherwise a different order is
  * reported. Returns whether anything differs.
  */
-static bool sol_diff_shape(SolText *out, const char *noun, const SolSurface *was,
-    const SolSurface *now) {
+static bool bone_diff_shape(BoneText *out, const char *noun, const BoneSurface *was,
+    const BoneSurface *now) {
     char label[48];
     bool changed = false;
     bool aligned = was->shape.count == was->shape_names.count
         && now->shape.count == now->shape_names.count;
     for (size_t index = 0; index < now->shape.count; ++index) {
-        if (sol_strings_contains(&was->shape, now->shape.items[index])) continue;
+        if (bone_strings_contains(&was->shape, now->shape.items[index])) continue;
         size_t previous = aligned
-            ? sol_strings_find(&was->shape_names, now->shape_names.items[index]) : SIZE_MAX;
+            ? bone_strings_find(&was->shape_names, now->shape_names.items[index]) : SIZE_MAX;
         if (previous == SIZE_MAX) {
             snprintf(label, sizeof(label), "%s added:", noun);
-            sol_diff_line(out, label, now->shape.items[index]);
+            bone_diff_line(out, label, now->shape.items[index]);
         } else {
             snprintf(label, sizeof(label), "%s was:", noun);
-            sol_diff_line(out, label, was->shape.items[previous]);
+            bone_diff_line(out, label, was->shape.items[previous]);
             snprintf(label, sizeof(label), "%s now:", noun);
-            sol_diff_line(out, label, now->shape.items[index]);
+            bone_diff_line(out, label, now->shape.items[index]);
         }
         changed = true;
     }
     for (size_t index = 0; index < was->shape.count; ++index) {
-        if (sol_strings_contains(&now->shape, was->shape.items[index])) continue;
-        if (aligned && sol_strings_find(&now->shape_names, was->shape_names.items[index])
+        if (bone_strings_contains(&now->shape, was->shape.items[index])) continue;
+        if (aligned && bone_strings_find(&now->shape_names, was->shape_names.items[index])
             != SIZE_MAX) continue;
         snprintf(label, sizeof(label), "%s removed:", noun);
-        sol_diff_line(out, label, was->shape.items[index]);
+        bone_diff_line(out, label, was->shape.items[index]);
         changed = true;
     }
-    if (!changed && !sol_strings_same_sequence(&was->shape, &now->shape)) {
+    if (!changed && !bone_strings_same_sequence(&was->shape, &now->shape)) {
         snprintf(label, sizeof(label), "%ss:", noun);
-        sol_diff_line(out, label, "reordered");
+        bone_diff_line(out, label, "reordered");
         changed = true;
     }
     return changed;
@@ -789,68 +789,68 @@ static bool sol_diff_shape(SolText *out, const char *noun, const SolSurface *was
 typedef struct {
     const char *start;
     size_t length;
-} SolDiffSourceLine;
+} BoneDiffSourceLine;
 
 typedef struct {
     char mark;
-    SolDiffSourceLine line;
-} SolDiffEdit;
+    BoneDiffSourceLine line;
+} BoneDiffEdit;
 
 /* Unchanged lines kept on each side of a change. */
-#define SOL_DIFF_CONTEXT 3
+#define BONE_DIFF_CONTEXT 3
 /* Above this many cell pairs the middle of a change is not aligned. */
-#define SOL_DIFF_ALIGN_LIMIT ((size_t)1 << 22)
+#define BONE_DIFF_ALIGN_LIMIT ((size_t)1 << 22)
 
-static SolDiffSourceLine *sol_diff_split_lines(const char *text, size_t length, size_t *count) {
+static BoneDiffSourceLine *bone_diff_split_lines(const char *text, size_t length, size_t *count) {
     size_t lines = 0;
     for (size_t index = 0; index < length; ++index) lines += text[index] == '\n';
     if (length != 0 && text[length - 1] != '\n') ++lines;
-    SolDiffSourceLine *list = calloc(lines == 0 ? 1 : lines, sizeof(*list));
+    BoneDiffSourceLine *list = calloc(lines == 0 ? 1 : lines, sizeof(*list));
     if (list == NULL) return NULL;
     size_t start = 0;
     size_t next = 0;
     for (size_t index = 0; index <= length && next < lines; ++index) {
         if (index != length && text[index] != '\n') continue;
-        list[next++] = (SolDiffSourceLine){text + start, index - start};
+        list[next++] = (BoneDiffSourceLine){text + start, index - start};
         start = index + 1;
     }
     *count = lines;
     return list;
 }
 
-static bool sol_diff_same_line(SolDiffSourceLine left, SolDiffSourceLine right) {
+static bool bone_diff_same_line(BoneDiffSourceLine left, BoneDiffSourceLine right) {
     return left.length == right.length && memcmp(left.start, right.start, left.length) == 0;
 }
 
-static void sol_diff_source_line(SolText *out, char mark, SolDiffSourceLine line) {
+static void bone_diff_source_line(BoneText *out, char mark, BoneDiffSourceLine line) {
     /* Four spaces, the mark and a space; no trailing spaces on an empty line. */
     char prefix[] = "      ";
     prefix[4] = mark;
     size_t width = line.length != 0 ? 6 : mark != ' ' ? 5 : 0;
-    sol_text_append(out, prefix, width);
-    sol_text_append(out, line.start, line.length);
-    sol_text_append(out, "\n", 1);
+    bone_text_append(out, prefix, width);
+    bone_text_append(out, line.start, line.length);
+    bone_text_append(out, "\n", 1);
 }
 
 /*
  * Prints the lines of a changed declaration: removed lines marked '-', added
- * lines '+', and up to SOL_DIFF_CONTEXT unchanged lines around each change,
+ * lines '+', and up to BONE_DIFF_CONTEXT unchanged lines around each change,
  * with longer unchanged runs replaced by their length. The alignment is a
  * longest common subsequence of whole lines.
  */
-static void sol_diff_source_changes(
-    SolDiffReport *report,
-    const SolIndexDeclaration *old_declaration,
-    const SolIndexDeclaration *new_declaration
+static void bone_diff_source_changes(
+    BoneDiffReport *report,
+    const BoneIndexDeclaration *old_declaration,
+    const BoneIndexDeclaration *new_declaration
 ) {
-    SolText *out = report->out;
+    BoneText *out = report->out;
     size_t old_count = 0;
     size_t new_count = 0;
-    SolDiffSourceLine *was = sol_diff_split_lines(old_declaration->text,
+    BoneDiffSourceLine *was = bone_diff_split_lines(old_declaration->text,
         old_declaration->text_length, &old_count);
-    SolDiffSourceLine *now = sol_diff_split_lines(new_declaration->text,
+    BoneDiffSourceLine *now = bone_diff_split_lines(new_declaration->text,
         new_declaration->text_length, &new_count);
-    SolDiffEdit *edits = was == NULL || now == NULL || old_count > SIZE_MAX / 2 - new_count
+    BoneDiffEdit *edits = was == NULL || now == NULL || old_count > SIZE_MAX / 2 - new_count
         ? NULL : calloc(old_count + new_count + 1, sizeof(*edits));
     if (edits == NULL) {
         free(was);
@@ -859,28 +859,28 @@ static void sol_diff_source_changes(
         return;
     }
     size_t head = 0;
-    while (head < old_count && head < new_count && sol_diff_same_line(was[head], now[head])) {
+    while (head < old_count && head < new_count && bone_diff_same_line(was[head], now[head])) {
         ++head;
     }
     size_t tail = 0;
     while (tail < old_count - head && tail < new_count - head
-        && sol_diff_same_line(was[old_count - 1 - tail], now[new_count - 1 - tail])) ++tail;
+        && bone_diff_same_line(was[old_count - 1 - tail], now[new_count - 1 - tail])) ++tail;
     size_t rows = old_count - head - tail;
     size_t columns = new_count - head - tail;
     size_t count = 0;
-    for (size_t index = 0; index < head; ++index) edits[count++] = (SolDiffEdit){' ', now[index]};
+    for (size_t index = 0; index < head; ++index) edits[count++] = (BoneDiffEdit){' ', now[index]};
 
     /* lengths[row * (columns + 1) + column]: the longest common subsequence
        of the old lines from row and the new lines from column. */
     uint32_t *lengths = NULL;
-    if (rows != 0 && columns != 0 && rows <= SOL_DIFF_ALIGN_LIMIT / columns) {
+    if (rows != 0 && columns != 0 && rows <= BONE_DIFF_ALIGN_LIMIT / columns) {
         lengths = calloc((rows + 1) * (columns + 1), sizeof(*lengths));
     }
     if (lengths != NULL) {
         for (size_t row = rows; row-- > 0;) {
             for (size_t column = columns; column-- > 0;) {
                 uint32_t *cell = &lengths[row * (columns + 1) + column];
-                if (sol_diff_same_line(was[head + row], now[head + column])) {
+                if (bone_diff_same_line(was[head + row], now[head + column])) {
                     *cell = lengths[(row + 1) * (columns + 1) + column + 1] + 1;
                 } else {
                     uint32_t down = lengths[(row + 1) * (columns + 1) + column];
@@ -893,54 +893,54 @@ static void sol_diff_source_changes(
         size_t column = 0;
         while (row < rows || column < columns) {
             if (row < rows && column < columns
-                && sol_diff_same_line(was[head + row], now[head + column])) {
-                edits[count++] = (SolDiffEdit){' ', now[head + column]};
+                && bone_diff_same_line(was[head + row], now[head + column])) {
+                edits[count++] = (BoneDiffEdit){' ', now[head + column]};
                 ++row;
                 ++column;
             } else if (row < rows && (column == columns
                 || lengths[(row + 1) * (columns + 1) + column]
                     >= lengths[row * (columns + 1) + column + 1])) {
-                edits[count++] = (SolDiffEdit){'-', was[head + row++]};
+                edits[count++] = (BoneDiffEdit){'-', was[head + row++]};
             } else {
-                edits[count++] = (SolDiffEdit){'+', now[head + column++]};
+                edits[count++] = (BoneDiffEdit){'+', now[head + column++]};
             }
         }
         free(lengths);
     } else {
         for (size_t row = 0; row < rows; ++row) {
-            edits[count++] = (SolDiffEdit){'-', was[head + row]};
+            edits[count++] = (BoneDiffEdit){'-', was[head + row]};
         }
         for (size_t column = 0; column < columns; ++column) {
-            edits[count++] = (SolDiffEdit){'+', now[head + column]};
+            edits[count++] = (BoneDiffEdit){'+', now[head + column]};
         }
     }
     for (size_t index = 0; index < tail; ++index) {
-        edits[count++] = (SolDiffEdit){' ', now[new_count - tail + index]};
+        edits[count++] = (BoneDiffEdit){' ', now[new_count - tail + index]};
     }
 
-    sol_text_append_string(out, "    source:\n");
+    bone_text_append_string(out, "    source:\n");
     size_t index = 0;
     while (index < count) {
         if (edits[index].mark != ' ') {
-            sol_diff_source_line(out, edits[index].mark, edits[index].line);
+            bone_diff_source_line(out, edits[index].mark, edits[index].line);
             ++index;
             continue;
         }
         size_t end = index;
         while (end < count && edits[end].mark == ' ') ++end;
-        size_t leading = index == 0 ? 0 : SOL_DIFF_CONTEXT;
-        size_t trailing = end == count ? 0 : SOL_DIFF_CONTEXT;
+        size_t leading = index == 0 ? 0 : BONE_DIFF_CONTEXT;
+        size_t trailing = end == count ? 0 : BONE_DIFF_CONTEXT;
         size_t length = end - index;
         if (length <= leading + trailing + 1) {
-            for (; index < end; ++index) sol_diff_source_line(out, ' ', edits[index].line);
+            for (; index < end; ++index) bone_diff_source_line(out, ' ', edits[index].line);
             continue;
         }
         for (size_t line = 0; line < leading; ++line) {
-            sol_diff_source_line(out, ' ', edits[index + line].line);
+            bone_diff_source_line(out, ' ', edits[index + line].line);
         }
-        sol_text_appendf(out, "      (%zu unchanged lines)\n", length - leading - trailing);
+        bone_text_appendf(out, "      (%zu unchanged lines)\n", length - leading - trailing);
         for (size_t line = end - trailing; line < end; ++line) {
-            sol_diff_source_line(out, ' ', edits[line].line);
+            bone_diff_source_line(out, ' ', edits[line].line);
         }
         index = end;
     }
@@ -950,99 +950,99 @@ static void sol_diff_source_changes(
 }
 
 /* Prints every line of an added declaration marked '+'. */
-static void sol_diff_source_added(SolDiffReport *report, const SolIndexDeclaration *declaration) {
+static void bone_diff_source_added(BoneDiffReport *report, const BoneIndexDeclaration *declaration) {
     size_t count = 0;
-    SolDiffSourceLine *lines = sol_diff_split_lines(declaration->text,
+    BoneDiffSourceLine *lines = bone_diff_split_lines(declaration->text,
         declaration->text_length, &count);
     if (lines == NULL) {
         report->failed = true;
         return;
     }
-    sol_text_append_string(report->out, "    source:\n");
+    bone_text_append_string(report->out, "    source:\n");
     for (size_t index = 0; index < count; ++index) {
-        sol_diff_source_line(report->out, '+', lines[index]);
+        bone_diff_source_line(report->out, '+', lines[index]);
     }
     free(lines);
 }
 
-static void sol_diff_changed(
-    SolDiffReport *report,
-    const SolIndexDeclaration *old_declaration,
-    const SolIndexDeclaration *new_declaration,
-    const SolSurface *was,
-    const SolSurface *now
+static void bone_diff_changed(
+    BoneDiffReport *report,
+    const BoneIndexDeclaration *old_declaration,
+    const BoneIndexDeclaration *new_declaration,
+    const BoneSurface *was,
+    const BoneSurface *now
 ) {
-    SolText *out = report->out;
-    bool is_test = new_declaration->kind == SOL_ITEM_TEST
-        && old_declaration->kind == SOL_ITEM_TEST;
+    BoneText *out = report->out;
+    bool is_test = new_declaration->kind == BONE_ITEM_TEST
+        && old_declaration->kind == BONE_ITEM_TEST;
     bool is_public = old_declaration->is_public || new_declaration->is_public;
     bool shape_changed = false;
     bool contract_facets = false;
 
     if (old_declaration->kind != new_declaration->kind) {
-        sol_diff_was_now(out, "kind", sol_declaration_kind_word(old_declaration->kind),
-            sol_declaration_kind_word(new_declaration->kind));
+        bone_diff_was_now(out, "kind", bone_declaration_kind_word(old_declaration->kind),
+            bone_declaration_kind_word(new_declaration->kind));
         shape_changed = true;
     }
     if (strcmp(old_declaration->module, new_declaration->module) != 0
         || strcmp(old_declaration->name, new_declaration->name) != 0) {
-        SolText old_path = {0};
-        SolText new_path = {0};
-        sol_diff_path_text(&old_path, old_declaration);
-        sol_diff_path_text(&new_path, new_declaration);
-        if (sol_text_finish(&old_path) && sol_text_finish(&new_path)) {
-            sol_diff_was_now(out, "name", old_path.text, new_path.text);
+        BoneText old_path = {0};
+        BoneText new_path = {0};
+        bone_diff_path_text(&old_path, old_declaration);
+        bone_diff_path_text(&new_path, new_declaration);
+        if (bone_text_finish(&old_path) && bone_text_finish(&new_path)) {
+            bone_diff_was_now(out, "name", old_path.text, new_path.text);
         } else {
             report->failed = true;
         }
-        sol_text_free(&old_path);
-        sol_text_free(&new_path);
+        bone_text_free(&old_path);
+        bone_text_free(&new_path);
         shape_changed = true;
     }
     if (old_declaration->is_public != new_declaration->is_public
-        && new_declaration->kind != SOL_ITEM_TEST
-        && new_declaration->kind != SOL_ITEM_IMPLEMENTATION) {
-        sol_diff_was_now(out, "visibility", old_declaration->is_public ? "public" : "private",
+        && new_declaration->kind != BONE_ITEM_TEST
+        && new_declaration->kind != BONE_ITEM_IMPLEMENTATION) {
+        bone_diff_was_now(out, "visibility", old_declaration->is_public ? "public" : "private",
             new_declaration->is_public ? "public" : "private");
         if (new_declaration->is_public) ++report->public_added;
         else ++report->public_removed;
         contract_facets = true;
     }
     if (strcmp(was->attributes, now->attributes) != 0) {
-        sol_diff_was_now(out, "attributes", was->attributes, now->attributes);
+        bone_diff_was_now(out, "attributes", was->attributes, now->attributes);
         shape_changed = true;
     }
     if (strcmp(was->header, now->header) != 0) {
-        sol_diff_was_now(out, "header", was->header, now->header);
+        bone_diff_was_now(out, "header", was->header, now->header);
         shape_changed = true;
     }
     /* Implementing an interface makes the capability usable where the
        interface is expected, and binds it to the interface's contracts. */
     if (strcmp(was->implements, now->implements) != 0) {
-        if (was->implements[0] != '\0') sol_diff_line(out, "implements removed:", was->implements);
-        if (now->implements[0] != '\0') sol_diff_line(out, "implements added:", now->implements);
+        if (was->implements[0] != '\0') bone_diff_line(out, "implements removed:", was->implements);
+        if (now->implements[0] != '\0') bone_diff_line(out, "implements added:", now->implements);
         shape_changed = true;
     }
     if (strcmp(was->signature, now->signature) != 0) {
-        sol_diff_was_now(out, "signature", was->signature, now->signature);
+        bone_diff_was_now(out, "signature", was->signature, now->signature);
         shape_changed = true;
     }
     if (strcmp(was->representation, now->representation) != 0) {
-        sol_diff_was_now(out, "representation", was->representation, now->representation);
+        bone_diff_was_now(out, "representation", was->representation, now->representation);
         shape_changed = true;
     }
     if (strcmp(was->predicate, now->predicate) != 0) {
-        sol_diff_was_now(out, "predicate", was->predicate, now->predicate);
+        bone_diff_was_now(out, "predicate", was->predicate, now->predicate);
         shape_changed = true;
     }
-    const char *noun = new_declaration->kind == SOL_ITEM_RECORD ? "field"
-        : new_declaration->kind == SOL_ITEM_ENUM ? "variant"
-        : new_declaration->kind == SOL_ITEM_CAPABILITY ? "operation" : "method";
-    if (sol_diff_shape(out, noun, was, now)) shape_changed = true;
+    const char *noun = new_declaration->kind == BONE_ITEM_RECORD ? "field"
+        : new_declaration->kind == BONE_ITEM_ENUM ? "variant"
+        : new_declaration->kind == BONE_ITEM_CAPABILITY ? "operation" : "method";
+    if (bone_diff_shape(out, noun, was, now)) shape_changed = true;
 
-    size_t effects_added = sol_diff_set_lines(out, "effects added:", &now->effects, &was->effects);
+    size_t effects_added = bone_diff_set_lines(out, "effects added:", &now->effects, &was->effects);
     size_t effects_removed
-        = sol_diff_set_lines(out, "effects removed:", &was->effects, &now->effects);
+        = bone_diff_set_lines(out, "effects removed:", &was->effects, &now->effects);
     if (effects_added + effects_removed != 0) {
         ++report->effect_declarations;
         report->effects_added += effects_added;
@@ -1050,9 +1050,9 @@ static void sol_diff_changed(
         contract_facets = true;
     }
     size_t authority_added
-        = sol_diff_set_lines(out, "authority added:", &now->authority, &was->authority);
+        = bone_diff_set_lines(out, "authority added:", &now->authority, &was->authority);
     size_t authority_removed
-        = sol_diff_set_lines(out, "authority removed:", &was->authority, &now->authority);
+        = bone_diff_set_lines(out, "authority removed:", &was->authority, &now->authority);
     if (authority_added + authority_removed != 0) {
         ++report->authority_declarations;
         report->authority_added += authority_added;
@@ -1061,12 +1061,12 @@ static void sol_diff_changed(
     }
 
     size_t requires_added
-        = sol_diff_set_lines(out, "requires added:", &now->requires, &was->requires);
+        = bone_diff_set_lines(out, "requires added:", &now->requires, &was->requires);
     size_t requires_removed
-        = sol_diff_set_lines(out, "requires removed:", &was->requires, &now->requires);
-    size_t ensures_added = sol_diff_set_lines(out, "ensures added:", &now->ensures, &was->ensures);
+        = bone_diff_set_lines(out, "requires removed:", &was->requires, &now->requires);
+    size_t ensures_added = bone_diff_set_lines(out, "ensures added:", &now->ensures, &was->ensures);
     size_t ensures_removed
-        = sol_diff_set_lines(out, "ensures removed:", &was->ensures, &now->ensures);
+        = bone_diff_set_lines(out, "ensures removed:", &was->ensures, &now->ensures);
     if (requires_added + requires_removed + ensures_added + ensures_removed != 0) {
         const char *classification;
         if (ensures_removed == 0 && requires_added == 0) {
@@ -1079,13 +1079,13 @@ static void sol_diff_changed(
             classification = "changed (unknown)";
             ++report->contracts_unknown;
         }
-        sol_diff_line(out, "contract:", classification);
+        bone_diff_line(out, "contract:", classification);
         contract_facets = true;
     }
 
     /* The measure is what shows that a recursive function ends. */
-    if (sol_diff_set_lines(out, "decreases added:", &now->decreases, &was->decreases)
-        + sol_diff_set_lines(out, "decreases removed:", &was->decreases, &now->decreases)
+    if (bone_diff_set_lines(out, "decreases added:", &now->decreases, &was->decreases)
+        + bone_diff_set_lines(out, "decreases removed:", &was->decreases, &now->decreases)
         != 0) {
         ++report->measures;
         contract_facets = true;
@@ -1093,19 +1093,19 @@ static void sol_diff_changed(
 
     /* Failure: a caller is only safe from a change that takes failures away. */
     size_t failure_added
-        = sol_diff_set_lines(out, "error types added:", &now->error_types, &was->error_types)
-        + sol_diff_set_lines(out, "fails added:", &now->fails, &was->fails);
+        = bone_diff_set_lines(out, "error types added:", &now->error_types, &was->error_types)
+        + bone_diff_set_lines(out, "fails added:", &now->fails, &was->fails);
     size_t failure_removed
-        = sol_diff_set_lines(out, "error types removed:", &was->error_types,
+        = bone_diff_set_lines(out, "error types removed:", &was->error_types,
             &now->error_types)
-        + sol_diff_set_lines(out, "fails removed:", &was->fails, &now->fails);
+        + bone_diff_set_lines(out, "fails removed:", &was->fails, &now->fails);
     /* Guards are tried in written order, and one that holds keeps the later
        ones from being evaluated. So the order of the guards both versions
        have is part of when the function fails, and taking away a guard from
        before one that stays changes which cases reach that one. */
-    bool guards_reordered = sol_diff_guards_reordered(&was->guards, &now->guards);
-    bool guards_exposed = sol_diff_guards_exposed(&was->guards, &now->guards);
-    if (guards_reordered) sol_diff_line(out, "fails order:", "guards reordered");
+    bool guards_reordered = bone_diff_guards_reordered(&was->guards, &now->guards);
+    bool guards_exposed = bone_diff_guards_exposed(&was->guards, &now->guards);
+    if (guards_reordered) bone_diff_line(out, "fails order:", "guards reordered");
     if (failure_added + failure_removed != 0 || guards_reordered) {
         const char *classification;
         if (guards_reordered || (failure_added == 0 && guards_exposed)) {
@@ -1121,36 +1121,36 @@ static void sol_diff_changed(
             classification = "changed (unknown)";
             ++report->failure_unknown;
         }
-        sol_diff_line(out, "failure:", classification);
+        bone_diff_line(out, "failure:", classification);
         contract_facets = true;
     }
 
     bool docs_changed = strcmp(was->docs, now->docs) != 0;
     if (docs_changed) {
-        sol_diff_line(out, "documentation:", "changed");
+        bone_diff_line(out, "documentation:", "changed");
         ++report->documentation;
     }
     bool classified = shape_changed || contract_facets;
     /* A difference the facet lines do not spell out. */
     bool unexplained = docs_changed;
     if (!classified && strcmp(was->surface, now->surface) != 0) {
-        sol_diff_line(out, "declaration:", "changed (not classified)");
+        bone_diff_line(out, "declaration:", "changed (not classified)");
         classified = true;
         shape_changed = true;
         unexplained = true;
     }
     bool body_changed = strcmp(was->body, now->body) != 0;
     if (body_changed && is_test) {
-        sol_diff_line(out, "test:", "changed");
+        bone_diff_line(out, "test:", "changed");
     } else if (body_changed && classified) {
-        sol_diff_line(out, "implementation:", "also changed");
+        bone_diff_line(out, "implementation:", "also changed");
         ++report->implementation_changed;
     } else if (body_changed) {
-        sol_diff_line(out, "implementation:", "changed (contract unchanged)");
+        bone_diff_line(out, "implementation:", "changed (contract unchanged)");
         ++report->implementation_changed;
         ++report->implementation_only;
     } else if (!classified && !docs_changed) {
-        sol_diff_line(out, "comments:", "changed (no other difference)");
+        bone_diff_line(out, "comments:", "changed (no other difference)");
         unexplained = true;
     }
     /* Source lines show what the facet lines do not spell out: a changed
@@ -1163,7 +1163,7 @@ static void sol_diff_changed(
     }
 }
 
-static const char *sol_diff_plural(size_t count, const char *one, const char *many) {
+static const char *bone_diff_plural(size_t count, const char *one, const char *many) {
     return count == 1 ? one : many;
 }
 
@@ -1171,13 +1171,13 @@ static const char *sol_diff_plural(size_t count, const char *one, const char *ma
  * "on 3 of 200 generated inputs"; with inputs that are calls the tests make,
  * "on 3 of 212 inputs (12 from the tests)".
  */
-static void sol_diff_inputs(char *line, size_t capacity, size_t count, size_t of,
+static void bone_diff_inputs(char *line, size_t capacity, size_t count, size_t of,
     size_t from_tests) {
     int written = count == of
         ? snprintf(line, capacity, "on %zu %s%s", of, from_tests == 0 ? "generated " : "",
-            sol_diff_plural(of, "input", "inputs"))
+            bone_diff_plural(of, "input", "inputs"))
         : snprintf(line, capacity, "on %zu of %zu %s%s", count, of,
-            from_tests == 0 ? "generated " : "", sol_diff_plural(of, "input", "inputs"));
+            from_tests == 0 ? "generated " : "", bone_diff_plural(of, "input", "inputs"));
     if (from_tests != 0 && written > 0 && (size_t)written < capacity) {
         snprintf(line + written, capacity - (size_t)written, " (%zu from the tests)",
             from_tests);
@@ -1190,7 +1190,7 @@ typedef struct {
        version did not break on the same input. */
     bool kept;
     bool has_ensures;
-} SolDiffChecked;
+} BoneDiffChecked;
 
 /*
  * Runs a function of the new version on generated inputs its `requires`
@@ -1201,16 +1201,16 @@ typedef struct {
  * shown only when show_defect is set: where the versions were compared, the
  * comparison says whether the defect is new.
  */
-static SolDiffChecked sol_diff_honored(SolDiffReport *report,
-    const SolIndexDeclaration *old_declaration, const SolIndexDeclaration *declaration,
+static BoneDiffChecked bone_diff_honored(BoneDiffReport *report,
+    const BoneIndexDeclaration *old_declaration, const BoneIndexDeclaration *declaration,
     bool show_defect) {
-    SolDiffChecked checked = {0};
-    if (report->behavior == NULL || declaration->kind != SOL_ITEM_FUNCTION) return checked;
-    SolText *out = report->out;
-    SolBehaviorCheck check = {0};
+    BoneDiffChecked checked = {0};
+    if (report->behavior == NULL || declaration->kind != BONE_ITEM_FUNCTION) return checked;
+    BoneText *out = report->out;
+    BoneBehaviorCheck check = {0};
     if (!declaration->has_id) {
         snprintf(check.reason, sizeof(check.reason), "it has no identity");
-    } else if (!sol_behavior_check(report->behavior,
+    } else if (!bone_behavior_check(report->behavior,
         old_declaration != NULL && old_declaration->has_id ? &old_declaration->id : NULL,
         declaration->id, &check)) {
         report->failed = true;
@@ -1221,11 +1221,11 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
     char line[224];
     char inputs[96];
     bool example = show_defect;
-    if (check.verdict == SOL_BEHAVIOR_NOT_CHECKED) {
+    if (check.verdict == BONE_BEHAVIOR_NOT_CHECKED) {
         ++report->honored_not_checked;
         snprintf(line, sizeof(line), "not run (%s)", check.reason);
-        sol_diff_line(out, "contract check:", line);
-    } else if (check.verdict == SOL_BEHAVIOR_BROKEN) {
+        bone_diff_line(out, "contract check:", line);
+    } else if (check.verdict == BONE_BEHAVIOR_BROKEN) {
         /* What the old version broke on the same input is not the change's. */
         checked.kept = check.broken == check.broken_before;
         if (checked.kept) {
@@ -1234,9 +1234,9 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
             ++report->honored_broken;
             if (report->newly_broken != NULL) {
                 if (report->newly_broken->length != 0) {
-                    sol_text_append_string(report->newly_broken, ", ");
+                    bone_text_append_string(report->newly_broken, ", ");
                 }
-                sol_declaration_append_path(report->newly_broken, declaration);
+                bone_declaration_append_path(report->newly_broken, declaration);
             }
         }
         example = true;
@@ -1244,7 +1244,7 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
         if (!check.takes_arguments) {
             snprintf(line, sizeof(line), "when run (it takes no arguments)");
         } else {
-            sol_diff_inputs(line, sizeof(line), check.broken, check.inputs, check.from_tests);
+            bone_diff_inputs(line, sizeof(line), check.broken, check.inputs, check.from_tests);
         }
         length = strlen(line);
         if (checked.kept) {
@@ -1258,7 +1258,7 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
             snprintf(line + length, sizeof(line) - length,
                 "; stopped on a defect on %zu more", check.stopped);
         }
-        sol_diff_line(out, "contract broken:", line);
+        bone_diff_line(out, "contract broken:", line);
     } else {
         checked.kept = true;
         if (check.stopped != 0) ++report->honored_stopped;
@@ -1274,26 +1274,26 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
                 : check.has_ensures ? "when run (it takes no arguments)"
                 : "ran once; it takes no arguments");
         } else if (check.stopped != 0 && check.has_ensures) {
-            sol_diff_inputs(inputs, sizeof(inputs), check.inputs - check.stopped,
+            bone_diff_inputs(inputs, sizeof(inputs), check.inputs - check.stopped,
                 check.inputs, check.from_tests);
             snprintf(said, sizeof(said), "%s; stopped on a defect on the other %zu", inputs,
                 check.stopped);
         } else if (check.stopped != 0) {
-            sol_diff_inputs(inputs, sizeof(inputs), check.stopped, check.inputs, check.from_tests);
+            bone_diff_inputs(inputs, sizeof(inputs), check.stopped, check.inputs, check.from_tests);
             snprintf(said, sizeof(said), "stopped on a defect %s", inputs);
         } else {
-            sol_diff_inputs(inputs, sizeof(inputs), check.inputs, check.inputs, check.from_tests);
+            bone_diff_inputs(inputs, sizeof(inputs), check.inputs, check.inputs, check.from_tests);
             snprintf(said, sizeof(said), "%s%s", check.has_ensures ? "" : "ran ", inputs);
         }
         snprintf(line, sizeof(line), check.has_ensures ? "%s" : "no ensures to check (%s)",
             said);
-        sol_diff_line(out, label, line);
+        bone_diff_line(out, label, line);
     }
     if (example && check.outcome != NULL) {
-        if (check.input != NULL) sol_diff_line(out, "  with:", check.input);
-        sol_diff_line(out, "  result:", check.outcome);
+        if (check.input != NULL) bone_diff_line(out, "  with:", check.input);
+        bone_diff_line(out, "  result:", check.outcome);
     }
-    sol_behavior_check_free(&check);
+    bone_behavior_check_free(&check);
     return checked;
 }
 
@@ -1305,58 +1305,58 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
  * Returns whether the function was run and nothing asks for a look at its
  * source: the versions did the same and the contract was honored.
  */
-static bool sol_diff_behavior(
-    SolDiffReport *report,
-    const SolIndexDeclaration *old_declaration,
-    const SolIndexDeclaration *new_declaration,
+static bool bone_diff_behavior(
+    BoneDiffReport *report,
+    const BoneIndexDeclaration *old_declaration,
+    const BoneIndexDeclaration *new_declaration,
     bool in_entry,
     bool same_signature
 ) {
-    if (report->behavior == NULL || old_declaration->kind != SOL_ITEM_FUNCTION
-        || new_declaration->kind != SOL_ITEM_FUNCTION) return false;
-    SolText *out = report->out;
-    SolBehaviorResult result = {0};
+    if (report->behavior == NULL || old_declaration->kind != BONE_ITEM_FUNCTION
+        || new_declaration->kind != BONE_ITEM_FUNCTION) return false;
+    BoneText *out = report->out;
+    BoneBehaviorResult result = {0};
     if (!same_signature) {
         snprintf(result.reason, sizeof(result.reason), "its signature changed");
     } else if (!old_declaration->has_id || !new_declaration->has_id) {
         snprintf(result.reason, sizeof(result.reason), "it has no identity");
-    } else if (!sol_behavior_compare(report->behavior, old_declaration->id,
+    } else if (!bone_behavior_compare(report->behavior, old_declaration->id,
         new_declaration->id, &result)) {
         report->failed = true;
         return false;
     }
     if (result.from_tests != 0) report->inputs_from_tests = true;
-    if (!in_entry && result.verdict != SOL_BEHAVIOR_DIFFERS) {
-        if (result.verdict == SOL_BEHAVIOR_SAME) ++report->behavior_same;
+    if (!in_entry && result.verdict != BONE_BEHAVIOR_DIFFERS) {
+        if (result.verdict == BONE_BEHAVIOR_SAME) ++report->behavior_same;
         else ++report->behavior_not_compared;
-        sol_behavior_result_free(&result);
+        bone_behavior_result_free(&result);
         return false;
     }
     if (!in_entry) {
-        sol_diff_entry_header(out, "affected", new_declaration);
+        bone_diff_entry_header(out, "affected", new_declaration);
         ++report->entries;
     }
-    SolDiffChecked checked = sol_diff_honored(report,
+    BoneDiffChecked checked = bone_diff_honored(report,
         same_signature ? old_declaration : NULL, new_declaration,
-        result.verdict == SOL_BEHAVIOR_NOT_COMPARED);
+        result.verdict == BONE_BEHAVIOR_NOT_COMPARED);
     if (report->failed) {
-        sol_behavior_result_free(&result);
+        bone_behavior_result_free(&result);
         return false;
     }
     char line[224];
     switch (result.verdict) {
-        case SOL_BEHAVIOR_NOT_COMPARED:
+        case BONE_BEHAVIOR_NOT_COMPARED:
             ++report->behavior_not_compared;
             snprintf(line, sizeof(line), "not compared (%s)", result.reason);
-            sol_diff_line(out, "behavior:", line);
+            bone_diff_line(out, "behavior:", line);
             break;
-        case SOL_BEHAVIOR_SAME:
+        case BONE_BEHAVIOR_SAME:
             ++report->behavior_same;
             if (!result.takes_arguments) {
                 snprintf(line, sizeof(line), "same (it takes no arguments)");
             } else {
                 char inputs[96];
-                sol_diff_inputs(inputs, sizeof(inputs), result.inputs, result.inputs,
+                bone_diff_inputs(inputs, sizeof(inputs), result.inputs, result.inputs,
                     result.from_tests);
                 /* How much of the evidence is about calls that succeed. */
                 if (result.returned != result.inputs) {
@@ -1366,19 +1366,19 @@ static bool sol_diff_behavior(
                     snprintf(line, sizeof(line), "same %s", inputs);
                 }
             }
-            sol_diff_line(out, "behavior:", line);
+            bone_diff_line(out, "behavior:", line);
             break;
-        case SOL_BEHAVIOR_DIFFERS: {
+        case BONE_BEHAVIOR_DIFFERS: {
             ++report->behavior_differing;
             if (!result.takes_arguments) {
                 snprintf(line, sizeof(line), "differs (it takes no arguments)");
             } else {
                 char inputs[96];
-                sol_diff_inputs(inputs, sizeof(inputs), result.differing, result.inputs,
+                bone_diff_inputs(inputs, sizeof(inputs), result.differing, result.inputs,
                     result.from_tests);
                 snprintf(line, sizeof(line), "differs %s", inputs);
             }
-            sol_diff_line(out, "behavior:", line);
+            bone_diff_line(out, "behavior:", line);
             /* What the contract says about the differences: where the new
                version does something its contract allows, the contract does
                not tell the versions apart. */
@@ -1386,7 +1386,7 @@ static bool sol_diff_behavior(
                 - result.stopped;
             if (allowed == result.differing) {
                 ++report->behavior_silent;
-                sol_diff_line(out, "  of these:", !checked.has_ensures
+                bone_diff_line(out, "  of these:", !checked.has_ensures
                     ? "none against a contract: it states no ensures to tell the versions apart"
                     : result.differing == 1
                     ? "allowed by the contract, which is silent on the difference"
@@ -1406,31 +1406,31 @@ static bool sol_diff_behavior(
                         length == 0 ? "" : ", ", parts[index].count, parts[index].what);
                     if (written > 0) length += (size_t)written;
                 }
-                sol_diff_line(out, "  of these:", line);
+                bone_diff_line(out, "  of these:", line);
             }
-            if (result.input != NULL) sol_diff_line(out, "  with:", result.input);
-            sol_diff_line(out, "  was:", result.was);
-            sol_diff_line(out, "  now:", result.now);
+            if (result.input != NULL) bone_diff_line(out, "  with:", result.input);
+            bone_diff_line(out, "  was:", result.was);
+            bone_diff_line(out, "  now:", result.now);
             break;
         }
     }
-    bool settled = checked.kept && result.verdict == SOL_BEHAVIOR_SAME;
-    sol_behavior_result_free(&result);
+    bool settled = checked.kept && result.verdict == BONE_BEHAVIOR_SAME;
+    bone_behavior_result_free(&result);
     return settled;
 }
 
-static void sol_diff_pair(SolDiffReport *report, const SolDiffPair *pair) {
-    SolText *out = report->out;
-    if (pair->old_index == SOL_DIFF_NONE || pair->new_index == SOL_DIFF_NONE) {
-        bool added = pair->old_index == SOL_DIFF_NONE;
-        const SolIndexDeclaration *declaration = sol_diff_pair_side(report, pair, added);
-        sol_diff_entry_header(out, added ? "added" : "removed", declaration);
-        if (added) (void)sol_diff_honored(report, NULL, declaration, true);
-        if (added && report->source != SOL_DIFF_SOURCE_NONE && !report->failed) {
-            sol_diff_source_added(report, declaration);
+static void bone_diff_pair(BoneDiffReport *report, const BoneDiffPair *pair) {
+    BoneText *out = report->out;
+    if (pair->old_index == BONE_DIFF_NONE || pair->new_index == BONE_DIFF_NONE) {
+        bool added = pair->old_index == BONE_DIFF_NONE;
+        const BoneIndexDeclaration *declaration = bone_diff_pair_side(report, pair, added);
+        bone_diff_entry_header(out, added ? "added" : "removed", declaration);
+        if (added) (void)bone_diff_honored(report, NULL, declaration, true);
+        if (added && report->source != BONE_DIFF_SOURCE_NONE && !report->failed) {
+            bone_diff_source_added(report, declaration);
         }
         ++report->entries;
-        if (declaration->kind == SOL_ITEM_TEST) {
+        if (declaration->kind == BONE_ITEM_TEST) {
             if (added) ++report->tests_added;
             else ++report->tests_removed;
         } else if (declaration->is_public) {
@@ -1439,9 +1439,9 @@ static void sol_diff_pair(SolDiffReport *report, const SolDiffPair *pair) {
         }
         return;
     }
-    const SolIndexDeclaration *old_declaration
+    const BoneIndexDeclaration *old_declaration
         = &report->old_index->declarations[pair->old_index];
-    const SolIndexDeclaration *new_declaration
+    const BoneIndexDeclaration *new_declaration
         = &report->new_index->declarations[pair->new_index];
     if (old_declaration->text_length == new_declaration->text_length
         && memcmp(old_declaration->text, new_declaration->text,
@@ -1450,164 +1450,164 @@ static void sol_diff_pair(SolDiffReport *report, const SolDiffPair *pair) {
         && strcmp(old_declaration->module, new_declaration->module) == 0
         && strcmp(old_declaration->name, new_declaration->name) == 0) {
         /* Its text is the same; what it calls may not be. */
-        (void)sol_diff_behavior(report, old_declaration, new_declaration, false, true);
+        (void)bone_diff_behavior(report, old_declaration, new_declaration, false, true);
         return;
     }
-    SolSurface was;
-    SolSurface now;
-    bool built = sol_surface_build(&was, report->old_index, old_declaration);
-    built = sol_surface_build(&now, report->new_index, new_declaration) && built;
+    BoneSurface was;
+    BoneSurface now;
+    bool built = bone_surface_build(&was, report->old_index, old_declaration);
+    built = bone_surface_build(&now, report->new_index, new_declaration) && built;
     if (built) {
-        sol_diff_entry_header(out, "changed", new_declaration);
-        sol_diff_changed(report, old_declaration, new_declaration, &was, &now);
-        bool settled = sol_diff_behavior(report, old_declaration, new_declaration, true,
+        bone_diff_entry_header(out, "changed", new_declaration);
+        bone_diff_changed(report, old_declaration, new_declaration, &was, &now);
+        bool settled = bone_diff_behavior(report, old_declaration, new_declaration, true,
             strcmp(was.signature, now.signature) == 0);
         if (report->source_wanted && !report->failed
-            && report->source != SOL_DIFF_SOURCE_NONE) {
+            && report->source != BONE_DIFF_SOURCE_NONE) {
             /* A changed body that was seen to honor its contract and to do
                what the old one did is not shown unless asked for. */
-            if (report->source == SOL_DIFF_SOURCE_WHERE_NEEDED && settled
+            if (report->source == BONE_DIFF_SOURCE_WHERE_NEEDED && settled
                 && report->source_body_only) {
-                sol_diff_line(out, "source:", "not shown: the behavior is the same and "
+                bone_diff_line(out, "source:", "not shown: the behavior is the same and "
                     "no contract newly broken (--source shows it)");
             } else {
-                sol_diff_source_changes(report, old_declaration, new_declaration);
+                bone_diff_source_changes(report, old_declaration, new_declaration);
             }
         }
         ++report->entries;
     } else {
         report->failed = true;
     }
-    sol_surface_free(&was);
-    sol_surface_free(&now);
+    bone_surface_free(&was);
+    bone_surface_free(&now);
 }
 
-static void sol_diff_summary(SolDiffReport *report) {
-    SolText *out = report->out;
-    if (report->entries == 0) sol_text_append_string(out, "no declaration changes\n");
-    sol_text_append_string(out, "\nsummary\n");
+static void bone_diff_summary(BoneDiffReport *report) {
+    BoneText *out = report->out;
+    if (report->entries == 0) bone_text_append_string(out, "no declaration changes\n");
+    bone_text_append_string(out, "\nsummary\n");
     if (report->public_added + report->public_removed + report->public_changed == 0) {
-        sol_text_append_string(out, "  public API:      unchanged\n");
+        bone_text_append_string(out, "  public API:      unchanged\n");
     } else {
-        sol_text_appendf(out,
+        bone_text_appendf(out,
             "  public API:      changed (%zu added, %zu removed, %zu changed in signature or shape)\n",
             report->public_added, report->public_removed, report->public_changed);
     }
     if (report->effect_declarations == 0) {
-        sol_text_append_string(out, "  effects:         unchanged\n");
+        bone_text_append_string(out, "  effects:         unchanged\n");
     } else {
-        sol_text_appendf(out,
+        bone_text_appendf(out,
             "  effects:         changed in %zu %s (%zu added, %zu removed)\n",
             report->effect_declarations,
-            sol_diff_plural(report->effect_declarations, "declaration", "declarations"),
+            bone_diff_plural(report->effect_declarations, "declaration", "declarations"),
             report->effects_added, report->effects_removed);
     }
     if (report->authority_declarations == 0) {
-        sol_text_append_string(out, "  authority:       unchanged\n");
+        bone_text_append_string(out, "  authority:       unchanged\n");
     } else {
-        sol_text_appendf(out,
+        bone_text_appendf(out,
             "  authority:       changed in %zu %s (%zu capability %s added, %zu removed)\n",
             report->authority_declarations,
-            sol_diff_plural(report->authority_declarations, "declaration", "declarations"),
+            bone_diff_plural(report->authority_declarations, "declaration", "declarations"),
             report->authority_added,
-            sol_diff_plural(report->authority_added, "parameter", "parameters"),
+            bone_diff_plural(report->authority_added, "parameter", "parameters"),
             report->authority_removed);
     }
     if (report->contracts_compatible + report->contracts_breaking
         + report->contracts_unknown + report->measures == 0) {
-        sol_text_append_string(out, "  contracts:       unchanged\n");
+        bone_text_append_string(out, "  contracts:       unchanged\n");
     } else {
-        sol_text_appendf(out,
+        bone_text_appendf(out,
             "  contracts:       %zu compatible, %zu may break callers, %zu unknown",
             report->contracts_compatible, report->contracts_breaking,
             report->contracts_unknown);
         if (report->measures != 0) {
-            sol_text_appendf(out, "; %zu recursion %s changed", report->measures,
-                sol_diff_plural(report->measures, "measure", "measures"));
+            bone_text_appendf(out, "; %zu recursion %s changed", report->measures,
+                bone_diff_plural(report->measures, "measure", "measures"));
         }
-        sol_text_append_string(out, "\n");
+        bone_text_append_string(out, "\n");
     }
     if (report->failure_compatible + report->failure_breaking
         + report->failure_unknown == 0) {
-        sol_text_append_string(out, "  failure:         unchanged\n");
+        bone_text_append_string(out, "  failure:         unchanged\n");
     } else {
-        sol_text_appendf(out,
+        bone_text_appendf(out,
             "  failure:         %zu compatible, %zu may break callers, %zu unknown\n",
             report->failure_compatible, report->failure_breaking,
             report->failure_unknown);
     }
     if (report->implementation_changed == 0) {
-        sol_text_append_string(out, "  implementation:  unchanged\n");
+        bone_text_append_string(out, "  implementation:  unchanged\n");
     } else {
-        sol_text_appendf(out, "  implementation:  changed in %zu %s",
+        bone_text_appendf(out, "  implementation:  changed in %zu %s",
             report->implementation_changed,
-            sol_diff_plural(report->implementation_changed, "declaration", "declarations"));
+            bone_diff_plural(report->implementation_changed, "declaration", "declarations"));
         if (report->implementation_only != 0) {
-            sol_text_appendf(out, " (%zu with no contract change)", report->implementation_only);
+            bone_text_appendf(out, " (%zu with no contract change)", report->implementation_only);
         }
-        sol_text_append_string(out, "\n");
+        bone_text_append_string(out, "\n");
     }
     if (report->documentation == 0) {
-        sol_text_append_string(out, "  documentation:   unchanged\n");
+        bone_text_append_string(out, "  documentation:   unchanged\n");
     } else {
-        sol_text_appendf(out, "  documentation:   changed in %zu %s\n", report->documentation,
-            sol_diff_plural(report->documentation, "declaration", "declarations"));
+        bone_text_appendf(out, "  documentation:   changed in %zu %s\n", report->documentation,
+            bone_diff_plural(report->documentation, "declaration", "declarations"));
     }
     if (report->tests_added + report->tests_removed + report->tests_changed == 0) {
-        sol_text_append_string(out, "  tests:           unchanged\n");
+        bone_text_append_string(out, "  tests:           unchanged\n");
     } else {
-        sol_text_appendf(out, "  tests:           %zu added, %zu removed, %zu changed\n",
+        bone_text_appendf(out, "  tests:           %zu added, %zu removed, %zu changed\n",
             report->tests_added, report->tests_removed, report->tests_changed);
     }
     if (report->behavior == NULL) {
-        sol_text_append_string(out, "  behavior:        unknown (not analyzed)\n");
+        bone_text_append_string(out, "  behavior:        unknown (not analyzed)\n");
         return;
     }
     /* The functions that were changed, added or affected. */
     const char *inputs = report->inputs_from_tests ? "test and generated inputs"
         : "generated inputs";
-    sol_text_appendf(out, "  honored:         %zu %s on %s, %zu %s",
+    bone_text_appendf(out, "  honored:         %zu %s on %s, %zu %s",
         report->honored,
-        sol_diff_plural(report->honored, "function honors its contract",
+        bone_diff_plural(report->honored, "function honors its contract",
             "functions honor their contracts"), inputs,
         report->honored_broken,
-        sol_diff_plural(report->honored_broken, "breaks one", "break one"));
+        bone_diff_plural(report->honored_broken, "breaks one", "break one"));
     if (report->honored_broken_before != 0) {
-        sol_text_appendf(out, ", %zu %s one as before", report->honored_broken_before,
-            sol_diff_plural(report->honored_broken_before, "breaks", "break"));
+        bone_text_appendf(out, ", %zu %s one as before", report->honored_broken_before,
+            bone_diff_plural(report->honored_broken_before, "breaks", "break"));
     }
     if (report->honored_nothing != 0) {
-        sol_text_appendf(out, ", %zu %s no ensures", report->honored_nothing,
-            sol_diff_plural(report->honored_nothing, "states", "state"));
+        bone_text_appendf(out, ", %zu %s no ensures", report->honored_nothing,
+            bone_diff_plural(report->honored_nothing, "states", "state"));
     }
     if (report->honored_stopped != 0) {
-        sol_text_appendf(out, ", %zu %s on a defect", report->honored_stopped,
-            sol_diff_plural(report->honored_stopped, "stops", "stop"));
+        bone_text_appendf(out, ", %zu %s on a defect", report->honored_stopped,
+            bone_diff_plural(report->honored_stopped, "stops", "stop"));
     }
-    sol_text_appendf(out, ", %zu not checked\n", report->honored_not_checked);
-    sol_text_appendf(out, "  behavior:        %zu %s", report->behavior_differing,
-        sol_diff_plural(report->behavior_differing, "function differs", "functions differ"));
+    bone_text_appendf(out, ", %zu not checked\n", report->honored_not_checked);
+    bone_text_appendf(out, "  behavior:        %zu %s", report->behavior_differing,
+        bone_diff_plural(report->behavior_differing, "function differs", "functions differ"));
     if (report->behavior_differing != 0) {
-        sol_text_appendf(out, " (%zu only where the contract is silent)",
+        bone_text_appendf(out, " (%zu only where the contract is silent)",
             report->behavior_silent);
     }
-    sol_text_appendf(out, ", %zu same on %s, %zu not compared\n",
+    bone_text_appendf(out, ", %zu same on %s, %zu not compared\n",
         report->behavior_same, inputs, report->behavior_not_compared);
-    uint64_t seed = sol_behavior_seed(report->behavior);
+    uint64_t seed = bone_behavior_seed(report->behavior);
     if (seed != 0) {
-        sol_text_appendf(out, "  seed:            %llu\n", (unsigned long long)seed);
+        bone_text_appendf(out, "  seed:            %llu\n", (unsigned long long)seed);
     }
 }
 
-bool sol_contract_diff_render(
-    SolText *out,
-    const SolDeclarationIndex *old_index,
-    const SolDeclarationIndex *new_index,
-    const SolContractDiffOptions *options
+bool bone_contract_diff_render(
+    BoneText *out,
+    const BoneDeclarationIndex *old_index,
+    const BoneDeclarationIndex *new_index,
+    const BoneContractDiffOptions *options
 ) {
     if (out == NULL || old_index == NULL || new_index == NULL) return false;
     size_t capacity = old_index->declaration_count + new_index->declaration_count;
-    SolDiffPair *pairs = capacity == 0 ? NULL : calloc(capacity, sizeof(*pairs));
+    BoneDiffPair *pairs = capacity == 0 ? NULL : calloc(capacity, sizeof(*pairs));
     bool *matched = new_index->declaration_count == 0
         ? NULL : calloc(new_index->declaration_count, sizeof(*matched));
     if ((capacity != 0 && pairs == NULL)
@@ -1619,11 +1619,11 @@ bool sol_contract_diff_render(
     }
     size_t count = 0;
     for (size_t old_position = 0; old_position < old_index->declaration_count; ++old_position) {
-        SolDiffPair pair = {old_position, SOL_DIFF_NONE,
+        BoneDiffPair pair = {old_position, BONE_DIFF_NONE,
             &old_index->declarations[old_position]};
         for (size_t new_position = 0; new_position < new_index->declaration_count;
              ++new_position) {
-            if (matched[new_position] || !sol_diff_same_identity(
+            if (matched[new_position] || !bone_diff_same_identity(
                 &old_index->declarations[old_position],
                 &new_index->declarations[new_position])) continue;
             matched[new_position] = true;
@@ -1635,35 +1635,35 @@ bool sol_contract_diff_render(
     }
     for (size_t new_position = 0; new_position < new_index->declaration_count; ++new_position) {
         if (!matched[new_position]) {
-            pairs[count++] = (SolDiffPair){SOL_DIFF_NONE, new_position,
+            pairs[count++] = (BoneDiffPair){BONE_DIFF_NONE, new_position,
                 &new_index->declarations[new_position]};
         }
     }
-    SolDiffReport report = {
+    BoneDiffReport report = {
         .old_index = old_index,
         .new_index = new_index,
         .out = out,
-        .source = options != NULL ? options->source : SOL_DIFF_SOURCE_NONE,
+        .source = options != NULL ? options->source : BONE_DIFF_SOURCE_NONE,
         .newly_broken = options != NULL ? options->newly_broken : NULL,
     };
     /* Two programs with the same declarations are not run against each
        other. */
     for (size_t index = 0; options != NULL && report.behavior == NULL && index < count;
         ++index) {
-        const SolIndexDeclaration *was = pairs[index].old_index == SOL_DIFF_NONE
+        const BoneIndexDeclaration *was = pairs[index].old_index == BONE_DIFF_NONE
             ? NULL : &old_index->declarations[pairs[index].old_index];
-        const SolIndexDeclaration *now = pairs[index].new_index == SOL_DIFF_NONE
+        const BoneIndexDeclaration *now = pairs[index].new_index == BONE_DIFF_NONE
             ? NULL : &new_index->declarations[pairs[index].new_index];
         if (was == NULL || now == NULL || was->text_length != now->text_length
             || memcmp(was->text, now->text, was->text_length) != 0) {
             report.behavior = options->behavior;
         }
     }
-    if (count > 1) qsort(pairs, count, sizeof(*pairs), sol_diff_compare_pairs);
+    if (count > 1) qsort(pairs, count, sizeof(*pairs), bone_diff_compare_pairs);
     for (size_t index = 0; index < count && !report.failed; ++index) {
-        sol_diff_pair(&report, &pairs[index]);
+        bone_diff_pair(&report, &pairs[index]);
     }
-    if (!report.failed) sol_diff_summary(&report);
+    if (!report.failed) bone_diff_summary(&report);
     free(pairs);
     free(matched);
     if (report.failed || (report.newly_broken != NULL && report.newly_broken->failed)) {
@@ -1672,118 +1672,118 @@ bool sol_contract_diff_render(
     return !out->failed;
 }
 
-bool sol_contract_diff_render_declaration(
-    SolText *out,
-    const SolDeclarationIndex *old_index,
-    const SolIndexDeclaration *old_declaration,
-    const SolDeclarationIndex *new_index,
-    const SolIndexDeclaration *new_declaration
+bool bone_contract_diff_render_declaration(
+    BoneText *out,
+    const BoneDeclarationIndex *old_index,
+    const BoneIndexDeclaration *old_declaration,
+    const BoneDeclarationIndex *new_index,
+    const BoneIndexDeclaration *new_declaration
 ) {
     if (out == NULL || old_index == NULL || old_declaration == NULL || new_index == NULL
         || new_declaration == NULL) return false;
-    SolDiffReport report = {
+    BoneDiffReport report = {
         .old_index = old_index,
         .new_index = new_index,
         .out = out,
     };
-    SolSurface was;
-    SolSurface now;
-    bool built = sol_surface_build(&was, old_index, old_declaration);
-    built = sol_surface_build(&now, new_index, new_declaration) && built;
-    if (built) sol_diff_changed(&report, old_declaration, new_declaration, &was, &now);
-    sol_surface_free(&was);
-    sol_surface_free(&now);
+    BoneSurface was;
+    BoneSurface now;
+    bool built = bone_surface_build(&was, old_index, old_declaration);
+    built = bone_surface_build(&now, new_index, new_declaration) && built;
+    if (built) bone_diff_changed(&report, old_declaration, new_declaration, &was, &now);
+    bone_surface_free(&was);
+    bone_surface_free(&now);
     if (!built || report.failed) out->failed = true;
     return !out->failed;
 }
 
-bool sol_compilation_contract_diff_render(
+bool bone_compilation_contract_diff_render(
     FILE *stream,
-    const SolCompilationSession *old_session,
-    const SolCompilationSession *new_session,
-    SolContractDiffSource source,
+    const BoneCompilationSession *old_session,
+    const BoneCompilationSession *new_session,
+    BoneContractDiffSource source,
     bool compare_behavior,
     uint64_t seed
 ) {
-    SolDeclarationIndex old_index;
-    SolDeclarationIndex new_index;
-    sol_declaration_index_init(&old_index);
-    sol_declaration_index_init(&new_index);
-    SolText out = {0};
-    SolContractDiffOptions options = {.source = source};
+    BoneDeclarationIndex old_index;
+    BoneDeclarationIndex new_index;
+    bone_declaration_index_init(&old_index);
+    bone_declaration_index_init(&new_index);
+    BoneText out = {0};
+    BoneContractDiffOptions options = {.source = source};
     if (compare_behavior) {
-        options.behavior = sol_behavior_open(sol_compilation_program(old_session),
-            sol_compilation_program(new_session), seed);
+        options.behavior = bone_behavior_open(bone_compilation_program(old_session),
+            bone_compilation_program(new_session), seed);
     }
     bool complete = (!compare_behavior || options.behavior != NULL)
-        && sol_compilation_declaration_index(old_session, &old_index)
-        && sol_compilation_declaration_index(new_session, &new_index)
-        && sol_contract_diff_render(&out, &old_index, &new_index, &options)
-        && sol_text_finish(&out);
+        && bone_compilation_declaration_index(old_session, &old_index)
+        && bone_compilation_declaration_index(new_session, &new_index)
+        && bone_contract_diff_render(&out, &old_index, &new_index, &options)
+        && bone_text_finish(&out);
     if (complete) (void)fwrite(out.text, 1, out.length, stream);
-    sol_behavior_close(options.behavior);
-    sol_text_free(&out);
-    sol_declaration_index_free(&old_index);
-    sol_declaration_index_free(&new_index);
+    bone_behavior_close(options.behavior);
+    bone_text_free(&out);
+    bone_declaration_index_free(&old_index);
+    bone_declaration_index_free(&new_index);
     return complete;
 }
 
-SolShowOutcome sol_compilation_show_render(
+BoneShowOutcome bone_compilation_show_render(
     FILE *stream,
     FILE *errors,
-    const SolCompilationSession *session,
+    const BoneCompilationSession *session,
     const char *target
 ) {
-    SolDeclarationIndex index;
-    sol_declaration_index_init(&index);
-    if (!sol_compilation_declaration_index(session, &index)) return SOL_SHOW_NO_MEMORY;
+    BoneDeclarationIndex index;
+    bone_declaration_index_init(&index);
+    if (!bone_compilation_declaration_index(session, &index)) return BONE_SHOW_NO_MEMORY;
     size_t matches[16];
-    size_t count = sol_declaration_resolve(&index, target, matches,
+    size_t count = bone_declaration_resolve(&index, target, matches,
         sizeof(matches) / sizeof(matches[0]));
-    SolText out = {0};
-    SolShowOutcome outcome = SOL_SHOW_PRINTED;
+    BoneText out = {0};
+    BoneShowOutcome outcome = BONE_SHOW_PRINTED;
     if (count == 1) {
-        const SolIndexDeclaration *declaration = &index.declarations[matches[0]];
-        sol_declaration_append_header(&out, declaration);
-        sol_text_append(&out, declaration->text, declaration->text_length);
+        const BoneIndexDeclaration *declaration = &index.declarations[matches[0]];
+        bone_declaration_append_header(&out, declaration);
+        bone_text_append(&out, declaration->text, declaration->text_length);
     } else {
-        outcome = SOL_SHOW_NOT_FOUND;
+        outcome = BONE_SHOW_NOT_FOUND;
         if (count == 0) {
-            sol_text_appendf(&out, "sol: no declaration matches target '%s'\n", target);
+            bone_text_appendf(&out, "bone: no declaration matches target '%s'\n", target);
             if (strstr(target, "::") == NULL && strncmp(target, "stable:", 7) != 0
                 && strncmp(target, "sem:1:", 6) != 0) {
-                sol_text_append_string(&out, "sol: a target is [kind] module.path::name, "
+                bone_text_append_string(&out, "bone: a target is [kind] module.path::name, "
                     "stable:<token> or sem:1:<32 hex digits>\n");
             }
-            SolText candidates = {0};
-            sol_declaration_append_candidates(&candidates, &index, target);
-            if (sol_text_finish(&candidates) && candidates.length != 0) {
-                sol_text_append_string(&out, "candidates:\n");
-                sol_text_append(&out, candidates.text, candidates.length);
+            BoneText candidates = {0};
+            bone_declaration_append_candidates(&candidates, &index, target);
+            if (bone_text_finish(&candidates) && candidates.length != 0) {
+                bone_text_append_string(&out, "candidates:\n");
+                bone_text_append(&out, candidates.text, candidates.length);
             } else if (candidates.failed) {
                 out.failed = true;
             }
-            sol_text_free(&candidates);
+            bone_text_free(&candidates);
         } else {
-            sol_text_appendf(&out, "sol: target '%s' is ambiguous; candidates:\n", target);
+            bone_text_appendf(&out, "bone: target '%s' is ambiguous; candidates:\n", target);
             for (size_t position = 0; position < count && position < 16; ++position) {
-                const SolIndexDeclaration *declaration = &index.declarations[matches[position]];
-                sol_text_appendf(&out, "  %s ", sol_declaration_kind_word(declaration->kind));
-                sol_declaration_append_path(&out, declaration);
+                const BoneIndexDeclaration *declaration = &index.declarations[matches[position]];
+                bone_text_appendf(&out, "  %s ", bone_declaration_kind_word(declaration->kind));
+                bone_declaration_append_path(&out, declaration);
                 if (declaration->has_id) {
-                    sol_text_append_string(&out, "  ");
-                    sol_declaration_append_id(&out, declaration->id);
+                    bone_text_append_string(&out, "  ");
+                    bone_declaration_append_id(&out, declaration->id);
                 }
-                sol_text_append_string(&out, "\n");
+                bone_text_append_string(&out, "\n");
             }
         }
     }
-    if (!sol_text_finish(&out)) {
-        outcome = SOL_SHOW_NO_MEMORY;
+    if (!bone_text_finish(&out)) {
+        outcome = BONE_SHOW_NO_MEMORY;
     } else {
-        (void)fwrite(out.text, 1, out.length, outcome == SOL_SHOW_PRINTED ? stream : errors);
+        (void)fwrite(out.text, 1, out.length, outcome == BONE_SHOW_PRINTED ? stream : errors);
     }
-    sol_text_free(&out);
-    sol_declaration_index_free(&index);
+    bone_text_free(&out);
+    bone_declaration_index_free(&index);
     return outcome;
 }

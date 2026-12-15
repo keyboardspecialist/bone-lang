@@ -1,26 +1,26 @@
 # Wasm backend
 
-This is the design of the Sol → WebAssembly backend behind `sol build` and
-`sol run --wasm`.
+This is the design of the Bone → WebAssembly backend behind `bone build` and
+`bone run --wasm`.
 
 ## Principle
 
-The backend compiles the same typed IR (`SolIr`, `include/sol/ir.h`) that the
+The backend compiles the same typed IR (`BoneIr`, `include/bone/ir.h`) that the
 reference interpreter (`src/interpreter.c`) executes, and mirrors the
 interpreter's structure construct by construct. The interpreter defines the
-semantics; the backend is correct when `sol run --wasm` and `sol run` produce
+semantics; the backend is correct when `bone run --wasm` and `bone run` produce
 the same stdout, stderr and exit status for every program. That equivalence is
 checked by the program corpus in `tests/programs/` (`tests/programs/run.py`
 describes the case format; `wasm-unsupported.txt` lists what is still missing).
 
-There is no intermediate IR between `SolIr` and Binaryen. Sol's control flow is
+There is no intermediate IR between `BoneIr` and Binaryen. Bone's control flow is
 structured (`if`, `match`, `while`, `loop`, `break`, `continue`, `return`,
 `fail`, `try`), so it maps directly onto Wasm blocks and loops.
 
 ```text
-source → check → SolIr ──► interpreter            (sol run, sol test)
+source → check → BoneIr ──► interpreter            (bone run, bone test)
                     └────► src/wasm_emit*.c → Binaryen → module bytes
-                                               (sol build, sol run --wasm)
+                                               (bone build, bone run --wasm)
 ```
 
 ## Instances
@@ -37,9 +37,9 @@ callables are not emitted.
 
 ## Values
 
-Every Sol value is one Wasm `i64`.
+Every Bone value is one Wasm `i64`.
 
-| Sol type | Representation |
+| Bone type | Representation |
 | --- | --- |
 | `Int64` | the integer |
 | `Bool` | `0` or `1` |
@@ -97,24 +97,24 @@ helpers' key comparison).
 
 - **Text** keeps its representation. Every routine works on bytes, as the
   interpreter does, so text from the host that is not valid UTF-8 behaves the
-  same in both back ends: `sol:text_compare` orders bytewise, `sol:text_length`
-  counts the bytes that are not continuation bytes, `sol:text_concat` joins
+  same in both back ends: `bone:text_compare` orders bytewise, `bone:text_length`
+  counts the bytes that are not continuation bytes, `bone:text_concat` joins
   bytes and returns the other operand unchanged when one is empty.
-  `sol:int_to_text` and `sol:text_to_int` implement `to_text` and `to_int`.
+  `bone:int_to_text` and `bone:text_to_int` implement `to_text` and `to_int`.
 - **A list literal** `[a, b, c]` is one object with owner 0, length and
-  capacity equal to its element count. `xs + ys` (`sol:list_concat`) is a new
+  capacity equal to its element count. `xs + ys` (`bone:list_concat`) is a new
   list with owner 0 and no spare capacity. `length` reads the length slot.
-  `xs[i]` calls `sol:list_slot`, which compares the index with the length
+  `xs[i]` calls `bone:list_slot`, which compares the index with the length
   unsigned (so a negative index fails too) and returns the element's address;
-  a failure goes through `sol:index_failure`, which builds the message
+  a failure goes through `bone:index_failure`, which builds the message
   `index N is out of range for a list of length M` and reports
   `INDEX_OUT_OF_RANGE` at the `xs[i]` span.
 - **A map** stores its entries in insertion order. Each concrete map type gets
-  four helpers, emitted when the type is used: `sol:map_find:<type>` (the
-  position of a key, or -1), `sol:map_slot:<type>` (the address of a key's
+  four helpers, emitted when the type is used: `bone:map_find:<type>` (the
+  position of a key, or -1), `bone:map_slot:<type>` (the address of a key's
   value; an absent key reports `KEY_NOT_FOUND`, "the map has no entry for this
-  key", at the `m[k]` span), `sol:map_insert:<type>` (adds an entry for a
-  key that has none, at the end) and `sol:map_remove:<type>` (a new map
+  key", at the `m[k]` span), `bone:map_insert:<type>` (adds an entry for a
+  key that has none, at the end) and `bone:map_remove:<type>` (a new map
   without the key, owner 0, the others in order; the map itself when the key
   is absent). Keys are compared with the key type's `==` helper, one key
   after another, so lookup is linear in the number of entries; there is no
@@ -122,7 +122,7 @@ helpers' key comparison).
   the entries one by one, so a key written twice keeps its first position and
   its last value. `get(m, k)` builds `Option.some(value)` or returns the
   shared `none`; `remove` calls the remove helper; `keys` and `get` on a list
-  are ordinary Sol functions in the prelude.
+  are ordinary Bone functions in the prelude.
 - **`for` and quantifiers** evaluate what they go through once, into locals,
   before the first iteration, which fixes the number of iterations: the
   length or count read at that point, or `end - start` for a non-empty range.
@@ -143,7 +143,7 @@ enum values are never written after construction.
 Every `var` local and every `inout` parameter whose type can hold a list or
 map (a list or map type, or a record, tuple, enum or distinct type with one
 somewhere inside) has a hidden Wasm local holding its *token*: a number taken
-from the global counter `sol.owner`, so no two locals ever hold the same
+from the global counter `bone.owner`, so no two locals ever hold the same
 token. Tokens start at 1; a new object that no local has taken yet has owner
 0. Declaring such a `var`, and entering a function for each such `inout`
 parameter, gives the local a fresh token, under which nothing is its to write
@@ -153,7 +153,7 @@ The rule: **an object may be written in place only through the local whose
 token is in the object's owner field.** A write `root.a[i].b[k] = v` walks the
 path from the local down to the written slot:
 
-- at each list or map on the path, `sol:list_own` or `sol:map_own` returns
+- at each list or map on the path, `bone:list_own` or `bone:map_own` returns
   the object itself when its owner is the local's token, and otherwise a
   shallow copy (the element slots, not what they point to) stamped with the
   token; the slot that pointed to the old object is updated on the way back
@@ -210,22 +210,22 @@ copies, once, and later writes in the body go to the copy.
 token in the local while the right-hand side runs. Afterwards the token is
 still the marker only if nothing in the right-hand side wrote through the
 local or kept the list; then the saved token is restored. If, in addition,
-the place still holds the list read before, `sol:list_append` extends it: in
+the place still holds the list read before, `bone:list_append` extends it: in
 place when the local owns it and it has room, otherwise into a new list the
 local owns with twice the room it needs (at least 4 elements), so appending
 one element at a time copies each element a bounded number of times
 (amortized constant time). In every other case the result is
-`sol:list_concat` of the list read before and the new elements, which is
+`bone:list_concat` of the list read before and the new elements, which is
 exactly `p = p + more` with `p` read first.
 
 ### Text growth
 
 A `var` local or `inout` parameter of type `Text` has a hidden local holding
 the address its text may grow to, or 0 when it may not. `name += more` calls
-`sol:text_append`, which writes the new bytes after the old ones when they fit
+`bone:text_append`, which writes the new bytes after the old ones when they fit
 below that address and updates the length in place; otherwise it allocates a
 new text with room for twice the resulting length (at least 16 bytes) and
-records the new limit (passed back in the global `sol.text.spare`). Any read
+records the new limit (passed back in the global `bone.text.spare`). Any read
 of the variable that could let something keep the text, and any other
 assignment to it, resets the address to 0. Lending follows the rules above,
 except that the `+` of texts is not a lending construct, because joining with
@@ -250,7 +250,7 @@ with owner 0, which no local holds.
 
 Texts follow the same argument with the spare-room address in place of the
 token: a text variable has a non-zero address only right after
-`sol:text_append` allocated or grew the text for that variable, and every read
+`bone:text_append` allocated or grew the text for that variable, and every read
 that could let the text be kept elsewhere, and every other assignment, resets
 the address before anything else can hold the text. Growing the text in place
 rewrites its length and writes bytes beyond it, which only that variable can
@@ -282,19 +282,19 @@ copy-on-write storage, and the corpus checks the two against each other
 ### Runtime routines
 
 The data layer adds these routines to the module, each only when the program
-uses it (a routine may pull in the ones it calls): `sol:copy_bytes`,
-`sol:text_concat`, `sol:text_compare`, `sol:text_length`, `sol:text_append`,
-`sol:int_to_text`, `sol:text_to_int`, `sol:index_failure`, `sol:list_slot`,
-`sol:list_own`, `sol:list_append`, `sol:list_concat` and `sol:map_own`, plus
+uses it (a routine may pull in the ones it calls): `bone:copy_bytes`,
+`bone:text_concat`, `bone:text_compare`, `bone:text_length`, `bone:text_append`,
+`bone:int_to_text`, `bone:text_to_int`, `bone:index_failure`, `bone:list_slot`,
+`bone:list_own`, `bone:list_append`, `bone:list_concat` and `bone:map_own`, plus
 the four helpers and the equality helper of each map type used, and the
-equality helper of each list type compared. The globals `sol.owner` and
-`sol.text.spare` exist only in modules that hand out tokens or grow texts. A
+equality helper of each list type compared. The globals `bone.owner` and
+`bone.text.spare` exist only in modules that hand out tokens or grow texts. A
 program that uses none of the data layer gets none of this.
 
 ### Measured
 
 macOS x86-64, Debug build of the compiler, time and peak resident memory of
-`sol run`, `sol run --wasm` and `sol run --wasm -O`:
+`bone run`, `bone run --wasm` and `bone run --wasm -O`:
 
 | Program | Interpreter | Wasm | Wasm `-O` |
 | --- | --- | --- | --- |
@@ -315,7 +315,7 @@ memory limit if in-place update regresses.
 - A text in a field, list element or map value is rebuilt by each `+=`.
 - Nothing is freed during an entry call (see Memory).
 - A refinement predicate that constructs a value of its own type is rejected
-  with `SOL-WASM-001`; the interpreter reports the call-depth limit at run
+  with `BONE-WASM-001`; the interpreter reports the call-depth limit at run
   time. No corpus case is rejected by the backend
   (`tests/programs/wasm-unsupported.txt` is empty).
 - Equality and the rendering of an unhandled failure's value make one helper
@@ -331,7 +331,7 @@ memory limit if in-place update regresses.
 The module defines and exports one linear memory, `memory`. Allocation is a
 bump pointer; nothing is freed during an entry call, and the heap is reset at
 the start of each exported entry call. Static data (text literals) lives below
-the heap base. `sol_alloc(size: i64) -> i64` is exported so a host can build
+the heap base. `bone_alloc(size: i64) -> i64` is exported so a host can build
 values (for example a `Text` result) in guest memory. Exhausting the configured
 maximum memory is a runtime failure, not a trap without a code: it is reported
 as `VALUE_LIMIT` with the message "Wasm memory limit exceeded" and no source
@@ -380,7 +380,7 @@ iteration; its `decreases` measure is evaluated after the condition, into a
 local that keeps the value from the body's previous run, with a second local
 saying whether there was one. A recursive function (one on a cycle of calls)
 keeps, as the interpreter does, the measure of the body that called it: two
-globals, `sol.measure.cycle` and `sol.measure`, hold the cycle and measure of
+globals, `bone.measure.cycle` and `bone.measure`, hold the cycle and measure of
 the measured body that is running (cycle 0 for none). Such a function copies
 them into locals on entry and clears the cycle while its contracts run,
 compares its own `decreases` measure with the caller's after the guards, sets
@@ -412,9 +412,9 @@ handling, as a *pending failure* that a failed call leaves behind:
 
 | Global | Holds |
 |---|---|
-| `sol.pending` (`i64`) | `0`, or one more than the id of the error's concrete type |
-| `sol.pending.value` (`i64`) | the error value |
-| `sol.pending.start`, `sol.pending.end` (`i32`) | the span of the `fail` statement or guard line |
+| `bone.pending` (`i64`) | `0`, or one more than the id of the error's concrete type |
+| `bone.pending.value` (`i64`) | the error value |
+| `bone.pending.start`, `bone.pending.end` (`i32`) | the span of the `fail` statement or guard line |
 
 - `fail e` evaluates `e`, sets the four globals and branches to the function's
   failure exit (`$failed`). That exit checks the pending error against the
@@ -423,8 +423,8 @@ handling, as a *pending failure* that a failed call leaves behind:
   the call depth, and returns `0` with the failure still pending. The normal
   epilogue is skipped: no `ensures` check and no write to an `inout` cell.
 - Guards are tested after the `requires` checks, in written order:
-  `if (condition) { evaluate the error into a local; set sol.pending.value,
-  sol.pending.start/.end (the span of the guard line) and sol.pending (the
+  `if (condition) { evaluate the error into a local; set bone.pending.value,
+  bone.pending.start/.end (the span of the guard line) and bone.pending (the
   tag of the error's concrete type); br $guarded }`. `$guarded` is a block
   around the whole body and around the failure exit's check of the pattern
   lines, so a guard's failure skips the `old(...)` snapshots, the body,
@@ -433,14 +433,14 @@ handling, as a *pending failure* that a failed call leaves behind:
   failure after its check. In the dispatch unit of a host operation, which
   has entered no call depth, a guard returns `0` directly with the failure
   pending.
-- After every call that can fail the caller tests `sol.pending` before it
+- After every call that can fail the caller tests `bone.pending` before it
   reads the result or copies any `inout` cell back to its argument place,
   which is what leaves the arguments of a failed call unchanged. A call can
   fail when a `try` marks it, when its effect row has a `fails<E>`, or when
   that row is open (a callback of a function with an effect-row parameter).
   A pending failure branches to the `recover` arms of the `try` covering the
   call, or else to the caller's own failure exit.
-- `try call recover { arms }` takes the failure off (`sol.pending` is cleared,
+- `try call recover { arms }` takes the failure off (`bone.pending` is cleared,
   tag and value are kept in locals) and tries the arms in order: an arm
   applies when the tag is that of its pattern's error type, its pattern
   matches the value and its guard holds. If no arm is for the error's type,
@@ -449,11 +449,11 @@ handling, as a *pending failure* that a failed call leaves behind:
   the success arm's pattern binds it (or ignores it) and the arm's body is the
   value of the expression. The success arm is skipped when the error arms are
   tried, whatever its pattern's type is in a generic instance.
-- The exported entry clears `sol.pending` before the call. If a failure is
-  still pending afterwards it calls `sol:unhandled`, which builds the text
+- The exported entry clears `bone.pending` before the call. If a failure is
+  still pending afterwards it calls `bone:unhandled`, which builds the text
   `unhandled failure: …` and reports a runtime failure with code
   `UNHANDLED_FAILURE` at the pending span. Values carry no type at run time,
-  so the text is compiled from the static error types: one `sol:render:<type>`
+  so the text is compiled from the static error types: one `bone:render:<type>`
   helper per error type and each type nested in one, chosen by the pending
   tag, over a few shared routines that append bytes, text, quoted text and
   decimal integers to a `Text`. That `Text` is the last allocation and
@@ -476,15 +476,15 @@ of range, an absent map key, a failed
 entry call:
 
 1. the module stores the failure in exported mutable globals —
-   `sol_failure_code` (`i32`, one of the codes in Module interface),
-   `sol_failure_span_start` and `sol_failure_span_end` (`i32`, byte offsets
-   in the aggregated package source) and `sol_failure_message` (`i64`, a
+   `bone_failure_code` (`i32`, one of the codes in Module interface),
+   `bone_failure_span_start` and `bone_failure_span_end` (`i32`, byte offsets
+   in the aggregated package source) and `bone_failure_message` (`i64`, a
    `Text` pointer or `0`);
 2. it executes `unreachable`.
 
 The host sees a trap, reads the globals, and reports the failure with the whole
 message, located through the module's description. The instance stays usable:
-the next entry call resets the heap and the failure globals. `sol run`
+the next entry call resets the heap and the failure globals. `bone run`
 renders the failure through the same code for both back ends, so the
 message, location and exit status are identical.
 
@@ -496,14 +496,14 @@ failure before the engine's own stack overflows. As in the interpreter, the
 check belongs to the call: the caller evaluates the arguments, then enters
 (checking the counter against the limit and reporting the call's span), and the
 callee leaves in its epilogue. The limit is the exported mutable `i64` global
-`sol_call_depth_limit`; `sol build` initializes it to the `sol run` default and
-`sol run --wasm` sets it from `--max-depth`. The emitter reports an upper bound
+`bone_call_depth_limit`; `bone build` initializes it to the `bone run` default and
+`bone run --wasm` sets it from `--max-depth`. The emitter reports an upper bound
 on the stack one call level needs, and the host runs the module on a thread
 whose stack is sized from that bound and the limit.
 
 Step limits are not compiled into the module. The host enforces `--max-steps`
 with engine fuel, which counts Wasm instructions rather than interpreter steps.
-`sol run --wasm` grants 16 units of fuel per step, enough that a program within
+`bone run --wasm` grants 16 units of fuel per step, enough that a program within
 its step budget in the interpreter is within it here as well; a runaway program
 still stops, but at a different point than in the interpreter, and the failure
 is reported at the entry point rather than at the expression that exhausted
@@ -512,7 +512,7 @@ the budget.
 ## Host interface
 
 A capability operation invoked on a host-provided capability becomes an import
-in module `sol`, named `<Capability>.<operation>`, taking the capability handle
+in module `bone`, named `<Capability>.<operation>`, taking the capability handle
 followed by the operation's arguments and returning its result, all as `i64`
 in the representation above. Only operations that are actually reachable are
 imported, so a pure program has no imports. The host supplies the prelude's
@@ -534,11 +534,11 @@ A host function reports failure by trapping. Before calling an import the
 dispatch function stores the call's span in the failure span globals, so the
 host only supplies the code and message.
 
-`sol run --wasm` builds the module `sol build` would write, in memory, and
-runs it exactly as `sol run module.wasm` runs a built one: through the
+`bone run --wasm` builds the module `bone build` would write, in memory, and
+runs it exactly as `bone run module.wasm` runs a built one: through the
 module's description, without the compiler's view of the program. It serves
-`Console.write` and `Configuration.read` with the callbacks `sol run` gives
-the interpreter, and `sol:argument` with the values it read from the program
+`Console.write` and `Configuration.read` with the callbacks `bone run` gives
+the interpreter, and `bone:argument` with the values it read from the program
 arguments, by the description's types, with the reader the interpreter uses
 (`src/entry_arguments.c`); the module checks the refined values among them
 itself (see Arguments). Both back ends therefore accept and reject the same
@@ -546,59 +546,59 @@ arguments with the same messages.
 
 ## Module interface
 
-This is the stable interface of a module `sol build` writes: everything a host
+This is the stable interface of a module `bone build` writes: everything a host
 must provide and may rely on. It is version 1, the version recorded in the
-description below; a change a host could observe changes that number. `sol
+description below; a change a host could observe changes that number. `bone
 run module.wasm` is one host of it, and needs neither the program's source nor
 the compiler's front end. A JavaScript host can implement it with the standard
 `WebAssembly` API and no WASI: the module uses WebAssembly 1.0 with exported
 mutable globals, and every value at the boundary is an `i64`, which
 JavaScript sees as a `BigInt` (the BigInt integration, in Node.js 16 and
-later and in current browsers). `host/sol.mjs` is such a host (see JavaScript
+later and in current browsers). `host/bone.mjs` is such a host (see JavaScript
 host below).
 
 ### Exports
 
 | Export | Kind | Meaning |
 | --- | --- | --- |
-| `<entry>` | function `(i64…) -> i64` | the `@entry` function, under its Sol name (the description's `entry`) |
+| `<entry>` | function `(i64…) -> i64` | the `@entry` function, under its Bone name (the description's `entry`) |
 | `memory` | memory | the module's linear memory |
-| `sol_alloc` | function `(size: i64) -> i64` | allocates `size` bytes, 8-aligned, on the module's heap and returns their address |
-| `sol_failure_code` | mutable `i32` global | `0`, or the code of the failure that ended the call |
-| `sol_failure_span_start`, `sol_failure_span_end` | mutable `i32` globals | where the failure happened: byte offsets in the program's aggregated source |
-| `sol_failure_message` | mutable `i64` global | the address of the failure's message, a `Text`, or `0` |
-| `sol_call_depth_limit` | mutable `i64` global | the call-depth limit; `sol build` sets it to `sol run`'s default, and a host may change it before a call |
+| `bone_alloc` | function `(size: i64) -> i64` | allocates `size` bytes, 8-aligned, on the module's heap and returns their address |
+| `bone_failure_code` | mutable `i32` global | `0`, or the code of the failure that ended the call |
+| `bone_failure_span_start`, `bone_failure_span_end` | mutable `i32` globals | where the failure happened: byte offsets in the program's aggregated source |
+| `bone_failure_message` | mutable `i64` global | the address of the failure's message, a `Text`, or `0` |
+| `bone_call_depth_limit` | mutable `i64` global | the call-depth limit; `bone build` sets it to `bone run`'s default, and a host may change it before a call |
 
 ### Imports
 
-Every import is in module `sol`, and a module imports only those its entry
+Every import is in module `bone`, and a module imports only those its entry
 point can reach:
 
 | Import | Signature | Meaning |
 | --- | --- | --- |
-| `sol:argument` | `(position: i64) -> i64` | the value of the entry's data parameter at `position` (counting every parameter from 0) |
+| `bone:argument` | `(position: i64) -> i64` | the value of the entry's data parameter at `position` (counting every parameter from 0) |
 | `Console.write` | `(console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard output and returns `0` |
-| `Configuration.read` | `(configuration: i64, key: i64) -> i64` | the value configured for the `Text` key, as an `Option<Text>`: an object `[0]` for none or `[1][text]` for some, built with `sol_alloc` |
+| `Configuration.read` | `(configuration: i64, key: i64) -> i64` | the value configured for the `Text` key, as an `Option<Text>`: an object `[0]` for none or `[1][text]` for some, built with `bone_alloc` |
 
-`sol build` refuses an entry point that takes any capability other than the
+`bone build` refuses an entry point that takes any capability other than the
 prelude's `Console` and `Configuration`.
 
 ### Calling the entry
 
 The entry export takes one `i64` per capability parameter, in parameter order:
 a handle the host chooses for that capability, which the module passes back
-unchanged as the first argument of every import that operates on it (`sol
+unchanged as the first argument of every import that operates on it (`bone
 run` uses the parameter's position, counted from 1). Every other parameter is
 a data parameter: once the call has reset the heap, the module asks for each,
-in parameter order, through `sol:argument`, and the host returns the value in
-the representation of Values, built in the module's memory with `sol_alloc`.
+in parameter order, through `bone:argument`, and the host returns the value in
+the representation of Values, built in the module's memory with `bone_alloc`.
 Text is UTF-8 and is not validated.
 
 Each call to the entry starts from a reset heap, call depth and failure state,
 so an instance can be called again; nothing allocated before the call
 survives it. The entry returns `0` for an entry declared `-> ()`, and the
 returned value for `-> Int64`. A host that runs the module as a program exits
-with that value; `sol run` reports `SOL-RUN-002` instead when it is outside 0
+with that value; `bone run` reports `BONE-RUN-002` instead when it is outside 0
 through 255.
 
 ### Arguments
@@ -611,7 +611,7 @@ value depth first in the order the value holds them (a record's fields and a
 variant's payload in declaration order, a list's items and a map's entries in
 order, a map entry's key before its value), each one's representation before
 the refined value itself. The first value whose predicate does not hold ends
-the call with code 20, `SOL-RUNTIME-REFINEMENT-VIOLATION`, at the entry
+the call with code 20, `BONE-RUNTIME-REFINEMENT-VIOLATION`, at the entry
 point's declaration, with a message that names the argument and the type:
 
 ```text
@@ -625,7 +625,7 @@ that fails while it is evaluated (a division by zero, for example) ends the
 call with that failure instead, at its own location. A generic refined type is
 described as kind 12, so no host can give a value of one.
 
-`sol run` reads the program arguments as values written the way Sol writes
+`bone run` reads the program arguments as values written the way Bone writes
 them (`Point { x = 1, y = 2 }`, `Shape.circle(2)`, `[1, 2]`, `["a": 1]`,
 `Count(3)`; a `Text` parameter takes the argument as it is), guided by the
 description's types, and words its messages with the types' written names.
@@ -634,48 +634,48 @@ description's types, and words its messages with the types' written names.
 
 A call that does not return ends in a trap, and the failure globals say why:
 
-- `sol_failure_code` is not `0`: the module reported a failure, at the span in
-  the span globals, with the message `sol_failure_message` points to.
-- `sol_failure_code` is `0` and an import failed (in JavaScript, threw): the
+- `bone_failure_code` is not `0`: the module reported a failure, at the span in
+  the span globals, with the message `bone_failure_message` points to.
+- `bone_failure_code` is `0` and an import failed (in JavaScript, threw): the
   module stored the span of the call before calling the import, and the host
-  reports its own failure at that span. `sol run` uses the codes 5, 6 and 13
+  reports its own failure at that span. `bone run` uses the codes 5, 6 and 13
   below for such failures.
 - Otherwise the engine stopped the call (for example on exhausted fuel or
-  stack), which is not a Sol failure; `sol run` reports running out of fuel as
+  stack), which is not a Bone failure; `bone run` reports running out of fuel as
   the step limit, at the entry.
 
 | Code | Name | Raised by |
 | --- | --- | --- |
-| 4 | `SOL-RUNTIME-TYPE-INVARIANT` | host: a host operation's result has the wrong type |
-| 5 | `SOL-RUNTIME-UNBOUND-OPERATION` | host: an operation on a handle it did not give for that capability |
-| 6 | `SOL-RUNTIME-HOST-ERROR` | host: a host operation failed |
-| 7 | `SOL-RUNTIME-INTEGER-OVERFLOW` | module |
-| 8 | `SOL-RUNTIME-DIVISION-BY-ZERO` | module |
-| 9 | `SOL-RUNTIME-STEP-LIMIT` | host: its step budget (engine fuel) ran out |
-| 10 | `SOL-RUNTIME-CALL-DEPTH-LIMIT` | module |
-| 11 | `SOL-RUNTIME-VALUE-LIMIT` | module: memory exhausted; host: a value does not fit |
-| 13 | `SOL-RUNTIME-HOST-CALL-LIMIT` | host: its budget of host calls ran out |
-| 14 | `SOL-RUNTIME-NO-MATCH` | module |
-| 15 | `SOL-RUNTIME-PANIC` | module |
-| 16 | `SOL-RUNTIME-REACHED-UNREACHABLE` | module |
-| 17 | `SOL-RUNTIME-REQUIRE-FALLBACK-RETURNED` | module |
-| 18 | `SOL-RUNTIME-REQUIRE-VIOLATION` | module |
-| 19 | `SOL-RUNTIME-ENSURE-VIOLATION` | module |
-| 20 | `SOL-RUNTIME-REFINEMENT-VIOLATION` | module |
-| 21 | `SOL-RUNTIME-INTERNAL` | host: an invalid value crossed the boundary |
-| 22 | `SOL-RUNTIME-FAILS-VIOLATION` | module |
-| 23 | `SOL-RUNTIME-UNHANDLED-FAILURE` | module: a `fail` reached the entry |
-| 24 | `SOL-RUNTIME-INDEX-OUT-OF-RANGE` | module |
-| 25 | `SOL-RUNTIME-KEY-NOT-FOUND` | module |
-| 26 | `SOL-RUNTIME-INVARIANT-VIOLATION` | module |
-| 27 | `SOL-RUNTIME-DECREASES-VIOLATION` | module |
+| 4 | `BONE-RUNTIME-TYPE-INVARIANT` | host: a host operation's result has the wrong type |
+| 5 | `BONE-RUNTIME-UNBOUND-OPERATION` | host: an operation on a handle it did not give for that capability |
+| 6 | `BONE-RUNTIME-HOST-ERROR` | host: a host operation failed |
+| 7 | `BONE-RUNTIME-INTEGER-OVERFLOW` | module |
+| 8 | `BONE-RUNTIME-DIVISION-BY-ZERO` | module |
+| 9 | `BONE-RUNTIME-STEP-LIMIT` | host: its step budget (engine fuel) ran out |
+| 10 | `BONE-RUNTIME-CALL-DEPTH-LIMIT` | module |
+| 11 | `BONE-RUNTIME-VALUE-LIMIT` | module: memory exhausted; host: a value does not fit |
+| 13 | `BONE-RUNTIME-HOST-CALL-LIMIT` | host: its budget of host calls ran out |
+| 14 | `BONE-RUNTIME-NO-MATCH` | module |
+| 15 | `BONE-RUNTIME-PANIC` | module |
+| 16 | `BONE-RUNTIME-REACHED-UNREACHABLE` | module |
+| 17 | `BONE-RUNTIME-REQUIRE-FALLBACK-RETURNED` | module |
+| 18 | `BONE-RUNTIME-REQUIRE-VIOLATION` | module |
+| 19 | `BONE-RUNTIME-ENSURE-VIOLATION` | module |
+| 20 | `BONE-RUNTIME-REFINEMENT-VIOLATION` | module |
+| 21 | `BONE-RUNTIME-INTERNAL` | host: an invalid value crossed the boundary |
+| 22 | `BONE-RUNTIME-FAILS-VIOLATION` | module |
+| 23 | `BONE-RUNTIME-UNHANDLED-FAILURE` | module: a `fail` reached the entry |
+| 24 | `BONE-RUNTIME-INDEX-OUT-OF-RANGE` | module |
+| 25 | `BONE-RUNTIME-KEY-NOT-FOUND` | module |
+| 26 | `BONE-RUNTIME-INVARIANT-VIOLATION` | module |
+| 27 | `BONE-RUNTIME-DECREASES-VIOLATION` | module |
 
-`sol run` prints a failure as `sol: runtime error [<name>]
+`bone run` prints a failure as `bone: runtime error [<name>]
 <file>:<line>:<column>: <message>` and exits with status 1.
 
 ### Description
 
-The module carries, in a custom section named `sol`, the description of its
+The module carries, in a custom section named `bone`, the description of its
 program (`src/program_description.c`): what a host needs besides the code,
 and nothing of the program's source. Numbers are unsigned LEB128, as in the
 WebAssembly binary format; a text is a number, its length in bytes, followed by
@@ -699,7 +699,7 @@ list(x)     := count x…
   export; `entry_offset` is the source offset of its declaration, where a
   failure without a location of its own is reported. `result` is 0 for
   `-> ()` and 1 for `-> Int64`. `frame_bytes` is an upper bound on the engine
-  stack one level of call depth uses, for a host that sizes its stack (`sol
+  stack one level of call depth uses, for a host that sizes its stack (`bone
   run` runs the module on a thread with `frame_bytes` × (limit + 8) bytes
   plus headroom).
 - A parameter's or member's `type` is an index into the type table. `kind`
@@ -720,7 +720,7 @@ list(x)     := count x…
   start (the first from 0) to the start of a line that follows a line break
   (LF, CR or CRLF).
 
-A source offset is located as `sol run` locates it: the file is the first
+A source offset is located as `bone run` locates it: the file is the first
 whose `[start, end]` contains it (otherwise `program`, from 0); the line is
 one more than the number of line starts after the file's start and at or
 before the offset; the column is one more than the offset's distance from the
@@ -729,14 +729,14 @@ offset from the file's start.
 
 ### JavaScript host
 
-[host/sol.mjs](../host/sol.mjs) is a host of this interface for Node.js and
+[host/bone.mjs](../host/bone.mjs) is a host of this interface for Node.js and
 browsers: one ES module with no dependencies, using the standard
 `WebAssembly` API. It is a top-level directory of its own because it is not
 part of the compiler: a program that embeds a built module copies or imports
 this one file.
 
 ```js
-import { instantiate, SolFailure } from './host/sol.mjs';
+import { instantiate, BoneFailure } from './host/bone.mjs';
 
 const program = await instantiate(bytes, {
     write: (bytes) => { /* a Uint8Array: one Console.write */ },
@@ -745,7 +745,7 @@ const program = await instantiate(bytes, {
 try {
     const result = program.run([42n, 'Ada', { x: 1n, y: 2n }]);
 } catch (error) {
-    if (error instanceof SolFailure) console.error(String(error));
+    if (error instanceof BoneFailure) console.error(String(error));
 }
 ```
 
@@ -757,12 +757,12 @@ try {
 - `options.write(bytes)` receives the bytes of each `Console.write`. Without
   it output goes to `process.stdout` in Node and to `console.log`, a line at a
   time, elsewhere. A `write` that throws fails the call with
-  `SOL-RUNTIME-HOST-ERROR` and the exception's message.
+  `BONE-RUNTIME-HOST-ERROR` and the exception's message.
 - `options.configuration` answers `Configuration.read`: a `Map` or plain
   object from keys to texts (strings, or `Uint8Array`s of bytes). An absent key
   reads `Option.none`.
 - `run(args)` calls the entry. `args` holds one JavaScript value per data
-  parameter, in order; as with `sol run`, when the last data parameter is a
+  parameter, in order; as with `bone run`, when the last data parameter is a
   `List`, it takes every value left over, one item each. Values are converted
   by the parameter's described type: `Int64` from a `BigInt` or a safe-integer
   number, `Bool` from a boolean, `Text` from a string (encoded as UTF-8) or a
@@ -773,23 +773,23 @@ try {
   distinct or refined value from its representation; the module checks the
   refined values (see Arguments). `run` returns the result as a `BigInt` for
   `-> Int64` and `undefined` for `-> ()`.
-- A value that does not fit throws a `TypeError` with `sol run`'s message
+- A value that does not fit throws a `TypeError` with `bone run`'s message
   less the argument text it quotes (`argument 4 for 'point: Point': field 'y'
   of Point is missing`, or `launch takes 2 arguments, but 1 was given (a:
   Int64, b: Int64)`).
-- A failure throws a `SolFailure`, an `Error` with `code` (the name, such as
-  `SOL-RUNTIME-INTEGER-OVERFLOW`), `message`, `file`, `line`, `column` and
+- A failure throws a `BoneFailure`, an `Error` with `code` (the name, such as
+  `BONE-RUNTIME-INTEGER-OVERFLOW`), `message`, `file`, `line`, `column` and
   `offset` (from the file's start), located through the description as above.
-  `String(failure)` is the line `sol run` prints, without the newline. An
-  engine trap that is not a Sol failure (a stack overflow, for example) is
+  `String(failure)` is the line `bone run` prints, without the newline. An
+  engine trap that is not a Bone failure (a stack overflow, for example) is
   rethrown as the engine reported it.
 
 The shim does not enforce a step or host-call budget, and runs on the
 engine's own stack, so it reports deep recursion as the engine's stack
-overflow rather than `SOL-RUNTIME-CALL-DEPTH-LIMIT` when the engine's stack
-is the smaller limit; `instance.exports.sol_call_depth_limit` can be lowered.
+overflow rather than `BONE-RUNTIME-CALL-DEPTH-LIMIT` when the engine's stack
+is the smaller limit; `instance.exports.bone_call_depth_limit` can be lowered.
 The `programs_js_host` test runs corpus programs through it under Node and
-compares them with `sol run`'s expected output.
+compares them with `bone run`'s expected output.
 
 ## Optimization
 
@@ -807,7 +807,7 @@ again, and is then serialized; without it the module is written as emitted.
   globals are therefore kept and stay ordered before its `unreachable`, as do
   the call-depth accounting and the heap reset at entry. The corpus checks
   this: `programs_wasm_optimized` (`run.py --wasm-optimized`, labels `cli wasm
-  slow`) compares `sol run --wasm -O` and `sol test --wasm -O` with the
+  slow`) compares `bone run --wasm -O` and `bone test --wasm -O` with the
   interpreter for every case.
 - Inlining merges frames, so the stack bound the emitter reports grows by the
   largest optimized function's locals.
@@ -831,23 +831,23 @@ under both modes.
 
 ## Commands
 
-- `sol build [-O] <file.sol|package-directory> -o <out.wasm>` writes the
+- `bone build [-O] <file.bone|package-directory> -o <out.wasm>` writes the
   module, followed by its description (see Module interface).
-- `sol run <out.wasm> …` runs such a module from its description alone: no
+- `bone run <out.wasm> …` runs such a module from its description alone: no
   source, no front end and no Binaryen. A module whose description has
   another version is refused.
-- `sol run --wasm [-O] …` builds the same module in memory and runs it the
-  same way; it accepts the same arguments as `sol run`. A construct the
-  backend does not support yet is a compile-time `SOL-WASM-001` diagnostic.
-- `sol test --wasm [-O] …` runs authored tests through the backend: one module
+- `bone run --wasm [-O] …` builds the same module in memory and runs it the
+  same way; it accepts the same arguments as `bone run`. A construct the
+  backend does not support yet is a compile-time `BONE-WASM-001` diagnostic.
+- `bone test --wasm [-O] …` runs authored tests through the backend: one module
   exports every test (as `test:<callable id>`, since labels are free text),
   is compiled and instantiated once, and each test is called in turn on that
-  instance with the output `sol test` would print. Tests stay independent
+  instance with the output `bone test` would print. Tests stay independent
   because every exported call resets the module's state.
 
-`-O` optimizes the module (see Optimization). With `sol run` or `sol test` it
+`-O` optimizes the module (see Optimization). With `bone run` or `bone test` it
 requires `--wasm`; elsewhere it is an unknown option.
 
 The backend is available when the compiler is built with
-`SOL_ENABLE_WASM_BACKEND=ON` (Binaryen builds the module, Wasmtime executes it;
+`BONE_ENABLE_WASM_BACKEND=ON` (Binaryen builds the module, Wasmtime executes it;
 see [wasm-toolchain.md](wasm-toolchain.md)).

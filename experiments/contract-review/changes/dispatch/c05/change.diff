@@ -1,6 +1,6 @@
-diff -ruN before/geo.sol after/geo.sol
---- before/geo.sol
-+++ after/geo.sol
+diff -ruN before/geo.bone after/geo.bone
+--- before/geo.bone
++++ after/geo.bone
 @@ -54,6 +54,12 @@
  /// The upper bound in blocks of each zone but the last.
  public function zone_limit(zone: Zone) -> Int64
@@ -38,9 +38,9 @@ diff -ruN before/geo.sol after/geo.sol
  {
      return ceil_div(blocks, 10)
  }
-diff -ruN before/parcels.sol after/parcels.sol
---- before/parcels.sol
-+++ after/parcels.sol
+diff -ruN before/parcels.bone after/parcels.bone
+--- before/parcels.bone
++++ after/parcels.bone
 @@ -145,9 +145,15 @@
  }
  

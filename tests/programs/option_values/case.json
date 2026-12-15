@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "some_matches",

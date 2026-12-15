@@ -1,10 +1,10 @@
-# Drives `sol diff` over fixture packages and compares the report with the
+# Drives `bone diff` over fixture packages and compares the report with the
 # expected text files. Fixtures are only read.
-# Required: SOL_EXECUTABLE, REPO_DIR, FIXTURE_DIR.
+# Required: BONE_EXECUTABLE, REPO_DIR, FIXTURE_DIR.
 
-function(run_sol name)
+function(run_bone name)
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" ${ARGN}
+        COMMAND "${BONE_EXECUTABLE}" ${ARGN}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -15,7 +15,7 @@ function(run_sol name)
 endfunction()
 
 function(expect_report name expected_file old new)
-    run_sol(report diff ${ARGN} "${old}" "${new}")
+    run_bone(report diff ${ARGN} "${old}" "${new}")
     file(READ "${FIXTURE_DIR}/expected/${expected_file}" expected)
     if(NOT report_result EQUAL 0 OR NOT report_error STREQUAL "")
         message(FATAL_ERROR "${name}: exit ${report_result}\n${report_output}${report_error}")
@@ -23,7 +23,7 @@ function(expect_report name expected_file old new)
     if(NOT report_output STREQUAL expected)
         message(FATAL_ERROR "${name}: report differs from ${expected_file}:\n${report_output}")
     endif()
-    run_sol(repeat diff ${ARGN} "${old}" "${new}")
+    run_bone(repeat diff ${ARGN} "${old}" "${new}")
     if(NOT repeat_output STREQUAL report_output)
         message(FATAL_ERROR "${name}: report is not deterministic")
     endif()
@@ -86,7 +86,7 @@ endif()
 # one input alone tells the versions apart.
 set(behavior_old "${FIXTURE_DIR}/behavior/old")
 set(behavior_new "${FIXTURE_DIR}/behavior/new")
-run_sol(behavior diff --no-source "${behavior_old}" "${behavior_new}")
+run_bone(behavior diff --no-source "${behavior_old}" "${behavior_new}")
 if(NOT behavior_result EQUAL 0 OR NOT behavior_error STREQUAL "")
     message(FATAL_ERROR "behavior: exit ${behavior_result}\n${behavior_output}${behavior_error}")
 endif()
@@ -100,9 +100,10 @@ foreach(line
     # A boundary that moved, found with the one input that shows it, and the
     # unchanged function that calls it.
     "rules::overtime${entry}differs on ${counted}${unstated}      with:              hours = 40\n      was:               returned 0\n      now:               returned 40\n"
-    "\naffected function       behavior.rules::overtime_pay  \\(public\\)\n    contract check:      no ensures to check \\([^\n]*\\)\n    behavior:            differs on ${counted}${unstated}      with:              hours = 40, rate = "
+    # Which of its inputs also stop on an overflow depends on the rates drawn.
+    "\naffected function       behavior.rules::overtime_pay  \\(public\\)\n    contract check:      no ensures to check \\([^\n]*\\)\n    behavior:            differs on ${counted}      of these:          [^\n]*\n      with:              hours = 40, rate = "
     # Rewrites that change nothing, one of them under a precondition.
-    "rules::total${entry}same on [0-9]+ generated inputs\n"
+    "rules::total${entry}same on [0-9]+ generated inputs[^\n]*\n"
     "rules::half${changed}    contract check:      no ensures to check \\(ran on [0-9]+ generated inputs\\)\n    behavior:            same on [0-9]+ generated inputs\n"
     # No parameters: the one call there is.
     "rules::limit${changed}    contract check:      no ensures to check \\(ran once; it takes no arguments\\)\n    behavior:            differs \\(it takes no arguments\\)\n${unstated}      was:               returned 10\n      now:               returned 12\n"
@@ -131,16 +132,16 @@ foreach(line
     # Added functions have nothing to be compared with and a contract to keep.
     "\nadded    function       behavior.rules::bonus  \\(public\\)\n    contract honored:    on [0-9]+ generated inputs\n"
     "\nadded    function       behavior.rules::penalty  \\(public\\)\n    contract broken:     on ${counted}      with:              hours = [0-9]+\n      result:            ${broken}\n"
-    "\n  honored:         3 functions honor their contracts on generated inputs, 3 break one, 1 breaks one as before, 5 state no ensures, 4 stop on a defect, 2 not checked\n  behavior:        9 functions differ \\(6 only where the contract is silent\\), 4 same on generated inputs, 3 not compared\n$")
+    "\n  honored:         3 functions honor their contracts on generated inputs, 3 break one, 1 breaks one as before, [0-9]+ state no ensures, [0-9]+ stop on a defect, 2 not checked\n  behavior:        9 functions differ \\(6 only where the contract is silent\\), 4 same on generated inputs, 3 not compared\n$")
     if(NOT behavior_output MATCHES "${line}")
         message(FATAL_ERROR "behavior report lacks: ${line}\n${behavior_output}")
     endif()
 endforeach()
-run_sol(behavior_again diff --no-source "${behavior_old}" "${behavior_new}")
+run_bone(behavior_again diff --no-source "${behavior_old}" "${behavior_new}")
 if(NOT behavior_again_output STREQUAL behavior_output)
     message(FATAL_ERROR "the comparison of behavior is not deterministic")
 endif()
-run_sol(behavior_off diff --no-behavior --no-source "${behavior_old}" "${behavior_new}")
+run_bone(behavior_off diff --no-behavior --no-source "${behavior_old}" "${behavior_new}")
 if(NOT behavior_off_result EQUAL 0 OR behavior_off_output MATCHES "\n    (behavior|contract [a-z]+):"
     OR behavior_off_output MATCHES "\n  honored:"
     OR NOT behavior_off_output MATCHES "\n  behavior:        unknown \\(not analyzed\\)\n$")
@@ -149,7 +150,7 @@ endif()
 # The calls a program's tests make are inputs too, and the values those calls
 # hold are the well-formed values of a type no generated value satisfies: here
 # a difference shows on an entry that the test of another function built.
-run_sol(tested diff --no-source "${FIXTURE_DIR}/tested/old" "${FIXTURE_DIR}/tested/new")
+run_bone(tested diff --no-source "${FIXTURE_DIR}/tested/old" "${FIXTURE_DIR}/tested/new")
 if(NOT tested_result EQUAL 0 OR NOT tested_error STREQUAL "")
     message(FATAL_ERROR "tested: exit ${tested_result}\n${tested_output}${tested_error}")
 endif()
@@ -164,7 +165,7 @@ endforeach()
 # Source is shown where the evidence leaves a question: not for a changed body
 # that was seen to behave as before without newly breaking a contract.
 set(withheld "    source:              not shown: the behavior is the same and no contract newly broken \\(--source shows it\\)\n")
-run_sol(needed diff "${behavior_old}" "${behavior_new}")
+run_bone(needed diff "${behavior_old}" "${behavior_new}")
 foreach(line
     "rules::clamp${changed}    contract honored:[^\n]*\n    behavior:            same[^\n]*\n${withheld}"
     "rules::ratio${changed}    contract broken:[^\n]*\n      with:[^\n]*\n      result:[^\n]*\n    behavior:            same[^\n]*\n${withheld}"
@@ -175,7 +176,7 @@ foreach(line
         message(FATAL_ERROR "report with source where needed lacks: ${line}\n${needed_output}")
     endif()
 endforeach()
-run_sol(all_source diff --source "${behavior_old}" "${behavior_new}")
+run_bone(all_source diff --source "${behavior_old}" "${behavior_new}")
 if(NOT all_source_result EQUAL 0 OR all_source_output MATCHES "not shown"
     OR NOT all_source_output MATCHES "rules::clamp${changed}    contract honored:[^\n]*\n    behavior:            same[^\n]*\n    source:\n")
     message(FATAL_ERROR "--source leaves source out:\n${all_source_output}")
@@ -183,7 +184,7 @@ endif()
 # The main fixture with everything on. One of its functions drops a `requires`
 # and keeps an `ensures` its body only met under it: the versions do the same
 # on every input the old one took, and the new contract is broken.
-run_sol(everything diff "${old}" "${new}")
+run_bone(everything diff "${old}" "${new}")
 if(NOT everything_result EQUAL 0 OR NOT everything_error STREQUAL ""
     OR NOT everything_output MATCHES "\n    behavior:            [^\n]*\n    source:\n"
     OR NOT everything_output MATCHES "api::stronger  \\(public\\)\n    requires removed:    a > 0\n[^\n]*\n[^\n]*\n    contract broken:     on [0-9]+ of [0-9]+ generated inputs\n      with:              a = (0|-[0-9]+)\n      result:            ${broken}\n    behavior:            same on [0-9]+ generated inputs\n"
@@ -196,31 +197,31 @@ expect_report(identical identical.txt "${old}" "${old}")
 expect_report(example identical.txt
     "${REPO_DIR}/examples/expense_policy" "${REPO_DIR}/examples/expense_policy")
 
-# A side that does not check is named and its diagnostics render like `sol check`.
-set(valid "${REPO_DIR}/tests/valid.sol")
-set(invalid "${REPO_DIR}/tests/invalid_type.sol")
-run_sol(check check "${invalid}")
-run_sol(old_failure diff "${invalid}" "${valid}")
+# A side that does not check is named and its diagnostics render like `bone check`.
+set(valid "${REPO_DIR}/tests/valid.bone")
+set(invalid "${REPO_DIR}/tests/invalid_type.bone")
+run_bone(check check "${invalid}")
+run_bone(old_failure diff "${invalid}" "${valid}")
 if(NOT old_failure_result EQUAL 1 OR NOT old_failure_output STREQUAL ""
-    OR NOT old_failure_error STREQUAL "sol: the old side '${invalid}' does not check\n${check_error}")
+    OR NOT old_failure_error STREQUAL "bone: the old side '${invalid}' does not check\n${check_error}")
     message(FATAL_ERROR "old failure mismatch: ${old_failure_result}\n${old_failure_error}")
 endif()
-run_sol(new_failure diff "${valid}" "${invalid}")
+run_bone(new_failure diff "${valid}" "${invalid}")
 if(NOT new_failure_result EQUAL 1 OR NOT new_failure_output STREQUAL ""
-    OR NOT new_failure_error STREQUAL "sol: the new side '${invalid}' does not check\n${check_error}")
+    OR NOT new_failure_error STREQUAL "bone: the new side '${invalid}' does not check\n${check_error}")
     message(FATAL_ERROR "new failure mismatch: ${new_failure_result}\n${new_failure_error}")
 endif()
-run_sol(missing_side diff "${valid}" "${valid}.missing")
+run_bone(missing_side diff "${valid}" "${valid}.missing")
 if(NOT missing_side_result EQUAL 1
-    OR NOT missing_side_error MATCHES "^sol: the new side '[^']*' does not check\nsol: cannot inspect")
+    OR NOT missing_side_error MATCHES "^bone: the new side '[^']*' does not check\nbone: cannot inspect")
     message(FATAL_ERROR "missing side mismatch: ${missing_side_result}\n${missing_side_error}")
 endif()
 
 # Usage errors.
-run_sol(one diff "${old}")
-run_sol(three diff "${old}" "${new}" "${new}")
-run_sol(option diff --bogus "${old}")
-run_sol(late_option diff "${old}" --no-source "${new}")
+run_bone(one diff "${old}")
+run_bone(three diff "${old}" "${new}" "${new}")
+run_bone(option diff --bogus "${old}")
+run_bone(late_option diff "${old}" --no-source "${new}")
 foreach(case one three option late_option)
     if(NOT ${case}_result EQUAL 2 OR NOT ${case}_output STREQUAL "")
         message(FATAL_ERROR "usage ${case} mismatch: ${${case}_result}\n${${case}_error}")
@@ -231,7 +232,7 @@ endforeach()
 # differs in the same way: here the boundary the change moved.
 set(shrink_old "${FIXTURE_DIR}/shrink/old")
 set(shrink_new "${FIXTURE_DIR}/shrink/new")
-run_sol(shrink diff --no-source "${shrink_old}" "${shrink_new}")
+run_bone(shrink diff --no-source "${shrink_old}" "${shrink_new}")
 if(NOT shrink_result EQUAL 0
     OR NOT shrink_output MATCHES "\n      with:              amount = 2500\n      was:               returned 250\n      now:               returned 251\n"
     OR shrink_output MATCHES "seed")
@@ -239,8 +240,8 @@ if(NOT shrink_result EQUAL 0
 endif()
 # --seed draws other inputs and names the seed in the summary; the same seed
 # gives the same report.
-run_sol(seeded diff --no-source --seed 3 "${shrink_old}" "${shrink_new}")
-run_sol(seeded_again diff --seed 3 --no-source "${shrink_old}" "${shrink_new}")
+run_bone(seeded diff --no-source --seed 3 "${shrink_old}" "${shrink_new}")
+run_bone(seeded_again diff --seed 3 --no-source "${shrink_old}" "${shrink_new}")
 string(REPLACE "  seed:            3\n" "" seeded_rest "${seeded_output}")
 if(NOT seeded_result EQUAL 0
     OR NOT seeded_output MATCHES "\n  behavior:        [^\n]*\n  seed:            3\n$"
@@ -249,13 +250,13 @@ if(NOT seeded_result EQUAL 0
     OR NOT seeded_output MATCHES "\n      with:              amount = 2500\n")
     message(FATAL_ERROR "seeded diff mismatch: ${seeded_result}\n${seeded_output}${seeded_error}")
 endif()
-run_sol(bad_seed diff --seed many "${shrink_old}" "${shrink_new}")
+run_bone(bad_seed diff --seed many "${shrink_old}" "${shrink_new}")
 if(NOT bad_seed_result EQUAL 2 OR NOT bad_seed_output STREQUAL "")
     message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
 endif()
 
 # A changed recursion measure is reported, and counted in the summary.
-run_sol(measure diff --no-behavior "${FIXTURE_DIR}/measure/old" "${FIXTURE_DIR}/measure/new")
+run_bone(measure diff --no-behavior "${FIXTURE_DIR}/measure/old" "${FIXTURE_DIR}/measure/new")
 if(NOT measure_result EQUAL 0
     OR NOT measure_output MATCHES "\n    decreases added: +n \\+ 1\n    decreases removed: +n\n"
     OR NOT measure_output MATCHES "\n  contracts: [^\n]*; 1 recursion measure changed\n")

@@ -1,12 +1,12 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "guard_divides_by_zero",
       "args": ["10", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] match_guard_evaluation_failure/main.sol:10:26: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] match_guard_evaluation_failure/main.bone:10:26: integer division by zero\n"
     },
     {
       "name": "guard_true",

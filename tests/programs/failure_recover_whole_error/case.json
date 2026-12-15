@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "enum_bound_compared",
@@ -27,7 +27,7 @@
       "args": ["5", "15"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:20:5: unhandled failure: Shortage { sku = 1, missing = 5 }\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.bone:20:5: unhandled failure: Shortage { sku = 1, missing = 5 }\n"
     },
     {
       "name": "enum_bound_payload_variant",
@@ -48,7 +48,7 @@
       "args": ["2", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:17:5: unhandled failure: InventoryError.unknown_sku\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.bone:17:5: unhandled failure: InventoryError.unknown_sku\n"
     },
     {
       "name": "record_bound_succeeds",
@@ -62,7 +62,7 @@
       "args": ["3", "950"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:47:36: unhandled failure: InventoryError.locked(9500)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.bone:47:36: unhandled failure: InventoryError.locked(9500)\n"
     },
     {
       "name": "reraise_succeeds",
@@ -83,7 +83,7 @@
       "args": ["7", "15"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:20:5: unhandled failure: Shortage { sku = 1, missing = 5 }\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.bone:20:5: unhandled failure: Shortage { sku = 1, missing = 5 }\n"
     },
     {
       "name": "guarded_binding_holds",

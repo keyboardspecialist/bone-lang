@@ -1,7 +1,7 @@
-$ sol patch --dry-run <pristine copy> solution.patch
-added    function payroll.pay::daily_overtime_threshold  in pay.sol  new fp:20d2359b17f3c15c
+$ bone patch --dry-run <pristine copy> solution.patch
+added    function payroll.pay::daily_overtime_threshold  in pay.bone  new fp:20d2359b17f3c15c
 replaced function payroll.pay::payslip  base fp:9d942d72a1565b79  new fp:9949ba374afeb7f2
-dry run, would write ./pay.sol
+dry run, would write ./pay.bone
 
 added    function       payroll.pay::daily_overtime_threshold  (public)
 changed  function       payroll.pay::payslip  (public)
@@ -30,7 +30,7 @@ unchanged package with the task's hidden tests:
   "hidden_check": {
     "ok": false,
     "status": 1,
-    "output": "./maintenance_tests.sol:4:5: error[SOL-RESOLVE-009]: import refers to an unknown or ambiguous symbol\n./maintenance_tests.sol:15:5: error[SOL-RESOLVE-002]: unresolved name"
+    "output": "./maintenance_tests.bone:4:5: error[BONE-RESOLVE-009]: import refers to an unknown or ambiguous symbol\n./maintenance_tests.bone:15:5: error[BONE-RESOLVE-002]: unresolved name"
   }
 }
 
@@ -47,9 +47,9 @@ reference solution with the task's hidden tests:
 }
 
 diff -ruN package solution:
-diff -ruN before/pay.sol after/pay.sol
---- before/pay.sol
-+++ after/pay.sol
+diff -ruN before/pay.bone after/pay.bone
+--- before/pay.bone
++++ after/pay.bone
 @@ -27,6 +27,14 @@
      return 2400
  }

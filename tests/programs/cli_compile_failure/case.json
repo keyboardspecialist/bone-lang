@@ -1,17 +1,17 @@
 {
-  "program": "compile_failure.sol",
+  "program": "compile_failure.bone",
   "runs": [
     {
       "name": "human",
       "status": 1,
       "stdout": "",
-      "stderr": "cli_compile_failure/compile_failure.sol:5:5: error[SOL-TYPE-004]: return type mismatch: expected Int64, found Bool\n"
+      "stderr": "cli_compile_failure/compile_failure.bone:5:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found Bool\n"
     },
     {
       "name": "json",
       "json": true,
       "status": 1,
-      "stdout": "[{\"schema\":\"sol.diagnostic/1\",\"code\":\"SOL-TYPE-004\",\"severity\":\"error\",\"message\":\"return type mismatch: expected Int64, found Bool\",\"locations\":[{\"file\":\"cli_compile_failure/compile_failure.sol\",\"start\":{\"line\":5,\"column\":5},\"end\":{\"line\":5,\"column\":17},\"role\":\"primary\"}]}]\n",
+      "stdout": "[{\"schema\":\"bone.diagnostic/1\",\"code\":\"BONE-TYPE-004\",\"severity\":\"error\",\"message\":\"return type mismatch: expected Int64, found Bool\",\"locations\":[{\"file\":\"cli_compile_failure/compile_failure.bone\",\"start\":{\"line\":5,\"column\":5},\"end\":{\"line\":5,\"column\":17},\"role\":\"primary\"}]}]\n",
       "stderr": ""
     }
   ]

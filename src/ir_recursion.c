@@ -1,4 +1,4 @@
-#include "sol/ir.h"
+#include "bone/ir.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -24,19 +24,19 @@
  */
 
 typedef struct {
-    SolIrCallableId from;
-    SolIrCallableId to;
-    /* The call, when its arguments can be inspected; SOL_IR_NONE for a
+    BoneIrCallableId from;
+    BoneIrCallableId to;
+    /* The call, when its arguments can be inspected; BONE_IR_NONE for a
        function named as a value and a call through a value. */
-    SolIrExpressionId call;
+    BoneIrExpressionId call;
     /* Made by a contract (requires, ensures, fails): a measure does not
        bound it, since a measure is checked on calls from bodies. */
     bool contract;
 } Edge;
 
 typedef struct {
-    const SolIr *ir;
-    SolIrCallableId from;
+    const BoneIr *ir;
+    BoneIrCallableId from;
     Edge *edges;
     size_t count;
     size_t capacity;
@@ -46,100 +46,100 @@ typedef struct {
     bool failed;
 } Graph;
 
-typedef void (*Visit)(void *context, SolIrExpressionId expression);
+typedef void (*Visit)(void *context, BoneIrExpressionId expression);
 
-static void walk(const SolIr *ir, SolIrExpressionId id, Visit visit, void *context,
+static void walk(const BoneIr *ir, BoneIrExpressionId id, Visit visit, void *context,
     size_t depth);
 
-static void walk_operands(const SolIr *ir, SolIrSlice operands, Visit visit, void *context,
+static void walk_operands(const BoneIr *ir, BoneIrSlice operands, Visit visit, void *context,
     size_t depth) {
     for (size_t index = 0; index < operands.count; ++index) {
         walk(ir, ir->operands[operands.offset + index].value, visit, context, depth);
     }
 }
 
-static void walk_arms(const SolIr *ir, SolIrSlice arms, Visit visit, void *context,
+static void walk_arms(const BoneIr *ir, BoneIrSlice arms, Visit visit, void *context,
     size_t depth) {
     for (size_t index = 0; index < arms.count; ++index) {
-        const SolIrArm *arm = &ir->arms[ir->arm_ids[arms.offset + index]];
+        const BoneIrArm *arm = &ir->arms[ir->arm_ids[arms.offset + index]];
         walk(ir, arm->guard, visit, context, depth);
         walk(ir, arm->body, visit, context, depth);
     }
 }
 
 /* Visits the expression and everything inside it, outer before inner. */
-static void walk(const SolIr *ir, SolIrExpressionId id, Visit visit, void *context,
+static void walk(const BoneIr *ir, BoneIrExpressionId id, Visit visit, void *context,
     size_t depth) {
     if (id >= ir->expression_count || depth > 100000) return;
     visit(context, id);
-    const SolIrExpression *expression = &ir->expressions[id];
+    const BoneIrExpression *expression = &ir->expressions[id];
     ++depth;
     switch (expression->kind) {
-        case SOL_IR_EXPR_PLACE: {
-            const SolIrPlace *place = &ir->places[expression->as.place];
-            if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY) {
+        case BONE_IR_EXPR_PLACE: {
+            const BoneIrPlace *place = &ir->places[expression->as.place];
+            if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY) {
                 walk(ir, place->temporary, visit, context, depth);
             }
             for (size_t index = 0; index < place->projections.count; ++index) {
-                const SolIrProjection *projection
+                const BoneIrProjection *projection
                     = &ir->projections[place->projections.offset + index];
-                if (projection->kind == SOL_IR_PROJECTION_INDEX) {
+                if (projection->kind == BONE_IR_PROJECTION_INDEX) {
                     walk(ir, projection->index, visit, context, depth);
                 }
             }
             break;
         }
-        case SOL_IR_EXPR_UNARY: walk(ir, expression->as.unary.operand, visit, context, depth); break;
-        case SOL_IR_EXPR_BINARY:
+        case BONE_IR_EXPR_UNARY: walk(ir, expression->as.unary.operand, visit, context, depth); break;
+        case BONE_IR_EXPR_BINARY:
             walk(ir, expression->as.binary.left, visit, context, depth);
             walk(ir, expression->as.binary.right, visit, context, depth);
             break;
-        case SOL_IR_EXPR_CALL:
-            if (expression->as.call.kind == SOL_IR_CALL_CALLBACK
-                || expression->as.call.kind == SOL_IR_CALL_CAPABILITY) {
+        case BONE_IR_EXPR_CALL:
+            if (expression->as.call.kind == BONE_IR_CALL_CALLBACK
+                || expression->as.call.kind == BONE_IR_CALL_CAPABILITY) {
                 walk(ir, expression->as.call.callee, visit, context, depth);
             }
-            if (expression->as.call.kind == SOL_IR_CALL_METHOD) {
+            if (expression->as.call.kind == BONE_IR_CALL_METHOD) {
                 walk(ir, expression->as.call.receiver, visit, context, depth);
             }
             walk_operands(ir, expression->as.call.operands, visit, context, depth);
             break;
-        case SOL_IR_EXPR_BOUND_OPERATION:
+        case BONE_IR_EXPR_BOUND_OPERATION:
             walk(ir, expression->as.operation.receiver, visit, context, depth);
             break;
-        case SOL_IR_EXPR_RECORD:
-            if (expression->as.record.base != SOL_IR_NONE) {
+        case BONE_IR_EXPR_RECORD:
+            if (expression->as.record.base != BONE_IR_NONE) {
                 walk(ir, expression->as.record.base, visit, context, depth);
             }
             walk_operands(ir, expression->as.record.fields, visit, context, depth);
             break;
-        case SOL_IR_EXPR_TUPLE:
+        case BONE_IR_EXPR_TUPLE:
             walk_operands(ir, expression->as.tuple.operands, visit, context, depth);
             break;
-        case SOL_IR_EXPR_COLLECTION:
+        case BONE_IR_EXPR_COLLECTION:
             walk_operands(ir, expression->as.collection.operands, visit, context, depth);
             break;
-        case SOL_IR_EXPR_IF:
+        case BONE_IR_EXPR_IF:
             walk(ir, expression->as.if_expr.condition, visit, context, depth);
             walk(ir, expression->as.if_expr.then_branch, visit, context, depth);
             walk(ir, expression->as.if_expr.else_branch, visit, context, depth);
             break;
-        case SOL_IR_EXPR_MATCH:
+        case BONE_IR_EXPR_MATCH:
             walk(ir, expression->as.match_expr.scrutinee, visit, context, depth);
             walk_arms(ir, expression->as.match_expr.arms, visit, context, depth);
             break;
-        case SOL_IR_EXPR_TRY:
+        case BONE_IR_EXPR_TRY:
             walk(ir, expression->as.try_expr.call, visit, context, depth);
             walk_arms(ir, expression->as.try_expr.arms, visit, context, depth);
             break;
-        case SOL_IR_EXPR_ITERATION:
+        case BONE_IR_EXPR_ITERATION:
             walk(ir, expression->as.iteration.source, visit, context, depth);
             walk(ir, expression->as.iteration.range_end, visit, context, depth);
             walk(ir, expression->as.iteration.body, visit, context, depth);
             break;
-        case SOL_IR_EXPR_BLOCK:
+        case BONE_IR_EXPR_BLOCK:
             for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
-                const SolIrStatement *statement = &ir->statements[ir->statement_ids[
+                const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
                     expression->as.block.statements.offset + index]];
                 walk(ir, statement->target, visit, context, depth);
                 walk(ir, statement->condition, visit, context, depth);
@@ -155,7 +155,7 @@ static void walk(const SolIr *ir, SolIrExpressionId id, Visit visit, void *conte
     }
 }
 
-static void add_edge(Graph *graph, SolIrCallableId to, SolIrExpressionId call) {
+static void add_edge(Graph *graph, BoneIrCallableId to, BoneIrExpressionId call) {
     if (graph->failed || to >= graph->ir->callable_count) return;
     if (graph->count == graph->capacity) {
         size_t capacity = graph->capacity == 0 ? 64 : graph->capacity * 2;
@@ -172,52 +172,52 @@ static void add_edge(Graph *graph, SolIrCallableId to, SolIrExpressionId call) {
     };
 }
 
-/* The function a definition expression names as a value, or SOL_IR_NONE. */
-static SolIrCallableId named_function(const SolIr *ir, const SolIrExpression *expression) {
-    if (expression->kind != SOL_IR_EXPR_DEFINITION
-        || expression->as.definition >= ir->definition_count) return SOL_IR_NONE;
-    const SolIrDefinition *definition = &ir->definitions[expression->as.definition];
-    return definition->kind == SOL_IR_DEFINITION_FUNCTION ? definition->callable : SOL_IR_NONE;
+/* The function a definition expression names as a value, or BONE_IR_NONE. */
+static BoneIrCallableId named_function(const BoneIr *ir, const BoneIrExpression *expression) {
+    if (expression->kind != BONE_IR_EXPR_DEFINITION
+        || expression->as.definition >= ir->definition_count) return BONE_IR_NONE;
+    const BoneIrDefinition *definition = &ir->definitions[expression->as.definition];
+    return definition->kind == BONE_IR_DEFINITION_FUNCTION ? definition->callable : BONE_IR_NONE;
 }
 
-static void collect(void *context, SolIrExpressionId id) {
+static void collect(void *context, BoneIrExpressionId id) {
     Graph *graph = context;
-    const SolIr *ir = graph->ir;
-    const SolIrExpression *expression = &ir->expressions[id];
-    SolIrCallableId named = named_function(ir, expression);
-    if (named != SOL_IR_NONE) {
+    const BoneIr *ir = graph->ir;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    BoneIrCallableId named = named_function(ir, expression);
+    if (named != BONE_IR_NONE) {
         /* The callee of a direct call is not visited: this is a value. */
         if (named < ir->callable_count) graph->named[named] = true;
-        add_edge(graph, named, SOL_IR_NONE);
+        add_edge(graph, named, BONE_IR_NONE);
         return;
     }
-    if (expression->kind != SOL_IR_EXPR_CALL) return;
+    if (expression->kind != BONE_IR_EXPR_CALL) return;
     switch (expression->as.call.kind) {
-        case SOL_IR_CALL_FUNCTION:
+        case BONE_IR_CALL_FUNCTION:
             add_edge(graph, expression->as.call.callable, id);
             break;
-        case SOL_IR_CALL_CALLBACK:
+        case BONE_IR_CALL_CALLBACK:
             graph->calls_value = true;
             break;
-        case SOL_IR_CALL_CAPABILITY: {
+        case BONE_IR_CALL_CAPABILITY: {
             /* The operation itself, or through an interface: every
                capability's operation that implements it. */
-            SolIrCallableId operation = expression->as.call.callable;
+            BoneIrCallableId operation = expression->as.call.callable;
             if (operation >= ir->callable_count) break;
-            if (ir->callables[operation].body != SOL_IR_NONE) add_edge(graph, operation, id);
-            for (SolIrCallableId other = 0; other < ir->callable_count; ++other) {
-                if (ir->callables[other].kind == SOL_IR_CALLABLE_CAPABILITY
+            if (ir->callables[operation].body != BONE_IR_NONE) add_edge(graph, operation, id);
+            for (BoneIrCallableId other = 0; other < ir->callable_count; ++other) {
+                if (ir->callables[other].kind == BONE_IR_CALLABLE_CAPABILITY
                     && ir->callables[other].requirement == operation
-                    && ir->callables[other].body != SOL_IR_NONE) {
+                    && ir->callables[other].body != BONE_IR_NONE) {
                     add_edge(graph, other, id);
                 }
             }
             break;
         }
-        case SOL_IR_CALL_METHOD: {
-            SolIrCallableId requirement = expression->as.call.callable;
+        case BONE_IR_CALL_METHOD: {
+            BoneIrCallableId requirement = expression->as.call.callable;
             for (size_t index = 0; index < expression->as.call.evidence.count; ++index) {
-                const SolIrDispatchEvidence *candidate
+                const BoneIrDispatchEvidence *candidate
                     = &ir->evidence[expression->as.call.evidence.offset + index];
                 if (candidate->requirement != requirement) continue;
                 if (!candidate->forwarded) {
@@ -226,15 +226,15 @@ static void collect(void *context, SolIrExpressionId id) {
                 }
                 /* `Self` in a trait's clauses: the implementation they are
                    checked for. */
-                if (candidate->parameter == SOL_IR_NONE) {
-                    add_edge(graph, sol_ir_self_method(ir, graph->from, requirement), id);
+                if (candidate->parameter == BONE_IR_NONE) {
+                    add_edge(graph, bone_ir_self_method(ir, graph->from, requirement), id);
                     return;
                 }
                 break;
             }
             /* Through a type parameter: any implementation may run. */
             for (size_t index = 0; index < ir->evidence_count; ++index) {
-                const SolIrDispatchEvidence *candidate = &ir->evidence[index];
+                const BoneIrDispatchEvidence *candidate = &ir->evidence[index];
                 if (candidate->requirement != requirement || candidate->forwarded) continue;
                 bool seen = false;
                 for (size_t edge = 0; !seen && edge < graph->count; ++edge) {
@@ -250,47 +250,47 @@ static void collect(void *context, SolIrExpressionId id) {
     }
 }
 
-const SolIrObligation *sol_ir_callable_measure(const SolIr *ir, SolIrCallableId callable) {
-    SolIrSlice contracts = ir->callables[callable].contracts;
+const BoneIrObligation *bone_ir_callable_measure(const BoneIr *ir, BoneIrCallableId callable) {
+    BoneIrSlice contracts = ir->callables[callable].contracts;
     for (size_t index = 0; index < contracts.count; ++index) {
-        const SolIrObligation *obligation
+        const BoneIrObligation *obligation
             = &ir->obligations[ir->obligation_ids[contracts.offset + index]];
-        if (obligation->kind == SOL_CONTRACT_DECREASES) return obligation;
+        if (obligation->kind == BONE_CONTRACT_DECREASES) return obligation;
     }
     return NULL;
 }
 
-SolIrCallableId sol_ir_self_method(const SolIr *ir, SolIrCallableId callable,
-    SolIrCallableId requirement) {
+BoneIrCallableId bone_ir_self_method(const BoneIr *ir, BoneIrCallableId callable,
+    BoneIrCallableId requirement) {
     if (callable >= ir->callable_count
-        || ir->callables[callable].kind != SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
-        return SOL_IR_NONE;
+        || ir->callables[callable].kind != BONE_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
+        return BONE_IR_NONE;
     }
-    SolIrSlice members = ir->definitions[ir->callables[callable].owner].members;
+    BoneIrSlice members = ir->definitions[ir->callables[callable].owner].members;
     for (size_t index = 0; index < members.count; ++index) {
-        SolIrCallableId method = ir->members[members.offset + index].callable;
+        BoneIrCallableId method = ir->members[members.offset + index].callable;
         if (ir->callables[method].requirement == requirement) return method;
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
-SolIrCallableId sol_ir_capability_operation(const SolIr *ir,
-    SolIrDefinitionId capability, SolIrCallableId operation) {
+BoneIrCallableId bone_ir_capability_operation(const BoneIr *ir,
+    BoneIrDefinitionId capability, BoneIrCallableId operation) {
     if (capability >= ir->definition_count || operation >= ir->callable_count) {
-        return SOL_IR_NONE;
+        return BONE_IR_NONE;
     }
     if (ir->callables[operation].owner == capability) return operation;
-    SolIrSlice members = ir->definitions[capability].members;
+    BoneIrSlice members = ir->definitions[capability].members;
     for (size_t index = 0; index < members.count; ++index) {
-        SolIrCallableId member = ir->members[members.offset + index].callable;
+        BoneIrCallableId member = ir->members[members.offset + index].callable;
         if (ir->callables[member].requirement == operation) return member;
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
-static bool diverges(const SolIr *ir, const SolIrCallable *callable) {
+static bool diverges(const BoneIr *ir, const BoneIrCallable *callable) {
     for (size_t index = 0; index < callable->effects.count; ++index) {
-        const SolIrEffect *effect = &ir->effects[callable->effects.offset + index];
+        const BoneIrEffect *effect = &ir->effects[callable->effects.offset + index];
         if (effect->name != NULL && strcmp(effect->name, "diverge") == 0) return true;
     }
     return false;
@@ -344,26 +344,26 @@ static int edge_order(const void *left, const void *right) {
 /* Structural recursion */
 
 /* A callable's inputs: its parameters, then its receiver when it has one. */
-static size_t input_count(const SolIrCallable *callable) {
-    return callable->parameters.count + (callable->receiver != SOL_IR_NONE ? 1u : 0u);
+static size_t input_count(const BoneIrCallable *callable) {
+    return callable->parameters.count + (callable->receiver != BONE_IR_NONE ? 1u : 0u);
 }
 
-static SolIrLocalId input_local(const SolIr *ir, const SolIrCallable *callable, size_t input) {
+static BoneIrLocalId input_local(const BoneIr *ir, const BoneIrCallable *callable, size_t input) {
     return input < callable->parameters.count
         ? ir->roots[callable->parameters.offset + input] : callable->receiver;
 }
 
 /* Marks, per local: 2 for the input itself, 1 for a strict part of it. */
 typedef struct {
-    const SolIr *ir;
+    const BoneIr *ir;
     unsigned char *marks;
 } Parts;
 
-static void mark_pattern(Parts *parts, SolIrPatternId id, bool strict, size_t depth) {
-    const SolIr *ir = parts->ir;
+static void mark_pattern(Parts *parts, BoneIrPatternId id, bool strict, size_t depth) {
+    const BoneIr *ir = parts->ir;
     if (id >= ir->pattern_count || depth > 1000) return;
-    const SolIrPattern *pattern = &ir->patterns[id];
-    if (pattern->kind == SOL_IR_PATTERN_BINDING && pattern->binding < ir->local_count
+    const BoneIrPattern *pattern = &ir->patterns[id];
+    if (pattern->kind == BONE_IR_PATTERN_BINDING && pattern->binding < ir->local_count
         && strict && parts->marks[pattern->binding] == 0) {
         parts->marks[pattern->binding] = 1;
     }
@@ -374,58 +374,58 @@ static void mark_pattern(Parts *parts, SolIrPatternId id, bool strict, size_t de
 }
 
 /* The mark of what the place is rooted in, 1 when it is a strict part. */
-static unsigned char place_mark(const Parts *parts, SolIrExpressionId id) {
-    const SolIr *ir = parts->ir;
-    if (id >= ir->expression_count || ir->expressions[id].kind != SOL_IR_EXPR_PLACE) return 0;
-    const SolIrPlace *place = &ir->places[ir->expressions[id].as.place];
-    if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL || place->local >= ir->local_count) return 0;
+static unsigned char place_mark(const Parts *parts, BoneIrExpressionId id) {
+    const BoneIr *ir = parts->ir;
+    if (id >= ir->expression_count || ir->expressions[id].kind != BONE_IR_EXPR_PLACE) return 0;
+    const BoneIrPlace *place = &ir->places[ir->expressions[id].as.place];
+    if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->local >= ir->local_count) return 0;
     unsigned char mark = parts->marks[place->local];
     return mark == 2 && place->projections.count != 0 ? 1 : mark;
 }
 
-static void find_parts(void *context, SolIrExpressionId id) {
+static void find_parts(void *context, BoneIrExpressionId id) {
     Parts *parts = context;
-    const SolIr *ir = parts->ir;
-    const SolIrExpression *expression = &ir->expressions[id];
-    if (expression->kind == SOL_IR_EXPR_MATCH) {
+    const BoneIr *ir = parts->ir;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == BONE_IR_EXPR_MATCH) {
         unsigned char mark = place_mark(parts, expression->as.match_expr.scrutinee);
         if (mark == 0) return;
-        SolIrSlice arms = expression->as.match_expr.arms;
+        BoneIrSlice arms = expression->as.match_expr.arms;
         for (size_t index = 0; index < arms.count; ++index) {
             mark_pattern(parts, ir->arms[ir->arm_ids[arms.offset + index]].pattern,
                 mark == 1, 0);
         }
-    } else if (expression->kind == SOL_IR_EXPR_ITERATION
-        && expression->as.iteration.range_end == SOL_IR_NONE
+    } else if (expression->kind == BONE_IR_EXPR_ITERATION
+        && expression->as.iteration.range_end == BONE_IR_NONE
         && place_mark(parts, expression->as.iteration.source) != 0) {
         /* The elements of a list, the entries of a map. */
         mark_pattern(parts, expression->as.iteration.pattern, true, 0);
     }
 }
 
-/* The argument a call passes for the callee's input, or SOL_IR_NONE. */
-static SolIrExpressionId argument(const SolIr *ir, SolIrExpressionId call,
-    const SolIrCallable *callee, size_t input) {
-    const SolIrExpression *expression = &ir->expressions[call];
+/* The argument a call passes for the callee's input, or BONE_IR_NONE. */
+static BoneIrExpressionId argument(const BoneIr *ir, BoneIrExpressionId call,
+    const BoneIrCallable *callee, size_t input) {
+    const BoneIrExpression *expression = &ir->expressions[call];
     if (input >= callee->parameters.count) {
-        if (expression->as.call.kind == SOL_IR_CALL_METHOD) return expression->as.call.receiver;
-        SolIrExpressionId callee_expression = expression->as.call.callee;
-        return expression->as.call.kind == SOL_IR_CALL_CAPABILITY
+        if (expression->as.call.kind == BONE_IR_CALL_METHOD) return expression->as.call.receiver;
+        BoneIrExpressionId callee_expression = expression->as.call.callee;
+        return expression->as.call.kind == BONE_IR_CALL_CAPABILITY
             && callee_expression < ir->expression_count
-            && ir->expressions[callee_expression].kind == SOL_IR_EXPR_BOUND_OPERATION
-            ? ir->expressions[callee_expression].as.operation.receiver : SOL_IR_NONE;
+            && ir->expressions[callee_expression].kind == BONE_IR_EXPR_BOUND_OPERATION
+            ? ir->expressions[callee_expression].as.operation.receiver : BONE_IR_NONE;
     }
-    SolIrSlice operands = expression->as.call.operands;
+    BoneIrSlice operands = expression->as.call.operands;
     for (size_t index = 0; index < operands.count; ++index) {
         if (ir->operands[operands.offset + index].formal == input) {
             return ir->operands[operands.offset + index].value;
         }
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
 typedef struct {
-    const SolIr *ir;
+    const BoneIr *ir;
     const size_t *members;
     size_t member_count;
     /* Per member and input: a mark per local, NULL when the input cannot be
@@ -440,12 +440,12 @@ typedef struct {
 } Search;
 
 static bool edge_holds(const Search *search, const Edge *edge) {
-    const SolIr *ir = search->ir;
+    const BoneIr *ir = search->ir;
     size_t from = search->position[edge->from];
     size_t to = search->position[edge->to];
     unsigned char *marks = search->marks[search->input_offset[from] + search->chosen[from]];
-    if (edge->call == SOL_IR_NONE || marks == NULL) return false;
-    SolIrExpressionId value = argument(ir, edge->call, &ir->callables[edge->to],
+    if (edge->call == BONE_IR_NONE || marks == NULL) return false;
+    BoneIrExpressionId value = argument(ir, edge->call, &ir->callables[edge->to],
         search->chosen[to]);
     Parts parts = {.ir = ir, .marks = marks};
     return place_mark(&parts, value) == 1;
@@ -455,7 +455,7 @@ static bool choose(Search *search, size_t member) {
     if (search->budget == 0) return false;
     --search->budget;
     if (member == search->member_count) return true;
-    const SolIrCallable *callable = &search->ir->callables[search->members[member]];
+    const BoneIrCallable *callable = &search->ir->callables[search->members[member]];
     for (size_t input = 0; input < input_count(callable); ++input) {
         if (search->marks[search->input_offset[member] + input] == NULL) continue;
         search->chosen[member] = input;
@@ -474,10 +474,10 @@ static bool choose(Search *search, size_t member) {
 }
 
 /* Whether every call along the cycle passes a strict part of a parameter. */
-static bool structural(const SolIr *ir, const size_t *members, size_t member_count,
+static bool structural(const BoneIr *ir, const size_t *members, size_t member_count,
     const Edge *edges, size_t edge_count, size_t *position, bool *failed) {
     for (size_t index = 0; index < edge_count; ++index) {
-        if (edges[index].call == SOL_IR_NONE) return false;
+        if (edges[index].call == BONE_IR_NONE) return false;
     }
     size_t total = 0;
     size_t *input_offset = calloc(member_count + 1, sizeof(*input_offset));
@@ -496,14 +496,14 @@ static bool structural(const SolIr *ir, const size_t *members, size_t member_cou
     bool any = marks != NULL;
     if (marks == NULL) *failed = true;
     for (size_t member = 0; marks != NULL && member < member_count && !*failed; ++member) {
-        const SolIrCallable *callable = &ir->callables[members[member]];
+        const BoneIrCallable *callable = &ir->callables[members[member]];
         bool member_any = false;
         for (size_t input = 0; input < input_count(callable); ++input) {
-            SolIrLocalId local = input_local(ir, callable, input);
-            if (local >= ir->local_count || ir->locals[local].access == SOL_ACCESS_EXCLUSIVE
+            BoneIrLocalId local = input_local(ir, callable, input);
+            if (local >= ir->local_count || ir->locals[local].access == BONE_ACCESS_EXCLUSIVE
                 || (input >= callable->parameters.count
-                    && callable->receiver_access == SOL_ACCESS_EXCLUSIVE)
-                || sol_ir_expression_assigns(ir, callable->body, local)) continue;
+                    && callable->receiver_access == BONE_ACCESS_EXCLUSIVE)
+                || bone_ir_expression_assigns(ir, callable->body, local)) continue;
             unsigned char *mark = calloc(ir->local_count + 1, 1);
             if (mark == NULL) {
                 *failed = true;
@@ -511,9 +511,9 @@ static bool structural(const SolIr *ir, const size_t *members, size_t member_cou
             }
             mark[local] = 2;
             /* A wrapper's source is a strict part of the wrapper. */
-            SolIrLocalId source = callable->capability_source;
+            BoneIrLocalId source = callable->capability_source;
             if (local == callable->receiver && source < ir->local_count
-                && !sol_ir_expression_assigns(ir, callable->body, source)) {
+                && !bone_ir_expression_assigns(ir, callable->body, source)) {
                 mark[source] = 1;
             }
             Parts parts = {.ir = ir, .marks = mark};
@@ -539,7 +539,7 @@ static bool structural(const SolIr *ir, const size_t *members, size_t member_cou
     return holds;
 }
 
-bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics) {
+bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t count = ir->callable_count;
     if (count == 0) return true;
     Graph graph = {.ir = ir, .named = calloc(count, sizeof(bool))};
@@ -549,14 +549,14 @@ bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics) {
         free(calls_value);
         return false;
     }
-    for (SolIrCallableId callable = 0; callable < count && !graph.failed; ++callable) {
+    for (BoneIrCallableId callable = 0; callable < count && !graph.failed; ++callable) {
         graph.from = callable;
         graph.calls_value = false;
         walk(ir, ir->callables[callable].body, collect, &graph, 0);
         graph.in_contract = true;
-        SolIrSlice contracts = ir->callables[callable].contracts;
+        BoneIrSlice contracts = ir->callables[callable].contracts;
         for (size_t index = 0; index < contracts.count; ++index) {
-            const SolIrObligation *obligation
+            const BoneIrObligation *obligation
                 = &ir->obligations[ir->obligation_ids[contracts.offset + index]];
             walk(ir, obligation->predicate, collect, &graph, 0);
             walk(ir, obligation->error, collect, &graph, 0);
@@ -568,11 +568,11 @@ bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics) {
         graph.in_contract = false;
         calls_value[callable] = graph.calls_value;
     }
-    for (SolIrCallableId callable = 0; callable < count && !graph.failed; ++callable) {
+    for (BoneIrCallableId callable = 0; callable < count && !graph.failed; ++callable) {
         if (!calls_value[callable]) continue;
         graph.from = callable;
-        for (SolIrCallableId target = 0; target < count; ++target) {
-            if (graph.named[target]) add_edge(&graph, target, SOL_IR_NONE);
+        for (BoneIrCallableId target = 0; target < count; ++target) {
+            if (graph.named[target]) add_edge(&graph, target, BONE_IR_NONE);
         }
     }
     free(calls_value);
@@ -617,7 +617,7 @@ bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics) {
                 position[node] = member_count;
                 members[member_count++] = node;
                 unmeasured = unmeasured || (!diverges(ir, &ir->callables[node])
-                    && sol_ir_callable_measure(ir, node) == NULL);
+                    && bone_ir_callable_measure(ir, node) == NULL);
             }
             size_t inside = 0;
             Edge *edges = calloc(graph.count + 1, sizeof(*edges));
@@ -637,10 +637,10 @@ bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics) {
                 || structural(ir, members, member_count, edges, inside, position, &failed);
             free(edges);
             for (size_t member = 0; !exempt && !failed && member < member_count; ++member) {
-                const SolIrCallable *callable = &ir->callables[members[member]];
-                bool measured = sol_ir_callable_measure(ir, members[member]) != NULL;
+                const BoneIrCallable *callable = &ir->callables[members[member]];
+                bool measured = bone_ir_callable_measure(ir, members[member]) != NULL;
                 if (diverges(ir, callable) || (measured && !through_contract)) continue;
-                if (!sol_diagnostics_add(diagnostics, "SOL-CONTRACT-006", SOL_SEVERITY_ERROR,
+                if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006", BONE_SEVERITY_ERROR,
                     callable->span, through_contract
                         ? "a function that a contract calls back into must recurse only on "
                           "parts of a parameter: a measure does not bound calls from contracts"

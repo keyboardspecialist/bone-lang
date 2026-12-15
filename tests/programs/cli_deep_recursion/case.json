@@ -1,5 +1,5 @@
 {
-  "program": "deep_recursion.sol",
+  "program": "deep_recursion.bone",
   "runs": [
     {
       "name": "default_depth",
@@ -12,14 +12,14 @@
       "max_depth": 100,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] cli_deep_recursion/deep_recursion.sol:4:47: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] cli_deep_recursion/deep_recursion.bone:4:47: call depth limit exceeded\n"
     },
     {
       "name": "limited_json",
       "max_depth": 100,
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-CALL-DEPTH-LIMIT\",\"message\":\"call depth limit exceeded\",\"path\":\"cli_deep_recursion/deep_recursion.sol\",\"offset\":137}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-CALL-DEPTH-LIMIT\",\"message\":\"call depth limit exceeded\",\"path\":\"cli_deep_recursion/deep_recursion.bone\",\"offset\":137}}\n",
       "stderr": ""
     },
     {

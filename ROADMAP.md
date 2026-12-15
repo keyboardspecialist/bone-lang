@@ -1,12 +1,12 @@
-# Sol plan
+# Bone plan
 
 This is the one plan for the project. It says what v0.1 is, the order of work,
 and the decisions already taken. Update it in the same change that completes or
 re-scopes a step; do not keep status anywhere else.
 
-## What Sol is for
+## What Bone is for
 
-Sol (a working name) is a language for contract-based programs. A declaration's
+Bone (a working name) is a language for contract-based programs. A declaration's
 contract — its types, effects, capabilities, `requires`, `ensures` and refinement
 predicates — should say what the code means compactly enough that an agent or a
 reviewer can work from the contract instead of reading the implementation. That
@@ -42,14 +42,14 @@ compared.
 
 v0.1 is done when:
 
-- `sol build <package> -o out.wasm` and `sol run --wasm` work for the whole
+- `bone build <package> -o out.wasm` and `bone run --wasm` work for the whole
   language the interpreter supports, including console output, arguments and
   configuration;
 - the programs in `examples/` and the E6 conformance program produce the same
   output under both back ends;
 - text can be built and inspected (concatenation, length, integer formatting
   and parsing), and there are list and map types with iteration;
-- `sol contracts` prints a package's contract surface, and it is measurably
+- `bone contracts` prints a package's contract surface, and it is measurably
   smaller than the source;
 - every contract clause that is accepted is also checked at run time, in both
   back ends, or is reported as unchecked;
@@ -77,7 +77,7 @@ tooling, not the back end.
 
 | # | Contract track | Status |
 | --- | --- | --- |
-| C1 | Compact contract view: `sol contracts` | done |
+| C1 | Compact contract view: `bone contracts` | done |
 | C2 | Trustworthy contracts | done: loop clauses and recursion measures checked, evidence view with boundary values, shrinking and seeds, empty contracts reported |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
@@ -95,7 +95,7 @@ one commit and is recorded in the specification when it lands.
    implementation and are checked at whichever implementation a call
    reaches; an implementation may add `ensures`, `fails` lines and
    `decreases`, not `requires`. Implementation methods first, trait
-   contracts second; running methods in `--evidence` and `sol diff` later.
+   contracts second; running methods in `--evidence` and `bone diff` later.
    Done: implementation methods and capability operations with a body take
    all four clauses, and trait method clauses bind every implementation; an
    implementation method may not declare `requires`. Still to do: a trait
@@ -108,15 +108,15 @@ one commit and is recorded in the specification when it lands.
    a newline or comma between `match` and `recover` arms. Done.
 5. One overflow message, including negating the smallest `Int64`. Done.
 6. The 12 remaining `legacy_*` programs renamed and tidied. Done.
-7. `sol patch` reports the behavior check of `sol diff` (C6). Done, and
+7. `bone patch` reports the behavior check of `bone diff` (C6). Done, and
    it rejects a patch that newly breaks a contract unless given
-   `--accept-broken` (owner's decision). `sol merge` does not run the check
+   `--accept-broken` (owner's decision). `bone merge` does not run the check
    yet.
-8. The test suite's cost: measure compiling against running; `sol run` of a
+8. The test suite's cost: measure compiling against running; `bone run` of a
    built module; build each corpus program once per Wasm mode; Wasmtime's
    compilation cache; corpus tests that count their workers against
    `ctest -j`. Done: Binaryen is loaded only to emit Wasm (startup 146 ms
-   to 5 ms), `sol run` runs a built module, the corpus builds each program
+   to 5 ms), `bone run` runs a built module, the corpus builds each program
    once; the Wasm builds' suites went from about 130 s to 28 s. The cache
    was not needed.
 9. An error value nested more than 256 levels deep: the interpreter refuses
@@ -149,7 +149,7 @@ Left over:
 
 - A Linux Wasm CI job. The Linux Binaryen release ships only a static C++
   library, which the C-only link cannot use yet.
-- A Wasm-enabled `sol` spends about 0.13 s per launch loading Binaryen and
+- A Wasm-enabled `bone` spends about 0.13 s per launch loading Binaryen and
   Wasmtime, even for commands that do not use them. Load them on demand.
 
 ### 3. Fix front-end bugs and friction — done
@@ -157,7 +157,7 @@ Left over:
 - A trait with no implementation, and integer literals with `_` or out of
   range, no longer produce internal errors.
 - Runtime errors report `file:line:column`.
-- `sol run` and `sol test` have realistic default limits and `--max-steps` /
+- `bone run` and `bone test` have realistic default limits and `--max-steps` /
   `--max-depth` flags.
 - Exceeding the compiler's memory budget reports the real cause.
 - Entry-point typing no longer depends on the subcommand.
@@ -169,19 +169,19 @@ Left over:
 
 Design and ABI: [docs/wasm-backend.md](docs/wasm-backend.md). The backend
 compiles the IR the interpreter executes and mirrors the interpreter construct
-by construct. It is correct when `sol run --wasm` matches `sol run` on stdout,
+by construct. It is correct when `bone run --wasm` matches `bone run` on stdout,
 stderr and exit status for every case in `tests/programs/`.
 
 | Stage | Scope |
 | --- | --- |
-| 4.1 | Module skeleton, failure protocol, `Int64`/`Bool`/`()`, control flow, calls, contracts, `sol build`, `sol run --wasm`, the program corpus and its runner |
+| 4.1 | Module skeleton, failure protocol, `Int64`/`Bool`/`()`, control flow, calls, contracts, `bone build`, `bone run --wasm`, the program corpus and its runner |
 | 4.2 | `Text`, records, tuples, enums, `Option`/`Result`, distinct and refined types, patterns, `?`, places, `borrow`/`inout` |
 | 4.3 | Capabilities, host imports, hosted entry points, function values, handlers |
-| 4.4 | Generics, traits, `sol test --wasm` |
+| 4.4 | Generics, traits, `bone test --wasm` |
 
 All four stages are in. `tests/programs/wasm-unsupported.txt` is empty: every
 corpus case (192 when the backend landed) gives identical output under both
-back ends, as do the examples, E6, and `sol test --wasm`. The runner fails if a
+back ends, as do the examples, E6, and `bone test --wasm`. The runner fails if a
 case listed there starts working, so the list can only shrink if it is ever
 used again.
 
@@ -191,28 +191,28 @@ Left over:
   step, so step-limit failures are not comparable between back ends.
 - The interpreter's value-count and text-size budgets have no Wasm counterpart;
   memory exhaustion is the Wasm equivalent.
-- `sol test --wasm` recompiled the module for every test; it now compiles and
+- `bone test --wasm` recompiled the module for every test; it now compiles and
   instantiates it once per run.
 
 ### 5. Retire the old pipeline — done
 
-The MIR middle end (`src/mir*`, `include/sol/mir*`), the scalar, represented
+The MIR middle end (`src/mir*`, `include/bone/mir*`), the scalar, represented
 and checked-`Int64` Wasm emitters, the probe backend and the command that
 drove them are deleted, with their unit tests, the two emit CLI tests, the
 conformance fixtures only they used (their programs are in the corpus as
 `legacy_*` cases), the progress shims under `tests/support/`, and the front-end
 entry points only they called. The IR allocation-capture hooks went with them,
-so there are no test hooks left: the tests link the same `sol_compiler` library
-as `sol`. C under `src/` and `include/` went from 153,988 to 58,138 lines, C
+so there are no test hooks left: the tests link the same `bone_compiler` library
+as `bone`. C under `src/` and `include/` went from 153,988 to 58,138 lines, C
 under `tests/` from 112,722 to 20,400, and files under `tests/` from 1,668 to
 1,327. The only `slow` test left is `run_cli` in a Wasm build (it launches
-`sol` over a hundred times and each Wasm-enabled launch loads the Wasm
+`bone` over a hundred times and each Wasm-enabled launch loads the Wasm
 libraries, see step 2), so the nightly workflow is gone and the Wasm CI job
 runs that build's whole suite.
 
 ### 6. Turn on the Binaryen optimizer — done
 
-`-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's
+`-O` on `bone build`, `bone run --wasm` and `bone test --wasm` runs Binaryen's
 `-O3` pipeline (shrink level 0, call-free functions up to 40 expressions
 inlined); the corpus runs in both modes (`programs_wasm_optimized`, `slow`).
 Module bytes without and with `-O`: `game_of_life` 2,187 → 2,468,
@@ -239,14 +239,14 @@ the Wasm representation and in-place update:
   `ok`/`err`/`some`/`none`, `?` and the `success =>` / `failure =>` qualifiers
   are replaced by `fails<E>`, `fail`, `try`, `recover` and a runtime-checked
   `fails { … when … }` block in both back ends, and `Option` is an ordinary
-  generic enum in an embedded Sol prelude ([docs/failure.md](docs/failure.md),
+  generic enum in an embedded Bone prelude ([docs/failure.md](docs/failure.md),
   with the settled rules). The program corpus had 553 cases after this change.
-- **Intrinsics and the prelude.** The prelude (`src/prelude.sol`) declares
-  the built-in types and functions as Sol declarations; those marked
+- **Intrinsics and the prelude.** The prelude (`src/prelude.bone`) declares
+  the built-in types and functions as Bone declarations; those marked
   `@intrinsic` have no body and are implemented once in the interpreter and
   once in the Wasm backend: `List`, `Map`, `length` of text, lists and maps,
   `to_text`, `to_int`, `get` on a map and `remove`. `get` on a list and `keys`
-  are written in Sol. A call to `length` or `get` chooses the prelude
+  are written in Bone. A call to `length` or `get` chooses the prelude
   declaration by the type of its first argument.
 - **Text:** `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int`
   returning `Option<Int64>`.
@@ -283,7 +283,7 @@ and known gaps"):
 - In Wasm, `+=` on a text in a field, element or map value rebuilds the text,
   and memory is never freed within an entry call; in the interpreter, reading
   a long text out of a variable copies it.
-- A refinement predicate that constructs its own type is `SOL-WASM-001` in the
+- A refinement predicate that constructs its own type is `BONE-WASM-001` in the
   Wasm backend.
 - Nesting loops and quantifiers about 20 deep makes compilation very slow, and
   an expression with thousands of `+` terms hits the compiler's nesting limit
@@ -298,10 +298,10 @@ The compiler now implements the reviewed specification (v0.3).
 
 - Removed: `region` blocks, `modify` blocks, uninitialized `var x: T` with the
   definite-initialization analysis, `open enum` with its fallback-arm rule and
-  the open/closed facet in `sol diff`, the `edition` line, `function Type.name`
+  the open/closed facet in `bone diff`, the `edition` line, `function Type.name`
   declarations, `unreachable because { … }` (plain `unreachable` is implemented
-  in both back ends), the contract-ignoring interpreter policy, `sol effects`,
-  versioned `sol inspect` schemas and `schemas/`, the interpreter's cleanup
+  in both back ends), the contract-ignoring interpreter policy, `bone effects`,
+  versioned `bone inspect` schemas and `schemas/`, the interpreter's cleanup
   observer. `region`, `modify`, `open`, `edition` and `because` are ordinary
   identifiers. Named arguments out of declaration order are rejected.
 - Simplified: the ownership checker to value semantics (no move tracking for
@@ -309,15 +309,15 @@ The compiler now implements the reviewed specification (v0.3).
   moves the whole local); generics over data only (a capability or function
   type, or one that holds one, is not a type argument; values of a type
   parameter are copyable and comparable), with the capability-provenance
-  tracking that existed only for generic types removed; `sol fmt` adds and
+  tracking that existed only for generic types removed; `bone fmt` adds and
   removes trailing commas by the canonical rule.
 - Fixed: `Type.name(value)` without such a variant or operation is the
-  ordinary `SOL-TYPE-021`, not an internal error; a record, or an enum with no
+  ordinary `BONE-TYPE-021`, not an internal error; a record, or an enum with no
   base case, that contains itself is rejected.
-- Corpus 553 → 552 cases. New codes `SOL-TYPE-030` (named-argument order),
+- Corpus 553 → 552 cases. New codes `BONE-TYPE-030` (named-argument order),
   `-031` (self-containing type), `-032` (non-data type argument); deleted
-  `SOL-REGION-001`, `SOL-INITIALIZATION-001`, `SOL-PARSE-005`,
-  `SOL-PARSE-023`.
+  `BONE-REGION-001`, `BONE-INITIALIZATION-001`, `BONE-PARSE-005`,
+  `BONE-PARSE-023`.
 
 Left over:
 
@@ -326,13 +326,13 @@ Left over:
   not decided record literals.
 - A plain block statement cannot directly follow a statement that ends in a
   name: the `{` is read as a record literal on the same line, or is
-  `SOL-PARSE-015` on the next.
+  `BONE-PARSE-015` on the next.
 - The interpreter still takes a move-only value out of its local when the
   checker marked the use as a move, and the IR records that per use
   (`local_use`), with a validator that re-runs the analysis. Under value
   semantics the interpreter could always copy and the field could go.
-- `sol contracts --all` does not show the inferred effect row of a private
-  function, which `sol effects` did; the row of every declared signature is
+- `bone contracts --all` does not show the inferred effect row of a private
+  function, which `bone effects` did; the row of every declared signature is
   shown.
 - Capability provenance that remains, because declared capabilities still
   need it: the origin of each capability and bound operation (sets of entry
@@ -361,13 +361,13 @@ Decided with the owner on 2026-12-14; the decisions are recorded in
   bodies is an interface; `capability X: I { … }` implements it, and a wrapper
   is `capability W: I from source: capability S { … }`. Calls on an interface
   dispatch dynamically. `handle … with` is removed (EFF-9) and `handle` is an
-  identifier again. `sol run` rejects entry capabilities other than the
-  prelude's (SOL-RUN-003). `authority { result derives_from … }` is kept as
+  identifier again. `bone run` rejects entry capabilities other than the
+  prelude's (BONE-RUN-003). `authority { result derives_from … }` is kept as
   is (EFF-7).
 - **Done: interface follow-ups.** Interface dispatch counts as call-graph
   edges in the recursion check, and a call on a wrapper's source counts as
   structural recursion; a trait or interface implementation may declare fewer
-  effects than the declaration. Open: `sol_ir_callable_matches_requirement`
+  effects than the declaration. Open: `bone_ir_callable_matches_requirement`
   in `src/ir.c` re-derives trait dispatch the checker already decided;
   delete it rather than keep it in step with the checker.
 - **Done: a line starting with `-` begins a new match or `recover` arm**, so
@@ -395,57 +395,58 @@ Known smaller issues, to fix alongside:
 
 ### 9. Packaging
 
-- Path dependencies between packages. Done: a `sol.package` manifest names
+- Path dependencies between packages. Done: a `bone.package` manifest names
   dependencies by path, `use ledger.book.Account` reaches a dependency's
   public declarations, a package reached twice is loaded once, cycles are
   refused, implementations stay in the package of their trait or type
-  (`SOL-TYPE-040`), and a dependency's identities are qualified by its
+  (`BONE-TYPE-040`), and a dependency's identities are qualified by its
   directory relative to the root. A built module no longer reads any
   source, the root's or a dependency's (the self-describing module below).
-  Still to do: `sol merge` does not merge manifests.
+  Still to do: `bone merge` does not merge manifests.
 - A JavaScript host shim so built modules run in Node and browsers. Done:
-  `host/sol.mjs`, one dependency-free ES module (docs/wasm-backend.md,
+  `host/bone.mjs`, one dependency-free ES module (docs/wasm-backend.md,
   "JavaScript host"): it reads the description, converts JavaScript values to
   the entry's parameter types, serves `Console` and `Configuration`, and
-  throws failures with `sol run`'s code, message and location;
+  throws failures with `bone run`'s code, message and location;
   `programs_js_host` checks corpus programs through it under Node.
 - Stable, documented export names and failure codes for built modules.
   Done: docs/wasm-backend.md, "Module interface" (version 1): entry export,
-  memory and `sol_alloc`, failure globals and numbered codes, the imports
-  `sol:argument`, `Console.write` and `Configuration.read`; no WASI needed.
+  memory and `bone_alloc`, failure globals and numbered codes, the imports
+  `bone:argument`, `Console.write` and `Configuration.read`; no WASI needed.
   The module checks the refined values among its arguments itself, as the
   interpreter does, so a host only places values.
-- A built module that describes itself. Done: the custom section `sol` holds
+- A built module that describes itself. Done: the custom section `bone` holds
   a description (entry parameters and their types, file and line tables,
-  frame size) instead of the source and compiler identity; `sol run
-  module.wasm` needs no front end, and `sol run --wasm` runs the same
-  module the same way. `sol build` refuses entry points taking capabilities
+  frame size) instead of the source and compiler identity; `bone run
+  module.wasm` needs no front end, and `bone run --wasm` runs the same
+  module the same way. `bone build` refuses entry points taking capabilities
   the host does not supply.
 
 ### 10. Workspace cleanup and merge
 
 - Merge `v0.1-dev` to `master` and push, once the owner agrees.
-- Rename the language. "Sol" is a working name, and `.sol` collides with
-  Solidity's file extension. The rename covers the binary, the file extension
-  and the `sol_` / `SOL_` prefixes, and is done after step 5 so it does not
-  touch code that is about to be deleted. The name is the owner's choice and
-  is not chosen yet.
+- Done: the language is renamed from Sol to Bone, since `.sol` collides
+  with Solidity's file extension. The rename covers the binary (`bone`),
+  the file extension (`.bone`), the manifest (`bone.package`), the
+  prelude module (`bone.prelude`), the `bone_` / `BONE_` prefixes, the
+  diagnostic codes (`BONE-…`), JSON schema names, the Wasm custom section
+  and import module (`bone`), and the JavaScript host (`host/bone.mjs`).
 - Done: the previous team's worktrees and branches are removed, and the
   handoff archive is out of the repository's `.git` directory.
 
 ### C1. Compact contract view
 
-`sol contracts <file|package>` prints the checked program with implementations
+`bone contracts <file|package>` prints the checked program with implementations
 removed: type declarations in full, and for every function, capability
 operation and trait method its signature, effects, `requires`, `ensures`, and
 stable identity; refined types keep their predicates; tests appear by name.
 Public declarations by default, everything on request, or one declaration and
-what it depends on. The output is readable Sol-like text, not JSON
-(`sol inspect` output is about twenty times larger than the source it
+what it depends on. The output is readable Bone-like text, not JSON
+(`bone inspect` output is about twenty times larger than the source it
 describes). A summary reports the size of the view against the source and how
 many public functions state a postcondition.
 
-Status: `sol contracts [--all] [--stats]` exists (public declarations plus the
+Status: `bone contracts [--all] [--stats]` exists (public declarations plus the
 private types they mention, or everything; size and postcondition summary,
 and contracts that say nothing, on stderr). Not yet done: selecting one declaration and its dependencies.
 
@@ -457,7 +458,7 @@ and contracts that say nothing, on stderr). Not yet done: selecting one declarat
   calls needs a measure or `diverge` unless it recurses only on parts of a
   parameter, so a function without `diverge` ends. Implementation methods
   and capability operations with a body take a measure too.
-- Done: `sol contracts --evidence` runs every function that states a
+- Done: `bone contracts --evidence` runs every function that states a
   contract on its test calls and on generated inputs that satisfy `requires`,
   and prints above it whether the contract held, broke or stopped on a
   defect, with an input that shows it. The specification (Evidence status)
@@ -467,16 +468,16 @@ and contracts that say nothing, on stderr). Not yet done: selecting one declarat
   next to the bounds a refinement states against integer literals, also of
   `length(self)`); the input shown for a broken contract, a defect or a
   difference is shrunk while it fails the same way; `--seed N` on
-  `sol contracts --evidence`, `sol diff` and `sol patch` draws other inputs
+  `bone contracts --evidence`, `bone diff` and `bone patch` draws other inputs
   and is named in the report (CON-16).
-- Done: `sol contracts --stats` names public functions with no postcondition
+- Done: `bone contracts --stats` names public functions with no postcondition
   and conditions that say nothing: constant ones, and ones that restate the
   refinement of a result or parameter type (specification, Contracts that
   say nothing). The rules are syntactic; nothing is run to find these.
 
 ### C3. Contract delta
 
-`sol diff <old> <new>` compares two checked packages and reports, per stable
+`bone diff <old> <new>` compares two checked packages and reports, per stable
 identity: declarations added, removed or changed; signature, effect and
 capability changes; contracts strengthened, weakened or changed in a way the
 tool cannot classify. Anything it cannot decide is reported as unknown.
@@ -515,8 +516,8 @@ Source: the changed lines of a declaration whose implementation,
 documentation or comments changed, and the whole source of an added one. For
 a function whose body is all that changed, they are left out when the
 behavior was the same and no contract newly broken; `--source` shows every
-block, `--no-source` none. `--no-behavior` turns the runs off, and `sol
-patch` and `sol merge` print the facet lines and summary alone.
+block, `--no-source` none. `--no-behavior` turns the runs off, and `bone
+patch` and `bone merge` print the facet lines and summary alone.
 
 Inputs come from the parameter types, the literals of the function and what
 it calls, values already in the input, and functions of the same program that
@@ -569,8 +570,8 @@ Next:
   generator then builds only values that satisfy it. The pilot packages did
   not, which is why their contracts break on generated records.
 - Done: the check runs on its own, outside a diff, as
-  `sol contracts --evidence` (C2).
-- Give `sol patch` and `sol merge` the same lines for the declarations they
+  `bone contracts --evidence` (C2).
+- Give `bone patch` and `bone merge` the same lines for the declarations they
   touch.
 
 ### C4. Stronger contracts over data — done
@@ -599,7 +600,7 @@ least one implementation (about 9% of a package's declarations per run).
 
 What the pilot says to do before measuring again:
 
-- `sol diff` reports "behavior: unknown" for every changed body, so no change
+- `bone diff` reports "behavior: unknown" for every changed body, so no change
   to a body can be reviewed from the delta. Done since: the delta shows the
   changed lines of a declaration whose implementation or documentation
   changed, and the source of an added one; it runs each changed function
@@ -609,7 +610,7 @@ What the pilot says to do before measuring again:
 - Target and fingerprint lines are 38% of the `--targets` view. Leave them out
   of the default view and fetch them for the declarations a patch touches.
 - Show each file's `use` lines and the values of constants in the view; let
-  `sol patch` add a `use` line; add a query for every `match` and `recover`
+  `bone patch` add a `use` line; add a query for every `match` and `recover`
   on an enum.
 
 Second experiment, review only: 160 runs on two packages of about 3,500
@@ -638,10 +639,10 @@ What it says to do before measuring again:
 Changes are addressed to declarations by identity instead of to line ranges,
 and are rejected when the code they were written against has changed.
 
-- `sol show <package> <target>` prints one declaration's full source and its
+- `bone show <package> <target>` prints one declaration's full source and its
   fingerprint. A target is a stable token, a semantic ID, or `module::name`.
   This is the "open the implementation" step, so its use can be counted.
-- `sol patch <package> <patch-file>` applies a patch atomically. A patch is a
+- `bone patch <package> <patch-file>` applies a patch atomically. A patch is a
   list of operations — replace a declaration, add one to a module, remove one —
   each naming its target and, for replace and remove, the fingerprint it was
   written against. The patch format is plain text with the new declaration as
@@ -653,13 +654,13 @@ and are rejected when the code they were written against has changed.
 - Two patches that touch different declarations do not conflict; a real
   conflict surfaces as a stale fingerprint or a failed check.
 
-The first version is in: `sol show`, `sol patch`, and `sol contracts --targets`
+The first version is in: `bone show`, `bone patch`, and `bone contracts --targets`
 for obtaining targets and fingerprints without opening bodies. Known limits:
 
-- Done: `sol patch` reports the behavior lines of `sol diff` (C3) for the
+- Done: `bone patch` reports the behavior lines of `bone diff` (C3) for the
   declarations it touches, and rejects a patch that newly breaks a contract
-  unless given `--accept-broken`. `sol merge` does not run the check yet.
-- Not yet measured: both review experiments (C5) used `sol diff` and the
+  unless given `--accept-broken`. `bone merge` does not run the check yet.
+- Not yet measured: both review experiments (C5) used `bone diff` and the
   contract view; none has tested whether writing changes as patches by
   identity helps a writer.
 - Contract clauses are compared as text, so an equivalent rewording is reported
@@ -679,11 +680,11 @@ declaration.
 
 ### C7. Declaration-level merge
 
-The goal of semantic patching is that line-based merging of Sol code goes away:
+The goal of semantic patching is that line-based merging of Bone code goes away:
 two changes are combined by what they do to declarations, and a conflict is a
 statement about the program, not a pair of text hunks.
 
-- `sol merge <base> <ours> <theirs>` performs a three-way merge by declaration
+- `bone merge <base> <ours> <theirs>` performs a three-way merge by declaration
   identity. A declaration changed on one side is taken from that side; added
   and removed declarations are carried over; imports are recomputed from what
   the merged declarations use; the result is formatted and checked.
@@ -692,20 +693,20 @@ statement about the program, not a pair of text hunks.
   signature or contract that the other side's new code depends on (found by
   checking the merged program, which a text merge cannot do); or both sides
   added a declaration with the same identity.
-- Git integration: a merge driver (`*.sol merge=sol` in `.gitattributes`) so
-  `git merge` and `git rebase` delegate Sol files to `sol merge`. Git remains
+- Git integration: a merge driver (`*.bone merge=bone` in `.gitattributes`) so
+  `git merge` and `git rebase` delegate Bone files to `bone merge`. Git remains
   the transport and history store; its line-based merge is no longer used for
-  Sol code.
+  Bone code.
 - Not solved by this step: two changes to the body of the same declaration
   still conflict and need a decision, and content outside declarations
   (comments not attached to a declaration, declaration order within a file)
   needs a deterministic rule rather than a merge.
 
 Status: the first version is in, described in [docs/merging.md](docs/merging.md).
-`sol merge <base> <ours> <theirs> -o <dir>` merges packages, reports conflicts
+`bone merge <base> <ours> <theirs> -o <dir>` merges packages, reports conflicts
 with each side's contract delta, and reports a merged package that does not
 check as a semantic conflict naming the side that last changed each failing
-declaration. `sol merge-file` is the parse-only single-file form used as the git
+declaration. `bone merge-file` is the parse-only single-file form used as the git
 merge driver, with declaration-granularity conflict markers. Deviation from the
 plan above: `use` lines are merged three-way as a set per file rather than
 recomputed from what the merged declarations use.
@@ -753,7 +754,7 @@ source files as a rendering of that history rather than the thing being merged.
 - **An entry point's parameters are the program's inputs.** Capability
   parameters are supplied by the host; every other parameter, of any data
   type, takes one program argument in order (`Int64` in decimal, `Bool`,
-  `Text` as given, anything else in Sol literal syntax, refinements checked),
+  `Text` as given, anything else in Bone literal syntax, refinements checked),
   and a final `List<T>` takes the rest. A bad argument is a usage error (exit
   2) before the program starts. This replaced entry points that took one or
   two `Int64` values from a dedicated flag, and the `Arguments` capability;
@@ -769,4 +770,4 @@ stages of the workflow in the notes: change contracts, evidence bundles,
 architecture policy and runtime effect tracing. The specification
 (`docs/specification.typ`) describes the language as decided and gives the
 implementation status of each feature; its chapter "Later" and Appendix B list
-what is deferred and what is not part of Sol.
+what is deferred and what is not part of Bone.

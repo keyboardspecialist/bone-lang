@@ -1,12 +1,12 @@
-#include "sol/contract.h"
-#include "sol/diagnostic.h"
-#include "sol/effectcheck.h"
-#include "sol/hir.h"
-#include "sol/lexer.h"
-#include "sol/package.h"
-#include "sol/parser.h"
-#include "sol/source.h"
-#include "sol/typecheck.h"
+#include "bone/contract.h"
+#include "bone/diagnostic.h"
+#include "bone/effectcheck.h"
+#include "bone/hir.h"
+#include "bone/lexer.h"
+#include "bone/package.h"
+#include "bone/parser.h"
+#include "bone/source.h"
+#include "bone/typecheck.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -23,28 +23,28 @@ static int failures = 0;
     } while (0)
 
 typedef struct {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree syntax;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree syntax;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
 } TestCompilation;
 
 static bool compile_source(TestCompilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
-    sol_tokens_init(&compilation->tokens);
-    sol_diagnostics_init(&compilation->diagnostics);
-    sol_syntax_tree_init(&compilation->syntax);
-    sol_hir_module_init(&compilation->hir);
-    sol_type_table_init(&compilation->types);
-    sol_effect_table_init(&compilation->effects);
-    sol_contract_table_init(&compilation->contracts);
-    if (!sol_source_from_text(&compilation->source, "contracts.sol", text)
-        || !sol_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
-        || !sol_parse(
+    bone_tokens_init(&compilation->tokens);
+    bone_diagnostics_init(&compilation->diagnostics);
+    bone_syntax_tree_init(&compilation->syntax);
+    bone_hir_module_init(&compilation->hir);
+    bone_type_table_init(&compilation->types);
+    bone_effect_table_init(&compilation->effects);
+    bone_contract_table_init(&compilation->contracts);
+    if (!bone_source_from_text(&compilation->source, "contracts.bone", text)
+        || !bone_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
+        || !bone_parse(
             &compilation->source,
             &compilation->tokens,
             &compilation->syntax,
@@ -52,23 +52,23 @@ static bool compile_source(TestCompilation *compilation, const char *text) {
         )) {
         return false;
     }
-    if (sol_diagnostics_has_errors(&compilation->diagnostics)) return true;
-    if (!sol_hir_lower(
+    if (bone_diagnostics_has_errors(&compilation->diagnostics)) return true;
+    if (!bone_hir_lower(
         &compilation->source,
         &compilation->syntax,
         &compilation->hir,
         &compilation->diagnostics
     )) return false;
-    if (sol_diagnostics_has_errors(&compilation->diagnostics)) return true;
-    if (!sol_type_check(
+    if (bone_diagnostics_has_errors(&compilation->diagnostics)) return true;
+    if (!bone_type_check(
         &compilation->source,
         &compilation->syntax,
         &compilation->hir,
         &compilation->types,
         &compilation->diagnostics
     )) return false;
-    if (sol_diagnostics_has_errors(&compilation->diagnostics)) return true;
-    if (!sol_effect_check(
+    if (bone_diagnostics_has_errors(&compilation->diagnostics)) return true;
+    if (!bone_effect_check(
         &compilation->source,
         &compilation->syntax,
         &compilation->hir,
@@ -76,8 +76,8 @@ static bool compile_source(TestCompilation *compilation, const char *text) {
         &compilation->effects,
         &compilation->diagnostics
     )) return false;
-    if (sol_diagnostics_has_errors(&compilation->diagnostics)) return true;
-    return sol_contract_lower(
+    if (bone_diagnostics_has_errors(&compilation->diagnostics)) return true;
+    return bone_contract_lower(
         &compilation->source,
         &compilation->syntax,
         &compilation->hir,
@@ -89,14 +89,14 @@ static bool compile_source(TestCompilation *compilation, const char *text) {
 }
 
 static void free_compilation(TestCompilation *compilation) {
-    sol_contract_table_free(&compilation->contracts);
-    sol_effect_table_free(&compilation->effects);
-    sol_type_table_free(&compilation->types);
-    sol_hir_module_free(&compilation->hir);
-    sol_syntax_tree_free(&compilation->syntax);
-    sol_diagnostics_free(&compilation->diagnostics);
-    sol_tokens_free(&compilation->tokens);
-    sol_source_free(&compilation->source);
+    bone_contract_table_free(&compilation->contracts);
+    bone_effect_table_free(&compilation->effects);
+    bone_type_table_free(&compilation->types);
+    bone_hir_module_free(&compilation->hir);
+    bone_syntax_tree_free(&compilation->syntax);
+    bone_diagnostics_free(&compilation->diagnostics);
+    bone_tokens_free(&compilation->tokens);
+    bone_source_free(&compilation->source);
 }
 
 static size_t diagnostic_count(const TestCompilation *compilation, const char *code) {
@@ -111,7 +111,7 @@ static bool has_diagnostic(const TestCompilation *compilation, const char *code)
     return diagnostic_count(compilation, code) != 0;
 }
 
-static bool span_equals(const SolSource *source, SolSpan span, const char *text) {
+static bool span_equals(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = span.end - span.start;
     return strlen(text) == length
         && memcmp(source->text + span.start, text, length) == 0;
@@ -142,56 +142,56 @@ static void test_obligations_result_and_snapshots(void) {
         "enum Outcome<T, E> { ok(value: T), err(error: E) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.contracts.obligation_count == 7);
     CHECK(compilation.contracts.snapshot_count == 4);
     for (size_t index = 0; index < compilation.contracts.obligation_count; ++index) {
-        const SolObligation *obligation = &compilation.contracts.obligations[index];
-        CHECK(obligation->id == (SolObligationId)index);
+        const BoneObligation *obligation = &compilation.contracts.obligations[index];
+        CHECK(obligation->id == (BoneObligationId)index);
         CHECK(obligation->condition == index);
-        CHECK(obligation->predicate_type.kind == SOL_TYPE_BOOL);
+        CHECK(obligation->predicate_type.kind == BONE_TYPE_BOOL);
         /* Only a `fails` line has an error or an error pattern: a guard has
            its error and its condition, a pattern line its pattern alone. */
-        if (obligation->kind != SOL_CONTRACT_FAILS) {
-            CHECK(obligation->pattern == SOL_AST_NONE);
-            CHECK(obligation->error == SOL_AST_NONE);
-            CHECK(obligation->predicate != SOL_AST_NONE);
-        } else if (obligation->pattern == SOL_AST_NONE) {
-            CHECK(obligation->error != SOL_AST_NONE);
-            CHECK(obligation->predicate != SOL_AST_NONE);
+        if (obligation->kind != BONE_CONTRACT_FAILS) {
+            CHECK(obligation->pattern == BONE_AST_NONE);
+            CHECK(obligation->error == BONE_AST_NONE);
+            CHECK(obligation->predicate != BONE_AST_NONE);
+        } else if (obligation->pattern == BONE_AST_NONE) {
+            CHECK(obligation->error != BONE_AST_NONE);
+            CHECK(obligation->predicate != BONE_AST_NONE);
         } else {
-            CHECK(obligation->error == SOL_AST_NONE);
-            CHECK(obligation->predicate == SOL_AST_NONE);
+            CHECK(obligation->error == BONE_AST_NONE);
+            CHECK(obligation->predicate == BONE_AST_NONE);
         }
         CHECK(obligation->span.start < obligation->span.end);
     }
     CHECK(!compilation.contracts.obligations[0].result.available);
     CHECK(compilation.contracts.obligations[1].result.available);
-    CHECK(compilation.contracts.obligations[1].result.type.kind == SOL_TYPE_INT64);
+    CHECK(compilation.contracts.obligations[1].result.type.kind == BONE_TYPE_INT64);
     CHECK(compilation.contracts.obligations[2].result.available);
-    CHECK(compilation.contracts.obligations[2].result.type.kind == SOL_TYPE_INT64);
+    CHECK(compilation.contracts.obligations[2].result.type.kind == BONE_TYPE_INT64);
     CHECK(compilation.contracts.obligations[3].result.available);
-    CHECK(compilation.contracts.obligations[3].result.type.kind == SOL_TYPE_APPLICATION);
-    CHECK(compilation.contracts.obligations[4].kind == SOL_CONTRACT_ENSURES);
+    CHECK(compilation.contracts.obligations[3].result.type.kind == BONE_TYPE_APPLICATION);
+    CHECK(compilation.contracts.obligations[4].kind == BONE_CONTRACT_ENSURES);
     CHECK(compilation.contracts.obligations[4].result.available);
-    CHECK(compilation.contracts.obligations[4].result.type.kind == SOL_TYPE_INT64);
+    CHECK(compilation.contracts.obligations[4].result.type.kind == BONE_TYPE_INT64);
     CHECK(compilation.contracts.obligations[4].snapshot_count == 1);
     /* The `fails` lines: a guard with an entry-state condition, then an
        error pattern. */
     for (size_t index = 5; index < 7; ++index) {
-        const SolObligation *line = &compilation.contracts.obligations[index];
-        CHECK(line->kind == SOL_CONTRACT_FAILS);
-        CHECK(line->owner_kind == SOL_CONTRACT_OWNER_ITEM && line->owner == 4);
+        const BoneObligation *line = &compilation.contracts.obligations[index];
+        CHECK(line->kind == BONE_CONTRACT_FAILS);
+        CHECK(line->owner_kind == BONE_CONTRACT_OWNER_ITEM && line->owner == 4);
         CHECK(!line->result.available);
         CHECK(line->snapshot_count == 0);
     }
-    const SolObligation *guard = &compilation.contracts.obligations[5];
-    const SolObligation *line = &compilation.contracts.obligations[6];
+    const BoneObligation *guard = &compilation.contracts.obligations[5];
+    const BoneObligation *line = &compilation.contracts.obligations[6];
     CHECK(span_equals(&compilation.source, guard->span, "Failure.invalid when value < 0"));
-    CHECK(guard->pattern == SOL_AST_NONE);
+    CHECK(guard->pattern == BONE_AST_NONE);
     CHECK(guard->error < compilation.syntax.expression_count);
     CHECK(guard->predicate < compilation.syntax.expression_count);
     if (guard->error < compilation.syntax.expression_count
@@ -202,30 +202,30 @@ static void test_obligations_result_and_snapshots(void) {
             compilation.syntax.expressions[guard->predicate].span, "value < 0"));
     }
     CHECK(span_equals(&compilation.source, line->span, "Failure"));
-    CHECK(line->error == SOL_AST_NONE);
-    CHECK(line->predicate == SOL_AST_NONE);
+    CHECK(line->error == BONE_AST_NONE);
+    CHECK(line->predicate == BONE_AST_NONE);
     CHECK(line->pattern < compilation.syntax.pattern_count);
     if (line->pattern < compilation.syntax.pattern_count) {
         CHECK(span_equals(&compilation.source,
             compilation.syntax.patterns[line->pattern].span, "Failure"));
     }
     CHECK(compilation.contracts.obligations[2].snapshot_count == 2);
-    SolSnapshotId first = compilation.contracts.obligations[2].first_snapshot;
+    BoneSnapshotId first = compilation.contracts.obligations[2].first_snapshot;
     CHECK(first + 1 < compilation.contracts.snapshot_count);
     if (first + 1 < compilation.contracts.snapshot_count) {
         CHECK(compilation.contracts.snapshots[first].id != compilation.contracts.snapshots[first + 1].id);
-        CHECK(compilation.contracts.snapshots[first].type.kind == SOL_TYPE_INT64);
+        CHECK(compilation.contracts.snapshots[first].type.kind == BONE_TYPE_INT64);
     }
 
-    SolType wrapped = compilation.types.definitions[3];
-    const SolTypeApplication *application = sol_type_application(&compilation.types, wrapped);
+    BoneType wrapped = compilation.types.definitions[3];
+    const BoneTypeApplication *application = bone_type_application(&compilation.types, wrapped);
     CHECK(application != NULL);
     if (application != NULL) {
-        const SolType *arguments = NULL;
+        const BoneType *arguments = NULL;
         size_t argument_count = 0;
-        CHECK(application->constructor == SOL_TYPE_CONSTRUCTOR_USER);
+        CHECK(application->constructor == BONE_TYPE_CONSTRUCTOR_USER);
         CHECK(application->definition == 5);
-        CHECK(sol_type_application_arguments(
+        CHECK(bone_type_application_arguments(
             &compilation.types,
             wrapped,
             &arguments,
@@ -233,22 +233,22 @@ static void test_obligations_result_and_snapshots(void) {
         ));
         CHECK(argument_count == 2);
         if (arguments != NULL) {
-            CHECK(arguments[0].kind == SOL_TYPE_INT64);
-            CHECK(arguments[1].kind == SOL_TYPE_NOMINAL);
+            CHECK(arguments[0].kind == BONE_TYPE_INT64);
+            CHECK(arguments[1].kind == BONE_TYPE_NOMINAL);
         }
     }
 
     bool found_definition = false;
     bool found_parameter = false;
     for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        const SolExpr *expression = &compilation.syntax.expressions[index];
-        if (expression->kind != SOL_EXPR_PATH) continue;
+        const BoneExpr *expression = &compilation.syntax.expressions[index];
+        if (expression->kind != BONE_EXPR_PATH) continue;
         if (span_equals(&compilation.source, expression->as.name, "positive")
-            && compilation.hir.resolutions[index].kind == SOL_RESOLUTION_DEFINITION) {
+            && compilation.hir.resolutions[index].kind == BONE_RESOLUTION_DEFINITION) {
             found_definition = true;
         }
         if (span_equals(&compilation.source, expression->as.name, "value")
-            && compilation.hir.resolutions[index].kind == SOL_RESOLUTION_LOCAL) {
+            && compilation.hir.resolutions[index].kind == BONE_RESOLUTION_LOCAL) {
             found_parameter = true;
         }
     }
@@ -267,15 +267,15 @@ static void test_member_contract_ownership(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.contracts.obligation_count == 2);
     for (size_t index = 0; index < 2; ++index) {
         CHECK(compilation.contracts.obligations[index].owner_kind
-            == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER);
+            == BONE_CONTRACT_OWNER_CAPABILITY_MEMBER);
         CHECK(compilation.contracts.obligations[index].owner == 0);
     }
     CHECK(compilation.contracts.obligations[1].result.available);
-    CHECK(compilation.contracts.obligations[1].result.type.kind == SOL_TYPE_INT64);
+    CHECK(compilation.contracts.obligations[1].result.type.kind == BONE_TYPE_INT64);
     free_compilation(&compilation);
 }
 
@@ -292,17 +292,17 @@ static void test_generic_contract_templates(void) {
         "function second() -> Text effects { pure } { return identity<Text>(\"x\") }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.contracts.obligation_count == 2);
     CHECK(compilation.contracts.snapshot_count == 2);
-    CHECK(compilation.contracts.obligations[0].result.type.kind == SOL_TYPE_PARAMETER);
-    CHECK(compilation.contracts.obligations[1].result.type.kind == SOL_TYPE_PARAMETER);
+    CHECK(compilation.contracts.obligations[0].result.type.kind == BONE_TYPE_PARAMETER);
+    CHECK(compilation.contracts.obligations[1].result.type.kind == BONE_TYPE_PARAMETER);
     size_t identity_calls = 0;
     for (size_t expression = 0; expression < compilation.syntax.expression_count; ++expression) {
-        const SolCallInstantiation *instantiation = sol_type_call_instantiation(
+        const BoneCallInstantiation *instantiation = bone_type_call_instantiation(
             &compilation.types,
             expression
         );
@@ -323,7 +323,7 @@ static void test_effect_row_call_contract_purity(void) {
         "{ return value }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-002") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 1);
     CHECK(compilation.contracts.obligation_count == 2);
     free_compilation(&compilation);
 }
@@ -336,7 +336,7 @@ static void test_signature_scope_boundaries(void) {
         "{ let hidden = value\nreturn hidden }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, body_local));
-    CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-RESOLVE-002"));
     free_compilation(&compilation);
 
     static const char fresh_conditions[] =
@@ -345,7 +345,7 @@ static void test_signature_scope_boundaries(void) {
         "requires { { let temporary = true\ntemporary }, temporary }\n"
         "{ return 1 }\n";
     CHECK(compile_source(&compilation, fresh_conditions));
-    CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-RESOLVE-002"));
     free_compilation(&compilation);
 
     static const char private_source[] =
@@ -357,7 +357,7 @@ static void test_signature_scope_boundaries(void) {
         "    { return argument }\n"
         "}\n";
     CHECK(compile_source(&compilation, private_source));
-    CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-RESOLVE-002"));
     free_compilation(&compilation);
 }
 
@@ -368,7 +368,7 @@ static void test_contract_type_errors(void) {
         "requires { value } { return value }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, non_bool));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-001"));
     free_compilation(&compilation);
 
     /* A `fails` pattern line needs a function that can fail. */
@@ -377,8 +377,8 @@ static void test_contract_type_errors(void) {
         "function sample() -> Int64 effects { pure }\n"
         "fails { Int64, Bool } { return 1 }\n";
     CHECK(compile_source(&compilation, fails_without_failure));
-    CHECK(diagnostic_count(&compilation, "SOL-FAIL-007") == 2);
-    if (diagnostic_count(&compilation, "SOL-FAIL-007") == 2) {
+    CHECK(diagnostic_count(&compilation, "BONE-FAIL-007") == 2);
+    if (diagnostic_count(&compilation, "BONE-FAIL-007") == 2) {
         CHECK(span_equals(
             &compilation.source,
             compilation.diagnostics.items[0].span,
@@ -400,7 +400,7 @@ static void test_contract_type_errors(void) {
         "function sample() -> Int64 effects { fails<Failure> }\n"
         "fails { invalid, missing, Other } { return 1 }\n";
     CHECK(compile_source(&compilation, fails_foreign_error));
-    CHECK(diagnostic_count(&compilation, "SOL-FAIL-007") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-FAIL-007") == 2);
     free_compilation(&compilation);
 
     /* The condition and the error of a guard see the entry state only. */
@@ -412,16 +412,16 @@ static void test_contract_type_errors(void) {
         "    Failure.invalid when result == 1, Failure.invalid when old(value) == 1\n"
         "} { return 1 }\n";
     CHECK(compile_source(&compilation, fails_entry_state));
-    CHECK(diagnostic_count(&compilation, "SOL-PARSE-017") == 2);
-    CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-003"));
+    CHECK(diagnostic_count(&compilation, "BONE-PARSE-017") == 2);
+    CHECK(!has_diagnostic(&compilation, "BONE-CONTRACT-003"));
     free_compilation(&compilation);
     static const char fails_entry_error[] =
         "module fails_entry_error\n"
         "function sample(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { result when value > 1, old(value) when value > 2 } { return 1 }\n";
     CHECK(compile_source(&compilation, fails_entry_error));
-    CHECK(diagnostic_count(&compilation, "SOL-PARSE-017") == 2);
-    CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-003"));
+    CHECK(diagnostic_count(&compilation, "BONE-PARSE-017") == 2);
+    CHECK(!has_diagnostic(&compilation, "BONE-CONTRACT-003"));
     free_compilation(&compilation);
 
     static const char fails_non_bool[] =
@@ -430,7 +430,7 @@ static void test_contract_type_errors(void) {
         "function sample(value: Int64) -> Int64 effects { fails<Failure> }\n"
         "fails { Failure.invalid when value } { return value }\n";
     CHECK(compile_source(&compilation, fails_non_bool));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-001"));
     free_compilation(&compilation);
 
     static const char old_forms[] =
@@ -439,7 +439,7 @@ static void test_contract_type_errors(void) {
         "ensures { old(old(value)) == value, old(result) == value }\n"
         "{ return value }\n";
     CHECK(compile_source(&compilation, old_forms));
-    CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-003") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-003") == 2);
     free_compilation(&compilation);
 
     static const char result_requires[] =
@@ -447,7 +447,7 @@ static void test_contract_type_errors(void) {
         "function sample() -> Int64 effects { pure }\n"
         "requires { result == 1 } { return 1 }\n";
     CHECK(compile_source(&compilation, result_requires));
-    CHECK(has_diagnostic(&compilation, "SOL-PARSE-017"));
+    CHECK(has_diagnostic(&compilation, "BONE-PARSE-017"));
     free_compilation(&compilation);
 }
 
@@ -473,10 +473,10 @@ static void test_purity_and_effect_firewall(void) {
         "{ return value }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (diagnostic_count(&compilation, "SOL-CONTRACT-002") != 2) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (diagnostic_count(&compilation, "BONE-CONTRACT-002") != 2) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-002") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 2);
     CHECK(compilation.effects.functions != NULL);
     if (compilation.effects.functions != NULL) {
         CHECK(compilation.effects.functions[3].count == 0);
@@ -492,10 +492,10 @@ static void test_purity_and_effect_firewall(void) {
         "ensures { if result { true } else { return true } }\n"
         "{ return true }\n";
     CHECK(compile_source(&compilation, forbidden));
-    if (diagnostic_count(&compilation, "SOL-CONTRACT-002") != 2) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (diagnostic_count(&compilation, "BONE-CONTRACT-002") != 2) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-002") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 2);
     free_compilation(&compilation);
 
     /* A predicate cannot fail: neither by calling something that can, in
@@ -510,10 +510,10 @@ static void test_purity_and_effect_firewall(void) {
         "fails { Failure.invalid when try fallible() }\n"
         "{ return true }\n";
     CHECK(compile_source(&compilation, failing_predicates));
-    if (diagnostic_count(&compilation, "SOL-FAIL-008") != 3) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (diagnostic_count(&compilation, "BONE-FAIL-008") != 3) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(diagnostic_count(&compilation, "SOL-FAIL-008") == 3);
+    CHECK(diagnostic_count(&compilation, "BONE-FAIL-008") == 3);
     free_compilation(&compilation);
 
     /* Nor can a contract expression call something that takes an inout
@@ -528,10 +528,10 @@ static void test_purity_and_effect_firewall(void) {
         "fails { 1 when bump(inout x), next(inout x) when x > 0 }\n"
         "{ return x }\n";
     CHECK(compile_source(&compilation, inout_predicates));
-    if (diagnostic_count(&compilation, "SOL-CONTRACT-002") != 3) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (diagnostic_count(&compilation, "BONE-CONTRACT-002") != 3) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-002") == 3);
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 3);
     CHECK(compilation.diagnostics.count == 3);
     free_compilation(&compilation);
 
@@ -542,19 +542,19 @@ static void test_purity_and_effect_firewall(void) {
         "requires { if true { true } else { fail Failure.invalid } }\n"
         "{ return true }\n";
     CHECK(compile_source(&compilation, fail_in_predicate));
-    CHECK(has_diagnostic(&compilation, "SOL-PARSE-022"));
+    CHECK(has_diagnostic(&compilation, "BONE-PARSE-022"));
     free_compilation(&compilation);
 }
 
 static bool tables_equal(
-    const SolContractTable *left,
-    const SolContractTable *right
+    const BoneContractTable *left,
+    const BoneContractTable *right
 ) {
     if (left->obligation_count != right->obligation_count
         || left->snapshot_count != right->snapshot_count) return false;
     for (size_t index = 0; index < left->obligation_count; ++index) {
-        const SolObligation *a = &left->obligations[index];
-        const SolObligation *b = &right->obligations[index];
+        const BoneObligation *a = &left->obligations[index];
+        const BoneObligation *b = &right->obligations[index];
         if (a->id != b->id || a->condition != b->condition
             || a->owner_kind != b->owner_kind || a->owner != b->owner
             || a->kind != b->kind || a->pattern != b->pattern
@@ -569,8 +569,8 @@ static bool tables_equal(
             || a->snapshot_count != b->snapshot_count) return false;
     }
     for (size_t index = 0; index < left->snapshot_count; ++index) {
-        const SolSnapshot *a = &left->snapshots[index];
-        const SolSnapshot *b = &right->snapshots[index];
+        const BoneSnapshot *a = &left->snapshots[index];
+        const BoneSnapshot *b = &right->snapshots[index];
         if (a->id != b->id || a->obligation != b->obligation
             || a->old_expression != b->old_expression || a->operand != b->operand
             || a->type.kind != b->type.kind || a->type.definition != b->type.definition) {
@@ -595,8 +595,8 @@ static void test_table_determinism(void) {
     TestCompilation second;
     CHECK(compile_source(&first, text));
     CHECK(compile_source(&second, text));
-    CHECK(!sol_diagnostics_has_errors(&first.diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&second.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&first.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&second.diagnostics));
     CHECK(tables_equal(&first.contracts, &second.contracts));
 
     free_compilation(&first);
@@ -611,7 +611,7 @@ static void test_trait_method_contract_purity(void) {
         "function checked(value: Int64) -> Text effects { pure } requires { value.show() == value.show() } { return value.show() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, pure));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     static const char effectful[] =
@@ -620,7 +620,7 @@ static void test_trait_method_contract_purity(void) {
         "implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return \"ok\" } }\n"
         "function checked(value: Int64) -> Text effects { panic } requires { value.load() == value.load() } { return value.load() }\n";
     CHECK(compile_source(&compilation, effectful));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-002"));
     free_compilation(&compilation);
 }
 
@@ -635,22 +635,22 @@ static void test_refinement_contracts_and_distinct_construction(void) {
         "requires { Meter(value) == Meter(value) } { return true }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, valid));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     /* Generic refinement predicates remain declaration templates, not call-site obligations. */
     CHECK(compilation.contracts.obligation_count == 3);
-    CHECK(compilation.contracts.obligations[0].owner_kind == SOL_CONTRACT_OWNER_TYPE);
+    CHECK(compilation.contracts.obligations[0].owner_kind == BONE_CONTRACT_OWNER_TYPE);
     CHECK(compilation.contracts.obligations[0].owner == 0);
-    CHECK(compilation.contracts.obligations[0].predicate_type.kind == SOL_TYPE_BOOL);
+    CHECK(compilation.contracts.obligations[0].predicate_type.kind == BONE_TYPE_BOOL);
     CHECK(!compilation.contracts.obligations[0].result.available);
     CHECK(compilation.contracts.obligations[0].snapshot_count == 0);
     size_t constructions = 0;
-    for (SolExprId expression = 0;
+    for (BoneExprId expression = 0;
         expression < compilation.types.construction_count;
         ++expression) {
-        if (sol_type_construction(&compilation.types, expression) != NULL) ++constructions;
+        if (bone_type_construction(&compilation.types, expression) != NULL) ++constructions;
     }
     CHECK(constructions == 2);
 
@@ -660,7 +660,7 @@ static void test_refinement_contracts_and_distinct_construction(void) {
         "module refined_non_bool\n"
         "type Invalid = refined Int64 where self\n";
     CHECK(compile_source(&compilation, non_bool));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-001"));
     free_compilation(&compilation);
 
     static const char effectful[] =
@@ -668,21 +668,21 @@ static void test_refinement_contracts_and_distinct_construction(void) {
         "function read() -> Int64 effects { panic } { return 1 }\n"
         "type Invalid = refined Int64 where read() > 0\n";
     CHECK(compile_source(&compilation, effectful));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-002"));
     free_compilation(&compilation);
 
     static const char old_unavailable[] =
         "module refined_old\n"
         "type Invalid = refined Int64 where old(self) == self\n";
     CHECK(compile_source(&compilation, old_unavailable));
-    CHECK(has_diagnostic(&compilation, "SOL-PARSE-017"));
+    CHECK(has_diagnostic(&compilation, "BONE-PARSE-017"));
     free_compilation(&compilation);
 
     static const char result_unavailable[] =
         "module refined_result\n"
         "type Invalid = refined Int64 where self == result\n";
     CHECK(compile_source(&compilation, result_unavailable));
-    CHECK(has_diagnostic(&compilation, "SOL-PARSE-017"));
+    CHECK(has_diagnostic(&compilation, "BONE-PARSE-017"));
     free_compilation(&compilation);
 }
 
@@ -695,10 +695,10 @@ static void test_function_valued_distinct_construction(void) {
         "requires { source(1) == 1 } { return Callback(source) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.types.function_coercion_count == 1);
     CHECK(compilation.contracts.obligation_count == 1);
     free_compilation(&compilation);
@@ -709,13 +709,13 @@ static void test_loops_forbidden_in_predicates(void) {
     CHECK(compile_source(&compilation,
         "module loop_contract\n"
         "function bad() -> Bool requires { loop { break } true } { return true }\n"));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module loop_refinement\n"
         "type Bad = refined Int64 where loop { break }\n"));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -725,33 +725,33 @@ static void test_mutation_forbidden_in_predicates(void) {
         "module mutable_contract\n"
         "function bad() -> Bool requires { var value = true value = false value } "
         "{ return true }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-PARSE-011"));
+    CHECK(has_diagnostic(&compilation, "BONE-PARSE-011"));
     free_compilation(&compilation);
     CHECK(compile_source(&compilation,
         "module nested_mutable_contract\n"
         "function bad() -> Bool requires { if true { let value = true\nvalue } "
         "else { true } } { return true }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolStatement *nested = NULL;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneStatement *nested = NULL;
     for (size_t index = 0; index < compilation.syntax.statement_count; ++index) {
-        SolStatement *statement = &compilation.syntax.statements[index];
-        if (statement->kind == SOL_STATEMENT_LET && statement->next != SOL_AST_NONE) {
+        BoneStatement *statement = &compilation.syntax.statements[index];
+        if (statement->kind == BONE_STATEMENT_LET && statement->next != BONE_AST_NONE) {
             nested = statement;
             break;
         }
     }
     CHECK(nested != NULL);
     if (nested != NULL) {
-        nested->kind = SOL_STATEMENT_VAR;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(sol_contract_lower(&compilation.source, &compilation.syntax,
+        nested->kind = BONE_STATEMENT_VAR;
+        bone_contract_table_free(&compilation.contracts);
+        bone_contract_table_init(&compilation.contracts);
+        bone_diagnostics_free(&compilation.diagnostics);
+        bone_diagnostics_init(&compilation.diagnostics);
+        CHECK(bone_contract_lower(&compilation.source, &compilation.syntax,
             &compilation.hir, &compilation.types, &compilation.effects,
             &compilation.contracts, &compilation.diagnostics));
-        CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-002"));
-        nested->kind = SOL_STATEMENT_LET;
+        CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-002"));
+        nested->kind = BONE_STATEMENT_LET;
     }
     free_compilation(&compilation);
 
@@ -759,7 +759,7 @@ static void test_mutation_forbidden_in_predicates(void) {
         "module bounded_contract\n"
         "function bad() -> Bool requires { var value: Bool value = true "
         "value += true value } { return true }\n"));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -769,20 +769,20 @@ static void test_loop_proof_templates_and_termination(void) {
         "module loop_templates\n"
         "function run(flag: Bool) -> () effects { pure } { while flag "
         "invariant { flag, true } decreases { 1 } { break } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.contracts.loop_obligation_count == 6);
-    SolLoopObligationKind expected[] = {
-        SOL_LOOP_OBLIGATION_INVARIANT_ENTRY,
-        SOL_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
-        SOL_LOOP_OBLIGATION_INVARIANT_ENTRY,
-        SOL_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
-        SOL_LOOP_OBLIGATION_DECREASES_NONNEGATIVE,
-        SOL_LOOP_OBLIGATION_DECREASES_STRICT,
+    BoneLoopObligationKind expected[] = {
+        BONE_LOOP_OBLIGATION_INVARIANT_ENTRY,
+        BONE_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
+        BONE_LOOP_OBLIGATION_INVARIANT_ENTRY,
+        BONE_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
+        BONE_LOOP_OBLIGATION_DECREASES_NONNEGATIVE,
+        BONE_LOOP_OBLIGATION_DECREASES_STRICT,
     };
     for (size_t index = 0;
         index < compilation.contracts.loop_obligation_count;
         ++index) {
-        const SolLoopObligation *obligation
+        const BoneLoopObligation *obligation
             = &compilation.contracts.loop_obligations[index];
         CHECK(obligation->id == index);
         CHECK(obligation->kind == expected[index]);
@@ -794,7 +794,7 @@ static void test_loop_proof_templates_and_termination(void) {
         "module missing_decreases\n"
         "function run(flag: Bool) -> () effects { pure } "
         "{ while flag { continue } }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-006"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-006"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -804,14 +804,14 @@ static void test_loop_proof_templates_and_termination(void) {
         "function finite() -> () effects { pure } { loop { break } }\n"
         "function unreachable_loop() -> () effects { pure } "
         "{ return ()\nloop { continue } }\n"));
-    CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-006"));
+    CHECK(!has_diagnostic(&compilation, "BONE-CONTRACT-006"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module symbolic_policy\n"
         "function run<effects E>(callback: function() -> () effects E, flag: Bool) "
         "-> () effects { E } { callback()\nwhile flag { continue } }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-006"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-006"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -819,7 +819,7 @@ static void test_loop_proof_templates_and_termination(void) {
         "function noisy() -> Bool effects { panic } { return true }\n"
         "function run() -> () effects { pure } "
         "{ loop invariant { noisy() } { break } }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-002"));
     free_compilation(&compilation);
 }
 
@@ -829,14 +829,14 @@ static void test_tuple_contract_purity_and_metadata(void) {
         "module tuple_contracts\n"
         "function valid(value: (Int64, Bool)) -> Bool "
             "requires { (value.0, value.1) == (1, true) } { return true }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module tuple_contract_effect\n"
         "function noisy() -> Int64 effects { panic } { return 1 }\n"
         "function bad() -> Bool requires { (noisy(), true).0 == 1 } { return true }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-002"));
     free_compilation(&compilation);
 }
 
@@ -847,11 +847,11 @@ static void test_match_guard_contract_traversal(void) {
         "function check(value: Bool) -> Bool effects { pure }\n"
         "ensures { match value { true if old(value) => true, true => true, false => true } }\n"
         "{ return value }\n"));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.contracts.snapshot_count == 1);
     free_compilation(&compilation);
 
@@ -861,7 +861,7 @@ static void test_match_guard_contract_traversal(void) {
         "function check(value: Box) -> Bool effects { pure }\n"
         "requires { match value { box((true, _)) => true, box((false, _)) => true } }\n"
         "{ return true }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -870,50 +870,50 @@ static void test_match_guard_contract_traversal(void) {
    (lists and maps are prelude types). Returns how many diagnostics have
    code, or for a NULL code whether there is any error; renders them then. */
 static size_t prelude_code_count(const char *text, const char *code) {
-    SolPackage package;
-    SolDiagnostics diagnostics;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    sol_hir_module_init(&hir);
-    sol_type_table_init(&types);
-    sol_effect_table_init(&effects);
-    sol_contract_table_init(&contracts);
-    const char *const paths[] = {"data.sol"};
+    BonePackage package;
+    BoneDiagnostics diagnostics;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    bone_hir_module_init(&hir);
+    bone_type_table_init(&types);
+    bone_effect_table_init(&effects);
+    bone_contract_table_init(&contracts);
+    const char *const paths[] = {"data.bone"};
     const char *const texts[] = {text};
     char error[256] = "";
-    bool loaded = sol_package_load_texts(&package, "data.sol", false, 1, paths, texts,
+    bool loaded = bone_package_load_texts(&package, "data.bone", false, 1, paths, texts,
         &diagnostics, error, sizeof(error));
     CHECK(loaded);
-    if (loaded && !sol_diagnostics_has_errors(&diagnostics)
-        && sol_hir_lower(&package.source, &package.syntax, &hir, &diagnostics)
-        && !sol_diagnostics_has_errors(&diagnostics)
-        && sol_type_check(&package.source, &package.syntax, &hir, &types, &diagnostics)
-        && !sol_diagnostics_has_errors(&diagnostics)
-        && sol_effect_check(&package.source, &package.syntax, &hir, &types, &effects,
+    if (loaded && !bone_diagnostics_has_errors(&diagnostics)
+        && bone_hir_lower(&package.source, &package.syntax, &hir, &diagnostics)
+        && !bone_diagnostics_has_errors(&diagnostics)
+        && bone_type_check(&package.source, &package.syntax, &hir, &types, &diagnostics)
+        && !bone_diagnostics_has_errors(&diagnostics)
+        && bone_effect_check(&package.source, &package.syntax, &hir, &types, &effects,
             &diagnostics)
-        && !sol_diagnostics_has_errors(&diagnostics)) {
-        (void)sol_contract_lower(&package.source, &package.syntax, &hir, &types, &effects,
+        && !bone_diagnostics_has_errors(&diagnostics)) {
+        (void)bone_contract_lower(&package.source, &package.syntax, &hir, &types, &effects,
             &contracts, &diagnostics);
     }
     size_t count = 0;
     if (code == NULL) {
-        count = sol_diagnostics_has_errors(&diagnostics) ? 1 : 0;
-        if (count != 0) sol_package_diagnostics_render_human(stderr, &package, &diagnostics);
+        count = bone_diagnostics_has_errors(&diagnostics) ? 1 : 0;
+        if (count != 0) bone_package_diagnostics_render_human(stderr, &package, &diagnostics);
     } else {
         for (size_t index = 0; index < diagnostics.count; ++index) {
             count += strcmp(diagnostics.items[index].code, code) == 0;
         }
     }
-    sol_contract_table_free(&contracts);
-    sol_effect_table_free(&effects);
-    sol_type_table_free(&types);
-    sol_hir_module_free(&hir);
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_contract_table_free(&contracts);
+    bone_effect_table_free(&effects);
+    bone_type_table_free(&types);
+    bone_hir_module_free(&hir);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
     return count;
 }
 
@@ -947,20 +947,20 @@ static void test_quantifiers_and_for_loops(void) {
         "}\n"
         "function f(c: capability Console, xs: List<Text>) -> Bool "
         "effects { console.write<c> } { return all x in xs { c.write(x) } }\n",
-        "SOL-EFFECT-010") != 0);
+        "BONE-EFFECT-010") != 0);
     CHECK(prelude_code_count(
         "module inout_call\n"
         "function g(xs: inout List<Int64>) -> Bool effects { pure } { return true }\n"
         "function f(xs: List<Int64>) -> Bool effects { pure } "
         "{ var ys = xs\nreturn any x in xs { g(inout ys) } }\n",
-        "SOL-EFFECT-010") != 0);
+        "BONE-EFFECT-010") != 0);
     /* `old(...)` cannot read a name the quantifier binds. */
     CHECK(prelude_code_count(
         "module old_bound\n"
         "function bump(values: inout List<Int64>) -> () effects { pure }\n"
         "ensures { all i in 0 .. length(values) { values[i] == old(values[i]) + 1 } }\n"
         "{ for i in 0 .. length(values) { values[i] += 1 } }\n",
-        "SOL-CONTRACT-003") != 0);
+        "BONE-CONTRACT-003") != 0);
 
     /* `for` loops need neither `decreases` nor `diverge`. */
     CHECK(prelude_code_count(
@@ -978,7 +978,7 @@ static void test_quantifiers_and_for_loops(void) {
         "    var n = 0\n"
         "    for x in xs { var i = 0\nwhile i < x { i += 1 }\nn += i }\n"
         "    return n\n"
-        "}\n", "SOL-CONTRACT-006") != 0);
+        "}\n", "BONE-CONTRACT-006") != 0);
     CHECK(prelude_code_count(
         "module measured\n"
         "function total(xs: List<Int64>) -> Int64 effects { pure } {\n"

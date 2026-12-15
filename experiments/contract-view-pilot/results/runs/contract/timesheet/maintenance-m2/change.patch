@@ -1,4 +1,4 @@
-sol-patch 1
+bone-patch 1
 
 replace payroll.pay::overtime_threshold
 base fp:9b76cfdd1e5c70af

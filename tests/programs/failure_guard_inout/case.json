@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "scalar_written_ensures_checked",
@@ -83,7 +83,7 @@
       "args": ["6", "30"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] failure_guard_inout/main.sol:26:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] failure_guard_inout/main.bone:26:11: ensures contract was not satisfied\n"
     },
     {
       "name": "wrong_ensures_not_checked_after_guard",

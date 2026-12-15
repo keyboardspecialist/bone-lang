@@ -1,6 +1,6 @@
-diff -ruN before/loading.sol after/loading.sol
---- before/loading.sol
-+++ after/loading.sol
+diff -ruN before/loading.bone after/loading.bone
+--- before/loading.bone
++++ after/loading.bone
 @@ -20,8 +20,8 @@
  /// to those of its parcels.
  public type Load = refined RawLoad where self.grams == (sum p in self.parcels { p.weight.value }) && self.liters == (sum p in self.parcels { p.volume.value })
@@ -71,9 +71,9 @@ diff -ruN before/loading.sol after/loading.sol
                  let raw = loads[index].value
                  loads[index] = Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
                  placed = true
-diff -ruN before/schedule.sol after/schedule.sol
---- before/schedule.sol
-+++ after/schedule.sol
+diff -ruN before/schedule.bone after/schedule.bone
+--- before/schedule.bone
++++ after/schedule.bone
 @@ -2,7 +2,6 @@
  
  use dispatch.fleet.Vehicle
@@ -103,9 +103,9 @@ diff -ruN before/schedule.sol after/schedule.sol
          }
      }
      return DayPlan { assignment = assignment, routes = routes }
-diff -ruN before/tests.sol after/tests.sol
---- before/tests.sol
-+++ after/tests.sol
+diff -ruN before/tests.bone after/tests.bone
+--- before/tests.bone
++++ after/tests.bone
 @@ -242,7 +242,7 @@
      let fleet = [vehicle("small", Kind.van, 10, 100), vehicle("big", Kind.van, 20, 100)]
      let parcels = [parcel("a", 0, 0, 6000, Priority.standard, 480, 600), parcel("b", 0, 0, 15000, Priority.standard, 480, 600), parcel("c", 0, 0, 9000, Priority.standard, 480, 600)]

@@ -1,8 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "sol/wasm_host.h"
+#include "bone/wasm_host.h"
 
-#include "sol/wasm_emit.h"
+#include "bone/wasm_emit.h"
 
 #include <wasm.h>
 #include <wasmtime.h>
@@ -18,17 +18,17 @@
 #define HOST_STACK_HEADROOM ((size_t)4 * 1024 * 1024)
 #define STACK_GRANULARITY ((size_t)1024 * 1024)
 
-typedef struct SolWasmHostInstance Run;
+typedef struct BoneWasmHostInstance Run;
 
 typedef struct {
     Run *run;
-    const SolWasmHostImport *import;
+    const BoneWasmHostImport *import;
 } ImportBinding;
 
 /* A compiled, instantiated module; request and outcome belong to the current call. */
-struct SolWasmHostInstance {
-    const SolWasmHostRequest *request;
-    SolWasmHostOutcome *outcome;
+struct BoneWasmHostInstance {
+    const BoneWasmHostRequest *request;
+    BoneWasmHostOutcome *outcome;
     wasm_engine_t *engine;
     wasmtime_store_t *store;
     wasmtime_linker_t *linker;
@@ -43,16 +43,16 @@ struct SolWasmHostInstance {
     wasmtime_memory_t memory;
     wasmtime_func_t alloc;
     ImportBinding *bindings;
-    /* Set by sol_wasm_host_fail during a host function. */
+    /* Set by bone_wasm_host_fail during a host function. */
     bool host_failed;
 };
 
-struct SolWasmHostCall {
+struct BoneWasmHostCall {
     Run *run;
 };
 
-static void set_error(SolWasmHostOutcome *outcome, const char *format, ...) {
-    outcome->status = SOL_WASM_HOST_ERROR;
+static void set_error(BoneWasmHostOutcome *outcome, const char *format, ...) {
+    outcome->status = BONE_WASM_HOST_ERROR;
     va_list arguments;
     va_start(arguments, format);
     (void)vsnprintf(outcome->error, sizeof(outcome->error), format, arguments);
@@ -60,7 +60,7 @@ static void set_error(SolWasmHostOutcome *outcome, const char *format, ...) {
 }
 
 /* Consumes the error or trap and records its message. */
-static void set_engine_error(SolWasmHostOutcome *outcome, const char *what,
+static void set_engine_error(BoneWasmHostOutcome *outcome, const char *what,
     wasmtime_error_t *error, wasm_trap_t *trap) {
     wasm_byte_vec_t message = WASM_EMPTY_VEC;
     if (error != NULL) wasmtime_error_message(error, &message);
@@ -82,7 +82,7 @@ static void set_engine_error(SolWasmHostOutcome *outcome, const char *what,
     if (trap != NULL) wasm_trap_delete(trap);
 }
 
-static bool set_failure_message(SolWasmHostOutcome *outcome, const char *bytes,
+static bool set_failure_message(BoneWasmHostOutcome *outcome, const char *bytes,
     size_t length) {
     free(outcome->failure_message);
     outcome->failure_message = malloc(length == 0 ? 1 : length);
@@ -93,14 +93,14 @@ static bool set_failure_message(SolWasmHostOutcome *outcome, const char *bytes,
     return true;
 }
 
-bool sol_wasm_host_memory(SolWasmHostCall *call, uint8_t **data, size_t *size) {
+bool bone_wasm_host_memory(BoneWasmHostCall *call, uint8_t **data, size_t *size) {
     if (call == NULL || data == NULL || size == NULL) return false;
     *data = wasmtime_memory_data(call->run->context, &call->run->memory);
     *size = wasmtime_memory_data_size(call->run->context, &call->run->memory);
     return *data != NULL;
 }
 
-bool sol_wasm_host_alloc(SolWasmHostCall *call, size_t size, int64_t *address) {
+bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address) {
     if (call == NULL || address == NULL || size > (size_t)INT64_MAX) return false;
     wasmtime_val_t argument = {.kind = WASMTIME_I64, .of.i64 = (int64_t)size};
     wasmtime_val_t result;
@@ -117,10 +117,10 @@ bool sol_wasm_host_alloc(SolWasmHostCall *call, size_t size, int64_t *address) {
     return true;
 }
 
-void sol_wasm_host_fail(SolWasmHostCall *call, int32_t code,
+void bone_wasm_host_fail(BoneWasmHostCall *call, int32_t code,
     const char *message, size_t length) {
     if (call == NULL) return;
-    SolWasmHostOutcome *outcome = call->run->outcome;
+    BoneWasmHostOutcome *outcome = call->run->outcome;
     call->run->host_failed = true;
     outcome->failure_code = code;
     if (message != NULL) (void)set_failure_message(outcome, message, length);
@@ -131,7 +131,7 @@ static wasm_trap_t *import_callback(void *env, wasmtime_caller_t *caller,
     wasmtime_val_t *results, size_t result_count) {
     (void)caller;
     ImportBinding *binding = env;
-    static const char message[] = "sol host function failed";
+    static const char message[] = "bone host function failed";
     int64_t small[8];
     int64_t *values = argument_count <= 8 ? small
         : malloc(argument_count * sizeof(*values));
@@ -142,7 +142,7 @@ static wasm_trap_t *import_callback(void *env, wasmtime_caller_t *caller,
     for (size_t index = 0; index < argument_count; ++index) {
         values[index] = arguments[index].of.i64;
     }
-    SolWasmHostCall call = {.run = binding->run};
+    BoneWasmHostCall call = {.run = binding->run};
     int64_t result = 0;
     bool succeeded = binding->import->function(binding->import->context, &call,
         values, argument_count, &result);
@@ -154,9 +154,9 @@ static wasm_trap_t *import_callback(void *env, wasmtime_caller_t *caller,
 }
 
 static bool define_imports(Run *run, wasmtime_linker_t *linker) {
-    const SolWasmHostRequest *request = run->request;
+    const BoneWasmHostRequest *request = run->request;
     for (size_t index = 0; index < request->import_count; ++index) {
-        const SolWasmHostImport *import = &request->imports[index];
+        const BoneWasmHostImport *import = &request->imports[index];
         wasm_valtype_vec_t parameters;
         wasm_valtype_vec_t results;
         wasm_valtype_vec_new_uninitialized(&parameters, import->parameter_count);
@@ -168,7 +168,7 @@ static bool define_imports(Run *run, wasmtime_linker_t *linker) {
         wasm_functype_t *type = wasm_functype_new(&parameters, &results);
         run->bindings[index] = (ImportBinding){.run = run, .import = import};
         wasmtime_error_t *error = wasmtime_linker_define_func(linker,
-            SOL_WASM_IMPORT_MODULE, strlen(SOL_WASM_IMPORT_MODULE),
+            BONE_WASM_IMPORT_MODULE, strlen(BONE_WASM_IMPORT_MODULE),
             import->name, strlen(import->name), type, import_callback,
             &run->bindings[index], NULL);
         wasm_functype_delete(type);
@@ -191,22 +191,22 @@ static bool read_global(Run *run, const wasmtime_instance_t *instance,
 
 /*
  * After the entry call was cut short: a failure published by the module or by
- * a host function becomes SOL_WASM_HOST_FAILED, running out of fuel is its own
+ * a host function becomes BONE_WASM_HOST_FAILED, running out of fuel is its own
  * status, and anything else is an engine error. The engine reports a failing
  * host function as an error and a Wasm trap as a trap; exactly one is set.
  */
 static void read_failure(Run *run, const wasmtime_instance_t *instance,
     wasmtime_error_t *error, wasm_trap_t *trap) {
-    SolWasmHostOutcome *outcome = run->outcome;
+    BoneWasmHostOutcome *outcome = run->outcome;
     wasmtime_val_t code;
     wasmtime_val_t start;
     wasmtime_val_t end;
     wasmtime_val_t message;
-    if (!read_global(run, instance, SOL_WASM_EXPORT_FAILURE_CODE, &code)
-        || !read_global(run, instance, SOL_WASM_EXPORT_FAILURE_SPAN_START, &start)
-        || !read_global(run, instance, SOL_WASM_EXPORT_FAILURE_SPAN_END, &end)
-        || !read_global(run, instance, SOL_WASM_EXPORT_FAILURE_MESSAGE, &message)) {
-        set_engine_error(outcome, "module does not export the Sol failure globals",
+    if (!read_global(run, instance, BONE_WASM_EXPORT_FAILURE_CODE, &code)
+        || !read_global(run, instance, BONE_WASM_EXPORT_FAILURE_SPAN_START, &start)
+        || !read_global(run, instance, BONE_WASM_EXPORT_FAILURE_SPAN_END, &end)
+        || !read_global(run, instance, BONE_WASM_EXPORT_FAILURE_MESSAGE, &message)) {
+        set_engine_error(outcome, "module does not export the Bone failure globals",
             error, trap);
         return;
     }
@@ -215,16 +215,16 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
         if (trap != NULL && wasmtime_trap_code(trap, &trap_code)
             && trap_code == WASMTIME_TRAP_CODE_OUT_OF_FUEL) {
             wasm_trap_delete(trap);
-            outcome->status = SOL_WASM_HOST_OUT_OF_FUEL;
+            outcome->status = BONE_WASM_HOST_OUT_OF_FUEL;
         } else {
-            set_engine_error(outcome, "the entry stopped without a Sol failure",
+            set_engine_error(outcome, "the entry stopped without a Bone failure",
                 error, trap);
         }
         return;
     }
     if (error != NULL) wasmtime_error_delete(error);
     if (trap != NULL) wasm_trap_delete(trap);
-    outcome->status = SOL_WASM_HOST_FAILED;
+    outcome->status = BONE_WASM_HOST_FAILED;
     outcome->failure_span_start = (size_t)(uint32_t)start.of.i32;
     outcome->failure_span_end = (size_t)(uint32_t)end.of.i32;
     /* A host failure keeps the code and text the host function supplied. */
@@ -236,14 +236,14 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
     size_t size = wasmtime_memory_data_size(run->context, &run->memory);
     uint64_t length = 0;
     if (data == NULL || address > size || size - address < 8) {
-        set_error(outcome, "Sol failure message lies outside guest memory");
+        set_error(outcome, "Bone failure message lies outside guest memory");
         return;
     }
     for (size_t byte = 0; byte < 8; ++byte) {
         length |= (uint64_t)data[address + byte] << (8 * byte);
     }
     if (length > size - address - 8) {
-        set_error(outcome, "Sol failure message lies outside guest memory");
+        set_error(outcome, "Bone failure message lies outside guest memory");
     } else if (!set_failure_message(outcome, (const char *)data + address + 8,
             (size_t)length)) {
         set_error(outcome, "out of memory");
@@ -256,8 +256,8 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
  * and contexts are taken from each call's request.
  */
 static void instantiate(Run *run) {
-    const SolWasmHostRequest *request = run->request;
-    SolWasmHostOutcome *outcome = run->outcome;
+    const BoneWasmHostRequest *request = run->request;
+    BoneWasmHostOutcome *outcome = run->outcome;
     wasm_config_t *config = wasm_config_new();
     if (config == NULL) {
         set_error(outcome, "cannot configure the Wasm engine");
@@ -303,11 +303,11 @@ static void instantiate(Run *run) {
     }
     wasmtime_extern_t memory;
     wasmtime_extern_t alloc;
-    if (!wasmtime_instance_export_get(run->context, &run->instance, SOL_WASM_EXPORT_MEMORY,
-            strlen(SOL_WASM_EXPORT_MEMORY), &memory)
+    if (!wasmtime_instance_export_get(run->context, &run->instance, BONE_WASM_EXPORT_MEMORY,
+            strlen(BONE_WASM_EXPORT_MEMORY), &memory)
         || memory.kind != WASMTIME_EXTERN_MEMORY
-        || !wasmtime_instance_export_get(run->context, &run->instance, SOL_WASM_EXPORT_ALLOC,
-            strlen(SOL_WASM_EXPORT_ALLOC), &alloc)
+        || !wasmtime_instance_export_get(run->context, &run->instance, BONE_WASM_EXPORT_ALLOC,
+            strlen(BONE_WASM_EXPORT_ALLOC), &alloc)
         || alloc.kind != WASMTIME_EXTERN_FUNC) {
         set_error(outcome, "module does not export its memory and allocator");
         return;
@@ -323,8 +323,8 @@ static void instantiate(Run *run) {
  * one another's state; the host resets its own and the call's limits here.
  */
 static void call_entry(Run *run) {
-    const SolWasmHostRequest *request = run->request;
-    SolWasmHostOutcome *outcome = run->outcome;
+    const BoneWasmHostRequest *request = run->request;
+    BoneWasmHostOutcome *outcome = run->outcome;
     wasmtime_val_t *arguments = NULL;
     wasm_trap_t *trap = NULL;
     run->host_failed = false;
@@ -345,7 +345,7 @@ static void call_entry(Run *run) {
             ? INT64_MAX : (int64_t)request->call_depth_limit,
     };
     if (!wasmtime_instance_export_get(run->context, &run->instance,
-            SOL_WASM_EXPORT_CALL_DEPTH_LIMIT, strlen(SOL_WASM_EXPORT_CALL_DEPTH_LIMIT),
+            BONE_WASM_EXPORT_CALL_DEPTH_LIMIT, strlen(BONE_WASM_EXPORT_CALL_DEPTH_LIMIT),
             &depth_limit) || depth_limit.kind != WASMTIME_EXTERN_GLOBAL) {
         set_error(outcome, "module does not export its call-depth limit");
         return;
@@ -374,7 +374,7 @@ static void call_entry(Run *run) {
             set_error(outcome, "out of memory");
             return;
         }
-        SolWasmHostCall call = {.run = run};
+        BoneWasmHostCall call = {.run = run};
         if (prepared != NULL && !request->prepare(request->prepare_context, &call, prepared)) {
             free(arguments);
             free(prepared);
@@ -394,7 +394,7 @@ static void call_entry(Run *run) {
     if (error != NULL || trap != NULL) {
         read_failure(run, &run->instance, error, trap);
     } else {
-        outcome->status = SOL_WASM_HOST_RETURNED;
+        outcome->status = BONE_WASM_HOST_RETURNED;
         outcome->value = result.of.i64;
     }
     free(arguments);
@@ -410,7 +410,7 @@ static void *call_thread(void *context) {
     return NULL;
 }
 
-static bool request_valid(const SolWasmHostRequest *request, SolWasmHostOutcome *outcome) {
+static bool request_valid(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {
     if (outcome == NULL) return false;
     memset(outcome, 0, sizeof(*outcome));
     if (request == NULL || request->bytes == NULL || request->entry == NULL
@@ -451,8 +451,8 @@ static void run_on_thread(Run *run, void *(*function)(void *)) {
     }
 }
 
-bool sol_wasm_host_open(const SolWasmHostRequest *request,
-    SolWasmHostInstance **instance, SolWasmHostOutcome *outcome) {
+bool bone_wasm_host_open(const BoneWasmHostRequest *request,
+    BoneWasmHostInstance **instance, BoneWasmHostOutcome *outcome) {
     if (instance == NULL) return false;
     *instance = NULL;
     if (!request_valid(request, outcome)) return false;
@@ -472,18 +472,18 @@ bool sol_wasm_host_open(const SolWasmHostRequest *request,
     run->request = NULL;
     run->outcome = NULL;
     if (!run->instantiated) {
-        if (outcome->status != SOL_WASM_HOST_ERROR) {
+        if (outcome->status != BONE_WASM_HOST_ERROR) {
             set_error(outcome, "cannot instantiate module");
         }
-        sol_wasm_host_close(run);
+        bone_wasm_host_close(run);
         return false;
     }
     *instance = run;
     return true;
 }
 
-bool sol_wasm_host_call(SolWasmHostInstance *instance,
-    const SolWasmHostRequest *request, SolWasmHostOutcome *outcome) {
+bool bone_wasm_host_call(BoneWasmHostInstance *instance,
+    const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {
     if (!request_valid(request, outcome)) return false;
     if (instance == NULL || request->stack_bytes != instance->stack_bytes
         || (request->fuel != 0) != instance->metered
@@ -496,10 +496,10 @@ bool sol_wasm_host_call(SolWasmHostInstance *instance,
     run_on_thread(instance, call_thread);
     instance->request = NULL;
     instance->outcome = NULL;
-    return outcome->status != SOL_WASM_HOST_ERROR;
+    return outcome->status != BONE_WASM_HOST_ERROR;
 }
 
-void sol_wasm_host_close(SolWasmHostInstance *instance) {
+void bone_wasm_host_close(BoneWasmHostInstance *instance) {
     if (instance == NULL) return;
     if (instance->linker != NULL) wasmtime_linker_delete(instance->linker);
     if (instance->module != NULL) wasmtime_module_delete(instance->module);
@@ -509,15 +509,15 @@ void sol_wasm_host_close(SolWasmHostInstance *instance) {
     free(instance);
 }
 
-bool sol_wasm_host_run(const SolWasmHostRequest *request, SolWasmHostOutcome *outcome) {
-    SolWasmHostInstance *instance = NULL;
-    if (!sol_wasm_host_open(request, &instance, outcome)) return false;
-    bool called = sol_wasm_host_call(instance, request, outcome);
-    sol_wasm_host_close(instance);
+bool bone_wasm_host_run(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {
+    BoneWasmHostInstance *instance = NULL;
+    if (!bone_wasm_host_open(request, &instance, outcome)) return false;
+    bool called = bone_wasm_host_call(instance, request, outcome);
+    bone_wasm_host_close(instance);
     return called;
 }
 
-void sol_wasm_host_outcome_free(SolWasmHostOutcome *outcome) {
+void bone_wasm_host_outcome_free(BoneWasmHostOutcome *outcome) {
     if (outcome == NULL) return;
     free(outcome->failure_message);
     memset(outcome, 0, sizeof(*outcome));

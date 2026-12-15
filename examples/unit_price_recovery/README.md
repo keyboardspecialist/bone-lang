@@ -1,13 +1,13 @@
 # Unit-price recovery
 
 This example validates a requested quantity before quoting a unit price.
-From the repository root, using an existing `sol` executable:
+From the repository root, using an existing `bone` executable:
 
 ```sh
-sol run examples/unit_price_recovery -- 1000 4
-sol run examples/unit_price_recovery -- 1000 0
-sol run examples/unit_price_recovery -- 1000 -2
-sol test examples/unit_price_recovery
+bone run examples/unit_price_recovery -- 1000 4
+bone run examples/unit_price_recovery -- 1000 0
+bone run examples/unit_price_recovery -- 1000 -2
+bone test examples/unit_price_recovery
 ```
 
 The runs print `250`, `100`, and `100`, respectively. A positive requested
@@ -29,6 +29,6 @@ from the refinement. Only a false predicate produces the typed error:
 `recover` does not catch panics, arithmetic faults, or refinement-constructor
 failures.
 
-The package's `main.sol` holds the entry point. Its `total` and `units`
+The package's `main.bone` holds the entry point. Its `total` and `units`
 parameters take the two program arguments, and it prints the result of `quote`
-in `quantity.sol`.
+in `quantity.bone`.

@@ -1,11 +1,11 @@
 {
-  "program": "unsupported.sol",
+  "program": "unsupported.bone",
   "runs": [
     {
       "name": "unhosted_capability",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-003] cli_unsupported/unsupported.sol: the host supplies only the capabilities Console and Configuration\n"
+      "stderr": "bone: application error [BONE-RUN-003] cli_unsupported/unsupported.bone: the host supplies only the capabilities Console and Configuration\n"
     }
   ]
 }

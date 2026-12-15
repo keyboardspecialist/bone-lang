@@ -1,4 +1,4 @@
-#include "sol/compilation.h"
+#include "bone/compilation.h"
 
 #include "host_internal.h"
 #include "interpreter_internal.h"
@@ -13,8 +13,8 @@
 
 /*
  * The program arguments as values of the entrypoint's data parameters. A
- * value is read as the interpreter writes one (sol_interpreter_value_render),
- * guided by the type it must have, so a value that a diagnostic or `sol diff`
+ * value is read as the interpreter writes one (bone_interpreter_value_render),
+ * guided by the type it must have, so a value that a diagnostic or `bone diff`
  * showed can be passed back as it was shown. Only literals and constructors
  * are read and nothing runs: the program checks the predicates of the refined
  * values among them when it starts. The types come from a program
@@ -24,7 +24,7 @@
 #define VALUE_DEPTH 64
 
 typedef struct {
-    const SolProgramDescription *description;
+    const BoneProgramDescription *description;
     const char *text;
     size_t at;
     /* Why the value was not read; empty while it is being read. */
@@ -112,7 +112,7 @@ static bool read_integer(Reader *reader, int64_t *value) {
 }
 
 /* A text in double quotes, with `\"`, `\\`, `\n`, `\r` and `\t`. */
-static bool read_text(Reader *reader, SolInterpreterValue *value) {
+static bool read_text(Reader *reader, BoneInterpreterValue *value) {
     skip_space(reader);
     if (reader->text[reader->at] != '"') {
         return reject(reader, "expected a quoted text at offset %zu", reader->at);
@@ -144,24 +144,24 @@ static bool read_text(Reader *reader, SolInterpreterValue *value) {
         bytes[written++] = byte;
     }
     reader->at = start + length + 1;
-    bool built = sol_interpreter_value_text(value, bytes, written);
+    bool built = bone_interpreter_value_text(value, bytes, written);
     free(bytes);
     return built || exhausted(reader);
 }
 
 static bool read_value(Reader *reader, size_t type_index, size_t depth,
-    SolInterpreterValue *value);
+    BoneInterpreterValue *value);
 
-static const SolDescribedType *type_at(const Reader *reader, size_t type_index) {
+static const BoneDescribedType *type_at(const Reader *reader, size_t type_index) {
     return &reader->description->types[type_index];
 }
 
 /* `count` values of the members' types, separated by commas, into fields. */
 static bool read_fields(Reader *reader, size_t first, size_t count, size_t depth,
-    SolInterpreterValue *aggregate) {
+    BoneInterpreterValue *aggregate) {
     aggregate->as.aggregate.field_count = count;
     if (count == 0) return true;
-    aggregate->as.aggregate.fields = calloc(count, sizeof(SolInterpreterValue));
+    aggregate->as.aggregate.fields = calloc(count, sizeof(BoneInterpreterValue));
     if (aggregate->as.aggregate.fields == NULL) return exhausted(reader);
     for (size_t index = 0; index < count; ++index) {
         if (index != 0 && !expect(reader, ',')) return false;
@@ -172,12 +172,12 @@ static bool read_fields(Reader *reader, size_t first, size_t count, size_t depth
 }
 
 static bool read_collection(Reader *reader, size_t key, size_t element, size_t depth,
-    SolInterpreterValue *value) {
+    BoneInterpreterValue *value) {
     bool map = key != SIZE_MAX;
-    SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
+    BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
     if (collection == NULL) return exhausted(reader);
     collection->references = 1;
-    value->kind = map ? SOL_INTERPRETER_VALUE_MAP : SOL_INTERPRETER_VALUE_LIST;
+    value->kind = map ? BONE_INTERPRETER_VALUE_MAP : BONE_INTERPRETER_VALUE_LIST;
     value->as.collection = collection;
     if (!expect(reader, '[')) return false;
     if (map && take(reader, ':')) return expect(reader, ']');
@@ -186,16 +186,16 @@ static bool read_collection(Reader *reader, size_t key, size_t element, size_t d
         size_t needed = map ? 2 * collection->count + 2 : collection->count + 1;
         if (needed > collection->capacity) {
             size_t capacity = collection->capacity == 0 ? 8 : 2 * collection->capacity;
-            SolInterpreterValue *items = realloc(collection->items,
+            BoneInterpreterValue *items = realloc(collection->items,
                 capacity * sizeof(*items));
             if (items == NULL) return exhausted(reader);
             collection->items = items;
             collection->capacity = capacity;
         }
-        SolInterpreterValue *slot = &collection->items[map ? 2 * collection->count
+        BoneInterpreterValue *slot = &collection->items[map ? 2 * collection->count
             : collection->count];
-        sol_interpreter_value_init(&slot[0]);
-        if (map) sol_interpreter_value_init(&slot[1]);
+        bone_interpreter_value_init(&slot[0]);
+        if (map) bone_interpreter_value_init(&slot[1]);
         /* An item is counted once it is read, so freeing the collection
            frees it; one read only in part is freed here. */
         size_t start = reader->at;
@@ -204,15 +204,15 @@ static bool read_collection(Reader *reader, size_t key, size_t element, size_t d
                 && read_value(reader, element, depth + 1, &slot[1])));
         for (size_t earlier = 0; read && map && earlier < collection->count; ++earlier) {
             bool supported = true;
-            if (sol_interpreter_values_equal(&collection->items[2 * earlier], &slot[0],
+            if (bone_interpreter_values_equal(&collection->items[2 * earlier], &slot[0],
                 &supported) || !supported) {
                 read = reject(reader, supported ? "the key at offset %zu is repeated"
                     : "the keys of this map cannot be compared", start);
             }
         }
         if (!read) {
-            sol_interpreter_value_free(&slot[0]);
-            if (map) sol_interpreter_value_free(&slot[1]);
+            bone_interpreter_value_free(&slot[0]);
+            if (map) bone_interpreter_value_free(&slot[1]);
             return false;
         }
         ++collection->count;
@@ -221,14 +221,14 @@ static bool read_collection(Reader *reader, size_t key, size_t element, size_t d
 }
 
 static bool read_named(Reader *reader, size_t type_index, size_t depth,
-    SolInterpreterValue *value) {
-    const SolProgramDescription *description = reader->description;
-    const SolDescribedType *type = type_at(reader, type_index);
-    if (type->kind == SOL_DESCRIBED_LIST) {
+    BoneInterpreterValue *value) {
+    const BoneProgramDescription *description = reader->description;
+    const BoneDescribedType *type = type_at(reader, type_index);
+    if (type->kind == BONE_DESCRIBED_LIST) {
         return read_collection(reader, SIZE_MAX, description->members[type->first].type,
             depth, value);
     }
-    if (type->kind == SOL_DESCRIBED_MAP) {
+    if (type->kind == BONE_DESCRIBED_MAP) {
         return read_collection(reader, description->members[type->first].type,
             description->members[type->first + 1].type, depth, value);
     }
@@ -239,19 +239,19 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
         return reject(reader, "expected a %s at offset %zu", type->name, start);
     }
     switch (type->kind) {
-        case SOL_DESCRIBED_RECORD: {
-            value->kind = SOL_INTERPRETER_VALUE_RECORD;
+        case BONE_DESCRIBED_RECORD: {
+            value->kind = BONE_INTERPRETER_VALUE_RECORD;
             value->as.aggregate.definition = type->definition;
-            value->as.aggregate.variant = SOL_IR_NONE;
+            value->as.aggregate.variant = BONE_IR_NONE;
             size_t count = type->count;
             value->as.aggregate.field_count = count;
             if (count != 0) {
-                value->as.aggregate.fields = calloc(count, sizeof(SolInterpreterValue));
+                value->as.aggregate.fields = calloc(count, sizeof(BoneInterpreterValue));
                 if (value->as.aggregate.fields == NULL) return exhausted(reader);
             }
             if (!expect(reader, '{')) return false;
             /* Fields by name, each once, in any order. */
-            const SolDescribedMember *fields = description->members + type->first;
+            const BoneDescribedMember *fields = description->members + type->first;
             if (!take(reader, '}')) {
                 do {
                     size_t at = reader->at;
@@ -269,7 +269,7 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
                             (int)field_length, field);
                     }
                     if (value->as.aggregate.fields[index].kind
-                        != SOL_INTERPRETER_VALUE_INVALID) {
+                        != BONE_INTERPRETER_VALUE_INVALID) {
                         return reject(reader, "field '%.*s' of %s is given twice",
                             (int)field_length, field, type->name);
                     }
@@ -279,14 +279,14 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
                 if (!expect(reader, '}')) return false;
             }
             for (size_t index = 0; index < count; ++index) {
-                if (value->as.aggregate.fields[index].kind == SOL_INTERPRETER_VALUE_INVALID) {
+                if (value->as.aggregate.fields[index].kind == BONE_INTERPRETER_VALUE_INVALID) {
                     return reject(reader, "field '%s' of %s is missing", fields[index].name,
                         type->name);
                 }
             }
             return true;
         }
-        case SOL_DESCRIBED_ENUM: {
+        case BONE_DESCRIBED_ENUM: {
             if (!expect(reader, '.')) return false;
             const char *variant_name;
             size_t variant_length = identifier(reader, &variant_name);
@@ -299,8 +299,8 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
                 return reject(reader, "%s has no variant '%.*s'", type->name,
                     (int)variant_length, variant_name);
             }
-            const SolDescribedVariant *variant = &description->variants[type->first + chosen];
-            value->kind = SOL_INTERPRETER_VALUE_ENUM;
+            const BoneDescribedVariant *variant = &description->variants[type->first + chosen];
+            value->kind = BONE_INTERPRETER_VALUE_ENUM;
             value->as.aggregate.definition = type->definition;
             value->as.aggregate.variant = type->variant_base + chosen;
             if (variant->count == 0) return true;
@@ -308,11 +308,11 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
                 && read_fields(reader, variant->first, variant->count, depth, value)
                 && expect(reader, ')');
         }
-        case SOL_DESCRIBED_DISTINCT:
-        case SOL_DESCRIBED_REFINED:
-            value->kind = SOL_INTERPRETER_VALUE_DISTINCT;
+        case BONE_DESCRIBED_DISTINCT:
+        case BONE_DESCRIBED_REFINED:
+            value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
             value->as.distinct.definition = type->definition;
-            value->as.distinct.value = calloc(1, sizeof(SolInterpreterValue));
+            value->as.distinct.value = calloc(1, sizeof(BoneInterpreterValue));
             if (value->as.distinct.value == NULL) return exhausted(reader);
             return expect(reader, '(') && read_value(reader,
                 description->members[type->first].type, depth + 1, value->as.distinct.value)
@@ -325,16 +325,16 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
 /* Reads a value of the type into *value, which is initialized; on failure the
    caller frees what was read. */
 static bool read_value(Reader *reader, size_t type_index, size_t depth,
-    SolInterpreterValue *value) {
+    BoneInterpreterValue *value) {
     if (depth > VALUE_DEPTH) return reject(reader, "the value is nested too deeply");
-    const SolDescribedType *type = type_at(reader, type_index);
+    const BoneDescribedType *type = type_at(reader, type_index);
     switch (type->kind) {
-        case SOL_DESCRIBED_INT64: {
+        case BONE_DESCRIBED_INT64: {
             int64_t integer;
             return read_integer(reader, &integer)
-                && (sol_interpreter_value_int64(value, integer) || exhausted(reader));
+                && (bone_interpreter_value_int64(value, integer) || exhausted(reader));
         }
-        case SOL_DESCRIBED_BOOL: {
+        case BONE_DESCRIBED_BOOL: {
             const char *start;
             size_t at = reader->at;
             size_t length = identifier(reader, &start);
@@ -342,21 +342,21 @@ static bool read_value(Reader *reader, size_t type_index, size_t depth,
             if (!truth && !is_name(start, length, "false")) {
                 return reject(reader, "expected true or false at offset %zu", at);
             }
-            return sol_interpreter_value_bool(value, truth) || exhausted(reader);
+            return bone_interpreter_value_bool(value, truth) || exhausted(reader);
         }
-        case SOL_DESCRIBED_TEXT:
+        case BONE_DESCRIBED_TEXT:
             return read_text(reader, value);
-        case SOL_DESCRIBED_UNIT:
+        case BONE_DESCRIBED_UNIT:
             return expect(reader, '(') && expect(reader, ')')
-                && (sol_interpreter_value_unit(value) || exhausted(reader));
-        case SOL_DESCRIBED_TUPLE:
-            value->kind = SOL_INTERPRETER_VALUE_TUPLE;
-            value->as.aggregate.definition = SOL_IR_NONE;
-            value->as.aggregate.variant = SOL_IR_NONE;
+                && (bone_interpreter_value_unit(value) || exhausted(reader));
+        case BONE_DESCRIBED_TUPLE:
+            value->kind = BONE_INTERPRETER_VALUE_TUPLE;
+            value->as.aggregate.definition = BONE_IR_NONE;
+            value->as.aggregate.variant = BONE_IR_NONE;
             return expect(reader, '(')
                 && read_fields(reader, type->first, type->count, depth, value)
                 && expect(reader, ')');
-        case SOL_DESCRIBED_FUNCTION:
+        case BONE_DESCRIBED_FUNCTION:
             return reject(reader, "a function cannot be given as an argument");
         default:
             return read_named(reader, type_index, depth, value);
@@ -365,12 +365,12 @@ static bool read_value(Reader *reader, size_t type_index, size_t depth,
 
 /* One argument as a value of the type: a Text as it is, anything else read. */
 static bool read_argument(Reader *reader, size_t type_index, const char *argument,
-    SolInterpreterValue *value) {
+    BoneInterpreterValue *value) {
     reader->text = argument;
     reader->at = 0;
     reader->reason[0] = '\0';
-    if (type_at(reader, type_index)->kind == SOL_DESCRIBED_TEXT) {
-        return sol_interpreter_value_text(value, argument, strlen(argument))
+    if (type_at(reader, type_index)->kind == BONE_DESCRIBED_TEXT) {
+        return bone_interpreter_value_text(value, argument, strlen(argument))
             || exhausted(reader);
     }
     /* Spaces may separate the parts of a value, but not surround it. */
@@ -394,25 +394,25 @@ static void append(char *buffer, size_t capacity, size_t *length, const char *te
     }
 }
 
-static SolArgumentsOutcome refuse(char *error, size_t capacity, const char *format, ...) {
+static BoneArgumentsOutcome refuse(char *error, size_t capacity, const char *format, ...) {
     va_list arguments;
     va_start(arguments, format);
     (void)vsnprintf(error, capacity, format, arguments);
     va_end(arguments);
-    return SOL_ARGUMENTS_REJECTED;
+    return BONE_ARGUMENTS_REJECTED;
 }
 
-static bool is_data(const SolProgramDescription *description, size_t parameter) {
+static bool is_data(const BoneProgramDescription *description, size_t parameter) {
     return description->types[description->parameters[parameter].type].kind
-        != SOL_DESCRIBED_CAPABILITY;
+        != BONE_DESCRIBED_CAPABILITY;
 }
 
-SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *description,
-    const char *const *arguments, size_t count, SolInterpreterValue *values, char *error,
+BoneArgumentsOutcome bone_program_read_arguments(const BoneProgramDescription *description,
+    const char *const *arguments, size_t count, BoneInterpreterValue *values, char *error,
     size_t capacity) {
     if (description == NULL || description->entry == NULL || capacity == 0
         || (count != 0 && arguments == NULL)) {
-        return SOL_ARGUMENTS_EXHAUSTED;
+        return BONE_ARGUMENTS_EXHAUSTED;
     }
     error[0] = '\0';
     /* The data parameters, and how they are written for a message. */
@@ -422,7 +422,7 @@ SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *desc
     size_t signature_length = 0;
     for (size_t index = 0; index < description->parameter_count; ++index) {
         if (!is_data(description, index)) continue;
-        const SolDescribedMember *parameter = &description->parameters[index];
+        const BoneDescribedMember *parameter = &description->parameters[index];
         int written = snprintf(signature + signature_length,
             sizeof(signature) - signature_length, "%s%s: ", data == 0 ? "" : ", ",
             parameter->name);
@@ -436,9 +436,9 @@ SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *desc
     }
     size_t rest = SIZE_MAX;
     if (last != SIZE_MAX) {
-        const SolDescribedType *type
+        const BoneDescribedType *type
             = &description->types[description->parameters[last].type];
-        if (type->kind == SOL_DESCRIBED_LIST) rest = description->members[type->first].type;
+        if (type->kind == BONE_DESCRIBED_LIST) rest = description->members[type->first].type;
     }
     size_t fixed = rest == SIZE_MAX ? data : data - 1;
     if (count < fixed || (rest == SIZE_MAX && count > fixed)) {
@@ -450,26 +450,26 @@ SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *desc
     size_t next = 0;
     for (size_t index = 0; index < description->parameter_count; ++index) {
         if (!is_data(description, index)) continue;
-        const SolDescribedMember *parameter = &description->parameters[index];
-        SolInterpreterValue *input = &values[index];
-        sol_interpreter_value_free(input);
-        sol_interpreter_value_init(input);
+        const BoneDescribedMember *parameter = &description->parameters[index];
+        BoneInterpreterValue *input = &values[index];
+        bone_interpreter_value_free(input);
+        bone_interpreter_value_init(input);
         bool read;
         size_t failed = next;
         if (index == last && rest != SIZE_MAX) {
             /* The remaining arguments, each an item of the list. */
-            SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
+            BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
             size_t items = count - next;
             if (collection != NULL && items != 0) {
                 collection->items = calloc(items, sizeof(*collection->items));
             }
             if (collection == NULL || (items != 0 && collection->items == NULL)) {
                 free(collection);
-                return SOL_ARGUMENTS_EXHAUSTED;
+                return BONE_ARGUMENTS_EXHAUSTED;
             }
             collection->references = 1;
             collection->capacity = items;
-            input->kind = SOL_INTERPRETER_VALUE_LIST;
+            input->kind = BONE_INTERPRETER_VALUE_LIST;
             input->as.collection = collection;
             read = true;
             while (read && next < count) {
@@ -477,13 +477,13 @@ SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *desc
                 read = read_argument(&reader, rest, arguments[next],
                     &collection->items[collection->count]);
                 if (read) ++collection->count;
-                else sol_interpreter_value_free(&collection->items[collection->count]);
+                else bone_interpreter_value_free(&collection->items[collection->count]);
                 ++next;
             }
         } else {
             read = read_argument(&reader, parameter->type, arguments[next++], input);
         }
-        if (reader.exhausted) return SOL_ARGUMENTS_EXHAUSTED;
+        if (reader.exhausted) return BONE_ARGUMENTS_EXHAUSTED;
         if (!read) {
             char shown[64];
             size_t length = strlen(arguments[failed]);
@@ -498,14 +498,14 @@ SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *desc
                 failed + 1, shown, parameter->name, wanted, reader.reason);
         }
     }
-    return SOL_ARGUMENTS_BOUND;
+    return BONE_ARGUMENTS_BOUND;
 }
 
-char *sol_program_argument_violation_prefix(const SolProgramDescription *description,
+char *bone_program_argument_violation_prefix(const BoneProgramDescription *description,
     size_t parameter) {
     size_t position = 1;
     for (size_t index = 0; index < parameter; ++index) position += is_data(description, index);
-    const SolDescribedMember *named = &description->parameters[parameter];
+    const BoneDescribedMember *named = &description->parameters[parameter];
     const char *written = description->types[named->type].written;
 #define PREFIX "argument %zu for '%s: %s': "
     int length = snprintf(NULL, 0, PREFIX, position, named->name, written);
@@ -517,45 +517,45 @@ char *sol_program_argument_violation_prefix(const SolProgramDescription *descrip
     return prefix;
 }
 
-SolArgumentsOutcome sol_host_registry_bind_arguments(
-    SolHostRegistry *registry,
+BoneArgumentsOutcome bone_host_registry_bind_arguments(
+    BoneHostRegistry *registry,
     const char *const *arguments,
     size_t count
 ) {
-    SolEntrypointView entrypoint;
+    BoneEntrypointView entrypoint;
     if (registry == NULL || (count != 0 && arguments == NULL)
-        || !sol_validated_ir_entrypoint(registry->validated, &entrypoint)) {
-        return SOL_ARGUMENTS_EXHAUSTED;
+        || !bone_validated_ir_entrypoint(registry->validated, &entrypoint)) {
+        return BONE_ARGUMENTS_EXHAUSTED;
     }
-    SolProgramDescription description;
+    BoneProgramDescription description;
     const char *reason = NULL;
-    if (!sol_program_description_build(&registry->validated->ir, entrypoint.callable,
+    if (!bone_program_description_build(&registry->validated->ir, entrypoint.callable,
             &description, &reason)) {
-        if (strcmp(reason, "out of memory") == 0) return SOL_ARGUMENTS_EXHAUSTED;
+        if (strcmp(reason, "out of memory") == 0) return BONE_ARGUMENTS_EXHAUSTED;
         (void)refuse(registry->error, sizeof(registry->error), "%s", reason);
-        return SOL_ARGUMENTS_REJECTED;
+        return BONE_ARGUMENTS_REJECTED;
     }
-    SolInterpreterValue *values = calloc(registry->root_count + 1, sizeof(*values));
+    BoneInterpreterValue *values = calloc(registry->root_count + 1, sizeof(*values));
     if (values == NULL || description.parameter_count != registry->root_count) {
         free(values);
-        sol_program_description_free(&description);
-        return SOL_ARGUMENTS_EXHAUSTED;
+        bone_program_description_free(&description);
+        return BONE_ARGUMENTS_EXHAUSTED;
     }
     for (size_t index = 0; index < registry->root_count; ++index) {
-        sol_interpreter_value_init(&values[index]);
+        bone_interpreter_value_init(&values[index]);
     }
-    SolArgumentsOutcome outcome = sol_program_read_arguments(&description, arguments, count,
+    BoneArgumentsOutcome outcome = bone_program_read_arguments(&description, arguments, count,
         values, registry->error, sizeof(registry->error));
     for (size_t index = 0; index < registry->root_count; ++index) {
-        if (outcome == SOL_ARGUMENTS_BOUND && registry->roots[index].capability == SOL_IR_NONE) {
-            sol_interpreter_value_free(&registry->roots[index].input);
+        if (outcome == BONE_ARGUMENTS_BOUND && registry->roots[index].capability == BONE_IR_NONE) {
+            bone_interpreter_value_free(&registry->roots[index].input);
             registry->roots[index].input = values[index];
         } else {
-            sol_interpreter_value_free(&values[index]);
+            bone_interpreter_value_free(&values[index]);
         }
     }
     free(values);
-    sol_program_description_free(&description);
-    if (outcome == SOL_ARGUMENTS_BOUND) registry->error[0] = '\0';
+    bone_program_description_free(&description);
+    if (outcome == BONE_ARGUMENTS_BOUND) registry->error[0] = '\0';
     return outcome;
 }

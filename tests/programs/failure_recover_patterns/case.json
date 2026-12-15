@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "parse_succeeds",
@@ -41,14 +41,14 @@
       "args": ["1", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_patterns/main.sol:56:38: unhandled failure: Summary.unusable(8)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_patterns/main.bone:56:38: unhandled failure: Summary.unusable(8)\n"
     },
     {
       "name": "guarded_arm_panics",
       "args": ["1", "6"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_recover_patterns/main.sol:49:13: line limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] failure_recover_patterns/main.bone:49:13: line limit exceeded\n"
     },
     {
       "name": "submit_succeeds",

@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "fewer_effects",
@@ -13,7 +13,7 @@
       "args": ["-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] trait_implementation_fewer_effects/main.sol:19:23: negative size\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] trait_implementation_fewer_effects/main.bone:19:23: negative size\n"
     }
   ]
 }

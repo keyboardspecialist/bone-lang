@@ -11,5 +11,5 @@
     "q9": "B",
     "q10": "A"
   },
-  "notes": "The source was short and the contracts helped a lot, especially take's ensures and allocate's total_units clause. The hard parts were details the cheat sheet does not pin down: whether to_int accepts a leading minus sign (q8), whether Int64 division truncates toward zero (q7), and whether map entries keep their order when the value changes. Things I would have wanted: a precise spec for to_int and integer division, and a way to run the package (sol run or sol test) to check edge cases instead of reasoning them out by hand."
+  "notes": "The source was short and the contracts helped a lot, especially take's ensures and allocate's total_units clause. The hard parts were details the cheat sheet does not pin down: whether to_int accepts a leading minus sign (q8), whether Int64 division truncates toward zero (q7), and whether map entries keep their order when the value changes. Things I would have wanted: a precise spec for to_int and integer division, and a way to run the package (bone run or bone test) to check edge cases instead of reasoning them out by hand."
 }

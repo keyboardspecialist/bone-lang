@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "discount_applied",
@@ -20,14 +20,14 @@
       "args": ["0", "100"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] value_in_contracts/main.sol:17:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] value_in_contracts/main.bone:17:5: requires contract was not satisfied\n"
     },
     {
       "name": "rate_above_range",
       "args": ["0", "101"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.sol:3:36: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.bone:3:36: refined type predicate was not satisfied\n"
     },
     {
       "name": "small_percent",
@@ -41,14 +41,14 @@
       "args": ["1", "11"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.sol:5:43: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.bone:5:43: refined type predicate was not satisfied\n"
     },
     {
       "name": "small_percent_negative_fails_inner_type",
       "args": ["1", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.sol:3:36: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.bone:3:36: refined type predicate was not satisfied\n"
     },
     {
       "name": "halve_even",
@@ -62,7 +62,7 @@
       "args": ["2", "43"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] value_in_contracts/main.sol:29:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] value_in_contracts/main.bone:29:11: ensures contract was not satisfied\n"
     }
   ]
 }

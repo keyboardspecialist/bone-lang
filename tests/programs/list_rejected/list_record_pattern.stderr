@@ -1,2 +1,2 @@
-list_rejected/list_record_pattern.sol:11:15: error[SOL-TYPE-038]: a list or a map has no fields for a pattern to match
-list_rejected/list_record_pattern.sol:10:12: error[SOL-MATCH-001]: match expression is not exhaustive
+list_rejected/list_record_pattern.bone:11:15: error[BONE-TYPE-038]: a list or a map has no fields for a pattern to match
+list_rejected/list_record_pattern.bone:10:12: error[BONE-MATCH-001]: match expression is not exhaustive

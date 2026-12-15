@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "guard_did_not_fire_returns",
@@ -55,7 +55,7 @@
       "args": ["3", "13"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_fails_clause/main.sol:49:20: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] failure_fails_clause/main.bone:49:20: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "shipped",

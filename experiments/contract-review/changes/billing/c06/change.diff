@@ -1,6 +1,6 @@
-diff -ruN before/ledger.sol after/ledger.sol
---- before/ledger.sol
-+++ after/ledger.sol
+diff -ruN before/ledger.bone after/ledger.bone
+--- before/ledger.bone
++++ after/ledger.bone
 @@ -169,6 +169,16 @@
      journal.entries += [entry]
  }

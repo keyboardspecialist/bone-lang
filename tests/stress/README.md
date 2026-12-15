@@ -11,13 +11,13 @@ Run locally from the repository root:
 
 ```sh
 python3 tests/stress/run_stress.py \
-  --sol build-release/sol \
+  --bone build-release/bone \
   --baseline tests/stress/baselines.json \
   --work-dir build-release/stress
 ```
 
 The runner generates 1000 declarations, 250 tests, and a 128-file package, checks
-each generated SHA-256 against the baseline, runs `sol` on each workload with the
+each generated SHA-256 against the baseline, runs `bone` on each workload with the
 baseline ceiling as a timeout, and checks the expected summary line. Compiler
 stdout is spooled to a temporary file; stderr is passed through. The locale is
 forced to C; any sanitizer environment is inherited.

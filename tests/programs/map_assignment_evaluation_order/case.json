@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "default",
@@ -10,7 +10,7 @@
       "name": "entry_removed_during_compound_assignment",
       "config": {"mode": "removed"},
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_assignment_evaluation_order/main.sol:39:9: the map has no entry for this key\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-KEY-NOT-FOUND] map_assignment_evaluation_order/main.bone:39:9: the map has no entry for this key\n"
     },
     {
       "name": "map_replaced_during_compound_assignment",

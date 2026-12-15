@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "holds",
@@ -13,7 +13,7 @@
       "args": ["-9223372036854775808", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] contract_old_two_snapshots/main.sol:6:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] contract_old_two_snapshots/main.bone:6:12: checked Int64 arithmetic overflow\n"
     }
   ]
 }

@@ -1,6 +1,6 @@
-#include "sol/ir.h"
-#include "sol/lexer.h"
-#include "sol/ownership.h"
+#include "bone/ir.h"
+#include "bone/lexer.h"
+#include "bone/ownership.h"
 #include "validated_ir_internal.h"
 
 
@@ -10,25 +10,25 @@
 
 
 typedef struct {
-    const SolSource *source;
-    const SolSyntaxTree *syntax;
-    const SolHirModule *hir;
-    const SolTypeTable *types;
-    const SolEffectTable *effects;
-    const SolContractTable *contracts;
-    const SolPackageFile *files;
+    const BoneSource *source;
+    const BoneSyntaxTree *syntax;
+    const BoneHirModule *hir;
+    const BoneTypeTable *types;
+    const BoneEffectTable *effects;
+    const BoneContractTable *contracts;
+    const BonePackageFile *files;
     size_t file_count;
-    SolIr *ir;
-    SolDiagnostics *diagnostics;
-    SolIrTypeId *application_types;
-    SolIrTypeId *function_types;
-    SolIrGenericParameterId *generic_parameters;
-    SolIrCallableId *definition_callables;
-    SolIrCallableId *member_callables;
-    SolIrCallableId *method_callables;
-    SolIrLocalId *parameter_locals;
-    SolIrLocalId *binding_locals;
-    SolIrLocalId *pattern_locals;
+    BoneIr *ir;
+    BoneDiagnostics *diagnostics;
+    BoneIrTypeId *application_types;
+    BoneIrTypeId *function_types;
+    BoneIrGenericParameterId *generic_parameters;
+    BoneIrCallableId *definition_callables;
+    BoneIrCallableId *member_callables;
+    BoneIrCallableId *method_callables;
+    BoneIrLocalId *parameter_locals;
+    BoneIrLocalId *binding_locals;
+    BoneIrLocalId *pattern_locals;
     size_t type_capacity;
     size_t type_id_capacity;
     size_t access_capacity;
@@ -46,21 +46,21 @@ typedef struct {
     size_t cleanup_local_capacity;
     size_t effect_capacity;
     bool failed;
-} SolIrLowerer;
+} BoneIrLowerer;
 
-static bool sol_ir_error(SolDiagnostics *diagnostics, const char *message) {
+static bool bone_ir_error(BoneDiagnostics *diagnostics, const char *message) {
     if (diagnostics != NULL) {
-        sol_diagnostics_add(diagnostics, "SOL-INTERNAL-006", SOL_SEVERITY_ERROR,
-            (SolSpan){0}, "%s", message);
+        bone_diagnostics_add(diagnostics, "BONE-INTERNAL-006", BONE_SEVERITY_ERROR,
+            (BoneSpan){0}, "%s", message);
     }
     return false;
 }
 
-void sol_ir_init(SolIr *ir) {
+void bone_ir_init(BoneIr *ir) {
     if (ir != NULL) memset(ir, 0, sizeof(*ir));
 }
 
-void sol_ir_free(SolIr *ir) {
+void bone_ir_free(BoneIr *ir) {
     if (ir == NULL) return;
     free(ir->source_path);
     free(ir->source_bytes);
@@ -74,8 +74,8 @@ void sol_ir_free(SolIr *ir) {
     for (size_t index = 0; index < ir->field_count; ++index) free(ir->fields[index].name);
     for (size_t index = 0; index < ir->variant_count; ++index) free(ir->variants[index].name);
     for (size_t index = 0; index < ir->expression_count; ++index) {
-        SolIrExpression *expression = &ir->expressions[index];
-        if (expression->kind == SOL_IR_EXPR_STRING) free(expression->as.string);
+        BoneIrExpression *expression = &ir->expressions[index];
+        if (expression->kind == BONE_IR_EXPR_STRING) free(expression->as.string);
     }
     for (size_t index = 0; index < ir->effect_count; ++index) free(ir->effects[index].name);
     for (size_t index = 0; index < ir->generic_parameter_count; ++index) {
@@ -121,7 +121,7 @@ void sol_ir_free(SolIr *ir) {
     memset(ir, 0, sizeof(*ir));
 }
 
-static bool sol_ir_empty(const SolIr *ir) {
+static bool bone_ir_empty(const BoneIr *ir) {
     if (ir == NULL) return false;
     const unsigned char *bytes = (const unsigned char *)ir;
     for (size_t index = 0; index < sizeof(*ir); ++index) {
@@ -130,7 +130,7 @@ static bool sol_ir_empty(const SolIr *ir) {
     return true;
 }
 
-static char *sol_ir_copy_text(const char *text, size_t length) {
+static char *bone_ir_copy_text(const char *text, size_t length) {
     if (length == SIZE_MAX) return NULL;
     char *copy = malloc(length + 1);
     if (copy == NULL) return NULL;
@@ -139,18 +139,18 @@ static char *sol_ir_copy_text(const char *text, size_t length) {
     return copy;
 }
 
-static void *sol_ir_allocate(size_t count, size_t size, bool zeroed) {
+static void *bone_ir_allocate(size_t count, size_t size, bool zeroed) {
     if (count == 0) return NULL;
     if (size == 0 || count > SIZE_MAX / size) return NULL;
-    if (!sol_resource_charge_arena(count)) return NULL;
+    if (!bone_resource_charge_arena(count)) return NULL;
     return zeroed ? calloc(count, size) : malloc(count * size);
 }
 
-static char *sol_ir_copy_span(const SolSource *source, SolSpan span) {
-    return sol_ir_copy_text(source->text + span.start, span.end - span.start);
+static char *bone_ir_copy_span(const BoneSource *source, BoneSpan span) {
+    return bone_ir_copy_text(source->text + span.start, span.end - span.start);
 }
 
-static bool sol_ir_grow(
+static bool bone_ir_grow(
     void **items,
     size_t *count,
     size_t *capacity,
@@ -176,7 +176,7 @@ static bool sol_ir_grow(
             grown_capacity *= 2;
         }
         if (grown_capacity > SIZE_MAX / size) return false;
-        if (!sol_resource_charge_arena(grown_capacity - *capacity)) return false;
+        if (!bone_resource_charge_arena(grown_capacity - *capacity)) return false;
         void *grown = realloc(*items, grown_capacity * size);
         if (grown == NULL) return false;
         *items = grown;
@@ -188,97 +188,97 @@ static bool sol_ir_grow(
     return true;
 }
 
-static bool sol_ir_append_place(SolIrLowerer *lowerer, SolIrPlace place,
-    SolIrPlaceId *id) {
-    SolIrPlace *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->places, &lowerer->ir->place_count,
+static bool bone_ir_append_place(BoneIrLowerer *lowerer, BoneIrPlace place,
+    BoneIrPlaceId *id) {
+    BoneIrPlace *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->places, &lowerer->ir->place_count,
         &lowerer->place_capacity, 1, sizeof(*entry), (void **)&entry)) return false;
     *entry = place;
     *id = lowerer->ir->place_count - 1;
     return true;
 }
 
-static bool sol_ir_append_projection(
-    SolIrLowerer *lowerer, SolIrProjection projection
+static bool bone_ir_append_projection(
+    BoneIrLowerer *lowerer, BoneIrProjection projection
 ) {
-    SolIrProjection *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->projections,
+    BoneIrProjection *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->projections,
         &lowerer->ir->projection_count, &lowerer->projection_capacity, 1,
         sizeof(*entry), (void **)&entry)) return false;
     *entry = projection;
     return true;
 }
 
-static bool sol_ir_append_type_id(SolIrLowerer *lowerer, SolIrTypeId type) {
-    SolIrTypeId *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->type_ids, &lowerer->ir->type_id_count,
+static bool bone_ir_append_type_id(BoneIrLowerer *lowerer, BoneIrTypeId type) {
+    BoneIrTypeId *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->type_ids, &lowerer->ir->type_id_count,
         &lowerer->type_id_capacity, 1, sizeof(*entry), (void **)&entry)) return false;
     *entry = type;
-    SolAccessMode *access = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->accesses, &lowerer->ir->access_count,
+    BoneAccessMode *access = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->accesses, &lowerer->ir->access_count,
         &lowerer->access_capacity, 1, sizeof(*access), (void **)&access)) return false;
-    *access = SOL_ACCESS_OWNED;
+    *access = BONE_ACCESS_OWNED;
     return true;
 }
 
-static bool sol_ir_append_root(SolIrLowerer *lowerer, SolIrLocalId root) {
-    SolIrLocalId *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->roots, &lowerer->ir->root_count,
+static bool bone_ir_append_root(BoneIrLowerer *lowerer, BoneIrLocalId root) {
+    BoneIrLocalId *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->roots, &lowerer->ir->root_count,
         &lowerer->root_capacity, 1, sizeof(*entry), (void **)&entry)) return false;
     *entry = root;
     return true;
 }
 
-static bool sol_ir_append_cleanup_local(
-    SolIrLowerer *lowerer, SolIrLocalId local
+static bool bone_ir_append_cleanup_local(
+    BoneIrLowerer *lowerer, BoneIrLocalId local
 ) {
-    SolIrLocalId *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->cleanup_locals,
+    BoneIrLocalId *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->cleanup_locals,
         &lowerer->ir->cleanup_local_count, &lowerer->cleanup_local_capacity,
         1, sizeof(*entry), (void **)&entry)) return false;
     *entry = local;
     return true;
 }
 
-static bool sol_ir_append_member(SolIrLowerer *lowerer, SolIrCallableId callable) {
-    SolIrMember *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->members, &lowerer->ir->member_count,
+static bool bone_ir_append_member(BoneIrLowerer *lowerer, BoneIrCallableId callable) {
+    BoneIrMember *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->members, &lowerer->ir->member_count,
         &lowerer->member_capacity, 1, sizeof(*entry), (void **)&entry)) return false;
     entry->callable = callable;
     return true;
 }
 
-static bool sol_ir_append_statement_id(
-    SolIrLowerer *lowerer, SolIrStatementId statement
+static bool bone_ir_append_statement_id(
+    BoneIrLowerer *lowerer, BoneIrStatementId statement
 ) {
-    SolIrStatementId *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->statement_ids,
+    BoneIrStatementId *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->statement_ids,
         &lowerer->ir->statement_id_count, &lowerer->statement_id_capacity,
         1, sizeof(*entry), (void **)&entry)) return false;
     *entry = statement;
     return true;
 }
 
-static bool sol_ir_append_arm_id(SolIrLowerer *lowerer, SolIrArmId arm) {
-    SolIrArmId *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->arm_ids,
+static bool bone_ir_append_arm_id(BoneIrLowerer *lowerer, BoneIrArmId arm) {
+    BoneIrArmId *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->arm_ids,
         &lowerer->ir->arm_id_count, &lowerer->arm_id_capacity,
         1, sizeof(*entry), (void **)&entry)) return false;
     *entry = arm;
     return true;
 }
 
-static SolIrSlice sol_ir_provenance(SolIrLowerer *lowerer, SolProvenanceId id) {
-    SolIrSlice slice = {.offset = lowerer->ir->root_count};
-    if (id == SOL_PROVENANCE_NONE) return slice;
-    SolProvenance provenance;
-    if (!sol_type_provenance(lowerer->types, id, &provenance)) {
+static BoneIrSlice bone_ir_provenance(BoneIrLowerer *lowerer, BoneProvenanceId id) {
+    BoneIrSlice slice = {.offset = lowerer->ir->root_count};
+    if (id == BONE_PROVENANCE_NONE) return slice;
+    BoneProvenance provenance;
+    if (!bone_type_provenance(lowerer->types, id, &provenance)) {
         lowerer->failed = true;
         return slice;
     }
     for (size_t index = 0; index < provenance.count; ++index) {
-        SolParameterId parameter = provenance.roots[index];
-        if (!sol_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
+        BoneParameterId parameter = provenance.roots[index];
+        if (!bone_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
             lowerer->failed = true;
             return slice;
         }
@@ -287,34 +287,34 @@ static SolIrSlice sol_ir_provenance(SolIrLowerer *lowerer, SolProvenanceId id) {
     return slice;
 }
 
-static SolIrDefinitionKind sol_ir_definition_kind(const SolSyntaxItem *item) {
+static BoneIrDefinitionKind bone_ir_definition_kind(const BoneSyntaxItem *item) {
     switch (item->kind) {
-        case SOL_ITEM_RECORD: return SOL_IR_DEFINITION_RECORD;
-        case SOL_ITEM_ENUM: return SOL_IR_DEFINITION_ENUM;
-        case SOL_ITEM_CAPABILITY: return SOL_IR_DEFINITION_CAPABILITY;
-        case SOL_ITEM_FUNCTION: return SOL_IR_DEFINITION_FUNCTION;
-        case SOL_ITEM_TRAIT: return SOL_IR_DEFINITION_TRAIT;
-        case SOL_ITEM_IMPLEMENTATION: return SOL_IR_DEFINITION_IMPLEMENTATION;
-        case SOL_ITEM_TEST: return SOL_IR_DEFINITION_TEST;
-        case SOL_ITEM_TYPE:
-            return item->flavor == SOL_TYPE_DECLARATION_REFINED
-                ? SOL_IR_DEFINITION_REFINED : SOL_IR_DEFINITION_DISTINCT;
+        case BONE_ITEM_RECORD: return BONE_IR_DEFINITION_RECORD;
+        case BONE_ITEM_ENUM: return BONE_IR_DEFINITION_ENUM;
+        case BONE_ITEM_CAPABILITY: return BONE_IR_DEFINITION_CAPABILITY;
+        case BONE_ITEM_FUNCTION: return BONE_IR_DEFINITION_FUNCTION;
+        case BONE_ITEM_TRAIT: return BONE_IR_DEFINITION_TRAIT;
+        case BONE_ITEM_IMPLEMENTATION: return BONE_IR_DEFINITION_IMPLEMENTATION;
+        case BONE_ITEM_TEST: return BONE_IR_DEFINITION_TEST;
+        case BONE_ITEM_TYPE:
+            return item->flavor == BONE_TYPE_DECLARATION_REFINED
+                ? BONE_IR_DEFINITION_REFINED : BONE_IR_DEFINITION_DISTINCT;
     }
-    return SOL_IR_DEFINITION_FUNCTION;
+    return BONE_IR_DEFINITION_FUNCTION;
 }
 
-static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type);
-static bool sol_ir_decode_string(
-    SolIrLowerer *lowerer, SolSpan span, char **output
+static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type);
+static bool bone_ir_decode_string(
+    BoneIrLowerer *lowerer, BoneSpan span, char **output
 );
-static SolIrSlice sol_ir_effect_row(
-    SolIrLowerer *lowerer, const SolEffectAtom *atoms, size_t count
+static BoneIrSlice bone_ir_effect_row(
+    BoneIrLowerer *lowerer, const BoneEffectAtom *atoms, size_t count
 );
-static int sol_ir_effect_compare(const void *left_pointer, const void *right_pointer);
+static int bone_ir_effect_compare(const void *left_pointer, const void *right_pointer);
 
-static SolIrTypeId sol_ir_add_type(SolIrLowerer *lowerer, SolIrType candidate) {
+static BoneIrTypeId bone_ir_add_type(BoneIrLowerer *lowerer, BoneIrType candidate) {
     for (size_t index = 0; index < lowerer->ir->type_count; ++index) {
-        const SolIrType *existing = &lowerer->ir->types[index];
+        const BoneIrType *existing = &lowerer->ir->types[index];
         if (existing->kind != candidate.kind || existing->definition != candidate.definition
             || existing->argument_count != candidate.argument_count
             || existing->parameter_count != candidate.parameter_count
@@ -334,184 +334,184 @@ static SolIrTypeId sol_ir_add_type(SolIrLowerer *lowerer, SolIrType candidate) {
                         candidate.parameter_access_offset + parameter];
         }
         for (size_t effect = 0; equal && effect < candidate.effects.count; ++effect) {
-            equal = sol_ir_effect_compare(
+            equal = bone_ir_effect_compare(
                 &lowerer->ir->effects[existing->effects.offset + effect],
                 &lowerer->ir->effects[candidate.effects.offset + effect]
             ) == 0;
         }
         if (equal) return index;
     }
-    SolIrType *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->types, &lowerer->ir->type_count,
+    BoneIrType *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->types, &lowerer->ir->type_count,
         &lowerer->type_capacity, 1, sizeof(*entry), (void **)&entry)) {
         lowerer->failed = true;
-        return SOL_IR_NONE;
+        return BONE_IR_NONE;
     }
     *entry = candidate;
     return lowerer->ir->type_count - 1;
 }
 
-static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type) {
-    SolIrType candidate = {
-        .definition = SOL_IR_NONE,
-        .result = SOL_IR_NONE,
-        .effect_parameter = SOL_IR_NONE,
+static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type) {
+    BoneIrType candidate = {
+        .definition = BONE_IR_NONE,
+        .result = BONE_IR_NONE,
+        .effect_parameter = BONE_IR_NONE,
         .argument_offset = lowerer->ir->type_id_count,
         .parameter_offset = lowerer->ir->type_id_count,
     };
     switch (type.kind) {
-        case SOL_TYPE_INT64: candidate.kind = SOL_IR_TYPE_INT64; break;
-        case SOL_TYPE_BOOL: candidate.kind = SOL_IR_TYPE_BOOL; break;
-        case SOL_TYPE_TEXT: candidate.kind = SOL_IR_TYPE_TEXT; break;
-        case SOL_TYPE_UNIT: candidate.kind = SOL_IR_TYPE_UNIT; break;
-        case SOL_TYPE_NEVER: candidate.kind = SOL_IR_TYPE_NEVER; break;
-        case SOL_TYPE_NOMINAL:
-        case SOL_TYPE_FUNCTION:
-            candidate.kind = type.kind == SOL_TYPE_FUNCTION
-                ? SOL_IR_TYPE_FUNCTION : SOL_IR_TYPE_NOMINAL;
+        case BONE_TYPE_INT64: candidate.kind = BONE_IR_TYPE_INT64; break;
+        case BONE_TYPE_BOOL: candidate.kind = BONE_IR_TYPE_BOOL; break;
+        case BONE_TYPE_TEXT: candidate.kind = BONE_IR_TYPE_TEXT; break;
+        case BONE_TYPE_UNIT: candidate.kind = BONE_IR_TYPE_UNIT; break;
+        case BONE_TYPE_NEVER: candidate.kind = BONE_IR_TYPE_NEVER; break;
+        case BONE_TYPE_NOMINAL:
+        case BONE_TYPE_FUNCTION:
+            candidate.kind = type.kind == BONE_TYPE_FUNCTION
+                ? BONE_IR_TYPE_FUNCTION : BONE_IR_TYPE_NOMINAL;
             candidate.definition = type.definition;
             break;
-        case SOL_TYPE_PARAMETER:
-            candidate.kind = SOL_IR_TYPE_PARAMETER;
+        case BONE_TYPE_PARAMETER:
+            candidate.kind = BONE_IR_TYPE_PARAMETER;
             candidate.definition = lowerer->generic_parameters[type.definition];
             break;
-        case SOL_TYPE_SELF:
-            candidate.kind = SOL_IR_TYPE_SELF;
+        case BONE_TYPE_SELF:
+            candidate.kind = BONE_IR_TYPE_SELF;
             candidate.definition = type.definition;
             break;
-        case SOL_TYPE_APPLICATION: {
-            if (lowerer->application_types[type.definition] != SOL_IR_NONE) {
+        case BONE_TYPE_APPLICATION: {
+            if (lowerer->application_types[type.definition] != BONE_IR_NONE) {
                 return lowerer->application_types[type.definition];
             }
-            const SolTypeApplication *application
+            const BoneTypeApplication *application
                 = &lowerer->types->type_applications[type.definition];
-            const SolType *arguments = NULL;
+            const BoneType *arguments = NULL;
             size_t count = 0;
-            if (!sol_type_application_arguments(
+            if (!bone_type_application_arguments(
                 lowerer->types, type, &arguments, &count
             )) {
                 lowerer->failed = true;
-                return SOL_IR_NONE;
+                return BONE_IR_NONE;
             }
-            candidate.kind = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
-                ? SOL_IR_TYPE_TUPLE : SOL_IR_TYPE_NOMINAL;
-            candidate.definition = application->constructor == SOL_TYPE_CONSTRUCTOR_USER
-                ? application->definition : SOL_IR_NONE;
+            candidate.kind = application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE
+                ? BONE_IR_TYPE_TUPLE : BONE_IR_TYPE_NOMINAL;
+            candidate.definition = application->constructor == BONE_TYPE_CONSTRUCTOR_USER
+                ? application->definition : BONE_IR_NONE;
             candidate.argument_count = count;
-            SolIrTypeId *lowered_arguments = count == 0
-                ? NULL : sol_ir_allocate(count, sizeof(*lowered_arguments), false);
+            BoneIrTypeId *lowered_arguments = count == 0
+                ? NULL : bone_ir_allocate(count, sizeof(*lowered_arguments), false);
             if (count != 0 && lowered_arguments == NULL) {
                 lowerer->failed = true;
-                return SOL_IR_NONE;
+                return BONE_IR_NONE;
             }
             for (size_t index = 0; index < count; ++index) {
-                lowered_arguments[index] = sol_ir_type(lowerer, arguments[index]);
-                if (lowered_arguments[index] == SOL_IR_NONE) {
+                lowered_arguments[index] = bone_ir_type(lowerer, arguments[index]);
+                if (lowered_arguments[index] == BONE_IR_NONE) {
                     free(lowered_arguments);
                     lowerer->failed = true;
-                    return SOL_IR_NONE;
+                    return BONE_IR_NONE;
                 }
             }
             candidate.argument_offset = lowerer->ir->type_id_count;
             for (size_t index = 0; index < count; ++index) {
-                if (!sol_ir_append_type_id(lowerer, lowered_arguments[index])) {
+                if (!bone_ir_append_type_id(lowerer, lowered_arguments[index])) {
                     free(lowered_arguments);
                     lowerer->failed = true;
-                    return SOL_IR_NONE;
+                    return BONE_IR_NONE;
                 }
             }
             free(lowered_arguments);
-            SolIrTypeId result = sol_ir_add_type(lowerer, candidate);
+            BoneIrTypeId result = bone_ir_add_type(lowerer, candidate);
             lowerer->application_types[type.definition] = result;
             return result;
         }
-        case SOL_TYPE_FUNCTION_SIGNATURE: {
-            if (lowerer->function_types[type.definition] != SOL_IR_NONE) {
+        case BONE_TYPE_FUNCTION_SIGNATURE: {
+            if (lowerer->function_types[type.definition] != BONE_IR_NONE) {
                 return lowerer->function_types[type.definition];
             }
-            const SolFunctionType *function = &lowerer->types->function_types[type.definition];
-            candidate.kind = SOL_IR_TYPE_FUNCTION;
+            const BoneFunctionType *function = &lowerer->types->function_types[type.definition];
+            candidate.kind = BONE_IR_TYPE_FUNCTION;
             candidate.parameter_count = function->parameter_count;
-            SolIrTypeId *lowered_parameters = function->parameter_count == 0
-                ? NULL : sol_ir_allocate(function->parameter_count,
+            BoneIrTypeId *lowered_parameters = function->parameter_count == 0
+                ? NULL : bone_ir_allocate(function->parameter_count,
                     sizeof(*lowered_parameters), false);
             if (function->parameter_count != 0 && lowered_parameters == NULL) {
                 lowerer->failed = true;
-                return SOL_IR_NONE;
+                return BONE_IR_NONE;
             }
             for (size_t index = 0; index < function->parameter_count; ++index) {
-                lowered_parameters[index] = sol_ir_type(lowerer, function->parameters[index]);
-                if (lowered_parameters[index] == SOL_IR_NONE) {
+                lowered_parameters[index] = bone_ir_type(lowerer, function->parameters[index]);
+                if (lowered_parameters[index] == BONE_IR_NONE) {
                     free(lowered_parameters);
                     lowerer->failed = true;
-                    return SOL_IR_NONE;
+                    return BONE_IR_NONE;
                 }
             }
-            candidate.result = sol_ir_type(lowerer, function->result);
-            candidate.effects = sol_ir_effect_row(
+            candidate.result = bone_ir_type(lowerer, function->result);
+            candidate.effects = bone_ir_effect_row(
                 lowerer, function->effects.atoms, function->effects.count
             );
             candidate.effect_parameter = function->effect_parameter;
             candidate.parameter_offset = lowerer->ir->type_id_count;
             candidate.parameter_access_offset = lowerer->ir->access_count;
             for (size_t index = 0; index < function->parameter_count; ++index) {
-                if (!sol_ir_append_type_id(lowerer, lowered_parameters[index])) {
+                if (!bone_ir_append_type_id(lowerer, lowered_parameters[index])) {
                     free(lowered_parameters);
                     lowerer->failed = true;
-                    return SOL_IR_NONE;
+                    return BONE_IR_NONE;
                 }
                 lowerer->ir->accesses[lowerer->ir->access_count - 1]
                     = function->accesses[index];
             }
             free(lowered_parameters);
-            SolIrTypeId result = sol_ir_add_type(lowerer, candidate);
+            BoneIrTypeId result = bone_ir_add_type(lowerer, candidate);
             lowerer->function_types[type.definition] = result;
             return result;
         }
-        case SOL_TYPE_CAPABILITY_OPERATION: {
-            const SolCapabilityMember *member
+        case BONE_TYPE_CAPABILITY_OPERATION: {
+            const BoneCapabilityMember *member
                 = &lowerer->syntax->capability_members[type.definition];
-            candidate.kind = SOL_IR_TYPE_FUNCTION;
+            candidate.kind = BONE_IR_TYPE_FUNCTION;
             candidate.parameter_offset = lowerer->ir->type_id_count;
             candidate.parameter_access_offset = lowerer->ir->access_count;
-            SolParameterId parameter = member->first_parameter;
-            while (parameter != SOL_AST_NONE) {
-                const SolParameter *entry = &lowerer->syntax->parameters[parameter];
-                SolIrTypeId parameter_type = sol_ir_type(
+            BoneParameterId parameter = member->first_parameter;
+            while (parameter != BONE_AST_NONE) {
+                const BoneParameter *entry = &lowerer->syntax->parameters[parameter];
+                BoneIrTypeId parameter_type = bone_ir_type(
                     lowerer, lowerer->types->declared_types[entry->type_id]);
-                if (parameter_type == SOL_IR_NONE
-                    || !sol_ir_append_type_id(lowerer, parameter_type)) {
+                if (parameter_type == BONE_IR_NONE
+                    || !bone_ir_append_type_id(lowerer, parameter_type)) {
                     lowerer->failed = true;
-                    return SOL_IR_NONE;
+                    return BONE_IR_NONE;
                 }
                 lowerer->ir->accesses[lowerer->ir->access_count - 1] = entry->access;
                 ++candidate.parameter_count;
                 parameter = entry->next;
             }
-            candidate.result = sol_ir_type(lowerer,
+            candidate.result = bone_ir_type(lowerer,
                 lowerer->types->declared_types[member->return_type_id]);
-            candidate.effects = sol_ir_effect_row(lowerer,
+            candidate.effects = bone_ir_effect_row(lowerer,
                 lowerer->effects->capability_members[type.definition].atoms,
                 lowerer->effects->capability_members[type.definition].count);
-            if (candidate.result == SOL_IR_NONE || lowerer->failed) return SOL_IR_NONE;
-            return sol_ir_add_type(lowerer, candidate);
+            if (candidate.result == BONE_IR_NONE || lowerer->failed) return BONE_IR_NONE;
+            return bone_ir_add_type(lowerer, candidate);
         }
         default:
             lowerer->failed = true;
-            return SOL_IR_NONE;
+            return BONE_IR_NONE;
     }
-    return sol_ir_add_type(lowerer, candidate);
+    return bone_ir_add_type(lowerer, candidate);
 }
 
-static SolIrLocalId sol_ir_local_for_parameter(
-    const SolIrLowerer *lowerer, SolParameterId parameter
+static BoneIrLocalId bone_ir_local_for_parameter(
+    const BoneIrLowerer *lowerer, BoneParameterId parameter
 ) {
     return lowerer->parameter_locals[parameter];
 }
 
-static int sol_ir_effect_compare(const void *left_pointer, const void *right_pointer) {
-    const SolIrEffect *left = left_pointer;
-    const SolIrEffect *right = right_pointer;
+static int bone_ir_effect_compare(const void *left_pointer, const void *right_pointer) {
+    const BoneIrEffect *left = left_pointer;
+    const BoneIrEffect *right = right_pointer;
     int result = strcmp(left->name, right->name);
     if (result != 0) return result;
     if (left->authority_kind != right->authority_kind) {
@@ -523,66 +523,66 @@ static int sol_ir_effect_compare(const void *left_pointer, const void *right_poi
     return left->error_type < right->error_type ? -1 : left->error_type > right->error_type;
 }
 
-static SolIrSlice sol_ir_effect_row(
-    SolIrLowerer *lowerer, const SolEffectAtom *atoms, size_t count
+static BoneIrSlice bone_ir_effect_row(
+    BoneIrLowerer *lowerer, const BoneEffectAtom *atoms, size_t count
 ) {
     /* Error types are interned first, so that no type is added while the
        row's entries are being filled in. */
     for (size_t index = 0; index < count; ++index) {
-        if (atoms[index].argument_kind == SOL_EFFECT_ATOM_ERROR
-            && sol_ir_type(lowerer, atoms[index].error) == SOL_IR_NONE) {
+        if (atoms[index].argument_kind == BONE_EFFECT_ATOM_ERROR
+            && bone_ir_type(lowerer, atoms[index].error) == BONE_IR_NONE) {
             lowerer->failed = true;
         }
     }
-    SolIrSlice slice = {.offset = lowerer->ir->effect_count, .count = count};
+    BoneIrSlice slice = {.offset = lowerer->ir->effect_count, .count = count};
     if (count == 0 || lowerer->failed) return slice;
-    SolIrEffect *entries = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->effects, &lowerer->ir->effect_count,
+    BoneIrEffect *entries = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->effects, &lowerer->ir->effect_count,
         &lowerer->effect_capacity, count, sizeof(*entries), (void **)&entries)) {
         lowerer->failed = true;
         return slice;
     }
     for (size_t index = 0; index < count; ++index) {
-        const SolEffectAtom *atom = &atoms[index];
-        entries[index].name = atom->argument_kind == SOL_EFFECT_ATOM_ERROR
-            ? sol_ir_copy_text("fails", 5)
-            : sol_ir_copy_span(lowerer->source, atom->name);
-        entries[index].authority = SOL_IR_NONE;
-        entries[index].error_type = SOL_IR_NONE;
+        const BoneEffectAtom *atom = &atoms[index];
+        entries[index].name = atom->argument_kind == BONE_EFFECT_ATOM_ERROR
+            ? bone_ir_copy_text("fails", 5)
+            : bone_ir_copy_span(lowerer->source, atom->name);
+        entries[index].authority = BONE_IR_NONE;
+        entries[index].error_type = BONE_IR_NONE;
         if (entries[index].name == NULL) {
             lowerer->failed = true;
             return slice;
         }
-        if (atom->argument_kind == SOL_EFFECT_ATOM_ERROR) {
-            entries[index].error_type = sol_ir_type(lowerer, atom->error);
-        } else if (atom->argument_kind == SOL_EFFECT_ATOM_PARAMETER) {
-            entries[index].authority_kind = SOL_IR_AUTHORITY_LOCAL;
-            entries[index].authority = sol_ir_local_for_parameter(lowerer, atom->parameter);
-            if (entries[index].authority == SOL_IR_NONE) lowerer->failed = true;
-        } else if (atom->argument_kind == SOL_EFFECT_ATOM_SELF) {
-            entries[index].authority_kind = SOL_IR_AUTHORITY_SELF;
-        } else if (atom->argument_kind != SOL_EFFECT_ATOM_NO_ARGUMENT) {
+        if (atom->argument_kind == BONE_EFFECT_ATOM_ERROR) {
+            entries[index].error_type = bone_ir_type(lowerer, atom->error);
+        } else if (atom->argument_kind == BONE_EFFECT_ATOM_PARAMETER) {
+            entries[index].authority_kind = BONE_IR_AUTHORITY_LOCAL;
+            entries[index].authority = bone_ir_local_for_parameter(lowerer, atom->parameter);
+            if (entries[index].authority == BONE_IR_NONE) lowerer->failed = true;
+        } else if (atom->argument_kind == BONE_EFFECT_ATOM_SELF) {
+            entries[index].authority_kind = BONE_IR_AUTHORITY_SELF;
+        } else if (atom->argument_kind != BONE_EFFECT_ATOM_NO_ARGUMENT) {
             lowerer->failed = true;
         }
     }
-    qsort(entries, count, sizeof(*entries), sol_ir_effect_compare);
+    qsort(entries, count, sizeof(*entries), bone_ir_effect_compare);
     for (size_t index = 1; index < count; ++index) {
-        if (sol_ir_effect_compare(&entries[index - 1], &entries[index]) >= 0) {
+        if (bone_ir_effect_compare(&entries[index - 1], &entries[index]) >= 0) {
             lowerer->failed = true;
         }
     }
     return slice;
 }
 
-static SolIrSlice sol_ir_parameter_slice(
-    SolIrLowerer *lowerer, SolParameterId parameter, bool skip_first
+static BoneIrSlice bone_ir_parameter_slice(
+    BoneIrLowerer *lowerer, BoneParameterId parameter, bool skip_first
 ) {
-    SolIrSlice slice = {.offset = lowerer->ir->root_count};
-    if (skip_first && parameter != SOL_AST_NONE) {
+    BoneIrSlice slice = {.offset = lowerer->ir->root_count};
+    if (skip_first && parameter != BONE_AST_NONE) {
         parameter = lowerer->syntax->parameters[parameter].next;
     }
-    while (parameter != SOL_AST_NONE) {
-        if (!sol_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
+    while (parameter != BONE_AST_NONE) {
+        if (!bone_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
             lowerer->failed = true;
             break;
         }
@@ -592,29 +592,29 @@ static SolIrSlice sol_ir_parameter_slice(
     return slice;
 }
 
-static bool sol_ir_allocate_maps(SolIrLowerer *lowerer) {
-#define SOL_IR_MAP(field, count) \
+static bool bone_ir_allocate_maps(BoneIrLowerer *lowerer) {
+#define BONE_IR_MAP(field, count) \
     do { \
         if ((count) != 0) { \
-            lowerer->field = sol_ir_allocate((count), sizeof(*lowerer->field), false); \
+            lowerer->field = bone_ir_allocate((count), sizeof(*lowerer->field), false); \
             if (lowerer->field == NULL) return false; \
-            for (size_t index = 0; index < (count); ++index) lowerer->field[index] = SOL_IR_NONE; \
+            for (size_t index = 0; index < (count); ++index) lowerer->field[index] = BONE_IR_NONE; \
         } \
     } while (0)
-    SOL_IR_MAP(application_types, lowerer->types->type_application_count);
-    SOL_IR_MAP(function_types, lowerer->types->function_type_count);
-    SOL_IR_MAP(generic_parameters, lowerer->syntax->type_parameter_count);
-    SOL_IR_MAP(definition_callables, lowerer->syntax->item_count);
-    SOL_IR_MAP(member_callables, lowerer->syntax->capability_member_count);
-    SOL_IR_MAP(method_callables, lowerer->syntax->trait_method_count);
-    SOL_IR_MAP(parameter_locals, lowerer->syntax->parameter_count);
-    SOL_IR_MAP(binding_locals, lowerer->syntax->statement_count);
-    SOL_IR_MAP(pattern_locals, lowerer->syntax->pattern_count);
-#undef SOL_IR_MAP
+    BONE_IR_MAP(application_types, lowerer->types->type_application_count);
+    BONE_IR_MAP(function_types, lowerer->types->function_type_count);
+    BONE_IR_MAP(generic_parameters, lowerer->syntax->type_parameter_count);
+    BONE_IR_MAP(definition_callables, lowerer->syntax->item_count);
+    BONE_IR_MAP(member_callables, lowerer->syntax->capability_member_count);
+    BONE_IR_MAP(method_callables, lowerer->syntax->trait_method_count);
+    BONE_IR_MAP(parameter_locals, lowerer->syntax->parameter_count);
+    BONE_IR_MAP(binding_locals, lowerer->syntax->statement_count);
+    BONE_IR_MAP(pattern_locals, lowerer->syntax->pattern_count);
+#undef BONE_IR_MAP
     return true;
 }
 
-static void sol_ir_free_maps(SolIrLowerer *lowerer) {
+static void bone_ir_free_maps(BoneIrLowerer *lowerer) {
     free(lowerer->application_types);
     free(lowerer->function_types);
     free(lowerer->generic_parameters);
@@ -626,55 +626,55 @@ static void sol_ir_free_maps(SolIrLowerer *lowerer) {
     free(lowerer->pattern_locals);
 }
 
-static bool sol_ir_lower_locals(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_locals(BoneIrLowerer *lowerer) {
     size_t count = lowerer->hir->local_count;
     size_t bodyful_capabilities = 0;
     for (size_t index = 0; index < lowerer->syntax->capability_member_count;
         ++index) {
         bodyful_capabilities += lowerer->syntax->capability_members[index].body
-            != SOL_AST_NONE;
+            != BONE_AST_NONE;
     }
     if (bodyful_capabilities > SIZE_MAX - count) return false;
     size_t capacity = count + bodyful_capabilities;
     if (capacity != 0) {
-        lowerer->ir->locals = sol_ir_allocate(capacity,
+        lowerer->ir->locals = bone_ir_allocate(capacity,
             sizeof(*lowerer->ir->locals), true);
         if (lowerer->ir->locals == NULL) return false;
     }
     lowerer->ir->local_count = count;
     for (size_t index = 0; index < count; ++index) {
-        const SolHirLocal *source = &lowerer->hir->locals[index];
-        SolIrLocal *local = &lowerer->ir->locals[index];
+        const BoneHirLocal *source = &lowerer->hir->locals[index];
+        BoneIrLocal *local = &lowerer->ir->locals[index];
         local->owner = source->owner;
         local->access = source->access;
         local->mutable = source->mutable;
-        SolSpan name = {0};
-        if (source->kind == SOL_LOCAL_PARAMETER) {
-            local->kind = SOL_IR_LOCAL_PARAMETER;
+        BoneSpan name = {0};
+        if (source->kind == BONE_LOCAL_PARAMETER) {
+            local->kind = BONE_IR_LOCAL_PARAMETER;
             name = lowerer->syntax->parameters[source->syntax_id].name;
             lowerer->parameter_locals[source->syntax_id] = index;
-        } else if (source->kind == SOL_LOCAL_BINDING) {
-            local->kind = SOL_IR_LOCAL_BINDING;
+        } else if (source->kind == BONE_LOCAL_BINDING) {
+            local->kind = BONE_IR_LOCAL_BINDING;
             name = lowerer->syntax->statements[source->syntax_id].as.let_statement.name;
             lowerer->binding_locals[source->syntax_id] = index;
         } else {
-            local->kind = SOL_IR_LOCAL_PATTERN;
+            local->kind = BONE_IR_LOCAL_PATTERN;
             name = lowerer->syntax->patterns[source->syntax_id].name;
             lowerer->pattern_locals[source->syntax_id] = index;
         }
-        local->name = sol_ir_copy_span(lowerer->source, name);
+        local->name = bone_ir_copy_span(lowerer->source, name);
         if (local->name == NULL) return false;
     }
     for (size_t index = 0; index < count; ++index) {
-        SolIrLocal *local = &lowerer->ir->locals[index];
-        local->type = sol_ir_type(lowerer, lowerer->types->locals[index]);
-        local->capability_roots = sol_ir_provenance(
+        BoneIrLocal *local = &lowerer->ir->locals[index];
+        local->type = bone_ir_type(lowerer, lowerer->types->locals[index]);
+        local->capability_roots = bone_ir_provenance(
             lowerer, lowerer->types->local_capability_origins[index]
         );
-        local->operation_roots = sol_ir_provenance(
+        local->operation_roots = bone_ir_provenance(
             lowerer, lowerer->types->local_operation_origins[index]
         );
-        if (local->name == NULL || local->type == SOL_IR_NONE) return false;
+        if (local->name == NULL || local->type == BONE_IR_NONE) return false;
     }
     return !lowerer->failed;
 }
@@ -682,80 +682,80 @@ static bool sol_ir_lower_locals(SolIrLowerer *lowerer) {
 /* Capability Self is an implicit receiver rather than a source parameter.
    Reserve one canonical parameter local per member so its signature can carry
    the exact receiver before the declared private source and parameters. */
-static SolIrLocalId sol_ir_add_capability_receiver(SolIrLowerer *lowerer,
-    SolIrDefinitionId owner) {
-    SolIrLocal *local = &lowerer->ir->locals[lowerer->ir->local_count];
+static BoneIrLocalId bone_ir_add_capability_receiver(BoneIrLowerer *lowerer,
+    BoneIrDefinitionId owner) {
+    BoneIrLocal *local = &lowerer->ir->locals[lowerer->ir->local_count];
     local->owner = owner;
-    local->kind = SOL_IR_LOCAL_PARAMETER;
-    local->access = SOL_ACCESS_SHARED;
+    local->kind = BONE_IR_LOCAL_PARAMETER;
+    local->access = BONE_ACCESS_SHARED;
     local->mutable = false;
-    local->name = sol_ir_copy_text("$self", 5);
-    local->type = sol_ir_add_type(lowerer, (SolIrType){
-        .kind = SOL_IR_TYPE_NOMINAL,
+    local->name = bone_ir_copy_text("$self", 5);
+    local->type = bone_ir_add_type(lowerer, (BoneIrType){
+        .kind = BONE_IR_TYPE_NOMINAL,
         .definition = owner,
-        .result = SOL_IR_NONE,
-        .effect_parameter = SOL_IR_NONE,
+        .result = BONE_IR_NONE,
+        .effect_parameter = BONE_IR_NONE,
     });
-    local->capability_roots = (SolIrSlice){0};
-    local->operation_roots = (SolIrSlice){0};
-    if (local->name == NULL || local->type == SOL_IR_NONE) {
-        sol_ir_error(lowerer->diagnostics, "capability receiver local type is invalid");
-        return SOL_IR_NONE;
+    local->capability_roots = (BoneIrSlice){0};
+    local->operation_roots = (BoneIrSlice){0};
+    if (local->name == NULL || local->type == BONE_IR_NONE) {
+        bone_ir_error(lowerer->diagnostics, "capability receiver local type is invalid");
+        return BONE_IR_NONE;
     }
     return lowerer->ir->local_count++;
 }
 
-static bool sol_ir_lower_fields_variants(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_fields_variants(BoneIrLowerer *lowerer) {
     size_t field_count = lowerer->syntax->field_count;
     size_t variant_count = lowerer->syntax->variant_count;
     if (field_count != 0) {
-        lowerer->ir->fields = sol_ir_allocate(field_count, sizeof(*lowerer->ir->fields), true);
+        lowerer->ir->fields = bone_ir_allocate(field_count, sizeof(*lowerer->ir->fields), true);
         if (lowerer->ir->fields == NULL) return false;
     }
     if (variant_count != 0) {
-        lowerer->ir->variants = sol_ir_allocate(variant_count, sizeof(*lowerer->ir->variants), true);
+        lowerer->ir->variants = bone_ir_allocate(variant_count, sizeof(*lowerer->ir->variants), true);
         if (lowerer->ir->variants == NULL) return false;
     }
     lowerer->ir->field_count = field_count;
     lowerer->ir->variant_count = variant_count;
     for (size_t index = 0; index < variant_count; ++index) {
-        const SolVariant *source = &lowerer->syntax->variants[index];
-        SolIrVariant *variant = &lowerer->ir->variants[index];
+        const BoneVariant *source = &lowerer->syntax->variants[index];
+        BoneIrVariant *variant = &lowerer->ir->variants[index];
         variant->owner = source->owner_item;
-        variant->name = sol_ir_copy_span(lowerer->source, source->name);
-        variant->fields.offset = source->first_field == SOL_AST_NONE
+        variant->name = bone_ir_copy_span(lowerer->source, source->name);
+        variant->fields.offset = source->first_field == BONE_AST_NONE
             ? field_count : source->first_field;
-        SolFieldId field = source->first_field;
-        while (field != SOL_AST_NONE) {
+        BoneFieldId field = source->first_field;
+        while (field != BONE_AST_NONE) {
             ++variant->fields.count;
             field = lowerer->syntax->fields[field].next;
         }
         if (variant->name == NULL) return false;
     }
     for (size_t definition = 0; definition < lowerer->syntax->item_count; ++definition) {
-        const SolSyntaxItem *item = &lowerer->syntax->items[definition];
-        SolFieldId field = item->kind == SOL_ITEM_RECORD ? item->first_field : SOL_AST_NONE;
-        while (field != SOL_AST_NONE) {
+        const BoneSyntaxItem *item = &lowerer->syntax->items[definition];
+        BoneFieldId field = item->kind == BONE_ITEM_RECORD ? item->first_field : BONE_AST_NONE;
+        while (field != BONE_AST_NONE) {
             lowerer->ir->fields[field].owner = definition;
             field = lowerer->syntax->fields[field].next;
         }
     }
     for (size_t variant = 0; variant < variant_count; ++variant) {
-        SolFieldId field = lowerer->syntax->variants[variant].first_field;
-        while (field != SOL_AST_NONE) {
+        BoneFieldId field = lowerer->syntax->variants[variant].first_field;
+        while (field != BONE_AST_NONE) {
             lowerer->ir->fields[field].owner = lowerer->syntax->variants[variant].owner_item;
             field = lowerer->syntax->fields[field].next;
         }
     }
     for (size_t index = 0; index < field_count; ++index) {
-        lowerer->ir->fields[index].name = sol_ir_copy_span(
+        lowerer->ir->fields[index].name = bone_ir_copy_span(
             lowerer->source, lowerer->syntax->fields[index].name
         );
-        lowerer->ir->fields[index].type = sol_ir_type(
+        lowerer->ir->fields[index].type = bone_ir_type(
             lowerer, lowerer->types->declared_types[lowerer->syntax->fields[index].type]
         );
         if (lowerer->ir->fields[index].name == NULL
-            || lowerer->ir->fields[index].type == SOL_IR_NONE) return false;
+            || lowerer->ir->fields[index].type == BONE_IR_NONE) return false;
     }
     return !lowerer->failed;
 }
@@ -765,36 +765,36 @@ static bool sol_ir_lower_fields_variants(SolIrLowerer *lowerer) {
  * method's signature names the implementing type, so a `Self` written in it
  * denotes that type, as it already does for the method's parameters.
  */
-static SolIrTypeId sol_ir_replace_self(
-    SolIrLowerer *lowerer, SolIrTypeId type_id, SolIrTypeId target, size_t depth
+static BoneIrTypeId bone_ir_replace_self(
+    BoneIrLowerer *lowerer, BoneIrTypeId type_id, BoneIrTypeId target, size_t depth
 ) {
-    if (type_id == SOL_IR_NONE) return SOL_IR_NONE;
-    SolIrType candidate = lowerer->ir->types[type_id];
-    if (candidate.kind == SOL_IR_TYPE_SELF) return target;
+    if (type_id == BONE_IR_NONE) return BONE_IR_NONE;
+    BoneIrType candidate = lowerer->ir->types[type_id];
+    if (candidate.kind == BONE_IR_TYPE_SELF) return target;
     size_t count = candidate.argument_count + candidate.parameter_count;
-    SolIrTypeId *replaced = count == 0
-        ? NULL : sol_ir_allocate(count, sizeof(*replaced), false);
+    BoneIrTypeId *replaced = count == 0
+        ? NULL : bone_ir_allocate(count, sizeof(*replaced), false);
     if (count != 0 && replaced == NULL) {
         lowerer->failed = true;
-        return SOL_IR_NONE;
+        return BONE_IR_NONE;
     }
     bool changed = false;
     for (size_t index = 0; index < count; ++index) {
-        SolIrTypeId original = index < candidate.argument_count
+        BoneIrTypeId original = index < candidate.argument_count
             ? lowerer->ir->type_ids[candidate.argument_offset + index]
             : lowerer->ir->type_ids[candidate.parameter_offset + index
                 - candidate.argument_count];
-        replaced[index] = sol_ir_replace_self(lowerer, original, target, depth + 1);
-        if (replaced[index] == SOL_IR_NONE) {
+        replaced[index] = bone_ir_replace_self(lowerer, original, target, depth + 1);
+        if (replaced[index] == BONE_IR_NONE) {
             free(replaced);
-            return SOL_IR_NONE;
+            return BONE_IR_NONE;
         }
         changed = changed || replaced[index] != original;
     }
-    SolIrTypeId result = sol_ir_replace_self(lowerer, candidate.result, target, depth + 1);
+    BoneIrTypeId result = bone_ir_replace_self(lowerer, candidate.result, target, depth + 1);
     if (lowerer->failed) {
         free(replaced);
-        return SOL_IR_NONE;
+        return BONE_IR_NONE;
     }
     if (!changed && result == candidate.result) {
         free(replaced);
@@ -804,83 +804,83 @@ static SolIrTypeId sol_ir_replace_self(
     size_t parameter_accesses = candidate.parameter_access_offset;
     candidate.argument_offset = lowerer->ir->type_id_count;
     for (size_t index = 0; index < candidate.argument_count; ++index) {
-        if (!sol_ir_append_type_id(lowerer, replaced[index])) {
+        if (!bone_ir_append_type_id(lowerer, replaced[index])) {
             free(replaced);
             lowerer->failed = true;
-            return SOL_IR_NONE;
+            return BONE_IR_NONE;
         }
     }
     candidate.parameter_offset = lowerer->ir->type_id_count;
     candidate.parameter_access_offset = lowerer->ir->access_count;
     for (size_t index = 0; index < candidate.parameter_count; ++index) {
-        if (!sol_ir_append_type_id(lowerer, replaced[candidate.argument_count + index])) {
+        if (!bone_ir_append_type_id(lowerer, replaced[candidate.argument_count + index])) {
             free(replaced);
             lowerer->failed = true;
-            return SOL_IR_NONE;
+            return BONE_IR_NONE;
         }
         lowerer->ir->accesses[lowerer->ir->access_count - 1]
             = lowerer->ir->accesses[parameter_accesses + index];
     }
     free(replaced);
-    return sol_ir_add_type(lowerer, candidate);
+    return bone_ir_add_type(lowerer, candidate);
 }
 
-static SolIrCallableId sol_ir_add_callable(
-    SolIrLowerer *lowerer,
-    SolIrCallableKind kind,
-    SolIrDefinitionId owner,
-    SolSpan name,
-    SolSpan span,
-    SolParameterId parameters,
+static BoneIrCallableId bone_ir_add_callable(
+    BoneIrLowerer *lowerer,
+    BoneIrCallableKind kind,
+    BoneIrDefinitionId owner,
+    BoneSpan name,
+    BoneSpan span,
+    BoneParameterId parameters,
     bool skip_first,
-    SolType result,
-    SolExprId body,
-    const SolEffectRow *effects
+    BoneType result,
+    BoneExprId body,
+    const BoneEffectRow *effects
 ) {
-    SolIrCallable *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->callables, &lowerer->ir->callable_count,
-        &lowerer->callable_capacity, 1, sizeof(*entry), (void **)&entry)) return SOL_IR_NONE;
+    BoneIrCallable *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->callables, &lowerer->ir->callable_count,
+        &lowerer->callable_capacity, 1, sizeof(*entry), (void **)&entry)) return BONE_IR_NONE;
     entry->kind = kind;
     entry->owner = owner;
-    entry->name = sol_ir_copy_span(lowerer->source, name);
+    entry->name = bone_ir_copy_span(lowerer->source, name);
     entry->span = span;
-    entry->receiver = SOL_IR_NONE;
+    entry->receiver = BONE_IR_NONE;
     /* Capability members have an implicit Self receiver.  It is carried
        receiver-first rather than duplicated in the ordinary parameter
        slice. */
-    entry->receiver_access = kind == SOL_IR_CALLABLE_CAPABILITY
-            && body != SOL_IR_NONE
-        ? SOL_ACCESS_SHARED : SOL_ACCESS_OWNED;
-    entry->capability_source = SOL_IR_NONE;
-    entry->result_authority = SOL_IR_NONE;
-    entry->requirement = SOL_IR_NONE;
-    if (skip_first && parameters != SOL_AST_NONE) {
-        entry->receiver = sol_ir_local_for_parameter(lowerer, parameters);
+    entry->receiver_access = kind == BONE_IR_CALLABLE_CAPABILITY
+            && body != BONE_IR_NONE
+        ? BONE_ACCESS_SHARED : BONE_ACCESS_OWNED;
+    entry->capability_source = BONE_IR_NONE;
+    entry->result_authority = BONE_IR_NONE;
+    entry->requirement = BONE_IR_NONE;
+    if (skip_first && parameters != BONE_AST_NONE) {
+        entry->receiver = bone_ir_local_for_parameter(lowerer, parameters);
         entry->receiver_access = lowerer->syntax->parameters[parameters].access;
     }
-    entry->parameters = sol_ir_parameter_slice(lowerer, parameters, skip_first);
-    entry->result = sol_ir_type(lowerer, result);
-    entry->body = body == SOL_AST_NONE ? SOL_IR_NONE : body;
-    entry->effects = sol_ir_effect_row(lowerer, effects->atoms, effects->count);
+    entry->parameters = bone_ir_parameter_slice(lowerer, parameters, skip_first);
+    entry->result = bone_ir_type(lowerer, result);
+    entry->body = body == BONE_AST_NONE ? BONE_IR_NONE : body;
+    entry->effects = bone_ir_effect_row(lowerer, effects->atoms, effects->count);
     entry->effect_parameter = effects->effect_parameter;
     {
         entry->generic_parameters = lowerer->ir->definitions[owner].generic_parameters;
         entry->effect_parameters = lowerer->ir->definitions[owner].effect_parameters;
         entry->capability_source = lowerer->ir->definitions[owner].capability_source;
     }
-    if (entry->name == NULL || entry->result == SOL_IR_NONE || lowerer->failed) {
-        return SOL_IR_NONE;
+    if (entry->name == NULL || entry->result == BONE_IR_NONE || lowerer->failed) {
+        return BONE_IR_NONE;
     }
     return lowerer->ir->callable_count - 1;
 }
 
-static SolIrTypeId sol_ir_callable_type(
-    SolIrLowerer *lowerer, SolIrCallableId callable_id
+static BoneIrTypeId bone_ir_callable_type(
+    BoneIrLowerer *lowerer, BoneIrCallableId callable_id
 ) {
-    const SolIrCallable *callable = &lowerer->ir->callables[callable_id];
-    SolIrType candidate = {
-        .kind = SOL_IR_TYPE_FUNCTION,
-        .definition = SOL_IR_NONE,
+    const BoneIrCallable *callable = &lowerer->ir->callables[callable_id];
+    BoneIrType candidate = {
+        .kind = BONE_IR_TYPE_FUNCTION,
+        .definition = BONE_IR_NONE,
         .parameter_offset = lowerer->ir->type_id_count,
         .parameter_access_offset = lowerer->ir->access_count,
         .parameter_count = callable->parameters.count,
@@ -889,35 +889,35 @@ static SolIrTypeId sol_ir_callable_type(
         .effect_parameter = callable->effect_parameter,
     };
     for (size_t index = 0; index < callable->parameters.count; ++index) {
-        SolIrLocalId local = lowerer->ir->roots[callable->parameters.offset + index];
-        if (!sol_ir_append_type_id(lowerer, lowerer->ir->locals[local].type)) {
+        BoneIrLocalId local = lowerer->ir->roots[callable->parameters.offset + index];
+        if (!bone_ir_append_type_id(lowerer, lowerer->ir->locals[local].type)) {
             lowerer->failed = true;
-            return SOL_IR_NONE;
+            return BONE_IR_NONE;
         }
         lowerer->ir->accesses[lowerer->ir->access_count - 1]
             = lowerer->ir->locals[local].access;
     }
-    return sol_ir_add_type(lowerer, candidate);
+    return bone_ir_add_type(lowerer, candidate);
 }
 
-static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_generic_metadata(BoneIrLowerer *lowerer) {
     if (lowerer->syntax->type_parameter_count != 0) {
-        lowerer->ir->generic_parameters = sol_ir_allocate(
+        lowerer->ir->generic_parameters = bone_ir_allocate(
             lowerer->syntax->type_parameter_count,
             sizeof(*lowerer->ir->generic_parameters), true);
         if (lowerer->ir->generic_parameters == NULL) return false;
     }
     lowerer->ir->generic_parameter_count = lowerer->syntax->type_parameter_count;
     for (size_t index = 0; index < lowerer->syntax->type_parameter_count; ++index) {
-        const SolTypeParameter *source = &lowerer->syntax->type_parameters[index];
-        SolIrGenericParameter *parameter = &lowerer->ir->generic_parameters[index];
+        const BoneTypeParameter *source = &lowerer->syntax->type_parameters[index];
+        BoneIrGenericParameter *parameter = &lowerer->ir->generic_parameters[index];
         parameter->owner = source->owner_item;
-        parameter->name = sol_ir_copy_span(lowerer->source, source->name);
-        parameter->trait_bound = SOL_IR_NONE;
-        SolResolution bound = lowerer->hir->bound_resolutions[index];
-        if (bound.kind == SOL_RESOLUTION_DEFINITION) parameter->trait_bound = bound.target;
+        parameter->name = bone_ir_copy_span(lowerer->source, source->name);
+        parameter->trait_bound = BONE_IR_NONE;
+        BoneResolution bound = lowerer->hir->bound_resolutions[index];
+        if (bound.kind == BONE_RESOLUTION_DEFINITION) parameter->trait_bound = bound.target;
         size_t ordinal = 0;
-        SolTypeParameterId current
+        BoneTypeParameterId current
             = lowerer->syntax->items[source->owner_item].first_type_parameter;
         while (current != index) {
             ++ordinal;
@@ -928,20 +928,20 @@ static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
         if (parameter->name == NULL) return false;
     }
     if (lowerer->syntax->effect_parameter_count != 0) {
-        lowerer->ir->effect_parameters = sol_ir_allocate(
+        lowerer->ir->effect_parameters = bone_ir_allocate(
             lowerer->syntax->effect_parameter_count,
             sizeof(*lowerer->ir->effect_parameters), true);
         if (lowerer->ir->effect_parameters == NULL) return false;
     }
     lowerer->ir->effect_parameter_count = lowerer->syntax->effect_parameter_count;
     for (size_t index = 0; index < lowerer->syntax->effect_parameter_count; ++index) {
-        const SolEffectParameter *source = &lowerer->syntax->effect_parameters[index];
-        lowerer->ir->effect_parameters[index] = (SolIrEffectParameter){
+        const BoneEffectParameter *source = &lowerer->syntax->effect_parameters[index];
+        lowerer->ir->effect_parameters[index] = (BoneIrEffectParameter){
             .owner = source->owner_item,
-            .name = sol_ir_copy_span(lowerer->source, source->name),
+            .name = bone_ir_copy_span(lowerer->source, source->name),
         };
         size_t ordinal = 0;
-        SolEffectParameterId current
+        BoneEffectParameterId current
             = lowerer->syntax->items[source->owner_item].first_effect_parameter;
         while (current != index) {
             ++ordinal;
@@ -953,110 +953,110 @@ static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
     return true;
 }
 
-static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
     size_t count = lowerer->syntax->item_count;
     if (count != 0) {
-        lowerer->ir->definitions = sol_ir_allocate(count,
+        lowerer->ir->definitions = bone_ir_allocate(count,
             sizeof(*lowerer->ir->definitions), true);
         if (lowerer->ir->definitions == NULL) return false;
     }
     lowerer->ir->definition_count = count;
     for (size_t index = 0; index < count; ++index) {
-        const SolSyntaxItem *source = &lowerer->syntax->items[index];
-        SolIrDefinition *definition = &lowerer->ir->definitions[index];
-        definition->kind = sol_ir_definition_kind(source);
+        const BoneSyntaxItem *source = &lowerer->syntax->items[index];
+        BoneIrDefinition *definition = &lowerer->ir->definitions[index];
+        definition->kind = bone_ir_definition_kind(source);
         definition->semantic_id = lowerer->hir->definitions[index].semantic_id;
-        size_t file = lowerer->hir->item_files == NULL ? SOL_AST_NONE
+        size_t file = lowerer->hir->item_files == NULL ? BONE_AST_NONE
             : lowerer->hir->item_files[index];
         definition->in_dependency = file < lowerer->hir->file_scope_count
             && lowerer->hir->file_scopes[file].package != 0;
         definition->is_entrypoint = source->is_entrypoint && !definition->in_dependency;
-        definition->name = sol_ir_copy_span(lowerer->source, source->name);
+        definition->name = bone_ir_copy_span(lowerer->source, source->name);
         definition->span = source->span;
-        definition->callable = SOL_IR_NONE;
+        definition->callable = BONE_IR_NONE;
         definition->declared_type = lowerer->types->definitions[index].kind
-                == SOL_TYPE_UNKNOWN
-            ? SOL_IR_NONE : sol_ir_type(lowerer, lowerer->types->definitions[index]);
-        definition->representation = SOL_IR_NONE;
-        definition->implementation_trait = SOL_IR_NONE;
-        definition->implementation_target = SOL_IR_NONE;
-        definition->capability_source = SOL_IR_NONE;
-        if (source->capability_source != SOL_AST_NONE) {
-            definition->capability_source = sol_ir_local_for_parameter(
+                == BONE_TYPE_UNKNOWN
+            ? BONE_IR_NONE : bone_ir_type(lowerer, lowerer->types->definitions[index]);
+        definition->representation = BONE_IR_NONE;
+        definition->implementation_trait = BONE_IR_NONE;
+        definition->implementation_target = BONE_IR_NONE;
+        definition->capability_source = BONE_IR_NONE;
+        if (source->capability_source != BONE_AST_NONE) {
+            definition->capability_source = bone_ir_local_for_parameter(
                 lowerer, source->capability_source);
         }
-        definition->fields.offset = source->first_field == SOL_AST_NONE
+        definition->fields.offset = source->first_field == BONE_AST_NONE
             ? lowerer->syntax->field_count : source->first_field;
-        definition->variants.offset = source->first_variant == SOL_AST_NONE
+        definition->variants.offset = source->first_variant == BONE_AST_NONE
             ? lowerer->syntax->variant_count : source->first_variant;
         definition->members.offset = 0;
-        definition->generic_parameters.offset = source->first_type_parameter == SOL_AST_NONE
+        definition->generic_parameters.offset = source->first_type_parameter == BONE_AST_NONE
             ? lowerer->ir->generic_parameter_count : source->first_type_parameter;
-        definition->effect_parameters.offset = source->first_effect_parameter == SOL_AST_NONE
+        definition->effect_parameters.offset = source->first_effect_parameter == BONE_AST_NONE
             ? lowerer->ir->effect_parameter_count : source->first_effect_parameter;
-        SolTypeParameterId generic = source->first_type_parameter;
-        while (generic != SOL_AST_NONE) {
+        BoneTypeParameterId generic = source->first_type_parameter;
+        while (generic != BONE_AST_NONE) {
             ++definition->generic_parameters.count;
             generic = lowerer->syntax->type_parameters[generic].next;
         }
-        SolEffectParameterId effect_parameter = source->first_effect_parameter;
-        while (effect_parameter != SOL_AST_NONE) {
+        BoneEffectParameterId effect_parameter = source->first_effect_parameter;
+        while (effect_parameter != BONE_AST_NONE) {
             ++definition->effect_parameters.count;
             effect_parameter = lowerer->syntax->effect_parameters[effect_parameter].next;
         }
-        SolFieldId field = source->first_field;
-        while (field != SOL_AST_NONE) {
+        BoneFieldId field = source->first_field;
+        while (field != BONE_AST_NONE) {
             ++definition->fields.count;
             field = lowerer->syntax->fields[field].next;
         }
-        SolVariantId variant = source->first_variant;
-        while (variant != SOL_AST_NONE) {
+        BoneVariantId variant = source->first_variant;
+        while (variant != BONE_AST_NONE) {
             ++definition->variants.count;
             variant = lowerer->syntax->variants[variant].next;
         }
-        if (source->kind == SOL_ITEM_TYPE) {
-            definition->representation = sol_ir_type(
+        if (source->kind == BONE_ITEM_TYPE) {
+            definition->representation = bone_ir_type(
                 lowerer, lowerer->types->representations[index].representation
             );
         }
         if (source->intrinsic.end > source->intrinsic.start + 1) {
-            definition->intrinsic = sol_intrinsic_named(
+            definition->intrinsic = bone_intrinsic_named(
                 lowerer->source->text + source->intrinsic.start + 1,
                 source->intrinsic.end - source->intrinsic.start - 2);
         }
-        if (source->kind == SOL_ITEM_IMPLEMENTATION) {
+        if (source->kind == BONE_ITEM_IMPLEMENTATION) {
             definition->implementation_trait = lowerer->hir->trait_resolutions[index].target;
-            definition->implementation_target = sol_ir_type(
+            definition->implementation_target = bone_ir_type(
                 lowerer, lowerer->types->implementation_targets[index]
             );
-        } else if (source->kind == SOL_ITEM_CAPABILITY
-            && lowerer->hir->trait_resolutions[index].kind == SOL_RESOLUTION_DEFINITION) {
+        } else if (source->kind == BONE_ITEM_CAPABILITY
+            && lowerer->hir->trait_resolutions[index].kind == BONE_RESOLUTION_DEFINITION) {
             definition->implementation_trait = lowerer->hir->trait_resolutions[index].target;
-            definition->implementation_target = SOL_IR_NONE;
+            definition->implementation_target = BONE_IR_NONE;
         } else {
-            definition->implementation_trait = SOL_IR_NONE;
-            definition->implementation_target = SOL_IR_NONE;
+            definition->implementation_trait = BONE_IR_NONE;
+            definition->implementation_target = BONE_IR_NONE;
         }
-        if (source->kind == SOL_ITEM_TEST) {
+        if (source->kind == BONE_ITEM_TEST) {
             free(definition->name);
             definition->name = NULL;
-            if (!sol_ir_decode_string(lowerer, source->name, &definition->name)) return false;
+            if (!bone_ir_decode_string(lowerer, source->name, &definition->name)) return false;
         }
         if (definition->name == NULL) return false;
     }
     for (size_t index = 0; index < count; ++index) {
-        const SolSyntaxItem *item = &lowerer->syntax->items[index];
-        if (item->kind != SOL_ITEM_FUNCTION && item->kind != SOL_ITEM_TEST) continue;
-        SolIrCallableKind kind = item->kind == SOL_ITEM_TEST
-            ? SOL_IR_CALLABLE_TEST : SOL_IR_CALLABLE_FUNCTION;
-        SolIrCallableId callable = sol_ir_add_callable(lowerer, kind,
+        const BoneSyntaxItem *item = &lowerer->syntax->items[index];
+        if (item->kind != BONE_ITEM_FUNCTION && item->kind != BONE_ITEM_TEST) continue;
+        BoneIrCallableKind kind = item->kind == BONE_ITEM_TEST
+            ? BONE_IR_CALLABLE_TEST : BONE_IR_CALLABLE_FUNCTION;
+        BoneIrCallableId callable = bone_ir_add_callable(lowerer, kind,
             index, item->name, item->span, item->first_parameter, false,
             lowerer->types->definitions[index], item->body, &lowerer->effects->functions[index]);
-        if (callable == SOL_IR_NONE) return false;
-        if (item->kind == SOL_ITEM_TEST) {
+        if (callable == BONE_IR_NONE) return false;
+        if (item->kind == BONE_ITEM_TEST) {
             free(lowerer->ir->callables[callable].name);
             lowerer->ir->callables[callable].name = NULL;
-            if (!sol_ir_decode_string(
+            if (!bone_ir_decode_string(
                 lowerer, item->name, &lowerer->ir->callables[callable].name
             )) return false;
         }
@@ -1066,55 +1066,55 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
             = lowerer->ir->definitions[index].generic_parameters;
         lowerer->ir->callables[callable].effect_parameters
             = lowerer->ir->definitions[index].effect_parameters;
-        if (item->result_authority_parameter != SOL_AST_NONE) {
+        if (item->result_authority_parameter != BONE_AST_NONE) {
             lowerer->ir->callables[callable].result_authority_kind
-                = SOL_IR_AUTHORITY_LOCAL;
+                = BONE_IR_AUTHORITY_LOCAL;
             lowerer->ir->callables[callable].result_authority
-                = sol_ir_local_for_parameter(lowerer, item->result_authority_parameter);
+                = bone_ir_local_for_parameter(lowerer, item->result_authority_parameter);
         }
     }
     for (size_t index = 0; index < lowerer->syntax->capability_member_count; ++index) {
-        const SolCapabilityMember *member = &lowerer->syntax->capability_members[index];
-        SolIrLocalId receiver = member->body == SOL_AST_NONE ? SOL_IR_NONE
-            : sol_ir_add_capability_receiver(lowerer, member->owner_item);
-        if (member->body != SOL_AST_NONE && receiver == SOL_IR_NONE) return false;
-        SolIrCallableId callable = sol_ir_add_callable(lowerer, SOL_IR_CALLABLE_CAPABILITY,
+        const BoneCapabilityMember *member = &lowerer->syntax->capability_members[index];
+        BoneIrLocalId receiver = member->body == BONE_AST_NONE ? BONE_IR_NONE
+            : bone_ir_add_capability_receiver(lowerer, member->owner_item);
+        if (member->body != BONE_AST_NONE && receiver == BONE_IR_NONE) return false;
+        BoneIrCallableId callable = bone_ir_add_callable(lowerer, BONE_IR_CALLABLE_CAPABILITY,
             member->owner_item, member->name, member->span, member->first_parameter, false,
             lowerer->types->declared_types[member->return_type_id], member->body,
             &lowerer->effects->capability_members[index]);
-        SolIrDefinition *definition = &lowerer->ir->definitions[member->owner_item];
+        BoneIrDefinition *definition = &lowerer->ir->definitions[member->owner_item];
         if (definition->members.count == 0) definition->members.offset = lowerer->ir->member_count;
-        if (callable == SOL_IR_NONE || !sol_ir_append_member(lowerer, callable)) return false;
+        if (callable == BONE_IR_NONE || !bone_ir_append_member(lowerer, callable)) return false;
         lowerer->ir->callables[callable].receiver = receiver;
-        if (receiver != SOL_IR_NONE) {
-            lowerer->ir->callables[callable].receiver_access = SOL_ACCESS_SHARED;
+        if (receiver != BONE_IR_NONE) {
+            lowerer->ir->callables[callable].receiver_access = BONE_ACCESS_SHARED;
         }
         lowerer->member_callables[index] = callable;
         if (member->result_authority_from_self) {
             lowerer->ir->callables[callable].result_authority_kind
-                = SOL_IR_AUTHORITY_SELF;
+                = BONE_IR_AUTHORITY_SELF;
         }
         ++definition->members.count;
     }
     for (size_t index = 0; index < lowerer->syntax->trait_method_count; ++index) {
-        const SolTraitMethod *method = &lowerer->syntax->trait_methods[index];
-        SolIrCallableKind kind = lowerer->syntax->items[method->owner_item].kind
-                == SOL_ITEM_IMPLEMENTATION
-            ? SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION : SOL_IR_CALLABLE_TRAIT_REQUIREMENT;
-        SolIrCallableId callable = sol_ir_add_callable(lowerer, kind, method->owner_item,
+        const BoneTraitMethod *method = &lowerer->syntax->trait_methods[index];
+        BoneIrCallableKind kind = lowerer->syntax->items[method->owner_item].kind
+                == BONE_ITEM_IMPLEMENTATION
+            ? BONE_IR_CALLABLE_TRAIT_IMPLEMENTATION : BONE_IR_CALLABLE_TRAIT_REQUIREMENT;
+        BoneIrCallableId callable = bone_ir_add_callable(lowerer, kind, method->owner_item,
             method->name, method->span, method->first_parameter, true,
             lowerer->types->declared_types[method->return_type_id], method->body,
             &lowerer->effects->trait_methods[index]);
-        SolIrDefinition *definition = &lowerer->ir->definitions[method->owner_item];
+        BoneIrDefinition *definition = &lowerer->ir->definitions[method->owner_item];
         if (definition->members.count == 0) definition->members.offset = lowerer->ir->member_count;
-        if (callable == SOL_IR_NONE || !sol_ir_append_member(lowerer, callable)) return false;
+        if (callable == BONE_IR_NONE || !bone_ir_append_member(lowerer, callable)) return false;
         lowerer->method_callables[index] = callable;
         ++definition->members.count;
-        if (kind == SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
-            SolIrTypeId result = sol_ir_replace_self(lowerer,
+        if (kind == BONE_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
+            BoneIrTypeId result = bone_ir_replace_self(lowerer,
                 lowerer->ir->callables[callable].result,
                 definition->implementation_target, 0);
-            if (result == SOL_IR_NONE) return false;
+            if (result == BONE_IR_NONE) return false;
             lowerer->ir->callables[callable].result = result;
         }
     }
@@ -1122,14 +1122,14 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
        and each operation of a capability that implements an interface the
        interface's operation of its name. */
     for (size_t index = 0; index < lowerer->ir->callable_count; ++index) {
-        SolIrCallable *method = &lowerer->ir->callables[index];
-        if (method->kind != SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION
-            && method->kind != SOL_IR_CALLABLE_CAPABILITY) continue;
-        SolIrDefinitionId trait = lowerer->ir->definitions[method->owner].implementation_trait;
-        if (trait == SOL_IR_NONE) continue;
-        SolIrSlice requirements = lowerer->ir->definitions[trait].members;
+        BoneIrCallable *method = &lowerer->ir->callables[index];
+        if (method->kind != BONE_IR_CALLABLE_TRAIT_IMPLEMENTATION
+            && method->kind != BONE_IR_CALLABLE_CAPABILITY) continue;
+        BoneIrDefinitionId trait = lowerer->ir->definitions[method->owner].implementation_trait;
+        if (trait == BONE_IR_NONE) continue;
+        BoneIrSlice requirements = lowerer->ir->definitions[trait].members;
         for (size_t member = 0; member < requirements.count; ++member) {
-            SolIrCallableId requirement
+            BoneIrCallableId requirement
                 = lowerer->ir->members[requirements.offset + member].callable;
             if (strcmp(lowerer->ir->callables[requirement].name, method->name) == 0) {
                 method->requirement = requirement;
@@ -1139,32 +1139,32 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
     return !lowerer->failed;
 }
 
-static bool sol_ir_append_evidence(
-    SolIrLowerer *lowerer, SolIrDispatchEvidence evidence
+static bool bone_ir_append_evidence(
+    BoneIrLowerer *lowerer, BoneIrDispatchEvidence evidence
 ) {
-    SolIrDispatchEvidence *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->evidence, &lowerer->ir->evidence_count,
+    BoneIrDispatchEvidence *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->evidence, &lowerer->ir->evidence_count,
         &lowerer->evidence_capacity, 1, sizeof(*entry), (void **)&entry)) return false;
     *entry = evidence;
     return true;
 }
 
-static SolIrSlice sol_ir_method_evidence(
-    SolIrLowerer *lowerer, const SolMethodResolution *method, SolExprId receiver
+static BoneIrSlice bone_ir_method_evidence(
+    BoneIrLowerer *lowerer, const BoneMethodResolution *method, BoneExprId receiver
 ) {
-    SolIrSlice slice = {.offset = lowerer->ir->evidence_count};
-    if (method->kind == SOL_METHOD_RESOLUTION_IMPLEMENTATION) {
-        SolIrTypeId target = sol_ir_type(lowerer,
+    BoneIrSlice slice = {.offset = lowerer->ir->evidence_count};
+    if (method->kind == BONE_METHOD_RESOLUTION_IMPLEMENTATION) {
+        BoneIrTypeId target = bone_ir_type(lowerer,
             lowerer->types->implementation_targets[method->implementation]);
-        if (target == SOL_IR_NONE || !sol_ir_append_evidence(lowerer,
-            (SolIrDispatchEvidence){
+        if (target == BONE_IR_NONE || !bone_ir_append_evidence(lowerer,
+            (BoneIrDispatchEvidence){
                 .trait = method->trait,
                 .requirement = lowerer->method_callables[method->requirement],
                 .implementation = method->implementation,
                 .method = lowerer->method_callables[method->method],
                 .type = target,
-                .binding = SOL_IR_NONE,
-                .parameter = SOL_IR_NONE,
+                .binding = BONE_IR_NONE,
+                .parameter = BONE_IR_NONE,
             })) {
             lowerer->failed = true;
             return slice;
@@ -1172,18 +1172,18 @@ static SolIrSlice sol_ir_method_evidence(
         slice.count = 1;
         return slice;
     }
-    SolType type = lowerer->types->expressions[receiver];
-    if (type.kind == SOL_TYPE_SELF) {
+    BoneType type = lowerer->types->expressions[receiver];
+    if (type.kind == BONE_TYPE_SELF) {
         /* `Self` in a trait's own clauses: whichever implementation's
            obligation is being checked. */
-        if (!sol_ir_append_evidence(lowerer, (SolIrDispatchEvidence){
+        if (!bone_ir_append_evidence(lowerer, (BoneIrDispatchEvidence){
             .trait = method->trait,
             .requirement = lowerer->method_callables[method->requirement],
-            .implementation = SOL_IR_NONE,
-            .method = SOL_IR_NONE,
-            .type = SOL_IR_NONE,
-            .binding = SOL_IR_NONE,
-            .parameter = SOL_IR_NONE,
+            .implementation = BONE_IR_NONE,
+            .method = BONE_IR_NONE,
+            .type = BONE_IR_NONE,
+            .binding = BONE_IR_NONE,
+            .parameter = BONE_IR_NONE,
             .forwarded = true,
         })) {
             lowerer->failed = true;
@@ -1192,13 +1192,13 @@ static SolIrSlice sol_ir_method_evidence(
         slice.count = 1;
         return slice;
     }
-    if (!sol_ir_append_evidence(lowerer, (SolIrDispatchEvidence){
+    if (!bone_ir_append_evidence(lowerer, (BoneIrDispatchEvidence){
             .trait = method->trait,
             .requirement = lowerer->method_callables[method->requirement],
-            .implementation = SOL_IR_NONE,
-            .method = SOL_IR_NONE,
-            .type = SOL_IR_NONE,
-            .binding = SOL_IR_NONE,
+            .implementation = BONE_IR_NONE,
+            .method = BONE_IR_NONE,
+            .type = BONE_IR_NONE,
+            .binding = BONE_IR_NONE,
             .parameter = lowerer->generic_parameters[type.definition],
             .forwarded = true,
         })) {
@@ -1209,50 +1209,50 @@ static SolIrSlice sol_ir_method_evidence(
     return slice;
 }
 
-static bool sol_ir_append_bound_evidence(
-    SolIrLowerer *lowerer, SolIrExpression *call
+static bool bone_ir_append_bound_evidence(
+    BoneIrLowerer *lowerer, BoneIrExpression *call
 ) {
-    if (call->as.call.callable == SOL_IR_NONE) return true;
-    const SolIrCallable *target = &lowerer->ir->callables[call->as.call.callable];
+    if (call->as.call.callable == BONE_IR_NONE) return true;
+    const BoneIrCallable *target = &lowerer->ir->callables[call->as.call.callable];
     if (target->generic_parameters.count != call->as.call.type_arguments.count) return true;
     if (call->as.call.evidence.count == 0) {
         call->as.call.evidence.offset = lowerer->ir->evidence_count;
     }
     for (size_t ordinal = 0; ordinal < target->generic_parameters.count; ++ordinal) {
-        SolIrGenericParameterId parameter = target->generic_parameters.offset + ordinal;
-        SolIrDefinitionId trait = lowerer->ir->generic_parameters[parameter].trait_bound;
-        if (trait == SOL_IR_NONE) continue;
-        SolIrTypeId type_id = lowerer->ir->type_ids[
+        BoneIrGenericParameterId parameter = target->generic_parameters.offset + ordinal;
+        BoneIrDefinitionId trait = lowerer->ir->generic_parameters[parameter].trait_bound;
+        if (trait == BONE_IR_NONE) continue;
+        BoneIrTypeId type_id = lowerer->ir->type_ids[
             call->as.call.type_arguments.offset + ordinal
         ];
-        const SolIrType *type = &lowerer->ir->types[type_id];
-        SolIrSlice requirements = lowerer->ir->definitions[trait].members;
+        const BoneIrType *type = &lowerer->ir->types[type_id];
+        BoneIrSlice requirements = lowerer->ir->definitions[trait].members;
         for (size_t member = 0; member < requirements.count; ++member) {
-            SolIrCallableId requirement
+            BoneIrCallableId requirement
                 = lowerer->ir->members[requirements.offset + member].callable;
-            SolIrDispatchEvidence evidence = {
+            BoneIrDispatchEvidence evidence = {
                 .trait = trait,
                 .requirement = requirement,
-                .implementation = SOL_IR_NONE,
-                .method = SOL_IR_NONE,
-                .type = SOL_IR_NONE,
+                .implementation = BONE_IR_NONE,
+                .method = BONE_IR_NONE,
+                .type = BONE_IR_NONE,
                 .binding = parameter,
-                .parameter = SOL_IR_NONE,
+                .parameter = BONE_IR_NONE,
             };
-            if (type->kind == SOL_IR_TYPE_PARAMETER) {
+            if (type->kind == BONE_IR_TYPE_PARAMETER) {
                 evidence.forwarded = true;
                 evidence.parameter = type->definition;
             } else {
-                for (SolIrDefinitionId definition = 0;
+                for (BoneIrDefinitionId definition = 0;
                     definition < lowerer->ir->definition_count; ++definition) {
-                    const SolIrDefinition *implementation
+                    const BoneIrDefinition *implementation
                         = &lowerer->ir->definitions[definition];
-                    if (implementation->kind != SOL_IR_DEFINITION_IMPLEMENTATION
+                    if (implementation->kind != BONE_IR_DEFINITION_IMPLEMENTATION
                         || implementation->implementation_trait != trait
                         || implementation->implementation_target != type_id) continue;
                     for (size_t candidate = 0;
                         candidate < implementation->members.count; ++candidate) {
-                        SolIrCallableId method = lowerer->ir->members[
+                        BoneIrCallableId method = lowerer->ir->members[
                             implementation->members.offset + candidate
                         ].callable;
                         if (strcmp(lowerer->ir->callables[method].name,
@@ -1263,50 +1263,50 @@ static bool sol_ir_append_bound_evidence(
                             break;
                         }
                     }
-                    if (evidence.method != SOL_IR_NONE) break;
+                    if (evidence.method != BONE_IR_NONE) break;
                 }
             }
-            if (!sol_ir_append_evidence(lowerer, evidence)) return false;
+            if (!bone_ir_append_evidence(lowerer, evidence)) return false;
             ++call->as.call.evidence.count;
         }
     }
     return true;
 }
 
-static SolResolution sol_ir_callee_resolution(
-    const SolIrLowerer *lowerer, SolExprId expression
+static BoneResolution bone_ir_callee_resolution(
+    const BoneIrLowerer *lowerer, BoneExprId expression
 ) {
-    while (lowerer->syntax->expressions[expression].kind == SOL_EXPR_TYPE_APPLICATION) {
+    while (lowerer->syntax->expressions[expression].kind == BONE_EXPR_TYPE_APPLICATION) {
         expression = lowerer->syntax->expressions[expression].as.type_application.base;
     }
-    return sol_type_path_resolution(lowerer->hir, lowerer->types, expression);
+    return bone_type_path_resolution(lowerer->hir, lowerer->types, expression);
 }
 
-static bool sol_ir_append_operand(
-    SolIrLowerer *lowerer, size_t formal, SolIrExpressionId value
+static bool bone_ir_append_operand(
+    BoneIrLowerer *lowerer, size_t formal, BoneIrExpressionId value
 ) {
-    SolIrOperand *operand = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->operands, &lowerer->ir->operand_count,
+    BoneIrOperand *operand = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->operands, &lowerer->ir->operand_count,
         &lowerer->operand_capacity, 1, sizeof(*operand), (void **)&operand)) return false;
-    *operand = (SolIrOperand){.formal = formal, .value = value};
+    *operand = (BoneIrOperand){.formal = formal, .value = value};
     return true;
 }
 
-static int sol_ir_operand_compare(const void *left_pointer, const void *right_pointer) {
-    const SolIrOperand *left = left_pointer;
-    const SolIrOperand *right = right_pointer;
+static int bone_ir_operand_compare(const void *left_pointer, const void *right_pointer) {
+    const BoneIrOperand *left = left_pointer;
+    const BoneIrOperand *right = right_pointer;
     return left->formal < right->formal ? -1 : left->formal > right->formal;
 }
 
 /* Argument i supplies parameter i: the type checker accepts named arguments
    only in declaration order, after the positional ones. */
-static SolIrSlice sol_ir_parameter_arguments(
-    SolIrLowerer *lowerer, SolArgumentId argument, SolParameterId parameter
+static BoneIrSlice bone_ir_parameter_arguments(
+    BoneIrLowerer *lowerer, BoneArgumentId argument, BoneParameterId parameter
 ) {
-    SolIrSlice slice = {.offset = lowerer->ir->operand_count};
+    BoneIrSlice slice = {.offset = lowerer->ir->operand_count};
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE) {
-        if (!sol_ir_append_operand(lowerer, traversed,
+    while (argument != BONE_AST_NONE) {
+        if (!bone_ir_append_operand(lowerer, traversed,
                 lowerer->syntax->arguments[argument].value)) {
             lowerer->failed = true;
             return slice;
@@ -1321,13 +1321,13 @@ static SolIrSlice sol_ir_parameter_arguments(
     return slice;
 }
 
-static SolIrSlice sol_ir_field_arguments(
-    SolIrLowerer *lowerer, SolArgumentId argument
+static BoneIrSlice bone_ir_field_arguments(
+    BoneIrLowerer *lowerer, BoneArgumentId argument
 ) {
-    SolIrSlice slice = {.offset = lowerer->ir->operand_count};
-    while (argument != SOL_AST_NONE) {
-        SolFieldId field = lowerer->types->argument_field_resolutions[argument];
-        if (!sol_ir_append_operand(
+    BoneIrSlice slice = {.offset = lowerer->ir->operand_count};
+    while (argument != BONE_AST_NONE) {
+        BoneFieldId field = lowerer->types->argument_field_resolutions[argument];
+        if (!bone_ir_append_operand(
                 lowerer, field, lowerer->syntax->arguments[argument].value
             )) {
             lowerer->failed = true;
@@ -1338,18 +1338,18 @@ static SolIrSlice sol_ir_field_arguments(
     }
     if (slice.count != 0) {
         qsort(lowerer->ir->operands + slice.offset, slice.count,
-            sizeof(*lowerer->ir->operands), sol_ir_operand_compare);
+            sizeof(*lowerer->ir->operands), bone_ir_operand_compare);
     }
     return slice;
 }
 
-static SolIrSlice sol_ir_positional_arguments(
-    SolIrLowerer *lowerer, SolArgumentId argument
+static BoneIrSlice bone_ir_positional_arguments(
+    BoneIrLowerer *lowerer, BoneArgumentId argument
 ) {
-    SolIrSlice slice = {.offset = lowerer->ir->operand_count};
+    BoneIrSlice slice = {.offset = lowerer->ir->operand_count};
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE) {
-        if (!sol_ir_append_operand(lowerer, traversed,
+    while (argument != BONE_AST_NONE) {
+        if (!bone_ir_append_operand(lowerer, traversed,
                 lowerer->syntax->arguments[argument].value)) {
             lowerer->failed = true;
             return slice;
@@ -1361,35 +1361,35 @@ static SolIrSlice sol_ir_positional_arguments(
     return slice;
 }
 
-static bool sol_ir_compile_time_head_used(
-    const SolIrLowerer *lowerer, SolExprId expression
+static bool bone_ir_compile_time_head_used(
+    const BoneIrLowerer *lowerer, BoneExprId expression
 ) {
     for (size_t index = 0; index < lowerer->syntax->expression_count; ++index) {
-        const SolExpr *candidate = &lowerer->syntax->expressions[index];
-        if ((candidate->kind == SOL_EXPR_CALL && candidate->as.call.callee == expression)
-            || (candidate->kind == SOL_EXPR_RECORD
+        const BoneExpr *candidate = &lowerer->syntax->expressions[index];
+        if ((candidate->kind == BONE_EXPR_CALL && candidate->as.call.callee == expression)
+            || (candidate->kind == BONE_EXPR_RECORD
                 && candidate->as.record.type == expression)
-            || (candidate->kind == SOL_EXPR_TYPE_APPLICATION
+            || (candidate->kind == BONE_EXPR_TYPE_APPLICATION
                 && candidate->as.type_application.base == expression)
-            || (candidate->kind == SOL_EXPR_FIELD
+            || (candidate->kind == BONE_EXPR_FIELD
                 && candidate->as.field.base == expression)) return true;
     }
     return false;
 }
 
-static SolCapabilityMemberId sol_ir_bound_member(
-    const SolIrLowerer *lowerer, const SolExpr *field
+static BoneCapabilityMemberId bone_ir_bound_member(
+    const BoneIrLowerer *lowerer, const BoneExpr *field
 ) {
-    if (field->kind != SOL_EXPR_FIELD) return SOL_AST_NONE;
-    SolType base = lowerer->types->expressions[field->as.field.base];
-    if (base.kind != SOL_TYPE_NOMINAL
-        || lowerer->syntax->items[base.definition].kind != SOL_ITEM_CAPABILITY) {
-        return SOL_AST_NONE;
+    if (field->kind != BONE_EXPR_FIELD) return BONE_AST_NONE;
+    BoneType base = lowerer->types->expressions[field->as.field.base];
+    if (base.kind != BONE_TYPE_NOMINAL
+        || lowerer->syntax->items[base.definition].kind != BONE_ITEM_CAPABILITY) {
+        return BONE_AST_NONE;
     }
-    SolCapabilityMemberId member
+    BoneCapabilityMemberId member
         = lowerer->syntax->items[base.definition].first_member;
-    while (member != SOL_AST_NONE) {
-        const SolCapabilityMember *candidate
+    while (member != BONE_AST_NONE) {
+        const BoneCapabilityMember *candidate
             = &lowerer->syntax->capability_members[member];
         size_t left = candidate->name.end - candidate->name.start;
         size_t right = field->as.field.name.end - field->as.field.name.start;
@@ -1397,14 +1397,14 @@ static SolCapabilityMemberId sol_ir_bound_member(
             lowerer->source->text + field->as.field.name.start, left) == 0) return member;
         member = candidate->next;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static bool sol_ir_decode_string(
-    SolIrLowerer *lowerer, SolSpan span, char **output
+static bool bone_ir_decode_string(
+    BoneIrLowerer *lowerer, BoneSpan span, char **output
 ) {
     size_t capacity = span.end - span.start - 1;
-    char *decoded = sol_ir_allocate(capacity, 1, false);
+    char *decoded = bone_ir_allocate(capacity, 1, false);
     if (decoded == NULL) return false;
     size_t count = 0;
     for (size_t index = span.start + 1; index + 1 < span.end; ++index) {
@@ -1422,18 +1422,18 @@ static bool sol_ir_decode_string(
     return true;
 }
 
-static bool sol_ir_append_instantiated_effect(
-    SolIrLowerer *lowerer,
-    SolIrSlice *slice,
+static bool bone_ir_append_instantiated_effect(
+    BoneIrLowerer *lowerer,
+    BoneIrSlice *slice,
     const char *name,
-    SolIrAuthorityKind authority_kind,
-    SolIrLocalId authority,
-    SolIrTypeId error_type
+    BoneIrAuthorityKind authority_kind,
+    BoneIrLocalId authority,
+    BoneIrTypeId error_type
 ) {
-    SolIrEffect *entry = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->effects, &lowerer->ir->effect_count,
+    BoneIrEffect *entry = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->effects, &lowerer->ir->effect_count,
         &lowerer->effect_capacity, 1, sizeof(*entry), (void **)&entry)) return false;
-    entry->name = sol_ir_copy_text(name, strlen(name));
+    entry->name = bone_ir_copy_text(name, strlen(name));
     entry->authority_kind = authority_kind;
     entry->authority = authority;
     entry->error_type = error_type;
@@ -1442,14 +1442,14 @@ static bool sol_ir_append_instantiated_effect(
     return true;
 }
 
-static bool sol_ir_call_actual(
-    const SolIrLowerer *lowerer,
-    const SolIrExpression *call,
+static bool bone_ir_call_actual(
+    const BoneIrLowerer *lowerer,
+    const BoneIrExpression *call,
     size_t formal,
-    SolIrExpressionId *actual
+    BoneIrExpressionId *actual
 ) {
     for (size_t index = 0; index < call->as.call.operands.count; ++index) {
-        const SolIrOperand *operand
+        const BoneIrOperand *operand
             = &lowerer->ir->operands[call->as.call.operands.offset + index];
         if (operand->formal == formal) {
             *actual = operand->value;
@@ -1459,74 +1459,74 @@ static bool sol_ir_call_actual(
     return false;
 }
 
-static bool sol_ir_append_effect_provenance(
-    SolIrLowerer *lowerer,
-    SolIrSlice *slice,
+static bool bone_ir_append_effect_provenance(
+    BoneIrLowerer *lowerer,
+    BoneIrSlice *slice,
     const char *name,
-    SolProvenanceId provenance_id
+    BoneProvenanceId provenance_id
 ) {
-    SolProvenance provenance;
+    BoneProvenance provenance;
     /* No roots: the capability was built from nothing and holds no
        authority, so the effect is on nothing. */
-    if (!sol_type_provenance(lowerer->types, provenance_id, &provenance)) return false;
+    if (!bone_type_provenance(lowerer->types, provenance_id, &provenance)) return false;
     for (size_t index = 0; index < provenance.count; ++index) {
-        SolIrLocalId root = sol_ir_local_for_parameter(lowerer, provenance.roots[index]);
-        if (root == SOL_IR_NONE || !sol_ir_append_instantiated_effect(lowerer, slice,
-            name, SOL_IR_AUTHORITY_LOCAL, root, SOL_IR_NONE)) return false;
+        BoneIrLocalId root = bone_ir_local_for_parameter(lowerer, provenance.roots[index]);
+        if (root == BONE_IR_NONE || !bone_ir_append_instantiated_effect(lowerer, slice,
+            name, BONE_IR_AUTHORITY_LOCAL, root, BONE_IR_NONE)) return false;
     }
     return true;
 }
 
-static bool sol_ir_instantiate_call_effects(
-    SolIrLowerer *lowerer, const SolExpr *source, SolIrExpression *call
+static bool bone_ir_instantiate_call_effects(
+    BoneIrLowerer *lowerer, const BoneExpr *source, BoneIrExpression *call
 ) {
-    SolIrSlice original = call->as.call.effects;
+    BoneIrSlice original = call->as.call.effects;
     if (original.count == 0) return true;
-    SolIrEffect *staged = sol_ir_allocate(original.count, sizeof(*staged), false);
+    BoneIrEffect *staged = bone_ir_allocate(original.count, sizeof(*staged), false);
     if (staged == NULL) return false;
     memcpy(staged, lowerer->ir->effects + original.offset, original.count * sizeof(*staged));
-    SolIrSlice instantiated = {.offset = lowerer->ir->effect_count};
-    SolIrCallableId target = call->as.call.callable;
+    BoneIrSlice instantiated = {.offset = lowerer->ir->effect_count};
+    BoneIrCallableId target = call->as.call.callable;
     for (size_t index = 0; index < original.count; ++index) {
-        const SolIrEffect *effect = &staged[index];
-        if (effect->authority_kind == SOL_IR_AUTHORITY_NONE) {
-            if (!sol_ir_append_instantiated_effect(lowerer, &instantiated,
-                effect->name, SOL_IR_AUTHORITY_NONE, SOL_IR_NONE,
+        const BoneIrEffect *effect = &staged[index];
+        if (effect->authority_kind == BONE_IR_AUTHORITY_NONE) {
+            if (!bone_ir_append_instantiated_effect(lowerer, &instantiated,
+                effect->name, BONE_IR_AUTHORITY_NONE, BONE_IR_NONE,
                 effect->error_type)) goto failed;
             continue;
         }
-        if (effect->authority_kind == SOL_IR_AUTHORITY_SELF) {
-            if (!sol_ir_append_effect_provenance(lowerer, &instantiated, effect->name,
+        if (effect->authority_kind == BONE_IR_AUTHORITY_SELF) {
+            if (!bone_ir_append_effect_provenance(lowerer, &instantiated, effect->name,
                     lowerer->types->expression_operation_origins[
                         source->as.call.callee])) goto failed;
             continue;
         }
         bool substituted = false;
-        if (target != SOL_IR_NONE) {
-            const SolIrCallable *callable = &lowerer->ir->callables[target];
+        if (target != BONE_IR_NONE) {
+            const BoneIrCallable *callable = &lowerer->ir->callables[target];
             for (size_t formal = 0; formal < callable->parameters.count; ++formal) {
                 if (lowerer->ir->roots[callable->parameters.offset + formal]
                     != effect->authority) continue;
-                SolIrExpressionId actual;
-                if (!sol_ir_call_actual(lowerer, call, formal, &actual)
-                    || !sol_ir_append_effect_provenance(lowerer, &instantiated,
+                BoneIrExpressionId actual;
+                if (!bone_ir_call_actual(lowerer, call, formal, &actual)
+                    || !bone_ir_append_effect_provenance(lowerer, &instantiated,
                         effect->name,
                         lowerer->types->expression_capability_origins[actual])) goto failed;
                 substituted = true;
                 break;
             }
         }
-        if (!substituted && !sol_ir_append_instantiated_effect(lowerer, &instantiated,
-            effect->name, SOL_IR_AUTHORITY_LOCAL, effect->authority,
-            SOL_IR_NONE)) goto failed;
+        if (!substituted && !bone_ir_append_instantiated_effect(lowerer, &instantiated,
+            effect->name, BONE_IR_AUTHORITY_LOCAL, effect->authority,
+            BONE_IR_NONE)) goto failed;
     }
     free(staged);
     if (instantiated.count > 1) qsort(lowerer->ir->effects + instantiated.offset,
-        instantiated.count, sizeof(*lowerer->ir->effects), sol_ir_effect_compare);
+        instantiated.count, sizeof(*lowerer->ir->effects), bone_ir_effect_compare);
     size_t unique = 0;
     for (size_t index = 0; index < instantiated.count; ++index) {
-        SolIrEffect *effect = &lowerer->ir->effects[instantiated.offset + index];
-        if (unique != 0 && sol_ir_effect_compare(
+        BoneIrEffect *effect = &lowerer->ir->effects[instantiated.offset + index];
+        if (unique != 0 && bone_ir_effect_compare(
             &lowerer->ir->effects[instantiated.offset + unique - 1], effect) == 0) {
             free(effect->name);
             continue;
@@ -1546,103 +1546,103 @@ failed:
     return false;
 }
 
-static bool sol_ir_lower_call(
-    SolIrLowerer *lowerer, SolExprId id, const SolExpr *source, SolIrExpression *output
+static bool bone_ir_lower_call(
+    BoneIrLowerer *lowerer, BoneExprId id, const BoneExpr *source, BoneIrExpression *output
 ) {
-    output->as.call.callable = SOL_IR_NONE;
-    output->as.call.receiver = SOL_IR_NONE;
-    output->as.call.receiver_access = SOL_ACCESS_OWNED;
-    output->as.call.variant = SOL_IR_NONE;
-    output->as.call.definition = SOL_IR_NONE;
-    output->as.call.effect_parameter = SOL_IR_NONE;
+    output->as.call.callable = BONE_IR_NONE;
+    output->as.call.receiver = BONE_IR_NONE;
+    output->as.call.receiver_access = BONE_ACCESS_OWNED;
+    output->as.call.variant = BONE_IR_NONE;
+    output->as.call.definition = BONE_IR_NONE;
+    output->as.call.effect_parameter = BONE_IR_NONE;
     output->as.call.callee = source->as.call.callee;
-    SolResolution resolution = sol_ir_callee_resolution(lowerer, source->as.call.callee);
-    const SolMethodResolution *method = &lowerer->types->method_resolutions[id];
-    const SolTypeConstruction *construction = &lowerer->types->constructions[id];
-    SolType callee_type = lowerer->types->expressions[source->as.call.callee];
-    if (method->kind != SOL_METHOD_RESOLUTION_NONE) {
-        output->as.call.kind = SOL_IR_CALL_METHOD;
+    BoneResolution resolution = bone_ir_callee_resolution(lowerer, source->as.call.callee);
+    const BoneMethodResolution *method = &lowerer->types->method_resolutions[id];
+    const BoneTypeConstruction *construction = &lowerer->types->constructions[id];
+    BoneType callee_type = lowerer->types->expressions[source->as.call.callee];
+    if (method->kind != BONE_METHOD_RESOLUTION_NONE) {
+        output->as.call.kind = BONE_IR_CALL_METHOD;
         output->as.call.callable = lowerer->method_callables[method->requirement];
-        const SolExpr *callee = &lowerer->syntax->expressions[source->as.call.callee];
+        const BoneExpr *callee = &lowerer->syntax->expressions[source->as.call.callee];
         output->as.call.receiver = callee->as.field.base;
         output->as.call.receiver_access
             = lowerer->syntax->parameters[
                 lowerer->syntax->trait_methods[method->requirement].first_parameter
             ].access;
-        output->as.call.evidence = sol_ir_method_evidence(
+        output->as.call.evidence = bone_ir_method_evidence(
             lowerer, method, callee->as.field.base);
-        SolParameterId parameter
+        BoneParameterId parameter
             = lowerer->syntax->trait_methods[method->requirement].first_parameter;
-        if (parameter != SOL_AST_NONE) parameter = lowerer->syntax->parameters[parameter].next;
-        output->as.call.operands = sol_ir_parameter_arguments(
+        if (parameter != BONE_AST_NONE) parameter = lowerer->syntax->parameters[parameter].next;
+        output->as.call.operands = bone_ir_parameter_arguments(
             lowerer, source->as.call.first_argument, parameter
         );
-    } else if (construction->definition != SOL_AST_NONE) {
-        output->as.call.kind = SOL_IR_CALL_DISTINCT_CONSTRUCTOR;
+    } else if (construction->definition != BONE_AST_NONE) {
+        output->as.call.kind = BONE_IR_CALL_DISTINCT_CONSTRUCTOR;
         output->as.call.definition = construction->definition;
-        output->as.call.operands = sol_ir_positional_arguments(
+        output->as.call.operands = bone_ir_positional_arguments(
             lowerer, source->as.call.first_argument
         );
-    } else if (callee_type.kind == SOL_TYPE_VARIANT) {
-        const SolVariantConstructor *variant = sol_type_variant_constructor(
+    } else if (callee_type.kind == BONE_TYPE_VARIANT) {
+        const BoneVariantConstructor *variant = bone_type_variant_constructor(
             lowerer->types, callee_type
         );
-        output->as.call.kind = SOL_IR_CALL_ENUM_CONSTRUCTOR;
+        output->as.call.kind = BONE_IR_CALL_ENUM_CONSTRUCTOR;
         output->as.call.variant = variant->variant;
         output->as.call.definition = lowerer->syntax->variants[variant->variant].owner_item;
-        output->as.call.operands = sol_ir_field_arguments(
+        output->as.call.operands = bone_ir_field_arguments(
             lowerer, source->as.call.first_argument
         );
-    } else if (callee_type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        output->as.call.kind = SOL_IR_CALL_CALLBACK;
-        const SolFunctionType *function = &lowerer->types->function_types[callee_type.definition];
-        output->as.call.effects = sol_ir_effect_row(
+    } else if (callee_type.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
+        output->as.call.kind = BONE_IR_CALL_CALLBACK;
+        const BoneFunctionType *function = &lowerer->types->function_types[callee_type.definition];
+        output->as.call.effects = bone_ir_effect_row(
             lowerer, function->effects.atoms, function->effects.count);
         output->as.call.effect_parameter = function->effect_parameter;
         output->as.call.operands.offset = lowerer->ir->operand_count;
-        SolArgumentId argument = source->as.call.first_argument;
+        BoneArgumentId argument = source->as.call.first_argument;
         for (size_t formal = 0; formal < function->parameter_count; ++formal) {
-            if (!sol_ir_append_operand(lowerer, formal,
+            if (!bone_ir_append_operand(lowerer, formal,
                     lowerer->syntax->arguments[argument].value)) return false;
             lowerer->ir->operands[lowerer->ir->operand_count - 1].access
                 = function->accesses[formal];
             ++output->as.call.operands.count;
             argument = lowerer->syntax->arguments[argument].next;
         }
-    } else if (callee_type.kind == SOL_TYPE_CAPABILITY_OPERATION) {
-        output->as.call.kind = SOL_IR_CALL_CAPABILITY;
-        output->as.call.receiver_access = SOL_ACCESS_SHARED;
+    } else if (callee_type.kind == BONE_TYPE_CAPABILITY_OPERATION) {
+        output->as.call.kind = BONE_IR_CALL_CAPABILITY;
+        output->as.call.receiver_access = BONE_ACCESS_SHARED;
         output->as.call.callable = lowerer->member_callables[callee_type.definition];
-        output->as.call.operands = sol_ir_parameter_arguments(lowerer,
+        output->as.call.operands = bone_ir_parameter_arguments(lowerer,
             source->as.call.first_argument,
             lowerer->syntax->capability_members[callee_type.definition].first_parameter);
     } else {
-        SolDefId function = resolution.kind == SOL_RESOLUTION_DEFINITION
+        BoneDefId function = resolution.kind == BONE_RESOLUTION_DEFINITION
             ? resolution.target : callee_type.definition;
-        output->as.call.kind = SOL_IR_CALL_FUNCTION;
+        output->as.call.kind = BONE_IR_CALL_FUNCTION;
         output->as.call.callable = lowerer->definition_callables[function];
-        output->as.call.operands = sol_ir_parameter_arguments(lowerer,
+        output->as.call.operands = bone_ir_parameter_arguments(lowerer,
             source->as.call.first_argument, lowerer->syntax->items[function].first_parameter);
     }
-    const SolCallInstantiation *instantiation
+    const BoneCallInstantiation *instantiation
         = &lowerer->types->call_instantiations[id];
-    if (instantiation->function != SOL_AST_NONE) {
-        SolIrTypeId *arguments = instantiation->argument_count == 0 ? NULL
-            : sol_ir_allocate(instantiation->argument_count, sizeof(*arguments), false);
+    if (instantiation->function != BONE_AST_NONE) {
+        BoneIrTypeId *arguments = instantiation->argument_count == 0 ? NULL
+            : bone_ir_allocate(instantiation->argument_count, sizeof(*arguments), false);
         if (instantiation->argument_count != 0 && arguments == NULL) return false;
         for (size_t index = 0; index < instantiation->argument_count; ++index) {
-            arguments[index] = sol_ir_type(lowerer,
+            arguments[index] = bone_ir_type(lowerer,
                 lowerer->types->call_instantiation_arguments[
                     instantiation->argument_offset + index
                 ]);
-            if (arguments[index] == SOL_IR_NONE) {
+            if (arguments[index] == BONE_IR_NONE) {
                 free(arguments);
                 return false;
             }
         }
         output->as.call.type_arguments.offset = lowerer->ir->type_id_count;
         for (size_t index = 0; index < instantiation->argument_count; ++index) {
-            if (!sol_ir_append_type_id(lowerer, arguments[index])) {
+            if (!bone_ir_append_type_id(lowerer, arguments[index])) {
                 free(arguments);
                 return false;
             }
@@ -1652,23 +1652,23 @@ static bool sol_ir_lower_call(
     } else {
         output->as.call.type_arguments.offset = lowerer->ir->type_id_count;
     }
-    if (!sol_ir_append_bound_evidence(lowerer, output)) return false;
-    const SolEffectCallInstantiation *effect
-        = sol_effect_call_instantiation(lowerer->effects, id);
+    if (!bone_ir_append_bound_evidence(lowerer, output)) return false;
+    const BoneEffectCallInstantiation *effect
+        = bone_effect_call_instantiation(lowerer->effects, id);
     if (effect != NULL) {
-        output->as.call.effects = sol_ir_effect_row(lowerer,
+        output->as.call.effects = bone_ir_effect_row(lowerer,
             lowerer->effects->call_rows + effect->row_offset, effect->row_count);
         output->as.call.effect_parameter = effect->parameter;
-    } else if (output->as.call.callable != SOL_IR_NONE) {
+    } else if (output->as.call.callable != BONE_IR_NONE) {
         output->as.call.effects = lowerer->ir->callables[output->as.call.callable].effects;
         output->as.call.effect_parameter
             = lowerer->ir->callables[output->as.call.callable].effect_parameter;
     }
-    if (output->as.call.kind <= SOL_IR_CALL_METHOD
-        && !sol_ir_instantiate_call_effects(lowerer, source, output)) return false;
+    if (output->as.call.kind <= BONE_IR_CALL_METHOD
+        && !bone_ir_instantiate_call_effects(lowerer, source, output)) return false;
     if (lowerer->failed) {
-        sol_diagnostics_add(lowerer->diagnostics, "SOL-INTERNAL-006",
-            SOL_SEVERITY_ERROR, source->span,
+        bone_diagnostics_add(lowerer->diagnostics, "BONE-INTERNAL-006",
+            BONE_SEVERITY_ERROR, source->span,
             "call %zu produced invalid semantic metadata", id);
     }
     return !lowerer->failed;
@@ -1676,14 +1676,14 @@ static bool sol_ir_lower_call(
 
 /* Whether the expression selects a part of its base: a record field, a tuple
    element, the underlying value of a distinct value, or `base[index]`. */
-static bool sol_ir_is_projection(const SolIrLowerer *lowerer, SolExprId id) {
-    const SolExpr *expression = &lowerer->syntax->expressions[id];
-    if (expression->kind == SOL_EXPR_BINARY) {
-        return expression->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET;
+static bool bone_ir_is_projection(const BoneIrLowerer *lowerer, BoneExprId id) {
+    const BoneExpr *expression = &lowerer->syntax->expressions[id];
+    if (expression->kind == BONE_EXPR_BINARY) {
+        return expression->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET;
     }
-    return expression->kind == SOL_EXPR_FIELD
-        && (lowerer->types->field_resolutions[id] != SOL_AST_NONE
-            || lowerer->types->tuple_projections[id] != SOL_AST_NONE
+    return expression->kind == BONE_EXPR_FIELD
+        && (lowerer->types->field_resolutions[id] != BONE_AST_NONE
+            || lowerer->types->tuple_projections[id] != BONE_AST_NONE
             || lowerer->types->value_projections[id]);
 }
 
@@ -1692,312 +1692,312 @@ static bool sol_ir_is_projection(const SolIrLowerer *lowerer, SolExprId id) {
  * the chain starts at one and otherwise a temporary value, and one projection
  * per step, outermost last.
  */
-static bool sol_ir_lower_place(
-    SolIrLowerer *lowerer, SolExprId id, SolIrExpression *output
+static bool bone_ir_lower_place(
+    BoneIrLowerer *lowerer, BoneExprId id, BoneIrExpression *output
 ) {
     size_t expression_count = lowerer->syntax->expression_count;
     size_t chain_count = 0;
-    SolExprId current = id;
-    SolExprId *chain = sol_ir_allocate(expression_count, sizeof(*chain), false);
+    BoneExprId current = id;
+    BoneExprId *chain = bone_ir_allocate(expression_count, sizeof(*chain), false);
     if (chain == NULL) return false;
-    while (sol_ir_is_projection(lowerer, current)) {
+    while (bone_ir_is_projection(lowerer, current)) {
         chain[chain_count++] = current;
-        const SolExpr *step = &lowerer->syntax->expressions[current];
-        current = step->kind == SOL_EXPR_FIELD ? step->as.field.base : step->as.binary.left;
+        const BoneExpr *step = &lowerer->syntax->expressions[current];
+        current = step->kind == BONE_EXPR_FIELD ? step->as.field.base : step->as.binary.left;
     }
-    SolIrPlace place = {
-        .root_kind = SOL_IR_PLACE_ROOT_TEMPORARY,
-        .local = SOL_IR_NONE,
+    BoneIrPlace place = {
+        .root_kind = BONE_IR_PLACE_ROOT_TEMPORARY,
+        .local = BONE_IR_NONE,
         .temporary = current,
         .type = output->type,
         .projections = {lowerer->ir->projection_count, chain_count},
         .root_span = lowerer->syntax->expressions[current].span,
     };
-    if (lowerer->syntax->expressions[current].kind == SOL_EXPR_PATH) {
-        SolResolution root = lowerer->hir->resolutions[current];
-        if (root.kind == SOL_RESOLUTION_LOCAL) {
-            place.root_kind = SOL_IR_PLACE_ROOT_LOCAL;
+    if (lowerer->syntax->expressions[current].kind == BONE_EXPR_PATH) {
+        BoneResolution root = lowerer->hir->resolutions[current];
+        if (root.kind == BONE_RESOLUTION_LOCAL) {
+            place.root_kind = BONE_IR_PLACE_ROOT_LOCAL;
             place.local = root.target;
-            place.temporary = SOL_IR_NONE;
+            place.temporary = BONE_IR_NONE;
         }
     }
     for (size_t projection = chain_count; projection != 0; --projection) {
-        SolExprId step_id = chain[projection - 1];
-        const SolExpr *step = &lowerer->syntax->expressions[step_id];
-        SolIrTypeId type = sol_ir_type(lowerer, lowerer->types->expressions[step_id]);
-        SolIrProjection lowered = {
+        BoneExprId step_id = chain[projection - 1];
+        const BoneExpr *step = &lowerer->syntax->expressions[step_id];
+        BoneIrTypeId type = bone_ir_type(lowerer, lowerer->types->expressions[step_id]);
+        BoneIrProjection lowered = {
             .type = type,
-            .field = SOL_IR_NONE,
-            .ordinal = SOL_IR_NONE,
-            .index = SOL_IR_NONE,
+            .field = BONE_IR_NONE,
+            .ordinal = BONE_IR_NONE,
+            .index = BONE_IR_NONE,
             .span = step->span,
         };
-        bool valid = type != SOL_IR_NONE;
-        if (step->kind == SOL_EXPR_BINARY) {
-            lowered.kind = SOL_IR_PROJECTION_INDEX;
+        bool valid = type != BONE_IR_NONE;
+        if (step->kind == BONE_EXPR_BINARY) {
+            lowered.kind = BONE_IR_PROJECTION_INDEX;
             lowered.index = step->as.binary.right;
         } else if (lowerer->types->value_projections[step_id]) {
-            lowered.kind = SOL_IR_PROJECTION_VALUE;
-        } else if (lowerer->types->tuple_projections[step_id] != SOL_AST_NONE) {
-            lowered.kind = SOL_IR_PROJECTION_TUPLE_FIELD;
+            lowered.kind = BONE_IR_PROJECTION_VALUE;
+        } else if (lowerer->types->tuple_projections[step_id] != BONE_AST_NONE) {
+            lowered.kind = BONE_IR_PROJECTION_TUPLE_FIELD;
             lowered.ordinal = lowerer->types->tuple_projections[step_id];
         } else {
-            lowered.kind = SOL_IR_PROJECTION_FIELD;
+            lowered.kind = BONE_IR_PROJECTION_FIELD;
             lowered.field = lowerer->types->field_resolutions[step_id];
         }
-        if (!valid || !sol_ir_append_projection(lowerer, lowered)) {
+        if (!valid || !bone_ir_append_projection(lowerer, lowered)) {
             free(chain);
             return false;
         }
     }
     free(chain);
-    output->kind = SOL_IR_EXPR_PLACE;
-    return sol_ir_append_place(lowerer, place, &output->as.place);
+    output->kind = BONE_IR_EXPR_PLACE;
+    return bone_ir_append_place(lowerer, place, &output->as.place);
 }
 
-static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
     size_t count = lowerer->syntax->expression_count;
     if (count != 0) {
-        lowerer->ir->expressions = sol_ir_allocate(count,
+        lowerer->ir->expressions = bone_ir_allocate(count,
             sizeof(*lowerer->ir->expressions), true);
         if (lowerer->ir->expressions == NULL) return false;
     }
     lowerer->ir->expression_count = count;
     for (size_t id = 0; id < count; ++id) {
-        const SolExpr *source = &lowerer->syntax->expressions[id];
-        SolIrExpression *output = &lowerer->ir->expressions[id];
-        output->as.place = SOL_IR_NONE;
+        const BoneExpr *source = &lowerer->syntax->expressions[id];
+        BoneIrExpression *output = &lowerer->ir->expressions[id];
+        output->as.place = BONE_IR_NONE;
         output->span = source->span;
-        output->type = SOL_IR_NONE;
-        SolType frontend_type = lowerer->types->expressions[id];
-        bool transient_head = frontend_type.kind == SOL_TYPE_UNKNOWN
-            || frontend_type.kind == SOL_TYPE_VARIANT
-            || frontend_type.kind == SOL_TYPE_TRAIT_METHOD;
+        output->type = BONE_IR_NONE;
+        BoneType frontend_type = lowerer->types->expressions[id];
+        bool transient_head = frontend_type.kind == BONE_TYPE_UNKNOWN
+            || frontend_type.kind == BONE_TYPE_VARIANT
+            || frontend_type.kind == BONE_TYPE_TRAIT_METHOD;
         if (!transient_head) {
-            output->type = sol_ir_type(lowerer, lowerer->types->expressions[id]);
+            output->type = bone_ir_type(lowerer, lowerer->types->expressions[id]);
         }
-        output->capability_roots = sol_ir_provenance(
+        output->capability_roots = bone_ir_provenance(
             lowerer, lowerer->types->expression_capability_origins[id]
         );
-        output->operation_roots = sol_ir_provenance(
+        output->operation_roots = bone_ir_provenance(
             lowerer, lowerer->types->expression_operation_origins[id]
         );
         switch (source->kind) {
-            case SOL_EXPR_INTEGER: {
-                output->kind = SOL_IR_EXPR_INTEGER;
+            case BONE_EXPR_INTEGER: {
+                output->kind = BONE_IR_EXPR_INTEGER;
                 /* Type checking rejected every out-of-range literal except
                    9223372036854775808 negated directly; that negation is
                    lowered to its value below, leaving this operand unused. */
-                if (!sol_integer_literal_value(
+                if (!bone_integer_literal_value(
                     lowerer->source, source->span, &output->as.integer)) {
                     output->as.integer = INT64_MIN;
                 }
                 break;
             }
-            case SOL_EXPR_STRING:
-                output->kind = SOL_IR_EXPR_STRING;
-                if (!sol_ir_decode_string(lowerer, source->span, &output->as.string)) return false;
+            case BONE_EXPR_STRING:
+                output->kind = BONE_IR_EXPR_STRING;
+                if (!bone_ir_decode_string(lowerer, source->span, &output->as.string)) return false;
                 break;
-            case SOL_EXPR_BOOL:
-                output->kind = SOL_IR_EXPR_BOOL;
+            case BONE_EXPR_BOOL:
+                output->kind = BONE_IR_EXPR_BOOL;
                 output->as.boolean = source->as.bool_value;
                 break;
-            case SOL_EXPR_UNIT: output->kind = SOL_IR_EXPR_UNIT; break;
-            case SOL_EXPR_PATH: {
-                SolResolution resolution = sol_type_path_resolution(
+            case BONE_EXPR_UNIT: output->kind = BONE_IR_EXPR_UNIT; break;
+            case BONE_EXPR_PATH: {
+                BoneResolution resolution = bone_type_path_resolution(
                     lowerer->hir, lowerer->types, id);
-                if (resolution.kind == SOL_RESOLUTION_LOCAL) {
-                    output->kind = SOL_IR_EXPR_PLACE;
-                    if (output->type == SOL_IR_NONE) {
+                if (resolution.kind == BONE_RESOLUTION_LOCAL) {
+                    output->kind = BONE_IR_EXPR_PLACE;
+                    if (output->type == BONE_IR_NONE) {
                         output->type = lowerer->ir->locals[resolution.target].type;
                     }
-                    SolIrPlace place = {
-                        .root_kind = SOL_IR_PLACE_ROOT_LOCAL,
+                    BoneIrPlace place = {
+                        .root_kind = BONE_IR_PLACE_ROOT_LOCAL,
                         .local = resolution.target,
-                        .temporary = SOL_IR_NONE,
+                        .temporary = BONE_IR_NONE,
                         .type = output->type,
                         .projections = {lowerer->ir->projection_count, 0},
                         .root_span = source->span,
                     };
-                    if (!sol_ir_append_place(lowerer, place, &output->as.place)) {
+                    if (!bone_ir_append_place(lowerer, place, &output->as.place)) {
                         return false;
                     }
-                } else if (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF) {
-                    output->kind = SOL_IR_EXPR_REFINEMENT_SELF;
+                } else if (resolution.kind == BONE_RESOLUTION_REFINEMENT_SELF) {
+                    output->kind = BONE_IR_EXPR_REFINEMENT_SELF;
                     output->as.definition = resolution.target;
-                } else if (resolution.kind == SOL_RESOLUTION_DEFINITION) {
-                    output->kind = SOL_IR_EXPR_DEFINITION;
+                } else if (resolution.kind == BONE_RESOLUTION_DEFINITION) {
+                    output->kind = BONE_IR_EXPR_DEFINITION;
                     output->as.definition = resolution.target;
                 } else {
-                    sol_diagnostics_add(lowerer->diagnostics, "SOL-INTERNAL-006",
-                        SOL_SEVERITY_ERROR, source->span,
+                    bone_diagnostics_add(lowerer->diagnostics, "BONE-INTERNAL-006",
+                        BONE_SEVERITY_ERROR, source->span,
                         "unsupported path expression %zu resolution %d",
                         id, (int)resolution.kind);
                     return false;
                 }
                 break;
             }
-            case SOL_EXPR_UNARY: {
-                SolExprId operand = source->as.unary.operand;
+            case BONE_EXPR_UNARY: {
+                BoneExprId operand = source->as.unary.operand;
                 int64_t value = 0;
-                if (source->as.unary.operator_kind == SOL_TOKEN_MINUS
-                    && lowerer->syntax->expressions[operand].kind == SOL_EXPR_INTEGER
-                    && !sol_integer_literal_value(lowerer->source,
+                if (source->as.unary.operator_kind == BONE_TOKEN_MINUS
+                    && lowerer->syntax->expressions[operand].kind == BONE_EXPR_INTEGER
+                    && !bone_integer_literal_value(lowerer->source,
                         lowerer->syntax->expressions[operand].span, &value)
-                    && sol_negated_integer_literal_value(lowerer->source, source->span,
+                    && bone_negated_integer_literal_value(lowerer->source, source->span,
                         lowerer->syntax->expressions[operand].span, &value)) {
                     /* -9223372036854775808: its operand is not an Int64. */
-                    output->kind = SOL_IR_EXPR_INTEGER;
+                    output->kind = BONE_IR_EXPR_INTEGER;
                     output->as.integer = value;
                     break;
                 }
-                output->kind = SOL_IR_EXPR_UNARY;
+                output->kind = BONE_IR_EXPR_UNARY;
                 output->as.unary.operator_kind = source->as.unary.operator_kind;
                 output->as.unary.operand = operand;
                 break;
             }
-            case SOL_EXPR_BINARY:
-                if (source->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET) {
-                    if (!sol_ir_lower_place(lowerer, id, output)) return false;
+            case BONE_EXPR_BINARY:
+                if (source->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET) {
+                    if (!bone_ir_lower_place(lowerer, id, output)) return false;
                     break;
                 }
-                output->kind = SOL_IR_EXPR_BINARY;
+                output->kind = BONE_IR_EXPR_BINARY;
                 output->as.binary.left = source->as.binary.left;
                 output->as.binary.operator_kind = source->as.binary.operator_kind;
                 output->as.binary.right = source->as.binary.right;
                 break;
-            case SOL_EXPR_CALL:
-                output->kind = SOL_IR_EXPR_CALL;
-                if (!sol_ir_lower_call(lowerer, id, source, output)) {
-                    sol_diagnostics_add(lowerer->diagnostics, "SOL-INTERNAL-006",
-                        SOL_SEVERITY_ERROR, source->span,
+            case BONE_EXPR_CALL:
+                output->kind = BONE_IR_EXPR_CALL;
+                if (!bone_ir_lower_call(lowerer, id, source, output)) {
+                    bone_diagnostics_add(lowerer->diagnostics, "BONE-INTERNAL-006",
+                        BONE_SEVERITY_ERROR, source->span,
                         "failed to lower call expression %zu", id);
                     return false;
                 }
                 break;
-            case SOL_EXPR_TYPE_APPLICATION:
-                output->kind = SOL_IR_EXPR_COMPILE_TIME_HEAD;
-                if (!sol_ir_compile_time_head_used(lowerer, id)) return false;
+            case BONE_EXPR_TYPE_APPLICATION:
+                output->kind = BONE_IR_EXPR_COMPILE_TIME_HEAD;
+                if (!bone_ir_compile_time_head_used(lowerer, id)) return false;
                 break;
-            case SOL_EXPR_FIELD:
+            case BONE_EXPR_FIELD:
                 {
-                SolCapabilityMemberId bound_member = sol_ir_bound_member(lowerer, source);
-                if (sol_ir_is_projection(lowerer, id)) {
-                    if (!sol_ir_lower_place(lowerer, id, output)) return false;
-                } else if (lowerer->types->variant_resolutions[id] != SOL_AST_NONE
+                BoneCapabilityMemberId bound_member = bone_ir_bound_member(lowerer, source);
+                if (bone_ir_is_projection(lowerer, id)) {
+                    if (!bone_ir_lower_place(lowerer, id, output)) return false;
+                } else if (lowerer->types->variant_resolutions[id] != BONE_AST_NONE
                     && lowerer->syntax->variants[
                         lowerer->types->variant_resolutions[id]
-                    ].first_field == SOL_AST_NONE) {
-                    output->kind = SOL_IR_EXPR_VARIANT;
+                    ].first_field == BONE_AST_NONE) {
+                    output->kind = BONE_IR_EXPR_VARIANT;
                     output->as.variant.variant = lowerer->types->variant_resolutions[id];
-                } else if (frontend_type.kind == SOL_TYPE_CAPABILITY_OPERATION
-                    || bound_member != SOL_AST_NONE) {
-                    SolCapabilityMemberId member
-                        = frontend_type.kind == SOL_TYPE_CAPABILITY_OPERATION
+                } else if (frontend_type.kind == BONE_TYPE_CAPABILITY_OPERATION
+                    || bound_member != BONE_AST_NONE) {
+                    BoneCapabilityMemberId member
+                        = frontend_type.kind == BONE_TYPE_CAPABILITY_OPERATION
                         ? frontend_type.definition : bound_member;
-                    output->kind = SOL_IR_EXPR_BOUND_OPERATION;
+                    output->kind = BONE_IR_EXPR_BOUND_OPERATION;
                     output->as.operation.receiver = source->as.field.base;
                     output->as.operation.callable
                         = lowerer->member_callables[member];
-                    output->type = sol_ir_callable_type(
+                    output->type = bone_ir_callable_type(
                         lowerer, output->as.operation.callable);
-                    if (output->type == SOL_IR_NONE) return false;
+                    if (output->type == BONE_IR_NONE) return false;
                 } else {
-                    output->kind = SOL_IR_EXPR_COMPILE_TIME_HEAD;
-                    if (!sol_ir_compile_time_head_used(lowerer, id)) return false;
+                    output->kind = BONE_IR_EXPR_COMPILE_TIME_HEAD;
+                    if (!bone_ir_compile_time_head_used(lowerer, id)) return false;
                 }
                 break;
                 }
-            case SOL_EXPR_RECORD: {
-                SolType type = lowerer->types->expressions[id];
-                SolIrTypeId ir_type = sol_ir_type(lowerer, type);
-                if (ir_type == SOL_IR_NONE) return false;
-                output->kind = SOL_IR_EXPR_RECORD;
+            case BONE_EXPR_RECORD: {
+                BoneType type = lowerer->types->expressions[id];
+                BoneIrTypeId ir_type = bone_ir_type(lowerer, type);
+                if (ir_type == BONE_IR_NONE) return false;
+                output->kind = BONE_IR_EXPR_RECORD;
                 output->as.record.definition = lowerer->ir->types[ir_type].definition;
                 output->as.record.fields
                     = lowerer->syntax->items[output->as.record.definition].kind
-                            == SOL_ITEM_CAPABILITY
-                    ? sol_ir_positional_arguments(lowerer, source->as.record.first_field)
-                    : sol_ir_field_arguments(lowerer, source->as.record.first_field);
-                output->as.record.base = SOL_IR_NONE;
-                output->as.record.wrapper = SOL_IR_NONE;
+                            == BONE_ITEM_CAPABILITY
+                    ? bone_ir_positional_arguments(lowerer, source->as.record.first_field)
+                    : bone_ir_field_arguments(lowerer, source->as.record.first_field);
+                output->as.record.base = BONE_IR_NONE;
+                output->as.record.wrapper = BONE_IR_NONE;
                 break;
             }
-            case SOL_EXPR_RECORD_UPDATE: {
-                SolIrTypeId ir_type = sol_ir_type(lowerer, frontend_type);
-                if (ir_type == SOL_IR_NONE) return false;
-                output->kind = SOL_IR_EXPR_RECORD;
-                SolIrDefinitionId definition = lowerer->ir->types[ir_type].definition;
-                output->as.record.wrapper = SOL_IR_NONE;
+            case BONE_EXPR_RECORD_UPDATE: {
+                BoneIrTypeId ir_type = bone_ir_type(lowerer, frontend_type);
+                if (ir_type == BONE_IR_NONE) return false;
+                output->kind = BONE_IR_EXPR_RECORD;
+                BoneIrDefinitionId definition = lowerer->ir->types[ir_type].definition;
+                output->as.record.wrapper = BONE_IR_NONE;
                 if (definition < lowerer->ir->definition_count
                     && (lowerer->ir->definitions[definition].kind
-                            == SOL_IR_DEFINITION_DISTINCT
+                            == BONE_IR_DEFINITION_DISTINCT
                         || lowerer->ir->definitions[definition].kind
-                            == SOL_IR_DEFINITION_REFINED)) {
-                    SolIrTypeId wrapped
+                            == BONE_IR_DEFINITION_REFINED)) {
+                    BoneIrTypeId wrapped
                         = lowerer->ir->definitions[definition].representation;
                     output->as.record.wrapper = definition;
                     definition = lowerer->ir->types[wrapped].definition;
                 }
                 output->as.record.definition = definition;
-                output->as.record.fields = sol_ir_field_arguments(
+                output->as.record.fields = bone_ir_field_arguments(
                     lowerer, source->as.record_update.first_field);
                 output->as.record.base = source->as.record_update.base;
                 break;
             }
-            case SOL_EXPR_TUPLE:
-                output->kind = SOL_IR_EXPR_TUPLE;
-                output->as.tuple.operands = sol_ir_positional_arguments(
+            case BONE_EXPR_TUPLE:
+                output->kind = BONE_IR_EXPR_TUPLE;
+                output->as.tuple.operands = bone_ir_positional_arguments(
                     lowerer, source->as.tuple.first_element);
                 break;
-            case SOL_EXPR_IF:
-                output->kind = SOL_IR_EXPR_IF;
+            case BONE_EXPR_IF:
+                output->kind = BONE_IR_EXPR_IF;
                 output->as.if_expr.condition = source->as.if_expr.condition;
                 output->as.if_expr.then_branch = source->as.if_expr.then_branch;
                 output->as.if_expr.else_branch = source->as.if_expr.else_branch;
                 break;
-            case SOL_EXPR_MATCH: {
-                output->kind = SOL_IR_EXPR_MATCH;
+            case BONE_EXPR_MATCH: {
+                output->kind = BONE_IR_EXPR_MATCH;
                 output->as.match_expr.scrutinee = source->as.match_expr.scrutinee;
                 output->as.match_expr.arms.offset = lowerer->ir->arm_id_count;
-                SolMatchArmId arm = source->as.match_expr.first_arm;
-                while (arm != SOL_AST_NONE) {
-                    if (!sol_ir_append_arm_id(lowerer, arm)) return false;
+                BoneMatchArmId arm = source->as.match_expr.first_arm;
+                while (arm != BONE_AST_NONE) {
+                    if (!bone_ir_append_arm_id(lowerer, arm)) return false;
                     ++output->as.match_expr.arms.count;
                     arm = lowerer->syntax->match_arms[arm].next;
                 }
                 break;
             }
-            case SOL_EXPR_BLOCK: {
-                output->kind = SOL_IR_EXPR_BLOCK;
+            case BONE_EXPR_BLOCK: {
+                output->kind = BONE_IR_EXPR_BLOCK;
                 output->as.block.statements.offset = lowerer->ir->statement_id_count;
                 output->as.block.cleanup.offset = lowerer->ir->cleanup_local_count;
-                SolStatementId statement = source->as.block.first_statement;
-                while (statement != SOL_AST_NONE) {
-                    if (!sol_ir_append_statement_id(lowerer, statement)) return false;
+                BoneStatementId statement = source->as.block.first_statement;
+                while (statement != BONE_AST_NONE) {
+                    if (!bone_ir_append_statement_id(lowerer, statement)) return false;
                     ++output->as.block.statements.count;
                     if (lowerer->syntax->statements[statement].kind
-                            == SOL_STATEMENT_LET
+                            == BONE_STATEMENT_LET
                         || lowerer->syntax->statements[statement].kind
-                            == SOL_STATEMENT_VAR) {
-                        SolIrLocalId local = lowerer->binding_locals[statement];
-                        if (!sol_ir_append_cleanup_local(lowerer, local)) return false;
+                            == BONE_STATEMENT_VAR) {
+                        BoneIrLocalId local = lowerer->binding_locals[statement];
+                        if (!bone_ir_append_cleanup_local(lowerer, local)) return false;
                         ++output->as.block.cleanup.count;
                     }
                     statement = lowerer->syntax->statements[statement].next;
                 }
                 break;
             }
-            case SOL_EXPR_TRY: {
-                output->kind = SOL_IR_EXPR_TRY;
+            case BONE_EXPR_TRY: {
+                output->kind = BONE_IR_EXPR_TRY;
                 output->as.try_expr.call = source->as.try_expr.call;
                 output->as.try_expr.arms.offset = lowerer->ir->arm_id_count;
-                output->as.try_expr.success = SOL_IR_NONE;
-                SolMatchArmId arm = source->as.try_expr.first_arm;
-                while (arm != SOL_AST_NONE) {
-                    if (!sol_ir_append_arm_id(lowerer, arm)) return false;
+                output->as.try_expr.success = BONE_IR_NONE;
+                BoneMatchArmId arm = source->as.try_expr.first_arm;
+                while (arm != BONE_AST_NONE) {
+                    if (!bone_ir_append_arm_id(lowerer, arm)) return false;
                     ++output->as.try_expr.arms.count;
-                    SolPatternId pattern = lowerer->syntax->match_arms[arm].pattern;
+                    BonePatternId pattern = lowerer->syntax->match_arms[arm].pattern;
                     if (lowerer->types->pattern_results[pattern]) {
                         output->as.try_expr.success = arm;
                     }
@@ -2005,36 +2005,36 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 }
                 break;
             }
-            case SOL_EXPR_RESULT: output->kind = SOL_IR_EXPR_RESULT; break;
-            case SOL_EXPR_OLD: {
-                SolSnapshotId snapshot = lowerer->contracts->expression_snapshots[id];
-                output->kind = SOL_IR_EXPR_SNAPSHOT_READ;
+            case BONE_EXPR_RESULT: output->kind = BONE_IR_EXPR_RESULT; break;
+            case BONE_EXPR_OLD: {
+                BoneSnapshotId snapshot = lowerer->contracts->expression_snapshots[id];
+                output->kind = BONE_IR_EXPR_SNAPSHOT_READ;
                 output->as.snapshot = snapshot;
                 break;
             }
-            case SOL_EXPR_COLLECTION:
-                output->kind = SOL_IR_EXPR_COLLECTION;
+            case BONE_EXPR_COLLECTION:
+                output->kind = BONE_IR_EXPR_COLLECTION;
                 output->as.collection.is_map = source->as.collection.is_map;
-                output->as.collection.operands = sol_ir_positional_arguments(
+                output->as.collection.operands = bone_ir_positional_arguments(
                     lowerer, source->as.collection.first_element);
                 break;
-            case SOL_EXPR_ITERATION:
+            case BONE_EXPR_ITERATION:
                 /* The pattern and what it binds are lowered with the other
-                   patterns, in sol_ir_lower_statements_arms. */
-                output->kind = SOL_IR_EXPR_ITERATION;
+                   patterns, in bone_ir_lower_statements_arms. */
+                output->kind = BONE_IR_EXPR_ITERATION;
                 output->as.iteration.kind = source->as.iteration.kind;
                 output->as.iteration.source = source->as.iteration.source;
                 output->as.iteration.range_end
-                    = source->as.iteration.range_end == SOL_AST_NONE
-                        ? SOL_IR_NONE : source->as.iteration.range_end;
-                output->as.iteration.pattern = SOL_IR_NONE;
+                    = source->as.iteration.range_end == BONE_AST_NONE
+                        ? BONE_IR_NONE : source->as.iteration.range_end;
+                output->as.iteration.pattern = BONE_IR_NONE;
                 output->as.iteration.body = source->as.iteration.body;
                 break;
-            case SOL_EXPR_ERROR: return false;
+            case BONE_EXPR_ERROR: return false;
         }
-        if (output->kind != SOL_IR_EXPR_COMPILE_TIME_HEAD && output->type == SOL_IR_NONE) {
-            sol_diagnostics_add(lowerer->diagnostics, "SOL-INTERNAL-006",
-                SOL_SEVERITY_ERROR, source->span,
+        if (output->kind != BONE_IR_EXPR_COMPILE_TIME_HEAD && output->type == BONE_IR_NONE) {
+            bone_diagnostics_add(lowerer->diagnostics, "BONE-INTERNAL-006",
+                BONE_SEVERITY_ERROR, source->span,
                 "expression %zu has no exact IR type (frontend kind %d)",
                 id, (int)frontend_type.kind);
             return false;
@@ -2043,79 +2043,79 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
     return !lowerer->failed;
 }
 
-static bool sol_ir_lower_pattern(
-    SolIrLowerer *lowerer, SolPatternId source_id, SolIrPatternId *result
+static bool bone_ir_lower_pattern(
+    BoneIrLowerer *lowerer, BonePatternId source_id, BoneIrPatternId *result
 ) {
-    const SolPattern *source = &lowerer->syntax->patterns[source_id];
-    SolIrPattern *pattern = &lowerer->ir->patterns[source_id];
+    const BonePattern *source = &lowerer->syntax->patterns[source_id];
+    BoneIrPattern *pattern = &lowerer->ir->patterns[source_id];
     /* An error pattern that names a whole error type matches every error of
        that type: its type is the test, the pattern itself a wildcard. */
     bool type_test = lowerer->types->pattern_type_tests[source_id];
     switch (source->kind) {
-        case SOL_PATTERN_WILDCARD: pattern->kind = SOL_IR_PATTERN_WILDCARD; break;
-        case SOL_PATTERN_BOOL: pattern->kind = SOL_IR_PATTERN_BOOL; break;
-        case SOL_PATTERN_BINDING: pattern->kind = SOL_IR_PATTERN_BINDING; break;
-        case SOL_PATTERN_VARIANT:
-            pattern->kind = type_test ? SOL_IR_PATTERN_WILDCARD : SOL_IR_PATTERN_VARIANT;
+        case BONE_PATTERN_WILDCARD: pattern->kind = BONE_IR_PATTERN_WILDCARD; break;
+        case BONE_PATTERN_BOOL: pattern->kind = BONE_IR_PATTERN_BOOL; break;
+        case BONE_PATTERN_BINDING: pattern->kind = BONE_IR_PATTERN_BINDING; break;
+        case BONE_PATTERN_VARIANT:
+            pattern->kind = type_test ? BONE_IR_PATTERN_WILDCARD : BONE_IR_PATTERN_VARIANT;
             break;
-        case SOL_PATTERN_RECORD: pattern->kind = SOL_IR_PATTERN_RECORD; break;
-        case SOL_PATTERN_TUPLE: pattern->kind = SOL_IR_PATTERN_TUPLE; break;
-        case SOL_PATTERN_INTEGER: pattern->kind = SOL_IR_PATTERN_INTEGER; break;
-        case SOL_PATTERN_TEXT: pattern->kind = SOL_IR_PATTERN_TEXT; break;
+        case BONE_PATTERN_RECORD: pattern->kind = BONE_IR_PATTERN_RECORD; break;
+        case BONE_PATTERN_TUPLE: pattern->kind = BONE_IR_PATTERN_TUPLE; break;
+        case BONE_PATTERN_INTEGER: pattern->kind = BONE_IR_PATTERN_INTEGER; break;
+        case BONE_PATTERN_TEXT: pattern->kind = BONE_IR_PATTERN_TEXT; break;
     }
-    pattern->type = sol_ir_type(lowerer, lowerer->types->pattern_types[source_id]);
+    pattern->type = bone_ir_type(lowerer, lowerer->types->pattern_types[source_id]);
     pattern->span = source->span;
-    pattern->variant = SOL_IR_NONE;
-    pattern->definition = SOL_IR_NONE;
-    pattern->binding = SOL_IR_NONE;
+    pattern->variant = BONE_IR_NONE;
+    pattern->definition = BONE_IR_NONE;
+    pattern->binding = BONE_IR_NONE;
     pattern->children.offset = lowerer->ir->pattern_child_count;
-    if (pattern->type == SOL_IR_NONE) return false;
+    if (pattern->type == BONE_IR_NONE) return false;
 
     size_t child_count = 0;
-    SolPatternBindingId child = source->first_binding;
-    while (child != SOL_AST_NONE) {
+    BonePatternBindingId child = source->first_binding;
+    while (child != BONE_AST_NONE) {
         ++child_count;
         child = lowerer->syntax->pattern_bindings[child].next;
     }
-    SolIrPatternChild *edges = NULL;
-    if (!sol_ir_grow((void **)&lowerer->ir->pattern_children,
+    BoneIrPatternChild *edges = NULL;
+    if (!bone_ir_grow((void **)&lowerer->ir->pattern_children,
         &lowerer->ir->pattern_child_count, &lowerer->pattern_child_capacity,
         child_count, sizeof(*edges), (void **)&edges)) return false;
     pattern->children.count = child_count;
 
-    if (source->kind == SOL_PATTERN_BINDING) {
+    if (source->kind == BONE_PATTERN_BINDING) {
         pattern->binding = lowerer->pattern_locals[source_id];
-    } else if (source->kind == SOL_PATTERN_BOOL) {
+    } else if (source->kind == BONE_PATTERN_BOOL) {
         pattern->boolean = source->bool_value;
-    } else if (source->kind == SOL_PATTERN_INTEGER) {
-        if (!sol_integer_pattern_value(
+    } else if (source->kind == BONE_PATTERN_INTEGER) {
+        if (!bone_integer_pattern_value(
             lowerer->source, source->span, &pattern->integer)) return false;
-    } else if (source->kind == SOL_PATTERN_TEXT) {
-        if (!sol_ir_decode_string(lowerer, source->span, &pattern->text)) return false;
-    } else if (source->kind == SOL_PATTERN_VARIANT && !type_test) {
+    } else if (source->kind == BONE_PATTERN_TEXT) {
+        if (!bone_ir_decode_string(lowerer, source->span, &pattern->text)) return false;
+    } else if (source->kind == BONE_PATTERN_VARIANT && !type_test) {
         pattern->variant = lowerer->types->pattern_variant_resolutions[source_id];
-    } else if (source->kind == SOL_PATTERN_RECORD) {
+    } else if (source->kind == BONE_PATTERN_RECORD) {
         pattern->definition = lowerer->ir->types[pattern->type].definition;
     }
 
     child = source->first_binding;
     for (size_t index = 0; index < child_count; ++index) {
-        const SolPatternBinding *source_edge
+        const BonePatternBinding *source_edge
             = &lowerer->syntax->pattern_bindings[child];
         size_t edge_index = pattern->children.offset + index;
-        lowerer->ir->pattern_children[edge_index].field = SOL_IR_NONE;
-        lowerer->ir->pattern_children[edge_index].ordinal = SOL_IR_NONE;
-        if (source->kind == SOL_PATTERN_RECORD) {
+        lowerer->ir->pattern_children[edge_index].field = BONE_IR_NONE;
+        lowerer->ir->pattern_children[edge_index].ordinal = BONE_IR_NONE;
+        if (source->kind == BONE_PATTERN_RECORD) {
             lowerer->ir->pattern_children[edge_index].field
                 = lowerer->types->pattern_field_resolutions[child];
-        } else if (source->kind == SOL_PATTERN_TUPLE) {
+        } else if (source->kind == BONE_PATTERN_TUPLE) {
             lowerer->ir->pattern_children[edge_index].ordinal
                 = lowerer->types->pattern_tuple_ordinals[child];
-        } else if (source->kind == SOL_PATTERN_VARIANT) {
+        } else if (source->kind == BONE_PATTERN_VARIANT) {
             lowerer->ir->pattern_children[edge_index].ordinal = index;
         }
-        SolIrPatternId child_pattern = SOL_IR_NONE;
-        if (!sol_ir_lower_pattern(lowerer, source_edge->pattern,
+        BoneIrPatternId child_pattern = BONE_IR_NONE;
+        if (!bone_ir_lower_pattern(lowerer, source_edge->pattern,
                 &child_pattern)) return false;
         lowerer->ir->pattern_children[edge_index].pattern = child_pattern;
         child = source_edge->next;
@@ -2124,38 +2124,38 @@ static bool sol_ir_lower_pattern(
     return true;
 }
 
-static bool sol_ir_collect_pattern_bindings(
-    SolIrLowerer *lowerer, SolIrPatternId id, SolIrArm *arm
+static bool bone_ir_collect_pattern_bindings(
+    BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm
 ) {
-    const SolIrPattern *pattern = &lowerer->ir->patterns[id];
-    if (pattern->kind == SOL_IR_PATTERN_BINDING) {
-        if (!sol_ir_append_root(lowerer, pattern->binding)
-            || !sol_ir_append_cleanup_local(lowerer, pattern->binding)) return false;
+    const BoneIrPattern *pattern = &lowerer->ir->patterns[id];
+    if (pattern->kind == BONE_IR_PATTERN_BINDING) {
+        if (!bone_ir_append_root(lowerer, pattern->binding)
+            || !bone_ir_append_cleanup_local(lowerer, pattern->binding)) return false;
         ++arm->bindings.count;
         ++arm->cleanup.count;
     }
     for (size_t index = 0; index < pattern->children.count; ++index) {
-        if (!sol_ir_collect_pattern_bindings(lowerer,
+        if (!bone_ir_collect_pattern_bindings(lowerer,
             lowerer->ir->pattern_children[pattern->children.offset + index].pattern,
             arm)) return false;
     }
     return true;
 }
 
-static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
     size_t statement_count = lowerer->syntax->statement_count;
     size_t arm_count = lowerer->syntax->match_arm_count;
     if (statement_count != 0) {
-        lowerer->ir->statements = sol_ir_allocate(statement_count,
+        lowerer->ir->statements = bone_ir_allocate(statement_count,
             sizeof(*lowerer->ir->statements), true);
         if (lowerer->ir->statements == NULL) return false;
     }
     if (arm_count != 0) {
-        lowerer->ir->arms = sol_ir_allocate(arm_count, sizeof(*lowerer->ir->arms), true);
+        lowerer->ir->arms = bone_ir_allocate(arm_count, sizeof(*lowerer->ir->arms), true);
         if (lowerer->ir->arms == NULL) return false;
     }
     if (lowerer->syntax->pattern_count != 0) {
-        lowerer->ir->patterns = sol_ir_allocate(lowerer->syntax->pattern_count,
+        lowerer->ir->patterns = bone_ir_allocate(lowerer->syntax->pattern_count,
             sizeof(*lowerer->ir->patterns), true);
         if (lowerer->ir->patterns == NULL) return false;
     }
@@ -2163,68 +2163,68 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
     lowerer->ir->arm_count = arm_count;
     lowerer->ir->pattern_count = lowerer->syntax->pattern_count;
     for (size_t index = 0; index < statement_count; ++index) {
-        const SolStatement *source = &lowerer->syntax->statements[index];
-        SolIrStatement *output = &lowerer->ir->statements[index];
+        const BoneStatement *source = &lowerer->syntax->statements[index];
+        BoneIrStatement *output = &lowerer->ir->statements[index];
         output->span = source->span;
-        output->local = SOL_IR_NONE;
-        output->target = SOL_IR_NONE;
-        output->expression = SOL_IR_NONE;
-        output->condition = SOL_IR_NONE;
-        output->operator_kind = SOL_TOKEN_EOF;
-        if (source->kind == SOL_STATEMENT_LET || source->kind == SOL_STATEMENT_VAR) {
-            output->kind = SOL_IR_STATEMENT_LET;
+        output->local = BONE_IR_NONE;
+        output->target = BONE_IR_NONE;
+        output->expression = BONE_IR_NONE;
+        output->condition = BONE_IR_NONE;
+        output->operator_kind = BONE_TOKEN_EOF;
+        if (source->kind == BONE_STATEMENT_LET || source->kind == BONE_STATEMENT_VAR) {
+            output->kind = BONE_IR_STATEMENT_LET;
             output->expression = source->as.let_statement.value;
             output->local = lowerer->binding_locals[index];
-        } else if (source->kind == SOL_STATEMENT_ASSIGNMENT) {
-            output->kind = SOL_IR_STATEMENT_ASSIGNMENT;
+        } else if (source->kind == BONE_STATEMENT_ASSIGNMENT) {
+            output->kind = BONE_IR_STATEMENT_ASSIGNMENT;
             output->target = source->as.assignment.target;
             output->expression = source->as.assignment.value;
             output->operator_kind = source->as.assignment.operator_kind;
-        } else if (source->kind == SOL_STATEMENT_LOOP
-            || source->kind == SOL_STATEMENT_WHILE) {
-            output->kind = source->kind == SOL_STATEMENT_LOOP
-                ? SOL_IR_STATEMENT_LOOP : SOL_IR_STATEMENT_WHILE;
+        } else if (source->kind == BONE_STATEMENT_LOOP
+            || source->kind == BONE_STATEMENT_WHILE) {
+            output->kind = source->kind == BONE_STATEMENT_LOOP
+                ? BONE_IR_STATEMENT_LOOP : BONE_IR_STATEMENT_WHILE;
             output->expression = source->as.loop_statement.body;
             output->condition = source->as.loop_statement.condition;
-        } else if (source->kind == SOL_STATEMENT_BREAK
-            || source->kind == SOL_STATEMENT_CONTINUE) {
-            output->kind = source->kind == SOL_STATEMENT_BREAK
-                ? SOL_IR_STATEMENT_BREAK : SOL_IR_STATEMENT_CONTINUE;
-        } else if (source->kind == SOL_STATEMENT_PANIC) {
-            output->kind = SOL_IR_STATEMENT_PANIC;
+        } else if (source->kind == BONE_STATEMENT_BREAK
+            || source->kind == BONE_STATEMENT_CONTINUE) {
+            output->kind = source->kind == BONE_STATEMENT_BREAK
+                ? BONE_IR_STATEMENT_BREAK : BONE_IR_STATEMENT_CONTINUE;
+        } else if (source->kind == BONE_STATEMENT_PANIC) {
+            output->kind = BONE_IR_STATEMENT_PANIC;
             output->expression = source->as.panic_statement.message;
-        } else if (source->kind == SOL_STATEMENT_FAIL) {
-            output->kind = SOL_IR_STATEMENT_FAIL;
+        } else if (source->kind == BONE_STATEMENT_FAIL) {
+            output->kind = BONE_IR_STATEMENT_FAIL;
             output->expression = source->as.fail_statement.error;
-        } else if (source->kind == SOL_STATEMENT_UNREACHABLE) {
-            output->kind = SOL_IR_STATEMENT_UNREACHABLE;
-        } else if (source->kind == SOL_STATEMENT_REQUIRE) {
-            output->kind = SOL_IR_STATEMENT_REQUIRE;
+        } else if (source->kind == BONE_STATEMENT_UNREACHABLE) {
+            output->kind = BONE_IR_STATEMENT_UNREACHABLE;
+        } else if (source->kind == BONE_STATEMENT_REQUIRE) {
+            output->kind = BONE_IR_STATEMENT_REQUIRE;
             output->condition = source->as.require_statement.condition;
             output->expression = source->as.require_statement.fallback_block;
-        } else if (source->kind == SOL_STATEMENT_FOR) {
-            output->kind = SOL_IR_STATEMENT_FOR;
+        } else if (source->kind == BONE_STATEMENT_FOR) {
+            output->kind = BONE_IR_STATEMENT_FOR;
             output->expression = source->as.expression;
         } else {
-            output->kind = source->kind == SOL_STATEMENT_RETURN
-                ? SOL_IR_STATEMENT_RETURN : SOL_IR_STATEMENT_EXPRESSION;
+            output->kind = source->kind == BONE_STATEMENT_RETURN
+                ? BONE_IR_STATEMENT_RETURN : BONE_IR_STATEMENT_EXPRESSION;
             output->expression = source->as.expression;
         }
     }
     for (size_t index = 0; index < arm_count; ++index) {
-        const SolMatchArm *source = &lowerer->syntax->match_arms[index];
-        SolIrArm *output = &lowerer->ir->arms[index];
+        const BoneMatchArm *source = &lowerer->syntax->match_arms[index];
+        BoneIrArm *output = &lowerer->ir->arms[index];
         output->span = source->span;
-        output->guard = source->guard == SOL_AST_NONE ? SOL_IR_NONE : source->guard;
+        output->guard = source->guard == BONE_AST_NONE ? BONE_IR_NONE : source->guard;
         output->body = source->value;
         output->bindings.offset = lowerer->ir->root_count;
         output->cleanup.offset = lowerer->ir->cleanup_local_count;
-        if (!sol_ir_lower_pattern(lowerer, source->pattern, &output->pattern)
-            || !sol_ir_collect_pattern_bindings(lowerer, output->pattern,
+        if (!bone_ir_lower_pattern(lowerer, source->pattern, &output->pattern)
+            || !bone_ir_collect_pattern_bindings(lowerer, output->pattern,
                 output)) return false;
         for (size_t left = 0; left < output->cleanup.count / 2; ++left) {
             size_t right = output->cleanup.count - 1 - left;
-            SolIrLocalId temporary = lowerer->ir->cleanup_locals[
+            BoneIrLocalId temporary = lowerer->ir->cleanup_locals[
                 output->cleanup.offset + left];
             lowerer->ir->cleanup_locals[output->cleanup.offset + left]
                 = lowerer->ir->cleanup_locals[output->cleanup.offset + right];
@@ -2233,21 +2233,21 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
     }
     /* The pattern of a `for` loop or quantifier, and the names it binds. */
     for (size_t index = 0; index < lowerer->syntax->expression_count; ++index) {
-        const SolExpr *source = &lowerer->syntax->expressions[index];
-        if (source->kind != SOL_EXPR_ITERATION) continue;
-        SolIrExpression *output = &lowerer->ir->expressions[index];
-        SolIrArm bound = {
+        const BoneExpr *source = &lowerer->syntax->expressions[index];
+        if (source->kind != BONE_EXPR_ITERATION) continue;
+        BoneIrExpression *output = &lowerer->ir->expressions[index];
+        BoneIrArm bound = {
             .bindings = {lowerer->ir->root_count, 0},
             .cleanup = {lowerer->ir->cleanup_local_count, 0},
         };
-        if (!sol_ir_lower_pattern(lowerer, source->as.iteration.pattern,
+        if (!bone_ir_lower_pattern(lowerer, source->as.iteration.pattern,
                 &output->as.iteration.pattern)
-            || !sol_ir_collect_pattern_bindings(lowerer, output->as.iteration.pattern,
+            || !bone_ir_collect_pattern_bindings(lowerer, output->as.iteration.pattern,
                 &bound)) return false;
         /* Released in the reverse of the order they were bound in. */
         for (size_t left = 0; left < bound.cleanup.count / 2; ++left) {
             size_t right = bound.cleanup.count - 1 - left;
-            SolIrLocalId temporary = lowerer->ir->cleanup_locals[
+            BoneIrLocalId temporary = lowerer->ir->cleanup_locals[
                 bound.cleanup.offset + left];
             lowerer->ir->cleanup_locals[bound.cleanup.offset + left]
                 = lowerer->ir->cleanup_locals[bound.cleanup.offset + right];
@@ -2258,50 +2258,50 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
     }
     /* The error patterns of `fails` lines belong to no arm. */
     for (size_t index = 0; index < lowerer->syntax->contract_condition_count; ++index) {
-        SolPatternId pattern = lowerer->syntax->contract_conditions[index].pattern;
-        SolIrPatternId lowered = SOL_IR_NONE;
-        if (pattern != SOL_AST_NONE
-            && !sol_ir_lower_pattern(lowerer, pattern, &lowered)) return false;
+        BonePatternId pattern = lowerer->syntax->contract_conditions[index].pattern;
+        BoneIrPatternId lowered = BONE_IR_NONE;
+        if (pattern != BONE_AST_NONE
+            && !bone_ir_lower_pattern(lowerer, pattern, &lowered)) return false;
     }
     return true;
 }
 
-/* The callable whose own clause an obligation is, or SOL_IR_NONE for a type's. */
-static SolIrCallableId sol_ir_obligation_callable(const SolIr *ir,
-    const SolIrObligation *obligation) {
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
-        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) return obligation->owner;
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM) {
+/* The callable whose own clause an obligation is, or BONE_IR_NONE for a type's. */
+static BoneIrCallableId bone_ir_obligation_callable(const BoneIr *ir,
+    const BoneIrObligation *obligation) {
+    if (obligation->owner_kind == BONE_CONTRACT_OWNER_CAPABILITY_MEMBER
+        || obligation->owner_kind == BONE_CONTRACT_OWNER_TRAIT_METHOD) return obligation->owner;
+    if (obligation->owner_kind == BONE_CONTRACT_OWNER_ITEM) {
         return ir->definitions[obligation->owner].callable;
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
 /* Every callable's obligations in checking order: an implementation method's
    trait method's clauses, or an operation's interface operation's clauses,
    then its own. */
-static bool sol_ir_list_contracts(SolIrLowerer *lowerer) {
-    SolIr *ir = lowerer->ir;
+static bool bone_ir_list_contracts(BoneIrLowerer *lowerer) {
+    BoneIr *ir = lowerer->ir;
     size_t capacity = 0;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
-        SolIrCallableId owner = sol_ir_obligation_callable(ir, &ir->obligations[index]);
-        if (owner == SOL_IR_NONE) continue;
+        BoneIrCallableId owner = bone_ir_obligation_callable(ir, &ir->obligations[index]);
+        if (owner == BONE_IR_NONE) continue;
         ++capacity;
         for (size_t callable = 0; callable < ir->callable_count; ++callable) {
             if (ir->callables[callable].requirement == owner) ++capacity;
         }
     }
     if (capacity == 0) return true;
-    ir->obligation_ids = sol_ir_allocate(capacity, sizeof(*ir->obligation_ids), false);
+    ir->obligation_ids = bone_ir_allocate(capacity, sizeof(*ir->obligation_ids), false);
     if (ir->obligation_ids == NULL) return false;
     for (size_t callable = 0; callable < ir->callable_count; ++callable) {
-        SolIrCallable *entry = &ir->callables[callable];
+        BoneIrCallable *entry = &ir->callables[callable];
         entry->contracts.offset = ir->obligation_id_count;
-        SolIrCallableId owners[2] = {entry->requirement, callable};
+        BoneIrCallableId owners[2] = {entry->requirement, callable};
         for (size_t pass = 0; pass < 2; ++pass) {
-            if (owners[pass] == SOL_IR_NONE) continue;
+            if (owners[pass] == BONE_IR_NONE) continue;
             for (size_t index = 0; index < ir->obligation_count; ++index) {
-                if (sol_ir_obligation_callable(ir, &ir->obligations[index]) != owners[pass]) {
+                if (bone_ir_obligation_callable(ir, &ir->obligations[index]) != owners[pass]) {
                     continue;
                 }
                 ir->obligation_ids[ir->obligation_id_count++] = index;
@@ -2312,22 +2312,22 @@ static bool sol_ir_list_contracts(SolIrLowerer *lowerer) {
     return true;
 }
 
-static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_contracts(BoneIrLowerer *lowerer) {
     size_t obligation_count = lowerer->contracts->obligation_count;
     size_t snapshot_count = lowerer->contracts->snapshot_count;
     size_t loop_obligation_count = lowerer->contracts->loop_obligation_count;
     if (obligation_count != 0) {
-        lowerer->ir->obligations = sol_ir_allocate(obligation_count,
+        lowerer->ir->obligations = bone_ir_allocate(obligation_count,
             sizeof(*lowerer->ir->obligations), true);
         if (lowerer->ir->obligations == NULL) return false;
     }
     if (snapshot_count != 0) {
-        lowerer->ir->snapshots = sol_ir_allocate(snapshot_count,
+        lowerer->ir->snapshots = bone_ir_allocate(snapshot_count,
             sizeof(*lowerer->ir->snapshots), true);
         if (lowerer->ir->snapshots == NULL) return false;
     }
     if (loop_obligation_count != 0) {
-        lowerer->ir->loop_obligations = sol_ir_allocate(loop_obligation_count,
+        lowerer->ir->loop_obligations = bone_ir_allocate(loop_obligation_count,
             sizeof(*lowerer->ir->loop_obligations), true);
         if (lowerer->ir->loop_obligations == NULL) return false;
     }
@@ -2335,85 +2335,85 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
     lowerer->ir->snapshot_count = snapshot_count;
     lowerer->ir->loop_obligation_count = loop_obligation_count;
     for (size_t index = 0; index < obligation_count; ++index) {
-        const SolObligation *source = &lowerer->contracts->obligations[index];
-        SolIrObligation *output = &lowerer->ir->obligations[index];
-        bool fails = source->kind == SOL_CONTRACT_FAILS;
+        const BoneObligation *source = &lowerer->contracts->obligations[index];
+        BoneIrObligation *output = &lowerer->ir->obligations[index];
+        bool fails = source->kind == BONE_CONTRACT_FAILS;
         /* A line that names an error: a `fails` guard, or the predicate of a
            refined type with the error `try Type(value)` fails with. */
-        bool guard = source->error != SOL_AST_NONE
-            && (fails || source->owner_kind == SOL_CONTRACT_OWNER_TYPE);
+        bool guard = source->error != BONE_AST_NONE
+            && (fails || source->owner_kind == BONE_CONTRACT_OWNER_TYPE);
         output->id = source->id;
         output->owner_kind = source->owner_kind;
         output->owner = source->owner;
-        if (source->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER) {
+        if (source->owner_kind == BONE_CONTRACT_OWNER_CAPABILITY_MEMBER) {
             output->owner = lowerer->member_callables[source->owner];
-        } else if (source->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
+        } else if (source->owner_kind == BONE_CONTRACT_OWNER_TRAIT_METHOD) {
             output->owner = lowerer->method_callables[source->owner];
         }
         output->kind = source->kind;
-        output->predicate = source->predicate == SOL_AST_NONE
-            ? SOL_IR_NONE : source->predicate;
-        output->pattern = fails && !guard ? source->pattern : SOL_IR_NONE;
-        output->error = guard ? source->error : SOL_IR_NONE;
+        output->predicate = source->predicate == BONE_AST_NONE
+            ? BONE_IR_NONE : source->predicate;
+        output->pattern = fails && !guard ? source->pattern : BONE_IR_NONE;
+        output->error = guard ? source->error : BONE_IR_NONE;
         output->span = source->span;
         output->result_available = source->result.available;
         output->result_type = source->result.available
-            ? sol_ir_type(lowerer, source->result.type) : SOL_IR_NONE;
-        output->snapshots = (SolIrSlice){
+            ? bone_ir_type(lowerer, source->result.type) : BONE_IR_NONE;
+        output->snapshots = (BoneIrSlice){
             .offset = source->first_snapshot,
             .count = source->snapshot_count,
         };
     }
     for (size_t index = 0; index < snapshot_count; ++index) {
-        const SolSnapshot *source = &lowerer->contracts->snapshots[index];
-        SolIrSnapshot *output = &lowerer->ir->snapshots[index];
+        const BoneSnapshot *source = &lowerer->contracts->snapshots[index];
+        BoneIrSnapshot *output = &lowerer->ir->snapshots[index];
         output->id = source->id;
         output->obligation = source->obligation;
         output->read = source->old_expression;
         output->operand = source->operand;
-        output->type = sol_ir_type(lowerer, source->type);
-        if (output->type == SOL_IR_NONE) return false;
+        output->type = bone_ir_type(lowerer, source->type);
+        if (output->type == BONE_IR_NONE) return false;
     }
     for (size_t index = 0; index < loop_obligation_count; ++index) {
-        const SolLoopObligation *source
+        const BoneLoopObligation *source
             = &lowerer->contracts->loop_obligations[index];
-        SolIrLoopObligation *output = &lowerer->ir->loop_obligations[index];
-        SolIrCallableId callable = source->owner_member != SOL_AST_NONE
+        BoneIrLoopObligation *output = &lowerer->ir->loop_obligations[index];
+        BoneIrCallableId callable = source->owner_member != BONE_AST_NONE
             ? lowerer->member_callables[source->owner_member]
-            : source->owner_trait_method != SOL_AST_NONE
+            : source->owner_trait_method != BONE_AST_NONE
                 ? lowerer->method_callables[source->owner_trait_method]
                 : lowerer->definition_callables[source->owner];
-        SolIrStatement *loop = &lowerer->ir->statements[source->loop_statement];
+        BoneIrStatement *loop = &lowerer->ir->statements[source->loop_statement];
         if (loop->loop_obligations.count == 0) loop->loop_obligations.offset = index;
         ++loop->loop_obligations.count;
-        *output = (SolIrLoopObligation){
+        *output = (BoneIrLoopObligation){
             .id = source->id,
             .kind = source->kind,
             .loop_statement = source->loop_statement,
             .callable = callable,
             .expression = source->expression,
-            .expression_type = sol_ir_type(lowerer, source->expression_type),
+            .expression_type = bone_ir_type(lowerer, source->expression_type),
             .span = source->span,
         };
-        if (output->expression_type == SOL_IR_NONE) return false;
+        if (output->expression_type == BONE_IR_NONE) return false;
     }
-    return !lowerer->failed && sol_ir_list_contracts(lowerer);
+    return !lowerer->failed && bone_ir_list_contracts(lowerer);
 }
 
-static bool sol_ir_lower_files(SolIrLowerer *lowerer) {
+static bool bone_ir_lower_files(BoneIrLowerer *lowerer) {
     size_t count = lowerer->file_count == 0 ? 1 : lowerer->file_count;
-    lowerer->ir->files = sol_ir_allocate(count, sizeof(*lowerer->ir->files), true);
+    lowerer->ir->files = bone_ir_allocate(count, sizeof(*lowerer->ir->files), true);
     if (lowerer->ir->files == NULL) return false;
     lowerer->ir->file_count = count;
     if (lowerer->file_count == 0) {
         const char *path = lowerer->source->path == NULL ? "<unknown>" : lowerer->source->path;
-        lowerer->ir->files[0].path = sol_ir_copy_text(path, strlen(path));
+        lowerer->ir->files[0].path = bone_ir_copy_text(path, strlen(path));
         lowerer->ir->files[0].aggregate_end = lowerer->source->length;
         return lowerer->ir->files[0].path != NULL;
     }
     for (size_t index = 0; index < count; ++index) {
-        const SolPackageFile *source = &lowerer->files[index];
-        lowerer->ir->files[index].path = sol_ir_copy_text(source->path, strlen(source->path));
+        const BonePackageFile *source = &lowerer->files[index];
+        lowerer->ir->files[index].path = bone_ir_copy_text(source->path, strlen(source->path));
         lowerer->ir->files[index].aggregate_start = source->aggregate_start;
         lowerer->ir->files[index].aggregate_end = source->aggregate_end;
         if (lowerer->ir->files[index].path == NULL) return false;
@@ -2423,41 +2423,41 @@ static bool sol_ir_lower_files(SolIrLowerer *lowerer) {
 
 /* A capability of type `actual` is accepted where one of type `expected` is
    expected: the same capability, or one that implements it. */
-bool sol_ir_capability_accepts(const SolIr *ir, SolIrDefinitionId expected,
-    SolIrDefinitionId actual) {
+bool bone_ir_capability_accepts(const BoneIr *ir, BoneIrDefinitionId expected,
+    BoneIrDefinitionId actual) {
     return expected == actual
         || (actual < ir->definition_count
-            && ir->definitions[actual].kind == SOL_IR_DEFINITION_CAPABILITY
+            && ir->definitions[actual].kind == BONE_IR_DEFINITION_CAPABILITY
             && ir->definitions[actual].implementation_trait == expected);
 }
 
-SolIrDefinitionId sol_ir_prelude_definition(const SolIr *ir, const char *name) {
+BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name) {
     if (ir == NULL || name == NULL
-        || ir->prelude_definition_count > ir->definition_count) return SOL_IR_NONE;
+        || ir->prelude_definition_count > ir->definition_count) return BONE_IR_NONE;
     for (size_t index = ir->definition_count - ir->prelude_definition_count;
         index < ir->definition_count; ++index) {
-        const SolIrDefinition *definition = &ir->definitions[index];
-        if (definition->kind != SOL_IR_DEFINITION_TEST && definition->name != NULL
+        const BoneIrDefinition *definition = &ir->definitions[index];
+        if (definition->kind != BONE_IR_DEFINITION_TEST && definition->name != NULL
             && strcmp(definition->name, name) == 0) return index;
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
-bool sol_ir_prelude_option(const SolIr *ir, SolIrOption *option) {
+bool bone_ir_prelude_option(const BoneIr *ir, BoneIrOption *option) {
     if (option == NULL) return false;
-    *option = (SolIrOption){SOL_IR_NONE, SOL_IR_NONE, SOL_IR_NONE};
-    SolIrDefinitionId id = sol_ir_prelude_definition(ir, "Option");
-    if (id == SOL_IR_NONE) return false;
-    const SolIrDefinition *definition = &ir->definitions[id];
-    if (definition->kind != SOL_IR_DEFINITION_ENUM
+    *option = (BoneIrOption){BONE_IR_NONE, BONE_IR_NONE, BONE_IR_NONE};
+    BoneIrDefinitionId id = bone_ir_prelude_definition(ir, "Option");
+    if (id == BONE_IR_NONE) return false;
+    const BoneIrDefinition *definition = &ir->definitions[id];
+    if (definition->kind != BONE_IR_DEFINITION_ENUM
         || definition->generic_parameters.count != 1
         || definition->variants.offset > ir->variant_count
         || definition->variants.count > ir->variant_count - definition->variants.offset) {
         return false;
     }
     for (size_t index = 0; index < definition->variants.count; ++index) {
-        SolIrVariantId variant = definition->variants.offset + index;
-        const SolIrVariant *entry = &ir->variants[variant];
+        BoneIrVariantId variant = definition->variants.offset + index;
+        const BoneIrVariant *entry = &ir->variants[variant];
         if (entry->name == NULL) return false;
         if (strcmp(entry->name, "none") == 0 && entry->fields.count == 0) {
             option->none = variant;
@@ -2465,18 +2465,18 @@ bool sol_ir_prelude_option(const SolIr *ir, SolIrOption *option) {
             option->some = variant;
         }
     }
-    if (option->none == SOL_IR_NONE || option->some == SOL_IR_NONE) return false;
+    if (option->none == BONE_IR_NONE || option->some == BONE_IR_NONE) return false;
     option->definition = id;
     return true;
 }
 
-bool sol_ir_type_option_payload(const SolIr *ir, SolIrTypeId type, SolIrTypeId *payload) {
-    SolIrOption option;
-    if (ir == NULL || type >= ir->type_count || !sol_ir_prelude_option(ir, &option)) {
+bool bone_ir_type_option_payload(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *payload) {
+    BoneIrOption option;
+    if (ir == NULL || type >= ir->type_count || !bone_ir_prelude_option(ir, &option)) {
         return false;
     }
-    const SolIrType *entry = &ir->types[type];
-    if (entry->kind != SOL_IR_TYPE_NOMINAL || entry->definition != option.definition
+    const BoneIrType *entry = &ir->types[type];
+    if (entry->kind != BONE_IR_TYPE_NOMINAL || entry->definition != option.definition
         || entry->argument_count != 1 || entry->argument_offset >= ir->type_id_count) {
         return false;
     }
@@ -2484,52 +2484,52 @@ bool sol_ir_type_option_payload(const SolIr *ir, SolIrTypeId type, SolIrTypeId *
     return true;
 }
 
-static bool sol_ir_type_collection(const SolIr *ir, SolIrTypeId type,
-    SolIntrinsic intrinsic, size_t arity) {
+static bool bone_ir_type_collection(const BoneIr *ir, BoneIrTypeId type,
+    BoneIntrinsic intrinsic, size_t arity) {
     if (ir == NULL || type >= ir->type_count) return false;
-    const SolIrType *entry = &ir->types[type];
-    return entry->kind == SOL_IR_TYPE_NOMINAL && entry->definition < ir->definition_count
+    const BoneIrType *entry = &ir->types[type];
+    return entry->kind == BONE_IR_TYPE_NOMINAL && entry->definition < ir->definition_count
         && ir->definitions[entry->definition].intrinsic == intrinsic
         && entry->argument_count == arity
         && entry->argument_offset <= ir->type_id_count
         && arity <= ir->type_id_count - entry->argument_offset;
 }
 
-bool sol_ir_type_list_element(const SolIr *ir, SolIrTypeId type, SolIrTypeId *element) {
-    if (!sol_ir_type_collection(ir, type, SOL_INTRINSIC_LIST, 1)) return false;
+bool bone_ir_type_list_element(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *element) {
+    if (!bone_ir_type_collection(ir, type, BONE_INTRINSIC_LIST, 1)) return false;
     if (element != NULL) *element = ir->type_ids[ir->types[type].argument_offset];
     return true;
 }
 
-bool sol_ir_type_map_entry(const SolIr *ir, SolIrTypeId type, SolIrTypeId *key,
-    SolIrTypeId *value) {
-    if (!sol_ir_type_collection(ir, type, SOL_INTRINSIC_MAP, 2)) return false;
+bool bone_ir_type_map_entry(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *key,
+    BoneIrTypeId *value) {
+    if (!bone_ir_type_collection(ir, type, BONE_INTRINSIC_MAP, 2)) return false;
     if (key != NULL) *key = ir->type_ids[ir->types[type].argument_offset];
     if (value != NULL) *value = ir->type_ids[ir->types[type].argument_offset + 1];
     return true;
 }
 
-bool sol_ir_lower_scoped(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolHirModule *hir,
-    const SolTypeTable *types,
-    const SolEffectTable *effects,
-    const SolContractTable *contracts,
-    const SolPackageFile *files,
+bool bone_ir_lower_scoped(
+    const BoneSource *source,
+    const BoneSyntaxTree *syntax,
+    const BoneHirModule *hir,
+    const BoneTypeTable *types,
+    const BoneEffectTable *effects,
+    const BoneContractTable *contracts,
+    const BonePackageFile *files,
     size_t file_count,
-    SolIr *ir,
-    SolDiagnostics *diagnostics
+    BoneIr *ir,
+    BoneDiagnostics *diagnostics
 ) {
     if (source == NULL || syntax == NULL || hir == NULL || types == NULL
         || effects == NULL || contracts == NULL || ir == NULL || diagnostics == NULL
         || (file_count != 0 && files == NULL)) {
-        return sol_ir_error(diagnostics, "null compiler input passed to IR lowering");
+        return bone_ir_error(diagnostics, "null compiler input passed to IR lowering");
     }
-    if (!sol_ir_empty(ir)) return sol_ir_error(diagnostics, "IR lowering output must be empty");
-    SolIr lowered;
-    sol_ir_init(&lowered);
-    SolIrLowerer lowerer = {
+    if (!bone_ir_empty(ir)) return bone_ir_error(diagnostics, "IR lowering output must be empty");
+    BoneIr lowered;
+    bone_ir_init(&lowered);
+    BoneIrLowerer lowerer = {
         .source = source,
         .syntax = syntax,
         .hir = hir,
@@ -2542,59 +2542,59 @@ bool sol_ir_lower_scoped(
         .diagnostics = diagnostics,
     };
     const char *path = source->path == NULL ? "<unknown>" : source->path;
-    lowered.source_path = sol_ir_copy_text(path, strlen(path));
-    lowered.source_bytes = sol_ir_copy_text(source->text, source->length);
+    lowered.source_path = bone_ir_copy_text(path, strlen(path));
+    lowered.source_bytes = bone_ir_copy_text(source->text, source->length);
     lowered.source_length = source->length;
     lowered.prelude_definition_count = syntax->prelude_item_count;
     bool valid = lowered.source_path != NULL && lowered.source_bytes != NULL;
-    if (valid && !sol_ir_allocate_maps(&lowerer)) valid = sol_ir_error(diagnostics, "IR map lowering failed");
-    if (valid && !sol_ir_lower_generic_metadata(&lowerer)) valid = sol_ir_error(diagnostics, "IR generic metadata lowering failed");
-    if (valid && !sol_ir_lower_locals(&lowerer)) valid = sol_ir_error(diagnostics, "IR local lowering failed");
-    if (valid && !sol_ir_lower_fields_variants(&lowerer)) valid = sol_ir_error(diagnostics, "IR member lowering failed");
-    if (valid && !sol_ir_lower_declarations(&lowerer)) valid = sol_ir_error(diagnostics, "IR declaration lowering failed");
-    if (valid && !sol_ir_lower_expressions(&lowerer)) valid = sol_ir_error(diagnostics, "IR expression lowering failed");
-    if (valid && !sol_ir_lower_statements_arms(&lowerer)) valid = sol_ir_error(diagnostics, "IR control-flow lowering failed");
-    if (valid && !sol_ir_lower_contracts(&lowerer)) valid = sol_ir_error(diagnostics, "IR contract lowering failed");
-    if (valid && !sol_ir_lower_files(&lowerer)) valid = sol_ir_error(diagnostics, "IR source-file lowering failed");
+    if (valid && !bone_ir_allocate_maps(&lowerer)) valid = bone_ir_error(diagnostics, "IR map lowering failed");
+    if (valid && !bone_ir_lower_generic_metadata(&lowerer)) valid = bone_ir_error(diagnostics, "IR generic metadata lowering failed");
+    if (valid && !bone_ir_lower_locals(&lowerer)) valid = bone_ir_error(diagnostics, "IR local lowering failed");
+    if (valid && !bone_ir_lower_fields_variants(&lowerer)) valid = bone_ir_error(diagnostics, "IR member lowering failed");
+    if (valid && !bone_ir_lower_declarations(&lowerer)) valid = bone_ir_error(diagnostics, "IR declaration lowering failed");
+    if (valid && !bone_ir_lower_expressions(&lowerer)) valid = bone_ir_error(diagnostics, "IR expression lowering failed");
+    if (valid && !bone_ir_lower_statements_arms(&lowerer)) valid = bone_ir_error(diagnostics, "IR control-flow lowering failed");
+    if (valid && !bone_ir_lower_contracts(&lowerer)) valid = bone_ir_error(diagnostics, "IR contract lowering failed");
+    if (valid && !bone_ir_lower_files(&lowerer)) valid = bone_ir_error(diagnostics, "IR source-file lowering failed");
     if (valid && !lowerer.failed) {
         /* Pattern tests implicitly produce Bool, so intern that type only
            after all source types have received their stable IDs. */
         for (size_t i = 0; i < lowered.expression_count; ++i) {
-            const SolIrExpression *expression = &lowered.expressions[i];
-            if ((expression->kind == SOL_IR_EXPR_MATCH
+            const BoneIrExpression *expression = &lowered.expressions[i];
+            if ((expression->kind == BONE_IR_EXPR_MATCH
                     && expression->as.match_expr.arms.count != 0)
-                || (expression->kind == SOL_IR_EXPR_TRY
+                || (expression->kind == BONE_IR_EXPR_TRY
                     && expression->as.try_expr.arms.count != 0)) {
-                if (sol_ir_type(&lowerer, (SolType){.kind = SOL_TYPE_BOOL})
-                    == SOL_IR_NONE) valid = false;
+                if (bone_ir_type(&lowerer, (BoneType){.kind = BONE_TYPE_BOOL})
+                    == BONE_IR_NONE) valid = false;
                 break;
             }
         }
     }
-    if (valid && !lowerer.failed) valid = sol_ir_analyze_ownership(&lowered, diagnostics);
-    if (valid && !lowerer.failed) valid = sol_ir_check_recursion(&lowered, diagnostics);
-    sol_ir_free_maps(&lowerer);
+    if (valid && !lowerer.failed) valid = bone_ir_analyze_ownership(&lowered, diagnostics);
+    if (valid && !lowerer.failed) valid = bone_ir_check_recursion(&lowered, diagnostics);
+    bone_ir_free_maps(&lowerer);
     if (!valid || lowerer.failed) {
-        if (!sol_diagnostics_has_errors(diagnostics)) {
-            sol_ir_error(diagnostics, "invalid frontend metadata or allocation failure in IR lowering");
+        if (!bone_diagnostics_has_errors(diagnostics)) {
+            bone_ir_error(diagnostics, "invalid frontend metadata or allocation failure in IR lowering");
         }
-        sol_ir_free(&lowered);
+        bone_ir_free(&lowered);
         return false;
     }
     *ir = lowered;
     return true;
 }
 
-bool sol_ir_lower(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolHirModule *hir,
-    const SolTypeTable *types,
-    const SolEffectTable *effects,
-    const SolContractTable *contracts,
-    SolIr *ir,
-    SolDiagnostics *diagnostics
+bool bone_ir_lower(
+    const BoneSource *source,
+    const BoneSyntaxTree *syntax,
+    const BoneHirModule *hir,
+    const BoneTypeTable *types,
+    const BoneEffectTable *effects,
+    const BoneContractTable *contracts,
+    BoneIr *ir,
+    BoneDiagnostics *diagnostics
 ) {
-    return sol_ir_lower_scoped(source, syntax, hir, types, effects, contracts,
+    return bone_ir_lower_scoped(source, syntax, hir, types, effects, contracts,
         NULL, 0, ir, diagnostics);
 }

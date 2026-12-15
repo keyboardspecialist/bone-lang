@@ -1,11 +1,11 @@
 theirs   function       shop.catalog::discount  (changed by theirs)
-added    function       shop.catalog::free_item  (by theirs, in catalog.sol)
-added    function       shop.main::bulk_total  (by theirs, in main.sol)
-added    function       shop.main::discounted_total  (by ours, in main.sol)
-added    test           shop.main::"bulk total multiplies"  (by theirs, in main.sol)
-wrote <work>/clean/merged/catalog.sol
-wrote <work>/clean/merged/extra.sol
-wrote <work>/clean/merged/main.sol
+added    function       shop.catalog::free_item  (by theirs, in catalog.bone)
+added    function       shop.main::bulk_total  (by theirs, in main.bone)
+added    function       shop.main::discounted_total  (by ours, in main.bone)
+added    test           shop.main::"bulk total multiplies"  (by theirs, in main.bone)
+wrote <work>/clean/merged/catalog.bone
+wrote <work>/clean/merged/extra.bone
+wrote <work>/clean/merged/main.bone
 
 changed  function       shop.catalog::discount  (public)
     ensures added:       result >= 0

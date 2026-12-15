@@ -1,4 +1,4 @@
-conflict  module line of extra.sol
+conflict  module line of extra.bone
   ours declares:   module shop.catalog
   theirs declares: module shop.extra
 

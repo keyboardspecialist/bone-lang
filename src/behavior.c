@@ -1,4 +1,4 @@
-#include "sol/behavior.h"
+#include "bone/behavior.h"
 
 #include "interpreter_internal.h"
 #include "validated_ir_internal.h"
@@ -10,55 +10,55 @@
 #include <string.h>
 
 /* Inputs both versions are run on, and how many may be generated to get them. */
-#define SOL_BEHAVIOR_INPUTS 200
-#define SOL_BEHAVIOR_ATTEMPTS 800
+#define BONE_BEHAVIOR_INPUTS 200
+#define BONE_BEHAVIOR_ATTEMPTS 800
 /* Inputs the old version may fail to finish on before the function is left. */
-#define SOL_BEHAVIOR_UNFINISHED 40
+#define BONE_BEHAVIOR_UNFINISHED 40
 /* Values one input may be built from before the rest are the smallest. */
-#define SOL_BEHAVIOR_INPUT_NODES 60
-#define SOL_BEHAVIOR_TYPE_DEPTH 24
-#define SOL_BEHAVIOR_TYPE_ARGUMENTS 8
-#define SOL_BEHAVIOR_REFINEMENT_TRIES 20
-#define SOL_BEHAVIOR_POOL 96
-#define SOL_BEHAVIOR_LOCAL_POOL 32
+#define BONE_BEHAVIOR_INPUT_NODES 60
+#define BONE_BEHAVIOR_TYPE_DEPTH 24
+#define BONE_BEHAVIOR_TYPE_ARGUMENTS 8
+#define BONE_BEHAVIOR_REFINEMENT_TRIES 20
+#define BONE_BEHAVIOR_POOL 96
+#define BONE_BEHAVIOR_LOCAL_POOL 32
 /* Functions whose literals count as a function's own: it and what it calls. */
-#define SOL_BEHAVIOR_CALLEES 12
+#define BONE_BEHAVIOR_CALLEES 12
 /* Values of one input that later values of it may repeat. */
-#define SOL_BEHAVIOR_SEEN 256
+#define BONE_BEHAVIOR_SEEN 256
 /* How deep a value may be built by calling functions of the program. */
-#define SOL_BEHAVIOR_FACTORY_DEPTH 2
+#define BONE_BEHAVIOR_FACTORY_DEPTH 2
 /* Bytes of an input or an outcome shown in a result. */
-#define SOL_BEHAVIOR_SHOWN 240
-#define SOL_BEHAVIOR_STACK_BYTES ((size_t)4 * 1024 * 1024)
+#define BONE_BEHAVIOR_SHOWN 240
+#define BONE_BEHAVIOR_STACK_BYTES ((size_t)4 * 1024 * 1024)
 
 /* How many calls of one function are kept from the tests, how many values of
    one type, and how many steps one test may take. */
-#define SOL_BEHAVIOR_TEST_CALLS 40
-#define SOL_BEHAVIOR_WITNESSES 24
-#define SOL_BEHAVIOR_TEST_STEPS 2000000
+#define BONE_BEHAVIOR_TEST_CALLS 40
+#define BONE_BEHAVIOR_WITNESSES 24
+#define BONE_BEHAVIOR_TEST_STEPS 2000000
 /* Room to remember every input tried for one function; more than the
    attempts there can be. */
-#define SOL_BEHAVIOR_TRIED 2048
+#define BONE_BEHAVIOR_TRIED 2048
 /* Generated inputs built from boundary values before random ones, the bounds
    read from one refinement, and the runs spent shrinking one input. */
-#define SOL_BEHAVIOR_BOUNDARY_INPUTS 40
-#define SOL_BEHAVIOR_BOUNDS 24
-#define SOL_BEHAVIOR_BOUNDARY_LENGTH 64
-#define SOL_BEHAVIOR_SHRINK_RUNS 500
-#define SOL_BEHAVIOR_UNMAPPED (SIZE_MAX - 1)
+#define BONE_BEHAVIOR_BOUNDARY_INPUTS 40
+#define BONE_BEHAVIOR_BOUNDS 24
+#define BONE_BEHAVIOR_BOUNDARY_LENGTH 64
+#define BONE_BEHAVIOR_SHRINK_RUNS 500
+#define BONE_BEHAVIOR_UNMAPPED (SIZE_MAX - 1)
 
-struct SolBehavior {
-    const SolValidatedIr *old_program;
-    const SolValidatedIr *new_program;
+struct BoneBehavior {
+    const BoneValidatedIr *old_program;
+    const BoneValidatedIr *new_program;
     /* Literals of both programs. Texts are borrowed from them. */
-    int64_t integers[SOL_BEHAVIOR_POOL];
+    int64_t integers[BONE_BEHAVIOR_POOL];
     size_t integer_count;
-    const char *texts[SOL_BEHAVIOR_POOL];
+    const char *texts[BONE_BEHAVIOR_POOL];
     size_t text_count;
     /* For each definition of the old program the one with the same identity
-       in the new program, SOL_IR_NONE, or SOL_BEHAVIOR_UNMAPPED; and the same
+       in the new program, BONE_IR_NONE, or BONE_BEHAVIOR_UNMAPPED; and the same
        for each definition of the new program. */
-    SolIrDefinitionId *definitions[2];
+    BoneIrDefinitionId *definitions[2];
     /* Functions of the old program, and of the new one, that return a
        record, an enum or a distinct type: a value of such a type can be had
        by calling one. */
@@ -71,38 +71,38 @@ struct SolBehavior {
     struct Calls *calls[2];
     struct Witnesses *witnesses[2];
     bool harvested;
-    SolInterpreterRequest budget;
+    BoneInterpreterRequest budget;
     uint64_t seed;
 };
 
 /* The arguments of one call. */
 typedef struct {
-    SolInterpreterValue *arguments;
+    BoneInterpreterValue *arguments;
     size_t count;
 } Call;
 
 typedef struct Calls {
-    Call calls[SOL_BEHAVIOR_TEST_CALLS];
+    Call calls[BONE_BEHAVIOR_TEST_CALLS];
     size_t count;
 } Calls;
 
 /* Values of one type, borrowed from the calls. */
 typedef struct Witnesses {
-    const SolInterpreterValue *values[SOL_BEHAVIOR_WITNESSES];
+    const BoneInterpreterValue *values[BONE_BEHAVIOR_WITNESSES];
     size_t count;
 } Witnesses;
 
 typedef struct Factory {
-    SolIrDefinitionId result;
-    SolIrCallableId callable;
+    BoneIrDefinitionId result;
+    BoneIrCallableId callable;
     /* It turned out not to be callable with generated arguments. */
     bool unusable;
 } Factory;
 
 typedef struct {
-    int64_t integers[SOL_BEHAVIOR_LOCAL_POOL];
+    int64_t integers[BONE_BEHAVIOR_LOCAL_POOL];
     size_t integer_count;
-    const char *texts[SOL_BEHAVIOR_LOCAL_POOL];
+    const char *texts[BONE_BEHAVIOR_LOCAL_POOL];
     size_t text_count;
 } Literals;
 
@@ -143,9 +143,9 @@ static void text_append_string(Text *text, const char *string) {
     text_append(text, string, strlen(string));
 }
 
-static void text_append_value(Text *text, const SolIr *ir, const SolInterpreterValue *value) {
+static void text_append_value(Text *text, const BoneIr *ir, const BoneInterpreterValue *value) {
     size_t length = 0;
-    char *rendered = sol_interpreter_value_render(ir, value, &length);
+    char *rendered = bone_interpreter_value_render(ir, value, &length);
     if (rendered == NULL) {
         text->failed = true;
         return;
@@ -157,9 +157,9 @@ static void text_append_value(Text *text, const SolIr *ir, const SolInterpreterV
 /* An owned copy of text, cut to what a result shows. */
 static char *text_shown(const Text *text) {
     size_t length = text->length;
-    bool cut = length > SOL_BEHAVIOR_SHOWN;
+    bool cut = length > BONE_BEHAVIOR_SHOWN;
     if (cut) {
-        length = SOL_BEHAVIOR_SHOWN;
+        length = BONE_BEHAVIOR_SHOWN;
         /* Do not end inside a UTF-8 sequence. */
         while (length != 0 && ((unsigned char)text->bytes[length] & 0xC0) == 0x80) --length;
     }
@@ -190,7 +190,7 @@ static uint64_t random_below(Random *random, uint64_t bound) {
 /* Where the inputs of one function start: from its identity, so that they do
    not change when other functions do, and from the seed, which is 0 unless
    the user asks for other inputs. */
-static uint64_t random_start(const SolBehavior *behavior, SolSemanticId function) {
+static uint64_t random_start(const BoneBehavior *behavior, BoneSemanticId function) {
     return function.high ^ (function.low * UINT64_C(0x9E3779B97F4A7C15))
         ^ (behavior->seed * UINT64_C(0xD1B54A32D192ED03));
 }
@@ -198,9 +198,9 @@ static uint64_t random_start(const SolBehavior *behavior, SolSemanticId function
 /* The values at and next to the bounds a refinement states: for `self`, and
    for `length(self)`. */
 typedef struct {
-    int64_t integers[SOL_BEHAVIOR_BOUNDS];
+    int64_t integers[BONE_BEHAVIOR_BOUNDS];
     size_t integer_count;
-    int64_t lengths[SOL_BEHAVIOR_BOUNDS];
+    int64_t lengths[BONE_BEHAVIOR_BOUNDS];
     size_t length_count;
 } Bounds;
 
@@ -209,13 +209,13 @@ typedef struct TypeScope {
     const struct TypeScope *parent;
     size_t offset;
     size_t count;
-    SolIrTypeId arguments[SOL_BEHAVIOR_TYPE_ARGUMENTS];
+    BoneIrTypeId arguments[BONE_BEHAVIOR_TYPE_ARGUMENTS];
 } TypeScope;
 
 typedef struct {
-    SolBehavior *behavior;
-    const SolValidatedIr *program;
-    const SolIr *ir;
+    BoneBehavior *behavior;
+    const BoneValidatedIr *program;
+    const BoneIr *ir;
     /* The functions of that program values can be had from. */
     struct Factory *factories;
     size_t factory_count;
@@ -228,7 +228,7 @@ typedef struct {
     /* Values built so far for this input, which later ones may repeat, so
        that an input holds values that are related: a key that is in the
        map, a span that is one of the opening hours. */
-    const SolInterpreterValue *seen[SOL_BEHAVIOR_SEEN];
+    const BoneInterpreterValue *seen[BONE_BEHAVIOR_SEEN];
     size_t seen_count;
     size_t factory_depth;
     /* Why no value of a parameter's type can be generated. */
@@ -244,34 +244,34 @@ typedef struct {
     const Bounds *bounds;
 } Generator;
 
-static SolIrTypeId resolve_type(const SolIr *ir, SolIrTypeId type, const TypeScope *scope) {
+static BoneIrTypeId resolve_type(const BoneIr *ir, BoneIrTypeId type, const TypeScope *scope) {
     for (size_t hops = 0; hops < 64 && type < ir->type_count; ++hops) {
-        if (ir->types[type].kind != SOL_IR_TYPE_PARAMETER) return type;
+        if (ir->types[type].kind != BONE_IR_TYPE_PARAMETER) return type;
         size_t parameter = ir->types[type].definition;
         const TypeScope *found = scope;
         while (found != NULL && (parameter < found->offset
             || parameter - found->offset >= found->count)) found = found->parent;
-        if (found == NULL) return SOL_IR_NONE;
+        if (found == NULL) return BONE_IR_NONE;
         type = found->arguments[parameter - found->offset];
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
-static bool generate(Generator *generator, SolIrTypeId type, const TypeScope *scope,
-    size_t depth, SolInterpreterValue *value);
+static bool generate(Generator *generator, BoneIrTypeId type, const TypeScope *scope,
+    size_t depth, BoneInterpreterValue *value);
 
 /* One of the values of this input built so far that has the kind, and for a
    record, an enum or a distinct value the definition; NULL when there is none. */
-static const SolInterpreterValue *seen_value(Generator *generator,
-    SolInterpreterValueKind kind, SolIrDefinitionId definition) {
-    const SolInterpreterValue *matches[SOL_BEHAVIOR_SEEN];
+static const BoneInterpreterValue *seen_value(Generator *generator,
+    BoneInterpreterValueKind kind, BoneIrDefinitionId definition) {
+    const BoneInterpreterValue *matches[BONE_BEHAVIOR_SEEN];
     size_t count = 0;
     for (size_t index = 0; index < generator->seen_count; ++index) {
-        const SolInterpreterValue *value = generator->seen[index];
+        const BoneInterpreterValue *value = generator->seen[index];
         if (value->kind != kind) continue;
-        if (kind == SOL_INTERPRETER_VALUE_DISTINCT
+        if (kind == BONE_INTERPRETER_VALUE_DISTINCT
             ? value->as.distinct.definition != definition
-            : (kind == SOL_INTERPRETER_VALUE_RECORD || kind == SOL_INTERPRETER_VALUE_ENUM)
+            : (kind == BONE_INTERPRETER_VALUE_RECORD || kind == BONE_INTERPRETER_VALUE_ENUM)
                 && value->as.aggregate.definition != definition) continue;
         matches[count++] = value;
     }
@@ -279,36 +279,36 @@ static const SolInterpreterValue *seen_value(Generator *generator,
 }
 
 /* Notes a finished value and the values it is built from. */
-static void see_value(Generator *generator, const SolInterpreterValue *value, size_t depth) {
+static void see_value(Generator *generator, const BoneInterpreterValue *value, size_t depth) {
     if (depth > 64) return;
     switch (value->kind) {
-        case SOL_INTERPRETER_VALUE_TUPLE:
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM:
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM:
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
                 see_value(generator, &value->as.aggregate.fields[index], depth + 1);
             }
             break;
-        case SOL_INTERPRETER_VALUE_DISTINCT:
+        case BONE_INTERPRETER_VALUE_DISTINCT:
             see_value(generator, value->as.distinct.value, depth + 1);
             break;
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP: {
-            size_t items = value->kind == SOL_INTERPRETER_VALUE_MAP
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP: {
+            size_t items = value->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * value->as.collection->count : value->as.collection->count;
             for (size_t index = 0; index < items; ++index) {
                 see_value(generator, &value->as.collection->items[index], depth + 1);
             }
             return;
         }
-        case SOL_INTERPRETER_VALUE_INT64:
-        case SOL_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_INT64:
+        case BONE_INTERPRETER_VALUE_TEXT:
             break;
         default:
             return;
     }
-    if (value->kind != SOL_INTERPRETER_VALUE_TUPLE
-        && generator->seen_count < SOL_BEHAVIOR_SEEN) {
+    if (value->kind != BONE_INTERPRETER_VALUE_TUPLE
+        && generator->seen_count < BONE_BEHAVIOR_SEEN) {
         generator->seen[generator->seen_count++] = value;
     }
 }
@@ -341,7 +341,7 @@ static size_t boundary_values(const Bounds *bounds, bool lengths, int64_t *value
     size_t stated = bounds == NULL ? 0 : lengths ? bounds->length_count : bounds->integer_count;
     for (size_t index = 0; index < stated; ++index) {
         int64_t value = lengths ? bounds->lengths[index] : bounds->integers[index];
-        if (lengths && (value < 0 || value > SOL_BEHAVIOR_BOUNDARY_LENGTH)) continue;
+        if (lengths && (value < 0 || value > BONE_BEHAVIOR_BOUNDARY_LENGTH)) continue;
         values[count++] = value;
     }
     return count;
@@ -350,11 +350,11 @@ static size_t boundary_values(const Bounds *bounds, bool lengths, int64_t *value
 static int64_t generate_integer(Generator *generator, bool smallest, const Bounds *bounds) {
     if (smallest) return 0;
     if (generator->boundary != SIZE_MAX) {
-        int64_t values[5 + SOL_BEHAVIOR_BOUNDS];
+        int64_t values[5 + BONE_BEHAVIOR_BOUNDS];
         size_t count = boundary_values(bounds, false, values);
         return values[boundary_pick(generator, count)];
     }
-    const SolBehavior *behavior = generator->behavior;
+    const BoneBehavior *behavior = generator->behavior;
     const Literals *local = generator->local;
     Random *random = &generator->random;
     if (local->integer_count != 0 && random_below(random, 100) < 40) {
@@ -362,8 +362,8 @@ static int64_t generate_integer(Generator *generator, bool smallest, const Bound
             local->integers[random_below(random, local->integer_count)]);
     }
     if (random_below(random, 100) < 25) {
-        const SolInterpreterValue *seen = seen_value(generator,
-            SOL_INTERPRETER_VALUE_INT64, SOL_IR_NONE);
+        const BoneInterpreterValue *seen = seen_value(generator,
+            BONE_INTERPRETER_VALUE_INT64, BONE_IR_NONE);
         if (seen != NULL) return near_integer(random, seen->as.integer);
     }
     uint64_t choice = random_below(random, 100);
@@ -379,18 +379,18 @@ static int64_t generate_integer(Generator *generator, bool smallest, const Bound
 }
 
 static bool generate_text(Generator *generator, bool smallest, const Bounds *bounds,
-    SolInterpreterValue *value) {
+    BoneInterpreterValue *value) {
     if (!smallest && generator->boundary != SIZE_MAX) {
-        int64_t lengths[1 + SOL_BEHAVIOR_BOUNDS];
+        int64_t lengths[1 + BONE_BEHAVIOR_BOUNDS];
         size_t length = (size_t)lengths[boundary_pick(generator,
             boundary_values(bounds, true, lengths))];
-        char letters[SOL_BEHAVIOR_BOUNDARY_LENGTH];
+        char letters[BONE_BEHAVIOR_BOUNDARY_LENGTH];
         memset(letters, 'a', sizeof(letters));
-        if (sol_interpreter_value_text(value, letters, length)) return true;
+        if (bone_interpreter_value_text(value, letters, length)) return true;
         generator->exhausted = true;
         return false;
     }
-    const SolBehavior *behavior = generator->behavior;
+    const BoneBehavior *behavior = generator->behavior;
     Random *random = &generator->random;
     const Literals *local = generator->local;
     char built[80];
@@ -401,10 +401,10 @@ static bool generate_text(Generator *generator, bool smallest, const Bounds *bou
         literal = local->texts[random_below(random, local->text_count)];
     }
     if (!smallest && literal == NULL && random_below(random, 100) < 35) {
-        const SolInterpreterValue *seen = seen_value(generator, SOL_INTERPRETER_VALUE_TEXT,
-            SOL_IR_NONE);
+        const BoneInterpreterValue *seen = seen_value(generator, BONE_INTERPRETER_VALUE_TEXT,
+            BONE_IR_NONE);
         if (seen != NULL) {
-            if (sol_interpreter_value_text(value, seen->as.text.bytes,
+            if (bone_interpreter_value_text(value, seen->as.text.bytes,
                 seen->as.text.length)) return true;
             generator->exhausted = true;
             return false;
@@ -442,7 +442,7 @@ static bool generate_text(Generator *generator, bool smallest, const Bounds *bou
         }
         bytes = built;
     }
-    if (sol_interpreter_value_text(value, bytes, length)) return true;
+    if (bone_interpreter_value_text(value, bytes, length)) return true;
     generator->exhausted = true;
     return false;
 }
@@ -450,7 +450,7 @@ static bool generate_text(Generator *generator, bool smallest, const Bounds *bou
 static size_t generate_length(Generator *generator, bool smallest, const Bounds *bounds) {
     if (smallest) return 0;
     if (generator->boundary != SIZE_MAX) {
-        int64_t lengths[1 + SOL_BEHAVIOR_BOUNDS];
+        int64_t lengths[1 + BONE_BEHAVIOR_BOUNDS];
         return (size_t)lengths[boundary_pick(generator, boundary_values(bounds, true, lengths))];
     }
     uint64_t choice = random_below(&generator->random, 100);
@@ -461,8 +461,8 @@ static size_t generate_length(Generator *generator, bool smallest, const Bounds 
     return 4 + (size_t)random_below(&generator->random, 3);
 }
 
-static void free_values(SolInterpreterValue *values, size_t count) {
-    for (size_t index = 0; index < count; ++index) sol_interpreter_value_free(&values[index]);
+static void free_values(BoneInterpreterValue *values, size_t count) {
+    for (size_t index = 0; index < count; ++index) bone_interpreter_value_free(&values[index]);
 }
 
 /*
@@ -471,10 +471,10 @@ static void free_values(SolInterpreterValue *values, size_t count) {
  * what is put together field by field. False when no value came of it; the
  * caller then builds one itself.
  */
-static bool generate_by_call(Generator *generator, SolIrDefinitionId definition,
-    size_t depth, SolInterpreterValue *value) {
-    SolBehavior *behavior = generator->behavior;
-    if (generator->factory_depth >= SOL_BEHAVIOR_FACTORY_DEPTH) return false;
+static bool generate_by_call(Generator *generator, BoneIrDefinitionId definition,
+    size_t depth, BoneInterpreterValue *value) {
+    BoneBehavior *behavior = generator->behavior;
+    if (generator->factory_depth >= BONE_BEHAVIOR_FACTORY_DEPTH) return false;
     Factory *candidates[16];
     size_t count = 0;
     for (size_t index = 0; index < generator->factory_count && count < 16; ++index) {
@@ -483,10 +483,10 @@ static bool generate_by_call(Generator *generator, SolIrDefinitionId definition,
     }
     if (count == 0) return false;
     Factory *factory = candidates[random_below(&generator->random, count)];
-    const SolIr *ir = generator->ir;
-    const SolIrCallable *callable = &ir->callables[factory->callable];
+    const BoneIr *ir = generator->ir;
+    const BoneIrCallable *callable = &ir->callables[factory->callable];
     size_t parameters = callable->parameters.count;
-    SolInterpreterValue *arguments = calloc(parameters == 0 ? 1 : parameters,
+    BoneInterpreterValue *arguments = calloc(parameters == 0 ? 1 : parameters,
         sizeof(*arguments));
     if (arguments == NULL) {
         generator->exhausted = true;
@@ -506,18 +506,18 @@ static bool generate_by_call(Generator *generator, SolIrDefinitionId definition,
     --generator->factory_depth;
     bool made = false;
     if (built) {
-        SolInterpreterRequest request = behavior->budget;
+        BoneInterpreterRequest request = behavior->budget;
         request.callable = factory->callable;
-        request.definition = SOL_IR_NONE;
+        request.definition = BONE_IR_NONE;
         request.arguments = arguments;
         request.argument_count = parameters;
-        SolInterpreterResult result;
-        if (sol_validated_ir_interpret_function(generator->program, &request, &result)) {
+        BoneInterpreterResult result;
+        if (bone_validated_ir_interpret_function(generator->program, &request, &result)) {
             *value = result.value;
-            sol_interpreter_value_init(&result.value);
+            bone_interpreter_value_init(&result.value);
             made = true;
         }
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     } else if (generator->unsupported != unsupported) {
         factory->unusable = true;
     }
@@ -529,13 +529,13 @@ static bool generate_by_call(Generator *generator, SolIrDefinitionId definition,
     return made;
 }
 
-static bool generate_fields(Generator *generator, const SolIrTypeId *types,
-    const SolIrField *fields, size_t count, const TypeScope *scope, size_t depth,
-    SolInterpreterValue *aggregate) {
+static bool generate_fields(Generator *generator, const BoneIrTypeId *types,
+    const BoneIrField *fields, size_t count, const TypeScope *scope, size_t depth,
+    BoneInterpreterValue *aggregate) {
     aggregate->as.aggregate.fields = NULL;
     aggregate->as.aggregate.field_count = count;
     if (count == 0) return true;
-    SolInterpreterValue *values = calloc(count, sizeof(*values));
+    BoneInterpreterValue *values = calloc(count, sizeof(*values));
     if (values == NULL) {
         generator->exhausted = true;
         return false;
@@ -548,12 +548,12 @@ static bool generate_fields(Generator *generator, const SolIrTypeId *types,
     return true;
 }
 
-static bool generate_collection(Generator *generator, SolIrTypeId key, SolIrTypeId element,
+static bool generate_collection(Generator *generator, BoneIrTypeId key, BoneIrTypeId element,
     const TypeScope *scope, size_t depth, bool smallest, const Bounds *bounds,
-    SolInterpreterValue *value) {
-    bool map = key != SOL_IR_NONE;
+    BoneInterpreterValue *value) {
+    bool map = key != BONE_IR_NONE;
     size_t length = generate_length(generator, smallest, bounds);
-    SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
+    BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
     size_t capacity = map ? 2 * length : length;
     if (collection != NULL && capacity != 0) {
         collection->items = calloc(capacity, sizeof(*collection->items));
@@ -565,10 +565,10 @@ static bool generate_collection(Generator *generator, SolIrTypeId key, SolIrType
     }
     collection->references = 1;
     collection->capacity = capacity;
-    value->kind = map ? SOL_INTERPRETER_VALUE_MAP : SOL_INTERPRETER_VALUE_LIST;
+    value->kind = map ? BONE_INTERPRETER_VALUE_MAP : BONE_INTERPRETER_VALUE_LIST;
     value->as.collection = collection;
     for (size_t index = 0; index < length; ++index) {
-        SolInterpreterValue *slot = &collection->items[map ? 2 * collection->count
+        BoneInterpreterValue *slot = &collection->items[map ? 2 * collection->count
             : collection->count];
         /* An item is counted only once it is whole; one that is not is freed
            here, since freeing the collection frees the counted items. */
@@ -578,7 +578,7 @@ static bool generate_collection(Generator *generator, SolIrTypeId key, SolIrType
         for (size_t earlier = 0; map && built && !repeated && earlier < collection->count;
             ++earlier) {
             bool supported = true;
-            repeated = sol_interpreter_values_equal(&collection->items[2 * earlier], slot,
+            repeated = bone_interpreter_values_equal(&collection->items[2 * earlier], slot,
                 &supported);
             if (!supported) {
                 generator->unsupported = "takes a map whose keys cannot be compared";
@@ -587,10 +587,10 @@ static bool generate_collection(Generator *generator, SolIrTypeId key, SolIrType
         }
         if (map && built && !repeated) {
             built = generate(generator, element, scope, depth + 1, slot + 1);
-            if (!built) sol_interpreter_value_free(slot + 1);
+            if (!built) bone_interpreter_value_free(slot + 1);
         }
         if (!built || repeated) {
-            sol_interpreter_value_free(slot);
+            bone_interpreter_value_free(slot);
             generator->seen_count = seen;
         }
         if (!built) return false;
@@ -609,60 +609,60 @@ static void bound_add(int64_t *values, size_t *count, int64_t bound) {
         for (size_t other = 0; !known && other < *count; ++other) {
             known = values[other] == near[index];
         }
-        if (!known && *count < SOL_BEHAVIOR_BOUNDS) values[(*count)++] = near[index];
+        if (!known && *count < BONE_BEHAVIOR_BOUNDS) values[(*count)++] = near[index];
     }
 }
 
 /* An integer literal, possibly negated. */
-static bool literal_integer(const SolIr *ir, SolIrExpressionId id, int64_t *value) {
-    const SolIrExpression *expression = &ir->expressions[id];
-    if (expression->kind == SOL_IR_EXPR_INTEGER) {
+static bool literal_integer(const BoneIr *ir, BoneIrExpressionId id, int64_t *value) {
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == BONE_IR_EXPR_INTEGER) {
         *value = expression->as.integer;
         return true;
     }
-    if (expression->kind != SOL_IR_EXPR_UNARY
-        || expression->as.unary.operator_kind != SOL_TOKEN_MINUS
-        || ir->expressions[expression->as.unary.operand].kind != SOL_IR_EXPR_INTEGER
+    if (expression->kind != BONE_IR_EXPR_UNARY
+        || expression->as.unary.operator_kind != BONE_TOKEN_MINUS
+        || ir->expressions[expression->as.unary.operand].kind != BONE_IR_EXPR_INTEGER
         || ir->expressions[expression->as.unary.operand].as.integer == INT64_MIN) return false;
     *value = -ir->expressions[expression->as.unary.operand].as.integer;
     return true;
 }
 
 /* Whether the expression is `self` (1), `length(self)` (2) or neither (0). */
-static int bounded_part(const SolIr *ir, SolIrExpressionId id) {
-    const SolIrExpression *expression = &ir->expressions[id];
-    if (expression->kind == SOL_IR_EXPR_REFINEMENT_SELF) return 1;
-    if (expression->kind != SOL_IR_EXPR_CALL
-        || expression->as.call.kind != SOL_IR_CALL_FUNCTION
+static int bounded_part(const BoneIr *ir, BoneIrExpressionId id) {
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == BONE_IR_EXPR_REFINEMENT_SELF) return 1;
+    if (expression->kind != BONE_IR_EXPR_CALL
+        || expression->as.call.kind != BONE_IR_CALL_FUNCTION
         || expression->as.call.callable >= ir->callable_count
         || expression->as.call.operands.count != 1) return 0;
-    SolIntrinsic intrinsic = ir->definitions[ir->callables[
+    BoneIntrinsic intrinsic = ir->definitions[ir->callables[
         expression->as.call.callable].owner].intrinsic;
-    if (intrinsic != SOL_INTRINSIC_TEXT_LENGTH && intrinsic != SOL_INTRINSIC_LIST_LENGTH
-        && intrinsic != SOL_INTRINSIC_MAP_LENGTH) return 0;
-    SolIrExpressionId operand = ir->operands[expression->as.call.operands.offset].value;
-    return ir->expressions[operand].kind == SOL_IR_EXPR_REFINEMENT_SELF ? 2 : 0;
+    if (intrinsic != BONE_INTRINSIC_TEXT_LENGTH && intrinsic != BONE_INTRINSIC_LIST_LENGTH
+        && intrinsic != BONE_INTRINSIC_MAP_LENGTH) return 0;
+    BoneIrExpressionId operand = ir->operands[expression->as.call.operands.offset].value;
+    return ir->expressions[operand].kind == BONE_IR_EXPR_REFINEMENT_SELF ? 2 : 0;
 }
 
 /* Reads the bounds a predicate states: comparisons of `self` or
    `length(self)` with an integer literal, joined by `&&` and `||`. What it
    cannot read so simply it leaves out. */
-static void predicate_bounds(const SolIr *ir, SolIrExpressionId id, Bounds *bounds,
+static void predicate_bounds(const BoneIr *ir, BoneIrExpressionId id, Bounds *bounds,
     size_t depth) {
     if (id >= ir->expression_count || depth > 32) return;
-    const SolIrExpression *expression = &ir->expressions[id];
-    if (expression->kind != SOL_IR_EXPR_BINARY) return;
-    SolTokenKind operator_kind = expression->as.binary.operator_kind;
-    SolIrExpressionId left = expression->as.binary.left;
-    SolIrExpressionId right = expression->as.binary.right;
-    if (operator_kind == SOL_TOKEN_AMP_AMP || operator_kind == SOL_TOKEN_PIPE_PIPE) {
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind != BONE_IR_EXPR_BINARY) return;
+    BoneTokenKind operator_kind = expression->as.binary.operator_kind;
+    BoneIrExpressionId left = expression->as.binary.left;
+    BoneIrExpressionId right = expression->as.binary.right;
+    if (operator_kind == BONE_TOKEN_AMP_AMP || operator_kind == BONE_TOKEN_PIPE_PIPE) {
         predicate_bounds(ir, left, bounds, depth + 1);
         predicate_bounds(ir, right, bounds, depth + 1);
         return;
     }
-    if (operator_kind != SOL_TOKEN_LESS && operator_kind != SOL_TOKEN_LESS_EQUAL
-        && operator_kind != SOL_TOKEN_GREATER && operator_kind != SOL_TOKEN_GREATER_EQUAL
-        && operator_kind != SOL_TOKEN_EQUAL_EQUAL && operator_kind != SOL_TOKEN_BANG_EQUAL) return;
+    if (operator_kind != BONE_TOKEN_LESS && operator_kind != BONE_TOKEN_LESS_EQUAL
+        && operator_kind != BONE_TOKEN_GREATER && operator_kind != BONE_TOKEN_GREATER_EQUAL
+        && operator_kind != BONE_TOKEN_EQUAL_EQUAL && operator_kind != BONE_TOKEN_BANG_EQUAL) return;
     int64_t bound = 0;
     int part = 0;
     if (literal_integer(ir, right, &bound)) part = bounded_part(ir, left);
@@ -671,29 +671,29 @@ static void predicate_bounds(const SolIr *ir, SolIrExpressionId id, Bounds *boun
     if (part == 2) bound_add(bounds->lengths, &bounds->length_count, bound);
 }
 
-static void refinement_bounds(const SolIr *ir, SolIrDefinitionId definition, Bounds *bounds) {
+static void refinement_bounds(const BoneIr *ir, BoneIrDefinitionId definition, Bounds *bounds) {
     for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->owner_kind == SOL_CONTRACT_OWNER_TYPE
+        const BoneIrObligation *obligation = &ir->obligations[index];
+        if (obligation->owner_kind == BONE_CONTRACT_OWNER_TYPE
             && obligation->owner == definition) {
             predicate_bounds(ir, obligation->predicate, bounds, 0);
         }
     }
 }
 
-static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
+static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
     const TypeScope *scope, size_t depth, bool smallest, const Bounds *bounds,
-    SolInterpreterValue *value) {
-    const SolIr *ir = generator->ir;
-    const SolIrType *type = &ir->types[type_id];
+    BoneInterpreterValue *value) {
+    const BoneIr *ir = generator->ir;
+    const BoneIrType *type = &ir->types[type_id];
     if (type->definition >= ir->definition_count) return false;
-    const SolIrDefinition *definition = &ir->definitions[type->definition];
-    if (definition->kind == SOL_IR_DEFINITION_CAPABILITY) {
+    const BoneIrDefinition *definition = &ir->definitions[type->definition];
+    if (definition->kind == BONE_IR_DEFINITION_CAPABILITY) {
         generator->unsupported = "takes a capability";
         return false;
     }
     if (definition->generic_parameters.count != type->argument_count
-        || type->argument_count > SOL_BEHAVIOR_TYPE_ARGUMENTS) {
+        || type->argument_count > BONE_BEHAVIOR_TYPE_ARGUMENTS) {
         generator->unsupported = "takes a type with too many type arguments";
         return false;
     }
@@ -706,43 +706,43 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
         inner.arguments[index] = resolve_type(ir,
             ir->type_ids[type->argument_offset + index], scope);
     }
-    SolIrTypeId key = SOL_IR_NONE;
-    SolIrTypeId element = SOL_IR_NONE;
-    if (sol_ir_type_list_element(ir, type_id, &element)) {
-        return generate_collection(generator, SOL_IR_NONE, element, scope, depth, smallest,
+    BoneIrTypeId key = BONE_IR_NONE;
+    BoneIrTypeId element = BONE_IR_NONE;
+    if (bone_ir_type_list_element(ir, type_id, &element)) {
+        return generate_collection(generator, BONE_IR_NONE, element, scope, depth, smallest,
             bounds, value);
     }
-    if (sol_ir_type_map_entry(ir, type_id, &key, &element)) {
+    if (bone_ir_type_map_entry(ir, type_id, &key, &element)) {
         return generate_collection(generator, key, element, scope, depth, smallest, bounds,
             value);
     }
-    if (definition->intrinsic != SOL_INTRINSIC_NONE) {
+    if (definition->intrinsic != BONE_INTRINSIC_NONE) {
         generator->unsupported = "takes a built-in type that cannot be generated";
         return false;
     }
-    SolInterpreterValueKind kind = definition->kind == SOL_IR_DEFINITION_RECORD
-        ? SOL_INTERPRETER_VALUE_RECORD : definition->kind == SOL_IR_DEFINITION_ENUM
-        ? SOL_INTERPRETER_VALUE_ENUM : SOL_INTERPRETER_VALUE_DISTINCT;
+    BoneInterpreterValueKind kind = definition->kind == BONE_IR_DEFINITION_RECORD
+        ? BONE_INTERPRETER_VALUE_RECORD : definition->kind == BONE_IR_DEFINITION_ENUM
+        ? BONE_INTERPRETER_VALUE_ENUM : BONE_INTERPRETER_VALUE_DISTINCT;
     if (!smallest && generator->boundary == SIZE_MAX && type->argument_count == 0
-        && (definition->kind == SOL_IR_DEFINITION_RECORD
-            || definition->kind == SOL_IR_DEFINITION_ENUM
-            || definition->kind == SOL_IR_DEFINITION_DISTINCT
-            || definition->kind == SOL_IR_DEFINITION_REFINED)) {
+        && (definition->kind == BONE_IR_DEFINITION_RECORD
+            || definition->kind == BONE_IR_DEFINITION_ENUM
+            || definition->kind == BONE_IR_DEFINITION_DISTINCT
+            || definition->kind == BONE_IR_DEFINITION_REFINED)) {
         /* A value the program's tests built: for a type with an invariant
            often the only kind that is well formed. */
         const Witnesses *known = generator->witnesses == NULL ? NULL
             : &generator->witnesses[type->definition];
         if (known != NULL && known->count != 0
             && random_below(&generator->random, 100) < 35) {
-            if (sol_interpreter_value_clone(value,
+            if (bone_interpreter_value_clone(value,
                 known->values[random_below(&generator->random, known->count)])) return true;
             generator->exhausted = true;
             return false;
         }
         if (random_below(&generator->random, 100) < 30) {
-            const SolInterpreterValue *seen = seen_value(generator, kind, type->definition);
+            const BoneInterpreterValue *seen = seen_value(generator, kind, type->definition);
             if (seen != NULL) {
-                if (sol_interpreter_value_clone(value, seen)) return true;
+                if (bone_interpreter_value_clone(value, seen)) return true;
                 generator->exhausted = true;
                 return false;
             }
@@ -752,13 +752,13 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
         if (generator->exhausted) return false;
     }
     switch (definition->kind) {
-        case SOL_IR_DEFINITION_RECORD:
-            value->kind = SOL_INTERPRETER_VALUE_RECORD;
+        case BONE_IR_DEFINITION_RECORD:
+            value->kind = BONE_INTERPRETER_VALUE_RECORD;
             value->as.aggregate.definition = type->definition;
-            value->as.aggregate.variant = SOL_IR_NONE;
+            value->as.aggregate.variant = BONE_IR_NONE;
             return generate_fields(generator, NULL, ir->fields + definition->fields.offset,
                 definition->fields.count, &inner, depth, value);
-        case SOL_IR_DEFINITION_ENUM: {
+        case BONE_IR_DEFINITION_ENUM: {
             if (definition->variants.count == 0) {
                 generator->unsupported = "takes an enum without variants";
                 return false;
@@ -774,21 +774,21 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
                     }
                 }
             }
-            const SolIrVariant *variant = &ir->variants[definition->variants.offset + chosen];
-            value->kind = SOL_INTERPRETER_VALUE_ENUM;
+            const BoneIrVariant *variant = &ir->variants[definition->variants.offset + chosen];
+            value->kind = BONE_INTERPRETER_VALUE_ENUM;
             value->as.aggregate.definition = type->definition;
             value->as.aggregate.variant = definition->variants.offset + chosen;
             return generate_fields(generator, NULL, ir->fields + variant->fields.offset,
                 variant->fields.count, &inner, depth, value);
         }
-        case SOL_IR_DEFINITION_DISTINCT:
-        case SOL_IR_DEFINITION_REFINED: {
-            bool refined = definition->kind == SOL_IR_DEFINITION_REFINED;
+        case BONE_IR_DEFINITION_DISTINCT:
+        case BONE_IR_DEFINITION_REFINED: {
+            bool refined = definition->kind == BONE_IR_DEFINITION_REFINED;
             if (refined && type->argument_count != 0) {
                 generator->unsupported = "takes a refined type with type parameters";
                 return false;
             }
-            SolInterpreterValue *inside = malloc(sizeof(*inside));
+            BoneInterpreterValue *inside = malloc(sizeof(*inside));
             if (inside == NULL) {
                 generator->exhausted = true;
                 return false;
@@ -799,24 +799,24 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
             if (refined && generator->boundary != SIZE_MAX) {
                 refinement_bounds(ir, type->definition, &stated);
             }
-            for (size_t tries = 0; !found && tries < SOL_BEHAVIOR_REFINEMENT_TRIES; ++tries) {
+            for (size_t tries = 0; !found && tries < BONE_BEHAVIOR_REFINEMENT_TRIES; ++tries) {
                 generator->seen_count = seen;
-                sol_interpreter_value_init(inside);
+                bone_interpreter_value_init(inside);
                 generator->bounds = &stated;
                 if (!generate(generator, definition->representation, &inner, depth + 1,
                     inside)) {
-                    sol_interpreter_value_free(inside);
+                    bone_interpreter_value_free(inside);
                     free(inside);
                     return false;
                 }
                 found = !refined;
                 if (refined) {
-                    SolInterpreterResult check;
-                    found = sol_validated_ir_refinement_holds(generator->program,
+                    BoneInterpreterResult check;
+                    found = bone_validated_ir_refinement_holds(generator->program,
                         type->definition, inside, &generator->behavior->budget, &check);
-                    sol_interpreter_result_free(&check);
+                    bone_interpreter_result_free(&check);
                 }
-                if (!found) sol_interpreter_value_free(inside);
+                if (!found) bone_interpreter_value_free(inside);
             }
             if (!found) {
                 free(inside);
@@ -824,7 +824,7 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
                 const Witnesses *known = generator->witnesses == NULL ? NULL
                     : &generator->witnesses[type->definition];
                 if (known != NULL && known->count != 0) {
-                    if (sol_interpreter_value_clone(value,
+                    if (bone_interpreter_value_clone(value,
                         known->values[random_below(&generator->random, known->count)])) {
                         return true;
                     }
@@ -834,7 +834,7 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
                 generator->rejected = true;
                 return false;
             }
-            value->kind = SOL_INTERPRETER_VALUE_DISTINCT;
+            value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
             value->as.distinct.definition = type->definition;
             value->as.distinct.value = inside;
             return true;
@@ -845,62 +845,62 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
     }
 }
 
-static bool generate_plain(Generator *generator, SolIrTypeId type_id, const TypeScope *scope,
-    size_t depth, SolInterpreterValue *value);
+static bool generate_plain(Generator *generator, BoneIrTypeId type_id, const TypeScope *scope,
+    size_t depth, BoneInterpreterValue *value);
 
 /* Builds a value of the type in *value, which is initialized. On failure the
    caller frees what was built. */
-static bool generate(Generator *generator, SolIrTypeId type_id, const TypeScope *scope,
-    size_t depth, SolInterpreterValue *value) {
+static bool generate(Generator *generator, BoneIrTypeId type_id, const TypeScope *scope,
+    size_t depth, BoneInterpreterValue *value) {
     size_t seen = generator->seen_count;
     if (!generate_plain(generator, type_id, scope, depth, value)) return false;
     /* What the value is built from was noted as it was built, except in a
        value that a function returned or that repeats an earlier one. */
-    if (value->kind == SOL_INTERPRETER_VALUE_LIST || value->kind == SOL_INTERPRETER_VALUE_MAP
-        || value->kind == SOL_INTERPRETER_VALUE_TUPLE) return true;
+    if (value->kind == BONE_INTERPRETER_VALUE_LIST || value->kind == BONE_INTERPRETER_VALUE_MAP
+        || value->kind == BONE_INTERPRETER_VALUE_TUPLE) return true;
     if (generator->seen_count == seen) see_value(generator, value, 0);
-    else if (generator->seen_count < SOL_BEHAVIOR_SEEN) {
+    else if (generator->seen_count < BONE_BEHAVIOR_SEEN) {
         generator->seen[generator->seen_count++] = value;
     }
     return true;
 }
 
-static bool generate_plain(Generator *generator, SolIrTypeId type_id, const TypeScope *scope,
-    size_t depth, SolInterpreterValue *value) {
-    const SolIr *ir = generator->ir;
+static bool generate_plain(Generator *generator, BoneIrTypeId type_id, const TypeScope *scope,
+    size_t depth, BoneInterpreterValue *value) {
+    const BoneIr *ir = generator->ir;
     /* A refinement's bounds are for the value it refines, not for its parts. */
     const Bounds *bounds = generator->bounds;
     generator->bounds = NULL;
     type_id = resolve_type(ir, type_id, scope);
-    if (type_id == SOL_IR_NONE || depth > SOL_BEHAVIOR_TYPE_DEPTH) {
-        generator->unsupported = type_id == SOL_IR_NONE
+    if (type_id == BONE_IR_NONE || depth > BONE_BEHAVIOR_TYPE_DEPTH) {
+        generator->unsupported = type_id == BONE_IR_NONE
             ? "takes a type that cannot be generated"
             : "takes a type nested too deeply to generate";
         return false;
     }
-    bool smallest = generator->nodes >= SOL_BEHAVIOR_INPUT_NODES;
+    bool smallest = generator->nodes >= BONE_BEHAVIOR_INPUT_NODES;
     ++generator->nodes;
-    const SolIrType *type = &ir->types[type_id];
+    const BoneIrType *type = &ir->types[type_id];
     switch (type->kind) {
-        case SOL_IR_TYPE_INT64:
-            return sol_interpreter_value_int64(value,
+        case BONE_IR_TYPE_INT64:
+            return bone_interpreter_value_int64(value,
                 generate_integer(generator, smallest, bounds));
-        case SOL_IR_TYPE_BOOL:
-            return sol_interpreter_value_bool(value,
+        case BONE_IR_TYPE_BOOL:
+            return bone_interpreter_value_bool(value,
                 !smallest && random_below(&generator->random, 2) == 1);
-        case SOL_IR_TYPE_TEXT:
+        case BONE_IR_TYPE_TEXT:
             return generate_text(generator, smallest, bounds, value);
-        case SOL_IR_TYPE_UNIT:
-            return sol_interpreter_value_unit(value);
-        case SOL_IR_TYPE_TUPLE:
-            value->kind = SOL_INTERPRETER_VALUE_TUPLE;
-            value->as.aggregate.definition = SOL_IR_NONE;
-            value->as.aggregate.variant = SOL_IR_NONE;
+        case BONE_IR_TYPE_UNIT:
+            return bone_interpreter_value_unit(value);
+        case BONE_IR_TYPE_TUPLE:
+            value->kind = BONE_INTERPRETER_VALUE_TUPLE;
+            value->as.aggregate.definition = BONE_IR_NONE;
+            value->as.aggregate.variant = BONE_IR_NONE;
             return generate_fields(generator, ir->type_ids + type->argument_offset, NULL,
                 type->argument_count, scope, depth, value);
-        case SOL_IR_TYPE_NOMINAL:
+        case BONE_IR_TYPE_NOMINAL:
             return generate_nominal(generator, type_id, scope, depth, smallest, bounds, value);
-        case SOL_IR_TYPE_FUNCTION:
+        case BONE_IR_TYPE_FUNCTION:
             generator->unsupported = "takes a function";
             return false;
         default:
@@ -911,24 +911,24 @@ static bool generate_plain(Generator *generator, SolIrTypeId type_id, const Type
 
 /* ---- Old values in the new program ----------------------------------------- */
 
-static bool same_identity(SolSemanticId left, SolSemanticId right) {
+static bool same_identity(BoneSemanticId left, BoneSemanticId right) {
     return left.high == right.high && left.low == right.low;
 }
 
 /* The definition of the other program that has the identity and the name of
    this one: of the new program for one of the old, or, with to_old, of the
    old program for one of the new. */
-static SolIrDefinitionId new_definition(SolBehavior *behavior, bool to_old,
-    SolIrDefinitionId old_id) {
-    const SolIr *old_ir = to_old ? &behavior->new_program->ir : &behavior->old_program->ir;
-    const SolIr *new_ir = to_old ? &behavior->old_program->ir : &behavior->new_program->ir;
-    SolIrDefinitionId *known = behavior->definitions[to_old ? 1 : 0];
-    if (old_id >= old_ir->definition_count) return SOL_IR_NONE;
-    if (known[old_id] != SOL_BEHAVIOR_UNMAPPED) return known[old_id];
-    const SolIrDefinition *old_definition = &old_ir->definitions[old_id];
-    SolIrDefinitionId found = SOL_IR_NONE;
-    for (size_t index = 0; found == SOL_IR_NONE && index < new_ir->definition_count; ++index) {
-        const SolIrDefinition *candidate = &new_ir->definitions[index];
+static BoneIrDefinitionId new_definition(BoneBehavior *behavior, bool to_old,
+    BoneIrDefinitionId old_id) {
+    const BoneIr *old_ir = to_old ? &behavior->new_program->ir : &behavior->old_program->ir;
+    const BoneIr *new_ir = to_old ? &behavior->old_program->ir : &behavior->new_program->ir;
+    BoneIrDefinitionId *known = behavior->definitions[to_old ? 1 : 0];
+    if (old_id >= old_ir->definition_count) return BONE_IR_NONE;
+    if (known[old_id] != BONE_BEHAVIOR_UNMAPPED) return known[old_id];
+    const BoneIrDefinition *old_definition = &old_ir->definitions[old_id];
+    BoneIrDefinitionId found = BONE_IR_NONE;
+    for (size_t index = 0; found == BONE_IR_NONE && index < new_ir->definition_count; ++index) {
+        const BoneIrDefinition *candidate = &new_ir->definitions[index];
         if (same_identity(candidate->semantic_id, old_definition->semantic_id)
             && candidate->name != NULL && old_definition->name != NULL
             && strcmp(candidate->name, old_definition->name) == 0) found = index;
@@ -938,7 +938,7 @@ static SolIrDefinitionId new_definition(SolBehavior *behavior, bool to_old,
 }
 
 typedef struct {
-    SolBehavior *behavior;
+    BoneBehavior *behavior;
     /* The value is one of the new program and is wanted in the old one. In
        what follows "old" is then the new program and "new" the old one. */
     bool to_old;
@@ -949,11 +949,11 @@ typedef struct {
     bool exhausted;
 } Translation;
 
-static bool translate(Translation *translation, const SolInterpreterValue *source,
-    SolInterpreterValue *target);
+static bool translate(Translation *translation, const BoneInterpreterValue *source,
+    BoneInterpreterValue *target);
 
-static bool translate_fields(Translation *translation, const SolInterpreterValue *source,
-    SolInterpreterValue *target) {
+static bool translate_fields(Translation *translation, const BoneInterpreterValue *source,
+    BoneInterpreterValue *target) {
     size_t count = source->as.aggregate.field_count;
     target->as.aggregate.field_count = count;
     target->as.aggregate.fields = NULL;
@@ -970,8 +970,8 @@ static bool translate_fields(Translation *translation, const SolInterpreterValue
     return true;
 }
 
-static bool same_fields(const SolIr *old_ir, SolIrSlice old_fields, const SolIr *new_ir,
-    SolIrSlice new_fields) {
+static bool same_fields(const BoneIr *old_ir, BoneIrSlice old_fields, const BoneIr *new_ir,
+    BoneIrSlice new_fields) {
     if (old_fields.count != new_fields.count) return false;
     for (size_t index = 0; index < old_fields.count; ++index) {
         if (strcmp(old_ir->fields[old_fields.offset + index].name,
@@ -983,48 +983,48 @@ static bool same_fields(const SolIr *old_ir, SolIrSlice old_fields, const SolIr 
 /* Builds in *target, which is initialized, the value of the new program that
    is written like source, a value of the old one. On failure the caller
    frees what was built. */
-static bool translate(Translation *translation, const SolInterpreterValue *source,
-    SolInterpreterValue *target) {
-    SolBehavior *behavior = translation->behavior;
-    const SolValidatedIr *new_program = translation->to_old ? behavior->old_program
+static bool translate(Translation *translation, const BoneInterpreterValue *source,
+    BoneInterpreterValue *target) {
+    BoneBehavior *behavior = translation->behavior;
+    const BoneValidatedIr *new_program = translation->to_old ? behavior->old_program
         : behavior->new_program;
-    const SolIr *old_ir = translation->to_old ? &behavior->new_program->ir
+    const BoneIr *old_ir = translation->to_old ? &behavior->new_program->ir
         : &behavior->old_program->ir;
-    const SolIr *new_ir = &new_program->ir;
+    const BoneIr *new_ir = &new_program->ir;
     switch (source->kind) {
-        case SOL_INTERPRETER_VALUE_INT64:
-        case SOL_INTERPRETER_VALUE_BOOL:
-        case SOL_INTERPRETER_VALUE_UNIT:
+        case BONE_INTERPRETER_VALUE_INT64:
+        case BONE_INTERPRETER_VALUE_BOOL:
+        case BONE_INTERPRETER_VALUE_UNIT:
             *target = *source;
             return true;
-        case SOL_INTERPRETER_VALUE_TEXT:
-            if (sol_interpreter_value_text(target, source->as.text.bytes,
+        case BONE_INTERPRETER_VALUE_TEXT:
+            if (bone_interpreter_value_text(target, source->as.text.bytes,
                 source->as.text.length)) return true;
             translation->exhausted = true;
             return false;
-        case SOL_INTERPRETER_VALUE_TUPLE:
-            target->kind = SOL_INTERPRETER_VALUE_TUPLE;
-            target->as.aggregate.definition = SOL_IR_NONE;
-            target->as.aggregate.variant = SOL_IR_NONE;
+        case BONE_INTERPRETER_VALUE_TUPLE:
+            target->kind = BONE_INTERPRETER_VALUE_TUPLE;
+            target->as.aggregate.definition = BONE_IR_NONE;
+            target->as.aggregate.variant = BONE_IR_NONE;
             return translate_fields(translation, source, target);
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM: {
-            SolIrDefinitionId old_id = source->as.aggregate.definition;
-            SolIrDefinitionId new_id = new_definition(behavior, translation->to_old, old_id);
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM: {
+            BoneIrDefinitionId old_id = source->as.aggregate.definition;
+            BoneIrDefinitionId new_id = new_definition(behavior, translation->to_old, old_id);
             translation->changed = true;
-            if (new_id == SOL_IR_NONE) return false;
-            const SolIrDefinition *was = &old_ir->definitions[old_id];
-            const SolIrDefinition *now = &new_ir->definitions[new_id];
+            if (new_id == BONE_IR_NONE) return false;
+            const BoneIrDefinition *was = &old_ir->definitions[old_id];
+            const BoneIrDefinition *now = &new_ir->definitions[new_id];
             if (was->kind != now->kind) return false;
-            SolIrVariantId variant = SOL_IR_NONE;
-            if (source->kind == SOL_INTERPRETER_VALUE_RECORD) {
+            BoneIrVariantId variant = BONE_IR_NONE;
+            if (source->kind == BONE_INTERPRETER_VALUE_RECORD) {
                 if (!same_fields(old_ir, was->fields, new_ir, now->fields)) return false;
             } else {
                 if (source->as.aggregate.variant >= old_ir->variant_count) return false;
-                const SolIrVariant *old_variant
+                const BoneIrVariant *old_variant
                     = &old_ir->variants[source->as.aggregate.variant];
                 for (size_t index = 0; index < now->variants.count; ++index) {
-                    const SolIrVariant *candidate
+                    const BoneIrVariant *candidate
                         = &new_ir->variants[now->variants.offset + index];
                     if (strcmp(candidate->name, old_variant->name) != 0) continue;
                     if (candidate->fields.count == old_variant->fields.count) {
@@ -1032,7 +1032,7 @@ static bool translate(Translation *translation, const SolInterpreterValue *sourc
                     }
                     break;
                 }
-                if (variant == SOL_IR_NONE) return false;
+                if (variant == BONE_IR_NONE) return false;
             }
             translation->changed = false;
             target->kind = source->kind;
@@ -1040,43 +1040,43 @@ static bool translate(Translation *translation, const SolInterpreterValue *sourc
             target->as.aggregate.variant = variant;
             return translate_fields(translation, source, target);
         }
-        case SOL_INTERPRETER_VALUE_DISTINCT: {
-            SolIrDefinitionId new_id = new_definition(behavior, translation->to_old,
+        case BONE_INTERPRETER_VALUE_DISTINCT: {
+            BoneIrDefinitionId new_id = new_definition(behavior, translation->to_old,
                 source->as.distinct.definition);
-            if (new_id == SOL_IR_NONE
-                || (new_ir->definitions[new_id].kind != SOL_IR_DEFINITION_DISTINCT
-                    && new_ir->definitions[new_id].kind != SOL_IR_DEFINITION_REFINED)) {
+            if (new_id == BONE_IR_NONE
+                || (new_ir->definitions[new_id].kind != BONE_IR_DEFINITION_DISTINCT
+                    && new_ir->definitions[new_id].kind != BONE_IR_DEFINITION_REFINED)) {
                 translation->changed = true;
                 return false;
             }
-            SolInterpreterValue *inside = malloc(sizeof(*inside));
+            BoneInterpreterValue *inside = malloc(sizeof(*inside));
             if (inside == NULL) {
                 translation->exhausted = true;
                 return false;
             }
-            sol_interpreter_value_init(inside);
-            target->kind = SOL_INTERPRETER_VALUE_DISTINCT;
+            bone_interpreter_value_init(inside);
+            target->kind = BONE_INTERPRETER_VALUE_DISTINCT;
             target->as.distinct.definition = new_id;
             target->as.distinct.value = inside;
             if (!translate(translation, source->as.distinct.value, inside)) return false;
-            if (new_ir->definitions[new_id].kind == SOL_IR_DEFINITION_REFINED) {
-                SolInterpreterResult check;
-                bool holds = sol_validated_ir_refinement_holds(new_program, new_id,
+            if (new_ir->definitions[new_id].kind == BONE_IR_DEFINITION_REFINED) {
+                BoneInterpreterResult check;
+                bool holds = bone_validated_ir_refinement_holds(new_program, new_id,
                     inside, &behavior->budget, &check);
-                bool violated = check.diagnostic.code == SOL_INTERPRETER_REFINEMENT_VIOLATION;
-                sol_interpreter_result_free(&check);
+                bool violated = check.diagnostic.code == BONE_INTERPRETER_REFINEMENT_VIOLATION;
+                bone_interpreter_result_free(&check);
                 if (!holds && !violated) translation->changed = true;
                 if (!holds) translation->invalid = new_ir->definitions[new_id].name;
                 if (!holds) return false;
             }
             return true;
         }
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP: {
-            const SolInterpreterCollection *from = source->as.collection;
-            size_t items = source->kind == SOL_INTERPRETER_VALUE_MAP
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP: {
+            const BoneInterpreterCollection *from = source->as.collection;
+            size_t items = source->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * from->count : from->count;
-            SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
+            BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
             if (collection != NULL && items != 0) {
                 collection->items = calloc(items, sizeof(*collection->items));
             }
@@ -1107,12 +1107,12 @@ static bool translate(Translation *translation, const SolInterpreterValue *sourc
 
 /* Adds the integer and text literals written inside span, each once, while
    there is room. Texts are borrowed from the program. */
-static void add_literals(const SolIr *ir, SolSpan span, int64_t *integers,
+static void add_literals(const BoneIr *ir, BoneSpan span, int64_t *integers,
     size_t *integer_count, const char **texts, size_t *text_count, size_t capacity) {
     for (size_t index = 0; index < ir->expression_count; ++index) {
-        const SolIrExpression *expression = &ir->expressions[index];
+        const BoneIrExpression *expression = &ir->expressions[index];
         if (expression->span.start < span.start || expression->span.end > span.end) continue;
-        if (expression->kind == SOL_IR_EXPR_INTEGER) {
+        if (expression->kind == BONE_IR_EXPR_INTEGER) {
             bool known = false;
             for (size_t other = 0; !known && other < *integer_count; ++other) {
                 known = integers[other] == expression->as.integer;
@@ -1120,7 +1120,7 @@ static void add_literals(const SolIr *ir, SolSpan span, int64_t *integers,
             if (!known && *integer_count < capacity) {
                 integers[(*integer_count)++] = expression->as.integer;
             }
-        } else if (expression->kind == SOL_IR_EXPR_STRING && expression->as.string != NULL) {
+        } else if (expression->kind == BONE_IR_EXPR_STRING && expression->as.string != NULL) {
             bool known = false;
             for (size_t other = 0; !known && other < *text_count; ++other) {
                 known = strcmp(texts[other], expression->as.string) == 0;
@@ -1134,25 +1134,25 @@ static void add_literals(const SolIr *ir, SolSpan span, int64_t *integers,
 
 /* The literals of a function and of the functions of the program it calls,
    directly or through a few others: the values its behavior turns on. */
-static void collect_local_literals(Literals *local, const SolIr *ir,
-    SolIrDefinitionId function) {
-    SolIrDefinitionId reached[SOL_BEHAVIOR_CALLEES];
+static void collect_local_literals(Literals *local, const BoneIr *ir,
+    BoneIrDefinitionId function) {
+    BoneIrDefinitionId reached[BONE_BEHAVIOR_CALLEES];
     size_t count = 0;
     size_t own = ir->definition_count - (ir->prelude_definition_count <= ir->definition_count
         ? ir->prelude_definition_count : ir->definition_count);
     reached[count++] = function;
     for (size_t next = 0; next < count; ++next) {
-        SolSpan span = ir->definitions[reached[next]].span;
+        BoneSpan span = ir->definitions[reached[next]].span;
         add_literals(ir, span, local->integers, &local->integer_count, local->texts,
-            &local->text_count, SOL_BEHAVIOR_LOCAL_POOL);
+            &local->text_count, BONE_BEHAVIOR_LOCAL_POOL);
         for (size_t index = 0; index < ir->expression_count
-            && count < SOL_BEHAVIOR_CALLEES; ++index) {
-            const SolIrExpression *expression = &ir->expressions[index];
-            if (expression->kind != SOL_IR_EXPR_CALL
-                || expression->as.call.kind != SOL_IR_CALL_FUNCTION
+            && count < BONE_BEHAVIOR_CALLEES; ++index) {
+            const BoneIrExpression *expression = &ir->expressions[index];
+            if (expression->kind != BONE_IR_EXPR_CALL
+                || expression->as.call.kind != BONE_IR_CALL_FUNCTION
                 || expression->span.start < span.start || expression->span.end > span.end
                 || expression->as.call.callable >= ir->callable_count) continue;
-            SolIrDefinitionId callee = ir->callables[expression->as.call.callable].owner;
+            BoneIrDefinitionId callee = ir->callables[expression->as.call.callable].owner;
             bool known = callee >= own;
             for (size_t other = 0; !known && other < count; ++other) {
                 known = reached[other] == callee;
@@ -1185,27 +1185,27 @@ typedef struct {
     /* It stopped on a defect no contract describes, such as an overflow. */
     bool defect;
     /* Where and why it stopped, for telling one failure from another. */
-    SolInterpreterCode code;
-    SolSpan span;
+    BoneInterpreterCode code;
+    BoneSpan span;
     Text text;
 } Outcome;
 
 typedef struct {
-    const SolValidatedIr *program;
-    SolIrCallableId callable;
-    SolIrTypeId type_arguments[SOL_BEHAVIOR_TYPE_ARGUMENTS];
+    const BoneValidatedIr *program;
+    BoneIrCallableId callable;
+    BoneIrTypeId type_arguments[BONE_BEHAVIOR_TYPE_ARGUMENTS];
     size_t type_argument_count;
 } Function;
 
 /* Names the function a contract was broken in, when it is not the one that
    was called: " (in take)". */
-static void text_append_place(Text *text, const SolIr *ir, SolSpan span,
-    SolIrCallableId called) {
+static void text_append_place(Text *text, const BoneIr *ir, BoneSpan span,
+    BoneIrCallableId called) {
     size_t own = ir->definition_count - (ir->prelude_definition_count <= ir->definition_count
         ? ir->prelude_definition_count : ir->definition_count);
     for (size_t index = 0; index < own; ++index) {
-        const SolIrDefinition *definition = &ir->definitions[index];
-        if (definition->kind != SOL_IR_DEFINITION_FUNCTION || definition->name == NULL
+        const BoneIrDefinition *definition = &ir->definitions[index];
+        if (definition->kind != BONE_IR_DEFINITION_FUNCTION || definition->name == NULL
             || span.start < definition->span.start || span.end > definition->span.end) continue;
         if (index == ir->callables[called].owner) return;
         text_append_string(text, " (in ");
@@ -1215,32 +1215,32 @@ static void text_append_place(Text *text, const SolIr *ir, SolSpan span,
     }
 }
 
-static void run(SolBehavior *behavior, const Function *function,
-    const SolInterpreterValue *arguments, SolInterpreterValue *writebacks, Outcome *outcome) {
-    const SolIr *ir = &function->program->ir;
-    const SolIrCallable *callable = &ir->callables[function->callable];
+static void run(BoneBehavior *behavior, const Function *function,
+    const BoneInterpreterValue *arguments, BoneInterpreterValue *writebacks, Outcome *outcome) {
+    const BoneIr *ir = &function->program->ir;
+    const BoneIrCallable *callable = &ir->callables[function->callable];
     size_t count = callable->parameters.count;
-    for (size_t index = 0; index < count; ++index) sol_interpreter_value_init(&writebacks[index]);
-    SolInterpreterRequest request = behavior->budget;
+    for (size_t index = 0; index < count; ++index) bone_interpreter_value_init(&writebacks[index]);
+    BoneInterpreterRequest request = behavior->budget;
     request.callable = function->callable;
-    request.definition = SOL_IR_NONE;
+    request.definition = BONE_IR_NONE;
     request.arguments = arguments;
     request.argument_count = count;
     request.argument_writebacks = writebacks;
     request.type_arguments = function->type_arguments;
     request.type_argument_count = function->type_argument_count;
-    SolInterpreterResult result;
-    bool returned = sol_validated_ir_interpret_function(function->program, &request, &result);
+    BoneInterpreterResult result;
+    bool returned = bone_validated_ir_interpret_function(function->program, &request, &result);
     Text *text = &outcome->text;
     outcome->kind = OUTCOME_OBSERVED;
     outcome->returned = returned;
-    outcome->code = returned ? SOL_INTERPRETER_OK : result.diagnostic.code;
-    outcome->span = returned ? (SolSpan){0, 0} : result.diagnostic.span;
+    outcome->code = returned ? BONE_INTERPRETER_OK : result.diagnostic.code;
+    outcome->span = returned ? (BoneSpan){0, 0} : result.diagnostic.span;
     if (returned) {
         text_append_string(text, "returned ");
         text_append_value(text, ir, &result.value);
         for (size_t index = 0; index < count; ++index) {
-            if (writebacks[index].kind == SOL_INTERPRETER_VALUE_INVALID) continue;
+            if (writebacks[index].kind == BONE_INTERPRETER_VALUE_INVALID) continue;
             text_append_string(text, "; ");
             text_append_string(text, ir->locals[ir->roots[callable->parameters.offset
                 + index]].name);
@@ -1249,40 +1249,40 @@ static void run(SolBehavior *behavior, const Function *function,
         }
     } else {
         switch (result.diagnostic.code) {
-            case SOL_INTERPRETER_UNHANDLED_FAILURE:
+            case BONE_INTERPRETER_UNHANDLED_FAILURE:
                 text_append_string(text, "failed with ");
                 text_append_value(text, ir, &result.value);
                 break;
-            case SOL_INTERPRETER_STEP_LIMIT:
-            case SOL_INTERPRETER_CALL_DEPTH_LIMIT:
-            case SOL_INTERPRETER_VALUE_LIMIT:
-            case SOL_INTERPRETER_TEXT_LIMIT:
-            case SOL_INTERPRETER_HOST_CALL_LIMIT:
+            case BONE_INTERPRETER_STEP_LIMIT:
+            case BONE_INTERPRETER_CALL_DEPTH_LIMIT:
+            case BONE_INTERPRETER_VALUE_LIMIT:
+            case BONE_INTERPRETER_TEXT_LIMIT:
+            case BONE_INTERPRETER_HOST_CALL_LIMIT:
                 outcome->kind = OUTCOME_UNFINISHED;
                 text_append_string(text, "did not finish: ");
                 text_append_string(text, result.diagnostic.message);
                 break;
-            case SOL_INTERPRETER_OK:
-            case SOL_INTERPRETER_INVALID_REQUEST:
-            case SOL_INTERPRETER_TYPE_INVARIANT:
-            case SOL_INTERPRETER_INTERNAL_INVARIANT:
-            case SOL_INTERPRETER_UNBOUND_OPERATION:
-            case SOL_INTERPRETER_HOST_ERROR:
+            case BONE_INTERPRETER_OK:
+            case BONE_INTERPRETER_INVALID_REQUEST:
+            case BONE_INTERPRETER_TYPE_INVARIANT:
+            case BONE_INTERPRETER_INTERNAL_INVARIANT:
+            case BONE_INTERPRETER_UNBOUND_OPERATION:
+            case BONE_INTERPRETER_HOST_ERROR:
                 outcome->kind = OUTCOME_INVALID;
                 break;
-            case SOL_INTERPRETER_REQUIRE_VIOLATION:
+            case BONE_INTERPRETER_REQUIRE_VIOLATION:
                 if (result.diagnostic.call_depth == 1) {
                     outcome->kind = OUTCOME_REFUSED;
                     text_append_string(text, "refused: its requires does not hold");
                     break;
                 }
                 /* fall through */
-            case SOL_INTERPRETER_REQUIRE_FALLBACK_RETURNED:
-            case SOL_INTERPRETER_ENSURE_VIOLATION:
-            case SOL_INTERPRETER_FAILS_VIOLATION:
-            case SOL_INTERPRETER_REFINEMENT_VIOLATION:
-            case SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION:
-            case SOL_INTERPRETER_LOOP_MEASURE_VIOLATION:
+            case BONE_INTERPRETER_REQUIRE_FALLBACK_RETURNED:
+            case BONE_INTERPRETER_ENSURE_VIOLATION:
+            case BONE_INTERPRETER_FAILS_VIOLATION:
+            case BONE_INTERPRETER_REFINEMENT_VIOLATION:
+            case BONE_INTERPRETER_LOOP_INVARIANT_VIOLATION:
+            case BONE_INTERPRETER_LOOP_MEASURE_VIOLATION:
                 outcome->broke_contract = true;
                 text_append_string(text, "stopped: ");
                 text_append_string(text, result.diagnostic.message);
@@ -1295,43 +1295,43 @@ static void run(SolBehavior *behavior, const Function *function,
                 break;
         }
     }
-    for (size_t index = 0; index < count; ++index) sol_interpreter_value_free(&writebacks[index]);
-    sol_interpreter_result_free(&result);
+    for (size_t index = 0; index < count; ++index) bone_interpreter_value_free(&writebacks[index]);
+    bone_interpreter_result_free(&result);
 }
 
-static SolIrDefinitionId function_with_identity(const SolIr *ir, SolSemanticId identity) {
+static BoneIrDefinitionId function_with_identity(const BoneIr *ir, BoneSemanticId identity) {
     for (size_t index = 0; index < ir->definition_count; ++index) {
-        if (ir->definitions[index].kind == SOL_IR_DEFINITION_FUNCTION
+        if (ir->definitions[index].kind == BONE_IR_DEFINITION_FUNCTION
             && same_identity(ir->definitions[index].semantic_id, identity)) return index;
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
 /* Fills in the callable and, for a function with type parameters, Int64 for
    each of them. Returns why the function cannot be called, or NULL. */
-static const char *function_prepare(Function *function, const SolValidatedIr *program,
-    SolIrDefinitionId definition) {
-    const SolIr *ir = &program->ir;
+static const char *function_prepare(Function *function, const BoneValidatedIr *program,
+    BoneIrDefinitionId definition) {
+    const BoneIr *ir = &program->ir;
     function->program = program;
     function->callable = ir->definitions[definition].callable;
     if (function->callable >= ir->callable_count) return "has no body";
-    const SolIrCallable *callable = &ir->callables[function->callable];
-    if (callable->kind != SOL_IR_CALLABLE_FUNCTION || callable->body == SOL_IR_NONE) {
+    const BoneIrCallable *callable = &ir->callables[function->callable];
+    if (callable->kind != BONE_IR_CALLABLE_FUNCTION || callable->body == BONE_IR_NONE) {
         return "has no body";
     }
     if (callable->effect_parameters.count != 0) return "takes an effect parameter";
-    if (callable->generic_parameters.count > SOL_BEHAVIOR_TYPE_ARGUMENTS) {
+    if (callable->generic_parameters.count > BONE_BEHAVIOR_TYPE_ARGUMENTS) {
         return "takes too many type parameters";
     }
-    SolIrTypeId integer = SOL_IR_NONE;
-    for (size_t index = 0; integer == SOL_IR_NONE && index < ir->type_count; ++index) {
-        if (ir->types[index].kind == SOL_IR_TYPE_INT64) integer = index;
+    BoneIrTypeId integer = BONE_IR_NONE;
+    for (size_t index = 0; integer == BONE_IR_NONE && index < ir->type_count; ++index) {
+        if (ir->types[index].kind == BONE_IR_TYPE_INT64) integer = index;
     }
     function->type_argument_count = callable->generic_parameters.count;
     for (size_t index = 0; index < callable->generic_parameters.count; ++index) {
         if (ir->generic_parameters[callable->generic_parameters.offset + index].trait_bound
-            != SOL_IR_NONE) return "takes a type parameter with a trait bound";
-        if (integer == SOL_IR_NONE) return "takes a type parameter";
+            != BONE_IR_NONE) return "takes a type parameter with a trait bound";
+        if (integer == BONE_IR_NONE) return "takes a type parameter";
         function->type_arguments[index] = integer;
     }
     return NULL;
@@ -1340,33 +1340,33 @@ static const char *function_prepare(Function *function, const SolValidatedIr *pr
 /* ---- What the tests show ---------------------------------------------------- */
 
 typedef struct {
-    const SolIr *ir;
+    const BoneIr *ir;
     Calls *calls;
     bool failed;
 } Harvest;
 
 /* Whether a value can be given to a function again: it holds no capability
    and no function. */
-static bool plain_value(const SolInterpreterValue *value, size_t depth) {
+static bool plain_value(const BoneInterpreterValue *value, size_t depth) {
     if (depth > 64) return false;
     switch (value->kind) {
-        case SOL_INTERPRETER_VALUE_INT64:
-        case SOL_INTERPRETER_VALUE_BOOL:
-        case SOL_INTERPRETER_VALUE_TEXT:
-        case SOL_INTERPRETER_VALUE_UNIT:
+        case BONE_INTERPRETER_VALUE_INT64:
+        case BONE_INTERPRETER_VALUE_BOOL:
+        case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_UNIT:
             return true;
-        case SOL_INTERPRETER_VALUE_TUPLE:
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM:
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM:
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
                 if (!plain_value(&value->as.aggregate.fields[index], depth + 1)) return false;
             }
             return true;
-        case SOL_INTERPRETER_VALUE_DISTINCT:
+        case BONE_INTERPRETER_VALUE_DISTINCT:
             return plain_value(value->as.distinct.value, depth + 1);
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP: {
-            size_t items = value->kind == SOL_INTERPRETER_VALUE_MAP
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP: {
+            size_t items = value->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * value->as.collection->count : value->as.collection->count;
             for (size_t index = 0; index < items; ++index) {
                 if (!plain_value(&value->as.collection->items[index], depth + 1)) return false;
@@ -1380,12 +1380,12 @@ static bool plain_value(const SolInterpreterValue *value, size_t depth) {
 
 /* Keeps the arguments of a call a test makes, while there is room and no
    call with the same arguments is kept already. */
-static void observe_call(void *context, SolIrCallableId callable,
-    const SolInterpreterValue *arguments, size_t count) {
+static void observe_call(void *context, BoneIrCallableId callable,
+    const BoneInterpreterValue *arguments, size_t count) {
     Harvest *harvest = context;
     if (harvest->failed || count == 0 || callable >= harvest->ir->callable_count) return;
     Calls *calls = &harvest->calls[callable];
-    if (calls->count >= SOL_BEHAVIOR_TEST_CALLS) return;
+    if (calls->count >= BONE_BEHAVIOR_TEST_CALLS) return;
     for (size_t index = 0; index < count; ++index) {
         if (!plain_value(&arguments[index], 0)) return;
     }
@@ -1393,18 +1393,18 @@ static void observe_call(void *context, SolIrCallableId callable,
         bool same = true;
         for (size_t index = 0; same && index < count; ++index) {
             bool supported = true;
-            same = sol_interpreter_values_equal(&calls->calls[earlier].arguments[index],
+            same = bone_interpreter_values_equal(&calls->calls[earlier].arguments[index],
                 &arguments[index], &supported) && supported;
         }
         if (same) return;
     }
-    SolInterpreterValue *kept = calloc(count, sizeof(*kept));
+    BoneInterpreterValue *kept = calloc(count, sizeof(*kept));
     if (kept == NULL) {
         harvest->failed = true;
         return;
     }
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_interpreter_value_clone(&kept[index], &arguments[index])) {
+        if (!bone_interpreter_value_clone(&kept[index], &arguments[index])) {
             free_values(kept, count);
             free(kept);
             harvest->failed = true;
@@ -1415,27 +1415,27 @@ static void observe_call(void *context, SolIrCallableId callable,
 }
 
 /* Notes a value and the values it is built from under their types. */
-static void note_witnesses(Witnesses *witnesses, const SolIr *ir,
-    const SolInterpreterValue *value, size_t depth) {
+static void note_witnesses(Witnesses *witnesses, const BoneIr *ir,
+    const BoneInterpreterValue *value, size_t depth) {
     if (depth > 64) return;
-    SolIrDefinitionId definition = SOL_IR_NONE;
+    BoneIrDefinitionId definition = BONE_IR_NONE;
     switch (value->kind) {
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM:
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM:
             definition = value->as.aggregate.definition;
             /* fall through */
-        case SOL_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_TUPLE:
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
                 note_witnesses(witnesses, ir, &value->as.aggregate.fields[index], depth + 1);
             }
             break;
-        case SOL_INTERPRETER_VALUE_DISTINCT:
+        case BONE_INTERPRETER_VALUE_DISTINCT:
             definition = value->as.distinct.definition;
             note_witnesses(witnesses, ir, value->as.distinct.value, depth + 1);
             break;
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP: {
-            size_t items = value->kind == SOL_INTERPRETER_VALUE_MAP
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP: {
+            size_t items = value->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * value->as.collection->count : value->as.collection->count;
             for (size_t index = 0; index < items; ++index) {
                 note_witnesses(witnesses, ir, &value->as.collection->items[index], depth + 1);
@@ -1447,10 +1447,10 @@ static void note_witnesses(Witnesses *witnesses, const SolIr *ir,
     }
     if (definition >= ir->definition_count) return;
     Witnesses *known = &witnesses[definition];
-    if (known->count >= SOL_BEHAVIOR_WITNESSES) return;
+    if (known->count >= BONE_BEHAVIOR_WITNESSES) return;
     for (size_t index = 0; index < known->count; ++index) {
         bool supported = true;
-        if (sol_interpreter_values_equal(known->values[index], value, &supported)
+        if (bone_interpreter_values_equal(known->values[index], value, &supported)
             && supported) return;
     }
     known->values[known->count++] = value;
@@ -1462,13 +1462,13 @@ static void note_witnesses(Witnesses *witnesses, const SolIr *ir,
  * invariants. A test that fails or does not finish still shows the calls it
  * made. False when memory runs out.
  */
-static bool harvest_tests(SolBehavior *behavior) {
+static bool harvest_tests(BoneBehavior *behavior) {
     if (behavior->harvested) return true;
     behavior->harvested = true;
     for (size_t side = 0; side < 2; ++side) {
-        const SolValidatedIr *program = side == 0 ? behavior->old_program
+        const BoneValidatedIr *program = side == 0 ? behavior->old_program
             : behavior->new_program;
-        const SolIr *ir = &program->ir;
+        const BoneIr *ir = &program->ir;
         behavior->calls[side] = calloc(ir->callable_count == 0 ? 1 : ir->callable_count,
             sizeof(*behavior->calls[side]));
         behavior->witnesses[side] = calloc(ir->definition_count == 0 ? 1
@@ -1479,20 +1479,20 @@ static bool harvest_tests(SolBehavior *behavior) {
         if (side == 0 && behavior->old_program == behavior->new_program) continue;
         Harvest harvest = {.ir = ir, .calls = behavior->calls[side]};
         for (size_t index = 0; index < ir->definition_count && !harvest.failed; ++index) {
-            const SolIrDefinition *definition = &ir->definitions[index];
-            if (definition->kind != SOL_IR_DEFINITION_TEST
+            const BoneIrDefinition *definition = &ir->definitions[index];
+            if (definition->kind != BONE_IR_DEFINITION_TEST
                 || definition->callable >= ir->callable_count) continue;
-            SolInterpreterRequest request = behavior->budget;
-            request.limits.steps = SOL_BEHAVIOR_TEST_STEPS;
-            request.limits.value_nodes = SOL_BEHAVIOR_TEST_STEPS;
+            BoneInterpreterRequest request = behavior->budget;
+            request.limits.steps = BONE_BEHAVIOR_TEST_STEPS;
+            request.limits.value_nodes = BONE_BEHAVIOR_TEST_STEPS;
             request.callable = definition->callable;
-            request.definition = SOL_IR_NONE;
+            request.definition = BONE_IR_NONE;
             request.test_entry = true;
             request.observe_call = observe_call;
             request.observe_context = &harvest;
-            SolInterpreterResult result;
-            (void)sol_validated_ir_interpret_function(program, &request, &result);
-            sol_interpreter_result_free(&result);
+            BoneInterpreterResult result;
+            (void)bone_validated_ir_interpret_function(program, &request, &result);
+            bone_interpreter_result_free(&result);
         }
         if (harvest.failed) return false;
         for (size_t callable = 0; callable < ir->callable_count; ++callable) {
@@ -1509,9 +1509,9 @@ static bool harvest_tests(SolBehavior *behavior) {
 }
 
 /* Copies the arguments of the call into arguments. False when memory runs out. */
-static bool take_call(const Call *call, SolInterpreterValue *arguments) {
+static bool take_call(const Call *call, BoneInterpreterValue *arguments) {
     for (size_t index = 0; index < call->count; ++index) {
-        if (!sol_interpreter_value_clone(&arguments[index], &call->arguments[index])) {
+        if (!bone_interpreter_value_clone(&arguments[index], &call->arguments[index])) {
             return false;
         }
     }
@@ -1520,7 +1520,7 @@ static bool take_call(const Call *call, SolInterpreterValue *arguments) {
 
 /* The inputs a function was given already, by a hash of how they print. */
 typedef struct {
-    uint64_t slots[SOL_BEHAVIOR_TRIED];
+    uint64_t slots[BONE_BEHAVIOR_TRIED];
 } Tried;
 
 /* Whether the input was given before; it counts as given from now on. */
@@ -1530,8 +1530,8 @@ static bool tried_before(Tried *tried, const Text *input) {
         hash = (hash ^ (unsigned char)input->bytes[index]) * UINT64_C(0x100000001B3);
     }
     if (hash == 0) hash = 1;
-    for (size_t probe = 0; probe < SOL_BEHAVIOR_TRIED; ++probe) {
-        uint64_t *slot = &tried->slots[(hash + probe) % SOL_BEHAVIOR_TRIED];
+    for (size_t probe = 0; probe < BONE_BEHAVIOR_TRIED; ++probe) {
+        uint64_t *slot = &tried->slots[(hash + probe) % BONE_BEHAVIOR_TRIED];
         if (*slot == hash) return true;
         if (*slot == 0) {
             *slot = hash;
@@ -1548,12 +1548,12 @@ static bool tried_before(Tried *tried, const Text *input) {
  * while it still does the same: each integer toward 0, each text, list and
  * map shorter, each enum a variant with fewer fields. A candidate is kept
  * when the refinements inside the arguments hold and `fails` says that the
- * same failure still occurs on it. At most SOL_BEHAVIOR_SHRINK_RUNS runs.
+ * same failure still occurs on it. At most BONE_BEHAVIOR_SHRINK_RUNS runs.
  */
 typedef struct Shrink {
     /* The generator of the program the arguments are values of. */
     Generator *generator;
-    SolInterpreterValue *arguments;
+    BoneInterpreterValue *arguments;
     size_t count;
     size_t runs;
     size_t kept;
@@ -1563,25 +1563,25 @@ typedef struct Shrink {
 } Shrink;
 
 static bool shrink_done(const Shrink *shrink) {
-    return shrink->exhausted || shrink->runs >= SOL_BEHAVIOR_SHRINK_RUNS;
+    return shrink->exhausted || shrink->runs >= BONE_BEHAVIOR_SHRINK_RUNS;
 }
 
 /* Whether every refined value inside the value satisfies its predicate. */
-static bool refinements_hold(Shrink *shrink, const SolInterpreterValue *value, size_t depth) {
+static bool refinements_hold(Shrink *shrink, const BoneInterpreterValue *value, size_t depth) {
     if (depth > 64) return false;
     switch (value->kind) {
-        case SOL_INTERPRETER_VALUE_TUPLE:
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM:
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM:
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
                 if (!refinements_hold(shrink, &value->as.aggregate.fields[index], depth + 1)) {
                     return false;
                 }
             }
             return true;
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP: {
-            size_t items = value->kind == SOL_INTERPRETER_VALUE_MAP
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP: {
+            size_t items = value->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * value->as.collection->count : value->as.collection->count;
             for (size_t index = 0; index < items; ++index) {
                 if (!refinements_hold(shrink, &value->as.collection->items[index], depth + 1)) {
@@ -1590,19 +1590,19 @@ static bool refinements_hold(Shrink *shrink, const SolInterpreterValue *value, s
             }
             return true;
         }
-        case SOL_INTERPRETER_VALUE_DISTINCT: {
+        case BONE_INTERPRETER_VALUE_DISTINCT: {
             if (!refinements_hold(shrink, value->as.distinct.value, depth + 1)) return false;
             const Generator *generator = shrink->generator;
-            SolIrDefinitionId definition = value->as.distinct.definition;
+            BoneIrDefinitionId definition = value->as.distinct.definition;
             if (definition >= generator->ir->definition_count
-                || generator->ir->definitions[definition].kind != SOL_IR_DEFINITION_REFINED
+                || generator->ir->definitions[definition].kind != BONE_IR_DEFINITION_REFINED
                 || generator->ir->definitions[definition].generic_parameters.count != 0) {
                 return true;
             }
-            SolInterpreterResult check;
-            bool holds = sol_validated_ir_refinement_holds(generator->program, definition,
+            BoneInterpreterResult check;
+            bool holds = bone_validated_ir_refinement_holds(generator->program, definition,
                 value->as.distinct.value, &generator->behavior->budget, &check);
-            sol_interpreter_result_free(&check);
+            bone_interpreter_result_free(&check);
             return holds;
         }
         default:
@@ -1612,15 +1612,15 @@ static bool refinements_hold(Shrink *shrink, const SolInterpreterValue *value, s
 
 /* Puts the candidate in place of *slot and keeps it when the input still
    fails the same way. The candidate is consumed either way. */
-static bool shrink_try(Shrink *shrink, SolInterpreterValue *slot,
-    SolInterpreterValue *candidate) {
+static bool shrink_try(Shrink *shrink, BoneInterpreterValue *slot,
+    BoneInterpreterValue *candidate) {
     if (shrink_done(shrink)) {
-        sol_interpreter_value_free(candidate);
+        bone_interpreter_value_free(candidate);
         return false;
     }
-    SolInterpreterValue saved = *slot;
+    BoneInterpreterValue saved = *slot;
     *slot = *candidate;
-    sol_interpreter_value_init(candidate);
+    bone_interpreter_value_init(candidate);
     bool kept = true;
     for (size_t index = 0; kept && index < shrink->count; ++index) {
         kept = refinements_hold(shrink, &shrink->arguments[index], 0);
@@ -1630,19 +1630,19 @@ static bool shrink_try(Shrink *shrink, SolInterpreterValue *slot,
         kept = shrink->fails(shrink);
     }
     if (kept) {
-        sol_interpreter_value_free(&saved);
+        bone_interpreter_value_free(&saved);
         ++shrink->kept;
     } else {
-        sol_interpreter_value_free(slot);
+        bone_interpreter_value_free(slot);
         *slot = saved;
     }
     return kept;
 }
 
-static void shrink_integer(Shrink *shrink, SolInterpreterValue *slot) {
+static void shrink_integer(Shrink *shrink, BoneInterpreterValue *slot) {
     if (slot->as.integer == 0) return;
-    SolInterpreterValue candidate;
-    (void)sol_interpreter_value_int64(&candidate, 0);
+    BoneInterpreterValue candidate;
+    (void)bone_interpreter_value_int64(&candidate, 0);
     if (shrink_try(shrink, slot, &candidate)) return;
     /* The value nearest 0 known not to fail; it and the value in place have
        the same sign, so their difference does not overflow. */
@@ -1650,7 +1650,7 @@ static void shrink_integer(Shrink *shrink, SolInterpreterValue *slot) {
     for (;;) {
         int64_t step = (slot->as.integer - closest) / 2;
         if (step == 0 || shrink_done(shrink)) return;
-        (void)sol_interpreter_value_int64(&candidate, closest + step);
+        (void)bone_interpreter_value_int64(&candidate, closest + step);
         if (!shrink_try(shrink, slot, &candidate)) closest += step;
     }
 }
@@ -1660,7 +1660,7 @@ static bool inside_character(const char *bytes, size_t length, size_t at) {
 }
 
 /* Leaves out ever smaller runs of characters, first all of them. */
-static void shrink_text(Shrink *shrink, SolInterpreterValue *slot) {
+static void shrink_text(Shrink *shrink, BoneInterpreterValue *slot) {
     for (size_t chunk = slot->as.text.length; chunk != 0; chunk /= 2) {
         for (size_t from = 0; from + chunk <= slot->as.text.length;) {
             if (shrink_done(shrink)) return;
@@ -1672,12 +1672,12 @@ static void shrink_text(Shrink *shrink, SolInterpreterValue *slot) {
                 continue;
             }
             char *shorter = malloc(length - chunk + 1);
-            SolInterpreterValue candidate;
+            BoneInterpreterValue candidate;
             bool made = shorter != NULL;
             if (made) {
                 memcpy(shorter, bytes, from);
                 memcpy(shorter + from, bytes + from + chunk, length - from - chunk);
-                made = sol_interpreter_value_text(&candidate, shorter, length - chunk);
+                made = bone_interpreter_value_text(&candidate, shorter, length - chunk);
             }
             free(shorter);
             if (!made) {
@@ -1690,12 +1690,12 @@ static void shrink_text(Shrink *shrink, SolInterpreterValue *slot) {
 }
 
 /* A copy of a list or map without `removed` of its entries from `from`. */
-static bool collection_without(const SolInterpreterValue *source, size_t from, size_t removed,
-    SolInterpreterValue *copy) {
-    size_t width = source->kind == SOL_INTERPRETER_VALUE_MAP ? 2 : 1;
-    const SolInterpreterCollection *items = source->as.collection;
+static bool collection_without(const BoneInterpreterValue *source, size_t from, size_t removed,
+    BoneInterpreterValue *copy) {
+    size_t width = source->kind == BONE_INTERPRETER_VALUE_MAP ? 2 : 1;
+    const BoneInterpreterCollection *items = source->as.collection;
     size_t count = items->count - removed;
-    SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
+    BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
     if (collection != NULL && count != 0) {
         collection->items = calloc(width * count, sizeof(*collection->items));
     }
@@ -1705,20 +1705,20 @@ static bool collection_without(const SolInterpreterValue *source, size_t from, s
     }
     collection->references = 1;
     collection->capacity = width * count;
-    sol_interpreter_value_init(copy);
+    bone_interpreter_value_init(copy);
     copy->kind = source->kind;
     copy->as.collection = collection;
     for (size_t entry = 0; entry < items->count; ++entry) {
         if (entry >= from && entry - from < removed) continue;
-        SolInterpreterValue *slot = &collection->items[width * collection->count];
+        BoneInterpreterValue *slot = &collection->items[width * collection->count];
         bool cloned = true;
         for (size_t part = 0; cloned && part < width; ++part) {
-            cloned = sol_interpreter_value_clone(&slot[part], &items->items[width * entry + part]);
+            cloned = bone_interpreter_value_clone(&slot[part], &items->items[width * entry + part]);
         }
         if (!cloned) {
             /* The entry is not counted yet; its key may be. */
-            sol_interpreter_value_free(&slot[0]);
-            sol_interpreter_value_free(copy);
+            bone_interpreter_value_free(&slot[0]);
+            bone_interpreter_value_free(copy);
             return false;
         }
         ++collection->count;
@@ -1726,16 +1726,16 @@ static bool collection_without(const SolInterpreterValue *source, size_t from, s
     return true;
 }
 
-static void shrink_value(Shrink *shrink, SolInterpreterValue *slot, size_t depth);
+static void shrink_value(Shrink *shrink, BoneInterpreterValue *slot, size_t depth);
 
 /* Leaves out ever smaller runs of entries, first all of them, then shrinks
    each item, or each entry's value: the keys stay as they are, so that they
    stay distinct. */
-static void shrink_collection(Shrink *shrink, SolInterpreterValue *slot, size_t depth) {
+static void shrink_collection(Shrink *shrink, BoneInterpreterValue *slot, size_t depth) {
     for (size_t chunk = slot->as.collection->count; chunk != 0; chunk /= 2) {
         for (size_t from = 0; from + chunk <= slot->as.collection->count;) {
             if (shrink_done(shrink)) return;
-            SolInterpreterValue candidate;
+            BoneInterpreterValue candidate;
             if (!collection_without(slot, from, chunk, &candidate)) {
                 shrink->exhausted = true;
                 return;
@@ -1745,15 +1745,15 @@ static void shrink_collection(Shrink *shrink, SolInterpreterValue *slot, size_t 
     }
     /* A list or map may be shared; its items are changed in a copy of its own. */
     if (slot->as.collection->references != 1) {
-        SolInterpreterValue copy;
+        BoneInterpreterValue copy;
         if (!collection_without(slot, 0, 0, &copy)) {
             shrink->exhausted = true;
             return;
         }
-        sol_interpreter_value_free(slot);
+        bone_interpreter_value_free(slot);
         *slot = copy;
     }
-    size_t width = slot->kind == SOL_INTERPRETER_VALUE_MAP ? 2 : 1;
+    size_t width = slot->kind == BONE_INTERPRETER_VALUE_MAP ? 2 : 1;
     for (size_t entry = 0; entry < slot->as.collection->count; ++entry) {
         shrink_value(shrink, &slot->as.collection->items[width * entry + width - 1], depth + 1);
     }
@@ -1761,26 +1761,26 @@ static void shrink_collection(Shrink *shrink, SolInterpreterValue *slot, size_t 
 
 /* Tries the variants with fewer fields than the one in place, built from the
    smallest values. */
-static void shrink_variant(Shrink *shrink, SolInterpreterValue *slot) {
+static void shrink_variant(Shrink *shrink, BoneInterpreterValue *slot) {
     Generator *generator = shrink->generator;
-    const SolIr *ir = generator->ir;
-    SolIrDefinitionId type = slot->as.aggregate.definition;
+    const BoneIr *ir = generator->ir;
+    BoneIrDefinitionId type = slot->as.aggregate.definition;
     if (type >= ir->definition_count
         || ir->definitions[type].generic_parameters.count != 0) return;
-    const SolIrDefinition *definition = &ir->definitions[type];
+    const BoneIrDefinition *definition = &ir->definitions[type];
     for (size_t index = 0; index < definition->variants.count && !shrink_done(shrink);
         ++index) {
-        SolIrVariantId variant = definition->variants.offset + index;
-        const SolIrVariant *simpler = &ir->variants[variant];
+        BoneIrVariantId variant = definition->variants.offset + index;
+        const BoneIrVariant *simpler = &ir->variants[variant];
         if (simpler->fields.count >= ir->variants[slot->as.aggregate.variant].fields.count) {
             continue;
         }
-        SolInterpreterValue candidate;
-        sol_interpreter_value_init(&candidate);
-        candidate.kind = SOL_INTERPRETER_VALUE_ENUM;
+        BoneInterpreterValue candidate;
+        bone_interpreter_value_init(&candidate);
+        candidate.kind = BONE_INTERPRETER_VALUE_ENUM;
         candidate.as.aggregate.definition = type;
         candidate.as.aggregate.variant = variant;
-        generator->nodes = SOL_BEHAVIOR_INPUT_NODES;
+        generator->nodes = BONE_BEHAVIOR_INPUT_NODES;
         generator->seen_count = 0;
         generator->boundary = SIZE_MAX;
         bool built = generate_fields(generator, NULL, ir->fields + simpler->fields.offset,
@@ -1788,7 +1788,7 @@ static void shrink_variant(Shrink *shrink, SolInterpreterValue *slot) {
         generator->unsupported = NULL;
         generator->rejected = false;
         if (!built) {
-            sol_interpreter_value_free(&candidate);
+            bone_interpreter_value_free(&candidate);
             if (generator->exhausted) shrink->exhausted = true;
             continue;
         }
@@ -1796,36 +1796,36 @@ static void shrink_variant(Shrink *shrink, SolInterpreterValue *slot) {
     }
 }
 
-static void shrink_value(Shrink *shrink, SolInterpreterValue *slot, size_t depth) {
+static void shrink_value(Shrink *shrink, BoneInterpreterValue *slot, size_t depth) {
     if (depth > 64 || shrink_done(shrink)) return;
     switch (slot->kind) {
-        case SOL_INTERPRETER_VALUE_INT64:
+        case BONE_INTERPRETER_VALUE_INT64:
             shrink_integer(shrink, slot);
             break;
-        case SOL_INTERPRETER_VALUE_BOOL:
+        case BONE_INTERPRETER_VALUE_BOOL:
             if (slot->as.boolean) {
-                SolInterpreterValue candidate;
-                (void)sol_interpreter_value_bool(&candidate, false);
+                BoneInterpreterValue candidate;
+                (void)bone_interpreter_value_bool(&candidate, false);
                 (void)shrink_try(shrink, slot, &candidate);
             }
             break;
-        case SOL_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_TEXT:
             shrink_text(shrink, slot);
             break;
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP:
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP:
             shrink_collection(shrink, slot, depth);
             break;
-        case SOL_INTERPRETER_VALUE_ENUM:
+        case BONE_INTERPRETER_VALUE_ENUM:
             shrink_variant(shrink, slot);
             /* fall through */
-        case SOL_INTERPRETER_VALUE_TUPLE:
-        case SOL_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
             for (size_t index = 0; index < slot->as.aggregate.field_count; ++index) {
                 shrink_value(shrink, &slot->as.aggregate.fields[index], depth + 1);
             }
             break;
-        case SOL_INTERPRETER_VALUE_DISTINCT:
+        case BONE_INTERPRETER_VALUE_DISTINCT:
             shrink_value(shrink, slot->as.distinct.value, depth + 1);
             break;
         default:
@@ -1845,8 +1845,8 @@ static void shrink_input(Shrink *shrink) {
 }
 
 /* "a = 1, b = 2" */
-static void render_input(Text *input, const SolIr *ir, const SolIrCallable *callable,
-    const SolInterpreterValue *arguments, size_t count) {
+static void render_input(Text *input, const BoneIr *ir, const BoneIrCallable *callable,
+    const BoneInterpreterValue *arguments, size_t count) {
     for (size_t index = 0; index < count; ++index) {
         if (index != 0) text_append_string(input, ", ");
         text_append_string(input, ir->locals[ir->roots[callable->parameters.offset + index]].name);
@@ -1855,15 +1855,15 @@ static void render_input(Text *input, const SolIr *ir, const SolIrCallable *call
     }
 }
 
-static bool same_span(SolSpan left, SolSpan right) {
+static bool same_span(BoneSpan left, BoneSpan right) {
     return left.start == right.start && left.end == right.end;
 }
 
 /* Clones count values; false when memory runs out. */
-static bool clone_values(SolInterpreterValue *target, const SolInterpreterValue *source,
+static bool clone_values(BoneInterpreterValue *target, const BoneInterpreterValue *source,
     size_t count) {
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_interpreter_value_clone(&target[index], &source[index])) return false;
+        if (!bone_interpreter_value_clone(&target[index], &source[index])) return false;
     }
     return true;
 }
@@ -1881,9 +1881,9 @@ typedef struct {
     bool exhausted;
 } Pair;
 
-static void compare_input(SolBehavior *behavior, const Function *was, const Function *now,
-    const SolInterpreterValue *arguments, size_t count, SolInterpreterValue *translated,
-    SolInterpreterValue *writebacks, Pair *pair) {
+static void compare_input(BoneBehavior *behavior, const Function *was, const Function *now,
+    const BoneInterpreterValue *arguments, size_t count, BoneInterpreterValue *translated,
+    BoneInterpreterValue *writebacks, Pair *pair) {
     run(behavior, was, arguments, writebacks, &pair->was);
     if (pair->was.kind != OUTCOME_OBSERVED) return;
     Translation translation = {.behavior = behavior};
@@ -1922,18 +1922,18 @@ static unsigned abnormal_count(const Pair *pair) {
     return (pair->was.returned ? 0u : 1u) + (pair->now.returned ? 0u : 1u);
 }
 
-/* The difference an input of sol_behavior_compare is shrunk under, and what
+/* The difference an input of bone_behavior_compare is shrunk under, and what
    each version did with the input as it is now. */
 typedef struct {
-    SolBehavior *behavior;
+    BoneBehavior *behavior;
     const Function *was;
     const Function *now;
-    SolInterpreterValue *translated;
-    SolInterpreterValue *writebacks;
+    BoneInterpreterValue *translated;
+    BoneInterpreterValue *writebacks;
     unsigned kind;
     unsigned abnormal;
-    SolInterpreterCode code;
-    SolSpan span;
+    BoneInterpreterCode code;
+    BoneSpan span;
     Pair pair;
 } Difference;
 
@@ -1958,19 +1958,19 @@ static bool still_differs(Shrink *shrink) {
     return same;
 }
 
-static void not_compared(SolBehaviorResult *result, const char *reason) {
-    result->verdict = SOL_BEHAVIOR_NOT_COMPARED;
+static void not_compared(BoneBehaviorResult *result, const char *reason) {
+    result->verdict = BONE_BEHAVIOR_NOT_COMPARED;
     snprintf(result->reason, sizeof(result->reason), "%s", reason);
 }
 
-bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
-    SolSemanticId new_function, SolBehaviorResult *result) {
+bool bone_behavior_compare(BoneBehavior *behavior, BoneSemanticId old_function,
+    BoneSemanticId new_function, BoneBehaviorResult *result) {
     memset(result, 0, sizeof(*result));
-    const SolIr *old_ir = &behavior->old_program->ir;
-    const SolIr *new_ir = &behavior->new_program->ir;
-    SolIrDefinitionId old_definition = function_with_identity(old_ir, old_function);
-    SolIrDefinitionId new_definition_id = function_with_identity(new_ir, new_function);
-    if (old_definition == SOL_IR_NONE || new_definition_id == SOL_IR_NONE) {
+    const BoneIr *old_ir = &behavior->old_program->ir;
+    const BoneIr *new_ir = &behavior->new_program->ir;
+    BoneIrDefinitionId old_definition = function_with_identity(old_ir, old_function);
+    BoneIrDefinitionId new_definition_id = function_with_identity(new_ir, new_function);
+    if (old_definition == BONE_IR_NONE || new_definition_id == BONE_IR_NONE) {
         not_compared(result, "is not a function in both versions");
         return true;
     }
@@ -1984,7 +1984,7 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         not_compared(result, obstacle);
         return true;
     }
-    const SolIrCallable *callable = &old_ir->callables[was.callable];
+    const BoneIrCallable *callable = &old_ir->callables[was.callable];
     size_t count = callable->parameters.count;
     if (new_ir->callables[now.callable].parameters.count != count
         || now.type_argument_count != was.type_argument_count) {
@@ -1996,18 +1996,18 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
     /* The calls the old version's tests make come first, then generated
        inputs. */
     const Calls *tested = &behavior->calls[0][was.callable];
-    SolInterpreterValue *values = calloc(4 * (count == 0 ? 1 : count), sizeof(*values));
+    BoneInterpreterValue *values = calloc(4 * (count == 0 ? 1 : count), sizeof(*values));
     Tried *tried = calloc(1, sizeof(*tried));
     if (values == NULL || tried == NULL) {
         free(values);
         free(tried);
         return false;
     }
-    SolInterpreterValue *arguments = values;
-    SolInterpreterValue *translated = values + count;
-    SolInterpreterValue *writebacks = values + 2 * count;
+    BoneInterpreterValue *arguments = values;
+    BoneInterpreterValue *translated = values + count;
+    BoneInterpreterValue *writebacks = values + 2 * count;
     /* The input shown, shrunk once all are run. */
-    SolInterpreterValue *example = values + 3 * count;
+    BoneInterpreterValue *example = values + 3 * count;
     TypeScope scope = {
         .offset = callable->generic_parameters.offset,
         .count = was.type_argument_count,
@@ -2031,8 +2031,8 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         .writebacks = writebacks,
     };
     size_t from_tests = count == 0 ? 0 : tested->count;
-    size_t wanted = count == 0 ? 1 : SOL_BEHAVIOR_INPUTS;
-    size_t attempts = count == 0 ? 1 : from_tests + SOL_BEHAVIOR_ATTEMPTS;
+    size_t wanted = count == 0 ? 1 : BONE_BEHAVIOR_INPUTS;
+    size_t attempts = count == 0 ? 1 : from_tests + BONE_BEHAVIOR_ATTEMPTS;
     size_t refused = 0;
     size_t unfinished = 0;
     size_t shortest = SIZE_MAX;
@@ -2048,7 +2048,7 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         bool generated = true;
         bool tested_call = attempt < from_tests;
         /* Boundary values first, then random ones. */
-        generator.boundary = !tested_call && attempt - from_tests < SOL_BEHAVIOR_BOUNDARY_INPUTS
+        generator.boundary = !tested_call && attempt - from_tests < BONE_BEHAVIOR_BOUNDARY_INPUTS
             ? attempt - from_tests : SIZE_MAX;
         generator.boundary_draws = 0;
         if (tested_call) {
@@ -2080,7 +2080,7 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         if (pair.was.kind == OUTCOME_UNFINISHED) {
             /* A function that keeps running out of budget is not worth the
                time of every attempt. */
-            if (!tested_call && ++unfinished >= SOL_BEHAVIOR_UNFINISHED) attempts = attempt;
+            if (!tested_call && ++unfinished >= BONE_BEHAVIOR_UNFINISHED) attempts = attempt;
         }
         if (pair.was.kind == OUTCOME_INVALID && !tested_call) stopped = "could not be run";
         if (pair.was.kind != OUTCOME_OBSERVED) goto next;
@@ -2145,11 +2145,11 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
     free(values);
     free(tried);
     if (!complete) {
-        sol_behavior_result_free(result);
+        bone_behavior_result_free(result);
         return false;
     }
     if (stopped != NULL) {
-        sol_behavior_result_free(result);
+        bone_behavior_result_free(result);
         memset(result, 0, sizeof(*result));
         not_compared(result, stopped);
     } else if (result->inputs == 0) {
@@ -2157,20 +2157,20 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
             : unfinished != 0 ? "it did not finish on any generated input"
             : "no input could be generated");
     } else {
-        result->verdict = result->differing != 0 ? SOL_BEHAVIOR_DIFFERS : SOL_BEHAVIOR_SAME;
+        result->verdict = result->differing != 0 ? BONE_BEHAVIOR_DIFFERS : BONE_BEHAVIOR_SAME;
     }
     return true;
 }
 
-static void not_checked(SolBehaviorCheck *check, const char *reason) {
-    check->verdict = SOL_BEHAVIOR_NOT_CHECKED;
+static void not_checked(BoneBehaviorCheck *check, const char *reason) {
+    check->verdict = BONE_BEHAVIOR_NOT_CHECKED;
     snprintf(check->reason, sizeof(check->reason), "%s", reason);
 }
 
 /* Whether the old version stops on the input just as the new one did. */
-static bool stopped_before(SolBehavior *behavior, const Function *was,
-    const SolInterpreterValue *arguments, size_t count, SolInterpreterValue *translated,
-    SolInterpreterValue *writebacks, const Outcome *outcome, bool *exhausted) {
+static bool stopped_before(BoneBehavior *behavior, const Function *was,
+    const BoneInterpreterValue *arguments, size_t count, BoneInterpreterValue *translated,
+    BoneInterpreterValue *writebacks, const Outcome *outcome, bool *exhausted) {
     Translation translation = {.behavior = behavior, .to_old = true};
     bool carried = true;
     for (size_t index = 0; carried && index < count; ++index) {
@@ -2190,19 +2190,19 @@ static bool stopped_before(SolBehavior *behavior, const Function *was,
     return before;
 }
 
-/* The failure an input of sol_behavior_check is shrunk under, and what
+/* The failure an input of bone_behavior_check is shrunk under, and what
    happened on the input as it is now. */
 typedef struct {
-    SolBehavior *behavior;
+    BoneBehavior *behavior;
     const Function *function;
     /* The old version, when the input is given to it too. */
     const Function *was;
-    SolInterpreterValue *translated;
-    SolInterpreterValue *writebacks;
+    BoneInterpreterValue *translated;
+    BoneInterpreterValue *writebacks;
     bool broke_contract;
     bool before;
-    SolInterpreterCode code;
-    SolSpan span;
+    BoneInterpreterCode code;
+    BoneSpan span;
     Text outcome;
 } Failure;
 
@@ -2230,12 +2230,12 @@ static bool still_fails(Shrink *shrink) {
     return same;
 }
 
-bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity,
-    SolSemanticId function_identity, SolBehaviorCheck *check) {
+bool bone_behavior_check(BoneBehavior *behavior, const BoneSemanticId *old_identity,
+    BoneSemanticId function_identity, BoneBehaviorCheck *check) {
     memset(check, 0, sizeof(*check));
-    const SolIr *ir = &behavior->new_program->ir;
-    SolIrDefinitionId definition = function_with_identity(ir, function_identity);
-    if (definition == SOL_IR_NONE) {
+    const BoneIr *ir = &behavior->new_program->ir;
+    BoneIrDefinitionId definition = function_with_identity(ir, function_identity);
+    if (definition == BONE_IR_NONE) {
         not_checked(check, "is not a function");
         return true;
     }
@@ -2246,12 +2246,12 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         return true;
     }
     for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_ENSURES
-            && obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
+        const BoneIrObligation *obligation = &ir->obligations[index];
+        if (obligation->kind == BONE_CONTRACT_ENSURES
+            && obligation->owner_kind == BONE_CONTRACT_OWNER_ITEM
             && obligation->owner == definition) check->has_ensures = true;
     }
-    const SolIrCallable *callable = &ir->callables[function.callable];
+    const BoneIrCallable *callable = &ir->callables[function.callable];
     size_t count = callable->parameters.count;
     check->takes_arguments = count != 0;
     /* The old version, when there is one that takes the same parameters: an
@@ -2259,9 +2259,9 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
        change brought from what was there before. */
     Function was;
     if (old_identity != NULL) {
-        const SolIr *old_ir = &behavior->old_program->ir;
-        SolIrDefinitionId old_definition = function_with_identity(old_ir, *old_identity);
-        check->compared = old_definition != SOL_IR_NONE
+        const BoneIr *old_ir = &behavior->old_program->ir;
+        BoneIrDefinitionId old_definition = function_with_identity(old_ir, *old_identity);
+        check->compared = old_definition != BONE_IR_NONE
             && function_prepare(&was, behavior->old_program, old_definition) == NULL
             && old_ir->callables[was.callable].parameters.count == count
             && was.type_argument_count == function.type_argument_count;
@@ -2270,18 +2270,18 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
     /* The calls the tests of the new version make come first, then generated
        inputs. */
     const Calls *tested = &behavior->calls[1][function.callable];
-    SolInterpreterValue *values = calloc(4 * (count == 0 ? 1 : count), sizeof(*values));
+    BoneInterpreterValue *values = calloc(4 * (count == 0 ? 1 : count), sizeof(*values));
     Tried *tried = calloc(1, sizeof(*tried));
     if (values == NULL || tried == NULL) {
         free(values);
         free(tried);
         return false;
     }
-    SolInterpreterValue *arguments = values;
-    SolInterpreterValue *writebacks = values + count;
-    SolInterpreterValue *translated = values + 2 * count;
+    BoneInterpreterValue *arguments = values;
+    BoneInterpreterValue *writebacks = values + count;
+    BoneInterpreterValue *translated = values + 2 * count;
     /* The input shown, shrunk once all are run. */
-    SolInterpreterValue *example = values + 3 * count;
+    BoneInterpreterValue *example = values + 3 * count;
     TypeScope scope = {
         .offset = callable->generic_parameters.offset,
         .count = function.type_argument_count,
@@ -2305,8 +2305,8 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         .translated = translated, .writebacks = writebacks,
     };
     size_t from_tests = count == 0 ? 0 : tested->count;
-    size_t wanted = count == 0 ? 1 : SOL_BEHAVIOR_INPUTS;
-    size_t attempts = count == 0 ? 1 : from_tests + SOL_BEHAVIOR_ATTEMPTS;
+    size_t wanted = count == 0 ? 1 : BONE_BEHAVIOR_INPUTS;
+    size_t attempts = count == 0 ? 1 : from_tests + BONE_BEHAVIOR_ATTEMPTS;
     size_t refused = 0;
     size_t unfinished = 0;
     size_t shortest = SIZE_MAX;
@@ -2322,7 +2322,7 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         bool generated = true;
         bool tested_call = attempt < from_tests;
         /* Boundary values first, then random ones. */
-        generator.boundary = !tested_call && attempt - from_tests < SOL_BEHAVIOR_BOUNDARY_INPUTS
+        generator.boundary = !tested_call && attempt - from_tests < BONE_BEHAVIOR_BOUNDARY_INPUTS
             ? attempt - from_tests : SIZE_MAX;
         generator.boundary_draws = 0;
         if (tested_call) {
@@ -2353,7 +2353,7 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         run(behavior, &function, arguments, writebacks, &outcome);
         if (outcome.kind == OUTCOME_REFUSED) ++refused;
         if (outcome.kind == OUTCOME_UNFINISHED && !tested_call
-            && ++unfinished >= SOL_BEHAVIOR_UNFINISHED) attempts = attempt;
+            && ++unfinished >= BONE_BEHAVIOR_UNFINISHED) attempts = attempt;
         if (outcome.kind == OUTCOME_INVALID && !tested_call) stopped = "could not be run";
         if (outcome.kind != OUTCOME_OBSERVED) goto next;
         if (outcome.text.failed || outcome.text.bytes == NULL) {
@@ -2422,11 +2422,11 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
     free(values);
     free(tried);
     if (!complete) {
-        sol_behavior_check_free(check);
+        bone_behavior_check_free(check);
         return false;
     }
     if (stopped != NULL) {
-        sol_behavior_check_free(check);
+        bone_behavior_check_free(check);
         bool has_ensures = check->has_ensures;
         bool compared = check->compared;
         memset(check, 0, sizeof(*check));
@@ -2438,12 +2438,12 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
             : unfinished != 0 ? "it did not finish on any generated input"
             : "no input could be generated");
     } else {
-        check->verdict = check->broken != 0 ? SOL_BEHAVIOR_BROKEN : SOL_BEHAVIOR_HONORED;
+        check->verdict = check->broken != 0 ? BONE_BEHAVIOR_BROKEN : BONE_BEHAVIOR_HONORED;
     }
     return true;
 }
 
-void sol_behavior_check_free(SolBehaviorCheck *check) {
+void bone_behavior_check_free(BoneBehaviorCheck *check) {
     if (check == NULL) return;
     free(check->input);
     free(check->outcome);
@@ -2451,7 +2451,7 @@ void sol_behavior_check_free(SolBehaviorCheck *check) {
     check->outcome = NULL;
 }
 
-void sol_behavior_result_free(SolBehaviorResult *result) {
+void bone_behavior_result_free(BoneBehaviorResult *result) {
     if (result == NULL) return;
     free(result->input);
     free(result->was);
@@ -2463,41 +2463,41 @@ void sol_behavior_result_free(SolBehaviorResult *result) {
 
 /* ---- Setting up ------------------------------------------------------------- */
 
-static void collect_literals(SolBehavior *behavior, const SolIr *ir) {
-    add_literals(ir, (SolSpan){0, SIZE_MAX}, behavior->integers, &behavior->integer_count,
-        behavior->texts, &behavior->text_count, SOL_BEHAVIOR_POOL);
+static void collect_literals(BoneBehavior *behavior, const BoneIr *ir) {
+    add_literals(ir, (BoneSpan){0, SIZE_MAX}, behavior->integers, &behavior->integer_count,
+        behavior->texts, &behavior->text_count, BONE_BEHAVIOR_POOL);
 }
 
 /* The functions a value of a type can be had from: those of the program
    itself that take no type parameter and return a record, an enum or a
    distinct type. One that turns out to need a capability or a function is
    dropped when it is first tried. */
-static bool collect_factories(const SolIr *ir, Factory **factories, size_t *factory_count) {
+static bool collect_factories(const BoneIr *ir, Factory **factories, size_t *factory_count) {
     size_t own = ir->definition_count - (ir->prelude_definition_count <= ir->definition_count
         ? ir->prelude_definition_count : ir->definition_count);
     *factories = calloc(own == 0 ? 1 : own, sizeof(**factories));
     if (*factories == NULL) return false;
     for (size_t index = 0; index < own; ++index) {
-        const SolIrDefinition *definition = &ir->definitions[index];
-        if (definition->kind != SOL_IR_DEFINITION_FUNCTION
+        const BoneIrDefinition *definition = &ir->definitions[index];
+        if (definition->kind != BONE_IR_DEFINITION_FUNCTION
             || definition->callable >= ir->callable_count) continue;
-        const SolIrCallable *callable = &ir->callables[definition->callable];
-        if (callable->kind != SOL_IR_CALLABLE_FUNCTION || callable->body == SOL_IR_NONE
+        const BoneIrCallable *callable = &ir->callables[definition->callable];
+        if (callable->kind != BONE_IR_CALLABLE_FUNCTION || callable->body == BONE_IR_NONE
             || callable->generic_parameters.count != 0
             || callable->effect_parameters.count != 0
             || callable->result >= ir->type_count) continue;
-        const SolIrType *result = &ir->types[callable->result];
-        if (result->kind != SOL_IR_TYPE_NOMINAL || result->argument_count != 0
+        const BoneIrType *result = &ir->types[callable->result];
+        if (result->kind != BONE_IR_TYPE_NOMINAL || result->argument_count != 0
             || result->definition >= ir->definition_count) continue;
-        const SolIrDefinition *made = &ir->definitions[result->definition];
-        if (made->intrinsic != SOL_INTRINSIC_NONE
-            || (made->kind != SOL_IR_DEFINITION_RECORD && made->kind != SOL_IR_DEFINITION_ENUM
-                && made->kind != SOL_IR_DEFINITION_DISTINCT
-                && made->kind != SOL_IR_DEFINITION_REFINED)) continue;
+        const BoneIrDefinition *made = &ir->definitions[result->definition];
+        if (made->intrinsic != BONE_INTRINSIC_NONE
+            || (made->kind != BONE_IR_DEFINITION_RECORD && made->kind != BONE_IR_DEFINITION_ENUM
+                && made->kind != BONE_IR_DEFINITION_DISTINCT
+                && made->kind != BONE_IR_DEFINITION_REFINED)) continue;
         bool callable_directly = true;
         for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
             if (ir->locals[ir->roots[callable->parameters.offset + parameter]].access
-                == SOL_ACCESS_EXCLUSIVE) callable_directly = false;
+                == BONE_ACCESS_EXCLUSIVE) callable_directly = false;
         }
         if (!callable_directly) continue;
         (*factories)[(*factory_count)++] = (Factory){
@@ -2507,10 +2507,10 @@ static bool collect_factories(const SolIr *ir, Factory **factories, size_t *fact
     return true;
 }
 
-SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
-    const SolValidatedIr *new_program, uint64_t seed) {
+BoneBehavior *bone_behavior_open(const BoneValidatedIr *old_program,
+    const BoneValidatedIr *new_program, uint64_t seed) {
     if (old_program == NULL || new_program == NULL) return NULL;
-    SolBehavior *behavior = calloc(1, sizeof(*behavior));
+    BoneBehavior *behavior = calloc(1, sizeof(*behavior));
     if (behavior == NULL) return NULL;
     behavior->seed = seed;
     behavior->old_program = old_program;
@@ -2520,11 +2520,11 @@ SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
         behavior->definitions[side] = malloc((definitions == 0 ? 1 : definitions)
             * sizeof(*behavior->definitions[side]));
         if (behavior->definitions[side] == NULL) {
-            sol_behavior_close(behavior);
+            bone_behavior_close(behavior);
             return NULL;
         }
         for (size_t index = 0; index < definitions; ++index) {
-            behavior->definitions[side][index] = SOL_BEHAVIOR_UNMAPPED;
+            behavior->definitions[side][index] = BONE_BEHAVIOR_UNMAPPED;
         }
     }
     /* The old program's literals first: the pools are filled in this order. */
@@ -2534,10 +2534,10 @@ SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
             &behavior->factory_counts[0])
         || !collect_factories(&new_program->ir, &behavior->factories[1],
             &behavior->factory_counts[1])) {
-        sol_behavior_close(behavior);
+        bone_behavior_close(behavior);
         return NULL;
     }
-    behavior->budget = (SolInterpreterRequest){
+    behavior->budget = (BoneInterpreterRequest){
         .limits = {
             .steps = 100000,
             .call_depth = 128,
@@ -2545,23 +2545,23 @@ SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
             .text_bytes = 1024 * 1024,
             .host_calls = 1,
         },
-        .stack_bytes = SOL_BEHAVIOR_STACK_BYTES,
+        .stack_bytes = BONE_BEHAVIOR_STACK_BYTES,
     };
     return behavior;
 }
 
-uint64_t sol_behavior_seed(const SolBehavior *behavior) {
+uint64_t bone_behavior_seed(const BoneBehavior *behavior) {
     return behavior->seed;
 }
 
-void sol_behavior_close(SolBehavior *behavior) {
+void bone_behavior_close(BoneBehavior *behavior) {
     if (behavior == NULL) return;
     free(behavior->definitions[0]);
     free(behavior->definitions[1]);
     free(behavior->factories[0]);
     free(behavior->factories[1]);
     for (size_t side = 0; side < 2; ++side) {
-        const SolIr *ir = side == 0 ? &behavior->old_program->ir : &behavior->new_program->ir;
+        const BoneIr *ir = side == 0 ? &behavior->old_program->ir : &behavior->new_program->ir;
         for (size_t callable = 0; behavior->calls[side] != NULL
             && callable < ir->callable_count; ++callable) {
             Calls *calls = &behavior->calls[side][callable];

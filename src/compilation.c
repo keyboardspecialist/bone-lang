@@ -1,15 +1,15 @@
-#include "sol/compilation.h"
+#include "bone/compilation.h"
 
-#include "sol/contract.h"
-#include "sol/contract_view.h"
-#include "sol/declaration_index.h"
-#include "sol/diagnostic.h"
-#include "sol/hir.h"
-#include "sol/inspection.h"
-#include "sol/interpreter.h"
-#include "sol/lexer.h"
-#include "sol/package.h"
-#include "sol/typecheck.h"
+#include "bone/contract.h"
+#include "bone/contract_view.h"
+#include "bone/declaration_index.h"
+#include "bone/diagnostic.h"
+#include "bone/hir.h"
+#include "bone/inspection.h"
+#include "bone/interpreter.h"
+#include "bone/lexer.h"
+#include "bone/package.h"
+#include "bone/typecheck.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -21,59 +21,59 @@
 #include "host_internal.h"
 
 typedef enum {
-    SOL_SESSION_EMPTY,
-    SOL_SESSION_COMPILED,
-    SOL_SESSION_FAILED,
-    SOL_SESSION_IR_TAKEN,
-} SolSessionState;
+    BONE_SESSION_EMPTY,
+    BONE_SESSION_COMPILED,
+    BONE_SESSION_FAILED,
+    BONE_SESSION_IR_TAKEN,
+} BoneSessionState;
 
-struct SolCompilationSession {
-    SolPackage package;
-    SolDiagnostics diagnostics;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
-    SolValidatedIr *validated;
-    SolResourceBudget resources;
-    SolSessionState state;
-    SolCompilationOutcome outcome;
+struct BoneCompilationSession {
+    BonePackage package;
+    BoneDiagnostics diagnostics;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
+    BoneValidatedIr *validated;
+    BoneResourceBudget resources;
+    BoneSessionState state;
+    BoneCompilationOutcome outcome;
     char error[512];
     bool frontend_live;
 };
 
-static void sol_compilation_frontend_free(SolCompilationSession *session) {
+static void bone_compilation_frontend_free(BoneCompilationSession *session) {
     if (!session->frontend_live) return;
-    sol_contract_table_free(&session->contracts);
-    sol_effect_table_free(&session->effects);
-    sol_type_table_free(&session->types);
-    sol_hir_module_free(&session->hir);
-    sol_diagnostics_free(&session->diagnostics);
-    sol_package_free(&session->package);
+    bone_contract_table_free(&session->contracts);
+    bone_effect_table_free(&session->effects);
+    bone_type_table_free(&session->types);
+    bone_hir_module_free(&session->hir);
+    bone_diagnostics_free(&session->diagnostics);
+    bone_package_free(&session->package);
     session->frontend_live = false;
 }
 
-static SolCompilationOutcome sol_compilation_finish(
-    SolCompilationSession *session,
-    SolCompilationOutcome outcome
+static BoneCompilationOutcome bone_compilation_finish(
+    BoneCompilationSession *session,
+    BoneCompilationOutcome outcome
 ) {
-    sol_resource_end(&session->resources);
+    bone_resource_end(&session->resources);
     session->outcome = outcome;
-    session->state = outcome == SOL_COMPILATION_SUCCEEDED
-        ? SOL_SESSION_COMPILED : SOL_SESSION_FAILED;
+    session->state = outcome == BONE_COMPILATION_SUCCEEDED
+        ? BONE_SESSION_COMPILED : BONE_SESSION_FAILED;
     return outcome;
 }
 
-static void sol_compilation_set_resource_error(SolCompilationSession *session) {
-    const char *failure = sol_resource_failure(&session->resources);
+static void bone_compilation_set_resource_error(BoneCompilationSession *session) {
+    const char *failure = bone_resource_failure(&session->resources);
     if (failure != NULL) {
         snprintf(session->error, sizeof(session->error), "%s", failure);
         /* Internal diagnostics raised once a budget is exhausted are symptoms of
            that limit, which the session error reports; keep source diagnostics. */
-        SolDiagnostics *diagnostics = &session->diagnostics;
+        BoneDiagnostics *diagnostics = &session->diagnostics;
         size_t kept = 0;
         for (size_t index = 0; index < diagnostics->count; ++index) {
-            if (strncmp(diagnostics->items[index].code, "SOL-INTERNAL-", 13) == 0) continue;
+            if (strncmp(diagnostics->items[index].code, "BONE-INTERNAL-", 14) == 0) continue;
             diagnostics->items[kept++] = diagnostics->items[index];
         }
         diagnostics->count = kept;
@@ -83,10 +83,10 @@ static void sol_compilation_set_resource_error(SolCompilationSession *session) {
     }
 }
 
-static bool sol_compilation_has_internal_diagnostic(
-    const SolDiagnostics *diagnostics
+static bool bone_compilation_has_internal_diagnostic(
+    const BoneDiagnostics *diagnostics
 ) {
-    static const char prefix[] = "SOL-INTERNAL-";
+    static const char prefix[] = "BONE-INTERNAL-";
     for (size_t index = 0; index < diagnostics->count; ++index) {
         if (strncmp(diagnostics->items[index].code, prefix,
             sizeof(prefix) - 1) == 0) return true;
@@ -94,33 +94,33 @@ static bool sol_compilation_has_internal_diagnostic(
     return false;
 }
 
-static SolCompilationOutcome sol_compilation_phase_outcome(
-    SolCompilationSession *session,
+static BoneCompilationOutcome bone_compilation_phase_outcome(
+    BoneCompilationSession *session,
     bool completed
 ) {
-    if (sol_resource_failure(&session->resources) != NULL
+    if (bone_resource_failure(&session->resources) != NULL
         || session->diagnostics.allocation_failed
-        || sol_compilation_has_internal_diagnostic(&session->diagnostics)) {
-        return SOL_COMPILATION_RESOURCE_FAILED;
+        || bone_compilation_has_internal_diagnostic(&session->diagnostics)) {
+        return BONE_COMPILATION_RESOURCE_FAILED;
     }
-    if (sol_diagnostics_has_errors(&session->diagnostics)) {
-        return SOL_COMPILATION_REJECTED;
+    if (bone_diagnostics_has_errors(&session->diagnostics)) {
+        return BONE_COMPILATION_REJECTED;
     }
-    return completed ? SOL_COMPILATION_SUCCEEDED : SOL_COMPILATION_RESOURCE_FAILED;
+    return completed ? BONE_COMPILATION_SUCCEEDED : BONE_COMPILATION_RESOURCE_FAILED;
 }
 
-static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session) {
-    SolPackage *package = &session->package;
-    SolDiagnostics *diagnostics = &session->diagnostics;
-    bool completed = !sol_diagnostics_has_errors(diagnostics);
+static BoneCompilationOutcome bone_compilation_run(BoneCompilationSession *session) {
+    BonePackage *package = &session->package;
+    BoneDiagnostics *diagnostics = &session->diagnostics;
+    bool completed = !bone_diagnostics_has_errors(diagnostics);
 
     if (completed && !package->is_directory) {
-        completed = sol_hir_lower(
+        completed = bone_hir_lower(
             &package->source, &package->syntax, &session->hir, diagnostics);
     } else if (completed) {
         /* The root package's files, then its dependencies'. */
         size_t file_count = package->file_count + package->dependency_file_count;
-        SolHirFileScope *scopes = NULL;
+        BoneHirFileScope *scopes = NULL;
         if (file_count <= SIZE_MAX / sizeof(*scopes)) {
             scopes = malloc(file_count * sizeof(*scopes));
         }
@@ -128,7 +128,7 @@ static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session)
             completed = false;
         } else {
             for (size_t index = 0; index < file_count; ++index) {
-                scopes[index] = (SolHirFileScope){
+                scopes[index] = (BoneHirFileScope){
                     .module_name = package->files[index].module_name,
                     .import_start = package->files[index].import_start,
                     .import_count = package->files[index].import_count,
@@ -137,121 +137,121 @@ static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session)
                     .package = package->files[index].package,
                 };
             }
-            completed = sol_hir_lower_packages(
+            completed = bone_hir_lower_packages(
                 &package->source, &package->syntax, scopes, file_count,
                 package->packages, package->package_count, &session->hir, diagnostics);
             free(scopes);
         }
     }
-    SolCompilationOutcome outcome = sol_compilation_phase_outcome(session, completed);
-    if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
-    completed = sol_type_check(
+    BoneCompilationOutcome outcome = bone_compilation_phase_outcome(session, completed);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
+    completed = bone_type_check(
         &package->source, &package->syntax, &session->hir, &session->types,
         diagnostics);
-    outcome = sol_compilation_phase_outcome(session, completed);
-    if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
-    completed = sol_effect_check(
+    outcome = bone_compilation_phase_outcome(session, completed);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
+    completed = bone_effect_check(
         &package->source, &package->syntax, &session->hir, &session->types,
         &session->effects, diagnostics);
-    outcome = sol_compilation_phase_outcome(session, completed);
-    if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
-    completed = sol_contract_lower(
+    outcome = bone_compilation_phase_outcome(session, completed);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
+    completed = bone_contract_lower(
         &package->source, &package->syntax, &session->hir, &session->types,
         &session->effects, &session->contracts, diagnostics);
-    outcome = sol_compilation_phase_outcome(session, completed);
-    if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
-    completed = sol_ir_lower_scoped(
+    outcome = bone_compilation_phase_outcome(session, completed);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
+    completed = bone_ir_lower_scoped(
         &package->source, &package->syntax, &session->hir, &session->types,
         &session->effects, &session->contracts,
         package->is_directory ? package->files : NULL,
         package->is_directory ? package->file_count + package->dependency_file_count : 0,
         &session->validated->ir, diagnostics);
-    return sol_compilation_phase_outcome(session, completed);
+    return bone_compilation_phase_outcome(session, completed);
 }
 
-SolCompilationSession *sol_compilation_create(void) {
-    SolCompilationLimits limits;
-    sol_compilation_limits_default(&limits);
-    return sol_compilation_create_with_limits(&limits);
+BoneCompilationSession *bone_compilation_create(void) {
+    BoneCompilationLimits limits;
+    bone_compilation_limits_default(&limits);
+    return bone_compilation_create_with_limits(&limits);
 }
 
-SolCompilationSession *sol_compilation_create_with_limits(
-    const SolCompilationLimits *limits
+BoneCompilationSession *bone_compilation_create_with_limits(
+    const BoneCompilationLimits *limits
 ) {
     if (limits == NULL) return NULL;
-    SolCompilationSession *session = calloc(1, sizeof(*session));
+    BoneCompilationSession *session = calloc(1, sizeof(*session));
     if (session == NULL) return NULL;
-    sol_package_init(&session->package);
-    sol_diagnostics_init(&session->diagnostics);
-    sol_hir_module_init(&session->hir);
-    sol_type_table_init(&session->types);
-    sol_effect_table_init(&session->effects);
-    sol_contract_table_init(&session->contracts);
+    bone_package_init(&session->package);
+    bone_diagnostics_init(&session->diagnostics);
+    bone_hir_module_init(&session->hir);
+    bone_type_table_init(&session->types);
+    bone_effect_table_init(&session->effects);
+    bone_contract_table_init(&session->contracts);
     session->frontend_live = true;
-    session->state = SOL_SESSION_EMPTY;
-    session->outcome = SOL_COMPILATION_INVALID_ARGUMENT;
+    session->state = BONE_SESSION_EMPTY;
+    session->outcome = BONE_COMPILATION_INVALID_ARGUMENT;
     session->resources.limits = *limits;
     return session;
 }
 
-static bool sol_compilation_begin(SolCompilationSession *session) {
+static bool bone_compilation_begin(BoneCompilationSession *session) {
     if (session == NULL) return false;
-    if (session->state != SOL_SESSION_EMPTY) {
+    if (session->state != BONE_SESSION_EMPTY) {
         snprintf(session->error, sizeof(session->error),
             "compilation session has already been used");
         return false;
     }
-    sol_resource_begin(&session->resources);
+    bone_resource_begin(&session->resources);
     session->validated = malloc(sizeof(*session->validated));
     if (session->validated == NULL) {
-        sol_compilation_finish(session, SOL_COMPILATION_RESOURCE_FAILED);
-        sol_compilation_set_resource_error(session);
+        bone_compilation_finish(session, BONE_COMPILATION_RESOURCE_FAILED);
+        bone_compilation_set_resource_error(session);
         return false;
     }
-    sol_ir_init(&session->validated->ir);
+    bone_ir_init(&session->validated->ir);
     session->error[0] = '\0';
     return true;
 }
 
-SolCompilationOutcome sol_compilation_compile_path(
-    SolCompilationSession *session,
+BoneCompilationOutcome bone_compilation_compile_path(
+    BoneCompilationSession *session,
     const char *path
 ) {
     if (session == NULL || path == NULL) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
             "compilation path must not be null");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
-    if (session->state != SOL_SESSION_EMPTY) {
+    if (session->state != BONE_SESSION_EMPTY) {
         snprintf(session->error, sizeof(session->error),
             "compilation session has already been used");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
-    if (!sol_compilation_begin(session)) {
+    if (!bone_compilation_begin(session)) {
         return session->outcome;
     }
-    if (!sol_package_load(
+    if (!bone_package_load(
         &session->package, path, &session->diagnostics, session->error,
         sizeof(session->error)
     )) {
-        SolCompilationOutcome outcome = sol_resource_failure(&session->resources) != NULL
+        BoneCompilationOutcome outcome = bone_resource_failure(&session->resources) != NULL
             || session->diagnostics.allocation_failed
-            || sol_compilation_has_internal_diagnostic(&session->diagnostics)
-            ? SOL_COMPILATION_RESOURCE_FAILED : SOL_COMPILATION_LOAD_FAILED;
-        if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
-            sol_compilation_set_resource_error(session);
+            || bone_compilation_has_internal_diagnostic(&session->diagnostics)
+            ? BONE_COMPILATION_RESOURCE_FAILED : BONE_COMPILATION_LOAD_FAILED;
+        if (outcome == BONE_COMPILATION_RESOURCE_FAILED) {
+            bone_compilation_set_resource_error(session);
         }
-        return sol_compilation_finish(session, outcome);
+        return bone_compilation_finish(session, outcome);
     }
-    SolCompilationOutcome outcome = sol_compilation_run(session);
-    if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
-        sol_compilation_set_resource_error(session);
+    BoneCompilationOutcome outcome = bone_compilation_run(session);
+    if (outcome == BONE_COMPILATION_RESOURCE_FAILED) {
+        bone_compilation_set_resource_error(session);
     }
-    return sol_compilation_finish(session, outcome);
+    return bone_compilation_finish(session, outcome);
 }
 
-SolCompilationOutcome sol_compilation_compile_files(
-    SolCompilationSession *session,
+BoneCompilationOutcome bone_compilation_compile_files(
+    BoneCompilationSession *session,
     const char *root,
     bool is_directory,
     size_t count,
@@ -262,58 +262,58 @@ SolCompilationOutcome sol_compilation_compile_files(
         || (!is_directory && count != 1)) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
             "compilation files are invalid");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
     for (size_t index = 0; index < count; ++index) {
         if (paths[index] == NULL || texts[index] == NULL) {
             snprintf(session->error, sizeof(session->error),
                 "compilation file paths and texts must not be null");
-            return SOL_COMPILATION_INVALID_ARGUMENT;
+            return BONE_COMPILATION_INVALID_ARGUMENT;
         }
     }
-    if (session->state != SOL_SESSION_EMPTY) {
+    if (session->state != BONE_SESSION_EMPTY) {
         snprintf(session->error, sizeof(session->error),
             "compilation session has already been used");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
-    if (!sol_compilation_begin(session)) {
+    if (!bone_compilation_begin(session)) {
         return session->outcome;
     }
-    if (!sol_package_load_texts(
+    if (!bone_package_load_texts(
         &session->package, root, is_directory, count, paths, texts,
         &session->diagnostics, session->error, sizeof(session->error)
     )) {
-        SolCompilationOutcome outcome = sol_resource_failure(&session->resources) != NULL
+        BoneCompilationOutcome outcome = bone_resource_failure(&session->resources) != NULL
             || session->diagnostics.allocation_failed
-            || sol_compilation_has_internal_diagnostic(&session->diagnostics)
-            ? SOL_COMPILATION_RESOURCE_FAILED : SOL_COMPILATION_LOAD_FAILED;
-        if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
-            sol_compilation_set_resource_error(session);
+            || bone_compilation_has_internal_diagnostic(&session->diagnostics)
+            ? BONE_COMPILATION_RESOURCE_FAILED : BONE_COMPILATION_LOAD_FAILED;
+        if (outcome == BONE_COMPILATION_RESOURCE_FAILED) {
+            bone_compilation_set_resource_error(session);
         }
-        return sol_compilation_finish(session, outcome);
+        return bone_compilation_finish(session, outcome);
     }
-    SolCompilationOutcome outcome = sol_compilation_run(session);
-    if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
-        sol_compilation_set_resource_error(session);
+    BoneCompilationOutcome outcome = bone_compilation_run(session);
+    if (outcome == BONE_COMPILATION_RESOURCE_FAILED) {
+        bone_compilation_set_resource_error(session);
     }
-    return sol_compilation_finish(session, outcome);
+    return bone_compilation_finish(session, outcome);
 }
 
-SolCompilationOutcome sol_compilation_compile_text(
-    SolCompilationSession *session,
+BoneCompilationOutcome bone_compilation_compile_text(
+    BoneCompilationSession *session,
     const char *path,
     const char *text
 ) {
     if (session == NULL || path == NULL || text == NULL) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
             "compilation path and text must not be null");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
-    return sol_compilation_compile_source(session, path, text, strlen(text));
+    return bone_compilation_compile_source(session, path, text, strlen(text));
 }
 
-SolCompilationOutcome sol_compilation_compile_source(
-    SolCompilationSession *session,
+BoneCompilationOutcome bone_compilation_compile_source(
+    BoneCompilationSession *session,
     const char *path,
     const void *bytes,
     size_t length
@@ -321,20 +321,20 @@ SolCompilationOutcome sol_compilation_compile_source(
     if (session == NULL || path == NULL || bytes == NULL) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
             "compilation path and source bytes must not be null");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
     if (length == SIZE_MAX || memchr(bytes, '\0', length) != NULL) {
         snprintf(session->error, sizeof(session->error),
             length == SIZE_MAX ? "compilation source is too large"
                                : "compilation source contains an embedded NUL byte");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
-    if (session->state != SOL_SESSION_EMPTY) {
+    if (session->state != BONE_SESSION_EMPTY) {
         snprintf(session->error, sizeof(session->error),
             "compilation session has already been used");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
-    if (!sol_compilation_begin(session)) {
+    if (!bone_compilation_begin(session)) {
         return session->outcome;
     }
     char *text = malloc(length + 1);
@@ -344,33 +344,33 @@ SolCompilationOutcome sol_compilation_compile_source(
     }
     const char *const paths[] = {path};
     const char *const texts[] = {text};
-    bool completed = text != NULL && sol_package_load_texts(
+    bool completed = text != NULL && bone_package_load_texts(
         &session->package, path, false, 1, paths, texts,
         &session->diagnostics, session->error, sizeof(session->error));
     free(text);
-    SolCompilationOutcome outcome = sol_compilation_phase_outcome(session, completed);
-    if (outcome == SOL_COMPILATION_SUCCEEDED) outcome = sol_compilation_run(session);
-    if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
-        sol_compilation_set_resource_error(session);
+    BoneCompilationOutcome outcome = bone_compilation_phase_outcome(session, completed);
+    if (outcome == BONE_COMPILATION_SUCCEEDED) outcome = bone_compilation_run(session);
+    if (outcome == BONE_COMPILATION_RESOURCE_FAILED) {
+        bone_compilation_set_resource_error(session);
     }
-    return sol_compilation_finish(session, outcome);
+    return bone_compilation_finish(session, outcome);
 }
 
-static bool sol_compilation_frontend_available(const SolCompilationSession *session) {
-    return session != NULL && session->state != SOL_SESSION_EMPTY
-        && session->state != SOL_SESSION_IR_TAKEN && session->frontend_live;
+static bool bone_compilation_frontend_available(const BoneCompilationSession *session) {
+    return session != NULL && session->state != BONE_SESSION_EMPTY
+        && session->state != BONE_SESSION_IR_TAKEN && session->frontend_live;
 }
 
-bool sol_compilation_summary(
-    const SolCompilationSession *session,
-    SolCompilationSummary *summary
+bool bone_compilation_summary(
+    const BoneCompilationSession *session,
+    BoneCompilationSummary *summary
 ) {
-    if (!sol_compilation_frontend_available(session) || summary == NULL) return false;
+    if (!bone_compilation_frontend_available(session) || summary == NULL) return false;
     size_t declaration_count = 0;
     for (size_t index = 0; index < session->package.file_count; ++index) {
         declaration_count += session->package.files[index].item_count;
     }
-    *summary = (SolCompilationSummary){
+    *summary = (BoneCompilationSummary){
         .path = session->package.path,
         .is_directory = session->package.is_directory,
         .file_count = session->package.file_count,
@@ -386,23 +386,23 @@ bool sol_compilation_summary(
     return true;
 }
 
-size_t sol_compilation_diagnostic_count(const SolCompilationSession *session) {
-    return sol_compilation_frontend_available(session)
+size_t bone_compilation_diagnostic_count(const BoneCompilationSession *session) {
+    return bone_compilation_frontend_available(session)
         ? session->diagnostics.count : 0;
 }
 
-bool sol_compilation_diagnostic_at(
-    const SolCompilationSession *session,
+bool bone_compilation_diagnostic_at(
+    const BoneCompilationSession *session,
     size_t index,
-    SolCompilationDiagnosticView *diagnostic
+    BoneCompilationDiagnosticView *diagnostic
 ) {
-    if (!sol_compilation_frontend_available(session) || diagnostic == NULL
+    if (!bone_compilation_frontend_available(session) || diagnostic == NULL
         || index >= session->diagnostics.count) return false;
-    const SolDiagnostic *entry = &session->diagnostics.items[index];
-    *diagnostic = (SolCompilationDiagnosticView){
-        .severity = entry->severity == SOL_SEVERITY_WARNING
-            ? SOL_COMPILATION_DIAGNOSTIC_WARNING
-            : SOL_COMPILATION_DIAGNOSTIC_ERROR,
+    const BoneDiagnostic *entry = &session->diagnostics.items[index];
+    *diagnostic = (BoneCompilationDiagnosticView){
+        .severity = entry->severity == BONE_SEVERITY_WARNING
+            ? BONE_COMPILATION_DIAGNOSTIC_WARNING
+            : BONE_COMPILATION_DIAGNOSTIC_ERROR,
         .span = {entry->span.start, entry->span.end},
         .code = entry->code,
         .message = entry->message,
@@ -410,124 +410,124 @@ bool sol_compilation_diagnostic_at(
     return true;
 }
 
-bool sol_compilation_diagnostics_render_human(
+bool bone_compilation_diagnostics_render_human(
     FILE *stream,
-    const SolCompilationSession *session
+    const BoneCompilationSession *session
 ) {
-    if (stream == NULL || !sol_compilation_frontend_available(session)) return false;
-    sol_package_diagnostics_render_human(
+    if (stream == NULL || !bone_compilation_frontend_available(session)) return false;
+    bone_package_diagnostics_render_human(
         stream, &session->package, &session->diagnostics);
     return ferror(stream) == 0;
 }
 
-bool sol_compilation_diagnostics_render_json(
+bool bone_compilation_diagnostics_render_json(
     FILE *stream,
-    const SolCompilationSession *session
+    const BoneCompilationSession *session
 ) {
-    if (stream == NULL || !sol_compilation_frontend_available(session)) return false;
-    sol_package_diagnostics_render_json(
+    if (stream == NULL || !bone_compilation_frontend_available(session)) return false;
+    bone_package_diagnostics_render_json(
         stream, &session->package, &session->diagnostics);
     return ferror(stream) == 0;
 }
 
-bool sol_compilation_inspection_render(
+bool bone_compilation_inspection_render(
     FILE *stream,
-    const SolCompilationSession *session
+    const BoneCompilationSession *session
 ) {
     return stream != NULL && session != NULL
-        && session->state == SOL_SESSION_COMPILED && session->frontend_live
-        && sol_inspection_render(stream, &session->package, &session->hir,
+        && session->state == BONE_SESSION_COMPILED && session->frontend_live
+        && bone_inspection_render(stream, &session->package, &session->hir,
             &session->types, &session->effects, &session->contracts,
             &session->diagnostics);
 }
 
-bool sol_compilation_contract_view_render(
-    const SolCompilationSession *session,
+bool bone_compilation_contract_view_render(
+    const BoneCompilationSession *session,
     bool all,
-    SolContractView *view
+    BoneContractView *view
 ) {
     return view != NULL && session != NULL
-        && session->state == SOL_SESSION_COMPILED && session->frontend_live
-        && sol_contract_view_render(&session->package, all, view);
+        && session->state == BONE_SESSION_COMPILED && session->frontend_live
+        && bone_contract_view_render(&session->package, all, view);
 }
 
-bool sol_compilation_contract_view_render_targets(
-    const SolCompilationSession *session,
+bool bone_compilation_contract_view_render_targets(
+    const BoneCompilationSession *session,
     bool all,
     bool targets,
-    SolContractView *view
+    BoneContractView *view
 ) {
-    return sol_compilation_contract_view_render_noted(session, all, targets, NULL, NULL, view);
+    return bone_compilation_contract_view_render_noted(session, all, targets, NULL, NULL, view);
 }
 
-bool sol_compilation_contract_view_render_noted(
-    const SolCompilationSession *session,
+bool bone_compilation_contract_view_render_noted(
+    const BoneCompilationSession *session,
     bool all,
     bool targets,
-    SolContractViewNote note,
+    BoneContractViewNote note,
     void *context,
-    SolContractView *view
+    BoneContractView *view
 ) {
-    if (view == NULL || session == NULL || session->state != SOL_SESSION_COMPILED
+    if (view == NULL || session == NULL || session->state != BONE_SESSION_COMPILED
         || !session->frontend_live) return false;
-    SolDeclarationIndex index;
-    sol_declaration_index_init(&index);
-    bool complete = sol_declaration_index_build(&index, &session->package, &session->hir)
-        && sol_contract_view_render_noted(&index, &session->package, all, targets, note,
+    BoneDeclarationIndex index;
+    bone_declaration_index_init(&index);
+    bool complete = bone_declaration_index_build(&index, &session->package, &session->hir)
+        && bone_contract_view_render_noted(&index, &session->package, all, targets, note,
             context, view);
-    sol_declaration_index_free(&index);
+    bone_declaration_index_free(&index);
     return complete;
 }
 
-bool sol_compilation_declaration_index(
-    const SolCompilationSession *session,
-    SolDeclarationIndex *index
+bool bone_compilation_declaration_index(
+    const BoneCompilationSession *session,
+    BoneDeclarationIndex *index
 ) {
     return index != NULL && session != NULL
-        && session->state == SOL_SESSION_COMPILED && session->frontend_live
-        && sol_declaration_index_build(index, &session->package, &session->hir);
+        && session->state == BONE_SESSION_COMPILED && session->frontend_live
+        && bone_declaration_index_build(index, &session->package, &session->hir);
 }
 
-const SolValidatedIr *sol_compilation_program(const SolCompilationSession *session) {
-    return session == NULL || session->state != SOL_SESSION_COMPILED
+const BoneValidatedIr *bone_compilation_program(const BoneCompilationSession *session) {
+    return session == NULL || session->state != BONE_SESSION_COMPILED
         ? NULL : session->validated;
 }
 
-const char *sol_compilation_error(const SolCompilationSession *session) {
+const char *bone_compilation_error(const BoneCompilationSession *session) {
     return session == NULL || session->error[0] == '\0' ? NULL : session->error;
 }
 
-const char *sol_compilation_resource_limit(const SolCompilationSession *session) {
-    return session == NULL ? NULL : sol_resource_failure(&session->resources);
+const char *bone_compilation_resource_limit(const BoneCompilationSession *session) {
+    return session == NULL ? NULL : bone_resource_failure(&session->resources);
 }
 
-SolCompilationOutcome sol_compilation_take_ir(
-    SolCompilationSession *session, SolValidatedIr **validated
+BoneCompilationOutcome bone_compilation_take_ir(
+    BoneCompilationSession *session, BoneValidatedIr **validated
 ) {
     if (session == NULL || validated == NULL) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
             "validated IR output must not be null");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
     if (*validated != NULL) {
         snprintf(session->error, sizeof(session->error),
             "validated IR output must be null");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
-    if (session->state != SOL_SESSION_COMPILED || session->validated == NULL) {
+    if (session->state != BONE_SESSION_COMPILED || session->validated == NULL) {
         snprintf(session->error, sizeof(session->error),
             "validated IR is available exactly once after successful compilation");
-        return SOL_COMPILATION_INVALID_ARGUMENT;
+        return BONE_COMPILATION_INVALID_ARGUMENT;
     }
     *validated = session->validated;
     session->validated = NULL;
-    sol_compilation_frontend_free(session);
-    session->state = SOL_SESSION_IR_TAKEN;
-    session->outcome = SOL_COMPILATION_SUCCEEDED;
-    return SOL_COMPILATION_SUCCEEDED;
+    bone_compilation_frontend_free(session);
+    session->state = BONE_SESSION_IR_TAKEN;
+    session->outcome = BONE_COMPILATION_SUCCEEDED;
+    return BONE_COMPILATION_SUCCEEDED;
 }
 
-bool sol_compilation_package(const SolCompilationSession *session, const char **root,
+bool bone_compilation_package(const BoneCompilationSession *session, const char **root,
     bool *is_directory, size_t *file_count) {
     if (session == NULL || !session->frontend_live || session->package.path == NULL) {
         return false;
@@ -538,43 +538,43 @@ bool sol_compilation_package(const SolCompilationSession *session, const char **
     return true;
 }
 
-bool sol_compilation_package_file(const SolCompilationSession *session, size_t index,
+bool bone_compilation_package_file(const BoneCompilationSession *session, size_t index,
     const char **path, const char **text, size_t *length) {
     if (session == NULL || !session->frontend_live || index >= session->package.file_count) {
         return false;
     }
-    const SolPackageFile *file = &session->package.files[index];
+    const BonePackageFile *file = &session->package.files[index];
     *path = file->path;
     *text = file->source.text;
     *length = file->source.length;
     return true;
 }
 
-void sol_compilation_free(SolCompilationSession *session) {
+void bone_compilation_free(BoneCompilationSession *session) {
     if (session == NULL) return;
-    sol_compilation_frontend_free(session);
-    sol_validated_ir_free(session->validated);
+    bone_compilation_frontend_free(session);
+    bone_validated_ir_free(session->validated);
     free(session);
 }
 
-size_t sol_validated_ir_definition_count(const SolValidatedIr *validated) {
+size_t bone_validated_ir_definition_count(const BoneValidatedIr *validated) {
     return validated == NULL ? 0 : validated->ir.definition_count;
 }
 
-size_t sol_validated_ir_file_count(const SolValidatedIr *validated) {
+size_t bone_validated_ir_file_count(const BoneValidatedIr *validated) {
     return validated == NULL ? 0 : validated->ir.file_count;
 }
 
-bool sol_validated_ir_definition_at(
-    const SolValidatedIr *validated,
+bool bone_validated_ir_definition_at(
+    const BoneValidatedIr *validated,
     size_t index,
-    SolValidatedDefinitionView *definition
+    BoneValidatedDefinitionView *definition
 ) {
     if (validated == NULL || definition == NULL
         || index >= validated->ir.definition_count) return false;
-    const SolIrDefinition *entry = &validated->ir.definitions[index];
-    *definition = (SolValidatedDefinitionView){
-        .kind = (SolValidatedDefinitionKind)entry->kind,
+    const BoneIrDefinition *entry = &validated->ir.definitions[index];
+    *definition = (BoneValidatedDefinitionView){
+        .kind = (BoneValidatedDefinitionKind)entry->kind,
         .callable = entry->callable,
         .span = {entry->span.start, entry->span.end},
         .name = entry->name,
@@ -584,22 +584,22 @@ bool sol_validated_ir_definition_at(
     return true;
 }
 
-bool sol_validated_ir_entrypoint(
-    const SolValidatedIr *validated,
-    SolEntrypointView *entrypoint
+bool bone_validated_ir_entrypoint(
+    const BoneValidatedIr *validated,
+    BoneEntrypointView *entrypoint
 ) {
     if (validated == NULL || entrypoint == NULL) return false;
-    const SolIr *ir = &validated->ir;
+    const BoneIr *ir = &validated->ir;
     for (size_t index = 0; index < ir->definition_count; ++index) {
-        const SolIrDefinition *definition = &ir->definitions[index];
+        const BoneIrDefinition *definition = &ir->definitions[index];
         if (!definition->is_entrypoint) continue;
-        const SolIrCallable *callable = &ir->callables[definition->callable];
-        *entrypoint = (SolEntrypointView){
+        const BoneIrCallable *callable = &ir->callables[definition->callable];
+        *entrypoint = (BoneEntrypointView){
             .definition = index,
             .callable = definition->callable,
             .parameter_count = callable->parameters.count,
-            .result = ir->types[callable->result].kind == SOL_IR_TYPE_UNIT
-                ? SOL_ENTRYPOINT_RESULT_UNIT : SOL_ENTRYPOINT_RESULT_INT64,
+            .result = ir->types[callable->result].kind == BONE_IR_TYPE_UNIT
+                ? BONE_ENTRYPOINT_RESULT_UNIT : BONE_ENTRYPOINT_RESULT_INT64,
             .span = {definition->span.start, definition->span.end},
             .name = definition->name,
         };
@@ -608,113 +608,113 @@ bool sol_validated_ir_entrypoint(
     return false;
 }
 
-bool sol_validated_ir_entrypoint_parameter_at(
-    const SolValidatedIr *validated,
+bool bone_validated_ir_entrypoint_parameter_at(
+    const BoneValidatedIr *validated,
     size_t index,
-    SolEntrypointParameterView *parameter
+    BoneEntrypointParameterView *parameter
 ) {
-    SolEntrypointView entrypoint;
-    if (parameter == NULL || !sol_validated_ir_entrypoint(validated, &entrypoint)
+    BoneEntrypointView entrypoint;
+    if (parameter == NULL || !bone_validated_ir_entrypoint(validated, &entrypoint)
         || index >= entrypoint.parameter_count) return false;
-    const SolIr *ir = &validated->ir;
+    const BoneIr *ir = &validated->ir;
     if (entrypoint.callable >= ir->callable_count) return false;
-    const SolIrCallable *callable = &ir->callables[entrypoint.callable];
+    const BoneIrCallable *callable = &ir->callables[entrypoint.callable];
     if (callable->parameters.offset > ir->root_count
         || callable->parameters.count > ir->root_count - callable->parameters.offset)
         return false;
-    SolIrLocalId local_id = ir->roots[callable->parameters.offset + index];
+    BoneIrLocalId local_id = ir->roots[callable->parameters.offset + index];
     if (local_id >= ir->local_count) return false;
-    const SolIrLocal *local = &ir->locals[local_id];
-    if (local->owner != callable->owner || local->kind != SOL_IR_LOCAL_PARAMETER
-        || local->access != SOL_ACCESS_OWNED || local->type >= ir->type_count) return false;
-    *parameter = (SolEntrypointParameterView){
+    const BoneIrLocal *local = &ir->locals[local_id];
+    if (local->owner != callable->owner || local->kind != BONE_IR_LOCAL_PARAMETER
+        || local->access != BONE_ACCESS_OWNED || local->type >= ir->type_count) return false;
+    *parameter = (BoneEntrypointParameterView){
         .capability_definition = SIZE_MAX,
         .name = local->name,
     };
-    const SolIrType *type = &ir->types[local->type];
-    if (type->kind == SOL_IR_TYPE_NOMINAL && type->definition < ir->definition_count
-        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY) {
+    const BoneIrType *type = &ir->types[local->type];
+    if (type->kind == BONE_IR_TYPE_NOMINAL && type->definition < ir->definition_count
+        && ir->definitions[type->definition].kind == BONE_IR_DEFINITION_CAPABILITY) {
         parameter->capability_definition = type->definition;
         parameter->capability = ir->definitions[type->definition].name;
     }
     return true;
 }
 
-static void sol_host_registry_set_error(SolHostRegistry *registry, const char *message) {
+static void bone_host_registry_set_error(BoneHostRegistry *registry, const char *message) {
     if (registry != NULL) {
         (void)snprintf(registry->error, sizeof(registry->error), "%s", message);
     }
 }
 
-static bool sol_host_type_supported(const SolIr *ir, SolIrTypeId id, size_t depth) {
+static bool bone_host_type_supported(const BoneIr *ir, BoneIrTypeId id, size_t depth) {
     if (id >= ir->type_count || depth > ir->type_count) return false;
-    const SolIrType *type = &ir->types[id];
-    if (type->kind == SOL_IR_TYPE_INT64 || type->kind == SOL_IR_TYPE_BOOL
-        || type->kind == SOL_IR_TYPE_TEXT || type->kind == SOL_IR_TYPE_UNIT) return true;
-    SolIrTypeId payload = SOL_IR_NONE;
-    return sol_ir_type_option_payload(ir, id, &payload)
-        && sol_host_type_supported(ir, payload, depth + 1);
+    const BoneIrType *type = &ir->types[id];
+    if (type->kind == BONE_IR_TYPE_INT64 || type->kind == BONE_IR_TYPE_BOOL
+        || type->kind == BONE_IR_TYPE_TEXT || type->kind == BONE_IR_TYPE_UNIT) return true;
+    BoneIrTypeId payload = BONE_IR_NONE;
+    return bone_ir_type_option_payload(ir, id, &payload)
+        && bone_host_type_supported(ir, payload, depth + 1);
 }
 
-bool sol_host_operation_supported_internal(
-    const SolIr *ir,
-    SolIrCallableId callable_id
+bool bone_host_operation_supported_internal(
+    const BoneIr *ir,
+    BoneIrCallableId callable_id
 ) {
     if (callable_id >= ir->callable_count) return false;
-    const SolIrCallable *callable = &ir->callables[callable_id];
-    if (callable->kind != SOL_IR_CALLABLE_CAPABILITY || callable->body != SOL_IR_NONE
+    const BoneIrCallable *callable = &ir->callables[callable_id];
+    if (callable->kind != BONE_IR_CALLABLE_CAPABILITY || callable->body != BONE_IR_NONE
         || callable->generic_parameters.count != 0
         || callable->effect_parameters.count != 0
-        || callable->effect_parameter != SOL_IR_NONE
-        || callable->result_authority_kind != SOL_IR_AUTHORITY_NONE
+        || callable->effect_parameter != BONE_IR_NONE
+        || callable->result_authority_kind != BONE_IR_AUTHORITY_NONE
         || callable->effects.count != 1
-        || !sol_host_type_supported(ir, callable->result, 0)) return false;
-    const SolIrEffect *effect = &ir->effects[callable->effects.offset];
-    if (effect->authority_kind != SOL_IR_AUTHORITY_SELF) return false;
+        || !bone_host_type_supported(ir, callable->result, 0)) return false;
+    const BoneIrEffect *effect = &ir->effects[callable->effects.offset];
+    if (effect->authority_kind != BONE_IR_AUTHORITY_SELF) return false;
     for (size_t index = 0; index < callable->parameters.count; ++index) {
-        SolIrLocalId local = ir->roots[callable->parameters.offset + index];
-        if (local >= ir->local_count || ir->locals[local].access == SOL_ACCESS_EXCLUSIVE
-            || !sol_host_type_supported(ir, ir->locals[local].type, 0)) return false;
+        BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
+        if (local >= ir->local_count || ir->locals[local].access == BONE_ACCESS_EXCLUSIVE
+            || !bone_host_type_supported(ir, ir->locals[local].type, 0)) return false;
     }
     return true;
 }
 
-static SolIrCallableId sol_host_find_operation(
-    const SolIr *ir,
-    SolIrDefinitionId capability,
+static BoneIrCallableId bone_host_find_operation(
+    const BoneIr *ir,
+    BoneIrDefinitionId capability,
     const char *name
 ) {
-    if (capability >= ir->definition_count || name == NULL) return SOL_IR_NONE;
-    const SolIrDefinition *definition = &ir->definitions[capability];
-    SolIrCallableId found = SOL_IR_NONE;
+    if (capability >= ir->definition_count || name == NULL) return BONE_IR_NONE;
+    const BoneIrDefinition *definition = &ir->definitions[capability];
+    BoneIrCallableId found = BONE_IR_NONE;
     for (size_t index = 0; index < definition->members.count; ++index) {
-        SolIrCallableId callable = ir->members[definition->members.offset + index].callable;
+        BoneIrCallableId callable = ir->members[definition->members.offset + index].callable;
         if (callable < ir->callable_count
             && strcmp(ir->callables[callable].name, name) == 0) {
-            if (found != SOL_IR_NONE) return SOL_IR_NONE;
+            if (found != BONE_IR_NONE) return BONE_IR_NONE;
             found = callable;
         }
     }
     return found;
 }
 
-SolHostRegistry *sol_host_registry_create(const SolValidatedIr *validated) {
-    SolEntrypointView entrypoint;
-    if (!sol_validated_ir_entrypoint(validated, &entrypoint)) return NULL;
-    const SolIr *ir = &validated->ir;
-    const SolIrCallable *callable = &ir->callables[entrypoint.callable];
-    if (entrypoint.parameter_count > SOL_HOST_ROOT_LIMIT
-        || callable->effects.count > SOL_HOST_OPERATION_LIMIT) return NULL;
+BoneHostRegistry *bone_host_registry_create(const BoneValidatedIr *validated) {
+    BoneEntrypointView entrypoint;
+    if (!bone_validated_ir_entrypoint(validated, &entrypoint)) return NULL;
+    const BoneIr *ir = &validated->ir;
+    const BoneIrCallable *callable = &ir->callables[entrypoint.callable];
+    if (entrypoint.parameter_count > BONE_HOST_ROOT_LIMIT
+        || callable->effects.count > BONE_HOST_OPERATION_LIMIT) return NULL;
     size_t member_count = 0;
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
-        SolEntrypointParameterView parameter;
-        if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return NULL;
+        BoneEntrypointParameterView parameter;
+        if (!bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return NULL;
         if (parameter.capability == NULL) continue;
         size_t count = ir->definitions[parameter.capability_definition].members.count;
-        if (count > SOL_HOST_OPERATION_LIMIT - member_count) return NULL;
+        if (count > BONE_HOST_OPERATION_LIMIT - member_count) return NULL;
         member_count += count;
     }
-    SolHostRegistry *registry = calloc(1, sizeof(*registry));
+    BoneHostRegistry *registry = calloc(1, sizeof(*registry));
     if (registry == NULL) return NULL;
     registry->validated = validated;
     registry->root_count = entrypoint.parameter_count;
@@ -730,33 +730,33 @@ SolHostRegistry *sol_host_registry_create(const SolValidatedIr *validated) {
         }
     }
     for (size_t index = 0; index < registry->root_count; ++index) {
-        SolEntrypointParameterView parameter;
-        if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) {
-            sol_host_registry_free(registry);
+        BoneEntrypointParameterView parameter;
+        if (!bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) {
+            bone_host_registry_free(registry);
             return NULL;
         }
         registry->roots[index].capability = parameter.capability == NULL
-            ? SOL_IR_NONE : parameter.capability_definition;
-        sol_interpreter_value_init(&registry->roots[index].input);
+            ? BONE_IR_NONE : parameter.capability_definition;
+        bone_interpreter_value_init(&registry->roots[index].input);
     }
     return registry;
 }
 
-void sol_host_registry_free(SolHostRegistry *registry) {
+void bone_host_registry_free(BoneHostRegistry *registry) {
     if (registry == NULL) return;
     for (size_t index = 0; index < registry->root_count; ++index) {
-        sol_interpreter_value_free(&registry->roots[index].input);
+        bone_interpreter_value_free(&registry->roots[index].input);
     }
     free(registry->grants);
     free(registry->roots);
     free(registry);
 }
 
-bool sol_host_registry_bind_root(SolHostRegistry *registry, size_t parameter) {
+bool bone_host_registry_bind_root(BoneHostRegistry *registry, size_t parameter) {
     if (registry == NULL || parameter >= registry->root_count
-        || registry->roots[parameter].capability == SOL_IR_NONE) return false;
+        || registry->roots[parameter].capability == BONE_IR_NONE) return false;
     if (registry->roots[parameter].bound) {
-        sol_host_registry_set_error(registry, "entrypoint capability root is already bound");
+        bone_host_registry_set_error(registry, "entrypoint capability root is already bound");
         return false;
     }
     registry->roots[parameter].bound = true;
@@ -764,37 +764,37 @@ bool sol_host_registry_bind_root(SolHostRegistry *registry, size_t parameter) {
     return true;
 }
 
-bool sol_host_registry_allow(
-    SolHostRegistry *registry,
+bool bone_host_registry_allow(
+    BoneHostRegistry *registry,
     size_t parameter,
     const char *operation,
-    SolHostOperation callback,
+    BoneHostOperation callback,
     void *context
 ) {
     if (registry == NULL || operation == NULL || callback == NULL
         || parameter >= registry->root_count) return false;
-    if (registry->grant_count >= SOL_HOST_OPERATION_LIMIT) {
-        sol_host_registry_set_error(registry, "host operation limit exceeded");
+    if (registry->grant_count >= BONE_HOST_OPERATION_LIMIT) {
+        bone_host_registry_set_error(registry, "host operation limit exceeded");
         return false;
     }
     if (!registry->roots[parameter].bound) {
-        sol_host_registry_set_error(registry,
+        bone_host_registry_set_error(registry,
             "entrypoint capability root must be bound before allowing operations");
         return false;
     }
-    const SolIr *ir = &registry->validated->ir;
-    SolIrCallableId callable = sol_host_find_operation(
+    const BoneIr *ir = &registry->validated->ir;
+    BoneIrCallableId callable = bone_host_find_operation(
         ir, registry->roots[parameter].capability, operation);
-    if (callable == SOL_IR_NONE
-        || !sol_host_operation_supported_internal(ir, callable)) {
-        sol_host_registry_set_error(registry,
+    if (callable == BONE_IR_NONE
+        || !bone_host_operation_supported_internal(ir, callable)) {
+        bone_host_registry_set_error(registry,
             "host operation must be a unique bodyless data-only capability member");
         return false;
     }
     for (size_t index = 0; index < registry->grant_count; ++index) {
         if (registry->grants[index].parameter == parameter
             && registry->grants[index].callable == callable) {
-            sol_host_registry_set_error(registry, "host operation is already allowed");
+            bone_host_registry_set_error(registry, "host operation is already allowed");
             return false;
         }
     }
@@ -802,18 +802,18 @@ bool sol_host_registry_allow(
         size_t capacity = registry->grant_capacity == 0 ? 4 : registry->grant_capacity * 2;
         if (capacity < registry->grant_capacity
             || capacity > SIZE_MAX / sizeof(*registry->grants)) {
-            sol_host_registry_set_error(registry, "host registry is too large");
+            bone_host_registry_set_error(registry, "host registry is too large");
             return false;
         }
-        SolHostGrant *grants = realloc(registry->grants, capacity * sizeof(*grants));
+        BoneHostGrant *grants = realloc(registry->grants, capacity * sizeof(*grants));
         if (grants == NULL) {
-            sol_host_registry_set_error(registry, "host registry allocation failed");
+            bone_host_registry_set_error(registry, "host registry allocation failed");
             return false;
         }
         registry->grants = grants;
         registry->grant_capacity = capacity;
     }
-    registry->grants[registry->grant_count++] = (SolHostGrant){
+    registry->grants[registry->grant_count++] = (BoneHostGrant){
         .parameter = parameter,
         .callable = callable,
         .callback = callback,
@@ -823,36 +823,36 @@ bool sol_host_registry_allow(
     return true;
 }
 
-const char *sol_host_registry_error(const SolHostRegistry *registry) {
+const char *bone_host_registry_error(const BoneHostRegistry *registry) {
     return registry == NULL || registry->error[0] == '\0' ? NULL : registry->error;
 }
 
-bool sol_validated_ir_entrypoint_exit_status(
-    const SolValidatedIr *validated,
-    const SolInterpreterResult *result,
+bool bone_validated_ir_entrypoint_exit_status(
+    const BoneValidatedIr *validated,
+    const BoneInterpreterResult *result,
     int *status
 ) {
-    SolEntrypointView entrypoint;
+    BoneEntrypointView entrypoint;
     if (result == NULL || status == NULL
-        || result->diagnostic.code != SOL_INTERPRETER_OK
-        || !sol_validated_ir_entrypoint(validated, &entrypoint)) return false;
-    if (entrypoint.result == SOL_ENTRYPOINT_RESULT_UNIT) {
-        if (result->value.kind != SOL_INTERPRETER_VALUE_UNIT) return false;
+        || result->diagnostic.code != BONE_INTERPRETER_OK
+        || !bone_validated_ir_entrypoint(validated, &entrypoint)) return false;
+    if (entrypoint.result == BONE_ENTRYPOINT_RESULT_UNIT) {
+        if (result->value.kind != BONE_INTERPRETER_VALUE_UNIT) return false;
         *status = 0;
         return true;
     }
-    if (result->value.kind != SOL_INTERPRETER_VALUE_INT64
+    if (result->value.kind != BONE_INTERPRETER_VALUE_INT64
         || result->value.as.integer < 0 || result->value.as.integer > 255) return false;
     *status = (int)result->value.as.integer;
     return true;
 }
 
-const char *sol_validated_ir_path_at(
-    const SolValidatedIr *validated,
-    SolCompilationSpan span
+const char *bone_validated_ir_path_at(
+    const BoneValidatedIr *validated,
+    BoneCompilationSpan span
 ) {
     if (validated == NULL) return NULL;
-    const SolIr *ir = &validated->ir;
+    const BoneIr *ir = &validated->ir;
     for (size_t index = 0; index < ir->file_count; ++index) {
         if (span.start >= ir->files[index].aggregate_start
             && span.start < ir->files[index].aggregate_end) {
@@ -862,8 +862,8 @@ const char *sol_validated_ir_path_at(
     return ir->source_path;
 }
 
-void sol_validated_ir_free(SolValidatedIr *validated) {
+void bone_validated_ir_free(BoneValidatedIr *validated) {
     if (validated == NULL) return;
-    sol_ir_free(&validated->ir);
+    bone_ir_free(&validated->ir);
     free(validated);
 }

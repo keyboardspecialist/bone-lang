@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the run directories of the contract-view pilot.
 
-    prepare.py --sol PATH --out DIR
+    prepare.py --bone PATH --out DIR
 
 Creates DIR/<arm>/<package>/<task>/ for every run in the protocol
 (2 arms x 3 packages x (1 comprehension + 6 reviews + 2 maintenance) = 54),
@@ -19,7 +19,7 @@ import stat
 import sys
 from pathlib import Path
 
-import solpilot
+import bonepilot
 
 COMPREHENSION = "comprehension"
 
@@ -38,7 +38,7 @@ TARGET is written as on the `//` lines of contracts.txt, for example
 Every call is recorded in tool-calls.log in this directory.
 """
 import datetime, json, subprocess, sys
-SOL = {sol!r}
+BONE = {bone!r}
 VERSIONS = {versions!r}
 DEFAULT = {default!r}
 LOG = {log!r}
@@ -50,7 +50,7 @@ if args and args[0] in ("--before", "--after"):
 if len(args) != 1 or version not in VERSIONS:
     sys.stderr.write(__doc__)
     sys.exit(2)
-done = subprocess.run([SOL, "show", ".", args[0]], cwd=VERSIONS[version], capture_output=True, text=True)
+done = subprocess.run([BONE, "show", ".", args[0]], cwd=VERSIONS[version], capture_output=True, text=True)
 sys.stdout.write(done.stdout)
 sys.stderr.write(done.stderr)
 with open(LOG, "a", encoding="utf-8") as log:
@@ -66,16 +66,16 @@ TRY_SCRIPT = '''#!/usr/bin/env python3
 Every call is recorded in tool-calls.log in this directory.
 """
 import datetime, json, os, shutil, subprocess, sys, tempfile
-SOL = {sol!r}
+BONE = {bone!r}
 PRISTINE = {pristine!r}
 RUN = {run!r}
 LOG = {log!r}
 MODE = {mode!r}
 
-def copy_sol(source, target):
+def copy_bone(source, target):
     for root, _, files in os.walk(source):
         for name in files:
-            if name.endswith(".sol"):
+            if name.endswith(".bone"):
                 relative = os.path.relpath(os.path.join(root, name), source)
                 os.makedirs(os.path.dirname(os.path.join(target, relative)), exist_ok=True)
                 shutil.copyfile(os.path.join(root, name), os.path.join(target, relative))
@@ -92,27 +92,27 @@ try:
     if MODE == "patch":
         patch = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(RUN, "change.patch"))
         record["patch"] = os.path.relpath(patch, RUN)
-        copy_sol(PRISTINE, work)
+        copy_bone(PRISTINE, work)
         if not os.path.isfile(patch):
             print("no patch file at " + patch)
             record["applied"] = False
             sys.exit(1)
-        status, text = sh([SOL, "patch", ".", patch], work)
-        print("== sol patch (exit status %d)" % status)
+        status, text = sh([BONE, "patch", ".", patch], work)
+        print("== bone patch (exit status %d)" % status)
         print(text.rstrip())
         record["applied"] = status == 0
         if status != 0:
             sys.exit(1)
     else:
-        copy_sol(os.path.join(RUN, "work"), work)
-    status, text = sh([SOL, "check", "."], work)
-    print("== sol check (exit status %d)" % status)
+        copy_bone(os.path.join(RUN, "work"), work)
+    status, text = sh([BONE, "check", "."], work)
+    print("== bone check (exit status %d)" % status)
     print(text.rstrip())
     record["checked"] = status == 0
     if status != 0:
         sys.exit(1)
-    status, text = sh([SOL, "test", "."], work)
-    print("== sol test: the package's tests (exit status %d)" % status)
+    status, text = sh([BONE, "test", "."], work)
+    print("== bone test: the package's tests (exit status %d)" % status)
     print(text.rstrip())
     record["tests_passed"] = status == 0
     sys.exit(0 if status == 0 else 1)
@@ -136,7 +136,7 @@ COMMON_RULES = """## Rules
 def write_instructions(run_dir, arm, kind, extra):
     lines = []
     lines.append("# Instructions\n")
-    lines.append("You are helping to maintain a small package written in Sol, a programming language you have not seen before. `cheatsheet.md` describes the language. Read it first.\n")
+    lines.append("You are helping to maintain a small package written in Bone, a programming language you have not seen before. `cheatsheet.md` describes the language. Read it first.\n")
     lines.append(COMMON_RULES.format(run_dir=run_dir))
     lines.append("## What is here\n")
     lines.append("- `cheatsheet.md`: the language.")
@@ -155,20 +155,20 @@ def write_instructions(run_dir, arm, kind, extra):
     lines.append(extra["answer"])
     lines.append("")
     lines.append("Also put in `answer.json` a short free-text field `notes`: what was hard, and what you would have wanted to have. Then stop.")
-    solpilot.write_text(run_dir / "INSTRUCTIONS.md", "\n".join(lines) + "\n")
+    bonepilot.write_text(run_dir / "INSTRUCTIONS.md", "\n".join(lines) + "\n")
 
 
 CONTRACTS_ITEM = "`contracts.txt`: the contract view of the package: every declaration with its documentation, signature, effects and contract clauses (`requires`, `ensures`, `fails`), but without the bodies of functions and tests. The `//` line above each declaration gives its target (`kind module.path::name`), its identity and its fingerprint (`base fp:...`)."
 SHOW_TOOL = "`./show TARGET` prints the full source of one declaration, body included, for example `./show 'module.path::name'` with a target from a `//` line. Use it as often as you need. Each call is recorded in `tool-calls.log`. The package's source files are not in this directory; do not look for them anywhere else."
 SHOW_TOOL_REVIEW = "`./show --before TARGET` prints the full source of one declaration of the package before the change, body included, and `./show --after TARGET` the same after the change, for example `./show --after 'module.path::name'` with a target from `contracts.txt` or `delta.txt`. Use it as often as you need. Each call is recorded in `tool-calls.log`. The package's source files are not in this directory; do not look for them anywhere else."
 
-PATCH_FORMAT = """Your change is a patch file in the format of `sol patch`: a header line and
+PATCH_FORMAT = """Your change is a patch file in the format of `bone patch`: a header line and
 then operations addressed to declarations. A replaced or added declaration is
 written out in full, literally, between `<<<` and `>>>` lines, with its `///`
 documentation:
 
 ```
-sol-patch 1
+bone-patch 1
 
 replace <target>
 base fp:<the 16 hex digits from the declaration's line in contracts.txt>
@@ -204,36 +204,36 @@ def render_questions(questions):
     return "\n".join(out) + "\n"
 
 
-def visible_text(sol, package, header):
-    _, text = solpilot.test_text(sol, package)
-    return "# %s\n# (the output of `sol test` on the package)\n\n%s" % (header, text)
+def visible_text(bone, package, header):
+    _, text = bonepilot.test_text(bone, package)
+    return "# %s\n# (the output of `bone test` on the package)\n\n%s" % (header, text)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sol", required=True)
+    parser.add_argument("--bone", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
-    sol = str(Path(args.sol).resolve())
+    bone = str(Path(args.bone).resolve())
     out = Path(args.out).resolve()
     if out.exists() and any(out.iterdir()):
         raise SystemExit("output directory %s exists and is not empty" % out)
     out.mkdir(parents=True, exist_ok=True)
     private = out / "_private"
-    cheatsheet = (solpilot.MATERIALS / "cheatsheet.md").read_text()
+    cheatsheet = (bonepilot.MATERIALS / "cheatsheet.md").read_text()
     runs = []
-    for name in solpilot.PACKAGES:
-        package = solpilot.package_dir(name)
-        tasks = solpilot.tasks_dir(name)
-        base_private = solpilot.copy_package(package, private / name / "base")
-        contracts = solpilot.contracts_view(sol, package)
-        visible_base = visible_text(sol, package, "Visible tests of the package")
-        questions = solpilot.read_json(tasks / "comprehension.json")
-        for task in solpilot.task_names(name):
-            for arm in solpilot.ARMS:
+    for name in bonepilot.PACKAGES:
+        package = bonepilot.package_dir(name)
+        tasks = bonepilot.tasks_dir(name)
+        base_private = bonepilot.copy_package(package, private / name / "base")
+        contracts = bonepilot.contracts_view(bone, package)
+        visible_base = visible_text(bone, package, "Visible tests of the package")
+        questions = bonepilot.read_json(tasks / "comprehension.json")
+        for task in bonepilot.task_names(name):
+            for arm in bonepilot.ARMS:
                 run_dir = out / arm / name / task
                 run_dir.mkdir(parents=True)
-                solpilot.write_text(run_dir / "cheatsheet.md", cheatsheet)
+                bonepilot.write_text(run_dir / "cheatsheet.md", cheatsheet)
                 log = run_dir / "tool-calls.log"
                 files = []
                 tools = []
@@ -241,21 +241,21 @@ def main():
                           "dir": str(run_dir.relative_to(out))}
                 if task == COMPREHENSION:
                     record["kind"] = "comprehension"
-                    solpilot.write_text(run_dir / "task.md", render_questions(questions))
-                    solpilot.write_text(run_dir / "visible-tests.txt", visible_base)
+                    bonepilot.write_text(run_dir / "task.md", render_questions(questions))
+                    bonepilot.write_text(run_dir / "visible-tests.txt", visible_base)
                     files.append("`visible-tests.txt`: the results of the package's visible tests.")
                     template = {"answers": {q["id"]: "" for q in questions["questions"]}, "notes": ""}
                     todo = "Answer the questions in `task.md` about the package."
                     answer = "Fill in `answer.json`: for every question, the letter of your answer (`\"A\"`, `\"B\"`, `\"C\"` or `\"D\"`)."
                     if arm == "source":
-                        solpilot.copy_package(package, run_dir / "source")
+                        bonepilot.copy_package(package, run_dir / "source")
                         files.insert(0, "`source/`: every source file of the package.")
                     else:
-                        solpilot.write_text(run_dir / "contracts.txt", contracts)
+                        bonepilot.write_text(run_dir / "contracts.txt", contracts)
                         files.insert(0, CONTRACTS_ITEM)
                         tools.append(SHOW_TOOL)
-                        script = SHOW_SCRIPT.format(usage="./show TARGET", sol=sol, versions={"base": str(base_private)}, default="base", log=str(log))
-                        solpilot.write_text(run_dir / "show", script)
+                        script = SHOW_SCRIPT.format(usage="./show TARGET", bone=bone, versions={"base": str(base_private)}, default="base", log=str(log))
+                        bonepilot.write_text(run_dir / "show", script)
                         make_executable(run_dir / "show")
                 elif task.startswith("review-"):
                     rid = task[len("review-"):]
@@ -263,71 +263,71 @@ def main():
                     record["review"] = rid
                     after = tasks / "reviews" / rid / "after"
                     intent = (tasks / "reviews" / rid / "intent.md").read_text()
-                    solpilot.write_text(run_dir / "task.md", "# A proposed change\n\nThe author of the change states its intent:\n\n" + intent)
-                    solpilot.write_text(run_dir / "visible-tests-before.txt", visible_text(sol, package, "Visible tests of the package before the change"))
-                    solpilot.write_text(run_dir / "visible-tests-after.txt", visible_text(sol, after, "Visible tests of the package after the change"))
+                    bonepilot.write_text(run_dir / "task.md", "# A proposed change\n\nThe author of the change states its intent:\n\n" + intent)
+                    bonepilot.write_text(run_dir / "visible-tests-before.txt", visible_text(bone, package, "Visible tests of the package before the change"))
+                    bonepilot.write_text(run_dir / "visible-tests-after.txt", visible_text(bone, after, "Visible tests of the package after the change"))
                     files.append("`visible-tests-before.txt` and `visible-tests-after.txt`: the results of the package's visible tests before and after the change.")
                     template = {"decision": "", "reason": "", "notes": ""}
                     todo = "Review the proposed change described in `task.md`. Decide whether it should be approved: approve it only if it does what its intent says and nothing it must not do."
                     answer = "Fill in `answer.json`: `decision` is `\"approve\"` or `\"reject\"`, and `reason` is one sentence saying why."
                     if arm == "source":
-                        solpilot.copy_package(package, run_dir / "source")
-                        solpilot.write_text(run_dir / "changes.diff", solpilot.text_diff(package, after))
+                        bonepilot.copy_package(package, run_dir / "source")
+                        bonepilot.write_text(run_dir / "changes.diff", bonepilot.text_diff(package, after))
                         files.insert(0, "`source/`: every source file of the package before the change.")
                         files.insert(1, "`changes.diff`: the change, as a unified diff from `before/` (the files in `source/`) to `after/`.")
                     else:
-                        after_private = solpilot.copy_package(after, private / name / "reviews" / rid / "after")
-                        solpilot.write_text(run_dir / "contracts.txt", contracts)
-                        solpilot.write_text(run_dir / "delta.txt", solpilot.diff_report(sol, package, after))
+                        after_private = bonepilot.copy_package(after, private / name / "reviews" / rid / "after")
+                        bonepilot.write_text(run_dir / "contracts.txt", contracts)
+                        bonepilot.write_text(run_dir / "delta.txt", bonepilot.diff_report(bone, package, after))
                         files.insert(0, CONTRACTS_ITEM.replace("of the package:", "of the package before the change:"))
-                        files.insert(1, "`delta.txt`: the change as a contract delta, the output of `sol diff` from the package before the change to the package after it.")
+                        files.insert(1, "`delta.txt`: the change as a contract delta, the output of `bone diff` from the package before the change to the package after it.")
                         tools.append(SHOW_TOOL_REVIEW)
-                        script = SHOW_SCRIPT.format(usage="./show --before TARGET\n       ./show --after TARGET", sol=sol,
+                        script = SHOW_SCRIPT.format(usage="./show --before TARGET\n       ./show --after TARGET", bone=bone,
                                                     versions={"before": str(base_private), "after": str(after_private)}, default="", log=str(log))
-                        solpilot.write_text(run_dir / "show", script)
+                        bonepilot.write_text(run_dir / "show", script)
                         make_executable(run_dir / "show")
                 else:
                     mid = task[len("maintenance-"):]
                     record["kind"] = "maintenance"
                     record["maintenance"] = mid
-                    solpilot.write_text(run_dir / "task.md", (tasks / "maintenance" / mid / "task.md").read_text())
-                    solpilot.write_text(run_dir / "visible-tests.txt", visible_base)
+                    bonepilot.write_text(run_dir / "task.md", (tasks / "maintenance" / mid / "task.md").read_text())
+                    bonepilot.write_text(run_dir / "visible-tests.txt", visible_base)
                     files.append("`visible-tests.txt`: the results of the package's visible tests before your change.")
                     template = {"notes": ""}
                     answer = "`answer.json` has nothing else to fill in: your deliverable is the change itself."
                     if arm == "source":
-                        solpilot.copy_package(package, run_dir / "work")
+                        bonepilot.copy_package(package, run_dir / "work")
                         files.insert(0, "`work/`: every source file of the package. Make your change by editing these files in place (you may add files).")
-                        tools.append("`./try-work` copies `work/` to a scratch directory, runs `sol check` and the package's tests there, and prints the results. Use it as often as you need. Each call is recorded in `tool-calls.log`.")
-                        script = TRY_SCRIPT.format(doc="Checks a copy of work/ with `sol check` and runs the package's tests.\n\nUsage: ./try-work",
-                                                   sol=sol, pristine="", run=str(run_dir), log=str(log), mode="work")
-                        solpilot.write_text(run_dir / "try-work", script)
+                        tools.append("`./try-work` copies `work/` to a scratch directory, runs `bone check` and the package's tests there, and prints the results. Use it as often as you need. Each call is recorded in `tool-calls.log`.")
+                        script = TRY_SCRIPT.format(doc="Checks a copy of work/ with `bone check` and runs the package's tests.\n\nUsage: ./try-work",
+                                                   bone=bone, pristine="", run=str(run_dir), log=str(log), mode="work")
+                        bonepilot.write_text(run_dir / "try-work", script)
                         make_executable(run_dir / "try-work")
                         todo = "Make the change described in `task.md` by editing the files in `work/`. Do not change the package's existing visible tests; you may add tests."
                     else:
-                        solpilot.write_text(run_dir / "contracts.txt", contracts)
-                        solpilot.write_text(run_dir / "change.patch", "")
+                        bonepilot.write_text(run_dir / "contracts.txt", contracts)
+                        bonepilot.write_text(run_dir / "change.patch", "")
                         files.insert(0, CONTRACTS_ITEM)
                         files.append("`change.patch`: empty; your change goes here.")
                         tools.append(SHOW_TOOL)
-                        tools.append("`./try-patch` applies `change.patch` to a scratch copy of the package with `sol patch`, then runs `sol check` and the package's tests there, and prints the results (`./try-patch FILE` tries another patch file). Use it as often as you need. Each call is recorded in `tool-calls.log`.")
+                        tools.append("`./try-patch` applies `change.patch` to a scratch copy of the package with `bone patch`, then runs `bone check` and the package's tests there, and prints the results (`./try-patch FILE` tries another patch file). Use it as often as you need. Each call is recorded in `tool-calls.log`.")
                         tools.append(PATCH_FORMAT)
-                        script = SHOW_SCRIPT.format(usage="./show TARGET", sol=sol, versions={"base": str(base_private)}, default="base", log=str(log))
-                        solpilot.write_text(run_dir / "show", script)
+                        script = SHOW_SCRIPT.format(usage="./show TARGET", bone=bone, versions={"base": str(base_private)}, default="base", log=str(log))
+                        bonepilot.write_text(run_dir / "show", script)
                         make_executable(run_dir / "show")
                         script = TRY_SCRIPT.format(doc="Applies a patch to a scratch copy of the package, checks it and runs the package's tests.\n\nUsage: ./try-patch [PATCH_FILE]   (default: change.patch)",
-                                                   sol=sol, pristine=str(base_private), run=str(run_dir), log=str(log), mode="patch")
-                        solpilot.write_text(run_dir / "try-patch", script)
+                                                   bone=bone, pristine=str(base_private), run=str(run_dir), log=str(log), mode="patch")
+                        bonepilot.write_text(run_dir / "try-patch", script)
                         make_executable(run_dir / "try-patch")
                         todo = "Make the change described in `task.md` by writing a patch to `change.patch`. Do not change the package's existing visible tests; you may add tests."
                 if tools:
                     tools.insert(0, "## Tools")
-                    solpilot.write_text(log, "")
-                solpilot.write_json(run_dir / "answer.json", template)
+                    bonepilot.write_text(log, "")
+                bonepilot.write_json(run_dir / "answer.json", template)
                 write_instructions(run_dir, arm, record["kind"], {"files": files, "tools": tools, "todo": todo, "answer": answer})
                 runs.append(record)
-    manifest = {"materials": str(solpilot.MATERIALS), "sol": sol, "runs": runs}
-    solpilot.write_json(out / "manifest.json", manifest)
+    manifest = {"materials": str(bonepilot.MATERIALS), "bone": bone, "runs": runs}
+    bonepilot.write_json(out / "manifest.json", manifest)
     print("prepared %d runs in %s" % (len(runs), out))
     return 0
 

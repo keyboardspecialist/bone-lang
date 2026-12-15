@@ -1,6 +1,6 @@
-diff -ruN before/pricing.sol after/pricing.sol
---- before/pricing.sol
-+++ after/pricing.sol
+diff -ruN before/pricing.bone after/pricing.bone
+--- before/pricing.bone
++++ after/pricing.bone
 @@ -236,8 +236,9 @@
  
  /// The discount on an order with subtotal on day. The volume discount is

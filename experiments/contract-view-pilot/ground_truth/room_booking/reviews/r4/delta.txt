@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       booking.time::parse_clock  (public)
     implementation:      changed (contract unchanged)
 

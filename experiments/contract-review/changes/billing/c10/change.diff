@@ -1,6 +1,6 @@
-diff -ruN before/commands.sol after/commands.sol
---- before/commands.sol
-+++ after/commands.sol
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
 @@ -25,6 +25,7 @@
  use billing.invoices.format_number
  use billing.invoices.issue
@@ -52,9 +52,9 @@ diff -ruN before/commands.sol after/commands.sol
          }
          show(number) => {
              return try find_invoice(books.invoices, number) recover {
-diff -ruN before/statements.sol after/statements.sol
---- before/statements.sol
-+++ after/statements.sol
+diff -ruN before/statements.bone after/statements.bone
+--- before/statements.bone
++++ after/statements.bone
 @@ -205,6 +205,40 @@
      return lines
  }

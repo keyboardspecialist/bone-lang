@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "first_holds",
@@ -13,7 +13,7 @@
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.sol:6:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.bone:6:12: requires contract was not satisfied\n"
     },
     {
       "name": "put_middle",
@@ -34,14 +34,14 @@
       "args": ["2", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.sol:14:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.bone:14:12: requires contract was not satisfied\n"
     },
     {
       "name": "put_negative",
       "args": ["2", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.sol:14:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.bone:14:12: requires contract was not satisfied\n"
     },
     {
       "name": "equality_holds",
@@ -55,7 +55,7 @@
       "args": ["3", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] list_contracts/main.sol:26:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] list_contracts/main.bone:26:11: ensures contract was not satisfied\n"
     },
     {
       "name": "guarded_index",
@@ -69,7 +69,7 @@
       "args": ["5", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] list_contracts/main.sol:44:21: index 0 is out of range for a list of length 0\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] list_contracts/main.bone:44:21: index 0 is out of range for a list of length 0\n"
     }
   ]
 }

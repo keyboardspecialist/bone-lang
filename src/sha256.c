@@ -1,8 +1,8 @@
-#include "sol/sha256.h"
+#include "bone/sha256.h"
 
 #include <string.h>
 
-static const uint32_t sol_sha256_constants[64] = {
+static const uint32_t bone_sha256_constants[64] = {
     0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u,
     0x923f82a4u, 0xab1c5ed5u, 0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u,
     0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u, 0xe49b69c1u, 0xefbe4786u,
@@ -16,11 +16,11 @@ static const uint32_t sol_sha256_constants[64] = {
     0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u,
 };
 
-static uint32_t sol_sha256_rotate(uint32_t value, unsigned int count) {
+static uint32_t bone_sha256_rotate(uint32_t value, unsigned int count) {
     return (value >> count) | (value << (32u - count));
 }
 
-static void sol_sha256_block(SolSha256 *hash, const unsigned char *block) {
+static void bone_sha256_block(BoneSha256 *hash, const unsigned char *block) {
     uint32_t words[64];
     for (size_t index = 0; index < 16; ++index) {
         words[index] = (uint32_t)block[index * 4] << 24
@@ -29,10 +29,10 @@ static void sol_sha256_block(SolSha256 *hash, const unsigned char *block) {
             | (uint32_t)block[index * 4 + 3];
     }
     for (size_t index = 16; index < 64; ++index) {
-        uint32_t s0 = sol_sha256_rotate(words[index - 15], 7)
-            ^ sol_sha256_rotate(words[index - 15], 18) ^ (words[index - 15] >> 3);
-        uint32_t s1 = sol_sha256_rotate(words[index - 2], 17)
-            ^ sol_sha256_rotate(words[index - 2], 19) ^ (words[index - 2] >> 10);
+        uint32_t s0 = bone_sha256_rotate(words[index - 15], 7)
+            ^ bone_sha256_rotate(words[index - 15], 18) ^ (words[index - 15] >> 3);
+        uint32_t s1 = bone_sha256_rotate(words[index - 2], 17)
+            ^ bone_sha256_rotate(words[index - 2], 19) ^ (words[index - 2] >> 10);
         words[index] = words[index - 16] + s0 + words[index - 7] + s1;
     }
     uint32_t a = hash->state[0];
@@ -44,12 +44,12 @@ static void sol_sha256_block(SolSha256 *hash, const unsigned char *block) {
     uint32_t g = hash->state[6];
     uint32_t h = hash->state[7];
     for (size_t index = 0; index < 64; ++index) {
-        uint32_t s1 = sol_sha256_rotate(e, 6) ^ sol_sha256_rotate(e, 11)
-            ^ sol_sha256_rotate(e, 25);
+        uint32_t s1 = bone_sha256_rotate(e, 6) ^ bone_sha256_rotate(e, 11)
+            ^ bone_sha256_rotate(e, 25);
         uint32_t choice = (e & f) ^ (~e & g);
-        uint32_t first = h + s1 + choice + sol_sha256_constants[index] + words[index];
-        uint32_t s0 = sol_sha256_rotate(a, 2) ^ sol_sha256_rotate(a, 13)
-            ^ sol_sha256_rotate(a, 22);
+        uint32_t first = h + s1 + choice + bone_sha256_constants[index] + words[index];
+        uint32_t s0 = bone_sha256_rotate(a, 2) ^ bone_sha256_rotate(a, 13)
+            ^ bone_sha256_rotate(a, 22);
         uint32_t majority = (a & b) ^ (a & c) ^ (b & c);
         uint32_t second = s0 + majority;
         h = g;
@@ -71,7 +71,7 @@ static void sol_sha256_block(SolSha256 *hash, const unsigned char *block) {
     hash->state[7] += h;
 }
 
-void sol_sha256_init(SolSha256 *hash) {
+void bone_sha256_init(BoneSha256 *hash) {
     static const uint32_t initial[8] = {
         0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
         0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u,
@@ -81,7 +81,7 @@ void sol_sha256_init(SolSha256 *hash) {
     hash->used = 0;
 }
 
-void sol_sha256_update(SolSha256 *hash, const void *bytes, size_t length) {
+void bone_sha256_update(BoneSha256 *hash, const void *bytes, size_t length) {
     const unsigned char *cursor = bytes;
     hash->length += (uint64_t)length;
     while (length != 0) {
@@ -92,25 +92,25 @@ void sol_sha256_update(SolSha256 *hash, const void *bytes, size_t length) {
         cursor += take;
         length -= take;
         if (hash->used == sizeof(hash->block)) {
-            sol_sha256_block(hash, hash->block);
+            bone_sha256_block(hash, hash->block);
             hash->used = 0;
         }
     }
 }
 
-void sol_sha256_final(SolSha256 *hash, unsigned char digest[SOL_SHA256_DIGEST_SIZE]) {
+void bone_sha256_final(BoneSha256 *hash, unsigned char digest[BONE_SHA256_DIGEST_SIZE]) {
     uint64_t bits = hash->length * 8u;
     hash->block[hash->used++] = 0x80;
     if (hash->used > 56) {
         memset(hash->block + hash->used, 0, sizeof(hash->block) - hash->used);
-        sol_sha256_block(hash, hash->block);
+        bone_sha256_block(hash, hash->block);
         hash->used = 0;
     }
     memset(hash->block + hash->used, 0, 56 - hash->used);
     for (size_t index = 0; index < 8; ++index) {
         hash->block[56 + index] = (unsigned char)(bits >> (56 - 8 * index));
     }
-    sol_sha256_block(hash, hash->block);
+    bone_sha256_block(hash, hash->block);
     for (size_t index = 0; index < 8; ++index) {
         digest[index * 4] = (unsigned char)(hash->state[index] >> 24);
         digest[index * 4 + 1] = (unsigned char)(hash->state[index] >> 16);
@@ -119,9 +119,9 @@ void sol_sha256_final(SolSha256 *hash, unsigned char digest[SOL_SHA256_DIGEST_SI
     }
 }
 
-void sol_sha256(const void *bytes, size_t length, unsigned char digest[SOL_SHA256_DIGEST_SIZE]) {
-    SolSha256 hash;
-    sol_sha256_init(&hash);
-    sol_sha256_update(&hash, bytes, length);
-    sol_sha256_final(&hash, digest);
+void bone_sha256(const void *bytes, size_t length, unsigned char digest[BONE_SHA256_DIGEST_SIZE]) {
+    BoneSha256 hash;
+    bone_sha256_init(&hash);
+    bone_sha256_update(&hash, bytes, length);
+    bone_sha256_final(&hash, digest);
 }

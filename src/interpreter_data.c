@@ -20,29 +20,29 @@
 /* Budgets */
 
 static bool charge(Interpreter *interpreter, size_t *used, size_t limit, size_t amount,
-    SolInterpreterCode code, SolSpan span, const char *name) {
+    BoneInterpreterCode code, BoneSpan span, const char *name) {
     if (*used > limit || amount > limit - *used) {
-        sol_interpreter_fail(interpreter, code, span, "%s limit exceeded", name);
+        bone_interpreter_fail(interpreter, code, span, "%s limit exceeded", name);
         return false;
     }
     *used += amount;
     return true;
 }
 
-bool sol_interpreter_charge_steps(Interpreter *interpreter, SolSpan span, size_t steps) {
+bool bone_interpreter_charge_steps(Interpreter *interpreter, BoneSpan span, size_t steps) {
     return charge(interpreter, &interpreter->result->used.steps,
-        interpreter->request->limits.steps, steps, SOL_INTERPRETER_STEP_LIMIT, span, "step");
+        interpreter->request->limits.steps, steps, BONE_INTERPRETER_STEP_LIMIT, span, "step");
 }
 
-bool sol_interpreter_charge_values(Interpreter *interpreter, SolSpan span, size_t nodes) {
+bool bone_interpreter_charge_values(Interpreter *interpreter, BoneSpan span, size_t nodes) {
     return charge(interpreter, &interpreter->result->used.value_nodes,
-        interpreter->request->limits.value_nodes, nodes, SOL_INTERPRETER_VALUE_LIMIT, span,
+        interpreter->request->limits.value_nodes, nodes, BONE_INTERPRETER_VALUE_LIMIT, span,
         "value node");
 }
 
-bool sol_interpreter_charge_text(Interpreter *interpreter, SolSpan span, size_t bytes) {
+bool bone_interpreter_charge_text(Interpreter *interpreter, BoneSpan span, size_t bytes) {
     return charge(interpreter, &interpreter->result->used.text_bytes,
-        interpreter->request->limits.text_bytes, bytes, SOL_INTERPRETER_TEXT_LIMIT, span,
+        interpreter->request->limits.text_bytes, bytes, BONE_INTERPRETER_TEXT_LIMIT, span,
         "text byte");
 }
 
@@ -50,34 +50,34 @@ bool sol_interpreter_charge_text(Interpreter *interpreter, SolSpan span, size_t 
 
 /* A text value that takes ownership of `bytes`, which holds `length` bytes
    and a terminating NUL. */
-static void text_adopt(SolInterpreterValue *value, char *bytes, size_t length) {
-    sol_interpreter_value_init(value);
-    value->kind = SOL_INTERPRETER_VALUE_TEXT;
+static void text_adopt(BoneInterpreterValue *value, char *bytes, size_t length) {
+    bone_interpreter_value_init(value);
+    value->kind = BONE_INTERPRETER_VALUE_TEXT;
     value->as.text.bytes = bytes;
     value->as.text.length = length;
 }
 
-static bool allocation_failed(Interpreter *interpreter, SolSpan span) {
-    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+static bool allocation_failed(Interpreter *interpreter, BoneSpan span) {
+    bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
         "runtime value allocation failed");
     return false;
 }
 
 /* Bytewise order of two texts: negative, zero or positive. For valid UTF-8
    this is the order of their Unicode code points. */
-static int text_compare(const SolInterpreterText *left, const SolInterpreterText *right) {
+static int text_compare(const BoneInterpreterText *left, const BoneInterpreterText *right) {
     size_t shared = left->length < right->length ? left->length : right->length;
     int order = shared == 0 ? 0 : memcmp(left->bytes, right->bytes, shared);
     if (order != 0) return order;
     return left->length < right->length ? -1 : left->length > right->length ? 1 : 0;
 }
 
-bool sol_interpreter_text_binary(Interpreter *interpreter, SolTokenKind operator_kind,
-    const SolInterpreterText *left, const SolInterpreterText *right, SolSpan span,
-    SolInterpreterValue *output) {
-    if (operator_kind == SOL_TOKEN_PLUS) {
+bool bone_interpreter_text_binary(Interpreter *interpreter, BoneTokenKind operator_kind,
+    const BoneInterpreterText *left, const BoneInterpreterText *right, BoneSpan span,
+    BoneInterpreterValue *output) {
+    if (operator_kind == BONE_TOKEN_PLUS) {
         if (left->length >= SIZE_MAX - right->length
-            || !sol_interpreter_charge_text(interpreter, span,
+            || !bone_interpreter_charge_text(interpreter, span,
                 left->length + right->length)) return false;
         char *bytes = malloc(left->length + right->length + 1);
         if (bytes == NULL) return allocation_failed(interpreter, span);
@@ -89,10 +89,10 @@ bool sol_interpreter_text_binary(Interpreter *interpreter, SolTokenKind operator
     }
     int order = text_compare(left, right);
     switch (operator_kind) {
-        case SOL_TOKEN_LESS: return sol_interpreter_value_bool(output, order < 0);
-        case SOL_TOKEN_LESS_EQUAL: return sol_interpreter_value_bool(output, order <= 0);
-        case SOL_TOKEN_GREATER: return sol_interpreter_value_bool(output, order > 0);
-        default: return sol_interpreter_value_bool(output, order >= 0);
+        case BONE_TOKEN_LESS: return bone_interpreter_value_bool(output, order < 0);
+        case BONE_TOKEN_LESS_EQUAL: return bone_interpreter_value_bool(output, order <= 0);
+        case BONE_TOKEN_GREATER: return bone_interpreter_value_bool(output, order > 0);
+        default: return bone_interpreter_value_bool(output, order >= 0);
     }
 }
 
@@ -102,10 +102,10 @@ bool sol_interpreter_text_binary(Interpreter *interpreter, SolTokenKind operator
  * grows by doubling, so building a text piece by piece copies each byte a
  * bounded number of times. Only the bytes added are charged.
  */
-static bool text_append(Interpreter *interpreter, SolInterpreterText *text,
-    const SolInterpreterText *more, SolSpan span) {
+static bool text_append(Interpreter *interpreter, BoneInterpreterText *text,
+    const BoneInterpreterText *more, BoneSpan span) {
     if (more->length >= SIZE_MAX / 2 - text->length - 1
-        || !sol_interpreter_charge_text(interpreter, span, more->length)) return false;
+        || !bone_interpreter_charge_text(interpreter, span, more->length)) return false;
     size_t needed = text->length + more->length + 1;
     if (needed > text->capacity) {
         size_t capacity = needed < 16 ? 16 : needed * 2;
@@ -121,7 +121,7 @@ static bool text_append(Interpreter *interpreter, SolInterpreterText *text,
 }
 
 /* The number of characters: bytes that do not continue one. */
-static int64_t text_length(const SolInterpreterText *text) {
+static int64_t text_length(const BoneInterpreterText *text) {
     int64_t count = 0;
     for (size_t index = 0; index < text->length; ++index) {
         if (((unsigned char)text->bytes[index] & 0xC0) != 0x80) ++count;
@@ -129,14 +129,14 @@ static int64_t text_length(const SolInterpreterText *text) {
     return count;
 }
 
-static bool int_to_text(Interpreter *interpreter, int64_t value, SolSpan span,
-    SolInterpreterValue *result) {
+static bool int_to_text(Interpreter *interpreter, int64_t value, BoneSpan span,
+    BoneInterpreterValue *result) {
     char digits[24];
     int length = snprintf(digits, sizeof(digits), "%lld", (long long)value);
-    if (length < 0 || !sol_interpreter_charge_text(interpreter, span, (size_t)length)) {
+    if (length < 0 || !bone_interpreter_charge_text(interpreter, span, (size_t)length)) {
         return false;
     }
-    if (!sol_interpreter_value_text(result, digits, (size_t)length)) {
+    if (!bone_interpreter_value_text(result, digits, (size_t)length)) {
         return allocation_failed(interpreter, span);
     }
     return true;
@@ -146,9 +146,9 @@ static bool int_to_text(Interpreter *interpreter, int64_t value, SolSpan span,
  * An optional `-`, then one or more decimal digits and nothing else, naming
  * a value of Int64: that value, else none.
  */
-static bool text_to_int(Interpreter *interpreter, const SolInterpreterText *text,
-    SolSpan span, SolInterpreterValue *result) {
-    const SolIr *ir = interpreter->request->ir;
+static bool text_to_int(Interpreter *interpreter, const BoneInterpreterText *text,
+    BoneSpan span, BoneInterpreterValue *result) {
+    const BoneIr *ir = interpreter->request->ir;
     bool negative = text->length != 0 && text->bytes[0] == '-';
     size_t index = negative ? 1 : 0;
     bool valid = index < text->length;
@@ -165,10 +165,10 @@ static bool text_to_int(Interpreter *interpreter, const SolInterpreterText *text
         else value = value * 10 - digit;
     }
     if (valid && !negative && value == INT64_MIN) valid = false;
-    SolInterpreterValue payload;
-    sol_interpreter_value_int64(&payload, !valid ? 0 : negative ? value : -value);
-    if (!sol_interpreter_charge_values(interpreter, span, valid ? 2 : 1)) return false;
-    if (!sol_interpreter_value_option(result, ir, valid ? &payload : NULL)) {
+    BoneInterpreterValue payload;
+    bone_interpreter_value_int64(&payload, !valid ? 0 : negative ? value : -value);
+    if (!bone_interpreter_charge_values(interpreter, span, valid ? 2 : 1)) return false;
+    if (!bone_interpreter_value_option(result, ir, valid ? &payload : NULL)) {
         return allocation_failed(interpreter, span);
     }
     return true;
@@ -178,7 +178,7 @@ static bool text_to_int(Interpreter *interpreter, const SolInterpreterText *text
  * Lists and maps
  *
  * A list or map value points at a storage that other values may share (see
- * SolInterpreterCollection). Reading never copies. Writing through a `var`
+ * BoneInterpreterCollection). Reading never copies. Writing through a `var`
  * or `inout` place first makes every list and map on the way to the written
  * slot the only holder of its storage, copying a shared one once, and then
  * writes in place; so a loop that assigns to elements or appends takes time
@@ -190,13 +190,13 @@ static bool text_to_int(Interpreter *interpreter, const SolInterpreterText *text
  * with the keys in insertion order, counts a step per key compared.
  */
 
-static size_t collection_items(const SolInterpreterCollection *collection, bool map) {
+static size_t collection_items(const BoneInterpreterCollection *collection, bool map) {
     return map ? 2 * collection->count : collection->count;
 }
 
 /* A storage with room for `capacity` items, held once. */
-static SolInterpreterCollection *collection_new(size_t capacity) {
-    SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
+static BoneInterpreterCollection *collection_new(size_t capacity) {
+    BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
     if (collection == NULL || capacity > SIZE_MAX / sizeof(*collection->items)) {
         free(collection);
         return NULL;
@@ -211,27 +211,27 @@ static SolInterpreterCollection *collection_new(size_t capacity) {
     return collection;
 }
 
-void sol_interpreter_collection_release(SolInterpreterCollection *collection, bool map) {
+void bone_interpreter_collection_release(BoneInterpreterCollection *collection, bool map) {
     if (collection == NULL || collection->references == 0
         || --collection->references != 0) return;
     size_t items = collection_items(collection, map);
     for (size_t index = 0; index < items; ++index) {
-        sol_interpreter_value_free(&collection->items[index]);
+        bone_interpreter_value_free(&collection->items[index]);
     }
     free(collection->items);
     free(collection);
 }
 
-static void collection_adopt(SolInterpreterValue *value, SolInterpreterCollection *collection,
+static void collection_adopt(BoneInterpreterValue *value, BoneInterpreterCollection *collection,
     bool map) {
-    sol_interpreter_value_init(value);
-    value->kind = map ? SOL_INTERPRETER_VALUE_MAP : SOL_INTERPRETER_VALUE_LIST;
+    bone_interpreter_value_init(value);
+    value->kind = map ? BONE_INTERPRETER_VALUE_MAP : BONE_INTERPRETER_VALUE_LIST;
     value->as.collection = collection;
 }
 
 /* Room for `items` items in a storage held once, growing by doubling. */
-static bool collection_reserve(Interpreter *interpreter, SolInterpreterCollection *collection,
-    size_t items, SolSpan span) {
+static bool collection_reserve(Interpreter *interpreter, BoneInterpreterCollection *collection,
+    size_t items, BoneSpan span) {
     if (items <= collection->capacity) return true;
     size_t capacity = collection->capacity < 4 ? 4 : collection->capacity;
     while (capacity < items) {
@@ -240,7 +240,7 @@ static bool collection_reserve(Interpreter *interpreter, SolInterpreterCollectio
         }
         capacity *= 2;
     }
-    SolInterpreterValue *grown = realloc(collection->items,
+    BoneInterpreterValue *grown = realloc(collection->items,
         capacity * sizeof(*collection->items));
     if (grown == NULL) return allocation_failed(interpreter, span);
     memset(grown + collection->capacity, 0,
@@ -252,18 +252,18 @@ static bool collection_reserve(Interpreter *interpreter, SolInterpreterCollectio
 
 /* Where item `offset` of a storage is, or would go. A storage with no room
    has no items, and then no item to point at either. */
-static SolInterpreterValue *items_at(const SolInterpreterCollection *collection,
+static BoneInterpreterValue *items_at(const BoneInterpreterCollection *collection,
     size_t offset) {
     return collection->items == NULL ? NULL : collection->items + offset;
 }
 
 /* Copies `count` items for the program to hold, charged as built values. */
-static bool items_copy(Interpreter *interpreter, SolInterpreterValue *destination,
-    const SolInterpreterValue *source, size_t count, SolSpan span) {
-    if (!sol_interpreter_charge_values(interpreter, span, count)
-        || !sol_interpreter_charge_steps(interpreter, span, count)) return false;
+static bool items_copy(Interpreter *interpreter, BoneInterpreterValue *destination,
+    const BoneInterpreterValue *source, size_t count, BoneSpan span) {
+    if (!bone_interpreter_charge_values(interpreter, span, count)
+        || !bone_interpreter_charge_steps(interpreter, span, count)) return false;
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_interpreter_value_clone(&destination[index], &source[index])) {
+        if (!bone_interpreter_value_clone(&destination[index], &source[index])) {
             return allocation_failed(interpreter, span);
         }
     }
@@ -271,18 +271,18 @@ static bool items_copy(Interpreter *interpreter, SolInterpreterValue *destinatio
 }
 
 /* Makes a list or map value the only holder of its storage. */
-static bool collection_own(Interpreter *interpreter, SolInterpreterValue *value,
-    SolSpan span) {
-    SolInterpreterCollection *shared = value->as.collection;
+static bool collection_own(Interpreter *interpreter, BoneInterpreterValue *value,
+    BoneSpan span) {
+    BoneInterpreterCollection *shared = value->as.collection;
     if (shared->references == 1) return true;
-    bool map = value->kind == SOL_INTERPRETER_VALUE_MAP;
+    bool map = value->kind == BONE_INTERPRETER_VALUE_MAP;
     size_t items = collection_items(shared, map);
-    SolInterpreterCollection *own = collection_new(items);
+    BoneInterpreterCollection *own = collection_new(items);
     if (own == NULL) return allocation_failed(interpreter, span);
     own->count = shared->count;
-    if (!sol_interpreter_charge_values(interpreter, span, 1)
+    if (!bone_interpreter_charge_values(interpreter, span, 1)
         || !items_copy(interpreter, own->items, shared->items, items, span)) {
-        sol_interpreter_collection_release(own, map);
+        bone_interpreter_collection_release(own, map);
         return false;
     }
     --shared->references;
@@ -291,31 +291,31 @@ static bool collection_own(Interpreter *interpreter, SolInterpreterValue *value,
 }
 
 /* Finds the entry of a map with a key equal to `key`. */
-static bool map_find(Interpreter *interpreter, const SolInterpreterCollection *map,
-    const SolInterpreterValue *key, SolSpan span, size_t *entry, bool *found) {
+static bool map_find(Interpreter *interpreter, const BoneInterpreterCollection *map,
+    const BoneInterpreterValue *key, BoneSpan span, size_t *entry, bool *found) {
     *found = false;
     for (size_t index = 0; index < map->count; ++index) {
         bool supported = true;
-        if (sol_interpreter_values_equal(&map->items[2 * index], key, &supported)) {
+        if (bone_interpreter_values_equal(&map->items[2 * index], key, &supported)) {
             *entry = index;
             *found = true;
-            return sol_interpreter_charge_steps(interpreter, span, index + 1);
+            return bone_interpreter_charge_steps(interpreter, span, index + 1);
         }
     }
-    return sol_interpreter_charge_steps(interpreter, span, map->count);
+    return bone_interpreter_charge_steps(interpreter, span, map->count);
 }
 
-bool sol_interpreter_list_concat(Interpreter *interpreter, const SolInterpreterValue *left,
-    const SolInterpreterValue *right, SolSpan span, SolInterpreterValue *output) {
-    const SolInterpreterCollection *a = left->as.collection;
-    const SolInterpreterCollection *b = right->as.collection;
+bool bone_interpreter_list_concat(Interpreter *interpreter, const BoneInterpreterValue *left,
+    const BoneInterpreterValue *right, BoneSpan span, BoneInterpreterValue *output) {
+    const BoneInterpreterCollection *a = left->as.collection;
+    const BoneInterpreterCollection *b = right->as.collection;
     if (a->count > SIZE_MAX - b->count) return allocation_failed(interpreter, span);
-    SolInterpreterCollection *joined = collection_new(a->count + b->count);
+    BoneInterpreterCollection *joined = collection_new(a->count + b->count);
     if (joined == NULL) return allocation_failed(interpreter, span);
     if (!items_copy(interpreter, joined->items, a->items, a->count, span)
         || !items_copy(interpreter, items_at(joined, a->count), b->items, b->count, span)) {
         joined->count = a->count + b->count;
-        sol_interpreter_collection_release(joined, false);
+        bone_interpreter_collection_release(joined, false);
         return false;
     }
     joined->count = a->count + b->count;
@@ -325,18 +325,18 @@ bool sol_interpreter_list_concat(Interpreter *interpreter, const SolInterpreterV
 
 /* Appends the items of `more` to a list, in place when the list is held once.
    The items are moved out of `more` when nothing else holds it. */
-static bool list_append(Interpreter *interpreter, SolInterpreterValue *list,
-    SolInterpreterValue *more, SolSpan span) {
-    SolInterpreterCollection *source = more->as.collection;
+static bool list_append(Interpreter *interpreter, BoneInterpreterValue *list,
+    BoneInterpreterValue *more, BoneSpan span) {
+    BoneInterpreterCollection *source = more->as.collection;
     size_t added = source->count;
     if (!collection_own(interpreter, list, span)) return false;
-    SolInterpreterCollection *target = list->as.collection;
+    BoneInterpreterCollection *target = list->as.collection;
     if (target->count > SIZE_MAX - added
         || !collection_reserve(interpreter, target, target->count + added, span)) {
         return false;
     }
     if (source->references == 1) {
-        if (!sol_interpreter_charge_steps(interpreter, span, added)) return false;
+        if (!bone_interpreter_charge_steps(interpreter, span, added)) return false;
         if (added != 0) {
             memcpy(target->items + target->count, source->items,
                 added * sizeof(*source->items));
@@ -351,25 +351,25 @@ static bool list_append(Interpreter *interpreter, SolInterpreterValue *list,
     return true;
 }
 
-Flow sol_interpreter_collection(Interpreter *interpreter, const SolIrExpression *expression) {
-    const SolIr *ir = interpreter->request->ir;
+Flow bone_interpreter_collection(Interpreter *interpreter, const BoneIrExpression *expression) {
+    const BoneIr *ir = interpreter->request->ir;
     bool map = expression->as.collection.is_map;
-    SolIrSlice operands = expression->as.collection.operands;
-    SolInterpreterCollection *collection = collection_new(operands.count);
+    BoneIrSlice operands = expression->as.collection.operands;
+    BoneInterpreterCollection *collection = collection_new(operands.count);
     if (collection == NULL) {
         (void)allocation_failed(interpreter, expression->span);
-        return sol_interpreter_flow(FLOW_ERROR);
+        return bone_interpreter_flow(FLOW_ERROR);
     }
-    Flow output = sol_interpreter_flow(FLOW_VALUE);
+    Flow output = bone_interpreter_flow(FLOW_VALUE);
     collection_adopt(&output.value, collection, map);
-    SolInterpreterValue key;
-    sol_interpreter_value_init(&key);
+    BoneInterpreterValue key;
+    bone_interpreter_value_init(&key);
     for (size_t index = 0; index < operands.count; ++index) {
-        Flow item = sol_interpreter_evaluate(interpreter,
+        Flow item = bone_interpreter_evaluate(interpreter,
             ir->operands[operands.offset + index].value);
         if (item.kind != FLOW_VALUE) {
-            sol_interpreter_value_free(&key);
-            sol_interpreter_value_free(&output.value);
+            bone_interpreter_value_free(&key);
+            bone_interpreter_value_free(&output.value);
             return item;
         }
         if (!map) {
@@ -381,49 +381,49 @@ Flow sol_interpreter_collection(Interpreter *interpreter, const SolIrExpression 
             size_t entry = 0;
             bool found = false;
             if (!map_find(interpreter, collection, &key, expression->span, &entry, &found)) {
-                sol_interpreter_value_free(&key);
-                sol_interpreter_value_free(&item.value);
-                sol_interpreter_value_free(&output.value);
-                return sol_interpreter_flow(FLOW_ERROR);
+                bone_interpreter_value_free(&key);
+                bone_interpreter_value_free(&item.value);
+                bone_interpreter_value_free(&output.value);
+                return bone_interpreter_flow(FLOW_ERROR);
             }
             if (found) {
-                sol_interpreter_value_free(&key);
-                sol_interpreter_value_free(&collection->items[2 * entry + 1]);
+                bone_interpreter_value_free(&key);
+                bone_interpreter_value_free(&collection->items[2 * entry + 1]);
                 collection->items[2 * entry + 1] = item.value;
             } else {
                 collection->items[2 * collection->count] = key;
                 collection->items[2 * collection->count + 1] = item.value;
                 ++collection->count;
             }
-            sol_interpreter_value_init(&key);
+            bone_interpreter_value_init(&key);
         }
     }
-    if (!sol_interpreter_charge_values(interpreter, expression->span, 1)) {
-        sol_interpreter_value_free(&output.value);
-        return sol_interpreter_flow(FLOW_ERROR);
+    if (!bone_interpreter_charge_values(interpreter, expression->span, 1)) {
+        bone_interpreter_value_free(&output.value);
+        return bone_interpreter_flow(FLOW_ERROR);
     }
     return output;
 }
 
 /* Places with `base[index]` steps */
 
-bool sol_interpreter_place_indexed(const SolIr *ir, const SolIrPlace *place) {
+bool bone_interpreter_place_indexed(const BoneIr *ir, const BoneIrPlace *place) {
     for (size_t index = 0; index < place->projections.count; ++index) {
         if (ir->projections[place->projections.offset + index].kind
-            == SOL_IR_PROJECTION_INDEX) return true;
+            == BONE_IR_PROJECTION_INDEX) return true;
     }
     return false;
 }
 
 /* The index or key of each `base[index]` step of a place, by projection. */
 typedef struct {
-    SolInterpreterValue *values;
+    BoneInterpreterValue *values;
     size_t count;
 } PlaceKeys;
 
 static void keys_free(PlaceKeys *keys) {
     for (size_t index = 0; index < keys->count; ++index) {
-        sol_interpreter_value_free(&keys->values[index]);
+        bone_interpreter_value_free(&keys->values[index]);
     }
     free(keys->values);
     keys->values = NULL;
@@ -431,29 +431,29 @@ static void keys_free(PlaceKeys *keys) {
 }
 
 /* Evaluates the index expressions of a place once, in written order. */
-static Flow keys_evaluate(Interpreter *interpreter, const SolIrPlace *place,
+static Flow keys_evaluate(Interpreter *interpreter, const BoneIrPlace *place,
     PlaceKeys *keys) {
-    const SolIr *ir = interpreter->request->ir;
+    const BoneIr *ir = interpreter->request->ir;
     keys->count = place->projections.count;
     keys->values = keys->count == 0 ? NULL : calloc(keys->count, sizeof(*keys->values));
     if (keys->count != 0 && keys->values == NULL) {
         keys->count = 0;
         (void)allocation_failed(interpreter, place->root_span);
-        return sol_interpreter_flow(FLOW_ERROR);
+        return bone_interpreter_flow(FLOW_ERROR);
     }
     for (size_t index = 0; index < keys->count; ++index) {
-        const SolIrProjection *projection
+        const BoneIrProjection *projection
             = &ir->projections[place->projections.offset + index];
-        if (projection->kind != SOL_IR_PROJECTION_INDEX) continue;
-        Flow key = sol_interpreter_evaluate(interpreter, projection->index);
+        if (projection->kind != BONE_IR_PROJECTION_INDEX) continue;
+        Flow key = bone_interpreter_evaluate(interpreter, projection->index);
         if (key.kind != FLOW_VALUE) {
             keys_free(keys);
             return key;
         }
         keys->values[index] = key.value;
     }
-    Flow done = sol_interpreter_flow(FLOW_VALUE);
-    (void)sol_interpreter_value_unit(&done.value);
+    Flow done = bone_interpreter_flow(FLOW_VALUE);
+    (void)bone_interpreter_value_unit(&done.value);
     return done;
 }
 
@@ -469,33 +469,33 @@ typedef enum {
  * The slot a place selects under `root`. An index outside a list, or a key a
  * map has no entry for, is a defect; NULL is returned once it is recorded.
  */
-static SolInterpreterValue *place_slot(Interpreter *interpreter, SolInterpreterValue *root,
-    const SolIrPlace *place, const PlaceKeys *keys, PlaceUse use) {
-    const SolIr *ir = interpreter->request->ir;
-    SolInterpreterValue *slot = root;
+static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterpreterValue *root,
+    const BoneIrPlace *place, const PlaceKeys *keys, PlaceUse use) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneInterpreterValue *slot = root;
     for (size_t index = 0; slot != NULL && index < place->projections.count; ++index) {
-        const SolIrProjection *projection
+        const BoneIrProjection *projection
             = &ir->projections[place->projections.offset + index];
-        if (projection->kind != SOL_IR_PROJECTION_INDEX) {
-            slot = slot->kind == SOL_INTERPRETER_VALUE_INVALID ? NULL
-                : sol_interpreter_place_part(interpreter, slot, projection);
+        if (projection->kind != BONE_IR_PROJECTION_INDEX) {
+            slot = slot->kind == BONE_INTERPRETER_VALUE_INVALID ? NULL
+                : bone_interpreter_place_part(interpreter, slot, projection);
             continue;
         }
-        const SolInterpreterValue *key = &keys->values[index];
-        if ((slot->kind != SOL_INTERPRETER_VALUE_LIST
-                && slot->kind != SOL_INTERPRETER_VALUE_MAP)
+        const BoneInterpreterValue *key = &keys->values[index];
+        if ((slot->kind != BONE_INTERPRETER_VALUE_LIST
+                && slot->kind != BONE_INTERPRETER_VALUE_MAP)
             || (use != PLACE_READ && !collection_own(interpreter, slot, projection->span))) {
             slot = NULL;
             break;
         }
-        SolInterpreterCollection *collection = slot->as.collection;
-        if (slot->kind == SOL_INTERPRETER_VALUE_LIST) {
-            if (key->kind != SOL_INTERPRETER_VALUE_INT64) {
+        BoneInterpreterCollection *collection = slot->as.collection;
+        if (slot->kind == BONE_INTERPRETER_VALUE_LIST) {
+            if (key->kind != BONE_INTERPRETER_VALUE_INT64) {
                 slot = NULL;
                 break;
             }
             if (key->as.integer < 0 || (uint64_t)key->as.integer >= collection->count) {
-                sol_interpreter_fail(interpreter, SOL_INTERPRETER_INDEX_OUT_OF_RANGE,
+                bone_interpreter_fail(interpreter, BONE_INTERPRETER_INDEX_OUT_OF_RANGE,
                     projection->span, "index %lld is out of range for a list of length %zu",
                     (long long)key->as.integer, collection->count);
                 return NULL;
@@ -513,14 +513,14 @@ static SolInterpreterValue *place_slot(Interpreter *interpreter, SolInterpreterV
         } else if (use == PLACE_INSERT && index + 1 == place->projections.count) {
             if (!collection_reserve(interpreter, collection, 2 * collection->count + 2,
                     projection->span)
-                || !sol_interpreter_clone(interpreter, projection->span,
+                || !bone_interpreter_clone(interpreter, projection->span,
                     &collection->items[2 * collection->count], key)) return NULL;
             slot = &collection->items[2 * collection->count + 1];
-            sol_interpreter_value_init(slot);
+            bone_interpreter_value_init(slot);
             ++collection->count;
             return slot;
         } else {
-            sol_interpreter_fail(interpreter, SOL_INTERPRETER_KEY_NOT_FOUND,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_KEY_NOT_FOUND,
                 projection->span, "the map has no entry for this key");
             return NULL;
         }
@@ -528,44 +528,44 @@ static SolInterpreterValue *place_slot(Interpreter *interpreter, SolInterpreterV
     return slot;
 }
 
-Flow sol_interpreter_read_indexed(Interpreter *interpreter,
-    const SolIrExpression *expression, const SolIrPlace *place) {
-    const SolIr *ir = interpreter->request->ir;
-    Flow error = sol_interpreter_flow(FLOW_ERROR);
+Flow bone_interpreter_read_indexed(Interpreter *interpreter,
+    const BoneIrExpression *expression, const BoneIrPlace *place) {
+    const BoneIr *ir = interpreter->request->ir;
+    Flow error = bone_interpreter_flow(FLOW_ERROR);
     for (size_t index = 0; index < place->projections.count; ++index) {
-        if (!sol_interpreter_charge_steps(interpreter,
+        if (!bone_interpreter_charge_steps(interpreter,
                 ir->projections[place->projections.offset + index].span, 1)) return error;
     }
     /* The base is evaluated first, then the indexes in written order. */
-    Flow base = sol_interpreter_flow(FLOW_VALUE);
-    if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY) {
-        base = sol_interpreter_evaluate(interpreter, place->temporary);
+    Flow base = bone_interpreter_flow(FLOW_VALUE);
+    if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY) {
+        base = bone_interpreter_evaluate(interpreter, place->temporary);
         if (base.kind != FLOW_VALUE) return base;
     }
     PlaceKeys keys = {0};
     Flow evaluated = keys_evaluate(interpreter, place, &keys);
     if (evaluated.kind != FLOW_VALUE) {
-        sol_interpreter_value_free(&base.value);
+        bone_interpreter_value_free(&base.value);
         return evaluated;
     }
-    SolInterpreterValue *root = place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY
-        ? &base.value : sol_interpreter_local(interpreter, place->local);
-    Flow output = sol_interpreter_flow(FLOW_VALUE);
-    SolInterpreterValue *slot = place_slot(interpreter, root, place, &keys, PLACE_READ);
+    BoneInterpreterValue *root = place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY
+        ? &base.value : bone_interpreter_local(interpreter, place->local);
+    Flow output = bone_interpreter_flow(FLOW_VALUE);
+    BoneInterpreterValue *slot = place_slot(interpreter, root, place, &keys, PLACE_READ);
     if (slot == NULL
-        || !sol_interpreter_clone(interpreter, expression->span, &output.value, slot)) {
+        || !bone_interpreter_clone(interpreter, expression->span, &output.value, slot)) {
         output.kind = FLOW_ERROR;
     }
     keys_free(&keys);
-    sol_interpreter_value_free(&base.value);
+    bone_interpreter_value_free(&base.value);
     return output;
 }
 
 /* Replaces what a slot holds, taking `value`. */
-static void slot_store(SolInterpreterValue *slot, SolInterpreterValue *value) {
-    sol_interpreter_value_free(slot);
+static void slot_store(BoneInterpreterValue *slot, BoneInterpreterValue *value) {
+    bone_interpreter_value_free(slot);
     *slot = *value;
-    sol_interpreter_value_init(value);
+    bone_interpreter_value_init(value);
 }
 
 /*
@@ -573,20 +573,20 @@ static void slot_store(SolInterpreterValue *slot, SolInterpreterValue *value) {
  * the local holds: the text the place holds when the right-hand side has run
  * is the text it held before, and is extended where it is.
  */
-static bool assign_text_append(Interpreter *interpreter, const SolIrStatement *statement,
-    const SolIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
-    SolSpan span = statement->span;
-    Flow right = sol_interpreter_evaluate(interpreter, statement->expression);
+static bool assign_text_append(Interpreter *interpreter, const BoneIrStatement *statement,
+    const BoneIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
+    BoneSpan span = statement->span;
+    Flow right = bone_interpreter_evaluate(interpreter, statement->expression);
     if (right.kind != FLOW_VALUE) {
         *interrupted = right;
         return false;
     }
-    SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
-    SolInterpreterValue *slot = !sol_interpreter_charge_place(interpreter, place, span) ? NULL
+    BoneInterpreterValue *root = bone_interpreter_local(interpreter, place->local);
+    BoneInterpreterValue *slot = !bone_interpreter_charge_place(interpreter, place, span) ? NULL
         : place_slot(interpreter, root, place, keys, PLACE_WRITE);
     bool stored = slot != NULL
         && text_append(interpreter, &slot->as.text, &right.value.as.text, span);
-    sol_interpreter_value_free(&right.value);
+    bone_interpreter_value_free(&right.value);
     return stored;
 }
 
@@ -596,99 +596,99 @@ static bool assign_text_append(Interpreter *interpreter, const SolIrStatement *s
  * right-hand side left the list as it was read, and on a text when the
  * right-hand side cannot change the place.
  */
-static bool assign_compound(Interpreter *interpreter, const SolIrStatement *statement,
-    const SolIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
-    SolSpan span = statement->span;
-    SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
-    SolInterpreterValue *slot = place_slot(interpreter, root, place, keys, PLACE_READ);
-    if (slot != NULL && slot->kind == SOL_INTERPRETER_VALUE_TEXT
-        && !sol_ir_expression_assigns(interpreter->request->ir, statement->expression,
+static bool assign_compound(Interpreter *interpreter, const BoneIrStatement *statement,
+    const BoneIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
+    BoneSpan span = statement->span;
+    BoneInterpreterValue *root = bone_interpreter_local(interpreter, place->local);
+    BoneInterpreterValue *slot = place_slot(interpreter, root, place, keys, PLACE_READ);
+    if (slot != NULL && slot->kind == BONE_INTERPRETER_VALUE_TEXT
+        && !bone_ir_expression_assigns(interpreter->request->ir, statement->expression,
             place->local)) {
         return assign_text_append(interpreter, statement, place, keys, interrupted);
     }
-    SolInterpreterValue before;
-    sol_interpreter_value_init(&before);
-    if (slot == NULL || !sol_interpreter_value_clone(&before, slot)) return false;
-    Flow right = sol_interpreter_evaluate(interpreter, statement->expression);
+    BoneInterpreterValue before;
+    bone_interpreter_value_init(&before);
+    if (slot == NULL || !bone_interpreter_value_clone(&before, slot)) return false;
+    Flow right = bone_interpreter_evaluate(interpreter, statement->expression);
     if (right.kind != FLOW_VALUE) {
-        sol_interpreter_value_free(&before);
+        bone_interpreter_value_free(&before);
         *interrupted = right;
         return false;
     }
-    SolInterpreterValue result;
-    sol_interpreter_value_init(&result);
+    BoneInterpreterValue result;
+    bone_interpreter_value_init(&result);
     bool computed = false;
     bool append = false;
     int64_t integer = 0;
-    if (before.kind == SOL_INTERPRETER_VALUE_INT64) {
-        computed = sol_interpreter_compound_integer(interpreter, statement->operator_kind,
+    if (before.kind == BONE_INTERPRETER_VALUE_INT64) {
+        computed = bone_interpreter_compound_integer(interpreter, statement->operator_kind,
                 before.as.integer, right.value.as.integer, span, &integer)
-            && sol_interpreter_value_int64(&result, integer);
-    } else if (before.kind == SOL_INTERPRETER_VALUE_TEXT) {
-        computed = sol_interpreter_text_binary(interpreter, SOL_TOKEN_PLUS,
+            && bone_interpreter_value_int64(&result, integer);
+    } else if (before.kind == BONE_INTERPRETER_VALUE_TEXT) {
+        computed = bone_interpreter_text_binary(interpreter, BONE_TOKEN_PLUS,
             &before.as.text, &right.value.as.text, span, &result);
     } else {
         computed = append = true;
     }
-    root = sol_interpreter_local(interpreter, place->local);
+    root = bone_interpreter_local(interpreter, place->local);
     slot = !computed
-            || !sol_interpreter_charge_place(interpreter, place, span) ? NULL
+            || !bone_interpreter_charge_place(interpreter, place, span) ? NULL
         : place_slot(interpreter, root, place, keys, PLACE_WRITE);
     bool stored = slot != NULL;
-    if (stored && append && slot->kind == SOL_INTERPRETER_VALUE_LIST
+    if (stored && append && slot->kind == BONE_INTERPRETER_VALUE_LIST
         && slot->as.collection == before.as.collection) {
         /* Nothing but the place and what was read of it need hold the list. */
-        sol_interpreter_value_free(&before);
+        bone_interpreter_value_free(&before);
         stored = list_append(interpreter, slot, &right.value, span);
     } else if (stored && append) {
-        stored = sol_interpreter_list_concat(interpreter, &before, &right.value, span, &result)
-            && sol_interpreter_charge_values(interpreter, span, 1);
+        stored = bone_interpreter_list_concat(interpreter, &before, &right.value, span, &result)
+            && bone_interpreter_charge_values(interpreter, span, 1);
         if (stored) slot_store(slot, &result);
     } else if (stored) {
         slot_store(slot, &result);
     }
-    sol_interpreter_value_free(&result);
-    sol_interpreter_value_free(&before);
-    sol_interpreter_value_free(&right.value);
+    bone_interpreter_value_free(&result);
+    bone_interpreter_value_free(&before);
+    bone_interpreter_value_free(&right.value);
     return stored;
 }
 
-Flow sol_interpreter_assign(Interpreter *interpreter, const SolIrStatement *statement) {
-    const SolIr *ir = interpreter->request->ir;
-    Flow error = sol_interpreter_flow(FLOW_ERROR);
-    const SolIrPlace *place = &ir->places[ir->expressions[statement->target].as.place];
+Flow bone_interpreter_assign(Interpreter *interpreter, const BoneIrStatement *statement) {
+    const BoneIr *ir = interpreter->request->ir;
+    Flow error = bone_interpreter_flow(FLOW_ERROR);
+    const BoneIrPlace *place = &ir->places[ir->expressions[statement->target].as.place];
     /* The indexes of the target are evaluated before the right-hand side. */
     PlaceKeys keys = {0};
     Flow evaluated = keys_evaluate(interpreter, place, &keys);
     if (evaluated.kind != FLOW_VALUE) return evaluated;
     Flow interrupted = error;
     bool stored = false;
-    if (statement->operator_kind != SOL_TOKEN_EQUAL) {
-        stored = sol_interpreter_charge_place(interpreter, place, statement->span)
+    if (statement->operator_kind != BONE_TOKEN_EQUAL) {
+        stored = bone_interpreter_charge_place(interpreter, place, statement->span)
             && assign_compound(interpreter, statement, place, &keys, &interrupted);
     } else {
-        Flow value = sol_interpreter_evaluate(interpreter, statement->expression);
+        Flow value = bone_interpreter_evaluate(interpreter, statement->expression);
         if (value.kind != FLOW_VALUE) {
             interrupted = value;
-        } else if (!sol_interpreter_charge_place(interpreter, place, statement->span)) {
-            sol_interpreter_value_free(&value.value);
-        } else if (!sol_interpreter_place_indexed(ir, place)) {
+        } else if (!bone_interpreter_charge_place(interpreter, place, statement->span)) {
+            bone_interpreter_value_free(&value.value);
+        } else if (!bone_interpreter_place_indexed(ir, place)) {
             /* A local or a part of one that no list or map lies on the way to. */
-            sol_interpreter_update_place(interpreter, place, &value.value);
+            bone_interpreter_update_place(interpreter, place, &value.value);
             stored = true;
         } else {
-            SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
-            SolInterpreterValue *slot
+            BoneInterpreterValue *root = bone_interpreter_local(interpreter, place->local);
+            BoneInterpreterValue *slot
                 = place_slot(interpreter, root, place, &keys, PLACE_INSERT);
             stored = slot != NULL;
             if (stored) slot_store(slot, &value.value);
-            sol_interpreter_value_free(&value.value);
+            bone_interpreter_value_free(&value.value);
         }
     }
     keys_free(&keys);
     if (!stored) return interrupted;
-    Flow done = sol_interpreter_flow(FLOW_VALUE);
-    (void)sol_interpreter_value_unit(&done.value);
+    Flow done = bone_interpreter_flow(FLOW_VALUE);
+    (void)bone_interpreter_value_unit(&done.value);
     return done;
 }
 
@@ -696,28 +696,28 @@ Flow sol_interpreter_assign(Interpreter *interpreter, const SolIrStatement *stat
 
 /* Binds what the iteration's pattern takes from one element. A map entry is
    matched as its key and its value, without building the tuple. */
-static bool iteration_bind(Interpreter *interpreter, const SolIrExpression *expression,
-    const SolInterpreterValue *element, const SolInterpreterValue *value) {
-    const SolIr *ir = interpreter->request->ir;
-    SolIrSlice bindings = expression->as.iteration.bindings;
-    const SolIrPattern *pattern = &ir->patterns[expression->as.iteration.pattern];
-    const SolInterpreterValue *leaves[2] = {NULL, NULL};
+static bool iteration_bind(Interpreter *interpreter, const BoneIrExpression *expression,
+    const BoneInterpreterValue *element, const BoneInterpreterValue *value) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneIrSlice bindings = expression->as.iteration.bindings;
+    const BoneIrPattern *pattern = &ir->patterns[expression->as.iteration.pattern];
+    const BoneInterpreterValue *leaves[2] = {NULL, NULL};
     size_t leaf_count = 0;
     if (value == NULL) {
-        if (sol_interpreter_match(interpreter, expression->as.iteration.pattern,
+        if (bone_interpreter_match(interpreter, expression->as.iteration.pattern,
                 element, leaves, &leaf_count, 2) < 0) return false;
     } else {
         /* A map entry's pattern is always `(key, value)`. */
         for (size_t part = 0; part < 2; ++part) {
-            if (sol_interpreter_match(interpreter,
+            if (bone_interpreter_match(interpreter,
                     ir->pattern_children[pattern->children.offset + part].pattern,
                     part == 0 ? element : value, leaves, &leaf_count, 2) < 0) return false;
         }
     }
     for (size_t index = 0; index < leaf_count; ++index) {
-        if (!sol_interpreter_bind(interpreter, ir->roots[bindings.offset + index],
+        if (!bone_interpreter_bind(interpreter, ir->roots[bindings.offset + index],
                 leaves[index], pattern->span)) {
-            sol_interpreter_unbind(interpreter, expression->as.iteration.cleanup);
+            bone_interpreter_unbind(interpreter, expression->as.iteration.cleanup);
             return false;
         }
     }
@@ -729,18 +729,18 @@ static bool iteration_bind(Interpreter *interpreter, const SolIrExpression *expr
  * so nothing the body does to the variable it came from changes what is
  * visited; the number of iterations is fixed here.
  */
-Flow sol_interpreter_iteration(Interpreter *interpreter, const SolIrExpression *expression) {
-    SolIterationKind kind = expression->as.iteration.kind;
-    Flow source = sol_interpreter_evaluate(interpreter, expression->as.iteration.source);
+Flow bone_interpreter_iteration(Interpreter *interpreter, const BoneIrExpression *expression) {
+    BoneIterationKind kind = expression->as.iteration.kind;
+    Flow source = bone_interpreter_evaluate(interpreter, expression->as.iteration.source);
     if (source.kind != FLOW_VALUE) return source;
-    bool range = expression->as.iteration.range_end != SOL_IR_NONE;
+    bool range = expression->as.iteration.range_end != BONE_IR_NONE;
     int64_t first = 0;
     int64_t count = 0;
-    bool map = source.value.kind == SOL_INTERPRETER_VALUE_MAP;
+    bool map = source.value.kind == BONE_INTERPRETER_VALUE_MAP;
     if (range) {
-        Flow end = sol_interpreter_evaluate(interpreter, expression->as.iteration.range_end);
+        Flow end = bone_interpreter_evaluate(interpreter, expression->as.iteration.range_end);
         if (end.kind != FLOW_VALUE) {
-            sol_interpreter_value_free(&source.value);
+            bone_interpreter_value_free(&source.value);
             return end;
         }
         first = source.value.as.integer;
@@ -750,20 +750,20 @@ Flow sol_interpreter_iteration(Interpreter *interpreter, const SolIrExpression *
         uint64_t distance = end.value.as.integer > first
             ? (uint64_t)end.value.as.integer - (uint64_t)first : 0;
         count = distance > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)distance;
-        sol_interpreter_value_free(&end.value);
+        bone_interpreter_value_free(&end.value);
     } else {
         count = (int64_t)source.value.as.collection->count;
     }
-    Flow output = sol_interpreter_flow(FLOW_VALUE);
-    bool decided = kind == SOL_ITERATION_ALL;
+    Flow output = bone_interpreter_flow(FLOW_VALUE);
+    bool decided = kind == BONE_ITERATION_ALL;
     int64_t total = 0;
     bool complete = true;
     for (int64_t index = 0; complete && index < count; ++index) {
-        SolInterpreterValue number;
-        const SolInterpreterValue *element = &number;
-        const SolInterpreterValue *value = NULL;
+        BoneInterpreterValue number;
+        const BoneInterpreterValue *element = &number;
+        const BoneInterpreterValue *value = NULL;
         if (range) {
-            (void)sol_interpreter_value_int64(&number, (int64_t)((uint64_t)first
+            (void)bone_interpreter_value_int64(&number, (int64_t)((uint64_t)first
                 + (uint64_t)index));
         } else if (map) {
             element = &source.value.as.collection->items[2 * index];
@@ -771,67 +771,67 @@ Flow sol_interpreter_iteration(Interpreter *interpreter, const SolIrExpression *
         } else {
             element = &source.value.as.collection->items[index];
         }
-        if (!sol_interpreter_charge_steps(interpreter, expression->span, 1)
+        if (!bone_interpreter_charge_steps(interpreter, expression->span, 1)
             || !iteration_bind(interpreter, expression, element, value)) {
             output.kind = FLOW_ERROR;
             break;
         }
-        Flow body = sol_interpreter_evaluate(interpreter, expression->as.iteration.body);
-        sol_interpreter_unbind(interpreter, expression->as.iteration.cleanup);
-        if (kind == SOL_ITERATION_FOR) {
+        Flow body = bone_interpreter_evaluate(interpreter, expression->as.iteration.body);
+        bone_interpreter_unbind(interpreter, expression->as.iteration.cleanup);
+        if (kind == BONE_ITERATION_FOR) {
             if (body.kind == FLOW_BREAK) complete = false;
             if (body.kind == FLOW_VALUE || body.kind == FLOW_CONTINUE
                 || body.kind == FLOW_BREAK) {
-                sol_interpreter_value_free(&body.value);
+                bone_interpreter_value_free(&body.value);
                 continue;
             }
             /* A return, a failure or a defect leaves the loop with it. */
             output = body;
-            sol_interpreter_value_free(&source.value);
+            bone_interpreter_value_free(&source.value);
             return output;
         }
         if (body.kind != FLOW_VALUE) {
             output = body;
-            sol_interpreter_value_free(&source.value);
+            bone_interpreter_value_free(&source.value);
             return output;
         }
-        if (kind == SOL_ITERATION_SUM) {
-            if (!sol_interpreter_compound_integer(interpreter, SOL_TOKEN_PLUS_EQUAL, total,
+        if (kind == BONE_ITERATION_SUM) {
+            if (!bone_interpreter_compound_integer(interpreter, BONE_TOKEN_PLUS_EQUAL, total,
                     body.value.as.integer, expression->span, &total)) {
                 output.kind = FLOW_ERROR;
                 complete = false;
             }
-        } else if (kind == SOL_ITERATION_COUNT) {
+        } else if (kind == BONE_ITERATION_COUNT) {
             total += body.value.as.boolean ? 1 : 0;
-        } else if (body.value.as.boolean != (kind == SOL_ITERATION_ALL)) {
+        } else if (body.value.as.boolean != (kind == BONE_ITERATION_ALL)) {
             /* The first element that decides `all` or `any` ends it. */
-            decided = kind == SOL_ITERATION_ANY;
+            decided = kind == BONE_ITERATION_ANY;
             complete = false;
         }
-        sol_interpreter_value_free(&body.value);
+        bone_interpreter_value_free(&body.value);
     }
-    sol_interpreter_value_free(&source.value);
+    bone_interpreter_value_free(&source.value);
     if (output.kind != FLOW_VALUE) return output;
-    if (!sol_interpreter_charge_values(interpreter, expression->span, 1)) {
-        return sol_interpreter_flow(FLOW_ERROR);
+    if (!bone_interpreter_charge_values(interpreter, expression->span, 1)) {
+        return bone_interpreter_flow(FLOW_ERROR);
     }
-    if (kind == SOL_ITERATION_FOR) (void)sol_interpreter_value_unit(&output.value);
-    else if (kind == SOL_ITERATION_ALL || kind == SOL_ITERATION_ANY) {
-        (void)sol_interpreter_value_bool(&output.value, decided);
-    } else (void)sol_interpreter_value_int64(&output.value, total);
+    if (kind == BONE_ITERATION_FOR) (void)bone_interpreter_value_unit(&output.value);
+    else if (kind == BONE_ITERATION_ALL || kind == BONE_ITERATION_ANY) {
+        (void)bone_interpreter_value_bool(&output.value, decided);
+    } else (void)bone_interpreter_value_int64(&output.value, total);
     return output;
 }
 
 /* Intrinsics */
 
 /* `get(map, key)`: some(value) when the map has an entry for the key. */
-static bool map_get(Interpreter *interpreter, const SolInterpreterCollection *map,
-    const SolInterpreterValue *key, SolSpan span, SolInterpreterValue *result) {
+static bool map_get(Interpreter *interpreter, const BoneInterpreterCollection *map,
+    const BoneInterpreterValue *key, BoneSpan span, BoneInterpreterValue *result) {
     size_t entry = 0;
     bool found = false;
     if (!map_find(interpreter, map, key, span, &entry, &found)
-        || !sol_interpreter_charge_values(interpreter, span, 1)) return false;
-    if (!sol_interpreter_value_option(result, interpreter->request->ir,
+        || !bone_interpreter_charge_values(interpreter, span, 1)) return false;
+    if (!bone_interpreter_value_option(result, interpreter->request->ir,
             found ? &map->items[2 * entry + 1] : NULL)) {
         return allocation_failed(interpreter, span);
     }
@@ -840,54 +840,54 @@ static bool map_get(Interpreter *interpreter, const SolInterpreterCollection *ma
 
 /* `remove(map, key)`: the map without the key's entry, the others in their
    order; the map itself when it has no such entry. */
-static bool map_remove(Interpreter *interpreter, const SolInterpreterValue *map,
-    const SolInterpreterValue *key, SolSpan span, SolInterpreterValue *result) {
-    const SolInterpreterCollection *source = map->as.collection;
+static bool map_remove(Interpreter *interpreter, const BoneInterpreterValue *map,
+    const BoneInterpreterValue *key, BoneSpan span, BoneInterpreterValue *result) {
+    const BoneInterpreterCollection *source = map->as.collection;
     size_t entry = 0;
     bool found = false;
     if (!map_find(interpreter, source, key, span, &entry, &found)) return false;
     if (!found) {
-        if (!sol_interpreter_value_clone(result, map)) {
+        if (!bone_interpreter_value_clone(result, map)) {
             return allocation_failed(interpreter, span);
         }
-        return sol_interpreter_charge_values(interpreter, span, 1);
+        return bone_interpreter_charge_values(interpreter, span, 1);
     }
-    SolInterpreterCollection *rest = collection_new(2 * (source->count - 1));
+    BoneInterpreterCollection *rest = collection_new(2 * (source->count - 1));
     if (rest == NULL) return allocation_failed(interpreter, span);
     collection_adopt(result, rest, true);
-    if (!sol_interpreter_charge_values(interpreter, span, 1)
+    if (!bone_interpreter_charge_values(interpreter, span, 1)
         || !items_copy(interpreter, rest->items, source->items, 2 * entry, span)) {
-        sol_interpreter_value_free(result);
+        bone_interpreter_value_free(result);
         return false;
     }
     rest->count = entry;
     if (!items_copy(interpreter, items_at(rest, 2 * entry), source->items + 2 * entry + 2,
             2 * (source->count - 1 - entry), span)) {
-        sol_interpreter_value_free(result);
+        bone_interpreter_value_free(result);
         return false;
     }
     rest->count = source->count - 1;
     return true;
 }
 
-bool sol_interpreter_intrinsic(Interpreter *interpreter, SolIntrinsic intrinsic,
-    const SolInterpreterValue *arguments, SolSpan span,
-    SolInterpreterValue *result) {
+bool bone_interpreter_intrinsic(Interpreter *interpreter, BoneIntrinsic intrinsic,
+    const BoneInterpreterValue *arguments, BoneSpan span,
+    BoneInterpreterValue *result) {
     switch (intrinsic) {
-        case SOL_INTRINSIC_TEXT_LENGTH:
-            return sol_interpreter_charge_values(interpreter, span, 1)
-                && sol_interpreter_value_int64(result, text_length(&arguments[0].as.text));
-        case SOL_INTRINSIC_INT_TO_TEXT:
-            return sol_interpreter_charge_values(interpreter, span, 1)
+        case BONE_INTRINSIC_TEXT_LENGTH:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result, text_length(&arguments[0].as.text));
+        case BONE_INTRINSIC_INT_TO_TEXT:
+            return bone_interpreter_charge_values(interpreter, span, 1)
                 && int_to_text(interpreter, arguments[0].as.integer, span, result);
-        case SOL_INTRINSIC_TEXT_TO_INT:
+        case BONE_INTRINSIC_TEXT_TO_INT:
             return text_to_int(interpreter, &arguments[0].as.text, span, result);
-        case SOL_INTRINSIC_LIST_LENGTH:
-        case SOL_INTRINSIC_MAP_LENGTH:
-            return sol_interpreter_charge_values(interpreter, span, 1)
-                && sol_interpreter_value_int64(result,
+        case BONE_INTRINSIC_LIST_LENGTH:
+        case BONE_INTRINSIC_MAP_LENGTH:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result,
                     (int64_t)arguments[0].as.collection->count);
-        case SOL_INTRINSIC_MAP_GET:
+        case BONE_INTRINSIC_MAP_GET:
             return map_get(interpreter, arguments[0].as.collection, &arguments[1], span,
                 result);
         default:

@@ -1,4 +1,4 @@
-PASS "helper file" (test_declarations_package/helper.sol)
-FAIL "helper failure" (test_declarations_package/helper.sol): runtime at test_declarations_package/helper.sol:4:12: checked Int64 arithmetic overflow
-PASS "uses helper" (test_declarations_package/main.sol)
+PASS "helper file" (test_declarations_package/helper.bone)
+FAIL "helper failure" (test_declarations_package/helper.bone): runtime at test_declarations_package/helper.bone:4:12: checked Int64 arithmetic overflow
+PASS "uses helper" (test_declarations_package/main.bone)
 3 tests, 2 passed, 1 failed

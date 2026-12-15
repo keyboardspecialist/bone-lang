@@ -1,11 +1,11 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "default",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_module_reserved/main.sol:1:8: error[SOL-RESOLVE-013]: module name is reserved for the standard prelude\n"
+      "stderr": "prelude_module_reserved/main.bone:1:8: error[BONE-RESOLVE-013]: module name is reserved for the standard prelude\n"
     }
   ]
 }

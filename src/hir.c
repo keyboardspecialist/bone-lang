@@ -1,5 +1,5 @@
-#include "sol/hir.h"
-#include "sol/intrinsic.h"
+#include "bone/hir.h"
+#include "bone/intrinsic.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -7,48 +7,48 @@
 #include <string.h>
 
 typedef struct {
-    SolSpan name;
-    SolResolution resolution;
+    BoneSpan name;
+    BoneResolution resolution;
     size_t scope_depth;
-} SolBinding;
+} BoneBinding;
 
 typedef struct {
-    const SolSource *source;
-    const SolSyntaxTree *syntax;
-    SolHirModule *module;
-    SolDiagnostics *diagnostics;
-    SolBinding *bindings;
+    const BoneSource *source;
+    const BoneSyntaxTree *syntax;
+    BoneHirModule *module;
+    BoneDiagnostics *diagnostics;
+    BoneBinding *bindings;
     size_t binding_count;
     size_t binding_capacity;
     size_t scope_depth;
     size_t traversal_depth;
     size_t loop_depth;
-    SolDefId current_definition;
-    SolDefId refinement_self_definition;
+    BoneDefId current_definition;
+    BoneDefId refinement_self_definition;
     /* Resolving the error of a `fails` guard line, for the wording of an
        unresolved name there. */
     bool fails_error;
     /* The caller's file scopes followed by the prelude's scope, if any. */
-    const SolHirFileScope *scopes;
+    const BoneHirFileScope *scopes;
     size_t scope_count;
     size_t file_scope_count;
-    /* Index of the prelude's scope in scopes, or SOL_AST_NONE. */
+    /* Index of the prelude's scope in scopes, or BONE_AST_NONE. */
     size_t prelude_scope;
     /* The packages scopes belong to; none for a single package. */
-    const SolPackageUnit *packages;
+    const BonePackageUnit *packages;
     size_t package_count;
-    SolDefId *import_targets;
-    SolSpan *import_names;
+    BoneDefId *import_targets;
+    BoneSpan *import_names;
     bool package_aware;
     bool allocation_failed;
     bool traversal_limit_reported;
-} SolResolver;
+} BoneResolver;
 
-void sol_hir_module_init(SolHirModule *module) {
+void bone_hir_module_init(BoneHirModule *module) {
     memset(module, 0, sizeof(*module));
 }
 
-void sol_hir_module_free(SolHirModule *module) {
+void bone_hir_module_free(BoneHirModule *module) {
     free(module->definitions);
     free(module->locals);
     free(module->resolutions);
@@ -65,14 +65,14 @@ void sol_hir_module_free(SolHirModule *module) {
     memset(module, 0, sizeof(*module));
 }
 
-static bool sol_span_equal(const SolSource *source, SolSpan left, SolSpan right) {
+static bool bone_span_equal(const BoneSource *source, BoneSpan left, BoneSpan right) {
     size_t left_length = left.end - left.start;
     size_t right_length = right.end - right.start;
     return left_length == right_length
         && memcmp(source->text + left.start, source->text + right.start, left_length) == 0;
 }
 
-static int sol_string_next_byte(const SolSource *source, SolSpan span, size_t *cursor) {
+static int bone_string_next_byte(const BoneSource *source, BoneSpan span, size_t *cursor) {
     if (*cursor + 1 >= span.end) return -1;
     unsigned char byte = (unsigned char)source->text[(*cursor)++];
     if (byte != '\\') return (int)byte;
@@ -84,18 +84,18 @@ static int sol_string_next_byte(const SolSource *source, SolSpan span, size_t *c
     return (int)byte;
 }
 
-static bool sol_string_span_equal(const SolSource *source, SolSpan left, SolSpan right) {
+static bool bone_string_span_equal(const BoneSource *source, BoneSpan left, BoneSpan right) {
     size_t left_cursor = left.start + 1;
     size_t right_cursor = right.start + 1;
     for (;;) {
-        int left_byte = sol_string_next_byte(source, left, &left_cursor);
-        int right_byte = sol_string_next_byte(source, right, &right_cursor);
+        int left_byte = bone_string_next_byte(source, left, &left_cursor);
+        int right_byte = bone_string_next_byte(source, right, &right_cursor);
         if (left_byte != right_byte) return false;
         if (left_byte < 0) return true;
     }
 }
 
-static int sol_path_next_byte(const SolSource *source, SolSpan span, size_t *cursor) {
+static int bone_path_next_byte(const BoneSource *source, BoneSpan span, size_t *cursor) {
     while (*cursor < span.end) {
         unsigned char byte = (unsigned char)source->text[*cursor];
         if (byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n') {
@@ -137,12 +137,12 @@ static int sol_path_next_byte(const SolSource *source, SolSpan span, size_t *cur
     return -1;
 }
 
-static bool sol_path_span_equal(const SolSource *source, SolSpan left, SolSpan right) {
+static bool bone_path_span_equal(const BoneSource *source, BoneSpan left, BoneSpan right) {
     size_t left_cursor = left.start;
     size_t right_cursor = right.start;
     for (;;) {
-        int left_byte = sol_path_next_byte(source, left, &left_cursor);
-        int right_byte = sol_path_next_byte(source, right, &right_cursor);
+        int left_byte = bone_path_next_byte(source, left, &left_cursor);
+        int right_byte = bone_path_next_byte(source, right, &right_cursor);
         if (left_byte != right_byte) {
             return false;
         }
@@ -152,42 +152,42 @@ static bool sol_path_span_equal(const SolSource *source, SolSpan left, SolSpan r
     }
 }
 
-static void sol_semantic_hash_byte(SolSemanticId *hash, unsigned char byte) {
+static void bone_semantic_hash_byte(BoneSemanticId *hash, unsigned char byte) {
     hash->high ^= byte;
     hash->high *= UINT64_C(1099511628211);
     hash->low ^= byte;
     hash->low *= UINT64_C(14029467366897019727);
 }
 
-static void sol_semantic_hash_text(
-    SolSemanticId *hash,
+static void bone_semantic_hash_text(
+    BoneSemanticId *hash,
     const char *text,
     size_t length
 ) {
     for (size_t index = 0; index < length; ++index) {
-        sol_semantic_hash_byte(hash, (unsigned char)text[index]);
+        bone_semantic_hash_byte(hash, (unsigned char)text[index]);
     }
-    sol_semantic_hash_byte(hash, 0xff);
+    bone_semantic_hash_byte(hash, 0xff);
 }
 
-static void sol_semantic_hash_path(
-    SolSemanticId *hash,
-    const SolSource *source,
-    SolSpan path
+static void bone_semantic_hash_path(
+    BoneSemanticId *hash,
+    const BoneSource *source,
+    BoneSpan path
 ) {
     size_t cursor = path.start;
     int byte;
-    while ((byte = sol_path_next_byte(source, path, &cursor)) >= 0) {
-        sol_semantic_hash_byte(hash, (unsigned char)byte);
+    while ((byte = bone_path_next_byte(source, path, &cursor)) >= 0) {
+        bone_semantic_hash_byte(hash, (unsigned char)byte);
     }
-    sol_semantic_hash_byte(hash, 0xff);
+    bone_semantic_hash_byte(hash, 0xff);
 }
 
-static bool sol_semantic_id_equal(SolSemanticId left, SolSemanticId right) {
+static bool bone_semantic_id_equal(BoneSemanticId left, BoneSemanticId right) {
     return left.high == right.high && left.low == right.low;
 }
 
-static bool sol_stable_identity_valid(const SolSource *source, SolSpan span) {
+static bool bone_stable_identity_valid(const BoneSource *source, BoneSpan span) {
     if (span.end < span.start + 3 || source->text[span.start] != '"'
         || source->text[span.end - 1] != '"') return false;
     for (size_t index = span.start + 1; index + 1 < span.end; ++index) {
@@ -200,17 +200,17 @@ static bool sol_stable_identity_valid(const SolSource *source, SolSpan span) {
     return true;
 }
 
-static SolSemanticId sol_resolver_semantic_id(
-    SolResolver *resolver,
+static BoneSemanticId bone_resolver_semantic_id(
+    BoneResolver *resolver,
     size_t item_index
 ) {
-    static const char version[] = "sol.semantic-id/1";
-    const SolSyntaxItem *item = &resolver->syntax->items[item_index];
-    SolSemanticId hash = {
+    static const char version[] = "bone.semantic-id/1";
+    const BoneSyntaxItem *item = &resolver->syntax->items[item_index];
+    BoneSemanticId hash = {
         UINT64_C(14695981039346656037),
         UINT64_C(7809847782465536322),
     };
-    sol_semantic_hash_text(&hash, version, sizeof(version) - 1);
+    bone_semantic_hash_text(&hash, version, sizeof(version) - 1);
     /* A dependency's identities are derived with its directory relative to
        the root package's, so they never collide with the root's; the root's
        own identities do not depend on where it is. */
@@ -220,13 +220,13 @@ static SolSemanticId sol_resolver_semantic_id(
         && resolver->packages[package].qualifier != NULL) {
         static const char domain[] = "package";
         const char *qualifier = resolver->packages[package].qualifier;
-        sol_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
-        sol_semantic_hash_text(&hash, qualifier, strlen(qualifier));
+        bone_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
+        bone_semantic_hash_text(&hash, qualifier, strlen(qualifier));
     }
     if (item->stable_identity.start != item->stable_identity.end) {
         static const char domain[] = "stable";
-        sol_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
-        sol_semantic_hash_text(
+        bone_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
+        bone_semantic_hash_text(
             &hash,
             resolver->source->text + item->stable_identity.start + 1,
             item->stable_identity.end - item->stable_identity.start - 2
@@ -234,20 +234,20 @@ static SolSemanticId sol_resolver_semantic_id(
         return hash;
     }
     static const char domain[] = "current";
-    sol_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
-    sol_semantic_hash_path(&hash, resolver->source, resolver->scopes[file].module_name);
+    bone_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
+    bone_semantic_hash_path(&hash, resolver->source, resolver->scopes[file].module_name);
     unsigned char kind = (unsigned char)item->kind;
-    sol_semantic_hash_byte(&hash, kind);
-    sol_semantic_hash_byte(&hash, 0xff);
-    sol_semantic_hash_path(&hash, resolver->source, item->name);
+    bone_semantic_hash_byte(&hash, kind);
+    bone_semantic_hash_byte(&hash, 0xff);
+    bone_semantic_hash_path(&hash, resolver->source, item->name);
     return hash;
 }
 
-static void sol_resolver_add_semantic_reference(
-    SolResolver *resolver,
-    SolSemanticReferenceKind kind,
-    SolSpan span,
-    SolDefId target
+static void bone_resolver_add_semantic_reference(
+    BoneResolver *resolver,
+    BoneSemanticReferenceKind kind,
+    BoneSpan span,
+    BoneDefId target
 ) {
     if (target >= resolver->module->definition_count
         || resolver->module->semantic_reference_count
@@ -257,7 +257,7 @@ static void sol_resolver_add_semantic_reference(
     }
     resolver->module->semantic_references[
         resolver->module->semantic_reference_count++
-    ] = (SolSemanticReference){
+    ] = (BoneSemanticReference){
         .kind = kind,
         .span = span,
         .target = target,
@@ -265,14 +265,14 @@ static void sol_resolver_add_semantic_reference(
     };
 }
 
-static bool sol_span_text_equal(const SolSource *source, SolSpan span, const char *text) {
+static bool bone_span_text_equal(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = span.end - span.start;
     return strlen(text) == length
         && memcmp(source->text + span.start, text, length) == 0;
 }
 
-static bool sol_resolver_allocate(SolResolver *resolver) {
-    const SolSyntaxTree *syntax = resolver->syntax;
+static bool bone_resolver_allocate(BoneResolver *resolver) {
+    const BoneSyntaxTree *syntax = resolver->syntax;
     if (syntax->item_count > SIZE_MAX / sizeof(*resolver->module->definitions)
         || syntax->expression_count > SIZE_MAX / sizeof(*resolver->module->resolutions)
         || syntax->type_count > SIZE_MAX / sizeof(*resolver->module->type_resolutions)) {
@@ -293,7 +293,7 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
         return false;
     }
     size_t import_count = resolver->package_aware ? syntax->import_count : 0;
-#define CHARGE(count) do { if (!sol_resource_charge_arena(count)) return false; } while (0)
+#define CHARGE(count) do { if (!bone_resource_charge_arena(count)) return false; } while (0)
     CHARGE(syntax->item_count);
     CHARGE(syntax->expression_count);
     CHARGE(syntax->expression_count);
@@ -391,7 +391,7 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
         resolver->file_scope_count * sizeof(*resolver->scopes)
     );
     for (size_t file = 0; file < resolver->scope_count; ++file) {
-        const SolHirFileScope *scope = &resolver->scopes[file];
+        const BoneHirFileScope *scope = &resolver->scopes[file];
         for (size_t item = scope->item_start;
             item < scope->item_start + scope->item_count;
             ++item) {
@@ -399,38 +399,38 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
         }
     }
     for (size_t index = 0; index < import_count; ++index) {
-        resolver->import_targets[index] = SOL_AST_NONE;
+        resolver->import_targets[index] = BONE_AST_NONE;
         resolver->import_names[index] = syntax->imports[index].name;
     }
     for (size_t index = 0; index < syntax->expression_count; ++index) {
-        resolver->module->expression_owners[index] = SOL_AST_NONE;
+        resolver->module->expression_owners[index] = BONE_AST_NONE;
     }
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        resolver->module->trait_resolutions[index] = (SolResolution){
-            .kind = SOL_RESOLUTION_NOT_APPLICABLE,
-            .target = SOL_AST_NONE,
+        resolver->module->trait_resolutions[index] = (BoneResolution){
+            .kind = BONE_RESOLUTION_NOT_APPLICABLE,
+            .target = BONE_AST_NONE,
         };
     }
     for (size_t index = 0; index < syntax->type_parameter_count; ++index) {
-        resolver->module->bound_resolutions[index] = (SolResolution){
-            .kind = SOL_RESOLUTION_NOT_APPLICABLE,
-            .target = SOL_AST_NONE,
+        resolver->module->bound_resolutions[index] = (BoneResolution){
+            .kind = BONE_RESOLUTION_NOT_APPLICABLE,
+            .target = BONE_AST_NONE,
         };
     }
     for (size_t index = 0; index < resolver->module->import_resolution_count; ++index) {
-        resolver->module->import_resolutions[index] = (SolResolution){
-            .kind = SOL_RESOLUTION_ERROR,
-            .target = SOL_AST_NONE,
+        resolver->module->import_resolutions[index] = (BoneResolution){
+            .kind = BONE_RESOLUTION_ERROR,
+            .target = BONE_AST_NONE,
         };
     }
     for (size_t index = 0; index < syntax->effect_count; ++index) {
-        resolver->module->effect_resolutions[index] = (SolEffectResolution){
-            SOL_EFFECT_RESOLUTION_ATOM, SOL_AST_NONE
+        resolver->module->effect_resolutions[index] = (BoneEffectResolution){
+            BONE_EFFECT_RESOLUTION_ATOM, BONE_AST_NONE
         };
     }
     for (size_t index = 0; index < syntax->type_count; ++index) {
-        resolver->module->type_effect_resolutions[index] = (SolEffectResolution){
-            SOL_EFFECT_RESOLUTION_ERROR, SOL_AST_NONE
+        resolver->module->type_effect_resolutions[index] = (BoneEffectResolution){
+            BONE_EFFECT_RESOLUTION_ERROR, BONE_AST_NONE
         };
     }
     if (syntax->parameter_count > SIZE_MAX - syntax->statement_count) {
@@ -445,8 +445,8 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
         || local_capacity > SIZE_MAX / sizeof(*resolver->bindings)) {
         return false;
     }
-    if (!sol_resource_charge_arena(local_capacity)
-        || !sol_resource_charge_arena(local_capacity)) return false;
+    if (!bone_resource_charge_arena(local_capacity)
+        || !bone_resource_charge_arena(local_capacity)) return false;
     resolver->module->locals = calloc(local_capacity, sizeof(*resolver->module->locals));
     resolver->bindings = calloc(local_capacity, sizeof(*resolver->bindings));
     if (local_capacity != 0
@@ -458,20 +458,20 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
     return true;
 }
 
-static size_t sol_resolver_owner_file(const SolResolver *resolver, SolDefId owner) {
+static size_t bone_resolver_owner_file(const BoneResolver *resolver, BoneDefId owner) {
     return owner < resolver->syntax->item_count
         ? resolver->module->item_files[owner]
-        : SOL_AST_NONE;
+        : BONE_AST_NONE;
 }
 
-static bool sol_resolver_same_module(
-    const SolResolver *resolver,
+static bool bone_resolver_same_module(
+    const BoneResolver *resolver,
     size_t left_file,
     size_t right_file
 ) {
     return left_file < resolver->scope_count && right_file < resolver->scope_count
         && resolver->scopes[left_file].package == resolver->scopes[right_file].package
-        && sol_path_span_equal(
+        && bone_path_span_equal(
             resolver->source,
             resolver->scopes[left_file].module_name,
             resolver->scopes[right_file].module_name
@@ -480,121 +480,121 @@ static bool sol_resolver_same_module(
 
 /*
  * The package that the first segment of path names among the dependencies of
- * file's package, or SOL_AST_NONE; rest receives the path after that segment,
+ * file's package, or BONE_AST_NONE; rest receives the path after that segment,
  * empty when there is nothing after it.
  */
-static size_t sol_resolver_dependency(
-    const SolResolver *resolver,
+static size_t bone_resolver_dependency(
+    const BoneResolver *resolver,
     size_t file,
-    SolSpan path,
-    SolSpan *rest
+    BoneSpan path,
+    BoneSpan *rest
 ) {
     size_t package = resolver->scopes[file].package;
     if (file == resolver->prelude_scope || package >= resolver->package_count) {
-        return SOL_AST_NONE;
+        return BONE_AST_NONE;
     }
-    const SolPackageUnit *unit = &resolver->packages[package];
+    const BonePackageUnit *unit = &resolver->packages[package];
     for (size_t index = 0; index < unit->dependency_count; ++index) {
         const char *name = unit->dependencies[index].name;
         size_t cursor = path.start;
         size_t matched = 0;
         int byte;
         bool equal = true;
-        while ((byte = sol_path_next_byte(resolver->source, path, &cursor)) >= 0
+        while ((byte = bone_path_next_byte(resolver->source, path, &cursor)) >= 0
             && byte != '.') {
             equal = equal && (unsigned char)name[matched] == byte;
             if (equal) ++matched;
         }
         if (!equal || name[matched] != '\0') continue;
-        *rest = (SolSpan){byte < 0 ? path.end : cursor, path.end};
+        *rest = (BoneSpan){byte < 0 ? path.end : cursor, path.end};
         return unit->dependencies[index].package;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static SolResolution sol_resolver_visible_definition(
-    SolResolver *resolver,
-    SolDefId owner,
-    SolSpan name
+static BoneResolution bone_resolver_visible_definition(
+    BoneResolver *resolver,
+    BoneDefId owner,
+    BoneSpan name
 ) {
-    size_t file = sol_resolver_owner_file(resolver, owner);
-    if (file == SOL_AST_NONE) return (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
+    size_t file = bone_resolver_owner_file(resolver, owner);
+    if (file == BONE_AST_NONE) return (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
     for (size_t definition = 0;
         definition < resolver->module->definition_count;
         ++definition) {
-        if (resolver->syntax->items[definition].kind == SOL_ITEM_TEST) continue;
-        if (sol_resolver_same_module(
+        if (resolver->syntax->items[definition].kind == BONE_ITEM_TEST) continue;
+        if (bone_resolver_same_module(
                 resolver, file, resolver->module->item_files[definition]
-            ) && sol_path_span_equal(
+            ) && bone_path_span_equal(
                 resolver->source,
                 resolver->module->definitions[definition].name,
                 name
             )) {
-            return (SolResolution){SOL_RESOLUTION_DEFINITION, definition};
+            return (BoneResolution){BONE_RESOLUTION_DEFINITION, definition};
         }
     }
-    const SolHirFileScope *scope = &resolver->scopes[file];
+    const BoneHirFileScope *scope = &resolver->scopes[file];
     for (size_t offset = 0; offset < scope->import_count; ++offset) {
         size_t import = scope->import_start + offset;
-        if (resolver->import_targets[import] != SOL_AST_NONE
-            && sol_path_span_equal(
+        if (resolver->import_targets[import] != BONE_AST_NONE
+            && bone_path_span_equal(
                 resolver->source, resolver->import_names[import], name
             )) {
-            return (SolResolution){
-                SOL_RESOLUTION_DEFINITION, resolver->import_targets[import]
+            return (BoneResolution){
+                BONE_RESOLUTION_DEFINITION, resolver->import_targets[import]
             };
         }
     }
     /* The prelude's public declarations are visible everywhere, after the
        module's own declarations and its imports. */
-    if (resolver->prelude_scope != SOL_AST_NONE && file != resolver->prelude_scope) {
-        const SolHirFileScope *prelude = &resolver->scopes[resolver->prelude_scope];
+    if (resolver->prelude_scope != BONE_AST_NONE && file != resolver->prelude_scope) {
+        const BoneHirFileScope *prelude = &resolver->scopes[resolver->prelude_scope];
         for (size_t offset = 0; offset < prelude->item_count; ++offset) {
             size_t definition = prelude->item_start + offset;
-            if (resolver->syntax->items[definition].kind != SOL_ITEM_TEST
+            if (resolver->syntax->items[definition].kind != BONE_ITEM_TEST
                 && resolver->syntax->items[definition].is_public
-                && sol_path_span_equal(
+                && bone_path_span_equal(
                     resolver->source,
                     resolver->module->definitions[definition].name,
                     name
                 )) {
-                return (SolResolution){SOL_RESOLUTION_DEFINITION, definition};
+                return (BoneResolution){BONE_RESOLUTION_DEFINITION, definition};
             }
         }
     }
-    return (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
+    return (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
 }
 
-static SolResolution sol_resolver_lookup(SolResolver *resolver, SolSpan name) {
+static BoneResolution bone_resolver_lookup(BoneResolver *resolver, BoneSpan name) {
     for (size_t index = resolver->binding_count; index > 0; --index) {
-        SolBinding *binding = &resolver->bindings[index - 1];
-        if (sol_span_equal(resolver->source, binding->name, name)) {
+        BoneBinding *binding = &resolver->bindings[index - 1];
+        if (bone_span_equal(resolver->source, binding->name, name)) {
             return binding->resolution;
         }
     }
-    SolResolution definition = sol_resolver_visible_definition(
+    BoneResolution definition = bone_resolver_visible_definition(
         resolver, resolver->current_definition, name
     );
-    if (definition.kind == SOL_RESOLUTION_DEFINITION) return definition;
-    return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
+    if (definition.kind == BONE_RESOLUTION_DEFINITION) return definition;
+    return (BoneResolution){.kind = BONE_RESOLUTION_ERROR};
 }
 
-static bool sol_resolver_add_binding(
-    SolResolver *resolver,
-    SolSpan name,
-    SolLocalKind kind,
+static bool bone_resolver_add_binding(
+    BoneResolver *resolver,
+    BoneSpan name,
+    BoneLocalKind kind,
     size_t syntax_id
 ) {
     for (size_t index = resolver->binding_count; index > 0; --index) {
-        SolBinding *binding = &resolver->bindings[index - 1];
+        BoneBinding *binding = &resolver->bindings[index - 1];
         if (binding->scope_depth != resolver->scope_depth) {
             break;
         }
-        if (sol_span_equal(resolver->source, binding->name, name)) {
-            sol_diagnostics_add(
+        if (bone_span_equal(resolver->source, binding->name, name)) {
+            bone_diagnostics_add(
                 resolver->diagnostics,
-                "SOL-RESOLVE-003",
-                SOL_SEVERITY_ERROR,
+                "BONE-RESOLVE-003",
+                BONE_SEVERITY_ERROR,
                 name,
                 "duplicate name in the same lexical scope"
             );
@@ -606,58 +606,58 @@ static bool sol_resolver_add_binding(
         resolver->allocation_failed = true;
         return false;
     }
-    SolLocalId local = SOL_AST_NONE;
+    BoneLocalId local = BONE_AST_NONE;
     for (size_t index = 0; index < resolver->module->local_count; ++index) {
-        const SolHirLocal *candidate = &resolver->module->locals[index];
+        const BoneHirLocal *candidate = &resolver->module->locals[index];
         if (candidate->owner == resolver->current_definition
             && candidate->kind == kind && candidate->syntax_id == syntax_id) {
             local = index;
             break;
         }
     }
-    if (local == SOL_AST_NONE) {
+    if (local == BONE_AST_NONE) {
         if (resolver->module->local_count >= resolver->module->local_capacity) {
             resolver->allocation_failed = true;
             return false;
         }
         local = resolver->module->local_count++;
-        resolver->module->locals[local] = (SolHirLocal){
+        resolver->module->locals[local] = (BoneHirLocal){
             .kind = kind,
             .name = name,
             .owner = resolver->current_definition,
             .syntax_id = syntax_id,
-            .access = kind == SOL_LOCAL_PARAMETER
-                ? resolver->syntax->parameters[syntax_id].access : SOL_ACCESS_OWNED,
-            .mutable = kind == SOL_LOCAL_BINDING
+            .access = kind == BONE_LOCAL_PARAMETER
+                ? resolver->syntax->parameters[syntax_id].access : BONE_ACCESS_OWNED,
+            .mutable = kind == BONE_LOCAL_BINDING
                 && syntax_id < resolver->syntax->statement_count
-                && resolver->syntax->statements[syntax_id].kind == SOL_STATEMENT_VAR,
+                && resolver->syntax->statements[syntax_id].kind == BONE_STATEMENT_VAR,
         };
     }
-    resolver->bindings[resolver->binding_count++] = (SolBinding){
+    resolver->bindings[resolver->binding_count++] = (BoneBinding){
         .name = name,
-        .resolution = {.kind = SOL_RESOLUTION_LOCAL, .target = local},
+        .resolution = {.kind = BONE_RESOLUTION_LOCAL, .target = local},
         .scope_depth = resolver->scope_depth,
     };
     return true;
 }
 
-static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_id);
+static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expression_id);
 
-static bool sol_resolver_pattern_bindings(
-    SolResolver *resolver,
-    SolPatternId pattern_id
+static bool bone_resolver_pattern_bindings(
+    BoneResolver *resolver,
+    BonePatternId pattern_id
 ) {
-    const SolPattern *pattern = &resolver->syntax->patterns[pattern_id];
-    if (pattern->kind == SOL_PATTERN_BINDING) {
-        return sol_resolver_add_binding(
-            resolver, pattern->name, SOL_LOCAL_PATTERN, pattern_id
+    const BonePattern *pattern = &resolver->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        return bone_resolver_add_binding(
+            resolver, pattern->name, BONE_LOCAL_PATTERN, pattern_id
         );
     }
-    SolPatternBindingId child_id = pattern->first_binding;
-    while (child_id != SOL_AST_NONE) {
-        const SolPatternBinding *child
+    BonePatternBindingId child_id = pattern->first_binding;
+    while (child_id != BONE_AST_NONE) {
+        const BonePatternBinding *child
             = &resolver->syntax->pattern_bindings[child_id];
-        if (!sol_resolver_pattern_bindings(resolver, child->pattern)) {
+        if (!bone_resolver_pattern_bindings(resolver, child->pattern)) {
             return false;
         }
         child_id = child->next;
@@ -666,98 +666,98 @@ static bool sol_resolver_pattern_bindings(
 }
 
 /* Resolves the arms of a `match` or of a `recover` block. */
-static void sol_resolver_arms(SolResolver *resolver, SolMatchArmId arm_id) {
-    while (arm_id != SOL_AST_NONE) {
-        const SolMatchArm *arm = &resolver->syntax->match_arms[arm_id];
+static void bone_resolver_arms(BoneResolver *resolver, BoneMatchArmId arm_id) {
+    while (arm_id != BONE_AST_NONE) {
+        const BoneMatchArm *arm = &resolver->syntax->match_arms[arm_id];
         size_t binding_mark = resolver->binding_count;
         ++resolver->scope_depth;
-        sol_resolver_pattern_bindings(resolver, arm->pattern);
-        if (arm->guard != SOL_AST_NONE) sol_resolver_expression(resolver, arm->guard);
-        sol_resolver_expression(resolver, arm->value);
+        bone_resolver_pattern_bindings(resolver, arm->pattern);
+        if (arm->guard != BONE_AST_NONE) bone_resolver_expression(resolver, arm->guard);
+        bone_resolver_expression(resolver, arm->value);
         resolver->binding_count = binding_mark;
         --resolver->scope_depth;
         arm_id = arm->next;
     }
 }
 
-static void sol_resolver_match(SolResolver *resolver, const SolExpr *expression) {
-    sol_resolver_expression(resolver, expression->as.match_expr.scrutinee);
-    sol_resolver_arms(resolver, expression->as.match_expr.first_arm);
+static void bone_resolver_match(BoneResolver *resolver, const BoneExpr *expression) {
+    bone_resolver_expression(resolver, expression->as.match_expr.scrutinee);
+    bone_resolver_arms(resolver, expression->as.match_expr.first_arm);
 }
 
-static void sol_resolver_arguments(SolResolver *resolver, SolArgumentId argument_id) {
-    while (argument_id != SOL_AST_NONE) {
-        const SolArgument *argument = &resolver->syntax->arguments[argument_id];
-        sol_resolver_expression(resolver, argument->value);
+static void bone_resolver_arguments(BoneResolver *resolver, BoneArgumentId argument_id) {
+    while (argument_id != BONE_AST_NONE) {
+        const BoneArgument *argument = &resolver->syntax->arguments[argument_id];
+        bone_resolver_expression(resolver, argument->value);
         argument_id = argument->next;
     }
 }
 
-static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
+static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
     size_t binding_mark = resolver->binding_count;
     ++resolver->scope_depth;
-    SolStatementId statement_id = block->as.block.first_statement;
-    while (statement_id != SOL_AST_NONE) {
-        const SolStatement *statement = &resolver->syntax->statements[statement_id];
-        if (statement->kind == SOL_STATEMENT_LOOP
-            || statement->kind == SOL_STATEMENT_WHILE) {
+    BoneStatementId statement_id = block->as.block.first_statement;
+    while (statement_id != BONE_AST_NONE) {
+        const BoneStatement *statement = &resolver->syntax->statements[statement_id];
+        if (statement->kind == BONE_STATEMENT_LOOP
+            || statement->kind == BONE_STATEMENT_WHILE) {
             ++resolver->loop_depth;
-            if (statement->kind == SOL_STATEMENT_WHILE) {
-                sol_resolver_expression(
+            if (statement->kind == BONE_STATEMENT_WHILE) {
+                bone_resolver_expression(
                     resolver, statement->as.loop_statement.condition
                 );
             }
-            SolLoopInvariantId invariant
+            BoneLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
-            while (invariant != SOL_AST_NONE) {
-                const SolLoopInvariant *entry
+            while (invariant != BONE_AST_NONE) {
+                const BoneLoopInvariant *entry
                     = &resolver->syntax->loop_invariants[invariant];
-                sol_resolver_expression(resolver, entry->expression);
+                bone_resolver_expression(resolver, entry->expression);
                 invariant = entry->next;
             }
-            if (statement->as.loop_statement.decreases != SOL_AST_NONE) {
-                sol_resolver_expression(
+            if (statement->as.loop_statement.decreases != BONE_AST_NONE) {
+                bone_resolver_expression(
                     resolver, statement->as.loop_statement.decreases);
             }
-            sol_resolver_expression(resolver, statement->as.loop_statement.body);
+            bone_resolver_expression(resolver, statement->as.loop_statement.body);
             --resolver->loop_depth;
-        } else if (statement->kind == SOL_STATEMENT_BREAK
-            || statement->kind == SOL_STATEMENT_CONTINUE) {
+        } else if (statement->kind == BONE_STATEMENT_BREAK
+            || statement->kind == BONE_STATEMENT_CONTINUE) {
             if (resolver->loop_depth == 0) {
-                sol_diagnostics_add(
+                bone_diagnostics_add(
                     resolver->diagnostics,
-                    "SOL-RESOLVE-012",
-                    SOL_SEVERITY_ERROR,
+                    "BONE-RESOLVE-012",
+                    BONE_SEVERITY_ERROR,
                     statement->span,
-                    statement->kind == SOL_STATEMENT_BREAK
+                    statement->kind == BONE_STATEMENT_BREAK
                         ? "break is only valid inside a loop"
                         : "continue is only valid inside a loop"
                 );
             }
-        } else if (statement->kind == SOL_STATEMENT_LET
-            || statement->kind == SOL_STATEMENT_VAR) {
-            sol_resolver_expression(resolver, statement->as.let_statement.value);
-            sol_resolver_add_binding(
+        } else if (statement->kind == BONE_STATEMENT_LET
+            || statement->kind == BONE_STATEMENT_VAR) {
+            bone_resolver_expression(resolver, statement->as.let_statement.value);
+            bone_resolver_add_binding(
                 resolver,
                 statement->as.let_statement.name,
-                SOL_LOCAL_BINDING,
+                BONE_LOCAL_BINDING,
                 statement_id
             );
-        } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
-            sol_resolver_expression(resolver, statement->as.assignment.target);
-            sol_resolver_expression(resolver, statement->as.assignment.value);
-        } else if (statement->kind == SOL_STATEMENT_PANIC) {
-            sol_resolver_expression(resolver, statement->as.panic_statement.message);
-        } else if (statement->kind == SOL_STATEMENT_FAIL) {
-            sol_resolver_expression(resolver, statement->as.fail_statement.error);
-        } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
+        } else if (statement->kind == BONE_STATEMENT_ASSIGNMENT) {
+            bone_resolver_expression(resolver, statement->as.assignment.target);
+            bone_resolver_expression(resolver, statement->as.assignment.value);
+        } else if (statement->kind == BONE_STATEMENT_PANIC) {
+            bone_resolver_expression(resolver, statement->as.panic_statement.message);
+        } else if (statement->kind == BONE_STATEMENT_FAIL) {
+            bone_resolver_expression(resolver, statement->as.fail_statement.error);
+        } else if (statement->kind == BONE_STATEMENT_UNREACHABLE) {
             /* Plain 'unreachable' has no operands to resolve. */
-        } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
-            sol_resolver_expression(resolver, statement->as.require_statement.condition);
-            sol_resolver_expression(resolver,
+        } else if (statement->kind == BONE_STATEMENT_REQUIRE) {
+            bone_resolver_expression(resolver, statement->as.require_statement.condition);
+            bone_resolver_expression(resolver,
                 statement->as.require_statement.fallback_block);
         } else {
-            sol_resolver_expression(resolver, statement->as.expression);
+            bone_resolver_expression(resolver, statement->as.expression);
         }
         statement_id = statement->next;
     }
@@ -765,14 +765,14 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
     --resolver->scope_depth;
 }
 
-static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_id) {
+static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expression_id) {
     resolver->module->expression_owners[expression_id] = resolver->current_definition;
     if (resolver->traversal_depth >= 256) {
         if (!resolver->traversal_limit_reported) {
-            sol_diagnostics_add(
+            bone_diagnostics_add(
                 resolver->diagnostics,
-                "SOL-RESOLVE-004",
-                SOL_SEVERITY_ERROR,
+                "BONE-RESOLVE-004",
+                BONE_SEVERITY_ERROR,
                 resolver->syntax->expressions[expression_id].span,
                 "expression structure exceeds the semantic traversal limit of 256"
             );
@@ -781,25 +781,25 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
         return;
     }
     ++resolver->traversal_depth;
-    const SolExpr *expression = &resolver->syntax->expressions[expression_id];
+    const BoneExpr *expression = &resolver->syntax->expressions[expression_id];
     switch (expression->kind) {
-        case SOL_EXPR_PATH: {
-            SolResolution resolution;
-            if (resolver->refinement_self_definition != SOL_AST_NONE
-                && sol_span_text_equal(resolver->source, expression->as.name, "self")) {
-                resolution = (SolResolution){
-                    SOL_RESOLUTION_REFINEMENT_SELF,
+        case BONE_EXPR_PATH: {
+            BoneResolution resolution;
+            if (resolver->refinement_self_definition != BONE_AST_NONE
+                && bone_span_text_equal(resolver->source, expression->as.name, "self")) {
+                resolution = (BoneResolution){
+                    BONE_RESOLUTION_REFINEMENT_SELF,
                     resolver->refinement_self_definition,
                 };
             } else {
-                resolution = sol_resolver_lookup(resolver, expression->as.name);
+                resolution = bone_resolver_lookup(resolver, expression->as.name);
             }
             resolver->module->resolutions[expression_id] = resolution;
-            if (resolution.kind == SOL_RESOLUTION_ERROR) {
-                sol_diagnostics_add(
+            if (resolution.kind == BONE_RESOLUTION_ERROR) {
+                bone_diagnostics_add(
                     resolver->diagnostics,
-                    "SOL-RESOLVE-002",
-                    SOL_SEVERITY_ERROR,
+                    "BONE-RESOLVE-002",
+                    BONE_SEVERITY_ERROR,
                     expression->as.name,
                     resolver->fails_error
                         ? "unresolved name: the error of a fails line is a value, "
@@ -811,77 +811,77 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             }
             break;
         }
-        case SOL_EXPR_UNARY:
-            sol_resolver_expression(resolver, expression->as.unary.operand);
+        case BONE_EXPR_UNARY:
+            bone_resolver_expression(resolver, expression->as.unary.operand);
             break;
-        case SOL_EXPR_BINARY:
-            sol_resolver_expression(resolver, expression->as.binary.left);
-            sol_resolver_expression(resolver, expression->as.binary.right);
+        case BONE_EXPR_BINARY:
+            bone_resolver_expression(resolver, expression->as.binary.left);
+            bone_resolver_expression(resolver, expression->as.binary.right);
             break;
-        case SOL_EXPR_CALL:
-            sol_resolver_expression(resolver, expression->as.call.callee);
-            sol_resolver_arguments(resolver, expression->as.call.first_argument);
+        case BONE_EXPR_CALL:
+            bone_resolver_expression(resolver, expression->as.call.callee);
+            bone_resolver_arguments(resolver, expression->as.call.first_argument);
             break;
-        case SOL_EXPR_TUPLE:
-            sol_resolver_arguments(resolver, expression->as.tuple.first_element);
+        case BONE_EXPR_TUPLE:
+            bone_resolver_arguments(resolver, expression->as.tuple.first_element);
             break;
-        case SOL_EXPR_TYPE_APPLICATION:
-            sol_resolver_expression(resolver, expression->as.type_application.base);
+        case BONE_EXPR_TYPE_APPLICATION:
+            bone_resolver_expression(resolver, expression->as.type_application.base);
             break;
-        case SOL_EXPR_FIELD:
-            sol_resolver_expression(resolver, expression->as.field.base);
+        case BONE_EXPR_FIELD:
+            bone_resolver_expression(resolver, expression->as.field.base);
             break;
-        case SOL_EXPR_RECORD:
-            sol_resolver_expression(resolver, expression->as.record.type);
-            sol_resolver_arguments(resolver, expression->as.record.first_field);
+        case BONE_EXPR_RECORD:
+            bone_resolver_expression(resolver, expression->as.record.type);
+            bone_resolver_arguments(resolver, expression->as.record.first_field);
             break;
-        case SOL_EXPR_RECORD_UPDATE:
-            sol_resolver_expression(resolver, expression->as.record_update.base);
-            sol_resolver_arguments(resolver, expression->as.record_update.first_field);
+        case BONE_EXPR_RECORD_UPDATE:
+            bone_resolver_expression(resolver, expression->as.record_update.base);
+            bone_resolver_arguments(resolver, expression->as.record_update.first_field);
             break;
-        case SOL_EXPR_IF:
-            sol_resolver_expression(resolver, expression->as.if_expr.condition);
-            sol_resolver_expression(resolver, expression->as.if_expr.then_branch);
-            sol_resolver_expression(resolver, expression->as.if_expr.else_branch);
+        case BONE_EXPR_IF:
+            bone_resolver_expression(resolver, expression->as.if_expr.condition);
+            bone_resolver_expression(resolver, expression->as.if_expr.then_branch);
+            bone_resolver_expression(resolver, expression->as.if_expr.else_branch);
             break;
-        case SOL_EXPR_MATCH:
-            sol_resolver_match(resolver, expression);
+        case BONE_EXPR_MATCH:
+            bone_resolver_match(resolver, expression);
             break;
-        case SOL_EXPR_BLOCK:
-            sol_resolver_block(resolver, expression);
+        case BONE_EXPR_BLOCK:
+            bone_resolver_block(resolver, expression);
             break;
-        case SOL_EXPR_TRY:
-            sol_resolver_expression(resolver, expression->as.try_expr.call);
-            sol_resolver_arms(resolver, expression->as.try_expr.first_arm);
+        case BONE_EXPR_TRY:
+            bone_resolver_expression(resolver, expression->as.try_expr.call);
+            bone_resolver_arms(resolver, expression->as.try_expr.first_arm);
             break;
-        case SOL_EXPR_RESULT:
+        case BONE_EXPR_RESULT:
             break;
-        case SOL_EXPR_COLLECTION:
-            sol_resolver_arguments(resolver, expression->as.collection.first_element);
+        case BONE_EXPR_COLLECTION:
+            bone_resolver_arguments(resolver, expression->as.collection.first_element);
             break;
-        case SOL_EXPR_ITERATION: {
+        case BONE_EXPR_ITERATION: {
             /* What is gone through is evaluated outside the scope of the
                names the pattern binds, which only the body sees. */
-            sol_resolver_expression(resolver, expression->as.iteration.source);
-            if (expression->as.iteration.range_end != SOL_AST_NONE) {
-                sol_resolver_expression(resolver, expression->as.iteration.range_end);
+            bone_resolver_expression(resolver, expression->as.iteration.source);
+            if (expression->as.iteration.range_end != BONE_AST_NONE) {
+                bone_resolver_expression(resolver, expression->as.iteration.range_end);
             }
             size_t binding_mark = resolver->binding_count;
             ++resolver->scope_depth;
-            sol_resolver_pattern_bindings(resolver, expression->as.iteration.pattern);
+            bone_resolver_pattern_bindings(resolver, expression->as.iteration.pattern);
             /* `break` and `continue` belong to a `for` loop; a quantifier
                has none, whatever loop it is written in. */
             size_t outer_loops = resolver->loop_depth;
-            resolver->loop_depth = expression->as.iteration.kind == SOL_ITERATION_FOR
+            resolver->loop_depth = expression->as.iteration.kind == BONE_ITERATION_FOR
                 ? outer_loops + 1 : 0;
-            sol_resolver_expression(resolver, expression->as.iteration.body);
+            bone_resolver_expression(resolver, expression->as.iteration.body);
             resolver->loop_depth = outer_loops;
             resolver->binding_count = binding_mark;
             --resolver->scope_depth;
             break;
         }
-        case SOL_EXPR_OLD:
-            sol_resolver_expression(resolver, expression->as.old_expression);
+        case BONE_EXPR_OLD:
+            bone_resolver_expression(resolver, expression->as.old_expression);
             break;
         default:
             break;
@@ -889,38 +889,38 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
     --resolver->traversal_depth;
 }
 
-static void sol_resolver_collect_definitions(SolResolver *resolver) {
+static void bone_resolver_collect_definitions(BoneResolver *resolver) {
     for (size_t index = 0; index < resolver->syntax->item_count; ++index) {
-        const SolSyntaxItem *item = &resolver->syntax->items[index];
+        const BoneSyntaxItem *item = &resolver->syntax->items[index];
         for (size_t previous = 0; previous < index; ++previous) {
-            bool tests = item->kind == SOL_ITEM_TEST
-                && resolver->syntax->items[previous].kind == SOL_ITEM_TEST;
-            bool declarations = item->kind != SOL_ITEM_TEST
-                && resolver->syntax->items[previous].kind != SOL_ITEM_TEST;
+            bool tests = item->kind == BONE_ITEM_TEST
+                && resolver->syntax->items[previous].kind == BONE_ITEM_TEST;
+            bool declarations = item->kind != BONE_ITEM_TEST
+                && resolver->syntax->items[previous].kind != BONE_ITEM_TEST;
             /* The standard prelude may declare several functions of one
                name; a call chooses among them by its first argument. */
-            if (declarations && item->kind == SOL_ITEM_FUNCTION
-                && resolver->syntax->items[previous].kind == SOL_ITEM_FUNCTION
+            if (declarations && item->kind == BONE_ITEM_FUNCTION
+                && resolver->syntax->items[previous].kind == BONE_ITEM_FUNCTION
                 && resolver->module->item_files[index] == resolver->prelude_scope) {
                 continue;
             }
-            if (sol_resolver_same_module(
+            if (bone_resolver_same_module(
                     resolver,
                     resolver->module->item_files[previous],
                     resolver->module->item_files[index]
-                ) && ((tests && sol_string_span_equal(
+                ) && ((tests && bone_string_span_equal(
                         resolver->source,
                         resolver->module->definitions[previous].name,
                         item->name
-                    )) || (declarations && sol_path_span_equal(
+                    )) || (declarations && bone_path_span_equal(
                         resolver->source,
                         resolver->module->definitions[previous].name,
                         item->name
                     )))) {
-                sol_diagnostics_add(
+                bone_diagnostics_add(
                     resolver->diagnostics,
-                    "SOL-RESOLVE-001",
-                    SOL_SEVERITY_ERROR,
+                    "BONE-RESOLVE-001",
+                    BONE_SEVERITY_ERROR,
                     item->name,
                     tests ? "duplicate test label in module"
                         : "duplicate declaration in module"
@@ -928,33 +928,33 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
                 break;
             }
         }
-        resolver->module->definitions[index] = (SolHirDefinition){
+        resolver->module->definitions[index] = (BoneHirDefinition){
             .kind = item->kind,
             .name = item->name,
             .stable_identity = item->stable_identity,
-            .semantic_id = sol_resolver_semantic_id(resolver, index),
+            .semantic_id = bone_resolver_semantic_id(resolver, index),
             .syntax_item = index,
             .is_entrypoint = item->is_entrypoint,
         };
         if (item->intrinsic.start != item->intrinsic.end) {
-            SolIntrinsic intrinsic = item->intrinsic.end - item->intrinsic.start < 2
-                ? SOL_INTRINSIC_NONE
-                : sol_intrinsic_named(
+            BoneIntrinsic intrinsic = item->intrinsic.end - item->intrinsic.start < 2
+                ? BONE_INTRINSIC_NONE
+                : bone_intrinsic_named(
                     resolver->source->text + item->intrinsic.start + 1,
                     item->intrinsic.end - item->intrinsic.start - 2);
             bool prelude = resolver->module->item_files[index] == resolver->prelude_scope;
             /* The name must select an implementation of the declared kind,
                and a function with no body to infer from declares its effects. */
-            bool selects = intrinsic != SOL_INTRINSIC_NONE
-                && (sol_intrinsic_is_type(intrinsic)
-                    ? item->kind == SOL_ITEM_RECORD
-                    : item->kind == SOL_ITEM_FUNCTION && item->body == SOL_AST_NONE
+            bool selects = intrinsic != BONE_INTRINSIC_NONE
+                && (bone_intrinsic_is_type(intrinsic)
+                    ? item->kind == BONE_ITEM_RECORD
+                    : item->kind == BONE_ITEM_FUNCTION && item->body == BONE_AST_NONE
                         && item->has_effect_clause);
             if (!prelude || !selects) {
-                sol_diagnostics_add(
+                bone_diagnostics_add(
                     resolver->diagnostics,
-                    "SOL-RESOLVE-014",
-                    SOL_SEVERITY_ERROR,
+                    "BONE-RESOLVE-014",
+                    BONE_SEVERITY_ERROR,
                     item->intrinsic,
                     !prelude ? "@intrinsic is reserved for the standard prelude"
                         : "@intrinsic names no implementation the compiler "
@@ -963,15 +963,15 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
             }
         }
         if (item->is_entrypoint) {
-            if (item->kind != SOL_ITEM_FUNCTION || !item->is_public
-                || item->body == SOL_AST_NONE
-                || item->first_type_parameter != SOL_AST_NONE
-                || item->first_effect_parameter != SOL_AST_NONE
+            if (item->kind != BONE_ITEM_FUNCTION || !item->is_public
+                || item->body == BONE_AST_NONE
+                || item->first_type_parameter != BONE_AST_NONE
+                || item->first_effect_parameter != BONE_AST_NONE
                 || !item->has_effect_clause) {
-                sol_diagnostics_add(
+                bone_diagnostics_add(
                     resolver->diagnostics,
-                    "SOL-ENTRY-001",
-                    SOL_SEVERITY_ERROR,
+                    "BONE-ENTRY-001",
+                    BONE_SEVERITY_ERROR,
                     item->span,
                     "@entry requires a public nongeneric function with a body and an explicit closed effects clause"
                 );
@@ -981,10 +981,10 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
             for (size_t previous = 0; package == 0 && previous < index; ++previous) {
                 if (resolver->syntax->items[previous].is_entrypoint
                     && resolver->scopes[resolver->module->item_files[previous]].package == 0) {
-                    sol_diagnostics_add(
+                    bone_diagnostics_add(
                         resolver->diagnostics,
-                        "SOL-ENTRY-002",
-                        SOL_SEVERITY_ERROR,
+                        "BONE-ENTRY-002",
+                        BONE_SEVERITY_ERROR,
                         item->span,
                         "a package may declare at most one @entry function"
                     );
@@ -993,33 +993,33 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
             }
         }
         if (item->stable_identity.start != item->stable_identity.end
-            && (!item->is_public || item->kind == SOL_ITEM_IMPLEMENTATION)) {
-            sol_diagnostics_add(
+            && (!item->is_public || item->kind == BONE_ITEM_IMPLEMENTATION)) {
+            bone_diagnostics_add(
                 resolver->diagnostics,
-                "SOL-IDENTITY-001",
-                SOL_SEVERITY_ERROR,
+                "BONE-IDENTITY-001",
+                BONE_SEVERITY_ERROR,
                 item->stable_identity,
                 "@stable is only valid on named public declarations"
             );
         } else if (item->stable_identity.start != item->stable_identity.end
-            && !sol_stable_identity_valid(resolver->source, item->stable_identity)) {
-            sol_diagnostics_add(
+            && !bone_stable_identity_valid(resolver->source, item->stable_identity)) {
+            bone_diagnostics_add(
                 resolver->diagnostics,
-                "SOL-IDENTITY-002",
-                SOL_SEVERITY_ERROR,
+                "BONE-IDENTITY-002",
+                BONE_SEVERITY_ERROR,
                 item->stable_identity,
                 "stable identity must be a non-empty ASCII token using letters, digits, '.', '_', '-', ':', or '/'"
             );
         }
         for (size_t previous = 0; previous < index; ++previous) {
-            if (sol_semantic_id_equal(
+            if (bone_semantic_id_equal(
                 resolver->module->definitions[previous].semantic_id,
                 resolver->module->definitions[index].semantic_id
             )) {
-                sol_diagnostics_add(
+                bone_diagnostics_add(
                     resolver->diagnostics,
-                    "SOL-IDENTITY-003",
-                    SOL_SEVERITY_ERROR,
+                    "BONE-IDENTITY-003",
+                    BONE_SEVERITY_ERROR,
                     item->stable_identity.start != item->stable_identity.end
                         ? item->stable_identity : item->name,
                     "semantic declaration identity collides within the package"
@@ -1030,28 +1030,28 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
     }
 }
 
-static void sol_resolver_resolve_imports(SolResolver *resolver) {
+static void bone_resolver_resolve_imports(BoneResolver *resolver) {
     for (size_t file = 0; file < resolver->scope_count; ++file) {
-        const SolHirFileScope *scope = &resolver->scopes[file];
+        const BoneHirFileScope *scope = &resolver->scopes[file];
         for (size_t offset = 0; offset < scope->import_count; ++offset) {
             size_t import = scope->import_start + offset;
-            SolImport written = resolver->syntax->imports[import];
-            size_t target = SOL_AST_NONE;
+            BoneImport written = resolver->syntax->imports[import];
+            size_t target = BONE_AST_NONE;
             size_t public_count = 0;
             bool module_found = false;
             bool private_found = false;
             /* `use dependency.module.Name` reaches a module of a dependency;
                any other path, a module of the importing file's package. */
-            SolSpan module = written.module;
-            size_t package = sol_resolver_dependency(resolver, file, written.module, &module);
-            bool dependency = package != SOL_AST_NONE;
+            BoneSpan module = written.module;
+            size_t package = bone_resolver_dependency(resolver, file, written.module, &module);
+            bool dependency = package != BONE_AST_NONE;
             if (!dependency) package = scope->package;
             for (size_t target_file = 0;
                 target_file < resolver->scope_count;
                 ++target_file) {
                 bool reachable = target_file == resolver->prelude_scope ? !dependency
                     : resolver->scopes[target_file].package == package;
-                if (reachable && sol_path_span_equal(
+                if (reachable && bone_path_span_equal(
                     resolver->source, resolver->scopes[target_file].module_name, module
                 )) module_found = true;
             }
@@ -1061,9 +1061,9 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
                 size_t target_file = resolver->module->item_files[definition];
                 bool reachable = target_file == resolver->prelude_scope ? !dependency
                     : resolver->scopes[target_file].package == package;
-                if (!reachable || !sol_path_span_equal(resolver->source,
+                if (!reachable || !bone_path_span_equal(resolver->source,
                         resolver->scopes[target_file].module_name, module)
-                    || !sol_path_span_equal(resolver->source,
+                    || !bone_path_span_equal(resolver->source,
                         resolver->module->definitions[definition].name, written.name)) continue;
                 if (!resolver->syntax->items[definition].is_public) {
                     private_found = true;
@@ -1074,9 +1074,9 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
             }
             const char *code = NULL;
             const char *message = NULL;
-            SolSpan at = sol_import_span(written);
+            BoneSpan at = bone_import_span(written);
             if (!module_found) {
-                code = "SOL-RESOLVE-008";
+                code = "BONE-RESOLVE-008";
                 message = "import refers to an unknown module";
                 /* Once for a group, at its module path. */
                 bool grouped = written.group.end != written.group.start;
@@ -1086,60 +1086,60 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
                     continue;
                 }
             } else if (public_count == 0 && private_found) {
-                code = "SOL-RESOLVE-010";
+                code = "BONE-RESOLVE-010";
                 message = "imported declaration is private";
             } else if (public_count != 1) {
-                code = "SOL-RESOLVE-009";
+                code = "BONE-RESOLVE-009";
                 message = "import refers to an unknown or ambiguous symbol";
             }
             if (code != NULL) {
-                sol_diagnostics_add(
-                    resolver->diagnostics, code, SOL_SEVERITY_ERROR, at, "%s", message
+                bone_diagnostics_add(
+                    resolver->diagnostics, code, BONE_SEVERITY_ERROR, at, "%s", message
                 );
                 continue;
             }
             resolver->import_targets[import] = target;
-            resolver->module->import_resolutions[import] = (SolResolution){
-                SOL_RESOLUTION_DEFINITION, target
+            resolver->module->import_resolutions[import] = (BoneResolution){
+                BONE_RESOLUTION_DEFINITION, target
             };
-            SolSpan spelling = resolver->import_names[import];
+            BoneSpan spelling = resolver->import_names[import];
             for (size_t previous = 0; previous < offset; ++previous) {
                 size_t other = scope->import_start + previous;
-                if (resolver->import_targets[other] != SOL_AST_NONE
-                    && sol_path_span_equal(
+                if (resolver->import_targets[other] != BONE_AST_NONE
+                    && bone_path_span_equal(
                         resolver->source, resolver->import_names[other], spelling
                     )) {
-                    sol_diagnostics_add(
-                        resolver->diagnostics, "SOL-RESOLVE-011", SOL_SEVERITY_ERROR,
+                    bone_diagnostics_add(
+                        resolver->diagnostics, "BONE-RESOLVE-011", BONE_SEVERITY_ERROR,
                         spelling, "duplicate or ambiguous imported spelling"
                     );
-                    resolver->import_targets[import] = SOL_AST_NONE;
-                    resolver->import_targets[other] = SOL_AST_NONE;
-                    resolver->module->import_resolutions[import] = (SolResolution){
-                        SOL_RESOLUTION_ERROR, SOL_AST_NONE
+                    resolver->import_targets[import] = BONE_AST_NONE;
+                    resolver->import_targets[other] = BONE_AST_NONE;
+                    resolver->module->import_resolutions[import] = (BoneResolution){
+                        BONE_RESOLUTION_ERROR, BONE_AST_NONE
                     };
-                    resolver->module->import_resolutions[other] = (SolResolution){
-                        SOL_RESOLUTION_ERROR, SOL_AST_NONE
+                    resolver->module->import_resolutions[other] = (BoneResolution){
+                        BONE_RESOLUTION_ERROR, BONE_AST_NONE
                     };
                 }
             }
             for (size_t definition = 0;
                 definition < resolver->module->definition_count;
                 ++definition) {
-                if (sol_resolver_same_module(
+                if (bone_resolver_same_module(
                         resolver, file, resolver->module->item_files[definition]
-                    ) && sol_path_span_equal(
+                    ) && bone_path_span_equal(
                         resolver->source,
                         resolver->module->definitions[definition].name,
                         spelling
                     )) {
-                    sol_diagnostics_add(
-                        resolver->diagnostics, "SOL-RESOLVE-012", SOL_SEVERITY_ERROR,
+                    bone_diagnostics_add(
+                        resolver->diagnostics, "BONE-RESOLVE-012", BONE_SEVERITY_ERROR,
                         spelling, "imported spelling collides with a module declaration"
                     );
-                    resolver->import_targets[import] = SOL_AST_NONE;
-                    resolver->module->import_resolutions[import] = (SolResolution){
-                        SOL_RESOLUTION_ERROR, SOL_AST_NONE
+                    resolver->import_targets[import] = BONE_AST_NONE;
+                    resolver->module->import_resolutions[import] = (BoneResolution){
+                        BONE_RESOLUTION_ERROR, BONE_AST_NONE
                     };
                     break;
                 }
@@ -1148,13 +1148,13 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
     }
 }
 
-static void sol_resolver_collect_semantic_references(SolResolver *resolver) {
-    for (SolDefId definition = 0;
+static void bone_resolver_collect_semantic_references(BoneResolver *resolver) {
+    for (BoneDefId definition = 0;
         definition < resolver->module->definition_count;
         ++definition) {
-        sol_resolver_add_semantic_reference(
+        bone_resolver_add_semantic_reference(
             resolver,
-            SOL_SEMANTIC_REFERENCE_DECLARATION,
+            BONE_SEMANTIC_REFERENCE_DECLARATION,
             resolver->module->definitions[definition].name,
             definition
         );
@@ -1162,46 +1162,46 @@ static void sol_resolver_collect_semantic_references(SolResolver *resolver) {
     for (size_t import = 0;
         import < resolver->module->import_resolution_count;
         ++import) {
-        SolResolution resolution = resolver->module->import_resolutions[import];
-        if (resolution.kind == SOL_RESOLUTION_DEFINITION) {
-            sol_resolver_add_semantic_reference(
+        BoneResolution resolution = resolver->module->import_resolutions[import];
+        if (resolution.kind == BONE_RESOLUTION_DEFINITION) {
+            bone_resolver_add_semantic_reference(
                 resolver,
-                SOL_SEMANTIC_REFERENCE_IMPORT,
+                BONE_SEMANTIC_REFERENCE_IMPORT,
                 resolver->import_names[import],
                 resolution.target
             );
         }
     }
-    for (SolExprId expression = 0;
+    for (BoneExprId expression = 0;
         expression < resolver->module->resolution_count;
         ++expression) {
-        SolResolution resolution = resolver->module->resolutions[expression];
-        if (resolution.kind == SOL_RESOLUTION_DEFINITION) {
-            sol_resolver_add_semantic_reference(
+        BoneResolution resolution = resolver->module->resolutions[expression];
+        if (resolution.kind == BONE_RESOLUTION_DEFINITION) {
+            bone_resolver_add_semantic_reference(
                 resolver,
-                SOL_SEMANTIC_REFERENCE_EXPRESSION,
+                BONE_SEMANTIC_REFERENCE_EXPRESSION,
                 resolver->syntax->expressions[expression].span,
                 resolution.target
             );
         }
     }
-    for (SolTypeId type = 0; type < resolver->module->type_resolution_count; ++type) {
-        SolTypeResolution resolution = resolver->module->type_resolutions[type];
-        if (resolution.kind == SOL_TYPE_RESOLUTION_DEFINITION) {
-            sol_resolver_add_semantic_reference(
+    for (BoneTypeId type = 0; type < resolver->module->type_resolution_count; ++type) {
+        BoneTypeResolution resolution = resolver->module->type_resolutions[type];
+        if (resolution.kind == BONE_TYPE_RESOLUTION_DEFINITION) {
+            bone_resolver_add_semantic_reference(
                 resolver,
-                SOL_SEMANTIC_REFERENCE_TYPE,
+                BONE_SEMANTIC_REFERENCE_TYPE,
                 resolver->syntax->types[type].name,
                 resolution.target
             );
         }
     }
     for (size_t item = 0; item < resolver->module->trait_resolution_count; ++item) {
-        SolResolution resolution = resolver->module->trait_resolutions[item];
-        if (resolution.kind == SOL_RESOLUTION_DEFINITION) {
-            sol_resolver_add_semantic_reference(
+        BoneResolution resolution = resolver->module->trait_resolutions[item];
+        if (resolution.kind == BONE_RESOLUTION_DEFINITION) {
+            bone_resolver_add_semantic_reference(
                 resolver,
-                SOL_SEMANTIC_REFERENCE_TRAIT,
+                BONE_SEMANTIC_REFERENCE_TRAIT,
                 resolver->syntax->items[item].trait_name,
                 resolution.target
             );
@@ -1210,11 +1210,11 @@ static void sol_resolver_collect_semantic_references(SolResolver *resolver) {
     for (size_t parameter = 0;
         parameter < resolver->module->bound_resolution_count;
         ++parameter) {
-        SolResolution resolution = resolver->module->bound_resolutions[parameter];
-        if (resolution.kind == SOL_RESOLUTION_DEFINITION) {
-            sol_resolver_add_semantic_reference(
+        BoneResolution resolution = resolver->module->bound_resolutions[parameter];
+        if (resolution.kind == BONE_RESOLUTION_DEFINITION) {
+            bone_resolver_add_semantic_reference(
                 resolver,
-                SOL_SEMANTIC_REFERENCE_BOUND,
+                BONE_SEMANTIC_REFERENCE_BOUND,
                 resolver->syntax->type_parameters[parameter].bound,
                 resolution.target
             );
@@ -1222,37 +1222,37 @@ static void sol_resolver_collect_semantic_references(SolResolver *resolver) {
     }
 }
 
-static SolTypeResolution sol_resolver_builtin_type(
-    const SolSource *source,
-    SolSpan name
+static BoneTypeResolution bone_resolver_builtin_type(
+    const BoneSource *source,
+    BoneSpan name
 ) {
-    if (sol_span_text_equal(source, name, "Int64")) {
-        return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_INT64};
+    if (bone_span_text_equal(source, name, "Int64")) {
+        return (BoneTypeResolution){BONE_TYPE_RESOLUTION_BUILTIN, BONE_TYPE_BUILTIN_INT64};
     }
-    if (sol_span_text_equal(source, name, "Bool")) {
-        return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_BOOL};
+    if (bone_span_text_equal(source, name, "Bool")) {
+        return (BoneTypeResolution){BONE_TYPE_RESOLUTION_BUILTIN, BONE_TYPE_BUILTIN_BOOL};
     }
-    if (sol_span_text_equal(source, name, "Text")) {
-        return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_TEXT};
+    if (bone_span_text_equal(source, name, "Text")) {
+        return (BoneTypeResolution){BONE_TYPE_RESOLUTION_BUILTIN, BONE_TYPE_BUILTIN_TEXT};
     }
-    return (SolTypeResolution){SOL_TYPE_RESOLUTION_ERROR, SOL_AST_NONE};
+    return (BoneTypeResolution){BONE_TYPE_RESOLUTION_ERROR, BONE_AST_NONE};
 }
 
-static void sol_resolver_resolve_types(SolResolver *resolver) {
+static void bone_resolver_resolve_types(BoneResolver *resolver) {
     for (size_t owner = 0; owner < resolver->syntax->item_count; ++owner) {
-        SolTypeParameterId parameter = resolver->syntax->items[owner].first_type_parameter;
-        while (parameter != SOL_AST_NONE) {
-            SolTypeParameterId previous = resolver->syntax->items[owner].first_type_parameter;
+        BoneTypeParameterId parameter = resolver->syntax->items[owner].first_type_parameter;
+        while (parameter != BONE_AST_NONE) {
+            BoneTypeParameterId previous = resolver->syntax->items[owner].first_type_parameter;
             while (previous != parameter) {
-                if (sol_span_equal(
+                if (bone_span_equal(
                     resolver->source,
                     resolver->syntax->type_parameters[previous].name,
                     resolver->syntax->type_parameters[parameter].name
                 )) {
-                    sol_diagnostics_add(
+                    bone_diagnostics_add(
                         resolver->diagnostics,
-                        "SOL-RESOLVE-005",
-                        SOL_SEVERITY_ERROR,
+                        "BONE-RESOLVE-005",
+                        BONE_SEVERITY_ERROR,
                         resolver->syntax->type_parameters[parameter].name,
                         "duplicate generic parameter name"
                     );
@@ -1262,22 +1262,22 @@ static void sol_resolver_resolve_types(SolResolver *resolver) {
             }
             parameter = resolver->syntax->type_parameters[parameter].next;
         }
-        SolEffectParameterId effect_parameter
+        BoneEffectParameterId effect_parameter
             = resolver->syntax->items[owner].first_effect_parameter;
-        if (effect_parameter != SOL_AST_NONE) {
-            const SolEffectParameter *effect
+        if (effect_parameter != BONE_AST_NONE) {
+            const BoneEffectParameter *effect
                 = &resolver->syntax->effect_parameters[effect_parameter];
             parameter = resolver->syntax->items[owner].first_type_parameter;
-            while (parameter != SOL_AST_NONE) {
-                if (sol_span_equal(
+            while (parameter != BONE_AST_NONE) {
+                if (bone_span_equal(
                     resolver->source,
                     resolver->syntax->type_parameters[parameter].name,
                     effect->name
                 )) {
-                    sol_diagnostics_add(
+                    bone_diagnostics_add(
                         resolver->diagnostics,
-                        "SOL-RESOLVE-005",
-                        SOL_SEVERITY_ERROR,
+                        "BONE-RESOLVE-005",
+                        BONE_SEVERITY_ERROR,
                         effect->name,
                         "duplicate type/effect generic parameter name"
                     );
@@ -1288,24 +1288,24 @@ static void sol_resolver_resolve_types(SolResolver *resolver) {
         }
     }
     for (size_t item = 0; item < resolver->syntax->item_count; ++item) {
-        const SolSyntaxItem *entry = &resolver->syntax->items[item];
+        const BoneSyntaxItem *entry = &resolver->syntax->items[item];
         /* The trait an implementation implements, or the interface a
            capability implements. */
-        bool capability = entry->kind == SOL_ITEM_CAPABILITY
+        bool capability = entry->kind == BONE_ITEM_CAPABILITY
             && entry->trait_name.start != entry->trait_name.end;
-        if (entry->kind == SOL_ITEM_IMPLEMENTATION || capability) {
-            SolResolution resolution = sol_resolver_visible_definition(
+        if (entry->kind == BONE_ITEM_IMPLEMENTATION || capability) {
+            BoneResolution resolution = bone_resolver_visible_definition(
                 resolver, item, entry->trait_name
             );
-            if (resolution.kind == SOL_RESOLUTION_DEFINITION
+            if (resolution.kind == BONE_RESOLUTION_DEFINITION
                 && resolver->module->definitions[resolution.target].kind
-                    != (capability ? SOL_ITEM_CAPABILITY : SOL_ITEM_TRAIT)) {
-                resolution = (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
+                    != (capability ? BONE_ITEM_CAPABILITY : BONE_ITEM_TRAIT)) {
+                resolution = (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
             }
             resolver->module->trait_resolutions[item] = resolution;
-            if (resolution.kind == SOL_RESOLUTION_ERROR) {
-                sol_diagnostics_add(
-                    resolver->diagnostics, "SOL-RESOLVE-007", SOL_SEVERITY_ERROR,
+            if (resolution.kind == BONE_RESOLUTION_ERROR) {
+                bone_diagnostics_add(
+                    resolver->diagnostics, "BONE-RESOLVE-007", BONE_SEVERITY_ERROR,
                     entry->trait_name, capability
                         ? "unresolved capability interface"
                         : "unresolved trait in implementation"
@@ -1316,67 +1316,67 @@ static void sol_resolver_resolve_types(SolResolver *resolver) {
     for (size_t parameter = 0;
         parameter < resolver->syntax->type_parameter_count;
         ++parameter) {
-        SolSpan bound = resolver->syntax->type_parameters[parameter].bound;
+        BoneSpan bound = resolver->syntax->type_parameters[parameter].bound;
         if (bound.start == bound.end) continue;
-        SolDefId owner = resolver->syntax->type_parameters[parameter].owner_item;
-        SolResolution resolution = sol_resolver_visible_definition(
+        BoneDefId owner = resolver->syntax->type_parameters[parameter].owner_item;
+        BoneResolution resolution = bone_resolver_visible_definition(
             resolver, owner, bound
         );
-        if (resolution.kind == SOL_RESOLUTION_DEFINITION
-            && resolver->module->definitions[resolution.target].kind != SOL_ITEM_TRAIT) {
-            resolution = (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
+        if (resolution.kind == BONE_RESOLUTION_DEFINITION
+            && resolver->module->definitions[resolution.target].kind != BONE_ITEM_TRAIT) {
+            resolution = (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
         }
         resolver->module->bound_resolutions[parameter] = resolution;
-        if (resolution.kind == SOL_RESOLUTION_ERROR) {
-            sol_diagnostics_add(
-                resolver->diagnostics, "SOL-RESOLVE-007", SOL_SEVERITY_ERROR,
+        if (resolution.kind == BONE_RESOLUTION_ERROR) {
+            bone_diagnostics_add(
+                resolver->diagnostics, "BONE-RESOLVE-007", BONE_SEVERITY_ERROR,
                 bound, "unresolved trait bound"
             );
         }
     }
     for (size_t type_id = 0; type_id < resolver->syntax->type_count; ++type_id) {
-        const SolSyntaxType *type = &resolver->syntax->types[type_id];
-        if (type->kind != SOL_SYNTAX_TYPE_PATH) continue;
-        if ((resolver->syntax->items[type->owner_item].kind == SOL_ITEM_TRAIT
+        const BoneSyntaxType *type = &resolver->syntax->types[type_id];
+        if (type->kind != BONE_SYNTAX_TYPE_PATH) continue;
+        if ((resolver->syntax->items[type->owner_item].kind == BONE_ITEM_TRAIT
                 || resolver->syntax->items[type->owner_item].kind
-                    == SOL_ITEM_IMPLEMENTATION)
-            && sol_span_text_equal(resolver->source, type->name, "Self")) {
-            resolver->module->type_resolutions[type_id] = (SolTypeResolution){
-                SOL_TYPE_RESOLUTION_SELF, type->owner_item
+                    == BONE_ITEM_IMPLEMENTATION)
+            && bone_span_text_equal(resolver->source, type->name, "Self")) {
+            resolver->module->type_resolutions[type_id] = (BoneTypeResolution){
+                BONE_TYPE_RESOLUTION_SELF, type->owner_item
             };
             continue;
         }
-        SolTypeParameterId parameter
+        BoneTypeParameterId parameter
             = resolver->syntax->items[type->owner_item].first_type_parameter;
-        while (parameter != SOL_AST_NONE) {
-            if (sol_span_equal(
+        while (parameter != BONE_AST_NONE) {
+            if (bone_span_equal(
                 resolver->source,
                 resolver->syntax->type_parameters[parameter].name,
                 type->name
             )) {
-                resolver->module->type_resolutions[type_id] = (SolTypeResolution){
-                    SOL_TYPE_RESOLUTION_PARAMETER,
+                resolver->module->type_resolutions[type_id] = (BoneTypeResolution){
+                    BONE_TYPE_RESOLUTION_PARAMETER,
                     parameter,
                 };
                 break;
             }
             parameter = resolver->syntax->type_parameters[parameter].next;
         }
-        if (parameter != SOL_AST_NONE) continue;
-        SolTypeResolution resolution = sol_resolver_builtin_type(
+        if (parameter != BONE_AST_NONE) continue;
+        BoneTypeResolution resolution = bone_resolver_builtin_type(
             resolver->source, type->name
         );
-        if (resolution.kind == SOL_TYPE_RESOLUTION_ERROR) {
-            SolResolution definition = sol_resolver_visible_definition(
+        if (resolution.kind == BONE_TYPE_RESOLUTION_ERROR) {
+            BoneResolution definition = bone_resolver_visible_definition(
                 resolver, type->owner_item, type->name
             );
-            if (definition.kind == SOL_RESOLUTION_DEFINITION) {
-                SolItemKind kind = resolver->module->definitions[definition.target].kind;
-                if (kind == SOL_ITEM_RECORD || kind == SOL_ITEM_ENUM
-                    || kind == SOL_ITEM_TYPE
-                    || kind == SOL_ITEM_CAPABILITY) {
-                    resolution = (SolTypeResolution){
-                        SOL_TYPE_RESOLUTION_DEFINITION, definition.target
+            if (definition.kind == BONE_RESOLUTION_DEFINITION) {
+                BoneItemKind kind = resolver->module->definitions[definition.target].kind;
+                if (kind == BONE_ITEM_RECORD || kind == BONE_ITEM_ENUM
+                    || kind == BONE_ITEM_TYPE
+                    || kind == BONE_ITEM_CAPABILITY) {
+                    resolution = (BoneTypeResolution){
+                        BONE_TYPE_RESOLUTION_DEFINITION, definition.target
                     };
                 }
             }
@@ -1384,47 +1384,47 @@ static void sol_resolver_resolve_types(SolResolver *resolver) {
         resolver->module->type_resolutions[type_id] = resolution;
     }
 
-    for (SolEffectId effect_id = 0;
+    for (BoneEffectId effect_id = 0;
         effect_id < resolver->syntax->effect_count;
         ++effect_id) {
-        const SolEffect *effect = &resolver->syntax->effects[effect_id];
+        const BoneEffect *effect = &resolver->syntax->effects[effect_id];
         if (effect->is_pure) continue;
-        SolDefId owner = SOL_AST_NONE;
-        if (effect->owner_kind == SOL_EFFECT_OWNER_ITEM) owner = effect->owner;
-        else if (effect->owner_kind == SOL_EFFECT_OWNER_TYPE
+        BoneDefId owner = BONE_AST_NONE;
+        if (effect->owner_kind == BONE_EFFECT_OWNER_ITEM) owner = effect->owner;
+        else if (effect->owner_kind == BONE_EFFECT_OWNER_TYPE
             && effect->owner < resolver->syntax->type_count) {
             owner = resolver->syntax->types[effect->owner].owner_item;
         }
         if (owner >= resolver->syntax->item_count) continue;
-        SolEffectParameterId parameter
+        BoneEffectParameterId parameter
             = resolver->syntax->items[owner].first_effect_parameter;
-        if (parameter != SOL_AST_NONE && sol_span_equal(
+        if (parameter != BONE_AST_NONE && bone_span_equal(
             resolver->source,
             resolver->syntax->effect_parameters[parameter].name,
             effect->name
         )) {
             resolver->module->effect_resolutions[effect_id]
-                = (SolEffectResolution){SOL_EFFECT_RESOLUTION_PARAMETER, parameter};
+                = (BoneEffectResolution){BONE_EFFECT_RESOLUTION_PARAMETER, parameter};
         }
     }
-    for (SolTypeId type_id = 0; type_id < resolver->syntax->type_count; ++type_id) {
-        const SolSyntaxType *type = &resolver->syntax->types[type_id];
+    for (BoneTypeId type_id = 0; type_id < resolver->syntax->type_count; ++type_id) {
+        const BoneSyntaxType *type = &resolver->syntax->types[type_id];
         if (!type->has_effect_tail) continue;
-        SolEffectParameterId parameter = resolver->syntax->items[
+        BoneEffectParameterId parameter = resolver->syntax->items[
             type->owner_item
         ].first_effect_parameter;
-        if (parameter != SOL_AST_NONE && sol_span_equal(
+        if (parameter != BONE_AST_NONE && bone_span_equal(
             resolver->source,
             resolver->syntax->effect_parameters[parameter].name,
             type->effect_tail
         )) {
             resolver->module->type_effect_resolutions[type_id]
-                = (SolEffectResolution){SOL_EFFECT_RESOLUTION_PARAMETER, parameter};
+                = (BoneEffectResolution){BONE_EFFECT_RESOLUTION_PARAMETER, parameter};
         } else {
-            sol_diagnostics_add(
+            bone_diagnostics_add(
                 resolver->diagnostics,
-                "SOL-RESOLVE-006",
-                SOL_SEVERITY_ERROR,
+                "BONE-RESOLVE-006",
+                BONE_SEVERITY_ERROR,
                 type->effect_tail,
                 "callback effect row tail is not declared by the owning function"
             );
@@ -1432,54 +1432,54 @@ static void sol_resolver_resolve_types(SolResolver *resolver) {
     }
 }
 
-static void sol_resolver_bind_parameters(
-    SolResolver *resolver,
-    SolParameterId parameter_id
+static void bone_resolver_bind_parameters(
+    BoneResolver *resolver,
+    BoneParameterId parameter_id
 ) {
-    while (parameter_id != SOL_AST_NONE) {
-        const SolParameter *parameter = &resolver->syntax->parameters[parameter_id];
-        sol_resolver_add_binding(
+    while (parameter_id != BONE_AST_NONE) {
+        const BoneParameter *parameter = &resolver->syntax->parameters[parameter_id];
+        bone_resolver_add_binding(
             resolver,
             parameter->name,
-            SOL_LOCAL_PARAMETER,
+            BONE_LOCAL_PARAMETER,
             parameter_id
         );
         parameter_id = parameter->next;
     }
 }
 
-static void sol_resolver_contracts(
-    SolResolver *resolver,
-    SolContractClauseId clause_id,
-    SolParameterId first_parameter
+static void bone_resolver_contracts(
+    BoneResolver *resolver,
+    BoneContractClauseId clause_id,
+    BoneParameterId first_parameter
 ) {
-    while (clause_id != SOL_AST_NONE) {
-        const SolContractClause *clause
+    while (clause_id != BONE_AST_NONE) {
+        const BoneContractClause *clause
             = &resolver->syntax->contract_clauses[clause_id];
-        SolContractConditionId condition_id = clause->first_condition;
-        while (condition_id != SOL_AST_NONE) {
+        BoneContractConditionId condition_id = clause->first_condition;
+        while (condition_id != BONE_AST_NONE) {
             resolver->binding_count = 0;
             resolver->scope_depth = 0;
-            sol_resolver_bind_parameters(resolver, first_parameter);
-            const SolContractCondition *condition
+            bone_resolver_bind_parameters(resolver, first_parameter);
+            const BoneContractCondition *condition
                 = &resolver->syntax->contract_conditions[condition_id];
-            if (clause->kind == SOL_CONTRACT_FAILS && condition->pattern != SOL_AST_NONE) {
+            if (clause->kind == BONE_CONTRACT_FAILS && condition->pattern != BONE_AST_NONE) {
                 /* The names an error pattern binds are never read: the line
                    only says what the body may fail with. */
                 size_t binding_mark = resolver->binding_count;
                 ++resolver->scope_depth;
-                sol_resolver_pattern_bindings(resolver, condition->pattern);
+                bone_resolver_pattern_bindings(resolver, condition->pattern);
                 resolver->binding_count = binding_mark;
                 --resolver->scope_depth;
             }
             /* A guard's error and condition both read the entry state. */
-            if (condition->error != SOL_AST_NONE) {
+            if (condition->error != BONE_AST_NONE) {
                 resolver->fails_error = true;
-                sol_resolver_expression(resolver, condition->error);
+                bone_resolver_expression(resolver, condition->error);
                 resolver->fails_error = false;
             }
-            if (condition->expression != SOL_AST_NONE) {
-                sol_resolver_expression(resolver, condition->expression);
+            if (condition->expression != BONE_AST_NONE) {
+                bone_resolver_expression(resolver, condition->expression);
             }
             condition_id = condition->next;
         }
@@ -1488,46 +1488,46 @@ static void sol_resolver_contracts(
     resolver->binding_count = 0;
 }
 
-static void sol_resolver_function(SolResolver *resolver, SolDefId definition) {
-    const SolSyntaxItem *item = &resolver->syntax->items[definition];
+static void bone_resolver_function(BoneResolver *resolver, BoneDefId definition) {
+    const BoneSyntaxItem *item = &resolver->syntax->items[definition];
     resolver->current_definition = definition;
-    sol_resolver_contracts(resolver, item->first_contract, item->first_parameter);
+    bone_resolver_contracts(resolver, item->first_contract, item->first_parameter);
     resolver->binding_count = 0;
     resolver->scope_depth = 0;
-    sol_resolver_bind_parameters(resolver, item->first_parameter);
-    if (item->body != SOL_AST_NONE) {
-        sol_resolver_expression(resolver, item->body);
+    bone_resolver_bind_parameters(resolver, item->first_parameter);
+    if (item->body != BONE_AST_NONE) {
+        bone_resolver_expression(resolver, item->body);
     }
     resolver->binding_count = 0;
 }
 
-static void sol_resolver_type_declaration(
-    SolResolver *resolver,
-    SolDefId definition
+static void bone_resolver_type_declaration(
+    BoneResolver *resolver,
+    BoneDefId definition
 ) {
-    const SolSyntaxItem *item = &resolver->syntax->items[definition];
-    if (item->flavor != SOL_TYPE_DECLARATION_REFINED) return;
+    const BoneSyntaxItem *item = &resolver->syntax->items[definition];
+    if (item->flavor != BONE_TYPE_DECLARATION_REFINED) return;
     resolver->current_definition = definition;
-    SolContractClauseId clause_id = item->first_contract;
-    while (clause_id != SOL_AST_NONE) {
-        const SolContractClause *clause = &resolver->syntax->contract_clauses[clause_id];
-        SolContractConditionId condition_id = clause->first_condition;
-        while (condition_id != SOL_AST_NONE) {
+    BoneContractClauseId clause_id = item->first_contract;
+    while (clause_id != BONE_AST_NONE) {
+        const BoneContractClause *clause = &resolver->syntax->contract_clauses[clause_id];
+        BoneContractConditionId condition_id = clause->first_condition;
+        while (condition_id != BONE_AST_NONE) {
             resolver->binding_count = 0;
             resolver->scope_depth = 0;
             resolver->refinement_self_definition = definition;
-            sol_resolver_expression(
+            bone_resolver_expression(
                 resolver,
                 resolver->syntax->contract_conditions[condition_id].expression
             );
             /* The error a failed refinement fails with may read `self`. */
-            if (resolver->syntax->contract_conditions[condition_id].error != SOL_AST_NONE) {
-                sol_resolver_expression(
+            if (resolver->syntax->contract_conditions[condition_id].error != BONE_AST_NONE) {
+                bone_resolver_expression(
                     resolver,
                     resolver->syntax->contract_conditions[condition_id].error
                 );
             }
-            resolver->refinement_self_definition = SOL_AST_NONE;
+            resolver->refinement_self_definition = BONE_AST_NONE;
             condition_id = resolver->syntax->contract_conditions[condition_id].next;
         }
         clause_id = clause->next;
@@ -1535,72 +1535,72 @@ static void sol_resolver_type_declaration(
     resolver->binding_count = 0;
 }
 
-static void sol_resolver_capability_members(SolResolver *resolver, SolDefId definition) {
-    const SolSyntaxItem *item = &resolver->syntax->items[definition];
+static void bone_resolver_capability_members(BoneResolver *resolver, BoneDefId definition) {
+    const BoneSyntaxItem *item = &resolver->syntax->items[definition];
     resolver->current_definition = definition;
     resolver->binding_count = 0;
     resolver->scope_depth = 0;
-    if (item->capability_source != SOL_AST_NONE) {
-        sol_resolver_add_binding(resolver,
+    if (item->capability_source != BONE_AST_NONE) {
+        bone_resolver_add_binding(resolver,
             resolver->syntax->parameters[item->capability_source].name,
-            SOL_LOCAL_PARAMETER, item->capability_source);
+            BONE_LOCAL_PARAMETER, item->capability_source);
         resolver->binding_count = 0;
     }
-    SolCapabilityMemberId member_id = item->first_member;
-    while (member_id != SOL_AST_NONE) {
-        const SolCapabilityMember *member = &resolver->syntax->capability_members[member_id];
+    BoneCapabilityMemberId member_id = item->first_member;
+    while (member_id != BONE_AST_NONE) {
+        const BoneCapabilityMember *member = &resolver->syntax->capability_members[member_id];
         resolver->current_definition = definition;
-        sol_resolver_contracts(
+        bone_resolver_contracts(
             resolver,
             member->first_contract,
             member->first_parameter
         );
         resolver->binding_count = 0;
         resolver->scope_depth = 0;
-        if (item->capability_source != SOL_AST_NONE) {
-            sol_resolver_add_binding(
+        if (item->capability_source != BONE_AST_NONE) {
+            bone_resolver_add_binding(
                 resolver,
                 resolver->syntax->parameters[item->capability_source].name,
-                SOL_LOCAL_PARAMETER,
+                BONE_LOCAL_PARAMETER,
                 item->capability_source
             );
         }
-        sol_resolver_bind_parameters(resolver, member->first_parameter);
-        if (member->body != SOL_AST_NONE) {
-            sol_resolver_expression(resolver, member->body);
+        bone_resolver_bind_parameters(resolver, member->first_parameter);
+        if (member->body != BONE_AST_NONE) {
+            bone_resolver_expression(resolver, member->body);
         }
         resolver->binding_count = 0;
         member_id = member->next;
     }
 }
 
-static void sol_resolver_trait_methods(SolResolver *resolver, SolDefId definition) {
-    SolTraitMethodId method_id = resolver->syntax->items[definition].first_trait_method;
-    while (method_id != SOL_AST_NONE) {
-        const SolTraitMethod *method = &resolver->syntax->trait_methods[method_id];
+static void bone_resolver_trait_methods(BoneResolver *resolver, BoneDefId definition) {
+    BoneTraitMethodId method_id = resolver->syntax->items[definition].first_trait_method;
+    while (method_id != BONE_AST_NONE) {
+        const BoneTraitMethod *method = &resolver->syntax->trait_methods[method_id];
         resolver->current_definition = definition;
-        sol_resolver_contracts(resolver, method->first_contract, method->first_parameter);
+        bone_resolver_contracts(resolver, method->first_contract, method->first_parameter);
         resolver->binding_count = 0;
         resolver->scope_depth = 0;
-        sol_resolver_bind_parameters(resolver, method->first_parameter);
-        if (method->body != SOL_AST_NONE) sol_resolver_expression(resolver, method->body);
+        bone_resolver_bind_parameters(resolver, method->first_parameter);
+        if (method->body != BONE_AST_NONE) bone_resolver_expression(resolver, method->body);
         resolver->binding_count = 0;
         method_id = method->next;
     }
 }
 
-static bool sol_hir_lower_impl(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolHirFileScope *scopes,
+static bool bone_hir_lower_impl(
+    const BoneSource *source,
+    const BoneSyntaxTree *syntax,
+    const BoneHirFileScope *scopes,
     size_t scope_count,
-    const SolPackageUnit *packages,
+    const BonePackageUnit *packages,
     size_t package_count,
     bool package_aware,
-    SolHirModule *module,
-    SolDiagnostics *diagnostics
+    BoneHirModule *module,
+    BoneDiagnostics *diagnostics
 ) {
-    SolResolver resolver = {
+    BoneResolver resolver = {
         .packages = packages,
         .package_count = packages == NULL ? 0 : package_count,
         .source = source,
@@ -1610,39 +1610,39 @@ static bool sol_hir_lower_impl(
         .scopes = scopes,
         .scope_count = scope_count,
         .file_scope_count = scope_count,
-        .prelude_scope = SOL_AST_NONE,
+        .prelude_scope = BONE_AST_NONE,
         .package_aware = package_aware,
-        .refinement_self_definition = SOL_AST_NONE,
+        .refinement_self_definition = BONE_AST_NONE,
     };
-    SolHirFileScope *extended = NULL;
+    BoneHirFileScope *extended = NULL;
     if (syntax->prelude_item_count != 0) {
         extended = malloc((scope_count + 1) * sizeof(*extended));
         if (extended == NULL) {
-            sol_diagnostics_add(
-                diagnostics, "SOL-INTERNAL-001", SOL_SEVERITY_ERROR, (SolSpan){0},
+            bone_diagnostics_add(
+                diagnostics, "BONE-INTERNAL-001", BONE_SEVERITY_ERROR, (BoneSpan){0},
                 "out of memory while lowering semantic HIR"
             );
             return false;
         }
         memcpy(extended, scopes, scope_count * sizeof(*extended));
-        extended[scope_count] = (SolHirFileScope){
+        extended[scope_count] = (BoneHirFileScope){
             .module_name = syntax->prelude_module_name,
             .import_start = package_aware ? syntax->import_count : 0,
             .import_count = 0,
             .item_start = syntax->item_count - syntax->prelude_item_count,
             .item_count = syntax->prelude_item_count,
-            .package = SOL_AST_NONE,
+            .package = BONE_AST_NONE,
         };
         resolver.scopes = extended;
         resolver.scope_count = scope_count + 1;
         resolver.prelude_scope = scope_count;
     }
-    if (!sol_resolver_allocate(&resolver)) {
-        sol_diagnostics_add(
+    if (!bone_resolver_allocate(&resolver)) {
+        bone_diagnostics_add(
             diagnostics,
-            "SOL-INTERNAL-001",
-            SOL_SEVERITY_ERROR,
-            (SolSpan){0},
+            "BONE-INTERNAL-001",
+            BONE_SEVERITY_ERROR,
+            (BoneSpan){0},
             "out of memory while lowering semantic HIR"
         );
         free(resolver.bindings);
@@ -1653,42 +1653,42 @@ static bool sol_hir_lower_impl(
     }
 
     for (size_t file = 0; file < resolver.file_scope_count; ++file) {
-        if (resolver.prelude_scope != SOL_AST_NONE && sol_path_span_equal(
+        if (resolver.prelude_scope != BONE_AST_NONE && bone_path_span_equal(
                 source, resolver.scopes[file].module_name,
                 resolver.scopes[resolver.prelude_scope].module_name)) {
-            sol_diagnostics_add(
-                diagnostics, "SOL-RESOLVE-013", SOL_SEVERITY_ERROR,
+            bone_diagnostics_add(
+                diagnostics, "BONE-RESOLVE-013", BONE_SEVERITY_ERROR,
                 resolver.scopes[file].module_name,
                 "module name is reserved for the standard prelude"
             );
         }
-        SolSpan rest;
-        if (sol_resolver_dependency(
-                &resolver, file, resolver.scopes[file].module_name, &rest) != SOL_AST_NONE) {
-            sol_diagnostics_add(
-                diagnostics, "SOL-RESOLVE-015", SOL_SEVERITY_ERROR,
+        BoneSpan rest;
+        if (bone_resolver_dependency(
+                &resolver, file, resolver.scopes[file].module_name, &rest) != BONE_AST_NONE) {
+            bone_diagnostics_add(
+                diagnostics, "BONE-RESOLVE-015", BONE_SEVERITY_ERROR,
                 resolver.scopes[file].module_name,
                 "module path begins with the name of a dependency of its package"
             );
         }
     }
-    sol_resolver_collect_definitions(&resolver);
-    if (package_aware) sol_resolver_resolve_imports(&resolver);
-    sol_resolver_resolve_types(&resolver);
+    bone_resolver_collect_definitions(&resolver);
+    if (package_aware) bone_resolver_resolve_imports(&resolver);
+    bone_resolver_resolve_types(&resolver);
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        if (syntax->items[index].kind == SOL_ITEM_FUNCTION
-            || syntax->items[index].kind == SOL_ITEM_TEST) {
-            sol_resolver_function(&resolver, index);
-        } else if (syntax->items[index].kind == SOL_ITEM_TYPE) {
-            sol_resolver_type_declaration(&resolver, index);
-        } else if (syntax->items[index].kind == SOL_ITEM_CAPABILITY) {
-            sol_resolver_capability_members(&resolver, index);
-        } else if (syntax->items[index].kind == SOL_ITEM_TRAIT
-            || syntax->items[index].kind == SOL_ITEM_IMPLEMENTATION) {
-            sol_resolver_trait_methods(&resolver, index);
+        if (syntax->items[index].kind == BONE_ITEM_FUNCTION
+            || syntax->items[index].kind == BONE_ITEM_TEST) {
+            bone_resolver_function(&resolver, index);
+        } else if (syntax->items[index].kind == BONE_ITEM_TYPE) {
+            bone_resolver_type_declaration(&resolver, index);
+        } else if (syntax->items[index].kind == BONE_ITEM_CAPABILITY) {
+            bone_resolver_capability_members(&resolver, index);
+        } else if (syntax->items[index].kind == BONE_ITEM_TRAIT
+            || syntax->items[index].kind == BONE_ITEM_IMPLEMENTATION) {
+            bone_resolver_trait_methods(&resolver, index);
         }
     }
-    sol_resolver_collect_semantic_references(&resolver);
+    bone_resolver_collect_semantic_references(&resolver);
 
     free(resolver.bindings);
     free(resolver.import_targets);
@@ -1705,42 +1705,42 @@ static bool sol_hir_lower_impl(
         && !diagnostics->allocation_failed;
 }
 
-bool sol_hir_lower_scoped(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolHirFileScope *scopes,
+bool bone_hir_lower_scoped(
+    const BoneSource *source,
+    const BoneSyntaxTree *syntax,
+    const BoneHirFileScope *scopes,
     size_t scope_count,
-    SolHirModule *module,
-    SolDiagnostics *diagnostics
+    BoneHirModule *module,
+    BoneDiagnostics *diagnostics
 ) {
-    return sol_hir_lower_impl(
+    return bone_hir_lower_impl(
         source, syntax, scopes, scope_count, NULL, 0, true, module, diagnostics
     );
 }
 
-bool sol_hir_lower_packages(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolHirFileScope *scopes,
+bool bone_hir_lower_packages(
+    const BoneSource *source,
+    const BoneSyntaxTree *syntax,
+    const BoneHirFileScope *scopes,
     size_t scope_count,
-    const SolPackageUnit *packages,
+    const BonePackageUnit *packages,
     size_t package_count,
-    SolHirModule *module,
-    SolDiagnostics *diagnostics
+    BoneHirModule *module,
+    BoneDiagnostics *diagnostics
 ) {
-    return sol_hir_lower_impl(
+    return bone_hir_lower_impl(
         source, syntax, scopes, scope_count, packages, package_count, true, module,
         diagnostics
     );
 }
 
-bool sol_hir_lower(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    SolHirModule *module,
-    SolDiagnostics *diagnostics
+bool bone_hir_lower(
+    const BoneSource *source,
+    const BoneSyntaxTree *syntax,
+    BoneHirModule *module,
+    BoneDiagnostics *diagnostics
 ) {
-    SolHirFileScope scope = {
+    BoneHirFileScope scope = {
         .module_name = syntax->module_name,
         .import_start = 0,
         .import_count = 0,
@@ -1748,7 +1748,7 @@ bool sol_hir_lower(
         .item_count = syntax->item_count >= syntax->prelude_item_count
             ? syntax->item_count - syntax->prelude_item_count : 0,
     };
-    return sol_hir_lower_impl(
+    return bone_hir_lower_impl(
         source, syntax, &scope, 1, NULL, 0, false, module, diagnostics
     );
 }

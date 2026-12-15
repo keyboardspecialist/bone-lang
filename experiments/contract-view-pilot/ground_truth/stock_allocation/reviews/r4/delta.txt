@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       allocation.cli::explain  (private)
     implementation:      changed (contract unchanged)
 changed  enum           allocation.plan::OrderError  (public)

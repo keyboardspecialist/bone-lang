@@ -1,7 +1,7 @@
-#ifndef SOL_INTERPRETER_INTERNAL_H
-#define SOL_INTERPRETER_INTERNAL_H
+#ifndef BONE_INTERPRETER_INTERNAL_H
+#define BONE_INTERPRETER_INTERNAL_H
 
-#include "sol/interpreter.h"
+#include "bone/interpreter.h"
 
 /*
  * Shared between the evaluator (interpreter.c) and the data layer it calls
@@ -19,49 +19,49 @@ typedef enum {
 typedef struct {
     FlowKind kind;
     /* For FLOW_FAIL the error value, with its type and the `fail` site. */
-    SolInterpreterValue value;
-    SolIrTypeId error_type;
-    SolSpan fail_span;
+    BoneInterpreterValue value;
+    BoneIrTypeId error_type;
+    BoneSpan fail_span;
     /* The call that failed, once the failure has left the function that
        raised it: a `try` recovers only from failures of its own call. */
-    const SolIrExpression *failed_call;
+    const BoneIrExpression *failed_call;
 } Flow;
 
 typedef struct Frame Frame;
 
 struct Frame {
     Frame *parent;
-    SolInterpreterValue *locals;
+    BoneInterpreterValue *locals;
     bool *bound;
     bool *registered;
     void **authority_roots;
     bool *authority_known;
-    SolIrLocalId *binding_order;
+    BoneIrLocalId *binding_order;
     size_t binding_count;
-    const SolIrTypeId *type_arguments;
+    const BoneIrTypeId *type_arguments;
     size_t type_argument_count;
-    SolIrGenericParameterId type_parameter_offset;
-    const SolIrDispatchEvidence *evidence;
+    BoneIrGenericParameterId type_parameter_offset;
+    const BoneIrDispatchEvidence *evidence;
     size_t evidence_count;
     /* In a frame that checks contracts, the callable whose they are. */
-    SolIrCallableId contract_callable;
-    const SolIrObligation *contract_obligation;
-    const SolInterpreterValue *contract_result;
-    const SolInterpreterValue *contract_self;
-    SolInterpreterValue *contract_snapshots;
+    BoneIrCallableId contract_callable;
+    const BoneIrObligation *contract_obligation;
+    const BoneInterpreterValue *contract_result;
+    const BoneInterpreterValue *contract_self;
+    BoneInterpreterValue *contract_snapshots;
 };
 
 typedef struct {
-    const SolInterpreterRequest *request;
-    SolInterpreterResult *result;
+    const BoneInterpreterRequest *request;
+    BoneInterpreterResult *result;
     Frame *frame;
     size_t depth;
     uintptr_t stack_base;
     /* The call a `try` is about to evaluate; the call takes the mark when it
        starts, so that it covers no call among its operands. */
-    const SolIrExpression *tried_call;
+    const BoneIrExpression *tried_call;
     /* The measure of the recursive function whose body is running, and its
-       cycle (SolIrCallable.cycle); cycle is 0 when the body running has no
+       cycle (BoneIrCallable.cycle); cycle is 0 when the body running has no
        measure, and while contracts are evaluated. */
     size_t measure_cycle;
     int64_t measure;
@@ -77,86 +77,86 @@ typedef struct {
     size_t size;
     size_t count;
     size_t capacity;
-} SolValueWalk;
+} BoneValueWalk;
 
-bool sol_value_walk_push(SolValueWalk *walk, const void *item);
+bool bone_value_walk_push(BoneValueWalk *walk, const void *item);
 /* False when the stack is empty. */
-bool sol_value_walk_pop(SolValueWalk *walk, void *item);
-void sol_value_walk_free(SolValueWalk *walk);
+bool bone_value_walk_pop(BoneValueWalk *walk, void *item);
+void bone_value_walk_free(BoneValueWalk *walk);
 
 /* Records the run's failure unless one is already recorded. */
-void sol_interpreter_fail(Interpreter *interpreter, SolInterpreterCode code,
-    SolSpan span, const char *format, ...);
+void bone_interpreter_fail(Interpreter *interpreter, BoneInterpreterCode code,
+    BoneSpan span, const char *format, ...);
 
 /* Budgets: each charges work the interpreter is about to do, or reports the
    limit that work would exceed. */
-bool sol_interpreter_charge_steps(Interpreter *interpreter, SolSpan span, size_t steps);
-bool sol_interpreter_charge_values(Interpreter *interpreter, SolSpan span, size_t nodes);
-bool sol_interpreter_charge_text(Interpreter *interpreter, SolSpan span, size_t bytes);
+bool bone_interpreter_charge_steps(Interpreter *interpreter, BoneSpan span, size_t steps);
+bool bone_interpreter_charge_values(Interpreter *interpreter, BoneSpan span, size_t nodes);
+bool bone_interpreter_charge_text(Interpreter *interpreter, BoneSpan span, size_t bytes);
 
 /* The evaluator, for the data layer. */
-Flow sol_interpreter_evaluate(Interpreter *interpreter, SolIrExpressionId expression);
-Flow sol_interpreter_flow(FlowKind kind);
+Flow bone_interpreter_evaluate(Interpreter *interpreter, BoneIrExpressionId expression);
+Flow bone_interpreter_flow(FlowKind kind);
 /* A copy of a value for the program to hold, charged to the budgets. */
-bool sol_interpreter_clone(Interpreter *interpreter, SolSpan span,
-    SolInterpreterValue *destination, const SolInterpreterValue *source);
+bool bone_interpreter_clone(Interpreter *interpreter, BoneSpan span,
+    BoneInterpreterValue *destination, const BoneInterpreterValue *source);
 /* The slot of a bound local in the innermost frame that binds it, or NULL. */
-SolInterpreterValue *sol_interpreter_local(Interpreter *interpreter, SolIrLocalId local);
+BoneInterpreterValue *bone_interpreter_local(Interpreter *interpreter, BoneIrLocalId local);
 /* The part of `base` a field, tuple or value projection selects, or NULL. */
-SolInterpreterValue *sol_interpreter_place_part(Interpreter *interpreter,
-    SolInterpreterValue *base, const SolIrProjection *projection);
+BoneInterpreterValue *bone_interpreter_place_part(Interpreter *interpreter,
+    BoneInterpreterValue *base, const BoneIrProjection *projection);
 /* Stores a value, which is taken, in a local or in a part of one reached
    through fields alone. */
-void sol_interpreter_update_place(Interpreter *interpreter, const SolIrPlace *place,
-    SolInterpreterValue *value);
+void bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
+    BoneInterpreterValue *value);
 /* One step per projection of a place that is about to be written. */
-bool sol_interpreter_charge_place(Interpreter *interpreter, const SolIrPlace *place,
-    SolSpan span);
-bool sol_interpreter_compound_integer(Interpreter *interpreter, SolTokenKind operator_kind,
-    int64_t left, int64_t right, SolSpan span, int64_t *result);
+bool bone_interpreter_charge_place(Interpreter *interpreter, const BoneIrPlace *place,
+    BoneSpan span);
+bool bone_interpreter_compound_integer(Interpreter *interpreter, BoneTokenKind operator_kind,
+    int64_t left, int64_t right, BoneSpan span, int64_t *result);
 /* Structural equality. Two maps are equal when they hold the same keys with
    equal values, in whatever order. */
-bool sol_interpreter_values_equal(const SolInterpreterValue *left,
-    const SolInterpreterValue *right, bool *supported);
+bool bone_interpreter_values_equal(const BoneInterpreterValue *left,
+    const BoneInterpreterValue *right, bool *supported);
 /* 1 when the pattern matches, with the values its bindings take appended to
    `leaves` in binding order; 0 when it does not; -1 when the run failed. */
-int sol_interpreter_match(Interpreter *interpreter, SolIrPatternId pattern,
-    const SolInterpreterValue *value, const SolInterpreterValue **leaves,
+int bone_interpreter_match(Interpreter *interpreter, BoneIrPatternId pattern,
+    const BoneInterpreterValue *value, const BoneInterpreterValue **leaves,
     size_t *leaf_count, size_t leaf_capacity);
-bool sol_interpreter_bind(Interpreter *interpreter, SolIrLocalId local,
-    const SolInterpreterValue *value, SolSpan span);
-void sol_interpreter_unbind(Interpreter *interpreter, SolIrSlice cleanup);
+bool bone_interpreter_bind(Interpreter *interpreter, BoneIrLocalId local,
+    const BoneInterpreterValue *value, BoneSpan span);
+void bone_interpreter_unbind(Interpreter *interpreter, BoneIrSlice cleanup);
 
 /* Lists and maps (interpreter_data.c). */
 
 /* Drops one reference to a storage, freeing it with its items at the last. */
-void sol_interpreter_collection_release(SolInterpreterCollection *collection, bool map);
-bool sol_interpreter_list_concat(Interpreter *interpreter, const SolInterpreterValue *left,
-    const SolInterpreterValue *right, SolSpan span, SolInterpreterValue *output);
+void bone_interpreter_collection_release(BoneInterpreterCollection *collection, bool map);
+bool bone_interpreter_list_concat(Interpreter *interpreter, const BoneInterpreterValue *left,
+    const BoneInterpreterValue *right, BoneSpan span, BoneInterpreterValue *output);
 /* `[a, b]` or `[k: v]`. */
-Flow sol_interpreter_collection(Interpreter *interpreter, const SolIrExpression *expression);
+Flow bone_interpreter_collection(Interpreter *interpreter, const BoneIrExpression *expression);
 /* A `for` loop or a quantifier. */
-Flow sol_interpreter_iteration(Interpreter *interpreter, const SolIrExpression *expression);
+Flow bone_interpreter_iteration(Interpreter *interpreter, const BoneIrExpression *expression);
 /* Whether a place has a `base[index]` step. */
-bool sol_interpreter_place_indexed(const SolIr *ir, const SolIrPlace *place);
+bool bone_interpreter_place_indexed(const BoneIr *ir, const BoneIrPlace *place);
 /* Reads a place that has one. */
-Flow sol_interpreter_read_indexed(Interpreter *interpreter,
-    const SolIrExpression *expression, const SolIrPlace *place);
+Flow bone_interpreter_read_indexed(Interpreter *interpreter,
+    const BoneIrExpression *expression, const BoneIrPlace *place);
 /* `place = value` and `place op= value`: yields unit once the place is written. */
-Flow sol_interpreter_assign(Interpreter *interpreter, const SolIrStatement *statement);
+Flow bone_interpreter_assign(Interpreter *interpreter, const BoneIrStatement *statement);
 
 /* `+` joins two texts; `<`, `<=`, `>` and `>=` order them. */
-bool sol_interpreter_text_binary(Interpreter *interpreter, SolTokenKind operator_kind,
-    const SolInterpreterText *left, const SolInterpreterText *right, SolSpan span,
-    SolInterpreterValue *output);
+bool bone_interpreter_text_binary(Interpreter *interpreter, BoneTokenKind operator_kind,
+    const BoneInterpreterText *left, const BoneInterpreterText *right, BoneSpan span,
+    BoneInterpreterValue *output);
 
 /*
  * Runs the implementation of an intrinsic function on its arguments, in
  * parameter order, and stores what it returns in `result`. False when the
  * run failed; the failure is then recorded.
  */
-bool sol_interpreter_intrinsic(Interpreter *interpreter, SolIntrinsic intrinsic,
-    const SolInterpreterValue *arguments, SolSpan span,
-    SolInterpreterValue *result);
+bool bone_interpreter_intrinsic(Interpreter *interpreter, BoneIntrinsic intrinsic,
+    const BoneInterpreterValue *arguments, BoneSpan span,
+    BoneInterpreterValue *result);
 
 #endif

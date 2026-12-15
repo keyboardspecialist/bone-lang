@@ -5,7 +5,7 @@ function(run_test name expected source format)
     endif()
     list(APPEND arguments "${source}")
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" ${arguments}
+        COMMAND "${BONE_EXECUTABLE}" ${arguments}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -19,7 +19,7 @@ endfunction()
 
 function(run_cli name expected)
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" ${ARGN}
+        COMMAND "${BONE_EXECUTABLE}" ${ARGN}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -31,29 +31,29 @@ function(run_cli name expected)
     set("${name}_error" "${error}" PARENT_SCOPE)
 endfunction()
 
-run_test(pass 0 "${FIXTURE_DIR}/pass.sol" human)
+run_test(pass 0 "${FIXTURE_DIR}/pass.bone" human)
 if(NOT pass_output MATCHES "PASS \"truth\"" OR NOT pass_output MATCHES "2 tests, 2 passed, 0 failed")
     message(FATAL_ERROR "pass output mismatch: ${pass_output}")
 endif()
 
-run_test(false 1 "${FIXTURE_DIR}/false.sol" human)
+run_test(false 1 "${FIXTURE_DIR}/false.bone" human)
 if(NOT false_output MATCHES "evaluated to false")
     message(FATAL_ERROR "false output mismatch: ${false_output}")
 endif()
 
-run_test(runtime 1 "${FIXTURE_DIR}/runtime.sol" human)
-if(NOT runtime_output MATCHES "runtime.sol:3:25: integer division by zero")
+run_test(runtime 1 "${FIXTURE_DIR}/runtime.bone" human)
+if(NOT runtime_output MATCHES "runtime.bone:3:25: integer division by zero")
     message(FATAL_ERROR "runtime output mismatch: ${runtime_output}")
 endif()
 
-run_test(contract_failure 1 "${FIXTURE_DIR}/contract_failure.sol" human)
+run_test(contract_failure 1 "${FIXTURE_DIR}/contract_failure.bone" human)
 if(NOT contract_failure_output MATCHES "requires contract was not satisfied")
     message(FATAL_ERROR "contract test output mismatch: ${contract_failure_output}")
 endif()
 
 run_test(cross_file_runtime 1 "${FIXTURE_DIR}/cross_file_runtime" human)
 if(NOT cross_file_runtime_output MATCHES "cross-file runtime"
-    OR NOT cross_file_runtime_output MATCHES "helper.sol:3:35: integer division by zero")
+    OR NOT cross_file_runtime_output MATCHES "helper.bone:3:35: integer division by zero")
     message(FATAL_ERROR "cross-file runtime output mismatch: ${cross_file_runtime_output}")
 endif()
 
@@ -67,12 +67,12 @@ if(a_pass LESS 0 OR NOT a_pass LESS a_false OR NOT a_false LESS b_runtime
     message(FATAL_ERROR "mixed order/output mismatch: ${mixed_output}")
 endif()
 
-run_test(compile_failure 1 "${FIXTURE_DIR}/compile_failure.sol" human)
-if(NOT compile_failure_error MATCHES "SOL-TYPE-004" OR NOT compile_failure_output STREQUAL "")
+run_test(compile_failure 1 "${FIXTURE_DIR}/compile_failure.bone" human)
+if(NOT compile_failure_error MATCHES "BONE-TYPE-004" OR NOT compile_failure_output STREQUAL "")
     message(FATAL_ERROR "compile failure mismatch: ${compile_failure_output}${compile_failure_error}")
 endif()
 
-run_test(no_tests 0 "${FIXTURE_DIR}/no_tests.sol" human)
+run_test(no_tests 0 "${FIXTURE_DIR}/no_tests.bone" human)
 if(NOT no_tests_output MATCHES "0 tests, 0 passed, 0 failed")
     message(FATAL_ERROR "no-tests output mismatch: ${no_tests_output}")
 endif()
@@ -82,27 +82,27 @@ if(NOT same_labels_output MATCHES "2 tests, 2 passed, 0 failed")
     message(FATAL_ERROR "cross-module labels mismatch: ${same_labels_output}")
 endif()
 
-run_test(json 0 "${FIXTURE_DIR}/pass.sol" json)
-if(NOT json_output MATCHES "\"schema\":\"sol.test-results\""
+run_test(json 0 "${FIXTURE_DIR}/pass.bone" json)
+if(NOT json_output MATCHES "\"schema\":\"bone.test-results\""
     OR NOT json_output MATCHES "\"version\":1"
     OR NOT json_output MATCHES "\"status\":\"passed\"")
     message(FATAL_ERROR "JSON output mismatch: ${json_output}")
 endif()
 
-run_test(non_ascii 0 "${FIXTURE_DIR}/non_ascii_é.sol" json)
+run_test(non_ascii 0 "${FIXTURE_DIR}/non_ascii_é.bone" json)
 string(FIND "${non_ascii_output}" "\"label\":\"café\"" semantic_non_ascii)
-string(FIND "${non_ascii_output}" "non_ascii_é.sol" semantic_path)
+string(FIND "${non_ascii_output}" "non_ascii_é.bone" semantic_path)
 if(semantic_non_ascii LESS 0 OR semantic_path LESS 0)
     message(FATAL_ERROR "non-ASCII JSON byte escaping mismatch: ${non_ascii_output}")
 endif()
 
-run_test(json_compile_failure 1 "${FIXTURE_DIR}/compile_failure.sol" json)
-if(NOT json_compile_failure_output MATCHES "\"schema\":\"sol.diagnostic/1\""
-    OR json_compile_failure_output MATCHES "sol.test-results")
+run_test(json_compile_failure 1 "${FIXTURE_DIR}/compile_failure.bone" json)
+if(NOT json_compile_failure_output MATCHES "\"schema\":\"bone.diagnostic/1\""
+    OR json_compile_failure_output MATCHES "bone.test-results")
     message(FATAL_ERROR "JSON compilation diagnostic mismatch: ${json_compile_failure_output}")
 endif()
 
-set(missing "${FIXTURE_DIR}/does-not-exist.sol")
+set(missing "${FIXTURE_DIR}/does-not-exist.bone")
 foreach(command check test)
     set(human_name "missing_${command}_human")
     run_cli("${human_name}" 1 "${command}" "${missing}")
@@ -118,7 +118,7 @@ foreach(command check test)
     run_cli("${json_name}" 1 "${command}"
         --diagnostic-format=json "${missing}")
     if(NOT "${${json_name}_error}" STREQUAL ""
-        OR NOT "${${json_name}_output}" MATCHES "\"schema\":\"sol.cli-error/1\""
+        OR NOT "${${json_name}_output}" MATCHES "\"schema\":\"bone.cli-error/1\""
         OR NOT "${${json_name}_output}" MATCHES "\"kind\":\"load\""
         OR "${${json_name}_output}" MATCHES "^\\[\\]$")
         message(FATAL_ERROR "${command} JSON load error mismatch: ${${json_name}_output}${${json_name}_error}")
@@ -126,7 +126,7 @@ foreach(command check test)
 endforeach()
 
 execute_process(
-    COMMAND "${SOL_EXECUTABLE}" test --bad "${FIXTURE_DIR}/pass.sol"
+    COMMAND "${BONE_EXECUTABLE}" test --bad "${FIXTURE_DIR}/pass.bone"
     RESULT_VARIABLE usage_result
     OUTPUT_VARIABLE usage_output
     ERROR_VARIABLE usage_error
@@ -136,7 +136,7 @@ if(NOT usage_result EQUAL 2 OR NOT usage_error MATCHES "unknown option")
 endif()
 
 execute_process(
-    COMMAND "${SOL_EXECUTABLE}" fmt --check "${FIXTURE_DIR}/pass.sol"
+    COMMAND "${BONE_EXECUTABLE}" fmt --check "${FIXTURE_DIR}/pass.bone"
     RESULT_VARIABLE format_result
     OUTPUT_VARIABLE format_output
     ERROR_VARIABLE format_error
@@ -147,8 +147,8 @@ endif()
 
 if(UNIX AND NOT "${CLI_IO_HELPER}" STREQUAL "")
     execute_process(
-        COMMAND "${CLI_IO_HELPER}" "${SOL_EXECUTABLE}" "${FIXTURE_DIR}/pass.sol"
-            "${FIXTURE_DIR}/non_ascii_é.sol" "${RUN_FIXTURE}" "${RUN_NONZERO_FIXTURE}"
+        COMMAND "${CLI_IO_HELPER}" "${BONE_EXECUTABLE}" "${FIXTURE_DIR}/pass.bone"
+            "${FIXTURE_DIR}/non_ascii_é.bone" "${RUN_FIXTURE}" "${RUN_NONZERO_FIXTURE}"
         RESULT_VARIABLE io_result
     )
     if(NOT io_result EQUAL 0)

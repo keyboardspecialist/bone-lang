@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scores the runs of the contract-review experiment.
 
-    score.py --runs DIR --out results.json [--tokens tokens.json] [--sol PATH]
+    score.py --runs DIR --out results.json [--tokens tokens.json] [--bone PATH]
 
 Reads DIR/manifest.json and each run's answer.json and tool-calls.log, and
 the ground truth in ground_truth/. `tokens.json` maps run ids to what
@@ -38,7 +38,7 @@ def same_declaration(given, wanted):
 
 
 def source_block_bytes(delta):
-    """The bytes of declaration source printed in a `sol diff` report."""
+    """The bytes of declaration source printed in a `bone diff` report."""
     total = 0
     inside = False
     for line in delta.splitlines(True):
@@ -67,16 +67,16 @@ def main():
     parser.add_argument("--runs", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--tokens")
-    parser.add_argument("--sol")
+    parser.add_argument("--bone")
     args = parser.parse_args()
-    sol = review.find_sol(args.sol)
+    bone = review.find_bone(args.bone)
     runs_dir = Path(args.runs).resolve()
     manifest = review.read_json(runs_dir / "manifest.json")
     tokens = review.read_json(args.tokens) if args.tokens else {}
     packages = {}
     for name in review.PACKAGES:
         packages[name] = {
-            "declarations": review.declaration_count(sol, review.package_dir(name)),
+            "declarations": review.declaration_count(bone, review.package_dir(name)),
             "source_bytes": review.source_bytes(review.package_dir(name)),
         }
     records = []

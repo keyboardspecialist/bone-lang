@@ -1,4 +1,4 @@
-#include "sol/diagnostic.h"
+#include "bone/diagnostic.h"
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -6,24 +6,24 @@
 #include "resource_internal.h"
 #include <string.h>
 
-void sol_diagnostics_init(SolDiagnostics *diagnostics) {
+void bone_diagnostics_init(BoneDiagnostics *diagnostics) {
     memset(diagnostics, 0, sizeof(*diagnostics));
 }
 
-void sol_diagnostics_free(SolDiagnostics *diagnostics) {
+void bone_diagnostics_free(BoneDiagnostics *diagnostics) {
     free(diagnostics->items);
     memset(diagnostics, 0, sizeof(*diagnostics));
 }
 
-bool sol_diagnostics_add(
-    SolDiagnostics *diagnostics,
+bool bone_diagnostics_add(
+    BoneDiagnostics *diagnostics,
     const char *code,
-    SolSeverity severity,
-    SolSpan span,
+    BoneSeverity severity,
+    BoneSpan span,
     const char *format,
     ...
 ) {
-    if (!sol_resource_charge_diagnostic()) {
+    if (!bone_resource_charge_diagnostic()) {
         diagnostics->allocation_failed = true;
         return false;
     }
@@ -37,7 +37,7 @@ bool sol_diagnostics_add(
             diagnostics->allocation_failed = true;
             return false;
         }
-        SolDiagnostic *items = realloc(diagnostics->items, capacity * sizeof(*items));
+        BoneDiagnostic *items = realloc(diagnostics->items, capacity * sizeof(*items));
         if (items == NULL) {
             diagnostics->allocation_failed = true;
             return false;
@@ -46,7 +46,7 @@ bool sol_diagnostics_add(
         diagnostics->capacity = capacity;
     }
 
-    SolDiagnostic *diagnostic = &diagnostics->items[diagnostics->count++];
+    BoneDiagnostic *diagnostic = &diagnostics->items[diagnostics->count++];
     memset(diagnostic, 0, sizeof(*diagnostic));
     snprintf(diagnostic->code, sizeof(diagnostic->code), "%s", code);
     diagnostic->severity = severity;
@@ -59,37 +59,37 @@ bool sol_diagnostics_add(
     return true;
 }
 
-bool sol_diagnostics_has_errors(const SolDiagnostics *diagnostics) {
+bool bone_diagnostics_has_errors(const BoneDiagnostics *diagnostics) {
     if (diagnostics->allocation_failed) {
         return true;
     }
     for (size_t index = 0; index < diagnostics->count; ++index) {
-        if (diagnostics->items[index].severity == SOL_SEVERITY_ERROR) {
+        if (diagnostics->items[index].severity == BONE_SEVERITY_ERROR) {
             return true;
         }
     }
     return false;
 }
 
-static const char *sol_severity_name(SolSeverity severity) {
-    return severity == SOL_SEVERITY_ERROR ? "error" : "warning";
+static const char *bone_severity_name(BoneSeverity severity) {
+    return severity == BONE_SEVERITY_ERROR ? "error" : "warning";
 }
 
-void sol_diagnostics_render_human(
+void bone_diagnostics_render_human(
     FILE *stream,
-    const SolSource *source,
-    const SolDiagnostics *diagnostics
+    const BoneSource *source,
+    const BoneDiagnostics *diagnostics
 ) {
     for (size_t index = 0; index < diagnostics->count; ++index) {
-        const SolDiagnostic *diagnostic = &diagnostics->items[index];
-        SolPosition position = sol_source_position(source, diagnostic->span.start);
+        const BoneDiagnostic *diagnostic = &diagnostics->items[index];
+        BonePosition position = bone_source_position(source, diagnostic->span.start);
         fprintf(
             stream,
             "%s:%zu:%zu: %s[%s]: %s\n",
             source->path,
             position.line,
             position.column,
-            sol_severity_name(diagnostic->severity),
+            bone_severity_name(diagnostic->severity),
             diagnostic->code,
             diagnostic->message
         );

@@ -16,8 +16,8 @@ endfunction()
 
 function(require_no_transaction_artifacts directory context)
     file(GLOB_RECURSE artifacts
-        "${directory}/*.solfmt-stage.*"
-        "${directory}/*.solfmt-backup.*"
+        "${directory}/*.bonefmt-stage.*"
+        "${directory}/*.bonefmt-backup.*"
     )
     if(artifacts)
         list(JOIN artifacts ", " artifact_list)
@@ -37,33 +37,33 @@ if(CASE STREQUAL "malformed_directory")
         RESULT_VARIABLE setup_result
     )
     require_result("${setup_result}" 0 "copy malformed directory fixture")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}/good.sol" "${TEST_DIR}/good.before" RESULT_VARIABLE setup_result)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}/good.bone" "${TEST_DIR}/good.before" RESULT_VARIABLE setup_result)
     require_result("${setup_result}" 0 "snapshot valid file")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}/bad.sol" "${TEST_DIR}/bad.before" RESULT_VARIABLE setup_result)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}/bad.bone" "${TEST_DIR}/bad.before" RESULT_VARIABLE setup_result)
     require_result("${setup_result}" 0 "snapshot malformed file")
 
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" fmt "${input}"
+        COMMAND "${BONE_EXECUTABLE}" fmt "${input}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
     )
     require_result("${result}" 1 "format directory containing malformed source")
-    require_equal("${input}/good.sol" "${TEST_DIR}/good.before" "valid file changed after directory failure")
-    require_equal("${input}/bad.sol" "${TEST_DIR}/bad.before" "malformed file changed after directory failure")
+    require_equal("${input}/good.bone" "${TEST_DIR}/good.before" "valid file changed after directory failure")
+    require_equal("${input}/bad.bone" "${TEST_DIR}/bad.before" "malformed file changed after directory failure")
     require_no_transaction_artifacts("${TEST_DIR}" "malformed directory cleanup")
     return()
 endif()
 
 if(CASE STREQUAL "commas")
-    set(input "${TEST_DIR}/commas.sol")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${FIXTURE_DIR}/commas.sol" "${input}" RESULT_VARIABLE setup_result)
+    set(input "${TEST_DIR}/commas.bone")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${FIXTURE_DIR}/commas.bone" "${input}" RESULT_VARIABLE setup_result)
     require_result("${setup_result}" 0 "copy comma fixture")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}" "${TEST_DIR}/commas.before" RESULT_VARIABLE setup_result)
     require_result("${setup_result}" 0 "snapshot comma fixture")
 
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" fmt --check "${input}"
+        COMMAND "${BONE_EXECUTABLE}" fmt --check "${input}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -75,18 +75,18 @@ if(CASE STREQUAL "commas")
     endif()
     require_equal("${input}" "${TEST_DIR}/commas.before" "fmt --check modified its input")
 
-    execute_process(COMMAND "${SOL_EXECUTABLE}" fmt "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
+    execute_process(COMMAND "${BONE_EXECUTABLE}" fmt "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
     require_result("${result}" 0 "fmt rewrite of trailing commas")
-    require_equal("${input}" "${FIXTURE_DIR}/commas_expected.sol" "fmt trailing-comma rewrite output")
-    execute_process(COMMAND "${SOL_EXECUTABLE}" fmt --check "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
+    require_equal("${input}" "${FIXTURE_DIR}/commas_expected.bone" "fmt trailing-comma rewrite output")
+    execute_process(COMMAND "${BONE_EXECUTABLE}" fmt --check "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
     require_result("${result}" 0 "fmt --check after trailing-comma rewrite")
     return()
 endif()
 
 if(CASE STREQUAL "symlink")
-    set(target "${TEST_DIR}/target.sol")
-    set(input "${TEST_DIR}/input.sol")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${FIXTURE_DIR}/unformatted.sol" "${target}" RESULT_VARIABLE setup_result)
+    set(target "${TEST_DIR}/target.bone")
+    set(input "${TEST_DIR}/input.bone")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${FIXTURE_DIR}/unformatted.bone" "${target}" RESULT_VARIABLE setup_result)
     require_result("${setup_result}" 0 "copy symlink target")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${target}" "${TEST_DIR}/target.before" RESULT_VARIABLE setup_result)
     require_result("${setup_result}" 0 "snapshot symlink target")
@@ -94,7 +94,7 @@ if(CASE STREQUAL "symlink")
     require_result("${setup_result}" 0 "create formatter symlink operand")
 
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" fmt "${input}"
+        COMMAND "${BONE_EXECUTABLE}" fmt "${input}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -110,25 +110,25 @@ if(CASE STREQUAL "symlink")
     return()
 endif()
 
-set(input "${TEST_DIR}/input.sol")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${FIXTURE_DIR}/unformatted.sol" "${input}" RESULT_VARIABLE setup_result)
+set(input "${TEST_DIR}/input.bone")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${FIXTURE_DIR}/unformatted.bone" "${input}" RESULT_VARIABLE setup_result)
 require_result("${setup_result}" 0 "copy input fixture")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}" "${TEST_DIR}/input.before" RESULT_VARIABLE setup_result)
 require_result("${setup_result}" 0 "snapshot input fixture")
 
 if(CASE STREQUAL "stdout")
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" fmt --stdout "${input}"
+        COMMAND "${BONE_EXECUTABLE}" fmt --stdout "${input}"
         RESULT_VARIABLE result
         OUTPUT_FILE "${TEST_DIR}/stdout.actual"
         ERROR_VARIABLE error
     )
     require_result("${result}" 0 "fmt --stdout")
-    require_equal("${TEST_DIR}/stdout.actual" "${FIXTURE_DIR}/expected.sol" "fmt --stdout output")
+    require_equal("${TEST_DIR}/stdout.actual" "${FIXTURE_DIR}/expected.bone" "fmt --stdout output")
     require_equal("${input}" "${TEST_DIR}/input.before" "fmt --stdout modified its input")
 elseif(CASE STREQUAL "check")
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" fmt --check "${input}"
+        COMMAND "${BONE_EXECUTABLE}" fmt --check "${input}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -140,22 +140,22 @@ elseif(CASE STREQUAL "check")
     endif()
     require_equal("${input}" "${TEST_DIR}/input.before" "fmt --check modified its input")
 elseif(CASE STREQUAL "rewrite")
-    execute_process(COMMAND "${SOL_EXECUTABLE}" fmt "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
+    execute_process(COMMAND "${BONE_EXECUTABLE}" fmt "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
     require_result("${result}" 0 "fmt rewrite")
-    require_equal("${input}" "${FIXTURE_DIR}/expected.sol" "fmt rewrite output")
+    require_equal("${input}" "${FIXTURE_DIR}/expected.bone" "fmt rewrite output")
     require_no_transaction_artifacts("${TEST_DIR}" "successful rewrite cleanup")
 
-    execute_process(COMMAND "${SOL_EXECUTABLE}" fmt --check "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
+    execute_process(COMMAND "${BONE_EXECUTABLE}" fmt --check "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
     require_result("${result}" 0 "fmt --check after rewrite")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}" "${TEST_DIR}/first-rewrite.sol" RESULT_VARIABLE setup_result)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}" "${TEST_DIR}/first-rewrite.bone" RESULT_VARIABLE setup_result)
     require_result("${setup_result}" 0 "snapshot first rewrite")
-    execute_process(COMMAND "${SOL_EXECUTABLE}" fmt "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
+    execute_process(COMMAND "${BONE_EXECUTABLE}" fmt "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
     require_result("${result}" 0 "second fmt rewrite")
-    require_equal("${input}" "${TEST_DIR}/first-rewrite.sol" "second rewrite was not byte-idempotent")
+    require_equal("${input}" "${TEST_DIR}/first-rewrite.bone" "second rewrite was not byte-idempotent")
     require_no_transaction_artifacts("${TEST_DIR}" "idempotent rewrite cleanup")
 elseif(CASE STREQUAL "exclusive_options")
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" fmt --check --stdout "${input}"
+        COMMAND "${BONE_EXECUTABLE}" fmt --check --stdout "${input}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error

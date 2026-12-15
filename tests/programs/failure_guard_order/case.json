@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "average_succeeds",
@@ -62,7 +62,7 @@
       "args": ["3", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_guard_order/main.sol:38:46: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] failure_guard_order/main.bone:38:46: integer division by zero\n"
     },
     {
       "name": "small_first_both_guards_hold",
@@ -111,7 +111,7 @@
       "args": ["6", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_guard_order/main.sol:16:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] failure_guard_order/main.bone:16:12: requires contract was not satisfied\n"
     }
   ]
 }

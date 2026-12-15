@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "deep_with_many_locals",
@@ -20,7 +20,7 @@
       "args": ["100000", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_wide_frames/main.sol:23:21: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_wide_frames/main.bone:23:21: call depth limit exceeded\n"
     },
     {
       "name": "raised_limit_with_many_locals",
@@ -28,7 +28,7 @@
       "max_depth": 150000,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_wide_frames/main.sol:23:21: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_wide_frames/main.bone:23:21: call depth limit exceeded\n"
     }
   ]
 }

@@ -1,7 +1,7 @@
-sol-patch 1
+bone-patch 1
 
 add payroll.pay
-in pay.sol
+in pay.bone
 after payroll.pay::overtime_threshold
 <<<
 /// The minutes on one weekday beyond which the rest of that day is overtime.

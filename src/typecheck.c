@@ -1,6 +1,6 @@
-#include "sol/typecheck.h"
-#include "sol/intrinsic.h"
-#include "sol/lexer.h"
+#include "bone/typecheck.h"
+#include "bone/intrinsic.h"
+#include "bone/lexer.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -11,153 +11,153 @@
 typedef struct {
     bool saw_break;
     bool saw_continue;
-} SolTypeLoopFrame;
+} BoneTypeLoopFrame;
 
 typedef struct {
-    SolDefId from;
-    SolDefId to;
+    BoneDefId from;
+    BoneDefId to;
     size_t next_outgoing;
     size_t next_incoming;
-} SolTypeCallEdge;
+} BoneTypeCallEdge;
 
 typedef struct {
-    SolType *items;
+    BoneType *items;
     size_t count;
     size_t capacity;
-} SolTypeList;
+} BoneTypeList;
 
 /* Functions whose errors are still being inferred when a call is checked. */
 typedef struct {
-    SolDefId items[8];
+    BoneDefId items[8];
     size_t count;
     bool overflow;
-} SolDefList;
+} BoneDefList;
 
 typedef enum {
     /* A function without an effects clause whose body is not yet checked. */
-    SOL_FUNCTION_ERRORS_UNCHECKED,
-    SOL_FUNCTION_ERRORS_INFERRING,
+    BONE_FUNCTION_ERRORS_UNCHECKED,
+    BONE_FUNCTION_ERRORS_INFERRING,
     /* Declared, or inferred from a body that has been checked. */
-    SOL_FUNCTION_ERRORS_KNOWN,
-} SolFunctionErrorState;
+    BONE_FUNCTION_ERRORS_KNOWN,
+} BoneFunctionErrorState;
 
 typedef enum {
-    SOL_FAILURE_OWNER_FUNCTION,
-    SOL_FAILURE_OWNER_MEMBER,
-    SOL_FAILURE_OWNER_TRAIT_METHOD,
+    BONE_FAILURE_OWNER_FUNCTION,
+    BONE_FAILURE_OWNER_MEMBER,
+    BONE_FAILURE_OWNER_TRAIT_METHOD,
     /* A test may fail with anything: a failed expression is a failed test. */
-    SOL_FAILURE_OWNER_TEST,
+    BONE_FAILURE_OWNER_TEST,
     /* A predicate or guard, which cannot fail at all. */
-    SOL_FAILURE_OWNER_PURE,
-} SolFailureOwnerKind;
+    BONE_FAILURE_OWNER_PURE,
+} BoneFailureOwnerKind;
 
 /* The code an error leaves when it propagates. */
 typedef struct {
-    SolFailureOwnerKind kind;
+    BoneFailureOwnerKind kind;
     size_t index;
-} SolFailureOwner;
+} BoneFailureOwner;
 
 /* errors(from) includes errors(to): `from` lets a failure of `to` propagate. */
 typedef struct {
-    SolDefId from;
-    SolDefId to;
-} SolFailureEdge;
+    BoneDefId from;
+    BoneDefId to;
+} BoneFailureEdge;
 
 typedef struct {
     /* A call, or a record update, which can fail under `try`. */
-    SolExprId call;
-    /* The `try` the call is written under, or SOL_AST_NONE. */
-    SolExprId try_expression;
+    BoneExprId call;
+    /* The `try` the call is written under, or BONE_AST_NONE. */
+    BoneExprId try_expression;
     /* The `try` whose operand contains the call without covering it. */
-    SolExprId within_try;
-    SolFailureOwner owner;
+    BoneExprId within_try;
+    BoneFailureOwner owner;
     const char *pure_context;
-} SolFailureSite;
+} BoneFailureSite;
 
 typedef struct {
-    const SolSource *source;
-    const SolSyntaxTree *syntax;
-    const SolHirModule *hir;
-    SolTypeTable *types;
-    SolDiagnostics *diagnostics;
+    const BoneSource *source;
+    const BoneSyntaxTree *syntax;
+    const BoneHirModule *hir;
+    BoneTypeTable *types;
+    BoneDiagnostics *diagnostics;
     unsigned char *states;
     unsigned char *declared_states;
     /* Failure analysis; see the block of functions that begins with
-       sol_type_list_free. Indexed by SolDefId: */
-    SolTypeList *function_error_lists;
+       bone_type_list_free. Indexed by BoneDefId: */
+    BoneTypeList *function_error_lists;
     unsigned char *function_error_states;
     /* Set for a function whose inferred errors cannot be trusted because its
        body misuses failure; what calls it is then not judged a second time. */
     unsigned char *function_error_doubts;
-    SolFailureEdge *failure_edges;
+    BoneFailureEdge *failure_edges;
     size_t failure_edge_count;
     size_t failure_edge_capacity;
-    SolFailureSite *failure_sites;
+    BoneFailureSite *failure_sites;
     size_t failure_site_count;
     size_t failure_site_capacity;
     /* The call or record update a `try` is being checked for, and that
        `try`; and the `try` whose operand is being checked. */
-    SolExprId try_call;
-    SolExprId try_expression;
-    SolExprId try_operand;
-    /* The standard prelude's List and Map types, or SOL_AST_NONE. */
-    SolDefId list_definition;
-    SolDefId map_definition;
-    /* The path being checked as the callee of a call, or SOL_AST_NONE: only
+    BoneExprId try_call;
+    BoneExprId try_expression;
+    BoneExprId try_operand;
+    /* The standard prelude's List and Map types, or BONE_AST_NONE. */
+    BoneDefId list_definition;
+    BoneDefId map_definition;
+    /* The path being checked as the callee of a call, or BONE_AST_NONE: only
        there may it name a prelude function declared for several types. */
-    SolExprId callee_path;
+    BoneExprId callee_path;
     /* What the code being checked is when it must be pure ("a contract
        predicate", "a guard", ...); NULL in ordinary code. */
     const char *pure_context;
     size_t depth;
-    SolDefId current_definition;
-    SolCapabilityMemberId current_member;
-    SolTraitMethodId current_trait_method;
+    BoneDefId current_definition;
+    BoneCapabilityMemberId current_member;
+    BoneTraitMethodId current_trait_method;
     /* The unary minus whose operand is being checked, if any. */
-    SolExprId negation;
-    SolType contextual_self;
-    SolType expected_return;
-    SolType contextual_expected;
-    SolContractClauseKind contract_kind;
-    SolType contract_result;
-    SolTypeLoopFrame loops[256];
+    BoneExprId negation;
+    BoneType contextual_self;
+    BoneType expected_return;
+    BoneType contextual_expected;
+    BoneContractClauseKind contract_kind;
+    BoneType contract_result;
+    BoneTypeLoopFrame loops[256];
     size_t loop_count;
     size_t loop_overflow;
     bool in_contract;
     bool in_old;
     bool allocation_failed;
     bool depth_reported;
-} SolTypeChecker;
+} BoneTypeChecker;
 
-static void sol_type_error(
-    SolTypeChecker *checker,
+static void bone_type_error(
+    BoneTypeChecker *checker,
     const char *code,
-    SolSpan span,
+    BoneSpan span,
     const char *message
 );
-static void sol_type_error_named(
-    SolTypeChecker *checker,
+static void bone_type_error_named(
+    BoneTypeChecker *checker,
     const char *code,
-    SolSpan span,
+    BoneSpan span,
     const char *before,
-    SolType type,
+    BoneType type,
     const char *after
 );
-static bool sol_type_span_equal(const SolSource *source, SolSpan span, const char *text);
-static bool sol_type_exact_equal(SolType left, SolType right);
-static size_t sol_type_parameter_count(SolTypeChecker *checker, SolDefId definition);
+static bool bone_type_span_equal(const BoneSource *source, BoneSpan span, const char *text);
+static bool bone_type_exact_equal(BoneType left, BoneType right);
+static size_t bone_type_parameter_count(BoneTypeChecker *checker, BoneDefId definition);
 
-static bool sol_type_static_call_edge(
-    const SolTypeChecker *checker,
-    SolExprId expression,
-    SolDefId *from,
-    SolDefId *to
+static bool bone_type_static_call_edge(
+    const BoneTypeChecker *checker,
+    BoneExprId expression,
+    BoneDefId *from,
+    BoneDefId *to
 ) {
-    if (checker->syntax->expressions[expression].kind != SOL_EXPR_CALL) return false;
-    SolExprId callee = checker->syntax->expressions[expression].as.call.callee;
-    SolType callee_type = checker->types->expressions[callee];
-    SolDefId owner = checker->hir->expression_owners[expression];
-    if (callee_type.kind != SOL_TYPE_FUNCTION
+    if (checker->syntax->expressions[expression].kind != BONE_EXPR_CALL) return false;
+    BoneExprId callee = checker->syntax->expressions[expression].as.call.callee;
+    BoneType callee_type = checker->types->expressions[callee];
+    BoneDefId owner = checker->hir->expression_owners[expression];
+    if (callee_type.kind != BONE_TYPE_FUNCTION
         || callee_type.definition >= checker->syntax->item_count
         || owner >= checker->syntax->item_count) return false;
     *from = owner;
@@ -165,23 +165,23 @@ static bool sol_type_static_call_edge(
     return true;
 }
 
-static void sol_type_reject_recursive_generics(SolTypeChecker *checker) {
+static void bone_type_reject_recursive_generics(BoneTypeChecker *checker) {
     size_t count = checker->syntax->item_count;
     size_t edge_count = 0;
-    for (SolExprId expression = 0;
+    for (BoneExprId expression = 0;
         expression < checker->syntax->expression_count;
         ++expression) {
-        SolDefId from;
-        SolDefId to;
-        if (sol_type_static_call_edge(checker, expression, &from, &to)) ++edge_count;
+        BoneDefId from;
+        BoneDefId to;
+        if (bone_type_static_call_edge(checker, expression, &from, &to)) ++edge_count;
     }
     if (count > SIZE_MAX / sizeof(size_t)
-        || count > SIZE_MAX / sizeof(SolDefId)
-        || edge_count > SIZE_MAX / sizeof(SolTypeCallEdge)) {
+        || count > SIZE_MAX / sizeof(BoneDefId)
+        || edge_count > SIZE_MAX / sizeof(BoneTypeCallEdge)) {
         checker->allocation_failed = true;
         return;
     }
-    SolTypeCallEdge *edges = edge_count == 0
+    BoneTypeCallEdge *edges = edge_count == 0
         ? NULL : malloc(edge_count * sizeof(*edges));
     size_t *first_outgoing = count == 0
         ? NULL : malloc(count * sizeof(*first_outgoing));
@@ -191,8 +191,8 @@ static void sol_type_reject_recursive_generics(SolTypeChecker *checker) {
     size_t *component = count == 0 ? NULL : malloc(count * sizeof(*component));
     size_t *component_sizes = calloc(count, sizeof(*component_sizes));
     unsigned char *self_edge = calloc(count, sizeof(*self_edge));
-    SolDefId *order = count == 0 ? NULL : malloc(count * sizeof(*order));
-    SolDefId *stack = count == 0 ? NULL : malloc(count * sizeof(*stack));
+    BoneDefId *order = count == 0 ? NULL : malloc(count * sizeof(*order));
+    BoneDefId *stack = count == 0 ? NULL : malloc(count * sizeof(*stack));
     size_t *edge_stack = count == 0 ? NULL : malloc(count * sizeof(*edge_stack));
     if ((edge_count != 0 && edges == NULL) || (count != 0
         && (first_outgoing == NULL || first_incoming == NULL || state == NULL
@@ -202,18 +202,18 @@ static void sol_type_reject_recursive_generics(SolTypeChecker *checker) {
         goto cleanup;
     }
     for (size_t index = 0; index < count; ++index) {
-        first_outgoing[index] = SOL_AST_NONE;
-        first_incoming[index] = SOL_AST_NONE;
-        component[index] = SOL_AST_NONE;
+        first_outgoing[index] = BONE_AST_NONE;
+        first_incoming[index] = BONE_AST_NONE;
+        component[index] = BONE_AST_NONE;
     }
     size_t edge_cursor = 0;
-    for (SolExprId expression = 0;
+    for (BoneExprId expression = 0;
         expression < checker->syntax->expression_count;
         ++expression) {
-        SolDefId from;
-        SolDefId to;
-        if (!sol_type_static_call_edge(checker, expression, &from, &to)) continue;
-        edges[edge_cursor] = (SolTypeCallEdge){
+        BoneDefId from;
+        BoneDefId to;
+        if (!bone_type_static_call_edge(checker, expression, &from, &to)) continue;
+        edges[edge_cursor] = (BoneTypeCallEdge){
             .from = from,
             .to = to,
             .next_outgoing = first_outgoing[from],
@@ -226,7 +226,7 @@ static void sol_type_reject_recursive_generics(SolTypeChecker *checker) {
     }
 
     size_t order_count = 0;
-    for (SolDefId root = 0; root < count; ++root) {
+    for (BoneDefId root = 0; root < count; ++root) {
         if (state[root] != 0) continue;
         size_t stack_count = 1;
         stack[0] = root;
@@ -235,15 +235,15 @@ static void sol_type_reject_recursive_generics(SolTypeChecker *checker) {
         while (stack_count != 0) {
             size_t top = stack_count - 1;
             size_t edge = edge_stack[top];
-            if (edge == SOL_AST_NONE) {
-                SolDefId finished = stack[top];
+            if (edge == BONE_AST_NONE) {
+                BoneDefId finished = stack[top];
                 state[finished] = 2;
                 order[order_count++] = finished;
                 --stack_count;
                 continue;
             }
             edge_stack[top] = edges[edge].next_outgoing;
-            SolDefId target = edges[edge].to;
+            BoneDefId target = edges[edge].to;
             if (state[target] == 0) {
                 state[target] = 1;
                 stack[stack_count] = target;
@@ -255,18 +255,18 @@ static void sol_type_reject_recursive_generics(SolTypeChecker *checker) {
 
     size_t component_count = 0;
     while (order_count != 0) {
-        SolDefId root = order[--order_count];
-        if (component[root] != SOL_AST_NONE) continue;
+        BoneDefId root = order[--order_count];
+        if (component[root] != BONE_AST_NONE) continue;
         size_t stack_count = 1;
         stack[0] = root;
         component[root] = component_count;
         while (stack_count != 0) {
-            SolDefId current = stack[--stack_count];
+            BoneDefId current = stack[--stack_count];
             ++component_sizes[component_count];
             size_t edge = first_incoming[current];
-            while (edge != SOL_AST_NONE) {
-                SolDefId source = edges[edge].from;
-                if (component[source] == SOL_AST_NONE) {
+            while (edge != BONE_AST_NONE) {
+                BoneDefId source = edges[edge].from;
+                if (component[source] == BONE_AST_NONE) {
                     component[source] = component_count;
                     stack[stack_count++] = source;
                 }
@@ -275,13 +275,13 @@ static void sol_type_reject_recursive_generics(SolTypeChecker *checker) {
         }
         ++component_count;
     }
-    for (SolDefId function = 0; function < count; ++function) {
+    for (BoneDefId function = 0; function < count; ++function) {
         bool recursive = self_edge[function] != 0
             || component_sizes[component[function]] > 1;
-        if (recursive && (sol_type_parameter_count(checker, function) != 0
+        if (recursive && (bone_type_parameter_count(checker, function) != 0
             || checker->syntax->items[function].first_effect_parameter
-                != SOL_AST_NONE)) {
-            sol_type_error(checker, "SOL-TYPE-019",
+                != BONE_AST_NONE)) {
+            bone_type_error(checker, "BONE-TYPE-019",
                 checker->syntax->items[function].name,
                 "recursive generic or effect-polymorphic function calls are unsupported");
         }
@@ -300,29 +300,29 @@ cleanup:
     free(edge_stack);
 }
 
-static bool sol_type_authority_free_effect(
-    const SolTypeChecker *checker,
-    const SolEffect *effect
+static bool bone_type_authority_free_effect(
+    const BoneTypeChecker *checker,
+    const BoneEffect *effect
 ) {
     return !effect->has_argument
-        && (sol_type_span_equal(checker->source, effect->name, "panic")
-            || sol_type_span_equal(checker->source, effect->name, "diverge"));
+        && (bone_type_span_equal(checker->source, effect->name, "panic")
+            || bone_type_span_equal(checker->source, effect->name, "diverge"));
 }
 
-/* The package that declares item: 0 for the root package, SOL_AST_NONE for
+/* The package that declares item: 0 for the root package, BONE_AST_NONE for
    the prelude. A single-file package is all root. */
-static size_t sol_type_item_package(const SolTypeChecker *checker, size_t item) {
-    const SolHirModule *hir = checker->hir;
+static size_t bone_type_item_package(const BoneTypeChecker *checker, size_t item) {
+    const BoneHirModule *hir = checker->hir;
     if (hir->item_files == NULL) return 0;
     size_t file = hir->item_files[item];
-    return file < hir->file_scope_count ? hir->file_scopes[file].package : SOL_AST_NONE;
+    return file < hir->file_scope_count ? hir->file_scopes[file].package : BONE_AST_NONE;
 }
 
-void sol_type_table_init(SolTypeTable *table) {
+void bone_type_table_init(BoneTypeTable *table) {
     memset(table, 0, sizeof(*table));
 }
 
-void sol_type_table_free(SolTypeTable *table) {
+void bone_type_table_free(BoneTypeTable *table) {
     free(table->expressions);
     free(table->expression_capability_origins);
     free(table->expression_operation_origins);
@@ -370,38 +370,38 @@ void sol_type_table_free(SolTypeTable *table) {
     memset(table, 0, sizeof(*table));
 }
 
-const SolTypeApplication *sol_type_application(
-    const SolTypeTable *table,
-    SolType type
+const BoneTypeApplication *bone_type_application(
+    const BoneTypeTable *table,
+    BoneType type
 ) {
-    if (table == NULL || type.kind != SOL_TYPE_APPLICATION
+    if (table == NULL || type.kind != BONE_TYPE_APPLICATION
         || table->type_application_count > table->type_application_capacity
         || (table->type_application_capacity != 0 && table->type_applications == NULL)
         || type.definition >= table->type_application_count) {
         return NULL;
     }
-    const SolTypeApplication *application = &table->type_applications[type.definition];
+    const BoneTypeApplication *application = &table->type_applications[type.definition];
     if ((int)application->constructor < 0
-        || application->constructor > SOL_TYPE_CONSTRUCTOR_TUPLE
+        || application->constructor > BONE_TYPE_CONSTRUCTOR_TUPLE
         || application->argument_count == 0
-        || (application->constructor == SOL_TYPE_CONSTRUCTOR_USER
-            && application->definition == SOL_AST_NONE)
-        || (application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
-            && (application->definition != SOL_AST_NONE
+        || (application->constructor == BONE_TYPE_CONSTRUCTOR_USER
+            && application->definition == BONE_AST_NONE)
+        || (application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE
+            && (application->definition != BONE_AST_NONE
                 || application->argument_count < 2
                 || application->argument_count > 16))) return NULL;
     return application;
 }
 
-bool sol_type_application_arguments(
-    const SolTypeTable *table,
-    SolType type,
-    const SolType **arguments,
+bool bone_type_application_arguments(
+    const BoneTypeTable *table,
+    BoneType type,
+    const BoneType **arguments,
     size_t *count
 ) {
     if (arguments != NULL) *arguments = NULL;
     if (count != NULL) *count = 0;
-    const SolTypeApplication *application = sol_type_application(table, type);
+    const BoneTypeApplication *application = bone_type_application(table, type);
     if (application == NULL || arguments == NULL || count == NULL
         || table->type_application_argument_count
             > table->type_application_argument_capacity
@@ -418,15 +418,15 @@ bool sol_type_application_arguments(
     return true;
 }
 
-bool sol_type_call_instantiation_arguments(
-    const SolTypeTable *table,
-    SolExprId expression,
-    const SolType **arguments,
+bool bone_type_call_instantiation_arguments(
+    const BoneTypeTable *table,
+    BoneExprId expression,
+    const BoneType **arguments,
     size_t *count
 ) {
     if (arguments != NULL) *arguments = NULL;
     if (count != NULL) *count = 0;
-    const SolCallInstantiation *instantiation = sol_type_call_instantiation(
+    const BoneCallInstantiation *instantiation = bone_type_call_instantiation(
         table,
         expression
     );
@@ -446,70 +446,70 @@ bool sol_type_call_instantiation_arguments(
     return true;
 }
 
-const SolVariantConstructor *sol_type_variant_constructor(
-    const SolTypeTable *table,
-    SolType type
+const BoneVariantConstructor *bone_type_variant_constructor(
+    const BoneTypeTable *table,
+    BoneType type
 ) {
-    if (table == NULL || type.kind != SOL_TYPE_VARIANT
+    if (table == NULL || type.kind != BONE_TYPE_VARIANT
         || table->variant_constructor_count > table->variant_constructor_capacity
         || type.definition >= table->variant_constructor_count
         || table->variant_constructors == NULL) return NULL;
     return &table->variant_constructors[type.definition];
 }
 
-const SolTypeRepresentation *sol_type_representation(
-    const SolTypeTable *table,
-    SolDefId definition
+const BoneTypeRepresentation *bone_type_representation(
+    const BoneTypeTable *table,
+    BoneDefId definition
 ) {
     if (table == NULL || table->representation_count != table->definition_count
         || definition >= table->representation_count || table->representations == NULL) {
         return NULL;
     }
-    const SolTypeRepresentation *representation = &table->representations[definition];
-    if ((representation->flavor != SOL_TYPE_DECLARATION_DISTINCT
-            && representation->flavor != SOL_TYPE_DECLARATION_REFINED)
+    const BoneTypeRepresentation *representation = &table->representations[definition];
+    if ((representation->flavor != BONE_TYPE_DECLARATION_DISTINCT
+            && representation->flavor != BONE_TYPE_DECLARATION_REFINED)
         || (int)representation->representation.kind < 0
         || (int)representation->representation.kind < 0
-        || representation->representation.kind > SOL_TYPE_TRAIT_METHOD
-        || representation->representation.kind == SOL_TYPE_UNKNOWN
-        || representation->representation.kind == SOL_TYPE_ERROR
-        || representation->representation.kind == SOL_TYPE_NEVER) return NULL;
+        || representation->representation.kind > BONE_TYPE_TRAIT_METHOD
+        || representation->representation.kind == BONE_TYPE_UNKNOWN
+        || representation->representation.kind == BONE_TYPE_ERROR
+        || representation->representation.kind == BONE_TYPE_NEVER) return NULL;
     return representation;
 }
 
-const SolTypeConstruction *sol_type_construction(
-    const SolTypeTable *table,
-    SolExprId expression
+const BoneTypeConstruction *bone_type_construction(
+    const BoneTypeTable *table,
+    BoneExprId expression
 ) {
     if (table == NULL || table->construction_count != table->expression_count
         || expression >= table->construction_count || table->constructions == NULL) {
         return NULL;
     }
-    const SolTypeConstruction *construction = &table->constructions[expression];
-    const SolTypeRepresentation *representation = construction->definition == SOL_AST_NONE
+    const BoneTypeConstruction *construction = &table->constructions[expression];
+    const BoneTypeRepresentation *representation = construction->definition == BONE_AST_NONE
         ? NULL
-        : sol_type_representation(table, construction->definition);
-    if (construction->definition == SOL_AST_NONE
+        : bone_type_representation(table, construction->definition);
+    if (construction->definition == BONE_AST_NONE
         || construction->definition >= table->representation_count
         || representation == NULL
-        || (representation->flavor != SOL_TYPE_DECLARATION_DISTINCT
-            && representation->flavor != SOL_TYPE_DECLARATION_REFINED)
-        || (construction->result.kind != SOL_TYPE_NOMINAL
-            && construction->result.kind != SOL_TYPE_APPLICATION)
+        || (representation->flavor != BONE_TYPE_DECLARATION_DISTINCT
+            && representation->flavor != BONE_TYPE_DECLARATION_REFINED)
+        || (construction->result.kind != BONE_TYPE_NOMINAL
+            && construction->result.kind != BONE_TYPE_APPLICATION)
         || (int)construction->representation.kind < 0
         || (int)construction->representation.kind < 0
-        || construction->representation.kind > SOL_TYPE_TRAIT_METHOD
-        || construction->representation.kind == SOL_TYPE_UNKNOWN
-        || construction->representation.kind == SOL_TYPE_ERROR
-        || construction->representation.kind == SOL_TYPE_NEVER) return NULL;
-    SolDefId result_definition = construction->result.kind == SOL_TYPE_NOMINAL
+        || construction->representation.kind > BONE_TYPE_TRAIT_METHOD
+        || construction->representation.kind == BONE_TYPE_UNKNOWN
+        || construction->representation.kind == BONE_TYPE_ERROR
+        || construction->representation.kind == BONE_TYPE_NEVER) return NULL;
+    BoneDefId result_definition = construction->result.kind == BONE_TYPE_NOMINAL
         ? construction->result.definition
-        : SOL_AST_NONE;
-    if (construction->result.kind == SOL_TYPE_APPLICATION) {
-        const SolTypeApplication *application = sol_type_application(
+        : BONE_AST_NONE;
+    if (construction->result.kind == BONE_TYPE_APPLICATION) {
+        const BoneTypeApplication *application = bone_type_application(
             table, construction->result
         );
-        if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER) {
+        if (application == NULL || application->constructor != BONE_TYPE_CONSTRUCTOR_USER) {
             return NULL;
         }
         result_definition = application->definition;
@@ -518,53 +518,53 @@ const SolTypeConstruction *sol_type_construction(
     return construction;
 }
 
-const SolCallInstantiation *sol_type_call_instantiation(
-    const SolTypeTable *table,
-    SolExprId expression
+const BoneCallInstantiation *bone_type_call_instantiation(
+    const BoneTypeTable *table,
+    BoneExprId expression
 ) {
     if (table == NULL || table->call_instantiation_count != table->expression_count
         || expression >= table->call_instantiation_count
         || table->call_instantiations == NULL
-        || table->call_instantiations[expression].function == SOL_AST_NONE) {
+        || table->call_instantiations[expression].function == BONE_AST_NONE) {
         return NULL;
     }
     return &table->call_instantiations[expression];
 }
 
-SolResolution sol_type_path_resolution(
-    const SolHirModule *hir,
-    const SolTypeTable *table,
-    SolExprId expression
+BoneResolution bone_type_path_resolution(
+    const BoneHirModule *hir,
+    const BoneTypeTable *table,
+    BoneExprId expression
 ) {
     if (hir == NULL || expression >= hir->resolution_count) {
-        return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
+        return (BoneResolution){.kind = BONE_RESOLUTION_ERROR};
     }
-    SolResolution resolution = hir->resolutions[expression];
+    BoneResolution resolution = hir->resolutions[expression];
     if (table != NULL && expression < table->overload_count
-        && table->overloads[expression] != SOL_AST_NONE
-        && resolution.kind == SOL_RESOLUTION_DEFINITION) {
+        && table->overloads[expression] != BONE_AST_NONE
+        && resolution.kind == BONE_RESOLUTION_DEFINITION) {
         resolution.target = table->overloads[expression];
     }
     return resolution;
 }
 
-const SolMethodResolution *sol_type_method_resolution(
-    const SolTypeTable *table,
-    SolExprId call
+const BoneMethodResolution *bone_type_method_resolution(
+    const BoneTypeTable *table,
+    BoneExprId call
 ) {
     if (table == NULL || table->method_resolution_count != table->expression_count
         || call >= table->method_resolution_count || table->method_resolutions == NULL
-        || table->method_resolutions[call].kind == SOL_METHOD_RESOLUTION_NONE) return NULL;
+        || table->method_resolutions[call].kind == BONE_METHOD_RESOLUTION_NONE) return NULL;
     return &table->method_resolutions[call];
 }
 
-bool sol_type_provenance(
-    const SolTypeTable *table,
-    SolProvenanceId id,
-    SolProvenance *provenance
+bool bone_type_provenance(
+    const BoneTypeTable *table,
+    BoneProvenanceId id,
+    BoneProvenance *provenance
 ) {
-    if (provenance != NULL) *provenance = (SolProvenance){0};
-    if (table != NULL && provenance != NULL && id == SOL_PROVENANCE_EMPTY) return true;
+    if (provenance != NULL) *provenance = (BoneProvenance){0};
+    if (table != NULL && provenance != NULL && id == BONE_PROVENANCE_EMPTY) return true;
     if (table == NULL || provenance == NULL
         || table->provenance_count > table->provenance_capacity
         || table->provenance_root_count > table->provenance_root_capacity
@@ -573,7 +573,7 @@ bool sol_type_provenance(
         || table->provenance_roots == NULL) {
         return false;
     }
-    SolProvenanceSet set = table->provenances[id];
+    BoneProvenanceSet set = table->provenances[id];
     if (set.root_count == 0 || set.root_offset > table->provenance_root_count
         || set.root_count > table->provenance_root_count - set.root_offset) {
         return false;
@@ -583,22 +583,22 @@ bool sol_type_provenance(
     return true;
 }
 
-static SolProvenanceId sol_type_intern_provenance(
-    SolTypeChecker *checker,
-    const SolParameterId *roots,
+static BoneProvenanceId bone_type_intern_provenance(
+    BoneTypeChecker *checker,
+    const BoneParameterId *roots,
     size_t count
 ) {
-    if (count == 0) return SOL_PROVENANCE_EMPTY;
-    if (roots == NULL) return SOL_PROVENANCE_NONE;
+    if (count == 0) return BONE_PROVENANCE_EMPTY;
+    if (roots == NULL) return BONE_PROVENANCE_NONE;
     for (size_t index = 0; index < checker->types->provenance_count; ++index) {
-        SolProvenance existing;
-        (void)sol_type_provenance(checker->types, index, &existing);
+        BoneProvenance existing;
+        (void)bone_type_provenance(checker->types, index, &existing);
         if (existing.count == count
             && memcmp(existing.roots, roots, count * sizeof(*roots)) == 0) {
             return index;
         }
     }
-    SolTypeTable *table = checker->types;
+    BoneTypeTable *table = checker->types;
     if (table->provenance_count == table->provenance_capacity) {
         size_t capacity = table->provenance_capacity == 0
             ? 8
@@ -606,26 +606,26 @@ static SolProvenanceId sol_type_intern_provenance(
         if (capacity < table->provenance_capacity
             || capacity > SIZE_MAX / sizeof(*table->provenances)) {
             checker->allocation_failed = true;
-            return SOL_PROVENANCE_NONE;
+            return BONE_PROVENANCE_NONE;
         }
-        if (!sol_resource_charge_arena(capacity - table->provenance_capacity)) {
+        if (!bone_resource_charge_arena(capacity - table->provenance_capacity)) {
             checker->allocation_failed = true;
-            return SOL_PROVENANCE_NONE;
+            return BONE_PROVENANCE_NONE;
         }
-        SolProvenanceSet *grown = realloc(
+        BoneProvenanceSet *grown = realloc(
             table->provenances,
             capacity * sizeof(*table->provenances)
         );
         if (grown == NULL) {
             checker->allocation_failed = true;
-            return SOL_PROVENANCE_NONE;
+            return BONE_PROVENANCE_NONE;
         }
         table->provenances = grown;
         table->provenance_capacity = capacity;
     }
     if (count > SIZE_MAX - table->provenance_root_count) {
         checker->allocation_failed = true;
-        return SOL_PROVENANCE_NONE;
+        return BONE_PROVENANCE_NONE;
     }
     size_t required = table->provenance_root_count + count;
     if (required > table->provenance_root_capacity) {
@@ -635,31 +635,31 @@ static SolProvenanceId sol_type_intern_provenance(
         while (capacity < required) {
             if (capacity > SIZE_MAX / 2) {
                 checker->allocation_failed = true;
-                return SOL_PROVENANCE_NONE;
+                return BONE_PROVENANCE_NONE;
             }
             capacity *= 2;
         }
         if (capacity > SIZE_MAX / sizeof(*table->provenance_roots)) {
             checker->allocation_failed = true;
-            return SOL_PROVENANCE_NONE;
+            return BONE_PROVENANCE_NONE;
         }
-        if (!sol_resource_charge_arena(capacity - table->provenance_root_capacity)) {
+        if (!bone_resource_charge_arena(capacity - table->provenance_root_capacity)) {
             checker->allocation_failed = true;
-            return SOL_PROVENANCE_NONE;
+            return BONE_PROVENANCE_NONE;
         }
-        SolParameterId *grown = realloc(
+        BoneParameterId *grown = realloc(
             table->provenance_roots,
             capacity * sizeof(*table->provenance_roots)
         );
         if (grown == NULL) {
             checker->allocation_failed = true;
-            return SOL_PROVENANCE_NONE;
+            return BONE_PROVENANCE_NONE;
         }
         table->provenance_roots = grown;
         table->provenance_root_capacity = capacity;
     }
-    SolProvenanceId id = table->provenance_count++;
-    table->provenances[id] = (SolProvenanceSet){
+    BoneProvenanceId id = table->provenance_count++;
+    table->provenances[id] = (BoneProvenanceSet){
         .root_offset = table->provenance_root_count,
         .root_count = count,
     };
@@ -672,51 +672,51 @@ static SolProvenanceId sol_type_intern_provenance(
     return id;
 }
 
-static SolProvenanceId sol_type_singleton_provenance(
-    SolTypeChecker *checker,
-    SolParameterId root
+static BoneProvenanceId bone_type_singleton_provenance(
+    BoneTypeChecker *checker,
+    BoneParameterId root
 ) {
-    return root == SOL_AST_NONE
-        ? SOL_PROVENANCE_NONE
-        : sol_type_intern_provenance(checker, &root, 1);
+    return root == BONE_AST_NONE
+        ? BONE_PROVENANCE_NONE
+        : bone_type_intern_provenance(checker, &root, 1);
 }
 
-static bool sol_type_provenance_is_singleton(
-    const SolTypeTable *table,
-    SolProvenanceId id,
-    SolParameterId root
+static bool bone_type_provenance_is_singleton(
+    const BoneTypeTable *table,
+    BoneProvenanceId id,
+    BoneParameterId root
 ) {
-    SolProvenance provenance;
-    return sol_type_provenance(table, id, &provenance)
+    BoneProvenance provenance;
+    return bone_type_provenance(table, id, &provenance)
         && provenance.count == 1 && provenance.roots[0] == root;
 }
 
-static SolProvenanceId sol_type_union_provenance(
-    SolTypeChecker *checker,
-    SolProvenanceId left_id,
-    SolProvenanceId right_id
+static BoneProvenanceId bone_type_union_provenance(
+    BoneTypeChecker *checker,
+    BoneProvenanceId left_id,
+    BoneProvenanceId right_id
 ) {
-    SolProvenance left;
-    SolProvenance right;
-    if (!sol_type_provenance(checker->types, left_id, &left)
-        || !sol_type_provenance(checker->types, right_id, &right)
+    BoneProvenance left;
+    BoneProvenance right;
+    if (!bone_type_provenance(checker->types, left_id, &left)
+        || !bone_type_provenance(checker->types, right_id, &right)
         || left.count > SIZE_MAX - right.count
-        || left.count + right.count > SIZE_MAX / sizeof(SolParameterId)) {
-        return SOL_PROVENANCE_NONE;
+        || left.count + right.count > SIZE_MAX / sizeof(BoneParameterId)) {
+        return BONE_PROVENANCE_NONE;
     }
     if (left.count == 0) return right_id;
     if (right.count == 0) return left_id;
     size_t capacity = left.count + right.count;
-    SolParameterId *roots = malloc(capacity * sizeof(*roots));
+    BoneParameterId *roots = malloc(capacity * sizeof(*roots));
     if (roots == NULL) {
         checker->allocation_failed = true;
-        return SOL_PROVENANCE_NONE;
+        return BONE_PROVENANCE_NONE;
     }
     size_t left_index = 0;
     size_t right_index = 0;
     size_t count = 0;
     while (left_index < left.count || right_index < right.count) {
-        SolParameterId root;
+        BoneParameterId root;
         if (right_index == right.count
             || (left_index < left.count && left.roots[left_index] < right.roots[right_index])) {
             root = left.roots[left_index++];
@@ -729,76 +729,76 @@ static SolProvenanceId sol_type_union_provenance(
         }
         roots[count++] = root;
     }
-    SolProvenanceId result = sol_type_intern_provenance(checker, roots, count);
+    BoneProvenanceId result = bone_type_intern_provenance(checker, roots, count);
     free(roots);
     return result;
 }
 
-static bool sol_type_span_equal(const SolSource *source, SolSpan span, const char *text) {
+static bool bone_type_span_equal(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = span.end - span.start;
     return strlen(text) == length
         && memcmp(source->text + span.start, text, length) == 0;
 }
 
-static bool sol_type_span_text_equal(const SolSource *source, SolSpan span, const char *text) {
+static bool bone_type_span_text_equal(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = strlen(text);
     return span.start <= span.end && span.end <= source->length
         && span.end - span.start == length
         && memcmp(source->text + span.start, text, length) == 0;
 }
 
-static bool sol_type_name_equal(const SolSource *source, SolSpan left, SolSpan right) {
+static bool bone_type_name_equal(const BoneSource *source, BoneSpan left, BoneSpan right) {
     size_t left_length = left.end - left.start;
     size_t right_length = right.end - right.start;
     return left_length == right_length
         && memcmp(source->text + left.start, source->text + right.start, left_length) == 0;
 }
 
-static bool sol_type_equal(SolType left, SolType right) {
-    if (left.kind == SOL_TYPE_UNKNOWN || right.kind == SOL_TYPE_UNKNOWN
-        || left.kind == SOL_TYPE_ERROR || right.kind == SOL_TYPE_ERROR
-        || left.kind == SOL_TYPE_NEVER || right.kind == SOL_TYPE_NEVER) {
+static bool bone_type_equal(BoneType left, BoneType right) {
+    if (left.kind == BONE_TYPE_UNKNOWN || right.kind == BONE_TYPE_UNKNOWN
+        || left.kind == BONE_TYPE_ERROR || right.kind == BONE_TYPE_ERROR
+        || left.kind == BONE_TYPE_NEVER || right.kind == BONE_TYPE_NEVER) {
         return true;
     }
     return left.kind == right.kind
-        && ((left.kind != SOL_TYPE_NOMINAL
-                && left.kind != SOL_TYPE_APPLICATION
-                && left.kind != SOL_TYPE_FUNCTION
-                && left.kind != SOL_TYPE_FUNCTION_SIGNATURE
-                && left.kind != SOL_TYPE_CAPABILITY_OPERATION
-                && left.kind != SOL_TYPE_VARIANT
-                && left.kind != SOL_TYPE_PARAMETER
-                && left.kind != SOL_TYPE_SELF
-                && left.kind != SOL_TYPE_TRAIT_METHOD)
+        && ((left.kind != BONE_TYPE_NOMINAL
+                && left.kind != BONE_TYPE_APPLICATION
+                && left.kind != BONE_TYPE_FUNCTION
+                && left.kind != BONE_TYPE_FUNCTION_SIGNATURE
+                && left.kind != BONE_TYPE_CAPABILITY_OPERATION
+                && left.kind != BONE_TYPE_VARIANT
+                && left.kind != BONE_TYPE_PARAMETER
+                && left.kind != BONE_TYPE_SELF
+                && left.kind != BONE_TYPE_TRAIT_METHOD)
             || left.definition == right.definition);
 }
 
-static bool sol_type_exact_equal(SolType left, SolType right) {
+static bool bone_type_exact_equal(BoneType left, BoneType right) {
     return left.kind == right.kind && left.definition == right.definition;
 }
 
-static const char *sol_type_name(SolType type) {
+static const char *bone_type_name(BoneType type) {
     switch (type.kind) {
-        case SOL_TYPE_INT64: return "Int64";
-        case SOL_TYPE_BOOL: return "Bool";
-        case SOL_TYPE_TEXT: return "Text";
-        case SOL_TYPE_UNIT: return "Unit";
-        case SOL_TYPE_NOMINAL: return "nominal type";
-        case SOL_TYPE_APPLICATION: return "generic type";
-        case SOL_TYPE_FUNCTION: return "function";
-        case SOL_TYPE_FUNCTION_SIGNATURE: return "function type";
-        case SOL_TYPE_CAPABILITY_OPERATION: return "capability operation";
-        case SOL_TYPE_VARIANT: return "enum constructor";
-        case SOL_TYPE_NEVER: return "Never";
-        case SOL_TYPE_PARAMETER: return "type parameter";
-        case SOL_TYPE_ERROR: return "error";
+        case BONE_TYPE_INT64: return "Int64";
+        case BONE_TYPE_BOOL: return "Bool";
+        case BONE_TYPE_TEXT: return "Text";
+        case BONE_TYPE_UNIT: return "Unit";
+        case BONE_TYPE_NOMINAL: return "nominal type";
+        case BONE_TYPE_APPLICATION: return "generic type";
+        case BONE_TYPE_FUNCTION: return "function";
+        case BONE_TYPE_FUNCTION_SIGNATURE: return "function type";
+        case BONE_TYPE_CAPABILITY_OPERATION: return "capability operation";
+        case BONE_TYPE_VARIANT: return "enum constructor";
+        case BONE_TYPE_NEVER: return "Never";
+        case BONE_TYPE_PARAMETER: return "type parameter";
+        case BONE_TYPE_ERROR: return "error";
         default: return "unknown type";
     }
 }
 
-static int sol_type_effect_path_next_byte(
-    const SolSource *source,
-    SolSpan span,
+static int bone_type_effect_path_next_byte(
+    const BoneSource *source,
+    BoneSpan span,
     size_t *cursor
 ) {
     while (*cursor < span.end) {
@@ -840,51 +840,51 @@ static int sol_type_effect_path_next_byte(
     return -1;
 }
 
-static bool sol_type_effect_span_equal(
-    const SolSource *source,
-    SolSpan left,
-    SolSpan right
+static bool bone_type_effect_span_equal(
+    const BoneSource *source,
+    BoneSpan left,
+    BoneSpan right
 ) {
     size_t left_cursor = left.start;
     size_t right_cursor = right.start;
     for (;;) {
-        int left_byte = sol_type_effect_path_next_byte(source, left, &left_cursor);
-        int right_byte = sol_type_effect_path_next_byte(source, right, &right_cursor);
+        int left_byte = bone_type_effect_path_next_byte(source, left, &left_cursor);
+        int right_byte = bone_type_effect_path_next_byte(source, right, &right_cursor);
         if (left_byte != right_byte) return false;
         if (left_byte < 0) return true;
     }
 }
 
-static bool sol_type_effect_atom_equal(
-    const SolTypeChecker *checker,
-    const SolEffectAtom *left,
-    const SolEffectAtom *right
+static bool bone_type_effect_atom_equal(
+    const BoneTypeChecker *checker,
+    const BoneEffectAtom *left,
+    const BoneEffectAtom *right
 ) {
-    if (left->argument_kind == SOL_EFFECT_ATOM_ERROR
-        || right->argument_kind == SOL_EFFECT_ATOM_ERROR) {
+    if (left->argument_kind == BONE_EFFECT_ATOM_ERROR
+        || right->argument_kind == BONE_EFFECT_ATOM_ERROR) {
         return left->argument_kind == right->argument_kind
-            && sol_type_exact_equal(left->error, right->error);
+            && bone_type_exact_equal(left->error, right->error);
     }
     return left->argument_kind == right->argument_kind
-        && sol_type_effect_span_equal(checker->source, left->name, right->name)
-        && (left->argument_kind != SOL_EFFECT_ATOM_STATIC_PATH
-            || sol_type_effect_span_equal(
+        && bone_type_effect_span_equal(checker->source, left->name, right->name)
+        && (left->argument_kind != BONE_EFFECT_ATOM_STATIC_PATH
+            || bone_type_effect_span_equal(
                 checker->source,
                 left->argument,
                 right->argument
             ));
 }
 
-static bool sol_type_effect_set_equal(
-    const SolTypeChecker *checker,
-    const SolEffectSet *left,
-    const SolEffectSet *right
+static bool bone_type_effect_set_equal(
+    const BoneTypeChecker *checker,
+    const BoneEffectSet *left,
+    const BoneEffectSet *right
 ) {
     if (left->count != right->count) return false;
     for (size_t left_index = 0; left_index < left->count; ++left_index) {
         bool found = false;
         for (size_t right_index = 0; right_index < right->count; ++right_index) {
-            if (sol_type_effect_atom_equal(
+            if (bone_type_effect_atom_equal(
                 checker,
                 &left->atoms[left_index],
                 &right->atoms[right_index]
@@ -898,82 +898,82 @@ static bool sol_type_effect_set_equal(
     return true;
 }
 
-static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id);
-static bool sol_type_valid_error_type(SolTypeChecker *checker, SolType type);
+static BoneType bone_type_from_id(BoneTypeChecker *checker, BoneTypeId type_id);
+static bool bone_type_valid_error_type(BoneTypeChecker *checker, BoneType type);
 
-static bool sol_type_normalize_effects(
-    SolTypeChecker *checker,
-    SolTypeId owner,
-    SolEffectId effect_id,
-    SolEffectSet *set
+static bool bone_type_normalize_effects(
+    BoneTypeChecker *checker,
+    BoneTypeId owner,
+    BoneEffectId effect_id,
+    BoneEffectSet *set
 ) {
     size_t entry_count = 0;
     bool saw_pure = false;
-    while (effect_id != SOL_AST_NONE) {
+    while (effect_id != BONE_AST_NONE) {
         ++entry_count;
-        const SolEffect *effect = &checker->syntax->effects[effect_id];
+        const BoneEffect *effect = &checker->syntax->effects[effect_id];
         if (effect->is_pure) {
             saw_pure = true;
             if (effect->has_argument) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-EFFECT-001",
+                    "BONE-EFFECT-001",
                     effect->span,
                     "pure cannot have an effect argument"
                 );
             }
         } else if (checker->hir->effect_resolutions[effect_id].kind
-            != SOL_EFFECT_RESOLUTION_PARAMETER) {
-            SolEffectAtom atom = {
+            != BONE_EFFECT_RESOLUTION_PARAMETER) {
+            BoneEffectAtom atom = {
                 .name = effect->name,
                 .argument = effect->argument,
                 .span = effect->span,
-                .argument_kind = effect->is_fails ? SOL_EFFECT_ATOM_ERROR
+                .argument_kind = effect->is_fails ? BONE_EFFECT_ATOM_ERROR
                     : effect->has_argument
-                    ? SOL_EFFECT_ATOM_STATIC_PATH
-                    : SOL_EFFECT_ATOM_NO_ARGUMENT,
-                .parameter = SOL_AST_NONE,
+                    ? BONE_EFFECT_ATOM_STATIC_PATH
+                    : BONE_EFFECT_ATOM_NO_ARGUMENT,
+                .parameter = BONE_AST_NONE,
             };
             if (effect->is_fails) {
                 /* `fails<E>` needs no authority; E must be a valid error type. */
-                atom.error = sol_type_from_id(checker, effect->error_type);
-                if (atom.error.kind == SOL_TYPE_ERROR) {
+                atom.error = bone_type_from_id(checker, effect->error_type);
+                if (atom.error.kind == BONE_TYPE_ERROR) {
                     effect_id = effect->next;
                     continue;
                 }
-                if (!sol_type_valid_error_type(checker, atom.error)) {
-                    sol_type_error(checker, "SOL-FAIL-009", effect->argument,
+                if (!bone_type_valid_error_type(checker, atom.error)) {
+                    bone_type_error(checker, "BONE-FAIL-009", effect->argument,
                         "an error type must be a concrete data type that can be copied: "
                         "it cannot hold a function, a capability or a type parameter");
                     effect_id = effect->next;
                     continue;
                 }
             } else if (effect->has_argument) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-EFFECT-010",
+                    "BONE-EFFECT-010",
                     effect->argument,
                     "static authority is unavailable in callback function types"
                 );
-            } else if (!sol_type_authority_free_effect(checker, effect)) {
-                sol_type_error(
+            } else if (!bone_type_authority_free_effect(checker, effect)) {
+                bone_type_error(
                     checker,
-                    "SOL-EFFECT-010",
+                    "BONE-EFFECT-010",
                     effect->span,
                     "callback effects require an explicit lexical capability authority"
                 );
             }
             bool duplicate = false;
             for (size_t index = 0; index < set->count; ++index) {
-                if (sol_type_effect_atom_equal(checker, &set->atoms[index], &atom)) {
+                if (bone_type_effect_atom_equal(checker, &set->atoms[index], &atom)) {
                     duplicate = true;
                     break;
                 }
             }
             if (duplicate) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-EFFECT-001",
+                    "BONE-EFFECT-001",
                     effect->span,
                     "duplicate effect in function type row"
                 );
@@ -982,7 +982,7 @@ static bool sol_type_normalize_effects(
                     checker->allocation_failed = true;
                     return false;
                 }
-                SolEffectAtom *grown = realloc(
+                BoneEffectAtom *grown = realloc(
                     set->atoms,
                     (set->count + 1) * sizeof(*set->atoms)
                 );
@@ -997,9 +997,9 @@ static bool sol_type_normalize_effects(
         effect_id = effect->next;
     }
     if (saw_pure && entry_count > 1) {
-        sol_type_error(
+        bone_type_error(
             checker,
-            "SOL-EFFECT-001",
+            "BONE-EFFECT-001",
             checker->syntax->types[owner].span,
             "pure cannot be combined with other effects"
         );
@@ -1007,32 +1007,32 @@ static bool sol_type_normalize_effects(
     return true;
 }
 
-static bool sol_type_function_equal(
-    const SolTypeChecker *checker,
-    const SolFunctionType *left,
-    const SolFunctionType *right
+static bool bone_type_function_equal(
+    const BoneTypeChecker *checker,
+    const BoneFunctionType *left,
+    const BoneFunctionType *right
 ) {
     if (left->parameter_count != right->parameter_count
         || left->effect_parameter != right->effect_parameter
-        || !sol_type_exact_equal(left->result, right->result)
-        || !sol_type_effect_set_equal(checker, &left->effects, &right->effects)) {
+        || !bone_type_exact_equal(left->result, right->result)
+        || !bone_type_effect_set_equal(checker, &left->effects, &right->effects)) {
         return false;
     }
     for (size_t index = 0; index < left->parameter_count; ++index) {
         if (left->accesses[index] != right->accesses[index]
-            || !sol_type_exact_equal(left->parameters[index], right->parameters[index])) {
+            || !bone_type_exact_equal(left->parameters[index], right->parameters[index])) {
             return false;
         }
     }
     return true;
 }
 
-static SolType sol_type_intern_function(
-    SolTypeChecker *checker,
-    SolFunctionType candidate
+static BoneType bone_type_intern_function(
+    BoneTypeChecker *checker,
+    BoneFunctionType candidate
 ) {
     for (size_t index = 0; index < checker->types->function_type_count; ++index) {
-        if (sol_type_function_equal(
+        if (bone_type_function_equal(
             checker,
             &checker->types->function_types[index],
             &candidate
@@ -1040,17 +1040,17 @@ static SolType sol_type_intern_function(
             free(candidate.parameters);
             free(candidate.accesses);
             free(candidate.effects.atoms);
-            return (SolType){.kind = SOL_TYPE_FUNCTION_SIGNATURE, .definition = index};
+            return (BoneType){.kind = BONE_TYPE_FUNCTION_SIGNATURE, .definition = index};
         }
     }
-    if (!sol_resource_charge_arena(candidate.parameter_count)
-        || !sol_resource_charge_arena(candidate.parameter_count)
-        || !sol_resource_charge_arena(candidate.effects.count)) {
+    if (!bone_resource_charge_arena(candidate.parameter_count)
+        || !bone_resource_charge_arena(candidate.parameter_count)
+        || !bone_resource_charge_arena(candidate.effects.count)) {
         checker->allocation_failed = true;
         free(candidate.parameters);
         free(candidate.accesses);
         free(candidate.effects.atoms);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     if (checker->types->function_type_count == checker->types->function_type_capacity) {
         size_t capacity = checker->types->function_type_capacity == 0
@@ -1062,17 +1062,17 @@ static SolType sol_type_intern_function(
             free(candidate.parameters);
             free(candidate.accesses);
             free(candidate.effects.atoms);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        if (!sol_resource_charge_arena(
+        if (!bone_resource_charge_arena(
             capacity - checker->types->function_type_capacity)) {
             checker->allocation_failed = true;
             free(candidate.parameters);
             free(candidate.accesses);
             free(candidate.effects.atoms);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        SolFunctionType *grown = realloc(
+        BoneFunctionType *grown = realloc(
             checker->types->function_types,
             capacity * sizeof(*checker->types->function_types)
         );
@@ -1081,56 +1081,56 @@ static SolType sol_type_intern_function(
             free(candidate.parameters);
             free(candidate.accesses);
             free(candidate.effects.atoms);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         checker->types->function_types = grown;
         checker->types->function_type_capacity = capacity;
     }
     size_t id = checker->types->function_type_count++;
     checker->types->function_types[id] = candidate;
-    return (SolType){.kind = SOL_TYPE_FUNCTION_SIGNATURE, .definition = id};
+    return (BoneType){.kind = BONE_TYPE_FUNCTION_SIGNATURE, .definition = id};
 }
 
-static SolType sol_type_intern_application(
-    SolTypeChecker *checker,
-    SolTypeConstructor constructor,
-    SolDefId definition,
-    SolType *arguments,
+static BoneType bone_type_intern_application(
+    BoneTypeChecker *checker,
+    BoneTypeConstructor constructor,
+    BoneDefId definition,
+    BoneType *arguments,
     size_t argument_count
 ) {
     for (size_t argument = 0; argument < argument_count; ++argument) {
-        SolTypeKind kind = arguments[argument].kind;
-        if (kind == SOL_TYPE_UNKNOWN || kind == SOL_TYPE_ERROR || kind == SOL_TYPE_NEVER) {
+        BoneTypeKind kind = arguments[argument].kind;
+        if (kind == BONE_TYPE_UNKNOWN || kind == BONE_TYPE_ERROR || kind == BONE_TYPE_NEVER) {
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
     for (size_t index = 0; index < checker->types->type_application_count; ++index) {
-        const SolTypeApplication *application
+        const BoneTypeApplication *application
             = &checker->types->type_applications[index];
         if (application->constructor != constructor
             || application->definition != definition
             || application->argument_count != argument_count) {
             continue;
         }
-        const SolType *existing = NULL;
+        const BoneType *existing = NULL;
         size_t existing_count = 0;
-        (void)sol_type_application_arguments(
+        (void)bone_type_application_arguments(
             checker->types,
-            (SolType){SOL_TYPE_APPLICATION, index},
+            (BoneType){BONE_TYPE_APPLICATION, index},
             &existing,
             &existing_count
         );
         bool equal = true;
         for (size_t argument = 0; argument < argument_count; ++argument) {
-            equal = equal && sol_type_exact_equal(
+            equal = equal && bone_type_exact_equal(
                 existing[argument],
                 arguments[argument]
             );
         }
         if (equal) {
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_APPLICATION, .definition = index};
+            return (BoneType){.kind = BONE_TYPE_APPLICATION, .definition = index};
         }
     }
     if (checker->types->type_application_count
@@ -1142,22 +1142,22 @@ static SolType sol_type_intern_application(
             || capacity > SIZE_MAX / sizeof(*checker->types->type_applications)) {
             checker->allocation_failed = true;
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        if (!sol_resource_charge_arena(
+        if (!bone_resource_charge_arena(
             capacity - checker->types->type_application_capacity)) {
             checker->allocation_failed = true;
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        SolTypeApplication *grown = realloc(
+        BoneTypeApplication *grown = realloc(
             checker->types->type_applications,
             capacity * sizeof(*checker->types->type_applications)
         );
         if (grown == NULL) {
             checker->allocation_failed = true;
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         checker->types->type_applications = grown;
         checker->types->type_application_capacity = capacity;
@@ -1165,7 +1165,7 @@ static SolType sol_type_intern_application(
     if (argument_count > SIZE_MAX - checker->types->type_application_argument_count) {
         checker->allocation_failed = true;
         free(arguments);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     size_t required = checker->types->type_application_argument_count + argument_count;
     if (required > checker->types->type_application_argument_capacity) {
@@ -1176,35 +1176,35 @@ static SolType sol_type_intern_application(
             if (capacity > SIZE_MAX / 2) {
                 checker->allocation_failed = true;
                 free(arguments);
-                return (SolType){.kind = SOL_TYPE_ERROR};
+                return (BoneType){.kind = BONE_TYPE_ERROR};
             }
             capacity *= 2;
         }
         if (capacity > SIZE_MAX / sizeof(*checker->types->type_application_arguments)) {
             checker->allocation_failed = true;
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        if (!sol_resource_charge_arena(
+        if (!bone_resource_charge_arena(
             capacity - checker->types->type_application_argument_capacity)) {
             checker->allocation_failed = true;
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        SolType *grown = realloc(
+        BoneType *grown = realloc(
             checker->types->type_application_arguments,
             capacity * sizeof(*checker->types->type_application_arguments)
         );
         if (grown == NULL) {
             checker->allocation_failed = true;
             free(arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         checker->types->type_application_arguments = grown;
         checker->types->type_application_argument_capacity = capacity;
     }
     size_t id = checker->types->type_application_count++;
-    checker->types->type_applications[id] = (SolTypeApplication){
+    checker->types->type_applications[id] = (BoneTypeApplication){
         .constructor = constructor,
         .definition = definition,
         .argument_offset = checker->types->type_application_argument_count,
@@ -1218,68 +1218,68 @@ static SolType sol_type_intern_application(
     );
     checker->types->type_application_argument_count = required;
     free(arguments);
-    return (SolType){.kind = SOL_TYPE_APPLICATION, .definition = id};
+    return (BoneType){.kind = BONE_TYPE_APPLICATION, .definition = id};
 }
 
-static size_t sol_type_parameter_count(SolTypeChecker *checker, SolDefId definition) {
+static size_t bone_type_parameter_count(BoneTypeChecker *checker, BoneDefId definition) {
     size_t count = 0;
-    SolTypeParameterId parameter
+    BoneTypeParameterId parameter
         = checker->syntax->items[definition].first_type_parameter;
-    while (parameter != SOL_AST_NONE) {
+    while (parameter != BONE_AST_NONE) {
         ++count;
         parameter = checker->syntax->type_parameters[parameter].next;
     }
     return count;
 }
 
-static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
+static BoneType bone_type_from_id(BoneTypeChecker *checker, BoneTypeId type_id) {
     if (checker->declared_states[type_id] == 2) {
         return checker->types->declared_types[type_id];
     }
-    const SolSyntaxType *syntax_type = &checker->syntax->types[type_id];
-    SolType type = {.kind = SOL_TYPE_ERROR};
-    if (syntax_type->kind == SOL_SYNTAX_TYPE_TUPLE) {
+    const BoneSyntaxType *syntax_type = &checker->syntax->types[type_id];
+    BoneType type = {.kind = BONE_TYPE_ERROR};
+    if (syntax_type->kind == BONE_SYNTAX_TYPE_TUPLE) {
         size_t count = 0;
-        SolTypeArgumentId argument = syntax_type->first_argument;
-        while (argument != SOL_AST_NONE) {
+        BoneTypeArgumentId argument = syntax_type->first_argument;
+        while (argument != BONE_AST_NONE) {
             ++count;
             argument = checker->syntax->type_arguments[argument].next;
         }
-        SolType *elements = malloc(count * sizeof(*elements));
+        BoneType *elements = malloc(count * sizeof(*elements));
         if (elements == NULL) {
             checker->allocation_failed = true;
         } else {
             argument = syntax_type->first_argument;
             bool valid = true;
             for (size_t index = 0; index < count; ++index) {
-                elements[index] = sol_type_from_id(
+                elements[index] = bone_type_from_id(
                     checker, checker->syntax->type_arguments[argument].type);
-                valid = valid && elements[index].kind != SOL_TYPE_ERROR;
+                valid = valid && elements[index].kind != BONE_TYPE_ERROR;
                 argument = checker->syntax->type_arguments[argument].next;
             }
             if (valid) {
-                type = sol_type_intern_application(checker,
-                    SOL_TYPE_CONSTRUCTOR_TUPLE, SOL_AST_NONE, elements, count);
+                type = bone_type_intern_application(checker,
+                    BONE_TYPE_CONSTRUCTOR_TUPLE, BONE_AST_NONE, elements, count);
             } else {
                 free(elements);
             }
         }
-    } else if (syntax_type->kind == SOL_SYNTAX_TYPE_FUNCTION) {
+    } else if (syntax_type->kind == BONE_SYNTAX_TYPE_FUNCTION) {
         size_t parameter_count = 0;
-        SolTypeArgumentId argument_id = syntax_type->first_argument;
-        while (argument_id != SOL_AST_NONE) {
+        BoneTypeArgumentId argument_id = syntax_type->first_argument;
+        while (argument_id != BONE_AST_NONE) {
             ++parameter_count;
             argument_id = checker->syntax->type_arguments[argument_id].next;
         }
-        SolFunctionType candidate = {.effect_parameter = SOL_AST_NONE};
+        BoneFunctionType candidate = {.effect_parameter = BONE_AST_NONE};
         if (syntax_type->has_effect_tail) {
             candidate.effect_parameter
                 = checker->hir->type_effect_resolutions[type_id].target;
         } else {
-            SolEffectId effect = syntax_type->first_effect;
-            while (effect != SOL_AST_NONE) {
-                SolEffectResolution resolution = checker->hir->effect_resolutions[effect];
-                if (resolution.kind == SOL_EFFECT_RESOLUTION_PARAMETER) {
+            BoneEffectId effect = syntax_type->first_effect;
+            while (effect != BONE_AST_NONE) {
+                BoneEffectResolution resolution = checker->hir->effect_resolutions[effect];
+                if (resolution.kind == BONE_EFFECT_RESOLUTION_PARAMETER) {
                     candidate.effect_parameter = resolution.target;
                 }
                 effect = checker->syntax->effects[effect].next;
@@ -1305,18 +1305,18 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
         bool valid = !checker->allocation_failed;
         argument_id = syntax_type->first_argument;
         for (size_t index = 0; valid && index < parameter_count; ++index) {
-            const SolTypeArgument *argument = &checker->syntax->type_arguments[argument_id];
-            candidate.parameters[index] = sol_type_from_id(checker, argument->type);
+            const BoneTypeArgument *argument = &checker->syntax->type_arguments[argument_id];
+            candidate.parameters[index] = bone_type_from_id(checker, argument->type);
             candidate.accesses[index] = argument->access;
-            valid = candidate.parameters[index].kind != SOL_TYPE_ERROR;
+            valid = candidate.parameters[index].kind != BONE_TYPE_ERROR;
             argument_id = argument->next;
         }
         if (valid) {
-            candidate.result = sol_type_from_id(checker, syntax_type->return_type);
-            valid = candidate.result.kind != SOL_TYPE_ERROR;
+            candidate.result = bone_type_from_id(checker, syntax_type->return_type);
+            valid = candidate.result.kind != BONE_TYPE_ERROR;
         }
         if (valid) {
-            valid = sol_type_normalize_effects(
+            valid = bone_type_normalize_effects(
                 checker,
                 type_id,
                 syntax_type->first_effect,
@@ -1324,25 +1324,25 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
             );
         }
         if (valid) {
-            type = sol_type_intern_function(checker, candidate);
+            type = bone_type_intern_function(checker, candidate);
         } else {
             free(candidate.parameters);
             free(candidate.accesses);
             free(candidate.effects.atoms);
         }
-    } else if (syntax_type->kind == SOL_SYNTAX_TYPE_UNIT) {
-        type = (SolType){.kind = SOL_TYPE_UNIT};
+    } else if (syntax_type->kind == BONE_SYNTAX_TYPE_UNIT) {
+        type = (BoneType){.kind = BONE_TYPE_UNIT};
     } else {
-        SolTypeResolution resolution = checker->hir->type_resolutions[type_id];
+        BoneTypeResolution resolution = checker->hir->type_resolutions[type_id];
         if (syntax_type->is_capability
-            && (syntax_type->first_argument != SOL_AST_NONE
-                || resolution.kind != SOL_TYPE_RESOLUTION_DEFINITION
+            && (syntax_type->first_argument != BONE_AST_NONE
+                || resolution.kind != BONE_TYPE_RESOLUTION_DEFINITION
                 || resolution.target >= checker->syntax->item_count
                 || checker->syntax->items[resolution.target].kind
-                    != SOL_ITEM_CAPABILITY)) {
-            sol_type_error(
+                    != BONE_ITEM_CAPABILITY)) {
+            bone_type_error(
                 checker,
-                "SOL-TYPE-009",
+                "BONE-TYPE-009",
                 syntax_type->span,
                 "capability qualifies only a direct capability declaration"
             );
@@ -1351,23 +1351,23 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
             return type;
         }
         size_t expected_count = 0;
-        SolTypeConstructor constructor = SOL_TYPE_CONSTRUCTOR_USER;
-        SolDefId definition = SOL_AST_NONE;
-        if (resolution.kind == SOL_TYPE_RESOLUTION_DEFINITION) {
+        BoneTypeConstructor constructor = BONE_TYPE_CONSTRUCTOR_USER;
+        BoneDefId definition = BONE_AST_NONE;
+        if (resolution.kind == BONE_TYPE_RESOLUTION_DEFINITION) {
             definition = resolution.target;
-            expected_count = sol_type_parameter_count(checker, definition);
+            expected_count = bone_type_parameter_count(checker, definition);
         }
-        if (syntax_type->first_argument != SOL_AST_NONE) {
+        if (syntax_type->first_argument != BONE_AST_NONE) {
         size_t count = 0;
         bool valid = expected_count != 0
-            && resolution.kind != SOL_TYPE_RESOLUTION_PARAMETER;
-        SolType *candidate_arguments = NULL;
-        SolTypeArgumentId argument_id = syntax_type->first_argument;
-        while (argument_id != SOL_AST_NONE) {
+            && resolution.kind != BONE_TYPE_RESOLUTION_PARAMETER;
+        BoneType *candidate_arguments = NULL;
+        BoneTypeArgumentId argument_id = syntax_type->first_argument;
+        while (argument_id != BONE_AST_NONE) {
             ++count;
-            const SolTypeArgument *argument = &checker->syntax->type_arguments[argument_id];
-            SolType argument_type = sol_type_from_id(checker, argument->type);
-            valid = valid && argument_type.kind != SOL_TYPE_ERROR;
+            const BoneTypeArgument *argument = &checker->syntax->type_arguments[argument_id];
+            BoneType argument_type = bone_type_from_id(checker, argument->type);
+            valid = valid && argument_type.kind != BONE_TYPE_ERROR;
             argument_id = argument->next;
         }
         if (count != 0 && count <= SIZE_MAX / sizeof(*candidate_arguments)) {
@@ -1376,7 +1376,7 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
         }
         argument_id = syntax_type->first_argument;
         for (size_t index = 0; candidate_arguments != NULL && index < count; ++index) {
-            candidate_arguments[index] = sol_type_from_id(
+            candidate_arguments[index] = bone_type_from_id(
                 checker,
                 checker->syntax->type_arguments[argument_id].type
             );
@@ -1384,16 +1384,16 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
         }
         if (!valid || count != expected_count) {
             free(candidate_arguments);
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-009",
+                "BONE-TYPE-009",
                 syntax_type->span,
-                resolution.kind == SOL_TYPE_RESOLUTION_PARAMETER
+                resolution.kind == BONE_TYPE_RESOLUTION_PARAMETER
                     ? "type parameters cannot be applied"
                     : "generic type application has incorrect arity or constructor"
             );
         } else if (!checker->allocation_failed) {
-            type = sol_type_intern_application(
+            type = bone_type_intern_application(
                 checker,
                 constructor,
                 definition,
@@ -1401,53 +1401,53 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
                 count
             );
         }
-        } else if (resolution.kind == SOL_TYPE_RESOLUTION_PARAMETER) {
-            type = (SolType){.kind = SOL_TYPE_PARAMETER, .definition = resolution.target};
-        } else if (resolution.kind == SOL_TYPE_RESOLUTION_SELF) {
-            type = (SolType){.kind = SOL_TYPE_SELF, .definition = resolution.target};
-        } else if (resolution.kind == SOL_TYPE_RESOLUTION_BUILTIN
+        } else if (resolution.kind == BONE_TYPE_RESOLUTION_PARAMETER) {
+            type = (BoneType){.kind = BONE_TYPE_PARAMETER, .definition = resolution.target};
+        } else if (resolution.kind == BONE_TYPE_RESOLUTION_SELF) {
+            type = (BoneType){.kind = BONE_TYPE_SELF, .definition = resolution.target};
+        } else if (resolution.kind == BONE_TYPE_RESOLUTION_BUILTIN
             && !syntax_type->is_capability) {
-            if (resolution.target == SOL_TYPE_BUILTIN_INT64) {
-                type = (SolType){.kind = SOL_TYPE_INT64};
-            } else if (resolution.target == SOL_TYPE_BUILTIN_BOOL) {
-                type = (SolType){.kind = SOL_TYPE_BOOL};
-            } else if (resolution.target == SOL_TYPE_BUILTIN_TEXT) {
-                type = (SolType){.kind = SOL_TYPE_TEXT};
+            if (resolution.target == BONE_TYPE_BUILTIN_INT64) {
+                type = (BoneType){.kind = BONE_TYPE_INT64};
+            } else if (resolution.target == BONE_TYPE_BUILTIN_BOOL) {
+                type = (BoneType){.kind = BONE_TYPE_BOOL};
+            } else if (resolution.target == BONE_TYPE_BUILTIN_TEXT) {
+                type = (BoneType){.kind = BONE_TYPE_TEXT};
             } else {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-009",
+                    "BONE-TYPE-009",
                     syntax_type->span,
                     "generic type constructor requires explicit arguments"
                 );
             }
-        } else if (resolution.kind == SOL_TYPE_RESOLUTION_DEFINITION) {
-            const SolSyntaxItem *item = &checker->syntax->items[resolution.target];
+        } else if (resolution.kind == BONE_TYPE_RESOLUTION_DEFINITION) {
+            const BoneSyntaxItem *item = &checker->syntax->items[resolution.target];
             bool capability_matches = syntax_type->is_capability
-                == (item->kind == SOL_ITEM_CAPABILITY);
+                == (item->kind == BONE_ITEM_CAPABILITY);
             if (!capability_matches) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-009",
+                    "BONE-TYPE-009",
                     syntax_type->span,
                     "capability type qualifier does not match the declaration"
                 );
             } else if (expected_count != 0) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-009",
+                    "BONE-TYPE-009",
                     syntax_type->span,
                     "generic type constructor requires explicit arguments"
                 );
             } else {
-                type = (SolType){.kind = SOL_TYPE_NOMINAL, .definition = resolution.target};
+                type = (BoneType){.kind = BONE_TYPE_NOMINAL, .definition = resolution.target};
             }
         } else {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-009",
+                "BONE-TYPE-009",
                 syntax_type->span,
-                sol_type_span_equal(checker->source, syntax_type->name, "_")
+                bone_type_span_equal(checker->source, syntax_type->name, "_")
                     ? "generic wildcard arguments are unsupported"
                     : "unresolved declared type"
             );
@@ -1458,15 +1458,15 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
     return type;
 }
 
-static bool sol_type_effect_subset(
-    const SolTypeChecker *checker,
-    const SolEffectSet *actual,
-    const SolEffectSet *expected
+static bool bone_type_effect_subset(
+    const BoneTypeChecker *checker,
+    const BoneEffectSet *actual,
+    const BoneEffectSet *expected
 ) {
     for (size_t actual_index = 0; actual_index < actual->count; ++actual_index) {
         bool found = false;
         for (size_t expected_index = 0; expected_index < expected->count; ++expected_index) {
-            if (sol_type_effect_atom_equal(
+            if (bone_type_effect_atom_equal(
                 checker,
                 &actual->atoms[actual_index],
                 &expected->atoms[expected_index]
@@ -1480,51 +1480,51 @@ static bool sol_type_effect_subset(
     return true;
 }
 
-static SolType sol_type_substitute(
-    SolTypeChecker *checker,
-    SolType type,
-    SolDefId owner,
-    const SolType *arguments,
+static BoneType bone_type_substitute(
+    BoneTypeChecker *checker,
+    BoneType type,
+    BoneDefId owner,
+    const BoneType *arguments,
     size_t argument_count
 ) {
-    if (type.kind == SOL_TYPE_PARAMETER) {
-        SolTypeParameterId parameter = checker->syntax->items[owner].first_type_parameter;
-        for (size_t index = 0; index < argument_count && parameter != SOL_AST_NONE; ++index) {
+    if (type.kind == BONE_TYPE_PARAMETER) {
+        BoneTypeParameterId parameter = checker->syntax->items[owner].first_type_parameter;
+        for (size_t index = 0; index < argument_count && parameter != BONE_AST_NONE; ++index) {
             if (parameter == type.definition) return arguments[index];
             parameter = checker->syntax->type_parameters[parameter].next;
         }
         return type;
     }
-    if (type.kind == SOL_TYPE_APPLICATION) {
-        const SolTypeApplication *stored = sol_type_application(checker->types, type);
-        const SolType *stored_arguments = NULL;
+    if (type.kind == BONE_TYPE_APPLICATION) {
+        const BoneTypeApplication *stored = bone_type_application(checker->types, type);
+        const BoneType *stored_arguments = NULL;
         size_t count = 0;
-        (void)sol_type_application_arguments(
+        (void)bone_type_application_arguments(
             checker->types,
             type,
             &stored_arguments,
             &count
         );
-        SolTypeApplication descriptor = *stored;
-        SolType *original = malloc(count * sizeof(*original));
-        SolType *substituted = malloc(count * sizeof(*substituted));
+        BoneTypeApplication descriptor = *stored;
+        BoneType *original = malloc(count * sizeof(*original));
+        BoneType *substituted = malloc(count * sizeof(*substituted));
         if (original == NULL || substituted == NULL) {
             free(original);
             free(substituted);
             checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         memcpy(original, stored_arguments, count * sizeof(*original));
         bool changed = false;
         for (size_t index = 0; index < count; ++index) {
-            substituted[index] = sol_type_substitute(
+            substituted[index] = bone_type_substitute(
                 checker,
                 original[index],
                 owner,
                 arguments,
                 argument_count
             );
-            changed = changed || !sol_type_exact_equal(
+            changed = changed || !bone_type_exact_equal(
                 substituted[index],
                 original[index]
             );
@@ -1534,7 +1534,7 @@ static SolType sol_type_substitute(
             free(substituted);
             return type;
         }
-        return sol_type_intern_application(
+        return bone_type_intern_application(
             checker,
             descriptor.constructor,
             descriptor.definition,
@@ -1542,14 +1542,14 @@ static SolType sol_type_substitute(
             count
         );
     }
-    if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        const SolFunctionType *stored = &checker->types->function_types[type.definition];
-        SolFunctionType candidate = {
+    if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
+        const BoneFunctionType *stored = &checker->types->function_types[type.definition];
+        BoneFunctionType candidate = {
             .parameter_count = stored->parameter_count,
             .result = stored->result,
             .effect_parameter = stored->effect_parameter,
         };
-        SolType *original = NULL;
+        BoneType *original = NULL;
         if (stored->parameter_count != 0) {
             original = malloc(stored->parameter_count * sizeof(*original));
             candidate.parameters = malloc(
@@ -1564,7 +1564,7 @@ static SolType sol_type_substitute(
                 free(candidate.parameters);
                 free(candidate.accesses);
                 checker->allocation_failed = true;
-                return (SolType){.kind = SOL_TYPE_ERROR};
+                return (BoneType){.kind = BONE_TYPE_ERROR};
             }
             memcpy(
                 original,
@@ -1574,7 +1574,7 @@ static SolType sol_type_substitute(
             memcpy(candidate.accesses, stored->accesses,
                 stored->parameter_count * sizeof(*candidate.accesses));
         }
-        SolType original_result = stored->result;
+        BoneType original_result = stored->result;
         if (stored->effects.count != 0) {
             candidate.effects.atoms = malloc(
                 stored->effects.count * sizeof(*candidate.effects.atoms)
@@ -1584,7 +1584,7 @@ static SolType sol_type_substitute(
                 free(candidate.parameters);
                 free(candidate.accesses);
                 checker->allocation_failed = true;
-                return (SolType){.kind = SOL_TYPE_ERROR};
+                return (BoneType){.kind = BONE_TYPE_ERROR};
             }
             memcpy(
                 candidate.effects.atoms,
@@ -1595,26 +1595,26 @@ static SolType sol_type_substitute(
         }
         bool changed = false;
         for (size_t index = 0; index < candidate.parameter_count; ++index) {
-            candidate.parameters[index] = sol_type_substitute(
+            candidate.parameters[index] = bone_type_substitute(
                 checker,
                 original[index],
                 owner,
                 arguments,
                 argument_count
             );
-            changed = changed || !sol_type_exact_equal(
+            changed = changed || !bone_type_exact_equal(
                 candidate.parameters[index],
                 original[index]
             );
         }
-        candidate.result = sol_type_substitute(
+        candidate.result = bone_type_substitute(
             checker,
             original_result,
             owner,
             arguments,
             argument_count
         );
-        changed = changed || !sol_type_exact_equal(candidate.result, original_result);
+        changed = changed || !bone_type_exact_equal(candidate.result, original_result);
         free(original);
         if (!changed) {
             free(candidate.parameters);
@@ -1622,123 +1622,123 @@ static SolType sol_type_substitute(
             free(candidate.effects.atoms);
             return type;
         }
-        return sol_type_intern_function(checker, candidate);
+        return bone_type_intern_function(checker, candidate);
     }
     return type;
 }
 
-static bool sol_type_equality_definition_supported(
-    SolTypeChecker *checker,
-    SolDefId definition,
-    const SolType *arguments,
+static bool bone_type_equality_definition_supported(
+    BoneTypeChecker *checker,
+    BoneDefId definition,
+    const BoneType *arguments,
     size_t argument_count,
     unsigned char *active
 );
 
-static bool sol_type_equality_supported_recursive(
-    SolTypeChecker *checker,
-    SolType type,
+static bool bone_type_equality_supported_recursive(
+    BoneTypeChecker *checker,
+    BoneType type,
     unsigned char *active
 ) {
     switch (type.kind) {
-        case SOL_TYPE_INT64:
-        case SOL_TYPE_BOOL:
-        case SOL_TYPE_TEXT:
-        case SOL_TYPE_UNIT:
-        case SOL_TYPE_NEVER:
+        case BONE_TYPE_INT64:
+        case BONE_TYPE_BOOL:
+        case BONE_TYPE_TEXT:
+        case BONE_TYPE_UNIT:
+        case BONE_TYPE_NEVER:
         /* A type parameter stands for data, which is always comparable. */
-        case SOL_TYPE_PARAMETER:
+        case BONE_TYPE_PARAMETER:
             return true;
-        case SOL_TYPE_NOMINAL:
-            return sol_type_equality_definition_supported(
+        case BONE_TYPE_NOMINAL:
+            return bone_type_equality_definition_supported(
                 checker, type.definition, NULL, 0, active);
-        case SOL_TYPE_APPLICATION: {
-            const SolTypeApplication *application
-                = sol_type_application(checker->types, type);
-            const SolType *arguments = NULL;
+        case BONE_TYPE_APPLICATION: {
+            const BoneTypeApplication *application
+                = bone_type_application(checker->types, type);
+            const BoneType *arguments = NULL;
             size_t argument_count = 0;
-            (void)sol_type_application_arguments(
+            (void)bone_type_application_arguments(
                 checker->types, type, &arguments, &argument_count);
-            if (application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE) {
+            if (application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE) {
                 for (size_t index = 0; index < argument_count; ++index) {
-                    if (!sol_type_equality_supported_recursive(
+                    if (!bone_type_equality_supported_recursive(
                         checker, arguments[index], active)) return false;
                 }
                 return true;
             }
-            return sol_type_equality_definition_supported(checker,
+            return bone_type_equality_definition_supported(checker,
                 application->definition, arguments, argument_count, active);
         }
-        case SOL_TYPE_UNKNOWN:
-        case SOL_TYPE_ERROR:
-        case SOL_TYPE_FUNCTION:
-        case SOL_TYPE_FUNCTION_SIGNATURE:
-        case SOL_TYPE_CAPABILITY_OPERATION:
-        case SOL_TYPE_VARIANT:
-        case SOL_TYPE_SELF:
-        case SOL_TYPE_TRAIT_METHOD:
+        case BONE_TYPE_UNKNOWN:
+        case BONE_TYPE_ERROR:
+        case BONE_TYPE_FUNCTION:
+        case BONE_TYPE_FUNCTION_SIGNATURE:
+        case BONE_TYPE_CAPABILITY_OPERATION:
+        case BONE_TYPE_VARIANT:
+        case BONE_TYPE_SELF:
+        case BONE_TYPE_TRAIT_METHOD:
             return false;
     }
     return false;
 }
 
-static bool sol_type_equality_definition_supported(
-    SolTypeChecker *checker,
-    SolDefId definition,
-    const SolType *arguments,
+static bool bone_type_equality_definition_supported(
+    BoneTypeChecker *checker,
+    BoneDefId definition,
+    const BoneType *arguments,
     size_t argument_count,
     unsigned char *active
 ) {
     if (active[definition] != 0) return true;
-    const SolSyntaxItem *item = &checker->syntax->items[definition];
-    if (item->kind == SOL_ITEM_CAPABILITY || item->kind == SOL_ITEM_FUNCTION
-        || item->kind == SOL_ITEM_TRAIT || item->kind == SOL_ITEM_IMPLEMENTATION) {
+    const BoneSyntaxItem *item = &checker->syntax->items[definition];
+    if (item->kind == BONE_ITEM_CAPABILITY || item->kind == BONE_ITEM_FUNCTION
+        || item->kind == BONE_ITEM_TRAIT || item->kind == BONE_ITEM_IMPLEMENTATION) {
         return false;
     }
     active[definition] = 1;
     bool supported = true;
-    if (item->kind == SOL_ITEM_RECORD) {
-        SolFieldId field = item->first_field;
-        while (supported && field != SOL_AST_NONE) {
-            SolType field_type = checker->types->declared_types[
+    if (item->kind == BONE_ITEM_RECORD) {
+        BoneFieldId field = item->first_field;
+        while (supported && field != BONE_AST_NONE) {
+            BoneType field_type = checker->types->declared_types[
                 checker->syntax->fields[field].type
             ];
-            if (argument_count != 0) field_type = sol_type_substitute(
+            if (argument_count != 0) field_type = bone_type_substitute(
                 checker, field_type, definition, arguments, argument_count);
-            supported = sol_type_equality_supported_recursive(
+            supported = bone_type_equality_supported_recursive(
                 checker, field_type, active);
             field = checker->syntax->fields[field].next;
         }
-    } else if (item->kind == SOL_ITEM_ENUM) {
-        SolVariantId variant = item->first_variant;
-        while (supported && variant != SOL_AST_NONE) {
-            SolFieldId field = checker->syntax->variants[variant].first_field;
-            while (supported && field != SOL_AST_NONE) {
-                SolType field_type = checker->types->declared_types[
+    } else if (item->kind == BONE_ITEM_ENUM) {
+        BoneVariantId variant = item->first_variant;
+        while (supported && variant != BONE_AST_NONE) {
+            BoneFieldId field = checker->syntax->variants[variant].first_field;
+            while (supported && field != BONE_AST_NONE) {
+                BoneType field_type = checker->types->declared_types[
                     checker->syntax->fields[field].type
                 ];
-                if (argument_count != 0) field_type = sol_type_substitute(
+                if (argument_count != 0) field_type = bone_type_substitute(
                     checker, field_type, definition, arguments, argument_count);
-                supported = sol_type_equality_supported_recursive(
+                supported = bone_type_equality_supported_recursive(
                     checker, field_type, active);
                 field = checker->syntax->fields[field].next;
             }
             variant = checker->syntax->variants[variant].next;
         }
-    } else if (item->kind == SOL_ITEM_TYPE) {
-        SolType representation = checker->types->representations[definition].representation;
-        if (argument_count != 0) representation = sol_type_substitute(
+    } else if (item->kind == BONE_ITEM_TYPE) {
+        BoneType representation = checker->types->representations[definition].representation;
+        if (argument_count != 0) representation = bone_type_substitute(
             checker, representation, definition, arguments, argument_count);
-        supported = sol_type_equality_supported_recursive(
+        supported = bone_type_equality_supported_recursive(
             checker, representation, active);
     }
     active[definition] = 0;
     return supported;
 }
 
-static bool sol_type_equality_supported(
-    SolTypeChecker *checker,
-    SolType type
+static bool bone_type_equality_supported(
+    BoneTypeChecker *checker,
+    BoneType type
 ) {
     unsigned char *active = checker->syntax->item_count == 0 ? NULL
         : calloc(checker->syntax->item_count, 1);
@@ -1746,47 +1746,47 @@ static bool sol_type_equality_supported(
         checker->allocation_failed = true;
         return false;
     }
-    bool supported = sol_type_equality_supported_recursive(checker, type, active);
+    bool supported = bone_type_equality_supported_recursive(checker, type, active);
     free(active);
     return supported;
 }
 
-static bool sol_type_infer_argument(
-    SolTypeChecker *checker,
-    SolType pattern,
-    SolType actual,
-    SolDefId owner,
-    SolType *arguments,
+static bool bone_type_infer_argument(
+    BoneTypeChecker *checker,
+    BoneType pattern,
+    BoneType actual,
+    BoneDefId owner,
+    BoneType *arguments,
     size_t argument_count,
     bool *conflict
 ) {
-    if (pattern.kind == SOL_TYPE_PARAMETER) {
-        SolTypeParameterId parameter = checker->syntax->items[owner].first_type_parameter;
-        for (size_t index = 0; index < argument_count && parameter != SOL_AST_NONE; ++index) {
+    if (pattern.kind == BONE_TYPE_PARAMETER) {
+        BoneTypeParameterId parameter = checker->syntax->items[owner].first_type_parameter;
+        for (size_t index = 0; index < argument_count && parameter != BONE_AST_NONE; ++index) {
             if (parameter == pattern.definition) {
-                if (arguments[index].kind == SOL_TYPE_UNKNOWN) {
-                    if (actual.kind == SOL_TYPE_UNKNOWN || actual.kind == SOL_TYPE_ERROR
-                        || actual.kind == SOL_TYPE_NEVER) return false;
+                if (arguments[index].kind == BONE_TYPE_UNKNOWN) {
+                    if (actual.kind == BONE_TYPE_UNKNOWN || actual.kind == BONE_TYPE_ERROR
+                        || actual.kind == BONE_TYPE_NEVER) return false;
                     arguments[index] = actual;
                     return true;
                 }
-                if (!sol_type_exact_equal(arguments[index], actual)) *conflict = true;
+                if (!bone_type_exact_equal(arguments[index], actual)) *conflict = true;
                 return !*conflict;
             }
             parameter = checker->syntax->type_parameters[parameter].next;
         }
         return true;
     }
-    if (pattern.kind == SOL_TYPE_APPLICATION && actual.kind == SOL_TYPE_APPLICATION) {
-        const SolTypeApplication *left = sol_type_application(checker->types, pattern);
-        const SolTypeApplication *right = sol_type_application(checker->types, actual);
-        const SolType *left_arguments = NULL;
-        const SolType *right_arguments = NULL;
+    if (pattern.kind == BONE_TYPE_APPLICATION && actual.kind == BONE_TYPE_APPLICATION) {
+        const BoneTypeApplication *left = bone_type_application(checker->types, pattern);
+        const BoneTypeApplication *right = bone_type_application(checker->types, actual);
+        const BoneType *left_arguments = NULL;
+        const BoneType *right_arguments = NULL;
         size_t left_count = 0;
         size_t right_count = 0;
-        (void)sol_type_application_arguments(
+        (void)bone_type_application_arguments(
             checker->types, pattern, &left_arguments, &left_count);
-        (void)sol_type_application_arguments(
+        (void)bone_type_application_arguments(
             checker->types, actual, &right_arguments, &right_count);
         if (left->constructor != right->constructor || left->definition != right->definition
             || left_count != right_count) {
@@ -1794,7 +1794,7 @@ static bool sol_type_infer_argument(
             return false;
         }
         for (size_t index = 0; index < left_count; ++index) {
-            if (!sol_type_infer_argument(
+            if (!bone_type_infer_argument(
                 checker,
                 left_arguments[index],
                 right_arguments[index],
@@ -1804,14 +1804,14 @@ static bool sol_type_infer_argument(
                 conflict
             )) return false;
         }
-    } else if (pattern.kind == SOL_TYPE_FUNCTION_SIGNATURE
-        && actual.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        const SolFunctionType *left = &checker->types->function_types[pattern.definition];
-        const SolFunctionType *right = &checker->types->function_types[actual.definition];
+    } else if (pattern.kind == BONE_TYPE_FUNCTION_SIGNATURE
+        && actual.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
+        const BoneFunctionType *left = &checker->types->function_types[pattern.definition];
+        const BoneFunctionType *right = &checker->types->function_types[actual.definition];
         if (left->parameter_count != right->parameter_count
-            || (left->effect_parameter == SOL_AST_NONE
-                && (right->effect_parameter != SOL_AST_NONE
-                    || !sol_type_effect_set_equal(
+            || (left->effect_parameter == BONE_AST_NONE
+                && (right->effect_parameter != BONE_AST_NONE
+                    || !bone_type_effect_set_equal(
                         checker, &left->effects, &right->effects
                     )))) {
             *conflict = true;
@@ -1822,7 +1822,7 @@ static bool sol_type_infer_argument(
                 *conflict = true;
                 return false;
             }
-            if (!sol_type_infer_argument(
+            if (!bone_type_infer_argument(
                 checker,
                 left->parameters[index],
                 right->parameters[index],
@@ -1832,7 +1832,7 @@ static bool sol_type_infer_argument(
                 conflict
             )) return false;
         }
-        if (!sol_type_infer_argument(
+        if (!bone_type_infer_argument(
             checker,
             left->result,
             right->result,
@@ -1845,21 +1845,21 @@ static bool sol_type_infer_argument(
     return true;
 }
 
-static bool sol_type_signature_shape_matches_parameters(
-    SolTypeChecker *checker,
+static bool bone_type_signature_shape_matches_parameters(
+    BoneTypeChecker *checker,
     size_t expected_id,
-    SolParameterId parameter_id,
-    SolType result
+    BoneParameterId parameter_id,
+    BoneType result
 ) {
     size_t expected_count
         = checker->types->function_types[expected_id].parameter_count;
     size_t index = 0;
-    while (parameter_id != SOL_AST_NONE && index < expected_count) {
-        SolType parameter = sol_type_from_id(
+    while (parameter_id != BONE_AST_NONE && index < expected_count) {
+        BoneType parameter = bone_type_from_id(
             checker,
             checker->syntax->parameters[parameter_id].type_id
         );
-        if (!sol_type_equal(
+        if (!bone_type_equal(
             parameter,
             checker->types->function_types[expected_id].parameters[index]
         ) || checker->syntax->parameters[parameter_id].access
@@ -1867,22 +1867,22 @@ static bool sol_type_signature_shape_matches_parameters(
         parameter_id = checker->syntax->parameters[parameter_id].next;
         ++index;
     }
-    return parameter_id == SOL_AST_NONE && index == expected_count
-        && sol_type_equal(
+    return parameter_id == BONE_AST_NONE && index == expected_count
+        && bone_type_equal(
             result,
             checker->types->function_types[expected_id].result
         );
 }
 
-static SolType sol_type_closed_function_signature(SolTypeChecker *checker,
-    SolType value);
+static BoneType bone_type_closed_function_signature(BoneTypeChecker *checker,
+    BoneType value);
 
-static bool sol_type_record_coercion(
-    SolTypeChecker *checker,
-    SolExprId expression,
-    SolType expected
+static bool bone_type_record_coercion(
+    BoneTypeChecker *checker,
+    BoneExprId expression,
+    BoneType expected
 ) {
-    SolTypeTable *types = checker->types;
+    BoneTypeTable *types = checker->types;
     if (types->function_coercion_count == types->function_coercion_capacity) {
         size_t capacity = types->function_coercion_capacity == 0
             ? 8
@@ -1892,11 +1892,11 @@ static bool sol_type_record_coercion(
             checker->allocation_failed = true;
             return false;
         }
-        if (!sol_resource_charge_arena(capacity - types->function_coercion_capacity)) {
+        if (!bone_resource_charge_arena(capacity - types->function_coercion_capacity)) {
             checker->allocation_failed = true;
             return false;
         }
-        SolFunctionCoercion *grown = realloc(
+        BoneFunctionCoercion *grown = realloc(
             types->function_coercions,
             capacity * sizeof(*types->function_coercions)
         );
@@ -1907,23 +1907,23 @@ static bool sol_type_record_coercion(
         types->function_coercions = grown;
         types->function_coercion_capacity = capacity;
     }
-    types->function_coercions[types->function_coercion_count++] = (SolFunctionCoercion){
+    types->function_coercions[types->function_coercion_count++] = (BoneFunctionCoercion){
         .expression = expression,
         .expected = expected,
     };
     return true;
 }
 
-/* The interface a capability implements, or SOL_AST_NONE. */
-static SolDefId sol_type_capability_interface(
-    const SolTypeChecker *checker,
-    SolDefId capability
+/* The interface a capability implements, or BONE_AST_NONE. */
+static BoneDefId bone_type_capability_interface(
+    const BoneTypeChecker *checker,
+    BoneDefId capability
 ) {
     if (capability >= checker->syntax->item_count
-        || checker->syntax->items[capability].kind != SOL_ITEM_CAPABILITY
+        || checker->syntax->items[capability].kind != BONE_ITEM_CAPABILITY
         || capability >= checker->hir->trait_resolution_count
-        || checker->hir->trait_resolutions[capability].kind != SOL_RESOLUTION_DEFINITION) {
-        return SOL_AST_NONE;
+        || checker->hir->trait_resolutions[capability].kind != BONE_RESOLUTION_DEFINITION) {
+        return BONE_AST_NONE;
     }
     return checker->hir->trait_resolutions[capability].target;
 }
@@ -1933,67 +1933,67 @@ static SolDefId sol_type_capability_interface(
  * interface and none of its operations has a body: the host provides it, or
  * a capability that implements it stands in for it.
  */
-static bool sol_type_capability_is_interface(
-    const SolTypeChecker *checker,
-    SolDefId capability
+static bool bone_type_capability_is_interface(
+    const BoneTypeChecker *checker,
+    BoneDefId capability
 ) {
     if (capability >= checker->syntax->item_count) return false;
-    const SolSyntaxItem *item = &checker->syntax->items[capability];
-    if (item->kind != SOL_ITEM_CAPABILITY || item->capability_source != SOL_AST_NONE
+    const BoneSyntaxItem *item = &checker->syntax->items[capability];
+    if (item->kind != BONE_ITEM_CAPABILITY || item->capability_source != BONE_AST_NONE
         || item->trait_name.start != item->trait_name.end) return false;
-    for (SolCapabilityMemberId member = item->first_member; member != SOL_AST_NONE;
+    for (BoneCapabilityMemberId member = item->first_member; member != BONE_AST_NONE;
         member = checker->syntax->capability_members[member].next) {
-        if (checker->syntax->capability_members[member].body != SOL_AST_NONE) return false;
+        if (checker->syntax->capability_members[member].body != BONE_AST_NONE) return false;
     }
     return true;
 }
 
-static bool sol_type_assignable(
-    SolTypeChecker *checker,
-    SolType expected,
-    SolType actual,
-    SolExprId expression
+static bool bone_type_assignable(
+    BoneTypeChecker *checker,
+    BoneType expected,
+    BoneType actual,
+    BoneExprId expression
 ) {
     /* A capability that implements an interface is accepted wherever the
        interface is expected. */
-    if (expected.kind == SOL_TYPE_NOMINAL && actual.kind == SOL_TYPE_NOMINAL
-        && expected.definition != SOL_AST_NONE
-        && sol_type_capability_interface(checker, actual.definition)
+    if (expected.kind == BONE_TYPE_NOMINAL && actual.kind == BONE_TYPE_NOMINAL
+        && expected.definition != BONE_AST_NONE
+        && bone_type_capability_interface(checker, actual.definition)
             == expected.definition) {
         return true;
     }
-    if (expected.kind != SOL_TYPE_FUNCTION_SIGNATURE) return sol_type_equal(expected, actual);
-    const SolFunctionType *expected_function
+    if (expected.kind != BONE_TYPE_FUNCTION_SIGNATURE) return bone_type_equal(expected, actual);
+    const BoneFunctionType *expected_function
         = &checker->types->function_types[expected.definition];
-    if (actual.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        const SolFunctionType *actual_function
+    if (actual.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
+        const BoneFunctionType *actual_function
             = &checker->types->function_types[actual.definition];
         if (actual_function->parameter_count != expected_function->parameter_count
-            || !sol_type_equal(actual_function->result, expected_function->result)) {
+            || !bone_type_equal(actual_function->result, expected_function->result)) {
             return false;
         }
         for (size_t index = 0; index < actual_function->parameter_count; ++index) {
             if (actual_function->accesses[index] != expected_function->accesses[index]
-                || !sol_type_equal(
+                || !bone_type_equal(
                 actual_function->parameters[index],
                 expected_function->parameters[index]
             )) return false;
         }
-        return expected_function->effect_parameter != SOL_AST_NONE
-            || (actual_function->effect_parameter == SOL_AST_NONE
-                && sol_type_effect_subset(checker, &actual_function->effects,
+        return expected_function->effect_parameter != BONE_AST_NONE
+            || (actual_function->effect_parameter == BONE_AST_NONE
+                && bone_type_effect_subset(checker, &actual_function->effects,
                     &expected_function->effects));
     }
-    SolParameterId first_parameter = SOL_AST_NONE;
-    SolType result = {.kind = SOL_TYPE_ERROR};
-    if (actual.kind == SOL_TYPE_FUNCTION
+    BoneParameterId first_parameter = BONE_AST_NONE;
+    BoneType result = {.kind = BONE_TYPE_ERROR};
+    if (actual.kind == BONE_TYPE_FUNCTION
         && actual.definition < checker->syntax->item_count) {
-        if (sol_type_parameter_count(checker, actual.definition) != 0
+        if (bone_type_parameter_count(checker, actual.definition) != 0
             || checker->syntax->items[actual.definition].first_effect_parameter
-                != SOL_AST_NONE) {
-            sol_type_error(
+                != BONE_AST_NONE) {
+            bone_type_error(
                 checker,
-                "SOL-TYPE-020",
+                "BONE-TYPE-020",
                 checker->syntax->expressions[expression].span,
                 "generic functions cannot be coerced to callbacks in this bootstrap"
             );
@@ -2001,25 +2001,25 @@ static bool sol_type_assignable(
         }
         first_parameter = checker->syntax->items[actual.definition].first_parameter;
         result = checker->types->definitions[actual.definition];
-    } else if (actual.kind == SOL_TYPE_CAPABILITY_OPERATION
+    } else if (actual.kind == BONE_TYPE_CAPABILITY_OPERATION
         && actual.definition < checker->syntax->capability_member_count) {
-        const SolCapabilityMember *member
+        const BoneCapabilityMember *member
             = &checker->syntax->capability_members[actual.definition];
         first_parameter = member->first_parameter;
-        result = sol_type_from_id(checker, member->return_type_id);
+        result = bone_type_from_id(checker, member->return_type_id);
     } else {
-        return sol_type_equal(expected, actual);
+        return bone_type_equal(expected, actual);
     }
-    if (!sol_type_signature_shape_matches_parameters(
+    if (!bone_type_signature_shape_matches_parameters(
         checker,
         expected.definition,
         first_parameter,
         result
     )) return false;
-    return sol_type_record_coercion(checker, expression, expected);
+    return bone_type_record_coercion(checker, expression, expected);
 }
 
-static bool sol_type_allocate(SolTypeChecker *checker) {
+static bool bone_type_allocate(BoneTypeChecker *checker) {
     size_t expression_count = checker->syntax->expression_count;
     size_t local_count = checker->hir->local_count;
     size_t definition_count = checker->hir->definition_count;
@@ -2056,7 +2056,7 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
     }
 #define CHARGE_MANY(count, copies) \
     do { for (size_t charge = 0; charge < (copies); ++charge) { \
-        if (!sol_resource_charge_arena(count)) return false; \
+        if (!bone_resource_charge_arena(count)) return false; \
     } } while (0)
     CHARGE_MANY(expression_count, 11);
     CHARGE_MANY(local_count, 3);
@@ -2205,97 +2205,97 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
         = checker->syntax->pattern_binding_count;
     checker->types->argument_resolution_count = checker->syntax->argument_count;
     for (size_t index = 0; index < expression_count; ++index) {
-        checker->types->field_resolutions[index] = SOL_AST_NONE;
-        checker->types->variant_resolutions[index] = SOL_AST_NONE;
-        checker->types->tuple_projections[index] = SOL_AST_NONE;
-        checker->types->overloads[index] = SOL_AST_NONE;
+        checker->types->field_resolutions[index] = BONE_AST_NONE;
+        checker->types->variant_resolutions[index] = BONE_AST_NONE;
+        checker->types->tuple_projections[index] = BONE_AST_NONE;
+        checker->types->overloads[index] = BONE_AST_NONE;
     }
     for (size_t index = 0; index < checker->syntax->pattern_count; ++index) {
-        checker->types->pattern_variant_resolutions[index] = SOL_AST_NONE;
+        checker->types->pattern_variant_resolutions[index] = BONE_AST_NONE;
     }
     for (size_t index = 0; index < checker->syntax->pattern_binding_count; ++index) {
-        checker->types->pattern_field_resolutions[index] = SOL_AST_NONE;
-        checker->types->pattern_tuple_ordinals[index] = SOL_AST_NONE;
+        checker->types->pattern_field_resolutions[index] = BONE_AST_NONE;
+        checker->types->pattern_tuple_ordinals[index] = BONE_AST_NONE;
     }
     for (size_t index = 0; index < checker->syntax->argument_count; ++index) {
-        checker->types->argument_field_resolutions[index] = SOL_AST_NONE;
+        checker->types->argument_field_resolutions[index] = BONE_AST_NONE;
     }
     checker->types->implementation_target_count = definition_count;
     checker->types->representation_count = definition_count;
     checker->types->construction_count = expression_count;
     checker->types->loop_fact_count = checker->syntax->statement_count;
     for (size_t index = 0; index < expression_count; ++index) {
-        checker->types->expression_capability_origins[index] = SOL_PROVENANCE_NONE;
-        checker->types->expression_operation_origins[index] = SOL_PROVENANCE_NONE;
-        checker->types->call_instantiations[index].function = SOL_AST_NONE;
-        checker->types->constructions[index].definition = SOL_AST_NONE;
-        checker->types->method_resolutions[index] = (SolMethodResolution){
-            .kind = SOL_METHOD_RESOLUTION_NONE,
-            .call = SOL_AST_NONE,
-            .trait = SOL_AST_NONE,
-            .requirement = SOL_AST_NONE,
-            .implementation = SOL_AST_NONE,
-            .method = SOL_AST_NONE,
+        checker->types->expression_capability_origins[index] = BONE_PROVENANCE_NONE;
+        checker->types->expression_operation_origins[index] = BONE_PROVENANCE_NONE;
+        checker->types->call_instantiations[index].function = BONE_AST_NONE;
+        checker->types->constructions[index].definition = BONE_AST_NONE;
+        checker->types->method_resolutions[index] = (BoneMethodResolution){
+            .kind = BONE_METHOD_RESOLUTION_NONE,
+            .call = BONE_AST_NONE,
+            .trait = BONE_AST_NONE,
+            .requirement = BONE_AST_NONE,
+            .implementation = BONE_AST_NONE,
+            .method = BONE_AST_NONE,
         };
     }
     for (size_t index = 0; index < local_count; ++index) {
-        checker->types->local_capability_origins[index] = SOL_PROVENANCE_NONE;
-        checker->types->local_operation_origins[index] = SOL_PROVENANCE_NONE;
+        checker->types->local_capability_origins[index] = BONE_PROVENANCE_NONE;
+        checker->types->local_operation_origins[index] = BONE_PROVENANCE_NONE;
     }
     return true;
 }
 
-static void sol_type_error(
-    SolTypeChecker *checker,
+static void bone_type_error(
+    BoneTypeChecker *checker,
     const char *code,
-    SolSpan span,
+    BoneSpan span,
     const char *message
 ) {
-    sol_diagnostics_add(
+    bone_diagnostics_add(
         checker->diagnostics,
         code,
-        SOL_SEVERITY_ERROR,
+        BONE_SEVERITY_ERROR,
         span,
         "%s",
         message
     );
 }
 
-static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression_id);
-static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id);
-static SolVariantId sol_type_find_variant(
-    SolTypeChecker *checker, SolDefId definition, SolSpan name);
+static BoneType bone_type_expression(BoneTypeChecker *checker, BoneExprId expression_id);
+static BoneType bone_type_from_id(BoneTypeChecker *checker, BoneTypeId type_id);
+static BoneVariantId bone_type_find_variant(
+    BoneTypeChecker *checker, BoneDefId definition, BoneSpan name);
 
-static bool sol_type_mentions_parameter(
-    const SolTypeChecker *checker,
-    SolType type,
-    SolTypeParameterId parameter,
+static bool bone_type_mentions_parameter(
+    const BoneTypeChecker *checker,
+    BoneType type,
+    BoneTypeParameterId parameter,
     size_t depth
 ) {
     if (depth >= 256) return false;
-    if (type.kind == SOL_TYPE_PARAMETER) return type.definition == parameter;
-    if (type.kind == SOL_TYPE_APPLICATION) {
-        const SolType *arguments = NULL;
+    if (type.kind == BONE_TYPE_PARAMETER) return type.definition == parameter;
+    if (type.kind == BONE_TYPE_APPLICATION) {
+        const BoneType *arguments = NULL;
         size_t count = 0;
-        if (!sol_type_application_arguments(
+        if (!bone_type_application_arguments(
                 checker->types, type, &arguments, &count)) return false;
         for (size_t index = 0; index < count; ++index) {
-            if (sol_type_mentions_parameter(
+            if (bone_type_mentions_parameter(
                     checker, arguments[index], parameter, depth + 1)) return true;
         }
         return false;
     }
-    if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE
+    if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE
         && type.definition < checker->types->function_type_count) {
-        const SolFunctionType *function
+        const BoneFunctionType *function
             = &checker->types->function_types[type.definition];
         for (size_t index = 0; index < function->parameter_count; ++index) {
-            if (sol_type_mentions_parameter(
+            if (bone_type_mentions_parameter(
                     checker, function->parameters[index], parameter, depth + 1)) {
                 return true;
             }
         }
-        return sol_type_mentions_parameter(
+        return bone_type_mentions_parameter(
             checker, function->result, parameter, depth + 1);
     }
     return false;
@@ -2311,179 +2311,179 @@ static bool sol_type_mentions_parameter(
  * It decides which operand of a comparison, and which branch of an `if` or
  * arm of a `match`, is checked first.
  */
-static bool sol_type_expression_needs_context(
-    SolTypeChecker *checker, SolExprId expression, size_t depth
+static bool bone_type_expression_needs_context(
+    BoneTypeChecker *checker, BoneExprId expression, size_t depth
 ) {
     if (expression >= checker->syntax->expression_count || depth >= 256) return false;
-    const SolExpr *node = &checker->syntax->expressions[expression];
-    SolArgumentId first_argument = SOL_AST_NONE;
-    SolExprId head = SOL_AST_NONE;
-    SolSpan variant_name = {0};
+    const BoneExpr *node = &checker->syntax->expressions[expression];
+    BoneArgumentId first_argument = BONE_AST_NONE;
+    BoneExprId head = BONE_AST_NONE;
+    BoneSpan variant_name = {0};
     bool variant = false;
-    if (node->kind == SOL_EXPR_TUPLE) {
+    if (node->kind == BONE_EXPR_TUPLE) {
         first_argument = node->as.tuple.first_element;
-    } else if (node->kind == SOL_EXPR_COLLECTION) {
+    } else if (node->kind == BONE_EXPR_COLLECTION) {
         /* An empty list or map says nothing about its element types. */
-        if (node->as.collection.first_element == SOL_AST_NONE) return true;
+        if (node->as.collection.first_element == BONE_AST_NONE) return true;
         first_argument = node->as.collection.first_element;
-    } else if (node->kind == SOL_EXPR_RECORD) {
+    } else if (node->kind == BONE_EXPR_RECORD) {
         head = node->as.record.type;
         first_argument = node->as.record.first_field;
-    } else if (node->kind == SOL_EXPR_FIELD) {
+    } else if (node->kind == BONE_EXPR_FIELD) {
         head = node->as.field.base;
         variant_name = node->as.field.name;
         variant = true;
-    } else if (node->kind == SOL_EXPR_CALL) {
-        SolExprId callee = node->as.call.callee;
+    } else if (node->kind == BONE_EXPR_CALL) {
+        BoneExprId callee = node->as.call.callee;
         if (callee >= checker->syntax->expression_count) return false;
-        if (checker->syntax->expressions[callee].kind != SOL_EXPR_FIELD) return false;
+        if (checker->syntax->expressions[callee].kind != BONE_EXPR_FIELD) return false;
         head = checker->syntax->expressions[callee].as.field.base;
         variant_name = checker->syntax->expressions[callee].as.field.name;
         variant = true;
         first_argument = node->as.call.first_argument;
-    } else if (node->kind == SOL_EXPR_BLOCK) {
-        SolStatementId statement = node->as.block.first_statement;
+    } else if (node->kind == BONE_EXPR_BLOCK) {
+        BoneStatementId statement = node->as.block.first_statement;
         size_t statements = 0;
         while (statement < checker->syntax->statement_count
-            && checker->syntax->statements[statement].next != SOL_AST_NONE
+            && checker->syntax->statements[statement].next != BONE_AST_NONE
             && statements++ < checker->syntax->statement_count) {
             statement = checker->syntax->statements[statement].next;
         }
         return statement < checker->syntax->statement_count
-            && checker->syntax->statements[statement].kind == SOL_STATEMENT_EXPRESSION
-            && sol_type_expression_needs_context(checker,
+            && checker->syntax->statements[statement].kind == BONE_STATEMENT_EXPRESSION
+            && bone_type_expression_needs_context(checker,
                 checker->syntax->statements[statement].as.expression, depth + 1);
-    } else if (node->kind == SOL_EXPR_IF) {
-        return sol_type_expression_needs_context(
+    } else if (node->kind == BONE_EXPR_IF) {
+        return bone_type_expression_needs_context(
                 checker, node->as.if_expr.then_branch, depth + 1)
-            && sol_type_expression_needs_context(
+            && bone_type_expression_needs_context(
                 checker, node->as.if_expr.else_branch, depth + 1);
-    } else if (node->kind == SOL_EXPR_MATCH) {
-        SolMatchArmId arm = node->as.match_expr.first_arm;
+    } else if (node->kind == BONE_EXPR_MATCH) {
+        BoneMatchArmId arm = node->as.match_expr.first_arm;
         size_t arms = 0;
-        if (arm == SOL_AST_NONE) return false;
+        if (arm == BONE_AST_NONE) return false;
         while (arm < checker->syntax->match_arm_count
             && arms++ < checker->syntax->match_arm_count) {
-            if (!sol_type_expression_needs_context(
+            if (!bone_type_expression_needs_context(
                     checker, checker->syntax->match_arms[arm].value, depth + 1)) {
                 return false;
             }
             arm = checker->syntax->match_arms[arm].next;
         }
-        return arm == SOL_AST_NONE;
+        return arm == BONE_AST_NONE;
     } else {
         return false;
     }
-    SolFieldId first_field = SOL_AST_NONE;
-    SolTypeParameterId first_parameter = SOL_AST_NONE;
-    if (node->kind != SOL_EXPR_TUPLE && node->kind != SOL_EXPR_COLLECTION) {
+    BoneFieldId first_field = BONE_AST_NONE;
+    BoneTypeParameterId first_parameter = BONE_AST_NONE;
+    if (node->kind != BONE_EXPR_TUPLE && node->kind != BONE_EXPR_COLLECTION) {
         if (head >= checker->syntax->expression_count
             || head >= checker->hir->resolution_count
-            || checker->syntax->expressions[head].kind == SOL_EXPR_TYPE_APPLICATION) {
+            || checker->syntax->expressions[head].kind == BONE_EXPR_TYPE_APPLICATION) {
             return false;
         }
-        SolResolution resolution = checker->hir->resolutions[head];
-        if (resolution.kind != SOL_RESOLUTION_DEFINITION
+        BoneResolution resolution = checker->hir->resolutions[head];
+        if (resolution.kind != BONE_RESOLUTION_DEFINITION
             || resolution.target >= checker->syntax->item_count) return false;
-        const SolSyntaxItem *item = &checker->syntax->items[resolution.target];
-        if (item->first_type_parameter == SOL_AST_NONE
-            || item->kind != (variant ? SOL_ITEM_ENUM : SOL_ITEM_RECORD)) return false;
+        const BoneSyntaxItem *item = &checker->syntax->items[resolution.target];
+        if (item->first_type_parameter == BONE_AST_NONE
+            || item->kind != (variant ? BONE_ITEM_ENUM : BONE_ITEM_RECORD)) return false;
         first_parameter = item->first_type_parameter;
         first_field = item->first_field;
         if (variant) {
-            SolVariantId found = sol_type_find_variant(
+            BoneVariantId found = bone_type_find_variant(
                 checker, resolution.target, variant_name);
-            if (found == SOL_AST_NONE) return false;
+            if (found == BONE_AST_NONE) return false;
             first_field = checker->syntax->variants[found].first_field;
         }
     }
     size_t traversed = 0;
-    for (SolTypeParameterId parameter = first_parameter;
-        parameter != SOL_AST_NONE && parameter < checker->syntax->type_parameter_count
+    for (BoneTypeParameterId parameter = first_parameter;
+        parameter != BONE_AST_NONE && parameter < checker->syntax->type_parameter_count
             && traversed++ < checker->syntax->type_parameter_count;
         parameter = checker->syntax->type_parameters[parameter].next) {
         bool mentioned = false;
         size_t fields = 0;
-        for (SolFieldId field = first_field;
-            !mentioned && field != SOL_AST_NONE && field < checker->syntax->field_count
+        for (BoneFieldId field = first_field;
+            !mentioned && field != BONE_AST_NONE && field < checker->syntax->field_count
                 && fields++ < checker->syntax->field_count;
             field = checker->syntax->fields[field].next) {
-            mentioned = sol_type_mentions_parameter(checker,
-                sol_type_from_id(checker, checker->syntax->fields[field].type),
+            mentioned = bone_type_mentions_parameter(checker,
+                bone_type_from_id(checker, checker->syntax->fields[field].type),
                 parameter, 0);
         }
         if (!mentioned) return true;
     }
     traversed = 0;
-    while (first_argument != SOL_AST_NONE
+    while (first_argument != BONE_AST_NONE
         && first_argument < checker->syntax->argument_count
         && traversed++ < checker->syntax->argument_count) {
-        if (sol_type_expression_needs_context(checker,
+        if (bone_type_expression_needs_context(checker,
                 checker->syntax->arguments[first_argument].value, depth + 1)) return true;
         first_argument = checker->syntax->arguments[first_argument].next;
     }
     return false;
 }
 
-static bool sol_type_context_available(
-    const SolTypeChecker *checker,
-    SolType type,
+static bool bone_type_context_available(
+    const BoneTypeChecker *checker,
+    BoneType type,
     size_t depth
 ) {
     if (depth >= 256) return false;
-    if (type.kind == SOL_TYPE_PARAMETER) {
+    if (type.kind == BONE_TYPE_PARAMETER) {
         return type.definition < checker->syntax->type_parameter_count
             && checker->syntax->type_parameters[type.definition].owner_item
                 == checker->current_definition;
     }
-    if (type.kind != SOL_TYPE_APPLICATION) return type.kind != SOL_TYPE_UNKNOWN;
-    const SolType *arguments = NULL;
+    if (type.kind != BONE_TYPE_APPLICATION) return type.kind != BONE_TYPE_UNKNOWN;
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (!sol_type_application_arguments(
+    if (!bone_type_application_arguments(
             checker->types, type, &arguments, &count)) return false;
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_type_context_available(checker, arguments[index], depth + 1)) {
+        if (!bone_type_context_available(checker, arguments[index], depth + 1)) {
             return false;
         }
     }
     return true;
 }
-static SolType sol_type_expression_contextual(
-    SolTypeChecker *checker, SolExprId expression_id
+static BoneType bone_type_expression_contextual(
+    BoneTypeChecker *checker, BoneExprId expression_id
 );
 /* Checks an expression in a position that expects the given type. */
-static SolType sol_type_expression_expected(
-    SolTypeChecker *checker, SolExprId expression_id, SolType expected
+static BoneType bone_type_expression_expected(
+    BoneTypeChecker *checker, BoneExprId expression_id, BoneType expected
 ) {
-    SolType previous = checker->contextual_expected;
+    BoneType previous = checker->contextual_expected;
     checker->contextual_expected = expected;
-    SolType result = sol_type_expression_contextual(checker, expression_id);
+    BoneType result = bone_type_expression_contextual(checker, expression_id);
     checker->contextual_expected = previous;
     return result;
 }
 /* Checks an expression in a position that expects no particular type: an
    enclosing expectation never reaches an operand, callee or condition. */
-static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression_id) {
-    return sol_type_expression_expected(
-        checker, expression_id, (SolType){.kind = SOL_TYPE_UNKNOWN});
+static BoneType bone_type_expression(BoneTypeChecker *checker, BoneExprId expression_id) {
+    return bone_type_expression_expected(
+        checker, expression_id, (BoneType){.kind = BONE_TYPE_UNKNOWN});
 }
-static SolType sol_type_variant_call(
-    SolTypeChecker *checker,
-    SolType constructor,
-    const SolExpr *call
+static BoneType bone_type_variant_call(
+    BoneTypeChecker *checker,
+    BoneType constructor,
+    const BoneExpr *call
 );
 
-static SolType sol_type_intern_variant_constructor(
-    SolTypeChecker *checker,
-    SolVariantId variant,
-    SolType owner
+static BoneType bone_type_intern_variant_constructor(
+    BoneTypeChecker *checker,
+    BoneVariantId variant,
+    BoneType owner
 ) {
     for (size_t index = 0; index < checker->types->variant_constructor_count; ++index) {
-        const SolVariantConstructor *candidate
+        const BoneVariantConstructor *candidate
             = &checker->types->variant_constructors[index];
         if (candidate->variant == variant
-            && sol_type_exact_equal(candidate->owner, owner)) {
-            return (SolType){.kind = SOL_TYPE_VARIANT, .definition = index};
+            && bone_type_exact_equal(candidate->owner, owner)) {
+            return (BoneType){.kind = BONE_TYPE_VARIANT, .definition = index};
         }
     }
     if (checker->types->variant_constructor_count
@@ -2494,71 +2494,71 @@ static SolType sol_type_intern_variant_constructor(
         if (capacity < checker->types->variant_constructor_capacity
             || capacity > SIZE_MAX / sizeof(*checker->types->variant_constructors)) {
             checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        if (!sol_resource_charge_arena(
+        if (!bone_resource_charge_arena(
             capacity - checker->types->variant_constructor_capacity)) {
             checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        SolVariantConstructor *grown = realloc(
+        BoneVariantConstructor *grown = realloc(
             checker->types->variant_constructors,
             capacity * sizeof(*checker->types->variant_constructors)
         );
         if (grown == NULL) {
             checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         checker->types->variant_constructors = grown;
         checker->types->variant_constructor_capacity = capacity;
     }
     size_t id = checker->types->variant_constructor_count++;
-    checker->types->variant_constructors[id] = (SolVariantConstructor){
+    checker->types->variant_constructors[id] = (BoneVariantConstructor){
         .variant = variant,
         .owner = owner,
     };
-    return (SolType){.kind = SOL_TYPE_VARIANT, .definition = id};
+    return (BoneType){.kind = BONE_TYPE_VARIANT, .definition = id};
 }
 
-static SolDefId sol_type_nominal_definition(
-    SolTypeChecker *checker,
-    SolType type
+static BoneDefId bone_type_nominal_definition(
+    BoneTypeChecker *checker,
+    BoneType type
 ) {
-    if (type.kind == SOL_TYPE_NOMINAL) return type.definition;
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    return application != NULL && application->constructor == SOL_TYPE_CONSTRUCTOR_USER
+    if (type.kind == BONE_TYPE_NOMINAL) return type.definition;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    return application != NULL && application->constructor == BONE_TYPE_CONSTRUCTOR_USER
         ? application->definition
-        : SOL_AST_NONE;
+        : BONE_AST_NONE;
 }
 
-static SolType sol_type_member_template(
-    SolTypeChecker *checker,
-    SolType owner_type,
-    SolType template
+static BoneType bone_type_member_template(
+    BoneTypeChecker *checker,
+    BoneType owner_type,
+    BoneType template
 ) {
-    const SolTypeApplication *application = sol_type_application(
+    const BoneTypeApplication *application = bone_type_application(
         checker->types,
         owner_type
     );
-    const SolType *stored_arguments = NULL;
+    const BoneType *stored_arguments = NULL;
     size_t argument_count = 0;
-    if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER) {
+    if (application == NULL || application->constructor != BONE_TYPE_CONSTRUCTOR_USER) {
         return template;
     }
-    (void)sol_type_application_arguments(
+    (void)bone_type_application_arguments(
         checker->types,
         owner_type,
         &stored_arguments,
         &argument_count
     );
-    SolType *arguments = malloc(argument_count * sizeof(*arguments));
+    BoneType *arguments = malloc(argument_count * sizeof(*arguments));
     if (arguments == NULL) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     memcpy(arguments, stored_arguments, argument_count * sizeof(*arguments));
-    SolDefId definition = application->definition;
-    SolType result = sol_type_substitute(
+    BoneDefId definition = application->definition;
+    BoneType result = bone_type_substitute(
         checker,
         template,
         definition,
@@ -2569,85 +2569,85 @@ static SolType sol_type_member_template(
     return result;
 }
 
-static bool sol_type_representation_has_capability(
-    SolTypeChecker *checker,
-    SolType type,
+static bool bone_type_representation_has_capability(
+    BoneTypeChecker *checker,
+    BoneType type,
     size_t depth,
-    SolType *expanded,
+    BoneType *expanded,
     bool unresolved_parameters,
     bool function_shapes
 ) {
     if (depth >= 256) return true;
-    if (type.kind == SOL_TYPE_PARAMETER) return unresolved_parameters;
-    if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE && !function_shapes) return true;
-    SolDefId definition = sol_type_nominal_definition(checker, type);
-    const SolTypeApplication *application = NULL;
-    const SolType *arguments = NULL;
+    if (type.kind == BONE_TYPE_PARAMETER) return unresolved_parameters;
+    if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE && !function_shapes) return true;
+    BoneDefId definition = bone_type_nominal_definition(checker, type);
+    const BoneTypeApplication *application = NULL;
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (type.kind == SOL_TYPE_APPLICATION) {
-        application = sol_type_application(checker->types, type);
-        if (application == NULL || !sol_type_application_arguments(
+    if (type.kind == BONE_TYPE_APPLICATION) {
+        application = bone_type_application(checker->types, type);
+        if (application == NULL || !bone_type_application_arguments(
             checker->types, type, &arguments, &count
         )) return true;
-        if (application->constructor != SOL_TYPE_CONSTRUCTOR_USER) {
+        if (application->constructor != BONE_TYPE_CONSTRUCTOR_USER) {
             for (size_t index = 0; index < count; ++index) {
-                if (sol_type_representation_has_capability(
+                if (bone_type_representation_has_capability(
                     checker, arguments[index], depth + 1, expanded,
                     unresolved_parameters, function_shapes
                 )) return true;
             }
         }
     }
-    if (definition != SOL_AST_NONE) {
+    if (definition != BONE_AST_NONE) {
         if (definition >= checker->syntax->item_count) return true;
-        SolItemKind kind = checker->syntax->items[definition].kind;
-        if (kind == SOL_ITEM_CAPABILITY) return true;
-        if (kind != SOL_ITEM_TYPE && kind != SOL_ITEM_RECORD && kind != SOL_ITEM_ENUM) {
+        BoneItemKind kind = checker->syntax->items[definition].kind;
+        if (kind == BONE_ITEM_CAPABILITY) return true;
+        if (kind != BONE_ITEM_TYPE && kind != BONE_ITEM_RECORD && kind != BONE_ITEM_ENUM) {
             return false;
         }
         for (size_t index = 0; index < depth; ++index) {
-            if (sol_type_exact_equal(expanded[index], type)) return false;
+            if (bone_type_exact_equal(expanded[index], type)) return false;
         }
         expanded[depth] = type;
-        if (kind == SOL_ITEM_TYPE) {
-            const SolTypeRepresentation *representation = sol_type_representation(
+        if (kind == BONE_ITEM_TYPE) {
+            const BoneTypeRepresentation *representation = bone_type_representation(
                 checker->types, definition
             );
             if (representation == NULL) return true;
-            SolType next = type.kind == SOL_TYPE_APPLICATION
-                ? sol_type_member_template(checker, type, representation->representation)
+            BoneType next = type.kind == BONE_TYPE_APPLICATION
+                ? bone_type_member_template(checker, type, representation->representation)
                 : representation->representation;
-            bool result = sol_type_representation_has_capability(
+            bool result = bone_type_representation_has_capability(
                 checker, next, depth + 1, expanded,
                 unresolved_parameters, function_shapes
             );
             return result;
         }
-        if (kind == SOL_ITEM_RECORD) {
-            SolFieldId field = checker->syntax->items[definition].first_field;
-            while (field != SOL_AST_NONE) {
-                SolType field_type = sol_type_member_template(
+        if (kind == BONE_ITEM_RECORD) {
+            BoneFieldId field = checker->syntax->items[definition].first_field;
+            while (field != BONE_AST_NONE) {
+                BoneType field_type = bone_type_member_template(
                     checker,
                     type,
-                    sol_type_from_id(checker, checker->syntax->fields[field].type)
+                    bone_type_from_id(checker, checker->syntax->fields[field].type)
                 );
-                if (sol_type_representation_has_capability(
+                if (bone_type_representation_has_capability(
                     checker, field_type, depth + 1, expanded,
                     unresolved_parameters, function_shapes
                 )) return true;
                 field = checker->syntax->fields[field].next;
             }
         } else {
-            SolVariantId variant = checker->syntax->items[definition].first_variant;
-            while (variant != SOL_AST_NONE) {
-                SolFieldId field = checker->syntax->variants[variant].first_field;
-                while (field != SOL_AST_NONE) {
-                    SolType field_type = sol_type_member_template(
+            BoneVariantId variant = checker->syntax->items[definition].first_variant;
+            while (variant != BONE_AST_NONE) {
+                BoneFieldId field = checker->syntax->variants[variant].first_field;
+                while (field != BONE_AST_NONE) {
+                    BoneType field_type = bone_type_member_template(
                         checker,
                         type,
-                        sol_type_from_id(checker, checker->syntax->fields[field].type)
+                        bone_type_from_id(checker, checker->syntax->fields[field].type)
                     );
-                    if (sol_type_representation_has_capability(
+                    if (bone_type_representation_has_capability(
                         checker, field_type, depth + 1, expanded,
                         unresolved_parameters, function_shapes
                     )) return true;
@@ -2656,17 +2656,17 @@ static bool sol_type_representation_has_capability(
                 variant = checker->syntax->variants[variant].next;
             }
         }
-    } else if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE && function_shapes) {
+    } else if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE && function_shapes) {
         if (type.definition >= checker->types->function_type_count) return true;
-        const SolFunctionType *function = &checker->types->function_types[type.definition];
-        if (sol_type_representation_has_capability(
+        const BoneFunctionType *function = &checker->types->function_types[type.definition];
+        if (bone_type_representation_has_capability(
             checker, function->result, depth + 1, expanded,
             unresolved_parameters, function_shapes
         )) {
             return true;
         }
         for (size_t index = 0; index < function->parameter_count; ++index) {
-            if (sol_type_representation_has_capability(
+            if (bone_type_representation_has_capability(
                 checker, function->parameters[index], depth + 1, expanded,
                 unresolved_parameters, function_shapes
             )) return true;
@@ -2675,79 +2675,79 @@ static bool sol_type_representation_has_capability(
     return false;
 }
 
-static bool sol_type_representation_reaches(
-    SolTypeChecker *checker,
-    SolType type,
-    SolDefId target,
+static bool bone_type_representation_reaches(
+    BoneTypeChecker *checker,
+    BoneType type,
+    BoneDefId target,
     size_t depth,
     unsigned char *expanded
 ) {
     if (depth >= 256) return true;
-    SolDefId definition = sol_type_nominal_definition(checker, type);
+    BoneDefId definition = bone_type_nominal_definition(checker, type);
     if (definition == target) return true;
-    const SolType *arguments = NULL;
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (type.kind == SOL_TYPE_APPLICATION) {
-        if (!sol_type_application_arguments(checker->types, type, &arguments, &count)) {
+    if (type.kind == BONE_TYPE_APPLICATION) {
+        if (!bone_type_application_arguments(checker->types, type, &arguments, &count)) {
             return true;
         }
-        const SolTypeApplication *application = sol_type_application(checker->types, type);
+        const BoneTypeApplication *application = bone_type_application(checker->types, type);
         if (application == NULL) return true;
-        if (application->constructor != SOL_TYPE_CONSTRUCTOR_USER) {
+        if (application->constructor != BONE_TYPE_CONSTRUCTOR_USER) {
             for (size_t index = 0; index < count; ++index) {
-                if (sol_type_representation_reaches(
+                if (bone_type_representation_reaches(
                     checker, arguments[index], target, depth + 1, expanded
                 )) return true;
             }
         }
     }
-    if (definition != SOL_AST_NONE) {
+    if (definition != BONE_AST_NONE) {
         if (definition >= checker->syntax->item_count) return true;
-        SolItemKind kind = checker->syntax->items[definition].kind;
-        if (kind != SOL_ITEM_TYPE && kind != SOL_ITEM_RECORD && kind != SOL_ITEM_ENUM) {
+        BoneItemKind kind = checker->syntax->items[definition].kind;
+        if (kind != BONE_ITEM_TYPE && kind != BONE_ITEM_RECORD && kind != BONE_ITEM_ENUM) {
             return false;
         }
         if (expanded[definition] != 0) return false;
         expanded[definition] = 1;
-        if (kind == SOL_ITEM_TYPE) {
-            const SolTypeRepresentation *representation = sol_type_representation(
+        if (kind == BONE_ITEM_TYPE) {
+            const BoneTypeRepresentation *representation = bone_type_representation(
                 checker->types, definition
             );
             if (representation == NULL) return true;
-            SolType next = type.kind == SOL_TYPE_APPLICATION
-                ? sol_type_member_template(checker, type, representation->representation)
+            BoneType next = type.kind == BONE_TYPE_APPLICATION
+                ? bone_type_member_template(checker, type, representation->representation)
                 : representation->representation;
-            bool result = sol_type_representation_reaches(
+            bool result = bone_type_representation_reaches(
                 checker, next, target, depth + 1, expanded
             );
             expanded[definition] = 0;
             return result;
         }
-        if (kind == SOL_ITEM_RECORD) {
-            SolFieldId field = checker->syntax->items[definition].first_field;
-            while (field != SOL_AST_NONE) {
+        if (kind == BONE_ITEM_RECORD) {
+            BoneFieldId field = checker->syntax->items[definition].first_field;
+            while (field != BONE_AST_NONE) {
                 if (field >= checker->syntax->field_count) return true;
-                SolType field_type = sol_type_member_template(
+                BoneType field_type = bone_type_member_template(
                     checker, type,
-                    sol_type_from_id(checker, checker->syntax->fields[field].type)
+                    bone_type_from_id(checker, checker->syntax->fields[field].type)
                 );
-                if (sol_type_representation_reaches(
+                if (bone_type_representation_reaches(
                     checker, field_type, target, depth + 1, expanded
                 )) return true;
                 field = checker->syntax->fields[field].next;
             }
         } else {
-            SolVariantId variant = checker->syntax->items[definition].first_variant;
-            while (variant != SOL_AST_NONE) {
+            BoneVariantId variant = checker->syntax->items[definition].first_variant;
+            while (variant != BONE_AST_NONE) {
                 if (variant >= checker->syntax->variant_count) return true;
-                SolFieldId field = checker->syntax->variants[variant].first_field;
-                while (field != SOL_AST_NONE) {
+                BoneFieldId field = checker->syntax->variants[variant].first_field;
+                while (field != BONE_AST_NONE) {
                     if (field >= checker->syntax->field_count) return true;
-                    SolType field_type = sol_type_member_template(
+                    BoneType field_type = bone_type_member_template(
                         checker, type,
-                        sol_type_from_id(checker, checker->syntax->fields[field].type)
+                        bone_type_from_id(checker, checker->syntax->fields[field].type)
                     );
-                    if (sol_type_representation_reaches(
+                    if (bone_type_representation_reaches(
                         checker, field_type, target, depth + 1, expanded
                     )) return true;
                     field = checker->syntax->fields[field].next;
@@ -2760,16 +2760,16 @@ static bool sol_type_representation_reaches(
     return false;
 }
 
-static bool sol_type_concrete_representation_has_capability(
-    SolTypeChecker *checker,
-    SolType type
+static bool bone_type_concrete_representation_has_capability(
+    BoneTypeChecker *checker,
+    BoneType type
 ) {
-    SolType *expanded = calloc(256, sizeof(*expanded));
+    BoneType *expanded = calloc(256, sizeof(*expanded));
     if (expanded == NULL) {
         checker->allocation_failed = true;
         return true;
     }
-    bool result = sol_type_representation_has_capability(
+    bool result = bone_type_representation_has_capability(
         checker, type, 0, expanded, false, true);
     free(expanded);
     return result;
@@ -2780,22 +2780,22 @@ static bool sol_type_concrete_representation_has_capability(
  * a function, nor a type that holds one. Generic code can therefore copy and
  * compare a value of a parameter type, and no authority hides inside one.
  */
-static bool sol_type_is_data(SolTypeChecker *checker, SolType type) {
-    if (type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE
-        || type.kind == SOL_TYPE_CAPABILITY_OPERATION
-        || type.kind == SOL_TYPE_TRAIT_METHOD) return false;
-    SolType expanded[256] = {0};
-    return !sol_type_representation_has_capability(
+static bool bone_type_is_data(BoneTypeChecker *checker, BoneType type) {
+    if (type.kind == BONE_TYPE_FUNCTION || type.kind == BONE_TYPE_FUNCTION_SIGNATURE
+        || type.kind == BONE_TYPE_CAPABILITY_OPERATION
+        || type.kind == BONE_TYPE_TRAIT_METHOD) return false;
+    BoneType expanded[256] = {0};
+    return !bone_type_representation_has_capability(
         checker, type, 0, expanded, false, false);
 }
 
 /* Reports the first inferred type argument that is not data. */
-static bool sol_type_arguments_are_data(
-    SolTypeChecker *checker, const SolType *arguments, size_t count, SolSpan span
+static bool bone_type_arguments_are_data(
+    BoneTypeChecker *checker, const BoneType *arguments, size_t count, BoneSpan span
 ) {
     for (size_t index = 0; index < count; ++index) {
-        if (sol_type_is_data(checker, arguments[index])) continue;
-        sol_type_error_named(checker, "SOL-TYPE-032", span,
+        if (bone_type_is_data(checker, arguments[index])) continue;
+        bone_type_error_named(checker, "BONE-TYPE-032", span,
             "a type argument must be data, but ", arguments[index],
             " is or holds a capability or a function");
         return false;
@@ -2804,16 +2804,16 @@ static bool sol_type_arguments_are_data(
 }
 
 /* Reports each written type argument in the list that is not data. */
-static void sol_type_written_arguments_are_data(
-    SolTypeChecker *checker, SolTypeArgumentId argument
+static void bone_type_written_arguments_are_data(
+    BoneTypeChecker *checker, BoneTypeArgumentId argument
 ) {
     for (size_t traversed = 0; argument < checker->syntax->type_argument_count
         && traversed < checker->syntax->type_argument_count; ++traversed) {
-        SolTypeId written = checker->syntax->type_arguments[argument].type;
+        BoneTypeId written = checker->syntax->type_arguments[argument].type;
         if (written < checker->syntax->type_count) {
-            SolType type = checker->types->declared_types[written];
-            if (type.kind != SOL_TYPE_ERROR && type.kind != SOL_TYPE_UNKNOWN) {
-                sol_type_arguments_are_data(checker, &type, 1,
+            BoneType type = checker->types->declared_types[written];
+            if (type.kind != BONE_TYPE_ERROR && type.kind != BONE_TYPE_UNKNOWN) {
+                bone_type_arguments_are_data(checker, &type, 1,
                     checker->syntax->types[written].span);
             }
         }
@@ -2821,11 +2821,11 @@ static void sol_type_written_arguments_are_data(
     }
 }
 
-static SolType sol_type_replace_self(SolTypeChecker *checker, SolType type, SolType target) {
-    if (type.kind == SOL_TYPE_SELF) return target;
-    if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        const SolFunctionType *original = &checker->types->function_types[type.definition];
-        SolFunctionType candidate = {
+static BoneType bone_type_replace_self(BoneTypeChecker *checker, BoneType type, BoneType target) {
+    if (type.kind == BONE_TYPE_SELF) return target;
+    if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
+        const BoneFunctionType *original = &checker->types->function_types[type.definition];
+        BoneFunctionType candidate = {
             .parameter_count = original->parameter_count,
             .effect_parameter = original->effect_parameter,
         };
@@ -2849,7 +2849,7 @@ static SolType sol_type_replace_self(SolTypeChecker *checker, SolType type, SolT
             free(candidate.accesses);
             free(candidate.effects.atoms);
             checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         if (candidate.parameter_count != 0) memcpy(
             candidate.parameters, original->parameters,
@@ -2866,205 +2866,205 @@ static SolType sol_type_replace_self(SolTypeChecker *checker, SolType type, SolT
             original->effects.count * sizeof(*candidate.effects.atoms)
         );
         for (size_t index = 0; index < candidate.parameter_count; ++index) {
-            candidate.parameters[index] = sol_type_replace_self(
+            candidate.parameters[index] = bone_type_replace_self(
                 checker, candidate.parameters[index], target
             );
         }
-        candidate.result = sol_type_replace_self(checker, candidate.result, target);
-        return sol_type_intern_function(checker, candidate);
+        candidate.result = bone_type_replace_self(checker, candidate.result, target);
+        return bone_type_intern_function(checker, candidate);
     }
-    if (type.kind != SOL_TYPE_APPLICATION) return type;
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    const SolType *stored = NULL;
+    if (type.kind != BONE_TYPE_APPLICATION) return type;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    const BoneType *stored = NULL;
     size_t count = 0;
-    (void)sol_type_application_arguments(checker->types, type, &stored, &count);
-    SolTypeApplication descriptor = *application;
-    SolType *arguments = malloc(count * sizeof(*arguments));
+    (void)bone_type_application_arguments(checker->types, type, &stored, &count);
+    BoneTypeApplication descriptor = *application;
+    BoneType *arguments = malloc(count * sizeof(*arguments));
     if (arguments == NULL) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     memcpy(arguments, stored, count * sizeof(*arguments));
     for (size_t index = 0; index < count; ++index) {
-        arguments[index] = sol_type_replace_self(checker, arguments[index], target);
+        arguments[index] = bone_type_replace_self(checker, arguments[index], target);
     }
-    return sol_type_intern_application(
+    return bone_type_intern_application(
         checker, descriptor.constructor, descriptor.definition, arguments, count
     );
 }
 
-static bool sol_type_closed_target(SolTypeChecker *checker, SolType type, size_t depth) {
+static bool bone_type_closed_target(BoneTypeChecker *checker, BoneType type, size_t depth) {
     if (depth >= 256) return false;
-    if (type.kind == SOL_TYPE_INT64 || type.kind == SOL_TYPE_BOOL
-        || type.kind == SOL_TYPE_TEXT || type.kind == SOL_TYPE_UNIT) return true;
-    if (type.kind == SOL_TYPE_NOMINAL) {
+    if (type.kind == BONE_TYPE_INT64 || type.kind == BONE_TYPE_BOOL
+        || type.kind == BONE_TYPE_TEXT || type.kind == BONE_TYPE_UNIT) return true;
+    if (type.kind == BONE_TYPE_NOMINAL) {
         return type.definition < checker->syntax->item_count
-            && (checker->syntax->items[type.definition].kind == SOL_ITEM_RECORD
-                || checker->syntax->items[type.definition].kind == SOL_ITEM_ENUM
-                || checker->syntax->items[type.definition].kind == SOL_ITEM_TYPE)
-            && sol_type_parameter_count(checker, type.definition) == 0;
+            && (checker->syntax->items[type.definition].kind == BONE_ITEM_RECORD
+                || checker->syntax->items[type.definition].kind == BONE_ITEM_ENUM
+                || checker->syntax->items[type.definition].kind == BONE_ITEM_TYPE)
+            && bone_type_parameter_count(checker, type.definition) == 0;
     }
-    if (type.kind != SOL_TYPE_APPLICATION) return false;
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    const SolType *arguments = NULL;
+    if (type.kind != BONE_TYPE_APPLICATION) return false;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER
-        || !sol_type_application_arguments(checker->types, type, &arguments, &count)) {
+    if (application == NULL || application->constructor != BONE_TYPE_CONSTRUCTOR_USER
+        || !bone_type_application_arguments(checker->types, type, &arguments, &count)) {
         return false;
     }
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_type_closed_target(checker, arguments[index], depth + 1)) return false;
+        if (!bone_type_closed_target(checker, arguments[index], depth + 1)) return false;
     }
     return true;
 }
 
-static SolTraitMethodId sol_type_find_trait_method(
-    SolTypeChecker *checker,
-    SolDefId owner,
-    SolSpan name
+static BoneTraitMethodId bone_type_find_trait_method(
+    BoneTypeChecker *checker,
+    BoneDefId owner,
+    BoneSpan name
 ) {
-    SolTraitMethodId method = checker->syntax->items[owner].first_trait_method;
-    while (method != SOL_AST_NONE) {
-        if (sol_type_name_equal(
+    BoneTraitMethodId method = checker->syntax->items[owner].first_trait_method;
+    while (method != BONE_AST_NONE) {
+        if (bone_type_name_equal(
             checker->source, checker->syntax->trait_methods[method].name, name
         )) return method;
         method = checker->syntax->trait_methods[method].next;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static SolTraitMethodId sol_type_resolve_method(
-    SolTypeChecker *checker,
-    SolType receiver,
-    SolSpan name,
-    SolDefId *trait,
-    SolDefId *implementation
+static BoneTraitMethodId bone_type_resolve_method(
+    BoneTypeChecker *checker,
+    BoneType receiver,
+    BoneSpan name,
+    BoneDefId *trait,
+    BoneDefId *implementation
 ) {
-    *trait = SOL_AST_NONE;
-    *implementation = SOL_AST_NONE;
-    if (receiver.kind == SOL_TYPE_SELF) {
+    *trait = BONE_AST_NONE;
+    *implementation = BONE_AST_NONE;
+    if (receiver.kind == BONE_TYPE_SELF) {
         /* Only a trait's own clauses see `Self` unreplaced: it is bounded by
            that trait. */
         if (receiver.definition >= checker->syntax->item_count
-            || checker->syntax->items[receiver.definition].kind != SOL_ITEM_TRAIT) {
-            return SOL_AST_NONE;
+            || checker->syntax->items[receiver.definition].kind != BONE_ITEM_TRAIT) {
+            return BONE_AST_NONE;
         }
         *trait = receiver.definition;
-        return sol_type_find_trait_method(checker, *trait, name);
+        return bone_type_find_trait_method(checker, *trait, name);
     }
-    if (receiver.kind == SOL_TYPE_PARAMETER) {
-        if (receiver.definition >= checker->hir->bound_resolution_count) return SOL_AST_NONE;
-        SolResolution bound = checker->hir->bound_resolutions[receiver.definition];
-        if (bound.kind != SOL_RESOLUTION_DEFINITION) return SOL_AST_NONE;
+    if (receiver.kind == BONE_TYPE_PARAMETER) {
+        if (receiver.definition >= checker->hir->bound_resolution_count) return BONE_AST_NONE;
+        BoneResolution bound = checker->hir->bound_resolutions[receiver.definition];
+        if (bound.kind != BONE_RESOLUTION_DEFINITION) return BONE_AST_NONE;
         *trait = bound.target;
-        return sol_type_find_trait_method(checker, *trait, name);
+        return bone_type_find_trait_method(checker, *trait, name);
     }
-    SolTraitMethodId found = SOL_AST_NONE;
-    for (SolDefId item = 0; item < checker->syntax->item_count; ++item) {
-        if (checker->syntax->items[item].kind != SOL_ITEM_IMPLEMENTATION
+    BoneTraitMethodId found = BONE_AST_NONE;
+    for (BoneDefId item = 0; item < checker->syntax->item_count; ++item) {
+        if (checker->syntax->items[item].kind != BONE_ITEM_IMPLEMENTATION
             || item >= checker->types->implementation_target_count
-            || !sol_type_exact_equal(checker->types->implementation_targets[item], receiver)) {
+            || !bone_type_exact_equal(checker->types->implementation_targets[item], receiver)) {
             continue;
         }
-        SolTraitMethodId method = sol_type_find_trait_method(checker, item, name);
-        if (method != SOL_AST_NONE) {
-            if (found != SOL_AST_NONE) {
-                sol_type_error(checker, "SOL-TYPE-021", name,
+        BoneTraitMethodId method = bone_type_find_trait_method(checker, item, name);
+        if (method != BONE_AST_NONE) {
+            if (found != BONE_AST_NONE) {
+                bone_type_error(checker, "BONE-TYPE-021", name,
                     "method call is ambiguous across trait implementations");
-                *trait = SOL_AST_NONE;
-                *implementation = SOL_AST_NONE;
-                return SOL_AST_NONE;
+                *trait = BONE_AST_NONE;
+                *implementation = BONE_AST_NONE;
+                return BONE_AST_NONE;
             }
             *implementation = item;
-            SolResolution resolution = checker->hir->trait_resolutions[item];
-            *trait = resolution.kind == SOL_RESOLUTION_DEFINITION
-                ? resolution.target : SOL_AST_NONE;
+            BoneResolution resolution = checker->hir->trait_resolutions[item];
+            *trait = resolution.kind == BONE_RESOLUTION_DEFINITION
+                ? resolution.target : BONE_AST_NONE;
             found = method;
         }
     }
     return found;
 }
 
-static bool sol_type_has_implementation(
-    SolTypeChecker *checker,
-    SolDefId trait,
-    SolType target
+static bool bone_type_has_implementation(
+    BoneTypeChecker *checker,
+    BoneDefId trait,
+    BoneType target
 ) {
-    if (target.kind == SOL_TYPE_PARAMETER) {
+    if (target.kind == BONE_TYPE_PARAMETER) {
         if (target.definition >= checker->hir->bound_resolution_count) return false;
-        SolResolution evidence = checker->hir->bound_resolutions[target.definition];
-        return evidence.kind == SOL_RESOLUTION_DEFINITION
+        BoneResolution evidence = checker->hir->bound_resolutions[target.definition];
+        return evidence.kind == BONE_RESOLUTION_DEFINITION
             && evidence.target == trait;
     }
-    for (SolDefId item = 0; item < checker->syntax->item_count; ++item) {
-        if (checker->syntax->items[item].kind == SOL_ITEM_IMPLEMENTATION
-            && checker->hir->trait_resolutions[item].kind == SOL_RESOLUTION_DEFINITION
+    for (BoneDefId item = 0; item < checker->syntax->item_count; ++item) {
+        if (checker->syntax->items[item].kind == BONE_ITEM_IMPLEMENTATION
+            && checker->hir->trait_resolutions[item].kind == BONE_RESOLUTION_DEFINITION
             && checker->hir->trait_resolutions[item].target == trait
-            && sol_type_exact_equal(checker->types->implementation_targets[item], target)) {
+            && bone_type_exact_equal(checker->types->implementation_targets[item], target)) {
             return true;
         }
     }
     return false;
 }
 
-static SolType sol_type_expression_application(
-    SolTypeChecker *checker,
-    const SolExpr *expression
+static BoneType bone_type_expression_application(
+    BoneTypeChecker *checker,
+    const BoneExpr *expression
 ) {
-    SolType base = sol_type_expression(checker, expression->as.type_application.base);
-    SolDefId definition = base.kind == SOL_TYPE_FUNCTION
+    BoneType base = bone_type_expression(checker, expression->as.type_application.base);
+    BoneDefId definition = base.kind == BONE_TYPE_FUNCTION
         ? base.definition
-        : sol_type_nominal_definition(checker, base);
+        : bone_type_nominal_definition(checker, base);
     size_t count = 0;
-    SolTypeArgumentId argument = expression->as.type_application.first_argument;
-    while (argument != SOL_AST_NONE) {
+    BoneTypeArgumentId argument = expression->as.type_application.first_argument;
+    while (argument != BONE_AST_NONE) {
         ++count;
         argument = checker->syntax->type_arguments[argument].next;
     }
-    if (definition == SOL_AST_NONE || definition >= checker->syntax->item_count) {
-        sol_type_error(
+    if (definition == BONE_AST_NONE || definition >= checker->syntax->item_count) {
+        bone_type_error(
             checker,
-            "SOL-TYPE-016",
+            "BONE-TYPE-016",
             expression->span,
             "type arguments can only be applied to a generic declaration"
         );
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    size_t expected = sol_type_parameter_count(checker, definition);
+    size_t expected = bone_type_parameter_count(checker, definition);
     if (expected == 0 || count != expected) {
-        sol_type_error(
+        bone_type_error(
             checker,
-            "SOL-TYPE-016",
+            "BONE-TYPE-016",
             expression->span,
             expected == 0
                 ? "type arguments cannot be applied to a nongeneric declaration"
                 : "explicit type argument count does not match the declaration"
         );
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (base.kind == SOL_TYPE_FUNCTION) return base;
-    SolType *arguments = malloc(count * sizeof(*arguments));
+    if (base.kind == BONE_TYPE_FUNCTION) return base;
+    BoneType *arguments = malloc(count * sizeof(*arguments));
     if (arguments == NULL) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     argument = expression->as.type_application.first_argument;
     bool valid = true;
     for (size_t index = 0; index < count; ++index) {
-        arguments[index] = sol_type_from_id(
+        arguments[index] = bone_type_from_id(
             checker,
             checker->syntax->type_arguments[argument].type
         );
-        valid = valid && arguments[index].kind != SOL_TYPE_ERROR;
+        valid = valid && arguments[index].kind != BONE_TYPE_ERROR;
         argument = checker->syntax->type_arguments[argument].next;
     }
     if (!valid) {
         free(arguments);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    SolType result = sol_type_intern_application(
+    BoneType result = bone_type_intern_application(
         checker,
-        SOL_TYPE_CONSTRUCTOR_USER,
+        BONE_TYPE_CONSTRUCTOR_USER,
         definition,
         arguments,
         count
@@ -3072,119 +3072,119 @@ static SolType sol_type_expression_application(
     return result;
 }
 
-static SolLocalId sol_type_find_local(
-    SolTypeChecker *checker,
-    SolLocalKind kind,
+static BoneLocalId bone_type_find_local(
+    BoneTypeChecker *checker,
+    BoneLocalKind kind,
     size_t syntax_id
 ) {
     for (size_t index = 0; index < checker->hir->local_count; ++index) {
-        const SolHirLocal *local = &checker->hir->locals[index];
+        const BoneHirLocal *local = &checker->hir->locals[index];
         if (local->owner == checker->current_definition
             && local->kind == kind
             && local->syntax_id == syntax_id) {
             return index;
         }
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static bool sol_type_is_capability(SolTypeChecker *checker, SolType type) {
-    return type.kind == SOL_TYPE_NOMINAL
+static bool bone_type_is_capability(BoneTypeChecker *checker, BoneType type) {
+    return type.kind == BONE_TYPE_NOMINAL
         && type.definition < checker->syntax->item_count
-        && checker->syntax->items[type.definition].kind == SOL_ITEM_CAPABILITY;
+        && checker->syntax->items[type.definition].kind == BONE_ITEM_CAPABILITY;
 }
 
-static SolProvenanceId sol_type_path_origin(
-    SolTypeChecker *checker,
-    SolExprId expression_id,
-    const SolProvenanceId *local_origins
+static BoneProvenanceId bone_type_path_origin(
+    BoneTypeChecker *checker,
+    BoneExprId expression_id,
+    const BoneProvenanceId *local_origins
 ) {
-    const SolExpr *expression = &checker->syntax->expressions[expression_id];
-    SolResolution resolution = checker->hir->resolutions[expression_id];
-    if (expression->kind != SOL_EXPR_PATH
-        || resolution.kind != SOL_RESOLUTION_LOCAL
+    const BoneExpr *expression = &checker->syntax->expressions[expression_id];
+    BoneResolution resolution = checker->hir->resolutions[expression_id];
+    if (expression->kind != BONE_EXPR_PATH
+        || resolution.kind != BONE_RESOLUTION_LOCAL
         || resolution.target >= checker->hir->local_count) {
-        return SOL_PROVENANCE_NONE;
+        return BONE_PROVENANCE_NONE;
     }
-    const SolHirLocal *local = &checker->hir->locals[resolution.target];
+    const BoneHirLocal *local = &checker->hir->locals[resolution.target];
     if (local->owner != checker->current_definition
         || resolution.target >= checker->types->local_count) {
-        return SOL_PROVENANCE_NONE;
+        return BONE_PROVENANCE_NONE;
     }
     return local_origins[resolution.target];
 }
 
-static SolProvenanceId sol_type_block_origin(
-    SolTypeChecker *checker,
-    const SolExpr *block,
-    const SolProvenanceId *expression_origins
+static BoneProvenanceId bone_type_block_origin(
+    BoneTypeChecker *checker,
+    const BoneExpr *block,
+    const BoneProvenanceId *expression_origins
 ) {
-    SolProvenanceId result = SOL_PROVENANCE_NONE;
+    BoneProvenanceId result = BONE_PROVENANCE_NONE;
     bool terminated = false;
-    SolStatementId statement_id = block->as.block.first_statement;
+    BoneStatementId statement_id = block->as.block.first_statement;
     size_t traversed = 0;
-    while (statement_id != SOL_AST_NONE && traversed++ < checker->syntax->statement_count) {
-        const SolStatement *statement = &checker->syntax->statements[statement_id];
-        SolExprId value_id = statement->kind == SOL_STATEMENT_LOOP
-                || statement->kind == SOL_STATEMENT_WHILE
+    while (statement_id != BONE_AST_NONE && traversed++ < checker->syntax->statement_count) {
+        const BoneStatement *statement = &checker->syntax->statements[statement_id];
+        BoneExprId value_id = statement->kind == BONE_STATEMENT_LOOP
+                || statement->kind == BONE_STATEMENT_WHILE
             ? statement->as.loop_statement.body
-            : statement->kind == SOL_STATEMENT_BREAK
-                    || statement->kind == SOL_STATEMENT_CONTINUE
-                    || statement->kind == SOL_STATEMENT_UNREACHABLE
-                ? SOL_AST_NONE
-            : statement->kind == SOL_STATEMENT_LET
-                || statement->kind == SOL_STATEMENT_VAR
+            : statement->kind == BONE_STATEMENT_BREAK
+                    || statement->kind == BONE_STATEMENT_CONTINUE
+                    || statement->kind == BONE_STATEMENT_UNREACHABLE
+                ? BONE_AST_NONE
+            : statement->kind == BONE_STATEMENT_LET
+                || statement->kind == BONE_STATEMENT_VAR
             ? statement->as.let_statement.value
-            : statement->kind == SOL_STATEMENT_ASSIGNMENT
+            : statement->kind == BONE_STATEMENT_ASSIGNMENT
                 ? statement->as.assignment.value
-            : statement->kind == SOL_STATEMENT_FAIL
+            : statement->kind == BONE_STATEMENT_FAIL
                 ? statement->as.fail_statement.error
-            : statement->kind == SOL_STATEMENT_PANIC
+            : statement->kind == BONE_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
-            : statement->kind == SOL_STATEMENT_REQUIRE
+            : statement->kind == BONE_STATEMENT_REQUIRE
                 ? statement->as.require_statement.fallback_block
                 : statement->as.expression;
-        if (value_id == SOL_AST_NONE) {
-            if (!terminated) result = SOL_PROVENANCE_NONE;
-            if (statement->kind == SOL_STATEMENT_UNREACHABLE) terminated = true;
+        if (value_id == BONE_AST_NONE) {
+            if (!terminated) result = BONE_PROVENANCE_NONE;
+            if (statement->kind == BONE_STATEMENT_UNREACHABLE) terminated = true;
             statement_id = statement->next;
             continue;
         }
-        SolType value = checker->types->expressions[value_id];
+        BoneType value = checker->types->expressions[value_id];
         if (!terminated) {
-            if (statement->kind == SOL_STATEMENT_EXPRESSION
-                && value.kind != SOL_TYPE_NEVER
-                && value.kind != SOL_TYPE_UNKNOWN
-                && value.kind != SOL_TYPE_ERROR) {
+            if (statement->kind == BONE_STATEMENT_EXPRESSION
+                && value.kind != BONE_TYPE_NEVER
+                && value.kind != BONE_TYPE_UNKNOWN
+                && value.kind != BONE_TYPE_ERROR) {
                 result = expression_origins[value_id];
             } else {
-                result = SOL_PROVENANCE_NONE;
+                result = BONE_PROVENANCE_NONE;
             }
-            terminated = statement->kind == SOL_STATEMENT_RETURN
-                || statement->kind == SOL_STATEMENT_BREAK
-                || statement->kind == SOL_STATEMENT_CONTINUE
-                || statement->kind == SOL_STATEMENT_PANIC
-                || statement->kind == SOL_STATEMENT_FAIL
-                || (statement->kind != SOL_STATEMENT_REQUIRE
-                    && value.kind == SOL_TYPE_NEVER);
+            terminated = statement->kind == BONE_STATEMENT_RETURN
+                || statement->kind == BONE_STATEMENT_BREAK
+                || statement->kind == BONE_STATEMENT_CONTINUE
+                || statement->kind == BONE_STATEMENT_PANIC
+                || statement->kind == BONE_STATEMENT_FAIL
+                || (statement->kind != BONE_STATEMENT_REQUIRE
+                    && value.kind == BONE_TYPE_NEVER);
         }
         statement_id = statement->next;
     }
     return result;
 }
 
-static bool sol_type_join_origin(
-    SolTypeChecker *checker,
-    SolExprId value_id,
-    const SolProvenanceId *expression_origins,
-    SolProvenanceId *origin,
+static bool bone_type_join_origin(
+    BoneTypeChecker *checker,
+    BoneExprId value_id,
+    const BoneProvenanceId *expression_origins,
+    BoneProvenanceId *origin,
     bool *have_value
 ) {
-    SolType value = checker->types->expressions[value_id];
-    if (value.kind == SOL_TYPE_NEVER) return true;
-    SolProvenanceId value_origin = expression_origins[value_id];
-    if (value.kind == SOL_TYPE_UNKNOWN || value.kind == SOL_TYPE_ERROR
-        || value_origin == SOL_PROVENANCE_NONE) {
+    BoneType value = checker->types->expressions[value_id];
+    if (value.kind == BONE_TYPE_NEVER) return true;
+    BoneProvenanceId value_origin = expression_origins[value_id];
+    if (value.kind == BONE_TYPE_UNKNOWN || value.kind == BONE_TYPE_ERROR
+        || value_origin == BONE_PROVENANCE_NONE) {
         return false;
     }
     if (!*have_value) {
@@ -3192,140 +3192,140 @@ static bool sol_type_join_origin(
         *have_value = true;
         return true;
     }
-    *origin = sol_type_union_provenance(checker, *origin, value_origin);
-    return *origin != SOL_PROVENANCE_NONE;
+    *origin = bone_type_union_provenance(checker, *origin, value_origin);
+    return *origin != BONE_PROVENANCE_NONE;
 }
 
-static SolProvenanceId sol_type_join_expression_origin(
-    SolTypeChecker *checker,
-    const SolExpr *expression,
-    const SolProvenanceId *expression_origins
+static BoneProvenanceId bone_type_join_expression_origin(
+    BoneTypeChecker *checker,
+    const BoneExpr *expression,
+    const BoneProvenanceId *expression_origins
 ) {
-    SolProvenanceId origin = SOL_PROVENANCE_NONE;
+    BoneProvenanceId origin = BONE_PROVENANCE_NONE;
     bool have_value = false;
-    if (expression->kind == SOL_EXPR_IF) {
-        if (!sol_type_join_origin(
+    if (expression->kind == BONE_EXPR_IF) {
+        if (!bone_type_join_origin(
                 checker,
                 expression->as.if_expr.then_branch,
                 expression_origins,
                 &origin,
                 &have_value
             )
-            || !sol_type_join_origin(
+            || !bone_type_join_origin(
                 checker,
                 expression->as.if_expr.else_branch,
                 expression_origins,
                 &origin,
                 &have_value
             )) {
-            return SOL_PROVENANCE_NONE;
+            return BONE_PROVENANCE_NONE;
         }
     } else {
-        SolMatchArmId arm_id = expression->as.match_expr.first_arm;
+        BoneMatchArmId arm_id = expression->as.match_expr.first_arm;
         size_t traversed = 0;
-        while (arm_id != SOL_AST_NONE && traversed++ < checker->syntax->match_arm_count) {
-            const SolMatchArm *arm = &checker->syntax->match_arms[arm_id];
-            if (!sol_type_join_origin(
+        while (arm_id != BONE_AST_NONE && traversed++ < checker->syntax->match_arm_count) {
+            const BoneMatchArm *arm = &checker->syntax->match_arms[arm_id];
+            if (!bone_type_join_origin(
                 checker,
                 arm->value,
                 expression_origins,
                 &origin,
                 &have_value
             )) {
-                return SOL_PROVENANCE_NONE;
+                return BONE_PROVENANCE_NONE;
             }
             arm_id = arm->next;
         }
     }
-    return have_value ? origin : SOL_PROVENANCE_NONE;
+    return have_value ? origin : BONE_PROVENANCE_NONE;
 }
 
-static SolExprId sol_type_find_authority_actual(
-    SolTypeChecker *checker,
-    const SolExpr *call,
-    SolParameterId first_parameter,
-    SolParameterId required
+static BoneExprId bone_type_find_authority_actual(
+    BoneTypeChecker *checker,
+    const BoneExpr *call,
+    BoneParameterId first_parameter,
+    BoneParameterId required
 ) {
-    SolParameterId parameter = first_parameter;
-    SolArgumentId argument = call->as.call.first_argument;
+    BoneParameterId parameter = first_parameter;
+    BoneArgumentId argument = call->as.call.first_argument;
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE && parameter != SOL_AST_NONE) {
+    while (argument != BONE_AST_NONE && parameter != BONE_AST_NONE) {
         if (argument >= checker->syntax->argument_count
             || parameter >= checker->syntax->parameter_count
             || traversed++ >= checker->syntax->argument_count) {
-            return SOL_AST_NONE;
+            return BONE_AST_NONE;
         }
-        const SolArgument *actual = &checker->syntax->arguments[argument];
+        const BoneArgument *actual = &checker->syntax->arguments[argument];
         if (parameter == required) return actual->value;
         argument = actual->next;
         parameter = checker->syntax->parameters[parameter].next;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static SolProvenanceId sol_type_expression_origin(
-    SolTypeChecker *checker,
-    SolExprId expression_id,
-    SolType type,
+static BoneProvenanceId bone_type_expression_origin(
+    BoneTypeChecker *checker,
+    BoneExprId expression_id,
+    BoneType type,
     bool capability
 ) {
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
     bool tuple = application != NULL
-        && application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
-    if (capability ? !sol_type_is_capability(checker, type) && !tuple
-                   : type.kind != SOL_TYPE_CAPABILITY_OPERATION && !tuple) {
-        return SOL_PROVENANCE_NONE;
+        && application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE;
+    if (capability ? !bone_type_is_capability(checker, type) && !tuple
+                   : type.kind != BONE_TYPE_CAPABILITY_OPERATION && !tuple) {
+        return BONE_PROVENANCE_NONE;
     }
-    const SolExpr *expression = &checker->syntax->expressions[expression_id];
-    const SolProvenanceId *expression_origins = capability
+    const BoneExpr *expression = &checker->syntax->expressions[expression_id];
+    const BoneProvenanceId *expression_origins = capability
         ? checker->types->expression_capability_origins
         : checker->types->expression_operation_origins;
-    const SolProvenanceId *local_origins = capability
+    const BoneProvenanceId *local_origins = capability
         ? checker->types->local_capability_origins
         : checker->types->local_operation_origins;
-    if (expression->kind == SOL_EXPR_OLD) {
+    if (expression->kind == BONE_EXPR_OLD) {
         return expression_origins[expression->as.old_expression];
     }
-    if (capability && expression->kind == SOL_EXPR_RESULT && checker->in_contract) {
-        if (checker->current_member != SOL_AST_NONE) {
-            const SolCapabilityMember *member
+    if (capability && expression->kind == BONE_EXPR_RESULT && checker->in_contract) {
+        if (checker->current_member != BONE_AST_NONE) {
+            const BoneCapabilityMember *member
                 = &checker->syntax->capability_members[checker->current_member];
             return member->result_authority_from_self
-                ? sol_type_singleton_provenance(
+                ? bone_type_singleton_provenance(
                     checker,
                     checker->syntax->items[member->owner_item].capability_source
                 )
-                : SOL_PROVENANCE_NONE;
+                : BONE_PROVENANCE_NONE;
         }
-        return sol_type_singleton_provenance(
+        return bone_type_singleton_provenance(
             checker,
             checker->syntax->items[
                 checker->current_definition
             ].result_authority_parameter
         );
     }
-    if (expression->kind == SOL_EXPR_TUPLE) {
-        SolProvenanceId origin = SOL_PROVENANCE_NONE;
-        SolArgumentId element = expression->as.tuple.first_element;
+    if (expression->kind == BONE_EXPR_TUPLE) {
+        BoneProvenanceId origin = BONE_PROVENANCE_NONE;
+        BoneArgumentId element = expression->as.tuple.first_element;
         size_t traversed = 0;
-        while (element != SOL_AST_NONE
+        while (element != BONE_AST_NONE
             && element < checker->syntax->argument_count
             && traversed++ < checker->syntax->argument_count) {
-            SolExprId value = checker->syntax->arguments[element].value;
-            if (value >= checker->types->expression_count) return SOL_PROVENANCE_NONE;
-            SolProvenanceId value_origin = expression_origins[value];
-            if (value_origin != SOL_PROVENANCE_NONE) {
-                origin = origin == SOL_PROVENANCE_NONE
+            BoneExprId value = checker->syntax->arguments[element].value;
+            if (value >= checker->types->expression_count) return BONE_PROVENANCE_NONE;
+            BoneProvenanceId value_origin = expression_origins[value];
+            if (value_origin != BONE_PROVENANCE_NONE) {
+                origin = origin == BONE_PROVENANCE_NONE
                     ? value_origin
-                    : sol_type_union_provenance(checker, origin, value_origin);
+                    : bone_type_union_provenance(checker, origin, value_origin);
             }
             element = checker->syntax->arguments[element].next;
         }
         return origin;
     }
-    if (expression->kind == SOL_EXPR_FIELD) {
+    if (expression->kind == BONE_EXPR_FIELD) {
         if (expression_id < checker->types->tuple_projection_count
-            && checker->types->tuple_projections[expression_id] != SOL_AST_NONE) {
+            && checker->types->tuple_projections[expression_id] != BONE_AST_NONE) {
             return expression_origins[expression->as.field.base];
         }
         if (!capability) {
@@ -3333,16 +3333,16 @@ static SolProvenanceId sol_type_expression_origin(
                 expression->as.field.base];
         }
     }
-    if (capability && expression->kind == SOL_EXPR_CALL) {
-        SolExprId callee = expression->as.call.callee;
+    if (capability && expression->kind == BONE_EXPR_CALL) {
+        BoneExprId callee = expression->as.call.callee;
         if (callee < checker->types->expression_count) {
-            SolType callee_type = checker->types->expressions[callee];
-            if (callee_type.kind == SOL_TYPE_FUNCTION
+            BoneType callee_type = checker->types->expressions[callee];
+            if (callee_type.kind == BONE_TYPE_FUNCTION
                 && callee_type.definition < checker->syntax->item_count) {
-                const SolSyntaxItem *function
+                const BoneSyntaxItem *function
                     = &checker->syntax->items[callee_type.definition];
-                if (function->result_authority_parameter != SOL_AST_NONE) {
-                    SolExprId actual = sol_type_find_authority_actual(
+                if (function->result_authority_parameter != BONE_AST_NONE) {
+                    BoneExprId actual = bone_type_find_authority_actual(
                         checker,
                         expression,
                         function->first_parameter,
@@ -3353,7 +3353,7 @@ static SolProvenanceId sol_type_expression_origin(
                     }
                 }
             }
-            if (callee_type.kind == SOL_TYPE_CAPABILITY_OPERATION
+            if (callee_type.kind == BONE_TYPE_CAPABILITY_OPERATION
                 && callee_type.definition < checker->syntax->capability_member_count
                 && checker->syntax->capability_members[
                     callee_type.definition
@@ -3362,20 +3362,20 @@ static SolProvenanceId sol_type_expression_origin(
             }
         }
     }
-    if (capability && expression->kind == SOL_EXPR_RECORD) {
-        SolExprId type_expression = expression->as.record.type;
-        SolResolution resolution = checker->hir->resolutions[type_expression];
-        if (resolution.kind == SOL_RESOLUTION_DEFINITION
+    if (capability && expression->kind == BONE_EXPR_RECORD) {
+        BoneExprId type_expression = expression->as.record.type;
+        BoneResolution resolution = checker->hir->resolutions[type_expression];
+        if (resolution.kind == BONE_RESOLUTION_DEFINITION
             && resolution.target < checker->syntax->item_count) {
-            const SolSyntaxItem *item = &checker->syntax->items[resolution.target];
-            if (item->kind == SOL_ITEM_CAPABILITY
-                && item->capability_source == SOL_AST_NONE
-                && expression->as.record.first_field == SOL_AST_NONE) {
-                return SOL_PROVENANCE_EMPTY;
+            const BoneSyntaxItem *item = &checker->syntax->items[resolution.target];
+            if (item->kind == BONE_ITEM_CAPABILITY
+                && item->capability_source == BONE_AST_NONE
+                && expression->as.record.first_field == BONE_AST_NONE) {
+                return BONE_PROVENANCE_EMPTY;
             }
-            if (item->kind == SOL_ITEM_CAPABILITY
-                && item->capability_source != SOL_AST_NONE) {
-                SolArgumentId field = expression->as.record.first_field;
+            if (item->kind == BONE_ITEM_CAPABILITY
+                && item->capability_source != BONE_AST_NONE) {
+                BoneArgumentId field = expression->as.record.first_field;
                 if (field < checker->syntax->argument_count) {
                     return checker->types->expression_capability_origins[
                         checker->syntax->arguments[field].value
@@ -3384,41 +3384,41 @@ static SolProvenanceId sol_type_expression_origin(
             }
         }
     }
-    if (expression->kind == SOL_EXPR_PATH) {
-        return sol_type_path_origin(checker, expression_id, local_origins);
+    if (expression->kind == BONE_EXPR_PATH) {
+        return bone_type_path_origin(checker, expression_id, local_origins);
     }
-    if (expression->kind == SOL_EXPR_BLOCK) {
-        return sol_type_block_origin(checker, expression, expression_origins);
+    if (expression->kind == BONE_EXPR_BLOCK) {
+        return bone_type_block_origin(checker, expression, expression_origins);
     }
-    if (expression->kind == SOL_EXPR_IF || expression->kind == SOL_EXPR_MATCH) {
-        return sol_type_join_expression_origin(checker, expression, expression_origins);
+    if (expression->kind == BONE_EXPR_IF || expression->kind == BONE_EXPR_MATCH) {
+        return bone_type_join_expression_origin(checker, expression, expression_origins);
     }
-    return SOL_PROVENANCE_NONE;
+    return BONE_PROVENANCE_NONE;
 }
 
-static SolType sol_type_arguments(SolTypeChecker *checker, SolArgumentId argument_id) {
-    SolType last = {.kind = SOL_TYPE_UNIT};
-    while (argument_id != SOL_AST_NONE) {
-        const SolArgument *argument = &checker->syntax->arguments[argument_id];
-        last = sol_type_expression(checker, argument->value);
+static BoneType bone_type_arguments(BoneTypeChecker *checker, BoneArgumentId argument_id) {
+    BoneType last = {.kind = BONE_TYPE_UNIT};
+    while (argument_id != BONE_AST_NONE) {
+        const BoneArgument *argument = &checker->syntax->arguments[argument_id];
+        last = bone_type_expression(checker, argument->value);
         argument_id = argument->next;
     }
     return last;
 }
 
-static bool sol_type_assignment_root(SolTypeChecker *checker, SolExprId expression_id,
-    SolResolution *resolution, bool *projected) {
+static bool bone_type_assignment_root(BoneTypeChecker *checker, BoneExprId expression_id,
+    BoneResolution *resolution, bool *projected) {
     if (expression_id >= checker->syntax->expression_count) return false;
-    SolExprId current = expression_id;
+    BoneExprId current = expression_id;
     *projected = false;
     for (;;) {
-        const SolExpr *node = &checker->syntax->expressions[current];
-        if (node->kind == SOL_EXPR_FIELD) {
-            if (checker->types->field_resolutions[current] == SOL_AST_NONE
-                && checker->types->tuple_projections[current] == SOL_AST_NONE) return false;
+        const BoneExpr *node = &checker->syntax->expressions[current];
+        if (node->kind == BONE_EXPR_FIELD) {
+            if (checker->types->field_resolutions[current] == BONE_AST_NONE
+                && checker->types->tuple_projections[current] == BONE_AST_NONE) return false;
             current = node->as.field.base;
-        } else if (node->kind == SOL_EXPR_BINARY
-            && node->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET) {
+        } else if (node->kind == BONE_EXPR_BINARY
+            && node->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET) {
             /* `base[index]` is a place when its base is one. */
             current = node->as.binary.left;
         } else {
@@ -3427,74 +3427,74 @@ static bool sol_type_assignment_root(SolTypeChecker *checker, SolExprId expressi
         *projected = true;
         if (current >= checker->syntax->expression_count) return false;
     }
-    if (checker->syntax->expressions[current].kind != SOL_EXPR_PATH
+    if (checker->syntax->expressions[current].kind != BONE_EXPR_PATH
         || current >= checker->hir->resolution_count) return false;
     *resolution = checker->hir->resolutions[current];
-    return resolution->kind == SOL_RESOLUTION_LOCAL
+    return resolution->kind == BONE_RESOLUTION_LOCAL
         && resolution->target < checker->hir->local_count;
 }
 
-static bool sol_type_projected_assignment_has_authority(
-    SolTypeChecker *checker, SolType type
+static bool bone_type_projected_assignment_has_authority(
+    BoneTypeChecker *checker, BoneType type
 ) {
-    if (type.kind == SOL_TYPE_SELF || type.kind == SOL_TYPE_CAPABILITY_OPERATION) return true;
+    if (type.kind == BONE_TYPE_SELF || type.kind == BONE_TYPE_CAPABILITY_OPERATION) return true;
     /* A function value that is not a bound operation is data. */
-    if (type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE) return false;
-    SolType expanded[256] = {0};
-    return sol_type_representation_has_capability(checker, type, 0, expanded, false, true);
+    if (type.kind == BONE_TYPE_FUNCTION || type.kind == BONE_TYPE_FUNCTION_SIGNATURE) return false;
+    BoneType expanded[256] = {0};
+    return bone_type_representation_has_capability(checker, type, 0, expanded, false, true);
 }
 
-static SolType sol_type_closed_function_signature(SolTypeChecker *checker,
-    SolType value) {
-    if (value.kind != SOL_TYPE_FUNCTION || value.definition >= checker->syntax->item_count)
+static BoneType bone_type_closed_function_signature(BoneTypeChecker *checker,
+    BoneType value) {
+    if (value.kind != BONE_TYPE_FUNCTION || value.definition >= checker->syntax->item_count)
         return value;
-    const SolSyntaxItem *item = &checker->syntax->items[value.definition];
-    if (item->kind != SOL_ITEM_FUNCTION || sol_type_parameter_count(checker, value.definition)
-            != 0 || item->first_effect_parameter != SOL_AST_NONE) return value;
-    for (SolEffectId effect = item->first_effect; effect != SOL_AST_NONE;
+    const BoneSyntaxItem *item = &checker->syntax->items[value.definition];
+    if (item->kind != BONE_ITEM_FUNCTION || bone_type_parameter_count(checker, value.definition)
+            != 0 || item->first_effect_parameter != BONE_AST_NONE) return value;
+    for (BoneEffectId effect = item->first_effect; effect != BONE_AST_NONE;
             effect = checker->syntax->effects[effect].next) {
         if (!checker->syntax->effects[effect].is_pure) return value;
     }
-    size_t count = 0; SolParameterId parameter = item->first_parameter;
-    while (parameter != SOL_AST_NONE) {
+    size_t count = 0; BoneParameterId parameter = item->first_parameter;
+    while (parameter != BONE_AST_NONE) {
         ++count; parameter = checker->syntax->parameters[parameter].next;
     }
-    SolFunctionType candidate = {.parameter_count = count, .effect_parameter = SOL_AST_NONE,
+    BoneFunctionType candidate = {.parameter_count = count, .effect_parameter = BONE_AST_NONE,
         .result = checker->types->definitions[value.definition]};
     if (count) {
         candidate.parameters = malloc(count * sizeof(*candidate.parameters));
         candidate.accesses = malloc(count * sizeof(*candidate.accesses));
         if (!candidate.parameters || !candidate.accesses) {
             free(candidate.parameters); free(candidate.accesses); checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
     parameter = item->first_parameter;
     for (size_t i = 0; i < count; ++i) {
-        candidate.parameters[i] = sol_type_from_id(checker,
+        candidate.parameters[i] = bone_type_from_id(checker,
             checker->syntax->parameters[parameter].type_id);
         candidate.accesses[i] = checker->syntax->parameters[parameter].access;
         parameter = checker->syntax->parameters[parameter].next;
     }
-    return sol_type_intern_function(checker, candidate);
+    return bone_type_intern_function(checker, candidate);
 }
 
 /* A local exact function remains a direct function unless every call through
  * that binding has callback syntax.  This preserves named-argument direct
  * calls while giving the bounded local callback producer its signature type. */
-static bool sol_type_local_needs_callback_signature(const SolTypeChecker *checker,
-    SolLocalId local) {
+static bool bone_type_local_needs_callback_signature(const BoneTypeChecker *checker,
+    BoneLocalId local) {
     bool callback_use = false;
     for (size_t expression = 0; expression < checker->syntax->expression_count;
             ++expression) {
-        const SolExpr *call = &checker->syntax->expressions[expression];
-        if (call->kind != SOL_EXPR_CALL || call->as.call.callee
+        const BoneExpr *call = &checker->syntax->expressions[expression];
+        if (call->kind != BONE_EXPR_CALL || call->as.call.callee
                 >= checker->hir->resolution_count) continue;
-        const SolResolution *resolution
+        const BoneResolution *resolution
             = &checker->hir->resolutions[call->as.call.callee];
-        if (resolution->kind != SOL_RESOLUTION_LOCAL || resolution->target != local) continue;
-        for (SolArgumentId argument = call->as.call.first_argument;
-                argument != SOL_AST_NONE;) {
+        if (resolution->kind != BONE_RESOLUTION_LOCAL || resolution->target != local) continue;
+        for (BoneArgumentId argument = call->as.call.first_argument;
+                argument != BONE_AST_NONE;) {
             if (argument >= checker->syntax->argument_count
                 || checker->syntax->arguments[argument].is_named) return false;
             argument = checker->syntax->arguments[argument].next;
@@ -3518,29 +3518,29 @@ static bool sol_type_local_needs_callback_signature(const SolTypeChecker *checke
  * body has been checked.
  */
 
-static void sol_type_list_free(SolTypeList *list) {
+static void bone_type_list_free(BoneTypeList *list) {
     free(list->items);
-    *list = (SolTypeList){0};
+    *list = (BoneTypeList){0};
 }
 
-static bool sol_type_list_contains(const SolTypeList *list, SolType type) {
+static bool bone_type_list_contains(const BoneTypeList *list, BoneType type) {
     for (size_t index = 0; index < list->count; ++index) {
-        if (sol_type_exact_equal(list->items[index], type)) return true;
+        if (bone_type_exact_equal(list->items[index], type)) return true;
     }
     return false;
 }
 
 /* Adds a type the list lacks; *added tells whether it did. */
-static bool sol_type_list_add(
-    SolTypeChecker *checker, SolTypeList *list, SolType type, bool *added
+static bool bone_type_list_add(
+    BoneTypeChecker *checker, BoneTypeList *list, BoneType type, bool *added
 ) {
     if (added != NULL) *added = false;
-    if (sol_type_list_contains(list, type)) return true;
+    if (bone_type_list_contains(list, type)) return true;
     if (list->count == list->capacity) {
         size_t capacity = list->capacity == 0 ? 4 : list->capacity * 2;
-        SolType *grown = capacity < list->capacity
+        BoneType *grown = capacity < list->capacity
             || capacity > SIZE_MAX / sizeof(*list->items)
-            || !sol_resource_charge_arena(capacity - list->capacity)
+            || !bone_resource_charge_arena(capacity - list->capacity)
             ? NULL : realloc(list->items, capacity * sizeof(*list->items));
         if (grown == NULL) {
             checker->allocation_failed = true;
@@ -3554,19 +3554,19 @@ static bool sol_type_list_add(
     return true;
 }
 
-static bool sol_type_list_add_all(
-    SolTypeChecker *checker, SolTypeList *list, const SolType *types, size_t count
+static bool bone_type_list_add_all(
+    BoneTypeChecker *checker, BoneTypeList *list, const BoneType *types, size_t count
 ) {
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_type_list_add(checker, list, types[index], NULL)) return false;
+        if (!bone_type_list_add(checker, list, types[index], NULL)) return false;
     }
     return true;
 }
 
-bool sol_type_error_set(
-    const SolTypeTable *table,
-    SolErrorSet set,
-    const SolType **types,
+bool bone_type_error_set(
+    const BoneTypeTable *table,
+    BoneErrorSet set,
+    const BoneType **types,
     size_t *count
 ) {
     if (types != NULL) *types = NULL;
@@ -3580,131 +3580,131 @@ bool sol_type_error_set(
 }
 
 /* Stores a set in the table's error type arena. */
-static SolErrorSet sol_type_store_errors(
-    SolTypeChecker *checker, const SolType *types, size_t count
+static BoneErrorSet bone_type_store_errors(
+    BoneTypeChecker *checker, const BoneType *types, size_t count
 ) {
-    SolTypeTable *table = checker->types;
-    if (count == 0) return (SolErrorSet){table->error_type_count, 0};
+    BoneTypeTable *table = checker->types;
+    if (count == 0) return (BoneErrorSet){table->error_type_count, 0};
     if (count > table->error_type_capacity - table->error_type_count) {
         size_t capacity = table->error_type_capacity == 0 ? 16 : table->error_type_capacity;
         while (capacity - table->error_type_count < count) {
             if (capacity > SIZE_MAX / 2) {
                 checker->allocation_failed = true;
-                return (SolErrorSet){0, 0};
+                return (BoneErrorSet){0, 0};
             }
             capacity *= 2;
         }
-        SolType *grown = capacity > SIZE_MAX / sizeof(*table->error_types)
-            || !sol_resource_charge_arena(capacity - table->error_type_capacity)
+        BoneType *grown = capacity > SIZE_MAX / sizeof(*table->error_types)
+            || !bone_resource_charge_arena(capacity - table->error_type_capacity)
             ? NULL : realloc(table->error_types, capacity * sizeof(*table->error_types));
         if (grown == NULL) {
             checker->allocation_failed = true;
-            return (SolErrorSet){0, 0};
+            return (BoneErrorSet){0, 0};
         }
         table->error_types = grown;
         table->error_type_capacity = capacity;
     }
-    SolErrorSet set = {table->error_type_count, count};
+    BoneErrorSet set = {table->error_type_count, count};
     memcpy(table->error_types + set.offset, types, count * sizeof(*types));
     table->error_type_count += count;
     return set;
 }
 
 /* Writes the source spelling of a type, for diagnostics. */
-static void sol_type_spell(
-    const SolTypeChecker *checker, SolType type, char *buffer, size_t size, size_t depth
+static void bone_type_spell(
+    const BoneTypeChecker *checker, BoneType type, char *buffer, size_t size, size_t depth
 ) {
     if (size == 0) return;
     buffer[0] = '\0';
     const char *fixed = NULL;
     switch (type.kind) {
-        case SOL_TYPE_INT64: fixed = "Int64"; break;
-        case SOL_TYPE_BOOL: fixed = "Bool"; break;
-        case SOL_TYPE_TEXT: fixed = "Text"; break;
-        case SOL_TYPE_UNIT: fixed = "()"; break;
-        case SOL_TYPE_NEVER: fixed = "Never"; break;
+        case BONE_TYPE_INT64: fixed = "Int64"; break;
+        case BONE_TYPE_BOOL: fixed = "Bool"; break;
+        case BONE_TYPE_TEXT: fixed = "Text"; break;
+        case BONE_TYPE_UNIT: fixed = "()"; break;
+        case BONE_TYPE_NEVER: fixed = "Never"; break;
         default: break;
     }
     if (fixed != NULL) {
         snprintf(buffer, size, "%s", fixed);
         return;
     }
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    SolDefId definition = type.kind == SOL_TYPE_NOMINAL ? type.definition
-        : application != NULL && application->constructor == SOL_TYPE_CONSTRUCTOR_USER
-            ? application->definition : SOL_AST_NONE;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    BoneDefId definition = type.kind == BONE_TYPE_NOMINAL ? type.definition
+        : application != NULL && application->constructor == BONE_TYPE_CONSTRUCTOR_USER
+            ? application->definition : BONE_AST_NONE;
     size_t length = 0;
     if (definition < checker->syntax->item_count) {
-        SolSpan name = checker->syntax->items[definition].name;
+        BoneSpan name = checker->syntax->items[definition].name;
         length = (size_t)snprintf(buffer, size, "%.*s",
             (int)(name.end - name.start), checker->source->text + name.start);
-    } else if (type.kind == SOL_TYPE_PARAMETER
+    } else if (type.kind == BONE_TYPE_PARAMETER
         && type.definition < checker->syntax->type_parameter_count) {
-        SolSpan name = checker->syntax->type_parameters[type.definition].name;
+        BoneSpan name = checker->syntax->type_parameters[type.definition].name;
         snprintf(buffer, size, "%.*s",
             (int)(name.end - name.start), checker->source->text + name.start);
         return;
     } else if (application == NULL) {
-        snprintf(buffer, size, "%s", sol_type_name(type));
+        snprintf(buffer, size, "%s", bone_type_name(type));
         return;
     }
-    const SolType *arguments = NULL;
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (application == NULL || depth >= 8 || !sol_type_application_arguments(
+    if (application == NULL || depth >= 8 || !bone_type_application_arguments(
             checker->types, type, &arguments, &count)) return;
-    bool tuple = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
+    bool tuple = application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE;
     for (size_t index = 0; index < count && length < size; ++index) {
         length += (size_t)snprintf(buffer + length, size - length, "%s",
             index != 0 ? ", " : tuple ? "(" : "<");
         if (length >= size) break;
-        sol_type_spell(checker, arguments[index], buffer + length, size - length, depth + 1);
+        bone_type_spell(checker, arguments[index], buffer + length, size - length, depth + 1);
         length += strlen(buffer + length);
     }
     if (length < size) snprintf(buffer + length, size - length, "%s", tuple ? ")" : ">");
 }
 
-static void sol_type_error_named(
-    SolTypeChecker *checker,
+static void bone_type_error_named(
+    BoneTypeChecker *checker,
     const char *code,
-    SolSpan span,
+    BoneSpan span,
     const char *before,
-    SolType type,
+    BoneType type,
     const char *after
 ) {
     char spelling[96];
     char message[320];
-    sol_type_spell(checker, type, spelling, sizeof(spelling), 0);
+    bone_type_spell(checker, type, spelling, sizeof(spelling), 0);
     snprintf(message, sizeof(message), "%s%s%s", before, spelling, after);
-    sol_type_error(checker, code, span, message);
+    bone_type_error(checker, code, span, message);
 }
 
 /* An error is a concrete data value that can be copied: no function, no
    capability and no type that is still a parameter. */
-static bool sol_type_valid_error_type(SolTypeChecker *checker, SolType type) {
-    if (type.kind != SOL_TYPE_INT64 && type.kind != SOL_TYPE_BOOL
-        && type.kind != SOL_TYPE_TEXT && type.kind != SOL_TYPE_UNIT
-        && type.kind != SOL_TYPE_NOMINAL && type.kind != SOL_TYPE_APPLICATION) return false;
-    SolType expanded[256] = {0};
-    return !sol_type_representation_has_capability(
+static bool bone_type_valid_error_type(BoneTypeChecker *checker, BoneType type) {
+    if (type.kind != BONE_TYPE_INT64 && type.kind != BONE_TYPE_BOOL
+        && type.kind != BONE_TYPE_TEXT && type.kind != BONE_TYPE_UNIT
+        && type.kind != BONE_TYPE_NOMINAL && type.kind != BONE_TYPE_APPLICATION) return false;
+    BoneType expanded[256] = {0};
+    return !bone_type_representation_has_capability(
         checker, type, 0, expanded, true, false);
 }
 
 /* The error types a row of effects declares, added to `list`. */
-static void sol_type_declared_errors(
-    SolTypeChecker *checker, SolEffectId effect_id, SolTypeList *list
+static void bone_type_declared_errors(
+    BoneTypeChecker *checker, BoneEffectId effect_id, BoneTypeList *list
 ) {
-    while (effect_id != SOL_AST_NONE) {
-        const SolEffect *effect = &checker->syntax->effects[effect_id];
+    while (effect_id != BONE_AST_NONE) {
+        const BoneEffect *effect = &checker->syntax->effects[effect_id];
         if (effect->is_fails) {
-            SolType type = sol_type_from_id(checker, effect->error_type);
-            if (type.kind == SOL_TYPE_ERROR) {
+            BoneType type = bone_type_from_id(checker, effect->error_type);
+            if (type.kind == BONE_TYPE_ERROR) {
                 /* Reported where the type was resolved. */
-            } else if (!sol_type_valid_error_type(checker, type)) {
-                sol_type_error(checker, "SOL-FAIL-009", effect->argument,
+            } else if (!bone_type_valid_error_type(checker, type)) {
+                bone_type_error(checker, "BONE-FAIL-009", effect->argument,
                     "an error type must be a concrete data type that can be copied: "
                     "it cannot hold a function, a capability or a type parameter");
             } else {
-                sol_type_list_add(checker, list, type, NULL);
+                bone_type_list_add(checker, list, type, NULL);
             }
         }
         effect_id = effect->next;
@@ -3713,68 +3713,68 @@ static void sol_type_declared_errors(
 
 /* Whether the errors of a function are known: it declares its effects, or
    its body has been checked. */
-static bool sol_type_function_errors_known(const SolTypeChecker *checker, SolDefId function) {
+static bool bone_type_function_errors_known(const BoneTypeChecker *checker, BoneDefId function) {
     return function < checker->syntax->item_count
-        && checker->function_error_states[function] == SOL_FUNCTION_ERRORS_KNOWN;
+        && checker->function_error_states[function] == BONE_FUNCTION_ERRORS_KNOWN;
 }
 
 /* What can fail when the current code lets an error propagate. */
-static SolFailureOwner sol_type_failure_owner(const SolTypeChecker *checker) {
-    SolFailureOwner owner = {
-        .kind = SOL_FAILURE_OWNER_FUNCTION,
+static BoneFailureOwner bone_type_failure_owner(const BoneTypeChecker *checker) {
+    BoneFailureOwner owner = {
+        .kind = BONE_FAILURE_OWNER_FUNCTION,
         .index = checker->current_definition,
     };
     if (checker->pure_context != NULL) {
-        owner.kind = SOL_FAILURE_OWNER_PURE;
-    } else if (checker->current_member != SOL_AST_NONE) {
-        owner.kind = SOL_FAILURE_OWNER_MEMBER;
+        owner.kind = BONE_FAILURE_OWNER_PURE;
+    } else if (checker->current_member != BONE_AST_NONE) {
+        owner.kind = BONE_FAILURE_OWNER_MEMBER;
         owner.index = checker->current_member;
-    } else if (checker->current_trait_method != SOL_AST_NONE) {
-        owner.kind = SOL_FAILURE_OWNER_TRAIT_METHOD;
+    } else if (checker->current_trait_method != BONE_AST_NONE) {
+        owner.kind = BONE_FAILURE_OWNER_TRAIT_METHOD;
         owner.index = checker->current_trait_method;
     } else if (checker->current_definition < checker->syntax->item_count
-        && checker->syntax->items[checker->current_definition].kind == SOL_ITEM_TEST) {
-        owner.kind = SOL_FAILURE_OWNER_TEST;
+        && checker->syntax->items[checker->current_definition].kind == BONE_ITEM_TEST) {
+        owner.kind = BONE_FAILURE_OWNER_TEST;
     }
     return owner;
 }
 
 /* Whether the owner's errors are inferred from its body rather than declared. */
-static bool sol_type_failure_owner_inferred(
-    const SolTypeChecker *checker, SolFailureOwner owner
+static bool bone_type_failure_owner_inferred(
+    const BoneTypeChecker *checker, BoneFailureOwner owner
 ) {
-    return owner.kind == SOL_FAILURE_OWNER_FUNCTION
+    return owner.kind == BONE_FAILURE_OWNER_FUNCTION
         && owner.index < checker->syntax->item_count
         && !checker->syntax->items[owner.index].has_effect_clause;
 }
 
 /* The declared error types of a declared owner. */
-static bool sol_type_failure_owner_declares(
-    const SolTypeChecker *checker, SolFailureOwner owner, SolType type
+static bool bone_type_failure_owner_declares(
+    const BoneTypeChecker *checker, BoneFailureOwner owner, BoneType type
 ) {
-    const SolTypeList *list = NULL;
-    SolErrorSet set = {0, 0};
-    if (owner.kind == SOL_FAILURE_OWNER_FUNCTION
+    const BoneTypeList *list = NULL;
+    BoneErrorSet set = {0, 0};
+    if (owner.kind == BONE_FAILURE_OWNER_FUNCTION
         && owner.index < checker->syntax->item_count) {
         list = &checker->function_error_lists[owner.index];
-    } else if (owner.kind == SOL_FAILURE_OWNER_MEMBER
+    } else if (owner.kind == BONE_FAILURE_OWNER_MEMBER
         && owner.index < checker->types->member_error_count) {
         set = checker->types->member_errors[owner.index];
-    } else if (owner.kind == SOL_FAILURE_OWNER_TRAIT_METHOD
+    } else if (owner.kind == BONE_FAILURE_OWNER_TRAIT_METHOD
         && owner.index < checker->types->trait_method_error_count) {
         set = checker->types->trait_method_errors[owner.index];
     }
-    if (list != NULL) return sol_type_list_contains(list, type);
+    if (list != NULL) return bone_type_list_contains(list, type);
     for (size_t index = 0; index < set.count; ++index) {
-        if (sol_type_exact_equal(checker->types->error_types[set.offset + index], type)) {
+        if (bone_type_exact_equal(checker->types->error_types[set.offset + index], type)) {
             return true;
         }
     }
     return false;
 }
 
-static bool sol_type_failure_add_edge(
-    SolTypeChecker *checker, SolDefId from, SolDefId to
+static bool bone_type_failure_add_edge(
+    BoneTypeChecker *checker, BoneDefId from, BoneDefId to
 ) {
     for (size_t index = 0; index < checker->failure_edge_count; ++index) {
         if (checker->failure_edges[index].from == from
@@ -3783,9 +3783,9 @@ static bool sol_type_failure_add_edge(
     if (checker->failure_edge_count == checker->failure_edge_capacity) {
         size_t capacity = checker->failure_edge_capacity == 0
             ? 8 : checker->failure_edge_capacity * 2;
-        SolFailureEdge *grown = capacity < checker->failure_edge_capacity
+        BoneFailureEdge *grown = capacity < checker->failure_edge_capacity
             || capacity > SIZE_MAX / sizeof(*checker->failure_edges)
-            || !sol_resource_charge_arena(capacity - checker->failure_edge_capacity)
+            || !bone_resource_charge_arena(capacity - checker->failure_edge_capacity)
             ? NULL : realloc(checker->failure_edges, capacity * sizeof(*grown));
         if (grown == NULL) {
             checker->allocation_failed = true;
@@ -3794,20 +3794,20 @@ static bool sol_type_failure_add_edge(
         checker->failure_edges = grown;
         checker->failure_edge_capacity = capacity;
     }
-    checker->failure_edges[checker->failure_edge_count++] = (SolFailureEdge){from, to};
+    checker->failure_edges[checker->failure_edge_count++] = (BoneFailureEdge){from, to};
     return true;
 }
 
 /* The errors of a function used as a callee or passed as a value: added to
    `known`, or, while they are still being inferred, the function to `pending`. */
-static void sol_type_function_failure(
-    SolTypeChecker *checker, SolDefId function, SolTypeList *known, SolDefList *pending
+static void bone_type_function_failure(
+    BoneTypeChecker *checker, BoneDefId function, BoneTypeList *known, BoneDefList *pending
 ) {
     if (function >= checker->syntax->item_count
-        || checker->syntax->items[function].kind != SOL_ITEM_FUNCTION) return;
-    if (sol_type_function_errors_known(checker, function)) {
-        const SolTypeList *errors = &checker->function_error_lists[function];
-        sol_type_list_add_all(checker, known, errors->items, errors->count);
+        || checker->syntax->items[function].kind != BONE_ITEM_FUNCTION) return;
+    if (bone_type_function_errors_known(checker, function)) {
+        const BoneTypeList *errors = &checker->function_error_lists[function];
+        bone_type_list_add_all(checker, known, errors->items, errors->count);
         return;
     }
     for (size_t index = 0; index < pending->count; ++index) {
@@ -3821,24 +3821,24 @@ static void sol_type_function_failure(
 }
 
 /* The errors a value of a function type brings to a call it is passed to. */
-static void sol_type_value_failure(
-    SolTypeChecker *checker, SolType type, SolTypeList *known, SolDefList *pending
+static void bone_type_value_failure(
+    BoneTypeChecker *checker, BoneType type, BoneTypeList *known, BoneDefList *pending
 ) {
-    if (type.kind == SOL_TYPE_FUNCTION) {
-        sol_type_function_failure(checker, type.definition, known, pending);
-    } else if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE
+    if (type.kind == BONE_TYPE_FUNCTION) {
+        bone_type_function_failure(checker, type.definition, known, pending);
+    } else if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE
         && type.definition < checker->types->function_type_count) {
-        const SolEffectSet *effects
+        const BoneEffectSet *effects
             = &checker->types->function_types[type.definition].effects;
         for (size_t index = 0; index < effects->count; ++index) {
-            if (effects->atoms[index].argument_kind == SOL_EFFECT_ATOM_ERROR) {
-                sol_type_list_add(checker, known, effects->atoms[index].error, NULL);
+            if (effects->atoms[index].argument_kind == BONE_EFFECT_ATOM_ERROR) {
+                bone_type_list_add(checker, known, effects->atoms[index].error, NULL);
             }
         }
-    } else if (type.kind == SOL_TYPE_CAPABILITY_OPERATION
+    } else if (type.kind == BONE_TYPE_CAPABILITY_OPERATION
         && type.definition < checker->types->member_error_count) {
-        SolErrorSet set = checker->types->member_errors[type.definition];
-        sol_type_list_add_all(checker, known,
+        BoneErrorSet set = checker->types->member_errors[type.definition];
+        bone_type_list_add_all(checker, known,
             set.count == 0 ? NULL : checker->types->error_types + set.offset,
             set.count);
     }
@@ -3849,97 +3849,97 @@ static void sol_type_value_failure(
  * the callee is generic in an effect row, those of each function value passed
  * for a callback parameter whose row is that parameter.
  */
-static void sol_type_call_failure(
-    SolTypeChecker *checker, SolExprId call_id, bool tried,
-    SolTypeList *known, SolDefList *pending
+static void bone_type_call_failure(
+    BoneTypeChecker *checker, BoneExprId call_id, bool tried,
+    BoneTypeList *known, BoneDefList *pending
 ) {
-    const SolExpr *call = &checker->syntax->expressions[call_id];
-    if (call->kind == SOL_EXPR_RECORD_UPDATE) {
+    const BoneExpr *call = &checker->syntax->expressions[call_id];
+    if (call->kind == BONE_EXPR_RECORD_UPDATE) {
         /* An update of a refined type that names an error fails with it
            under `try`, as the type's construction does. */
-        SolDefId updated = sol_type_nominal_definition(
+        BoneDefId updated = bone_type_nominal_definition(
             checker, checker->types->expressions[call_id]);
-        const SolTypeRepresentation *representation = !tried
+        const BoneTypeRepresentation *representation = !tried
             || updated >= checker->types->definition_count
-            || checker->syntax->items[updated].kind != SOL_ITEM_TYPE
-            ? NULL : sol_type_representation(checker->types, updated);
-        if (representation != NULL && representation->error.kind != SOL_TYPE_UNKNOWN) {
-            sol_type_list_add(checker, known, representation->error, NULL);
+            || checker->syntax->items[updated].kind != BONE_ITEM_TYPE
+            ? NULL : bone_type_representation(checker->types, updated);
+        if (representation != NULL && representation->error.kind != BONE_TYPE_UNKNOWN) {
+            bone_type_list_add(checker, known, representation->error, NULL);
         }
         return;
     }
-    SolExprId callee = call->as.call.callee;
+    BoneExprId callee = call->as.call.callee;
     if (callee >= checker->syntax->expression_count) return;
     /* Constructing a refined type that names an error fails with it under
        `try`; without `try` a failed predicate is a defect, not a failure. */
-    SolDefId constructed = checker->types->constructions[call_id].definition;
-    if (constructed != SOL_AST_NONE) {
+    BoneDefId constructed = checker->types->constructions[call_id].definition;
+    if (constructed != BONE_AST_NONE) {
         if (tried && constructed < checker->types->representation_count
             && checker->types->representations[constructed].error.kind
-                != SOL_TYPE_UNKNOWN) {
-            sol_type_list_add(checker, known,
+                != BONE_TYPE_UNKNOWN) {
+            bone_type_list_add(checker, known,
                 checker->types->representations[constructed].error, NULL);
         }
         return;
     }
-    SolType callee_type = checker->types->expressions[callee];
-    const SolMethodResolution *method = &checker->types->method_resolutions[call_id];
-    if (method->kind != SOL_METHOD_RESOLUTION_NONE) {
+    BoneType callee_type = checker->types->expressions[callee];
+    const BoneMethodResolution *method = &checker->types->method_resolutions[call_id];
+    if (method->kind != BONE_METHOD_RESOLUTION_NONE) {
         if (method->requirement < checker->types->trait_method_error_count) {
-            SolErrorSet set = checker->types->trait_method_errors[method->requirement];
-            sol_type_list_add_all(checker, known,
+            BoneErrorSet set = checker->types->trait_method_errors[method->requirement];
+            bone_type_list_add_all(checker, known,
                 set.count == 0 ? NULL : checker->types->error_types + set.offset,
             set.count);
         }
         return;
     }
-    if (callee_type.kind != SOL_TYPE_FUNCTION) {
-        if (callee_type.kind == SOL_TYPE_FUNCTION_SIGNATURE
-            || callee_type.kind == SOL_TYPE_CAPABILITY_OPERATION) {
-            sol_type_value_failure(checker, callee_type, known, pending);
+    if (callee_type.kind != BONE_TYPE_FUNCTION) {
+        if (callee_type.kind == BONE_TYPE_FUNCTION_SIGNATURE
+            || callee_type.kind == BONE_TYPE_CAPABILITY_OPERATION) {
+            bone_type_value_failure(checker, callee_type, known, pending);
         }
         return;
     }
-    SolDefId target = callee_type.definition;
+    BoneDefId target = callee_type.definition;
     if (target >= checker->syntax->item_count
-        || checker->syntax->items[target].kind != SOL_ITEM_FUNCTION) return;
-    sol_type_function_failure(checker, target, known, pending);
-    const SolSyntaxItem *item = &checker->syntax->items[target];
-    if (item->first_effect_parameter == SOL_AST_NONE) return;
+        || checker->syntax->items[target].kind != BONE_ITEM_FUNCTION) return;
+    bone_type_function_failure(checker, target, known, pending);
+    const BoneSyntaxItem *item = &checker->syntax->items[target];
+    if (item->first_effect_parameter == BONE_AST_NONE) return;
     /* Argument i supplies parameter i. */
     size_t traversed = 0;
-    SolParameterId parameter_id = item->first_parameter;
-    for (SolArgumentId argument_id = call->as.call.first_argument;
-        argument_id != SOL_AST_NONE && argument_id < checker->syntax->argument_count
-            && parameter_id != SOL_AST_NONE
+    BoneParameterId parameter_id = item->first_parameter;
+    for (BoneArgumentId argument_id = call->as.call.first_argument;
+        argument_id != BONE_AST_NONE && argument_id < checker->syntax->argument_count
+            && parameter_id != BONE_AST_NONE
             && parameter_id < checker->syntax->parameter_count
             && traversed++ < checker->syntax->argument_count;
         argument_id = checker->syntax->arguments[argument_id].next,
             parameter_id = checker->syntax->parameters[parameter_id].next) {
-        const SolArgument *argument = &checker->syntax->arguments[argument_id];
-        SolType declared = sol_type_from_id(
+        const BoneArgument *argument = &checker->syntax->arguments[argument_id];
+        BoneType declared = bone_type_from_id(
             checker, checker->syntax->parameters[parameter_id].type_id);
-        if (declared.kind != SOL_TYPE_FUNCTION_SIGNATURE
+        if (declared.kind != BONE_TYPE_FUNCTION_SIGNATURE
             || declared.definition >= checker->types->function_type_count
             || checker->types->function_types[declared.definition].effect_parameter
                 != item->first_effect_parameter
             || argument->value >= checker->syntax->expression_count) continue;
-        sol_type_value_failure(checker,
+        bone_type_value_failure(checker,
             checker->types->expressions[argument->value], known, pending);
     }
 }
 
 /* Remembers a checked call so that the rules for `try` are applied to it
    once the errors of every function are known. */
-static void sol_type_record_failure_site(
-    SolTypeChecker *checker, SolExprId call_id, SolExprId try_id
+static void bone_type_record_failure_site(
+    BoneTypeChecker *checker, BoneExprId call_id, BoneExprId try_id
 ) {
     if (checker->failure_site_count == checker->failure_site_capacity) {
         size_t capacity = checker->failure_site_capacity == 0
             ? 32 : checker->failure_site_capacity * 2;
-        SolFailureSite *grown = capacity < checker->failure_site_capacity
+        BoneFailureSite *grown = capacity < checker->failure_site_capacity
             || capacity > SIZE_MAX / sizeof(*checker->failure_sites)
-            || !sol_resource_charge_arena(capacity - checker->failure_site_capacity)
+            || !bone_resource_charge_arena(capacity - checker->failure_site_capacity)
             ? NULL : realloc(checker->failure_sites, capacity * sizeof(*grown));
         if (grown == NULL) {
             checker->allocation_failed = true;
@@ -3948,122 +3948,122 @@ static void sol_type_record_failure_site(
         checker->failure_sites = grown;
         checker->failure_site_capacity = capacity;
     }
-    checker->failure_sites[checker->failure_site_count++] = (SolFailureSite){
+    checker->failure_sites[checker->failure_site_count++] = (BoneFailureSite){
         .call = call_id,
         .try_expression = try_id,
-        .within_try = try_id == SOL_AST_NONE ? checker->try_operand : SOL_AST_NONE,
-        .owner = sol_type_failure_owner(checker),
+        .within_try = try_id == BONE_AST_NONE ? checker->try_operand : BONE_AST_NONE,
+        .owner = bone_type_failure_owner(checker),
         .pure_context = checker->pure_context,
     };
 }
 
 /* The current function misuses failure, so what it is inferred to fail with
    says nothing reliable to its callers. */
-static void sol_type_failure_doubted(SolTypeChecker *checker) {
-    SolFailureOwner owner = sol_type_failure_owner(checker);
+static void bone_type_failure_doubted(BoneTypeChecker *checker) {
+    BoneFailureOwner owner = bone_type_failure_owner(checker);
     if (checker->function_error_doubts != NULL
-        && sol_type_failure_owner_inferred(checker, owner)) {
+        && bone_type_failure_owner_inferred(checker, owner)) {
         checker->function_error_doubts[owner.index] = 1;
     }
 }
 
 /* Whether the call names a function whose inferred errors are in doubt. */
-static bool sol_type_call_doubted(const SolTypeChecker *checker, SolExprId call_id) {
-    const SolExpr *call = &checker->syntax->expressions[call_id];
-    if (call->kind != SOL_EXPR_CALL || checker->function_error_doubts == NULL
+static bool bone_type_call_doubted(const BoneTypeChecker *checker, BoneExprId call_id) {
+    const BoneExpr *call = &checker->syntax->expressions[call_id];
+    if (call->kind != BONE_EXPR_CALL || checker->function_error_doubts == NULL
         || call->as.call.callee >= checker->syntax->expression_count) return false;
-    SolType callee = checker->types->expressions[call->as.call.callee];
-    return callee.kind == SOL_TYPE_FUNCTION
+    BoneType callee = checker->types->expressions[call->as.call.callee];
+    return callee.kind == BONE_TYPE_FUNCTION
         && callee.definition < checker->syntax->item_count
         && checker->function_error_doubts[callee.definition] != 0;
 }
 
 /* An error leaves the current function: one that infers its errors gains
    it; a declared one is checked against it when every site is settled. */
-static void sol_type_failure_propagates(
-    SolTypeChecker *checker, const SolTypeList *known, const SolDefList *pending
+static void bone_type_failure_propagates(
+    BoneTypeChecker *checker, const BoneTypeList *known, const BoneDefList *pending
 ) {
-    SolFailureOwner owner = sol_type_failure_owner(checker);
-    if (!sol_type_failure_owner_inferred(checker, owner)) return;
-    SolTypeList *errors = &checker->function_error_lists[owner.index];
-    sol_type_list_add_all(checker, errors, known->items, known->count);
+    BoneFailureOwner owner = bone_type_failure_owner(checker);
+    if (!bone_type_failure_owner_inferred(checker, owner)) return;
+    BoneTypeList *errors = &checker->function_error_lists[owner.index];
+    bone_type_list_add_all(checker, errors, known->items, known->count);
     for (size_t index = 0; pending != NULL && index < pending->count; ++index) {
-        sol_type_failure_add_edge(checker, owner.index, pending->items[index]);
+        bone_type_failure_add_edge(checker, owner.index, pending->items[index]);
     }
 }
 
 /* `fail <expression>`. */
-static void sol_type_fail_statement(
-    SolTypeChecker *checker, const SolStatement *statement
+static void bone_type_fail_statement(
+    BoneTypeChecker *checker, const BoneStatement *statement
 ) {
-    SolExprId error_id = statement->as.fail_statement.error;
-    SolFailureOwner owner = sol_type_failure_owner(checker);
+    BoneExprId error_id = statement->as.fail_statement.error;
+    BoneFailureOwner owner = bone_type_failure_owner(checker);
     /* With one declared error type that type is what the value is expected
        to be, so the type arguments of a generic error can be left out. */
-    SolType expected = {.kind = SOL_TYPE_UNKNOWN};
-    if (owner.kind == SOL_FAILURE_OWNER_FUNCTION
-        && !sol_type_failure_owner_inferred(checker, owner)
+    BoneType expected = {.kind = BONE_TYPE_UNKNOWN};
+    if (owner.kind == BONE_FAILURE_OWNER_FUNCTION
+        && !bone_type_failure_owner_inferred(checker, owner)
         && checker->function_error_lists[owner.index].count == 1) {
         expected = checker->function_error_lists[owner.index].items[0];
-    } else if (owner.kind == SOL_FAILURE_OWNER_MEMBER
+    } else if (owner.kind == BONE_FAILURE_OWNER_MEMBER
         && checker->types->member_errors[owner.index].count == 1) {
         expected = checker->types->error_types[
             checker->types->member_errors[owner.index].offset];
-    } else if (owner.kind == SOL_FAILURE_OWNER_TRAIT_METHOD
+    } else if (owner.kind == BONE_FAILURE_OWNER_TRAIT_METHOD
         && checker->types->trait_method_errors[owner.index].count == 1) {
         expected = checker->types->error_types[
             checker->types->trait_method_errors[owner.index].offset];
     }
-    SolType error = sol_type_expression_expected(checker, error_id, expected);
-    if (error.kind == SOL_TYPE_ERROR || error.kind == SOL_TYPE_UNKNOWN
-        || error.kind == SOL_TYPE_NEVER) return;
-    SolSpan span = checker->syntax->expressions[error_id].span;
-    if (owner.kind == SOL_FAILURE_OWNER_PURE) {
+    BoneType error = bone_type_expression_expected(checker, error_id, expected);
+    if (error.kind == BONE_TYPE_ERROR || error.kind == BONE_TYPE_UNKNOWN
+        || error.kind == BONE_TYPE_NEVER) return;
+    BoneSpan span = checker->syntax->expressions[error_id].span;
+    if (owner.kind == BONE_FAILURE_OWNER_PURE) {
         char message[160];
         snprintf(message, sizeof(message), "%s cannot fail", checker->pure_context);
-        sol_type_error(checker, "SOL-FAIL-008", statement->span, message);
-    } else if (!sol_type_valid_error_type(checker, error)) {
-        sol_type_error(checker, "SOL-FAIL-009", span,
+        bone_type_error(checker, "BONE-FAIL-008", statement->span, message);
+    } else if (!bone_type_valid_error_type(checker, error)) {
+        bone_type_error(checker, "BONE-FAIL-009", span,
             "an error must be a concrete data value that can be copied: "
             "it cannot hold a function, a capability or a type parameter");
-    } else if (owner.kind == SOL_FAILURE_OWNER_TEST) {
+    } else if (owner.kind == BONE_FAILURE_OWNER_TEST) {
         /* A test whose expression fails is a failed test. */
-    } else if (sol_type_failure_owner_inferred(checker, owner)) {
-        sol_type_list_add(checker, &checker->function_error_lists[owner.index], error, NULL);
-    } else if (!sol_type_failure_owner_declares(checker, owner, error)) {
-        sol_type_error_named(checker, "SOL-FAIL-004", span,
+    } else if (bone_type_failure_owner_inferred(checker, owner)) {
+        bone_type_list_add(checker, &checker->function_error_lists[owner.index], error, NULL);
+    } else if (!bone_type_failure_owner_declares(checker, owner, error)) {
+        bone_type_error_named(checker, "BONE-FAIL-004", span,
             "the enclosing function does not declare this error: add fails<",
             error, "> to its effects");
     }
 }
 
 /* The element type of a `List<T>`; false for any other type. */
-static bool sol_type_list_element(
-    const SolTypeChecker *checker, SolType type, SolType *element
+static bool bone_type_list_element(
+    const BoneTypeChecker *checker, BoneType type, BoneType *element
 ) {
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    const SolType *arguments = NULL;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER
-        || checker->list_definition == SOL_AST_NONE
+    if (application == NULL || application->constructor != BONE_TYPE_CONSTRUCTOR_USER
+        || checker->list_definition == BONE_AST_NONE
         || application->definition != checker->list_definition
-        || !sol_type_application_arguments(checker->types, type, &arguments, &count)
+        || !bone_type_application_arguments(checker->types, type, &arguments, &count)
         || count != 1) return false;
     *element = arguments[0];
     return true;
 }
 
 /* The key and value types of a `Map<K, V>`; false for any other type. */
-static bool sol_type_map_entry(
-    const SolTypeChecker *checker, SolType type, SolType *key, SolType *value
+static bool bone_type_map_entry(
+    const BoneTypeChecker *checker, BoneType type, BoneType *key, BoneType *value
 ) {
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    const SolType *arguments = NULL;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER
-        || checker->map_definition == SOL_AST_NONE
+    if (application == NULL || application->constructor != BONE_TYPE_CONSTRUCTOR_USER
+        || checker->map_definition == BONE_AST_NONE
         || application->definition != checker->map_definition
-        || !sol_type_application_arguments(checker->types, type, &arguments, &count)
+        || !bone_type_application_arguments(checker->types, type, &arguments, &count)
         || count != 2) return false;
     *key = arguments[0];
     *value = arguments[1];
@@ -4071,69 +4071,69 @@ static bool sol_type_map_entry(
 }
 
 /* `List<element>`, or `Map<key, value>` when `value` is given. */
-static SolType sol_type_collection_of(
-    SolTypeChecker *checker, SolType key, const SolType *value
+static BoneType bone_type_collection_of(
+    BoneTypeChecker *checker, BoneType key, const BoneType *value
 ) {
     size_t count = value == NULL ? 1 : 2;
-    SolType *arguments = malloc(count * sizeof(*arguments));
+    BoneType *arguments = malloc(count * sizeof(*arguments));
     if (arguments == NULL) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     arguments[0] = key;
     if (value != NULL) arguments[1] = *value;
-    return sol_type_intern_application(checker, SOL_TYPE_CONSTRUCTOR_USER,
+    return bone_type_intern_application(checker, BONE_TYPE_CONSTRUCTOR_USER,
         value == NULL ? checker->list_definition : checker->map_definition,
         arguments, count);
 }
 
 /* Whether `+` joins two values of the type rather than adding them. */
-static bool sol_type_joinable(const SolTypeChecker *checker, SolType type) {
-    SolType element;
-    return type.kind == SOL_TYPE_TEXT || sol_type_list_element(checker, type, &element);
+static bool bone_type_joinable(const BoneTypeChecker *checker, BoneType type) {
+    BoneType element;
+    return type.kind == BONE_TYPE_TEXT || bone_type_list_element(checker, type, &element);
 }
 
 /* Whether a type declaration is one whose values only the compiler builds. */
-static bool sol_type_is_intrinsic(const SolTypeChecker *checker, SolDefId definition) {
+static bool bone_type_is_intrinsic(const BoneTypeChecker *checker, BoneDefId definition) {
     return definition < checker->syntax->item_count
         && checker->syntax->items[definition].intrinsic.start
             != checker->syntax->items[definition].intrinsic.end;
 }
 
-static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
-    SolType result = {.kind = SOL_TYPE_UNIT};
+static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block) {
+    BoneType result = {.kind = BONE_TYPE_UNIT};
     bool terminated = false;
-    SolStatementId statement_id = block->as.block.first_statement;
+    BoneStatementId statement_id = block->as.block.first_statement;
     size_t traversed = 0;
-    while (statement_id != SOL_AST_NONE && traversed++ < checker->syntax->statement_count) {
-        const SolStatement *statement = &checker->syntax->statements[statement_id];
+    while (statement_id != BONE_AST_NONE && traversed++ < checker->syntax->statement_count) {
+        const BoneStatement *statement = &checker->syntax->statements[statement_id];
         bool statement_reachable = !terminated;
         bool unreachable_loop_transfer = terminated && checker->loop_count != 0;
-        SolTypeLoopFrame saved_loop = unreachable_loop_transfer
-            ? checker->loops[checker->loop_count - 1] : (SolTypeLoopFrame){0};
-        if (statement->kind == SOL_STATEMENT_LOOP
-            || statement->kind == SOL_STATEMENT_WHILE) {
+        BoneTypeLoopFrame saved_loop = unreachable_loop_transfer
+            ? checker->loops[checker->loop_count - 1] : (BoneTypeLoopFrame){0};
+        if (statement->kind == BONE_STATEMENT_LOOP
+            || statement->kind == BONE_STATEMENT_WHILE) {
             bool pushed = checker->loop_overflow == 0 && checker->loop_count < 256;
             if (pushed) {
-                checker->loops[checker->loop_count++] = (SolTypeLoopFrame){0};
+                checker->loops[checker->loop_count++] = (BoneTypeLoopFrame){0};
             } else {
                 ++checker->loop_overflow;
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-007",
+                    "BONE-TYPE-007",
                     statement->span,
                     "nested loops exceed the limit of 256"
                 );
             }
-            SolType condition = {.kind = SOL_TYPE_BOOL};
-            if (statement->kind == SOL_STATEMENT_WHILE) {
-                condition = sol_type_expression(
+            BoneType condition = {.kind = BONE_TYPE_BOOL};
+            if (statement->kind == BONE_STATEMENT_WHILE) {
+                condition = bone_type_expression(
                     checker, statement->as.loop_statement.condition
                 );
-                if (!sol_type_equal(condition, (SolType){.kind = SOL_TYPE_BOOL})) {
-                    sol_type_error(
+                if (!bone_type_equal(condition, (BoneType){.kind = BONE_TYPE_BOOL})) {
+                    bone_type_error(
                         checker,
-                        "SOL-TYPE-003",
+                        "BONE-TYPE-003",
                         checker->syntax->expressions[
                             statement->as.loop_statement.condition
                         ].span,
@@ -4141,67 +4141,67 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                     );
                 }
             }
-            SolTypeLoopFrame condition_transfers = pushed
+            BoneTypeLoopFrame condition_transfers = pushed
                 ? checker->loops[checker->loop_count - 1]
-                : (SolTypeLoopFrame){0};
-            SolLoopInvariantId invariant
+                : (BoneTypeLoopFrame){0};
+            BoneLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
-            while (invariant != SOL_AST_NONE) {
-                const SolLoopInvariant *entry
+            while (invariant != BONE_AST_NONE) {
+                const BoneLoopInvariant *entry
                     = &checker->syntax->loop_invariants[invariant];
                 const char *enclosing_context = checker->pure_context;
                 checker->pure_context = "a loop invariant";
-                SolType predicate = sol_type_expression(checker, entry->expression);
+                BoneType predicate = bone_type_expression(checker, entry->expression);
                 checker->pure_context = enclosing_context;
-                if (predicate.kind != SOL_TYPE_BOOL
-                    && predicate.kind != SOL_TYPE_ERROR) {
-                    sol_type_error(checker, "SOL-CONTRACT-001", entry->span,
+                if (predicate.kind != BONE_TYPE_BOOL
+                    && predicate.kind != BONE_TYPE_ERROR) {
+                    bone_type_error(checker, "BONE-CONTRACT-001", entry->span,
                         "loop invariant must have type Bool");
                 }
                 invariant = entry->next;
             }
-            if (statement->as.loop_statement.decreases != SOL_AST_NONE) {
-                SolExprId decreases = statement->as.loop_statement.decreases;
+            if (statement->as.loop_statement.decreases != BONE_AST_NONE) {
+                BoneExprId decreases = statement->as.loop_statement.decreases;
                 const char *enclosing_context = checker->pure_context;
                 checker->pure_context = "a loop measure";
-                SolType measure = sol_type_expression(checker, decreases);
+                BoneType measure = bone_type_expression(checker, decreases);
                 checker->pure_context = enclosing_context;
-                if (measure.kind != SOL_TYPE_INT64 && measure.kind != SOL_TYPE_ERROR) {
-                    sol_type_error(checker, "SOL-CONTRACT-001",
+                if (measure.kind != BONE_TYPE_INT64 && measure.kind != BONE_TYPE_ERROR) {
+                    bone_type_error(checker, "BONE-CONTRACT-001",
                         checker->syntax->expressions[decreases].span,
                         "loop decreases expression must have type Int64");
                 }
             }
             if (pushed) {
                 /* Proof-only control forms are diagnosed later and cannot create runtime edges. */
-                checker->loops[checker->loop_count - 1] = (SolTypeLoopFrame){0};
+                checker->loops[checker->loop_count - 1] = (BoneTypeLoopFrame){0};
             }
-            SolType body = sol_type_expression(
+            BoneType body = bone_type_expression(
                 checker, statement->as.loop_statement.body
             );
-            SolTypeLoopFrame body_transfers = pushed
+            BoneTypeLoopFrame body_transfers = pushed
                 ? checker->loops[checker->loop_count - 1]
-                : (SolTypeLoopFrame){0};
+                : (BoneTypeLoopFrame){0};
             if (pushed) --checker->loop_count;
             else --checker->loop_overflow;
-            if (body.kind != SOL_TYPE_UNIT && body.kind != SOL_TYPE_NEVER
-                && body.kind != SOL_TYPE_ERROR) {
-                sol_type_error(
+            if (body.kind != BONE_TYPE_UNIT && body.kind != BONE_TYPE_NEVER
+                && body.kind != BONE_TYPE_ERROR) {
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-002",
+                    "BONE-TYPE-002",
                     statement->span,
-                    statement->kind == SOL_STATEMENT_WHILE
+                    statement->kind == BONE_STATEMENT_WHILE
                         ? "a while body must have type Unit"
                         : "a loop body must have type Unit"
                 );
             }
             if (statement_id < checker->types->loop_fact_count) {
-                bool body_reachable = condition.kind != SOL_TYPE_NEVER;
-                checker->types->loop_facts[statement_id] = (SolLoopFact){
+                bool body_reachable = condition.kind != BONE_TYPE_NEVER;
+                checker->types->loop_facts[statement_id] = (BoneLoopFact){
                     .is_loop = true,
                     .reachable_backedge = statement_reachable
                         && (condition_transfers.saw_continue
-                            || (body_reachable && (body.kind != SOL_TYPE_NEVER
+                            || (body_reachable && (body.kind != BONE_TYPE_NEVER
                                     || body_transfers.saw_continue))),
                     .reachable_break = statement_reachable
                         && (condition_transfers.saw_break
@@ -4212,118 +4212,118 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 };
             }
             if (!terminated) {
-                bool falls_through = (statement->kind == SOL_STATEMENT_WHILE
-                        && condition.kind != SOL_TYPE_NEVER)
+                bool falls_through = (statement->kind == BONE_STATEMENT_WHILE
+                        && condition.kind != BONE_TYPE_NEVER)
                     || condition_transfers.saw_break
-                    || (condition.kind != SOL_TYPE_NEVER
+                    || (condition.kind != BONE_TYPE_NEVER
                         && body_transfers.saw_break);
                 result = falls_through
-                    ? (SolType){.kind = SOL_TYPE_UNIT}
-                    : (SolType){.kind = SOL_TYPE_NEVER};
+                    ? (BoneType){.kind = BONE_TYPE_UNIT}
+                    : (BoneType){.kind = BONE_TYPE_NEVER};
                 terminated = !falls_through;
             }
-        } else if (statement->kind == SOL_STATEMENT_FOR) {
+        } else if (statement->kind == BONE_STATEMENT_FOR) {
             /* A `for` loop always ends, and may run no iteration at all, so
                what follows it is reached whatever its body does. */
-            SolType loop = sol_type_expression(checker, statement->as.expression);
+            BoneType loop = bone_type_expression(checker, statement->as.expression);
             if (!terminated) {
-                result = loop.kind == SOL_TYPE_NEVER
-                    ? loop : (SolType){.kind = SOL_TYPE_UNIT};
-                terminated = loop.kind == SOL_TYPE_NEVER;
+                result = loop.kind == BONE_TYPE_NEVER
+                    ? loop : (BoneType){.kind = BONE_TYPE_UNIT};
+                terminated = loop.kind == BONE_TYPE_NEVER;
             }
-        } else if (statement->kind == SOL_STATEMENT_BREAK
-            || statement->kind == SOL_STATEMENT_CONTINUE) {
+        } else if (statement->kind == BONE_STATEMENT_BREAK
+            || statement->kind == BONE_STATEMENT_CONTINUE) {
             if (!terminated && checker->loop_overflow == 0) {
-                SolTypeLoopFrame *loop = &checker->loops[checker->loop_count - 1];
-                if (statement->kind == SOL_STATEMENT_BREAK) {
+                BoneTypeLoopFrame *loop = &checker->loops[checker->loop_count - 1];
+                if (statement->kind == BONE_STATEMENT_BREAK) {
                     loop->saw_break = true;
                 } else {
                     loop->saw_continue = true;
                 }
             }
             if (!terminated) {
-                result = (SolType){.kind = SOL_TYPE_NEVER};
+                result = (BoneType){.kind = BONE_TYPE_NEVER};
                 terminated = true;
             }
-        } else if (statement->kind == SOL_STATEMENT_PANIC) {
-            SolExprId message_id = statement->as.panic_statement.message;
-            SolType message = sol_type_expression(checker, message_id);
-            if (message.kind != SOL_TYPE_TEXT && message.kind != SOL_TYPE_ERROR) {
-                sol_type_error(checker, "SOL-TYPE-002",
+        } else if (statement->kind == BONE_STATEMENT_PANIC) {
+            BoneExprId message_id = statement->as.panic_statement.message;
+            BoneType message = bone_type_expression(checker, message_id);
+            if (message.kind != BONE_TYPE_TEXT && message.kind != BONE_TYPE_ERROR) {
+                bone_type_error(checker, "BONE-TYPE-002",
                     checker->syntax->expressions[message_id].span,
                     "panic message must have type Text");
             }
             if (!terminated) {
-                result = (SolType){.kind = SOL_TYPE_NEVER};
+                result = (BoneType){.kind = BONE_TYPE_NEVER};
                 terminated = true;
             }
-        } else if (statement->kind == SOL_STATEMENT_FAIL) {
-            sol_type_fail_statement(checker, statement);
+        } else if (statement->kind == BONE_STATEMENT_FAIL) {
+            bone_type_fail_statement(checker, statement);
             if (!terminated) {
-                result = (SolType){.kind = SOL_TYPE_NEVER};
+                result = (BoneType){.kind = BONE_TYPE_NEVER};
                 terminated = true;
             }
-        } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
+        } else if (statement->kind == BONE_STATEMENT_UNREACHABLE) {
             if (!terminated) {
-                result = (SolType){.kind = SOL_TYPE_NEVER};
+                result = (BoneType){.kind = BONE_TYPE_NEVER};
                 terminated = true;
             }
-        } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
-            SolExprId condition_id = statement->as.require_statement.condition;
-            SolExprId fallback_id = statement->as.require_statement.fallback_block;
-            SolType condition = sol_type_expression(checker, condition_id);
-            SolType fallback = sol_type_expression(checker, fallback_id);
-            if (condition.kind != SOL_TYPE_BOOL && condition.kind != SOL_TYPE_ERROR) {
-                sol_type_error(checker, "SOL-TYPE-003",
+        } else if (statement->kind == BONE_STATEMENT_REQUIRE) {
+            BoneExprId condition_id = statement->as.require_statement.condition;
+            BoneExprId fallback_id = statement->as.require_statement.fallback_block;
+            BoneType condition = bone_type_expression(checker, condition_id);
+            BoneType fallback = bone_type_expression(checker, fallback_id);
+            if (condition.kind != BONE_TYPE_BOOL && condition.kind != BONE_TYPE_ERROR) {
+                bone_type_error(checker, "BONE-TYPE-003",
                     checker->syntax->expressions[condition_id].span,
                     "require condition must have type Bool");
             }
-            if (fallback.kind != SOL_TYPE_NEVER && fallback.kind != SOL_TYPE_ERROR) {
-                sol_type_error(checker, "SOL-TYPE-002",
+            if (fallback.kind != BONE_TYPE_NEVER && fallback.kind != BONE_TYPE_ERROR) {
+                bone_type_error(checker, "BONE-TYPE-002",
                     checker->syntax->expressions[fallback_id].span,
                     "require fallback must have type Never");
             }
-            if (!terminated) result = (SolType){.kind = SOL_TYPE_UNIT};
-        } else if (statement->kind == SOL_STATEMENT_LET
-            || statement->kind == SOL_STATEMENT_VAR) {
-            SolExprId initializer = statement->as.let_statement.value;
-            SolType declared = statement->as.let_statement.type_id == SOL_AST_NONE
-                ? (SolType){.kind = SOL_TYPE_UNKNOWN}
-                : sol_type_from_id(checker, statement->as.let_statement.type_id);
-            SolType value = sol_type_expression_expected(checker, initializer, declared);
-            if (declared.kind != SOL_TYPE_UNKNOWN
-                && value.kind != SOL_TYPE_NEVER) {
+            if (!terminated) result = (BoneType){.kind = BONE_TYPE_UNIT};
+        } else if (statement->kind == BONE_STATEMENT_LET
+            || statement->kind == BONE_STATEMENT_VAR) {
+            BoneExprId initializer = statement->as.let_statement.value;
+            BoneType declared = statement->as.let_statement.type_id == BONE_AST_NONE
+                ? (BoneType){.kind = BONE_TYPE_UNKNOWN}
+                : bone_type_from_id(checker, statement->as.let_statement.type_id);
+            BoneType value = bone_type_expression_expected(checker, initializer, declared);
+            if (declared.kind != BONE_TYPE_UNKNOWN
+                && value.kind != BONE_TYPE_NEVER) {
                 /* `let name: Type = value`: the binding has the declared type. */
-                if (declared.kind != SOL_TYPE_ERROR
-                    && !sol_type_assignable(checker, declared, value, initializer)) {
-                    sol_type_error(checker, "SOL-TYPE-002", statement->span,
+                if (declared.kind != BONE_TYPE_ERROR
+                    && !bone_type_assignable(checker, declared, value, initializer)) {
+                    bone_type_error(checker, "BONE-TYPE-002", statement->span,
                         "initializer does not have the binding's declared type");
                 }
                 value = declared;
             }
-            SolLocalId local = sol_type_find_local(
+            BoneLocalId local = bone_type_find_local(
                 checker,
-                SOL_LOCAL_BINDING,
+                BONE_LOCAL_BINDING,
                 statement_id
             );
             /* A generic function has no one type to be a value of. */
-            if (value.kind == SOL_TYPE_FUNCTION
+            if (value.kind == BONE_TYPE_FUNCTION
                 && value.definition < checker->syntax->item_count
-                && (sol_type_parameter_count(checker, value.definition) != 0
+                && (bone_type_parameter_count(checker, value.definition) != 0
                     || checker->syntax->items[value.definition].first_effect_parameter
-                        != SOL_AST_NONE)) {
-                sol_type_error(checker, "SOL-TYPE-020",
+                        != BONE_AST_NONE)) {
+                bone_type_error(checker, "BONE-TYPE-020",
                     checker->syntax->expressions[initializer].span,
                     "a generic function is not a value: call it, or wrap the call in "
                     "a function with concrete types");
-                value = (SolType){.kind = SOL_TYPE_ERROR};
+                value = (BoneType){.kind = BONE_TYPE_ERROR};
             }
             /* A `var` initialized with a named function holds any function of
                that signature, so that another one can be assigned to it. */
-            if (local != SOL_AST_NONE && (statement->kind == SOL_STATEMENT_VAR
-                    || sol_type_local_needs_callback_signature(checker, local)))
-                value = sol_type_closed_function_signature(checker, value);
-            if (local != SOL_AST_NONE) {
+            if (local != BONE_AST_NONE && (statement->kind == BONE_STATEMENT_VAR
+                    || bone_type_local_needs_callback_signature(checker, local)))
+                value = bone_type_closed_function_signature(checker, value);
+            if (local != BONE_AST_NONE) {
                 checker->types->locals[local] = value;
                 checker->types->local_capability_origins[local]
                     = checker->types->expression_capability_origins[initializer];
@@ -4331,103 +4331,103 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                     = checker->types->expression_operation_origins[initializer];
             }
             if (!terminated) {
-                result = value.kind == SOL_TYPE_NEVER
+                result = value.kind == BONE_TYPE_NEVER
                     ? value
-                    : (SolType){.kind = SOL_TYPE_UNIT};
-                terminated = value.kind == SOL_TYPE_NEVER;
+                    : (BoneType){.kind = BONE_TYPE_UNIT};
+                terminated = value.kind == BONE_TYPE_NEVER;
             }
-        } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
-            SolExprId target_id = statement->as.assignment.target;
-            SolExprId value_id = statement->as.assignment.value;
-            SolResolution resolution = {.kind = SOL_RESOLUTION_ERROR};
+        } else if (statement->kind == BONE_STATEMENT_ASSIGNMENT) {
+            BoneExprId target_id = statement->as.assignment.target;
+            BoneExprId value_id = statement->as.assignment.value;
+            BoneResolution resolution = {.kind = BONE_RESOLUTION_ERROR};
             bool projected = false;
-            SolType target_type = sol_type_expression(checker, target_id);
-            bool has_root = sol_type_assignment_root(checker, target_id,
+            BoneType target_type = bone_type_expression(checker, target_id);
+            bool has_root = bone_type_assignment_root(checker, target_id,
                 &resolution, &projected);
-            const SolHirLocal *root = has_root
+            const BoneHirLocal *root = has_root
                 ? &checker->hir->locals[resolution.target] : NULL;
             bool mutable_binding = root != NULL
-                && root->kind == SOL_LOCAL_BINDING && root->mutable
-                && root->access == SOL_ACCESS_OWNED;
+                && root->kind == BONE_LOCAL_BINDING && root->mutable
+                && root->access == BONE_ACCESS_OWNED;
             bool exclusive_parameter = root != NULL
-                && root->kind == SOL_LOCAL_PARAMETER
-                && root->access == SOL_ACCESS_EXCLUSIVE;
+                && root->kind == BONE_LOCAL_PARAMETER
+                && root->access == BONE_ACCESS_EXCLUSIVE;
             bool valid_target = root != NULL
                 && root->owner == checker->current_definition
                 && (mutable_binding || exclusive_parameter);
             if (!valid_target) {
-                sol_type_error(checker, "SOL-TYPE-025", statement->span,
+                bone_type_error(checker, "BONE-TYPE-025", statement->span,
                     "assignment target must be a mutable local or inout parameter place");
             }
-            bool compound = statement->as.assignment.operator_kind != SOL_TOKEN_EQUAL;
+            bool compound = statement->as.assignment.operator_kind != BONE_TOKEN_EQUAL;
             /* `p op= e` is `p = p op e`: arithmetic on Int64, and for `+=`
                whatever else `+` joins. */
-            bool joined = statement->as.assignment.operator_kind == SOL_TOKEN_PLUS_EQUAL
-                && sol_type_joinable(checker, target_type);
-            SolType expected = compound && !joined
-                ? (SolType){.kind = SOL_TYPE_INT64} : target_type;
-            SolType value = sol_type_expression_expected(checker, value_id, expected);
+            bool joined = statement->as.assignment.operator_kind == BONE_TOKEN_PLUS_EQUAL
+                && bone_type_joinable(checker, target_type);
+            BoneType expected = compound && !joined
+                ? (BoneType){.kind = BONE_TYPE_INT64} : target_type;
+            BoneType value = bone_type_expression_expected(checker, value_id, expected);
             bool assignable = valid_target
-                && (!compound || joined || target_type.kind == SOL_TYPE_INT64)
-                && (!compound || joined || value.kind == SOL_TYPE_INT64
-                    || value.kind == SOL_TYPE_NEVER
-                    || value.kind == SOL_TYPE_ERROR)
-                && sol_type_assignable(checker, expected, value, value_id);
+                && (!compound || joined || target_type.kind == BONE_TYPE_INT64)
+                && (!compound || joined || value.kind == BONE_TYPE_INT64
+                    || value.kind == BONE_TYPE_NEVER
+                    || value.kind == BONE_TYPE_ERROR)
+                && bone_type_assignable(checker, expected, value, value_id);
             if (valid_target && !assignable) {
-                sol_type_error(checker, "SOL-TYPE-002", statement->span,
+                bone_type_error(checker, "BONE-TYPE-002", statement->span,
                     "assignment value is not assignable to the mutable local's fixed type");
             }
             if (assignable && !projected
-                && value.kind != SOL_TYPE_NEVER
-                && (sol_type_projected_assignment_has_authority(checker, target_type)
-                    || sol_type_projected_assignment_has_authority(checker, value))
+                && value.kind != BONE_TYPE_NEVER
+                && (bone_type_projected_assignment_has_authority(checker, target_type)
+                    || bone_type_projected_assignment_has_authority(checker, value))
                 && checker->types->expression_capability_origins[target_id]
-                    == SOL_PROVENANCE_NONE
+                    == BONE_PROVENANCE_NONE
                 && checker->types->expression_operation_origins[target_id]
-                    == SOL_PROVENANCE_NONE
+                    == BONE_PROVENANCE_NONE
                 && checker->types->expression_capability_origins[value_id]
-                    == SOL_PROVENANCE_NONE
+                    == BONE_PROVENANCE_NONE
                 && checker->types->expression_operation_origins[value_id]
-                    == SOL_PROVENANCE_NONE) {
-                sol_type_error(checker, "SOL-AUTHORITY-001", statement->span,
+                    == BONE_PROVENANCE_NONE) {
+                bone_type_error(checker, "BONE-AUTHORITY-001", statement->span,
                     "whole assignment cannot replace untracked nested authority");
-            } else if (assignable && projected && value.kind != SOL_TYPE_NEVER
-                && (sol_type_projected_assignment_has_authority(checker, target_type)
-                    || sol_type_projected_assignment_has_authority(checker, value)
+            } else if (assignable && projected && value.kind != BONE_TYPE_NEVER
+                && (bone_type_projected_assignment_has_authority(checker, target_type)
+                    || bone_type_projected_assignment_has_authority(checker, value)
                     || checker->types->expression_capability_origins[target_id]
-                        != SOL_PROVENANCE_NONE
+                        != BONE_PROVENANCE_NONE
                     || checker->types->expression_capability_origins[value_id]
-                        != SOL_PROVENANCE_NONE)) {
-                sol_type_error(checker, "SOL-AUTHORITY-001", statement->span,
+                        != BONE_PROVENANCE_NONE)) {
+                bone_type_error(checker, "BONE-AUTHORITY-001", statement->span,
                     "projected assignment of authority-bearing values is unsupported");
-            } else if (assignable && !projected && value.kind != SOL_TYPE_NEVER
+            } else if (assignable && !projected && value.kind != BONE_TYPE_NEVER
                 && (checker->types->expression_capability_origins[value_id]
                         != checker->types->local_capability_origins[resolution.target]
                     || checker->types->expression_operation_origins[value_id]
                         != checker->types->local_operation_origins[resolution.target])) {
-                sol_type_error(checker, "SOL-AUTHORITY-001", statement->span,
+                bone_type_error(checker, "BONE-AUTHORITY-001", statement->span,
                     "assignment changes the mutable local's authority provenance");
             }
             if (!terminated) {
-                result = value.kind == SOL_TYPE_NEVER
-                    ? value : (SolType){.kind = SOL_TYPE_UNIT};
-                terminated = value.kind == SOL_TYPE_NEVER;
+                result = value.kind == BONE_TYPE_NEVER
+                    ? value : (BoneType){.kind = BONE_TYPE_UNIT};
+                terminated = value.kind == BONE_TYPE_NEVER;
             }
         } else {
-            SolType value = statement->kind == SOL_STATEMENT_RETURN
-                ? sol_type_expression_expected(
+            BoneType value = statement->kind == BONE_STATEMENT_RETURN
+                ? bone_type_expression_expected(
                     checker, statement->as.expression, checker->expected_return
                 )
-                : (statement->kind == SOL_STATEMENT_EXPRESSION
-                        && statement->next == SOL_AST_NONE && !terminated
-                        && checker->contextual_expected.kind != SOL_TYPE_UNKNOWN)
-                    ? sol_type_expression_expected(checker, statement->as.expression,
+                : (statement->kind == BONE_STATEMENT_EXPRESSION
+                        && statement->next == BONE_AST_NONE && !terminated
+                        && checker->contextual_expected.kind != BONE_TYPE_UNKNOWN)
+                    ? bone_type_expression_expected(checker, statement->as.expression,
                         checker->contextual_expected)
-                    : sol_type_expression(checker, statement->as.expression);
-            if (statement->kind == SOL_STATEMENT_RETURN) {
-                SolParameterId expected_authority = SOL_AST_NONE;
-                if (checker->current_member != SOL_AST_NONE) {
-                    const SolCapabilityMember *member
+                    : bone_type_expression(checker, statement->as.expression);
+            if (statement->kind == BONE_STATEMENT_RETURN) {
+                BoneParameterId expected_authority = BONE_AST_NONE;
+                if (checker->current_member != BONE_AST_NONE) {
+                    const BoneCapabilityMember *member
                         = &checker->syntax->capability_members[checker->current_member];
                     if (member->result_authority_from_self) {
                         expected_authority = checker->syntax->items[
@@ -4439,22 +4439,22 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                         checker->current_definition
                     ].result_authority_parameter;
                 }
-                if (expected_authority != SOL_AST_NONE
-                    && !sol_type_provenance_is_singleton(
+                if (expected_authority != BONE_AST_NONE
+                    && !bone_type_provenance_is_singleton(
                         checker->types,
                         checker->types->expression_capability_origins[
                             statement->as.expression
                         ],
                         expected_authority
                     )) {
-                    sol_type_error(
+                    bone_type_error(
                         checker,
-                        "SOL-AUTHORITY-001",
+                        "BONE-AUTHORITY-001",
                         statement->span,
                         "returned capability does not derive from the declared authority source"
                     );
                 }
-                if (!sol_type_assignable(
+                if (!bone_type_assignable(
                     checker,
                     checker->expected_return,
                     value,
@@ -4465,18 +4465,18 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                         message,
                         sizeof(message),
                         "return type mismatch: expected %s, found %s",
-                        sol_type_name(checker->expected_return),
-                        sol_type_name(value)
+                        bone_type_name(checker->expected_return),
+                        bone_type_name(value)
                     );
-                    sol_type_error(checker, "SOL-TYPE-004", statement->span, message);
+                    bone_type_error(checker, "BONE-TYPE-004", statement->span, message);
                 }
                 if (!terminated) {
-                    result = (SolType){.kind = SOL_TYPE_NEVER};
+                    result = (BoneType){.kind = BONE_TYPE_NEVER};
                     terminated = true;
                 }
             } else if (!terminated) {
                 result = value;
-                terminated = value.kind == SOL_TYPE_NEVER;
+                terminated = value.kind == BONE_TYPE_NEVER;
             }
         }
         if (unreachable_loop_transfer && checker->loop_count != 0) {
@@ -4490,21 +4490,21 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
 typedef struct {
     size_t last;
     bool reported;
-} SolArgumentOrder;
+} BoneArgumentOrder;
 
 /* Named arguments are written in declaration order, so the written order is
    the evaluation order. Reported once per call, at the first argument that
    names a parameter declared before an earlier argument's. */
-static void sol_type_argument_order(
-    SolTypeChecker *checker,
-    SolArgumentOrder *order,
-    const SolArgument *argument,
+static void bone_type_argument_order(
+    BoneTypeChecker *checker,
+    BoneArgumentOrder *order,
+    const BoneArgument *argument,
     size_t matched
 ) {
     if (matched == SIZE_MAX) return;
     if (order->last != SIZE_MAX && matched < order->last) {
         if (!order->reported) {
-            sol_type_error(checker, "SOL-TYPE-030", argument->name,
+            bone_type_error(checker, "BONE-TYPE-030", argument->name,
                 "named arguments must be written in declaration order");
         }
         order->reported = true;
@@ -4513,29 +4513,29 @@ static void sol_type_argument_order(
     order->last = matched;
 }
 
-static SolResolution sol_type_callee_resolution(
-    SolTypeChecker *checker,
-    SolExprId callee_id
+static BoneResolution bone_type_callee_resolution(
+    BoneTypeChecker *checker,
+    BoneExprId callee_id
 ) {
-    const SolExpr *callee = &checker->syntax->expressions[callee_id];
-    while (callee->kind == SOL_EXPR_TYPE_APPLICATION) {
+    const BoneExpr *callee = &checker->syntax->expressions[callee_id];
+    while (callee->kind == BONE_EXPR_TYPE_APPLICATION) {
         callee_id = callee->as.type_application.base;
         callee = &checker->syntax->expressions[callee_id];
     }
-    if (callee->kind == SOL_EXPR_PATH) {
-        return sol_type_path_resolution(checker->hir, checker->types, callee_id);
+    if (callee->kind == BONE_EXPR_PATH) {
+        return bone_type_path_resolution(checker->hir, checker->types, callee_id);
     }
-    return (SolResolution){.kind = SOL_RESOLUTION_NOT_APPLICABLE};
+    return (BoneResolution){.kind = BONE_RESOLUTION_NOT_APPLICABLE};
 }
 
-static bool sol_type_record_call_instantiation(
-    SolTypeChecker *checker,
-    SolExprId expression,
-    SolDefId function,
-    const SolType *arguments,
+static bool bone_type_record_call_instantiation(
+    BoneTypeChecker *checker,
+    BoneExprId expression,
+    BoneDefId function,
+    const BoneType *arguments,
     size_t count
 ) {
-    SolTypeTable *table = checker->types;
+    BoneTypeTable *table = checker->types;
     size_t required = table->call_instantiation_argument_count + count;
     if (required > table->call_instantiation_argument_capacity) {
         size_t capacity = table->call_instantiation_argument_capacity == 0
@@ -4552,12 +4552,12 @@ static bool sol_type_record_call_instantiation(
             checker->allocation_failed = true;
             return false;
         }
-        if (!sol_resource_charge_arena(
+        if (!bone_resource_charge_arena(
             capacity - table->call_instantiation_argument_capacity)) {
             checker->allocation_failed = true;
             return false;
         }
-        SolType *grown = realloc(
+        BoneType *grown = realloc(
             table->call_instantiation_arguments,
             capacity * sizeof(*table->call_instantiation_arguments)
         );
@@ -4568,7 +4568,7 @@ static bool sol_type_record_call_instantiation(
         table->call_instantiation_arguments = grown;
         table->call_instantiation_argument_capacity = capacity;
     }
-    table->call_instantiations[expression] = (SolCallInstantiation){
+    table->call_instantiations[expression] = (BoneCallInstantiation){
         .function = function,
         .argument_offset = table->call_instantiation_argument_count,
         .argument_count = count,
@@ -4582,21 +4582,21 @@ static bool sol_type_record_call_instantiation(
     return true;
 }
 
-static bool sol_type_marked(SolSpan marker) {
+static bool bone_type_marked(BoneSpan marker) {
     return marker.end > marker.start;
 }
 
 /* An argument is written `inout` exactly when its parameter is inout. The
    parameter is named, or for a function value numbered from 1 by position. */
-static void sol_type_argument_marker(
-    SolTypeChecker *checker,
-    const SolArgument *argument,
-    SolAccessMode access,
-    SolSpan name,
+static void bone_type_argument_marker(
+    BoneTypeChecker *checker,
+    const BoneArgument *argument,
+    BoneAccessMode access,
+    BoneSpan name,
     size_t position
 ) {
-    bool marked = sol_type_marked(argument->inout_marker);
-    if (marked == (access == SOL_ACCESS_EXCLUSIVE)) return;
+    bool marked = bone_type_marked(argument->inout_marker);
+    if (marked == (access == BONE_ACCESS_EXCLUSIVE)) return;
     char parameter[160];
     if (name.end > name.start) {
         snprintf(parameter, sizeof(parameter), "parameter '%.*s'",
@@ -4605,66 +4605,66 @@ static void sol_type_argument_marker(
         snprintf(parameter, sizeof(parameter), "parameter %zu", position + 1);
     }
     if (marked) {
-        sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+        bone_diagnostics_add(checker->diagnostics, "BONE-TYPE-039", BONE_SEVERITY_ERROR,
             argument->inout_marker,
             "%s is not inout, so its argument is not written 'inout'", parameter);
     } else {
-        sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+        bone_diagnostics_add(checker->diagnostics, "BONE-TYPE-039", BONE_SEVERITY_ERROR,
             checker->syntax->expressions[argument->value].span,
             "the argument to inout %s must be written 'inout'", parameter);
     }
 }
 
 /* A constructor has no inout parameters. */
-static void sol_type_unmarked_arguments(SolTypeChecker *checker, SolArgumentId argument) {
+static void bone_type_unmarked_arguments(BoneTypeChecker *checker, BoneArgumentId argument) {
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE && argument < checker->syntax->argument_count
+    while (argument != BONE_AST_NONE && argument < checker->syntax->argument_count
         && traversed++ < checker->syntax->argument_count) {
-        const SolArgument *actual = &checker->syntax->arguments[argument];
-        if (sol_type_marked(actual->inout_marker)) {
-            sol_type_error(checker, "SOL-TYPE-039", actual->inout_marker,
+        const BoneArgument *actual = &checker->syntax->arguments[argument];
+        if (bone_type_marked(actual->inout_marker)) {
+            bone_type_error(checker, "BONE-TYPE-039", actual->inout_marker,
                 "a constructor has no inout parameters, so no argument is written 'inout'");
         }
         argument = actual->next;
     }
 }
 
-static SolType sol_type_method_call(
-    SolTypeChecker *checker,
-    SolExprId call_id,
-    const SolExpr *call,
-    SolTraitMethodId method_id
+static BoneType bone_type_method_call(
+    BoneTypeChecker *checker,
+    BoneExprId call_id,
+    const BoneExpr *call,
+    BoneTraitMethodId method_id
 ) {
-    SolExprId callee_id = call->as.call.callee;
-    const SolExpr *callee = &checker->syntax->expressions[callee_id];
-    SolType receiver = sol_type_expression(checker, callee->as.field.base);
-    SolDefId trait = SOL_AST_NONE;
-    SolDefId implementation = SOL_AST_NONE;
-    (void)sol_type_resolve_method(
+    BoneExprId callee_id = call->as.call.callee;
+    const BoneExpr *callee = &checker->syntax->expressions[callee_id];
+    BoneType receiver = bone_type_expression(checker, callee->as.field.base);
+    BoneDefId trait = BONE_AST_NONE;
+    BoneDefId implementation = BONE_AST_NONE;
+    (void)bone_type_resolve_method(
         checker, receiver, callee->as.field.name, &trait, &implementation
     );
-    SolTraitMethodId requirement_id = sol_type_find_trait_method(
+    BoneTraitMethodId requirement_id = bone_type_find_trait_method(
         checker, trait, callee->as.field.name
     );
-    const SolTraitMethod *signature = &checker->syntax->trait_methods[requirement_id];
-    SolParameterId parameter = signature->first_parameter;
-    SolType self_type = sol_type_replace_self(
-        checker, sol_type_from_id(checker, checker->syntax->parameters[parameter].type_id), receiver
+    const BoneTraitMethod *signature = &checker->syntax->trait_methods[requirement_id];
+    BoneParameterId parameter = signature->first_parameter;
+    BoneType self_type = bone_type_replace_self(
+        checker, bone_type_from_id(checker, checker->syntax->parameters[parameter].type_id), receiver
     );
-    if (!sol_type_equal(self_type, receiver)) {
-        sol_type_error(checker, "SOL-TYPE-021", callee->span,
+    if (!bone_type_equal(self_type, receiver)) {
+        bone_type_error(checker, "BONE-TYPE-021", callee->span,
             "method receiver does not match the implementation target");
     }
-    bool receiver_inout = checker->syntax->parameters[parameter].access == SOL_ACCESS_EXCLUSIVE;
-    if (receiver_inout != sol_type_marked(call->as.call.receiver_marker)) {
+    bool receiver_inout = checker->syntax->parameters[parameter].access == BONE_ACCESS_EXCLUSIVE;
+    if (receiver_inout != bone_type_marked(call->as.call.receiver_marker)) {
         int length = (int)(callee->as.field.name.end - callee->as.field.name.start);
         const char *text = checker->source->text + callee->as.field.name.start;
         if (receiver_inout) {
-            sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+            bone_diagnostics_add(checker->diagnostics, "BONE-TYPE-039", BONE_SEVERITY_ERROR,
                 call->span, "the receiver of '%.*s' is inout: write 'inout' before the call",
                 length, text);
         } else {
-            sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+            bone_diagnostics_add(checker->diagnostics, "BONE-TYPE-039", BONE_SEVERITY_ERROR,
                 call->as.call.receiver_marker,
                 "the receiver of '%.*s' is not inout, so the call is not written 'inout'",
                 length, text);
@@ -4672,38 +4672,38 @@ static SolType sol_type_method_call(
     }
     parameter = checker->syntax->parameters[parameter].next;
     size_t parameter_count = 0;
-    SolParameterId parameter_id = parameter;
-    while (parameter_id != SOL_AST_NONE) {
+    BoneParameterId parameter_id = parameter;
+    while (parameter_id != BONE_AST_NONE) {
         ++parameter_count;
         parameter_id = checker->syntax->parameters[parameter_id].next;
     }
-    SolParameterId *parameter_ids = parameter_count == 0
+    BoneParameterId *parameter_ids = parameter_count == 0
         ? NULL : malloc(parameter_count * sizeof(*parameter_ids));
     bool *used = parameter_count == 0 ? NULL : calloc(parameter_count, sizeof(*used));
     if (parameter_count != 0 && (parameter_ids == NULL || used == NULL)) {
         free(parameter_ids);
         free(used);
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     parameter_id = parameter;
     for (size_t index = 0; index < parameter_count; ++index) {
         parameter_ids[index] = parameter_id;
         parameter_id = checker->syntax->parameters[parameter_id].next;
     }
-    SolArgumentId argument = call->as.call.first_argument;
+    BoneArgumentId argument = call->as.call.first_argument;
     size_t argument_count = 0;
     size_t positional_index = 0;
     bool seen_named = false;
-    SolArgumentOrder order = {SIZE_MAX, false};
-    while (argument != SOL_AST_NONE) {
+    BoneArgumentOrder order = {SIZE_MAX, false};
+    while (argument != BONE_AST_NONE) {
         ++argument_count;
-        const SolArgument *actual = &checker->syntax->arguments[argument];
+        const BoneArgument *actual = &checker->syntax->arguments[argument];
         size_t matched = SIZE_MAX;
         if (actual->is_named) {
             seen_named = true;
             for (size_t index = 0; index < parameter_count; ++index) {
-                if (sol_type_name_equal(
+                if (bone_type_name_equal(
                     checker->source,
                     checker->syntax->parameters[parameter_ids[index]].name,
                     actual->name
@@ -4713,42 +4713,42 @@ static SolType sol_type_method_call(
                 }
             }
             if (matched == SIZE_MAX) {
-                sol_type_error(checker, "SOL-TYPE-012", actual->name,
+                bone_type_error(checker, "BONE-TYPE-012", actual->name,
                     "named argument does not match a parameter");
             }
-            sol_type_argument_order(checker, &order, actual, matched);
+            bone_type_argument_order(checker, &order, actual, matched);
         } else if (seen_named) {
-            sol_type_error(checker, "SOL-TYPE-012",
+            bone_type_error(checker, "BONE-TYPE-012",
                 checker->syntax->expressions[actual->value].span,
                 "positional arguments cannot follow named arguments");
         } else if (positional_index < parameter_count) {
             matched = positional_index++;
         }
-        SolType expected = {.kind = SOL_TYPE_UNKNOWN};
+        BoneType expected = {.kind = BONE_TYPE_UNKNOWN};
         if (matched != SIZE_MAX) {
-            expected = sol_type_replace_self(
+            expected = bone_type_replace_self(
                 checker,
-                sol_type_from_id(checker,
+                bone_type_from_id(checker,
                     checker->syntax->parameters[parameter_ids[matched]].type_id),
                 receiver
             );
         }
-        SolType actual_type = sol_type_expression_expected(
+        BoneType actual_type = bone_type_expression_expected(
             checker, actual->value, expected
         );
         if (matched != SIZE_MAX) {
             if (used[matched]) {
-                sol_type_error(checker, "SOL-TYPE-012",
+                bone_type_error(checker, "BONE-TYPE-012",
                     actual->is_named ? actual->name
                         : checker->syntax->expressions[actual->value].span,
                     "parameter is supplied more than once");
             } else {
                 used[matched] = true;
-                const SolParameter *formal
+                const BoneParameter *formal
                     = &checker->syntax->parameters[parameter_ids[matched]];
-                sol_type_argument_marker(checker, actual, formal->access, formal->name, matched);
-                if (!sol_type_assignable(checker, expected, actual_type, actual->value)) {
-                    sol_type_error(checker, "SOL-TYPE-005",
+                bone_type_argument_marker(checker, actual, formal->access, formal->name, matched);
+                if (!bone_type_assignable(checker, expected, actual_type, actual->value)) {
+                    bone_type_error(checker, "BONE-TYPE-005",
                         checker->syntax->expressions[actual->value].span,
                         "method argument type does not match parameter type");
                 }
@@ -4761,70 +4761,70 @@ static SolType sol_type_method_call(
         missing = missing || !used[index];
     }
     if (missing || argument_count != parameter_count) {
-        sol_type_error(checker, "SOL-TYPE-006", call->span,
+        bone_type_error(checker, "BONE-TYPE-006", call->span,
             "method call has the wrong number of arguments");
     }
     free(parameter_ids);
     free(used);
-    checker->types->method_resolutions[call_id] = (SolMethodResolution){
-        .kind = implementation == SOL_AST_NONE
-            ? SOL_METHOD_RESOLUTION_REQUIREMENT
-            : SOL_METHOD_RESOLUTION_IMPLEMENTATION,
+    checker->types->method_resolutions[call_id] = (BoneMethodResolution){
+        .kind = implementation == BONE_AST_NONE
+            ? BONE_METHOD_RESOLUTION_REQUIREMENT
+            : BONE_METHOD_RESOLUTION_IMPLEMENTATION,
         .call = call_id,
         .trait = trait,
         .requirement = requirement_id,
         .implementation = implementation,
         .method = method_id,
     };
-    return sol_type_replace_self(checker,
-        sol_type_from_id(checker, signature->return_type_id), receiver);
+    return bone_type_replace_self(checker,
+        bone_type_from_id(checker, signature->return_type_id), receiver);
 }
 
-static SolType sol_type_declared_constructor_call(
-    SolTypeChecker *checker,
-    SolExprId call_id,
-    const SolExpr *call,
-    SolType result,
-    SolDefId definition
+static BoneType bone_type_declared_constructor_call(
+    BoneTypeChecker *checker,
+    BoneExprId call_id,
+    const BoneExpr *call,
+    BoneType result,
+    BoneDefId definition
 ) {
-    const SolTypeRepresentation *metadata = sol_type_representation(
+    const BoneTypeRepresentation *metadata = bone_type_representation(
         checker->types, definition
     );
-    SolArgumentId argument = call->as.call.first_argument;
+    BoneArgumentId argument = call->as.call.first_argument;
     size_t count = 0;
-    SolType actual = {.kind = SOL_TYPE_ERROR};
-    SolExprId value = SOL_AST_NONE;
+    BoneType actual = {.kind = BONE_TYPE_ERROR};
+    BoneExprId value = BONE_AST_NONE;
     bool positional = true;
-    while (argument != SOL_AST_NONE) {
+    while (argument != BONE_AST_NONE) {
         ++count;
-        const SolArgument *entry = &checker->syntax->arguments[argument];
+        const BoneArgument *entry = &checker->syntax->arguments[argument];
         value = entry->value;
         positional = positional && !entry->is_named;
         argument = entry->next;
     }
     if (count != 1 || !positional) {
-        sol_type_error(
+        bone_type_error(
             checker,
-            "SOL-TYPE-024",
+            "BONE-TYPE-024",
             call->span,
             "type construction requires exactly one positional argument"
         );
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    SolType representation = result.kind == SOL_TYPE_APPLICATION
-        ? sol_type_member_template(checker, result, metadata->representation)
+    BoneType representation = result.kind == BONE_TYPE_APPLICATION
+        ? bone_type_member_template(checker, result, metadata->representation)
         : metadata->representation;
-    actual = sol_type_expression_expected(checker, value, representation);
-    if (!sol_type_assignable(checker, representation, actual, value)) {
-        sol_type_error(
+    actual = bone_type_expression_expected(checker, value, representation);
+    if (!bone_type_assignable(checker, representation, actual, value)) {
+        bone_type_error(
             checker,
-            "SOL-TYPE-024",
+            "BONE-TYPE-024",
             checker->syntax->expressions[value].span,
             "type constructor argument does not match its representation"
         );
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    checker->types->constructions[call_id] = (SolTypeConstruction){
+    checker->types->constructions[call_id] = (BoneTypeConstruction){
         .definition = definition,
         .representation = representation,
         .result = result,
@@ -4837,15 +4837,15 @@ static SolType sol_type_declared_constructor_call(
  * A call of such a name chooses among them by the type of its first
  * argument; nothing outside the prelude can be declared this way.
  */
-static bool sol_type_overloaded(const SolTypeChecker *checker, SolDefId function) {
-    const SolSyntaxTree *syntax = checker->syntax;
+static bool bone_type_overloaded(const BoneTypeChecker *checker, BoneDefId function) {
+    const BoneSyntaxTree *syntax = checker->syntax;
     if (function >= syntax->item_count || syntax->prelude_item_count > syntax->item_count
         || function < syntax->item_count - syntax->prelude_item_count
-        || syntax->items[function].kind != SOL_ITEM_FUNCTION) return false;
+        || syntax->items[function].kind != BONE_ITEM_FUNCTION) return false;
     for (size_t other = syntax->item_count - syntax->prelude_item_count;
         other < syntax->item_count; ++other) {
-        if (other != function && syntax->items[other].kind == SOL_ITEM_FUNCTION
-            && sol_type_name_equal(checker->source, syntax->items[other].name,
+        if (other != function && syntax->items[other].kind == BONE_ITEM_FUNCTION
+            && bone_type_name_equal(checker->source, syntax->items[other].name,
                 syntax->items[function].name)) return true;
     }
     return false;
@@ -4853,170 +4853,170 @@ static bool sol_type_overloaded(const SolTypeChecker *checker, SolDefId function
 
 /* Whether a value of type `actual` can be the first argument of `function`:
    the two types are the same primitive or instances of the same type. */
-static bool sol_type_overload_accepts(
-    SolTypeChecker *checker, SolDefId function, SolType actual
+static bool bone_type_overload_accepts(
+    BoneTypeChecker *checker, BoneDefId function, BoneType actual
 ) {
-    SolParameterId parameter = checker->syntax->items[function].first_parameter;
+    BoneParameterId parameter = checker->syntax->items[function].first_parameter;
     if (parameter >= checker->syntax->parameter_count) return false;
-    SolType declared = sol_type_from_id(
+    BoneType declared = bone_type_from_id(
         checker, checker->syntax->parameters[parameter].type_id);
-    SolDefId declared_definition = sol_type_nominal_definition(checker, declared);
-    if (declared_definition != SOL_AST_NONE) {
-        return sol_type_nominal_definition(checker, actual) == declared_definition;
+    BoneDefId declared_definition = bone_type_nominal_definition(checker, declared);
+    if (declared_definition != BONE_AST_NONE) {
+        return bone_type_nominal_definition(checker, actual) == declared_definition;
     }
-    return declared.kind == actual.kind && sol_type_equal(declared, actual);
+    return declared.kind == actual.kind && bone_type_equal(declared, actual);
 }
 
 /*
  * The function a call of an overloaded prelude name means: the one whose
- * first parameter takes the call's first argument. SOL_AST_NONE, with a
+ * first parameter takes the call's first argument. BONE_AST_NONE, with a
  * diagnostic, when there is none.
  */
-static SolDefId sol_type_select_overload(
-    SolTypeChecker *checker, const SolExpr *call, SolDefId named
+static BoneDefId bone_type_select_overload(
+    BoneTypeChecker *checker, const BoneExpr *call, BoneDefId named
 ) {
-    const SolSyntaxTree *syntax = checker->syntax;
-    SolSpan callee_span = syntax->expressions[call->as.call.callee].span;
+    const BoneSyntaxTree *syntax = checker->syntax;
+    BoneSpan callee_span = syntax->expressions[call->as.call.callee].span;
     if (call->as.call.first_argument >= syntax->argument_count) {
-        sol_type_error(checker, "SOL-TYPE-006", call->span,
+        bone_type_error(checker, "BONE-TYPE-006", call->span,
             "function call has the wrong number of arguments");
-        return SOL_AST_NONE;
+        return BONE_AST_NONE;
     }
-    SolType actual = sol_type_expression(
+    BoneType actual = bone_type_expression(
         checker, syntax->arguments[call->as.call.first_argument].value);
-    if (actual.kind == SOL_TYPE_ERROR || actual.kind == SOL_TYPE_UNKNOWN) {
-        return SOL_AST_NONE;
+    if (actual.kind == BONE_TYPE_ERROR || actual.kind == BONE_TYPE_UNKNOWN) {
+        return BONE_AST_NONE;
     }
     for (size_t other = syntax->item_count - syntax->prelude_item_count;
         other < syntax->item_count; ++other) {
-        if (syntax->items[other].kind == SOL_ITEM_FUNCTION
-            && sol_type_name_equal(checker->source, syntax->items[other].name,
+        if (syntax->items[other].kind == BONE_ITEM_FUNCTION
+            && bone_type_name_equal(checker->source, syntax->items[other].name,
                 syntax->items[named].name)
-            && sol_type_overload_accepts(checker, other, actual)) return other;
+            && bone_type_overload_accepts(checker, other, actual)) return other;
     }
-    sol_type_error_named(checker, "SOL-TYPE-034", callee_span,
+    bone_type_error_named(checker, "BONE-TYPE-034", callee_span,
         "no function of this name takes a first argument of type ", actual, "");
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static SolType sol_type_call(
-    SolTypeChecker *checker,
-    SolExprId call_id,
-    const SolExpr *call
+static BoneType bone_type_call(
+    BoneTypeChecker *checker,
+    BoneExprId call_id,
+    const BoneExpr *call
 ) {
-    SolExprId callee_path = call->as.call.callee;
+    BoneExprId callee_path = call->as.call.callee;
     while (callee_path < checker->syntax->expression_count
-        && checker->syntax->expressions[callee_path].kind == SOL_EXPR_TYPE_APPLICATION) {
+        && checker->syntax->expressions[callee_path].kind == BONE_EXPR_TYPE_APPLICATION) {
         callee_path = checker->syntax->expressions[callee_path].as.type_application.base;
     }
-    SolExprId enclosing_callee = checker->callee_path;
+    BoneExprId enclosing_callee = checker->callee_path;
     checker->callee_path = callee_path;
-    SolType callee_type = sol_type_expression(checker, call->as.call.callee);
+    BoneType callee_type = bone_type_expression(checker, call->as.call.callee);
     checker->callee_path = enclosing_callee;
     if (callee_path < checker->hir->resolution_count
-        && checker->syntax->expressions[callee_path].kind == SOL_EXPR_PATH
-        && checker->hir->resolutions[callee_path].kind == SOL_RESOLUTION_DEFINITION
-        && sol_type_overloaded(checker, checker->hir->resolutions[callee_path].target)) {
-        SolDefId selected = sol_type_select_overload(
+        && checker->syntax->expressions[callee_path].kind == BONE_EXPR_PATH
+        && checker->hir->resolutions[callee_path].kind == BONE_RESOLUTION_DEFINITION
+        && bone_type_overloaded(checker, checker->hir->resolutions[callee_path].target)) {
+        BoneDefId selected = bone_type_select_overload(
             checker, call, checker->hir->resolutions[callee_path].target);
-        if (selected == SOL_AST_NONE) {
-            sol_type_arguments(checker, call->as.call.first_argument);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+        if (selected == BONE_AST_NONE) {
+            bone_type_arguments(checker, call->as.call.first_argument);
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         checker->types->overloads[callee_path] = selected;
-        callee_type = (SolType){.kind = SOL_TYPE_FUNCTION, .definition = selected};
+        callee_type = (BoneType){.kind = BONE_TYPE_FUNCTION, .definition = selected};
         checker->types->expressions[callee_path] = callee_type;
         if (callee_path != call->as.call.callee) {
             /* Explicit type arguments are those of the chosen function. */
             checker->states[call->as.call.callee] = 0;
-            callee_type = sol_type_expression(checker, call->as.call.callee);
+            callee_type = bone_type_expression(checker, call->as.call.callee);
         }
     }
-    if (callee_type.kind == SOL_TYPE_TRAIT_METHOD) {
-        return sol_type_method_call(checker, call_id, call, callee_type.definition);
+    if (callee_type.kind == BONE_TYPE_TRAIT_METHOD) {
+        return bone_type_method_call(checker, call_id, call, callee_type.definition);
     }
-    if (sol_type_marked(call->as.call.receiver_marker)
-        && callee_type.kind != SOL_TYPE_ERROR && callee_type.kind != SOL_TYPE_UNKNOWN) {
-        sol_type_error(checker, "SOL-TYPE-039", call->as.call.receiver_marker,
+    if (bone_type_marked(call->as.call.receiver_marker)
+        && callee_type.kind != BONE_TYPE_ERROR && callee_type.kind != BONE_TYPE_UNKNOWN) {
+        bone_type_error(checker, "BONE-TYPE-039", call->as.call.receiver_marker,
             "only a trait method call has a receiver to write 'inout'");
     }
-    SolResolution resolution = sol_type_callee_resolution(checker, call->as.call.callee);
-    SolDefId declared_type = sol_type_nominal_definition(checker, callee_type);
-    if (resolution.kind == SOL_RESOLUTION_DEFINITION
+    BoneResolution resolution = bone_type_callee_resolution(checker, call->as.call.callee);
+    BoneDefId declared_type = bone_type_nominal_definition(checker, callee_type);
+    if (resolution.kind == BONE_RESOLUTION_DEFINITION
         && resolution.target == declared_type
         && declared_type < checker->syntax->item_count
-        && checker->syntax->items[declared_type].kind == SOL_ITEM_TYPE) {
-        bool generic = sol_type_parameter_count(checker, declared_type) != 0;
+        && checker->syntax->items[declared_type].kind == BONE_ITEM_TYPE) {
+        bool generic = bone_type_parameter_count(checker, declared_type) != 0;
         bool explicit_arguments = checker->syntax->expressions[
             call->as.call.callee
-        ].kind == SOL_EXPR_TYPE_APPLICATION;
+        ].kind == BONE_EXPR_TYPE_APPLICATION;
         if (generic && !explicit_arguments) {
-            sol_type_arguments(checker, call->as.call.first_argument);
-            sol_type_error(
+            bone_type_arguments(checker, call->as.call.first_argument);
+            bone_type_error(
                 checker,
-                "SOL-TYPE-024",
+                "BONE-TYPE-024",
                 checker->syntax->expressions[call->as.call.callee].span,
                 "generic type construction requires explicit type arguments"
             );
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        sol_type_unmarked_arguments(checker, call->as.call.first_argument);
-        return sol_type_declared_constructor_call(
+        bone_type_unmarked_arguments(checker, call->as.call.first_argument);
+        return bone_type_declared_constructor_call(
             checker, call_id, call, callee_type, declared_type
         );
     }
-    SolDefId target = SOL_AST_NONE;
-    SolCapabilityMemberId operation = SOL_AST_NONE;
+    BoneDefId target = BONE_AST_NONE;
+    BoneCapabilityMemberId operation = BONE_AST_NONE;
     bool invalid_operation_origin = false;
-    if (resolution.kind == SOL_RESOLUTION_DEFINITION
+    if (resolution.kind == BONE_RESOLUTION_DEFINITION
         && resolution.target < checker->syntax->item_count
-        && checker->syntax->items[resolution.target].kind == SOL_ITEM_FUNCTION) {
+        && checker->syntax->items[resolution.target].kind == BONE_ITEM_FUNCTION) {
         target = resolution.target;
-    } else if (callee_type.kind == SOL_TYPE_FUNCTION
+    } else if (callee_type.kind == BONE_TYPE_FUNCTION
         && callee_type.definition < checker->syntax->item_count) {
         target = callee_type.definition;
-    } else if (callee_type.kind == SOL_TYPE_CAPABILITY_OPERATION
+    } else if (callee_type.kind == BONE_TYPE_CAPABILITY_OPERATION
         && callee_type.definition < checker->syntax->capability_member_count) {
         operation = callee_type.definition;
     }
-    if (callee_type.kind == SOL_TYPE_VARIANT) {
-        sol_type_unmarked_arguments(checker, call->as.call.first_argument);
-        return sol_type_variant_call(checker, callee_type, call);
+    if (callee_type.kind == BONE_TYPE_VARIANT) {
+        bone_type_unmarked_arguments(checker, call->as.call.first_argument);
+        return bone_type_variant_call(checker, callee_type, call);
     }
-    if (callee_type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        const SolFunctionType *function
+    if (callee_type.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
+        const BoneFunctionType *function
             = &checker->types->function_types[callee_type.definition];
-        SolArgumentId argument_id = call->as.call.first_argument;
+        BoneArgumentId argument_id = call->as.call.first_argument;
         size_t argument_count = 0;
-        while (argument_id != SOL_AST_NONE) {
-            const SolArgument *argument = &checker->syntax->arguments[argument_id];
-            SolType actual = argument_count < function->parameter_count
-                ? sol_type_expression_expected(
+        while (argument_id != BONE_AST_NONE) {
+            const BoneArgument *argument = &checker->syntax->arguments[argument_id];
+            BoneType actual = argument_count < function->parameter_count
+                ? bone_type_expression_expected(
                     checker, argument->value, function->parameters[argument_count]
                 )
-                : sol_type_expression(checker, argument->value);
+                : bone_type_expression(checker, argument->value);
             if (argument->is_named) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-012",
+                    "BONE-TYPE-012",
                     argument->name,
                     "calls through function values require positional arguments"
                 );
             }
             if (argument_count < function->parameter_count) {
-                sol_type_argument_marker(checker, argument,
-                    function->accesses[argument_count], (SolSpan){0}, argument_count);
+                bone_type_argument_marker(checker, argument,
+                    function->accesses[argument_count], (BoneSpan){0}, argument_count);
             }
             if (argument_count < function->parameter_count
-                && !sol_type_assignable(
+                && !bone_type_assignable(
                     checker,
                     function->parameters[argument_count],
                     actual,
                     argument->value
                 )) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-005",
+                    "BONE-TYPE-005",
                     checker->syntax->expressions[argument->value].span,
                     "function argument type does not match parameter type"
                 );
@@ -5025,95 +5025,95 @@ static SolType sol_type_call(
             argument_id = argument->next;
         }
         if (argument_count != function->parameter_count) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-006",
+                "BONE-TYPE-006",
                 call->span,
                 "function call has the wrong number of arguments"
             );
         }
         return function->result;
     }
-    if (operation != SOL_AST_NONE) {
-        const SolExpr *callee = &checker->syntax->expressions[call->as.call.callee];
+    if (operation != BONE_AST_NONE) {
+        const BoneExpr *callee = &checker->syntax->expressions[call->as.call.callee];
         bool known_authority = checker->types->expression_operation_origins[
             call->as.call.callee
-        ] != SOL_PROVENANCE_NONE;
+        ] != BONE_PROVENANCE_NONE;
         if (!known_authority) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-015",
+                "BONE-TYPE-015",
                 callee->span,
                 "capability operation receiver has no known parameter authority"
             );
             invalid_operation_origin = true;
         }
     }
-    if (target == SOL_AST_NONE && operation == SOL_AST_NONE) {
-        sol_type_arguments(checker, call->as.call.first_argument);
-        if (callee_type.kind != SOL_TYPE_UNKNOWN
-            && callee_type.kind != SOL_TYPE_ERROR) {
-            sol_type_error(
+    if (target == BONE_AST_NONE && operation == BONE_AST_NONE) {
+        bone_type_arguments(checker, call->as.call.first_argument);
+        if (callee_type.kind != BONE_TYPE_UNKNOWN
+            && callee_type.kind != BONE_TYPE_ERROR) {
+            bone_type_error(
                 checker,
-                "SOL-TYPE-010",
+                "BONE-TYPE-010",
                 checker->syntax->expressions[call->as.call.callee].span,
                 "expression is not callable"
             );
         }
-        return (SolType){.kind = SOL_TYPE_UNKNOWN};
+        return (BoneType){.kind = BONE_TYPE_UNKNOWN};
     }
 
-    SolParameterId first_parameter;
-    SolType result;
-    size_t generic_count = target == SOL_AST_NONE
+    BoneParameterId first_parameter;
+    BoneType result;
+    size_t generic_count = target == BONE_AST_NONE
         ? 0
-        : sol_type_parameter_count(checker, target);
-    SolType *generic_arguments = generic_count == 0
+        : bone_type_parameter_count(checker, target);
+    BoneType *generic_arguments = generic_count == 0
         ? NULL
         : calloc(generic_count, sizeof(*generic_arguments));
     if (generic_count != 0 && generic_arguments == NULL) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     bool explicit_arguments = checker->syntax->expressions[
         call->as.call.callee
-    ].kind == SOL_EXPR_TYPE_APPLICATION;
+    ].kind == BONE_EXPR_TYPE_APPLICATION;
     if (explicit_arguments && generic_count != 0) {
-        SolTypeArgumentId type_argument = checker->syntax->expressions[
+        BoneTypeArgumentId type_argument = checker->syntax->expressions[
             call->as.call.callee
         ].as.type_application.first_argument;
         for (size_t index = 0; index < generic_count; ++index) {
-            if (type_argument == SOL_AST_NONE) break;
-            generic_arguments[index] = sol_type_from_id(
+            if (type_argument == BONE_AST_NONE) break;
+            generic_arguments[index] = bone_type_from_id(
                 checker,
                 checker->syntax->type_arguments[type_argument].type
             );
             type_argument = checker->syntax->type_arguments[type_argument].next;
         }
     }
-    if (operation != SOL_AST_NONE) {
-        const SolCapabilityMember *member = &checker->syntax->capability_members[operation];
+    if (operation != BONE_AST_NONE) {
+        const BoneCapabilityMember *member = &checker->syntax->capability_members[operation];
         first_parameter = member->first_parameter;
-        result = sol_type_from_id(checker, member->return_type_id);
+        result = bone_type_from_id(checker, member->return_type_id);
     } else {
         first_parameter = checker->syntax->items[target].first_parameter;
         result = checker->types->definitions[target];
     }
     size_t parameter_count = 0;
-    SolParameterId parameter_id = first_parameter;
-    while (parameter_id != SOL_AST_NONE) {
+    BoneParameterId parameter_id = first_parameter;
+    while (parameter_id != BONE_AST_NONE) {
         ++parameter_count;
         parameter_id = checker->syntax->parameters[parameter_id].next;
     }
-    SolParameterId *parameter_ids = NULL;
+    BoneParameterId *parameter_ids = NULL;
     bool *used = NULL;
-    SolType *actual_types = NULL;
-    SolExprId *actual_expressions = NULL;
+    BoneType *actual_types = NULL;
+    BoneExprId *actual_expressions = NULL;
     if (parameter_count != 0) {
         if (parameter_count > SIZE_MAX / sizeof(*parameter_ids)) {
             checker->allocation_failed = true;
             free(generic_arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         parameter_ids = malloc(parameter_count * sizeof(*parameter_ids));
         used = calloc(parameter_count, sizeof(*used));
@@ -5127,7 +5127,7 @@ static SolType sol_type_call(
             free(actual_expressions);
             free(generic_arguments);
             checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
     parameter_id = first_parameter;
@@ -5136,37 +5136,37 @@ static SolType sol_type_call(
         parameter_id = checker->syntax->parameters[parameter_id].next;
     }
 
-    SolArgumentId argument_id = call->as.call.first_argument;
+    BoneArgumentId argument_id = call->as.call.first_argument;
     size_t argument_count = 0;
     size_t positional_index = 0;
     bool seen_named = false;
-    SolArgumentOrder order = {SIZE_MAX, false};
-    while (argument_id != SOL_AST_NONE) {
+    BoneArgumentOrder order = {SIZE_MAX, false};
+    while (argument_id != BONE_AST_NONE) {
         ++argument_count;
-        const SolArgument *argument = &checker->syntax->arguments[argument_id];
+        const BoneArgument *argument = &checker->syntax->arguments[argument_id];
         size_t matched = SIZE_MAX;
         if (argument->is_named) {
             seen_named = true;
             for (size_t index = 0; index < parameter_count; ++index) {
-                const SolParameter *parameter = &checker->syntax->parameters[parameter_ids[index]];
-                if (sol_type_name_equal(checker->source, parameter->name, argument->name)) {
+                const BoneParameter *parameter = &checker->syntax->parameters[parameter_ids[index]];
+                if (bone_type_name_equal(checker->source, parameter->name, argument->name)) {
                     matched = index;
                     break;
                 }
             }
             if (matched == SIZE_MAX) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-012",
+                    "BONE-TYPE-012",
                     argument->name,
                     "named argument does not match a parameter"
                 );
             }
-            sol_type_argument_order(checker, &order, argument, matched);
+            bone_type_argument_order(checker, &order, argument, matched);
         } else if (seen_named) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-012",
+                "BONE-TYPE-012",
                 checker->syntax->expressions[argument->value].span,
                 "positional arguments cannot follow named arguments"
             );
@@ -5174,31 +5174,31 @@ static SolType sol_type_call(
             matched = positional_index++;
         }
 
-        SolType contextual = {.kind = SOL_TYPE_UNKNOWN};
+        BoneType contextual = {.kind = BONE_TYPE_UNKNOWN};
         if (matched != SIZE_MAX) {
-            contextual = sol_type_from_id(
+            contextual = bone_type_from_id(
                 checker, checker->syntax->parameters[parameter_ids[matched]].type_id
             );
             bool known_arguments = generic_count != 0;
             for (size_t index = 0; index < generic_count; ++index) {
                 known_arguments = known_arguments
-                    && generic_arguments[index].kind != SOL_TYPE_UNKNOWN
-                    && generic_arguments[index].kind != SOL_TYPE_ERROR;
+                    && generic_arguments[index].kind != BONE_TYPE_UNKNOWN
+                    && generic_arguments[index].kind != BONE_TYPE_ERROR;
             }
             if (generic_count != 0 && (explicit_arguments || known_arguments)) {
-                contextual = sol_type_substitute(checker, contextual, target,
+                contextual = bone_type_substitute(checker, contextual, target,
                     generic_arguments, generic_count);
             }
         }
-        SolType actual = sol_type_expression_expected(
+        BoneType actual = bone_type_expression_expected(
             checker, argument->value, contextual
         );
 
         if (matched != SIZE_MAX) {
             if (used[matched]) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-012",
+                    "BONE-TYPE-012",
                     argument->is_named
                         ? argument->name
                         : checker->syntax->expressions[argument->value].span,
@@ -5206,15 +5206,15 @@ static SolType sol_type_call(
                 );
             }
             used[matched] = true;
-            const SolParameter *parameter = &checker->syntax->parameters[parameter_ids[matched]];
-            sol_type_argument_marker(checker, argument, parameter->access, parameter->name, matched);
+            const BoneParameter *parameter = &checker->syntax->parameters[parameter_ids[matched]];
+            bone_type_argument_marker(checker, argument, parameter->access, parameter->name, matched);
             actual_types[matched] = actual;
             actual_expressions[matched] = argument->value;
             if (generic_count != 0 && !explicit_arguments) {
                 bool conflict = false;
-                sol_type_infer_argument(
+                bone_type_infer_argument(
                     checker,
-                    sol_type_from_id(checker, parameter->type_id),
+                    bone_type_from_id(checker, parameter->type_id),
                     actual,
                     target,
                     generic_arguments,
@@ -5222,9 +5222,9 @@ static SolType sol_type_call(
                     &conflict
                 );
                 if (conflict) {
-                    sol_type_error(
+                    bone_type_error(
                         checker,
-                        "SOL-TYPE-017",
+                        "BONE-TYPE-017",
                         checker->syntax->expressions[argument->value].span,
                         "generic argument inference produced conflicting exact types"
                     );
@@ -5239,48 +5239,48 @@ static SolType sol_type_call(
         missing = missing || !used[index];
     }
     if (missing || argument_count != parameter_count) {
-        sol_type_error(
+        bone_type_error(
             checker,
-            "SOL-TYPE-006",
+            "BONE-TYPE-006",
             call->span,
             "function call has the wrong number of arguments"
         );
     }
     bool complete = true;
     for (size_t index = 0; index < generic_count; ++index) {
-        if (generic_arguments[index].kind == SOL_TYPE_UNKNOWN
-            || generic_arguments[index].kind == SOL_TYPE_ERROR
-            || generic_arguments[index].kind == SOL_TYPE_NEVER) complete = false;
+        if (generic_arguments[index].kind == BONE_TYPE_UNKNOWN
+            || generic_arguments[index].kind == BONE_TYPE_ERROR
+            || generic_arguments[index].kind == BONE_TYPE_NEVER) complete = false;
     }
     if (generic_count != 0 && !complete) {
-        sol_type_error(
+        bone_type_error(
             checker,
-            "SOL-TYPE-018",
+            "BONE-TYPE-018",
             call->span,
             "generic call has an uninferred type argument"
         );
     }
     if (complete) {
-        SolTypeParameterId bounded = target == SOL_AST_NONE
-            ? SOL_AST_NONE : checker->syntax->items[target].first_type_parameter;
+        BoneTypeParameterId bounded = target == BONE_AST_NONE
+            ? BONE_AST_NONE : checker->syntax->items[target].first_type_parameter;
         for (size_t index = 0; index < generic_count; ++index) {
-            if (bounded == SOL_AST_NONE) break;
-            SolResolution bound = checker->hir->bound_resolutions[bounded];
-            if (bound.kind == SOL_RESOLUTION_DEFINITION
-                && !sol_type_has_implementation(
+            if (bounded == BONE_AST_NONE) break;
+            BoneResolution bound = checker->hir->bound_resolutions[bounded];
+            if (bound.kind == BONE_RESOLUTION_DEFINITION
+                && !bone_type_has_implementation(
                     checker, bound.target, generic_arguments[index]
                 )) {
-                sol_type_error(checker, "SOL-TYPE-022", call->span,
+                bone_type_error(checker, "BONE-TYPE-022", call->span,
                     "type argument does not satisfy its trait bound");
             }
             bounded = checker->syntax->type_parameters[bounded].next;
         }
         for (size_t index = 0; index < parameter_count; ++index) {
             if (!used[index]) continue;
-            const SolParameter *parameter = &checker->syntax->parameters[parameter_ids[index]];
-            SolType expected = sol_type_from_id(checker, parameter->type_id);
+            const BoneParameter *parameter = &checker->syntax->parameters[parameter_ids[index]];
+            BoneType expected = bone_type_from_id(checker, parameter->type_id);
             if (generic_count != 0) {
-                expected = sol_type_substitute(
+                expected = bone_type_substitute(
                     checker,
                     expected,
                     target,
@@ -5288,33 +5288,33 @@ static SolType sol_type_call(
                     generic_count
                 );
             }
-            if (!sol_type_assignable(
+            if (!bone_type_assignable(
                 checker,
                 expected,
                 actual_types[index],
                 actual_expressions[index]
             )) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-005",
+                    "BONE-TYPE-005",
                     checker->syntax->expressions[actual_expressions[index]].span,
                     "function argument type does not match parameter type"
                 );
             }
         }
         if (generic_count != 0) {
-            result = sol_type_substitute(
+            result = bone_type_substitute(
                 checker,
                 result,
                 target,
                 generic_arguments,
                 generic_count
             );
-            if (!explicit_arguments && !sol_type_arguments_are_data(
+            if (!explicit_arguments && !bone_type_arguments_are_data(
                     checker, generic_arguments, generic_count, call->span)) {
-                result = (SolType){.kind = SOL_TYPE_ERROR};
+                result = (BoneType){.kind = BONE_TYPE_ERROR};
             }
-            sol_type_record_call_instantiation(
+            bone_type_record_call_instantiation(
                 checker,
                 call_id,
                 target,
@@ -5328,67 +5328,67 @@ static SolType sol_type_call(
     free(actual_types);
     free(actual_expressions);
     free(generic_arguments);
-    return invalid_operation_origin ? (SolType){.kind = SOL_TYPE_ERROR} : result;
+    return invalid_operation_origin ? (BoneType){.kind = BONE_TYPE_ERROR} : result;
 }
 
-static SolFieldId sol_type_find_field(
-    SolTypeChecker *checker,
-    SolDefId definition,
-    SolSpan name
+static BoneFieldId bone_type_find_field(
+    BoneTypeChecker *checker,
+    BoneDefId definition,
+    BoneSpan name
 ) {
     if (definition >= checker->syntax->item_count
-        || checker->syntax->items[definition].kind != SOL_ITEM_RECORD) {
-        return SOL_AST_NONE;
+        || checker->syntax->items[definition].kind != BONE_ITEM_RECORD) {
+        return BONE_AST_NONE;
     }
-    SolFieldId field_id = checker->syntax->items[definition].first_field;
-    while (field_id != SOL_AST_NONE) {
-        const SolField *field = &checker->syntax->fields[field_id];
-        if (sol_type_name_equal(checker->source, field->name, name)) {
+    BoneFieldId field_id = checker->syntax->items[definition].first_field;
+    while (field_id != BONE_AST_NONE) {
+        const BoneField *field = &checker->syntax->fields[field_id];
+        if (bone_type_name_equal(checker->source, field->name, name)) {
             return field_id;
         }
         field_id = field->next;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static SolVariantId sol_type_find_variant(
-    SolTypeChecker *checker,
-    SolDefId definition,
-    SolSpan name
+static BoneVariantId bone_type_find_variant(
+    BoneTypeChecker *checker,
+    BoneDefId definition,
+    BoneSpan name
 ) {
     if (definition >= checker->syntax->item_count
-        || checker->syntax->items[definition].kind != SOL_ITEM_ENUM) {
-        return SOL_AST_NONE;
+        || checker->syntax->items[definition].kind != BONE_ITEM_ENUM) {
+        return BONE_AST_NONE;
     }
-    SolVariantId variant_id = checker->syntax->items[definition].first_variant;
-    while (variant_id != SOL_AST_NONE) {
-        const SolVariant *variant = &checker->syntax->variants[variant_id];
-        if (sol_type_name_equal(checker->source, variant->name, name)) return variant_id;
+    BoneVariantId variant_id = checker->syntax->items[definition].first_variant;
+    while (variant_id != BONE_AST_NONE) {
+        const BoneVariant *variant = &checker->syntax->variants[variant_id];
+        if (bone_type_name_equal(checker->source, variant->name, name)) return variant_id;
         variant_id = variant->next;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static SolCapabilityMemberId sol_type_find_capability_member(
-    SolTypeChecker *checker,
-    SolDefId definition,
-    SolSpan name
+static BoneCapabilityMemberId bone_type_find_capability_member(
+    BoneTypeChecker *checker,
+    BoneDefId definition,
+    BoneSpan name
 ) {
     if (definition >= checker->syntax->item_count
-        || checker->syntax->items[definition].kind != SOL_ITEM_CAPABILITY) {
-        return SOL_AST_NONE;
+        || checker->syntax->items[definition].kind != BONE_ITEM_CAPABILITY) {
+        return BONE_AST_NONE;
     }
-    SolCapabilityMemberId member_id = checker->syntax->items[definition].first_member;
-    while (member_id != SOL_AST_NONE) {
-        const SolCapabilityMember *member = &checker->syntax->capability_members[member_id];
-        if (sol_type_name_equal(checker->source, member->name, name)) return member_id;
+    BoneCapabilityMemberId member_id = checker->syntax->items[definition].first_member;
+    while (member_id != BONE_AST_NONE) {
+        const BoneCapabilityMember *member = &checker->syntax->capability_members[member_id];
+        if (bone_type_name_equal(checker->source, member->name, name)) return member_id;
         member_id = member->next;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static SolDefId sol_type_variant_owner(SolTypeChecker *checker, SolVariantId variant_id) {
-    if (variant_id >= checker->syntax->variant_count) return SOL_AST_NONE;
+static BoneDefId bone_type_variant_owner(BoneTypeChecker *checker, BoneVariantId variant_id) {
+    if (variant_id >= checker->syntax->variant_count) return BONE_AST_NONE;
     return checker->syntax->variants[variant_id].owner_item;
 }
 
@@ -5400,91 +5400,91 @@ static SolDefId sol_type_variant_owner(SolTypeChecker *checker, SolVariantId var
  * type mentions it, matched against that argument's type.
  */
 typedef struct {
-    SolDefId definition;
-    /* One entry per type parameter; SOL_TYPE_UNKNOWN until fixed. NULL when
+    BoneDefId definition;
+    /* One entry per type parameter; BONE_TYPE_UNKNOWN until fixed. NULL when
        the type arguments were written or the type is not generic. */
-    SolType *arguments;
+    BoneType *arguments;
     size_t count;
     /* An argument was itself in error, so an unknown is not reported again. */
     bool erroneous;
-} SolTypeArgumentInference;
+} BoneTypeArgumentInference;
 
-static bool sol_type_inference_begin(
-    SolTypeChecker *checker,
-    SolType owner,
-    SolTypeArgumentInference *inference
+static bool bone_type_inference_begin(
+    BoneTypeChecker *checker,
+    BoneType owner,
+    BoneTypeArgumentInference *inference
 ) {
-    *inference = (SolTypeArgumentInference){.definition = SOL_AST_NONE};
-    if (owner.kind != SOL_TYPE_NOMINAL
+    *inference = (BoneTypeArgumentInference){.definition = BONE_AST_NONE};
+    if (owner.kind != BONE_TYPE_NOMINAL
         || owner.definition >= checker->syntax->item_count) return true;
-    size_t count = sol_type_parameter_count(checker, owner.definition);
+    size_t count = bone_type_parameter_count(checker, owner.definition);
     if (count == 0) return true;
-    SolType *arguments = calloc(count, sizeof(*arguments));
+    BoneType *arguments = calloc(count, sizeof(*arguments));
     if (arguments == NULL) {
         checker->allocation_failed = true;
         return false;
     }
-    const SolTypeApplication *expected = sol_type_application(
+    const BoneTypeApplication *expected = bone_type_application(
         checker->types, checker->contextual_expected);
-    const SolType *expected_arguments = NULL;
+    const BoneType *expected_arguments = NULL;
     size_t expected_count = 0;
-    if (expected != NULL && expected->constructor == SOL_TYPE_CONSTRUCTOR_USER
+    if (expected != NULL && expected->constructor == BONE_TYPE_CONSTRUCTOR_USER
         && expected->definition == owner.definition
-        && sol_type_application_arguments(checker->types,
+        && bone_type_application_arguments(checker->types,
             checker->contextual_expected, &expected_arguments, &expected_count)
         && expected_count == count) {
         for (size_t index = 0; index < count; ++index) {
-            if (sol_type_context_available(checker, expected_arguments[index], 0)) {
+            if (bone_type_context_available(checker, expected_arguments[index], 0)) {
                 arguments[index] = expected_arguments[index];
             }
         }
     }
-    *inference = (SolTypeArgumentInference){owner.definition, arguments, count, false};
+    *inference = (BoneTypeArgumentInference){owner.definition, arguments, count, false};
     return true;
 }
 
 /* Whether every type parameter of the inferred type that `type` mentions is fixed. */
-static bool sol_type_inference_determines(
-    const SolTypeChecker *checker,
-    const SolTypeArgumentInference *inference,
-    SolType type,
+static bool bone_type_inference_determines(
+    const BoneTypeChecker *checker,
+    const BoneTypeArgumentInference *inference,
+    BoneType type,
     size_t depth
 ) {
     if (depth >= 256) return false;
-    if (type.kind == SOL_TYPE_PARAMETER) {
-        SolTypeParameterId parameter
+    if (type.kind == BONE_TYPE_PARAMETER) {
+        BoneTypeParameterId parameter
             = checker->syntax->items[inference->definition].first_type_parameter;
         for (size_t index = 0;
-            index < inference->count && parameter != SOL_AST_NONE; ++index) {
+            index < inference->count && parameter != BONE_AST_NONE; ++index) {
             if (parameter == type.definition) {
-                return inference->arguments[index].kind != SOL_TYPE_UNKNOWN;
+                return inference->arguments[index].kind != BONE_TYPE_UNKNOWN;
             }
             parameter = checker->syntax->type_parameters[parameter].next;
         }
         return true;
     }
-    if (type.kind == SOL_TYPE_APPLICATION) {
-        const SolType *arguments = NULL;
+    if (type.kind == BONE_TYPE_APPLICATION) {
+        const BoneType *arguments = NULL;
         size_t count = 0;
-        if (!sol_type_application_arguments(
+        if (!bone_type_application_arguments(
                 checker->types, type, &arguments, &count)) return false;
         for (size_t index = 0; index < count; ++index) {
-            if (!sol_type_inference_determines(
+            if (!bone_type_inference_determines(
                     checker, inference, arguments[index], depth + 1)) return false;
         }
         return true;
     }
-    if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
+    if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
         if (type.definition >= checker->types->function_type_count) return false;
-        const SolFunctionType *function
+        const BoneFunctionType *function
             = &checker->types->function_types[type.definition];
         for (size_t index = 0; index < function->parameter_count; ++index) {
-            if (!sol_type_inference_determines(
+            if (!bone_type_inference_determines(
                     checker, inference, function->parameters[index], depth + 1)) {
                 return false;
             }
         }
-        return sol_type_inference_determines(
+        return bone_type_inference_determines(
             checker, inference, function->result, depth + 1);
     }
     return true;
@@ -5492,89 +5492,89 @@ static bool sol_type_inference_determines(
 
 /* The type expected of a field or payload argument whose declared type is
    `declared`, as far as inference has got. */
-static SolType sol_type_inference_expected(
-    SolTypeChecker *checker,
-    const SolTypeArgumentInference *inference,
-    SolType declared
+static BoneType bone_type_inference_expected(
+    BoneTypeChecker *checker,
+    const BoneTypeArgumentInference *inference,
+    BoneType declared
 ) {
-    if (!sol_type_inference_determines(checker, inference, declared, 0)) {
-        return (SolType){.kind = SOL_TYPE_UNKNOWN};
+    if (!bone_type_inference_determines(checker, inference, declared, 0)) {
+        return (BoneType){.kind = BONE_TYPE_UNKNOWN};
     }
-    return sol_type_substitute(checker, declared, inference->definition,
+    return bone_type_substitute(checker, declared, inference->definition,
         inference->arguments, inference->count);
 }
 
-static void sol_type_inference_observe(
-    SolTypeChecker *checker,
-    SolTypeArgumentInference *inference,
-    SolType declared,
-    SolType actual
+static void bone_type_inference_observe(
+    BoneTypeChecker *checker,
+    BoneTypeArgumentInference *inference,
+    BoneType declared,
+    BoneType actual
 ) {
-    if (actual.kind == SOL_TYPE_ERROR) inference->erroneous = true;
+    if (actual.kind == BONE_TYPE_ERROR) inference->erroneous = true;
     /* A conflict surfaces as a type mismatch once the arguments are fixed. */
     bool conflict = false;
-    sol_type_infer_argument(checker, declared, actual, inference->definition,
+    bone_type_infer_argument(checker, declared, actual, inference->definition,
         inference->arguments, inference->count, &conflict);
 }
 
-/* Ends inference: the instantiated type, or SOL_TYPE_ERROR after reporting at
+/* Ends inference: the instantiated type, or BONE_TYPE_ERROR after reporting at
    `span` that an argument could not be inferred. Releases the inference. */
-static SolType sol_type_inference_finish(
-    SolTypeChecker *checker,
-    SolTypeArgumentInference *inference,
-    SolSpan span
+static BoneType bone_type_inference_finish(
+    BoneTypeChecker *checker,
+    BoneTypeArgumentInference *inference,
+    BoneSpan span
 ) {
-    SolType *arguments = inference->arguments;
+    BoneType *arguments = inference->arguments;
     inference->arguments = NULL;
     bool erroneous = inference->erroneous;
     bool unknown = false;
     for (size_t index = 0; index < inference->count; ++index) {
-        erroneous = erroneous || arguments[index].kind == SOL_TYPE_ERROR;
-        unknown = unknown || arguments[index].kind == SOL_TYPE_UNKNOWN;
+        erroneous = erroneous || arguments[index].kind == BONE_TYPE_ERROR;
+        unknown = unknown || arguments[index].kind == BONE_TYPE_UNKNOWN;
     }
     if (erroneous || unknown) {
         free(arguments);
         if (!erroneous) {
-            sol_type_error(checker, "SOL-TYPE-016", span,
+            bone_type_error(checker, "BONE-TYPE-016", span,
                 "cannot infer the type arguments of this generic type; write them "
                 "explicitly or use the value where its type is expected");
         }
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (!sol_type_arguments_are_data(checker, arguments, inference->count, span)) {
+    if (!bone_type_arguments_are_data(checker, arguments, inference->count, span)) {
         free(arguments);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    SolType result = sol_type_intern_application(checker,
-        SOL_TYPE_CONSTRUCTOR_USER, inference->definition, arguments, inference->count);
+    BoneType result = bone_type_intern_application(checker,
+        BONE_TYPE_CONSTRUCTOR_USER, inference->definition, arguments, inference->count);
     return result;
 }
 
-static SolType sol_type_variant_call(
-    SolTypeChecker *checker,
-    SolType constructor_type,
-    const SolExpr *call
+static BoneType bone_type_variant_call(
+    BoneTypeChecker *checker,
+    BoneType constructor_type,
+    const BoneExpr *call
 ) {
-    const SolVariantConstructor *constructor = sol_type_variant_constructor(
+    const BoneVariantConstructor *constructor = bone_type_variant_constructor(
         checker->types,
         constructor_type
     );
-    SolVariantId variant_id = constructor->variant;
-    SolType owner_type = constructor->owner;
-    SolDefId owner = sol_type_variant_owner(checker, variant_id);
-    if (owner == SOL_AST_NONE) return (SolType){.kind = SOL_TYPE_ERROR};
-    const SolVariant *variant = &checker->syntax->variants[variant_id];
+    BoneVariantId variant_id = constructor->variant;
+    BoneType owner_type = constructor->owner;
+    BoneDefId owner = bone_type_variant_owner(checker, variant_id);
+    if (owner == BONE_AST_NONE) return (BoneType){.kind = BONE_TYPE_ERROR};
+    const BoneVariant *variant = &checker->syntax->variants[variant_id];
     size_t field_count = 0;
-    SolFieldId field_id = variant->first_field;
-    while (field_id != SOL_AST_NONE) {
+    BoneFieldId field_id = variant->first_field;
+    while (field_id != BONE_AST_NONE) {
         ++field_count;
         field_id = checker->syntax->fields[field_id].next;
     }
-    if (field_count > SIZE_MAX / sizeof(SolFieldId)) {
+    if (field_count > SIZE_MAX / sizeof(BoneFieldId)) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    SolFieldId *field_ids = field_count == 0
+    BoneFieldId *field_ids = field_count == 0
         ? NULL
         : malloc(field_count * sizeof(*field_ids));
     bool *used = field_count == 0 ? NULL : calloc(field_count, sizeof(*used));
@@ -5582,33 +5582,33 @@ static SolType sol_type_variant_call(
         free(field_ids);
         free(used);
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     field_id = variant->first_field;
     for (size_t index = 0; index < field_count; ++index) {
         field_ids[index] = field_id;
         field_id = checker->syntax->fields[field_id].next;
     }
-    SolTypeArgumentInference inference;
-    if (!sol_type_inference_begin(checker, owner_type, &inference)) {
+    BoneTypeArgumentInference inference;
+    if (!bone_type_inference_begin(checker, owner_type, &inference)) {
         free(field_ids);
         free(used);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
 
-    SolArgumentId argument_id = call->as.call.first_argument;
+    BoneArgumentId argument_id = call->as.call.first_argument;
     size_t argument_count = 0;
     size_t positional = 0;
     bool seen_named = false;
-    SolArgumentOrder order = {SIZE_MAX, false};
-    while (argument_id != SOL_AST_NONE) {
+    BoneArgumentOrder order = {SIZE_MAX, false};
+    while (argument_id != BONE_AST_NONE) {
         ++argument_count;
-        const SolArgument *argument = &checker->syntax->arguments[argument_id];
+        const BoneArgument *argument = &checker->syntax->arguments[argument_id];
         size_t matched = SIZE_MAX;
         if (argument->is_named) {
             seen_named = true;
             for (size_t index = 0; index < field_count; ++index) {
-                if (sol_type_name_equal(
+                if (bone_type_name_equal(
                     checker->source,
                     checker->syntax->fields[field_ids[index]].name,
                     argument->name
@@ -5617,11 +5617,11 @@ static SolType sol_type_variant_call(
                     break;
                 }
             }
-            sol_type_argument_order(checker, &order, argument, matched);
+            bone_type_argument_order(checker, &order, argument, matched);
         } else if (seen_named) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-014",
+                "BONE-TYPE-014",
                 checker->syntax->expressions[argument->value].span,
                 "positional payload arguments cannot follow named arguments"
             );
@@ -5629,20 +5629,20 @@ static SolType sol_type_variant_call(
             matched = positional++;
         }
         if (matched == SIZE_MAX) {
-            sol_type_expression(checker, argument->value);
-            sol_type_error(
+            bone_type_expression(checker, argument->value);
+            bone_type_error(
                 checker,
-                "SOL-TYPE-014",
+                "BONE-TYPE-014",
                 argument->is_named
                     ? argument->name
                     : checker->syntax->expressions[argument->value].span,
                 "enum constructor has an unknown payload argument"
             );
         } else if (used[matched]) {
-            sol_type_expression(checker, argument->value);
-            sol_type_error(
+            bone_type_expression(checker, argument->value);
+            bone_type_error(
                 checker,
-                "SOL-TYPE-014",
+                "BONE-TYPE-014",
                 argument->is_named
                     ? argument->name
                     : checker->syntax->expressions[argument->value].span,
@@ -5651,22 +5651,22 @@ static SolType sol_type_variant_call(
         } else {
             used[matched] = true;
             checker->types->argument_field_resolutions[argument_id] = field_ids[matched];
-            SolType declared = sol_type_from_id(
+            BoneType declared = bone_type_from_id(
                 checker,
                 checker->syntax->fields[field_ids[matched]].type
             );
-            SolType expected = inference.arguments != NULL
-                ? sol_type_inference_expected(checker, &inference, declared)
-                : sol_type_member_template(checker, owner_type, declared);
-            SolType actual = sol_type_expression_expected(
+            BoneType expected = inference.arguments != NULL
+                ? bone_type_inference_expected(checker, &inference, declared)
+                : bone_type_member_template(checker, owner_type, declared);
+            BoneType actual = bone_type_expression_expected(
                 checker, argument->value, expected
             );
             if (inference.arguments != NULL) {
-                sol_type_inference_observe(checker, &inference, declared, actual);
-            } else if (!sol_type_assignable(checker, expected, actual, argument->value)) {
-                sol_type_error(
+                bone_type_inference_observe(checker, &inference, declared, actual);
+            } else if (!bone_type_assignable(checker, expected, actual, argument->value)) {
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-014",
+                    "BONE-TYPE-014",
                     checker->syntax->expressions[argument->value].span,
                     "enum constructor payload has the wrong type"
                 );
@@ -5675,21 +5675,21 @@ static SolType sol_type_variant_call(
         argument_id = argument->next;
     }
     if (inference.arguments != NULL) {
-        owner_type = sol_type_inference_finish(checker, &inference,
+        owner_type = bone_type_inference_finish(checker, &inference,
             checker->syntax->expressions[call->as.call.callee].span);
-        argument_id = owner_type.kind == SOL_TYPE_ERROR
-            ? SOL_AST_NONE : call->as.call.first_argument;
-        while (argument_id != SOL_AST_NONE) {
-            const SolArgument *argument = &checker->syntax->arguments[argument_id];
-            SolFieldId field = checker->types->argument_field_resolutions[argument_id];
-            if (field != SOL_AST_NONE) {
-                SolType expected = sol_type_member_template(checker, owner_type,
-                    sol_type_from_id(checker, checker->syntax->fields[field].type));
-                if (!sol_type_assignable(checker, expected,
+        argument_id = owner_type.kind == BONE_TYPE_ERROR
+            ? BONE_AST_NONE : call->as.call.first_argument;
+        while (argument_id != BONE_AST_NONE) {
+            const BoneArgument *argument = &checker->syntax->arguments[argument_id];
+            BoneFieldId field = checker->types->argument_field_resolutions[argument_id];
+            if (field != BONE_AST_NONE) {
+                BoneType expected = bone_type_member_template(checker, owner_type,
+                    bone_type_from_id(checker, checker->syntax->fields[field].type));
+                if (!bone_type_assignable(checker, expected,
                         checker->types->expressions[argument->value], argument->value)) {
-                    sol_type_error(
+                    bone_type_error(
                         checker,
-                        "SOL-TYPE-014",
+                        "BONE-TYPE-014",
                         checker->syntax->expressions[argument->value].span,
                         "enum constructor payload has the wrong type"
                     );
@@ -5698,95 +5698,95 @@ static SolType sol_type_variant_call(
             argument_id = argument->next;
         }
         /* The head and the constructor now denote the instantiated type. */
-        const SolExpr *callee = &checker->syntax->expressions[call->as.call.callee];
-        if (callee->kind == SOL_EXPR_FIELD
+        const BoneExpr *callee = &checker->syntax->expressions[call->as.call.callee];
+        if (callee->kind == BONE_EXPR_FIELD
             && callee->as.field.base < checker->syntax->expression_count) {
             checker->types->expressions[callee->as.field.base] = owner_type;
         }
         checker->types->expressions[call->as.call.callee]
-            = owner_type.kind == SOL_TYPE_ERROR ? owner_type
-            : sol_type_intern_variant_constructor(checker, variant_id, owner_type);
+            = owner_type.kind == BONE_TYPE_ERROR ? owner_type
+            : bone_type_intern_variant_constructor(checker, variant_id, owner_type);
     }
     bool missing = false;
     for (size_t index = 0; index < field_count; ++index) missing = missing || !used[index];
     if (missing || argument_count != field_count) {
-        sol_type_error(
+        bone_type_error(
             checker,
-            "SOL-TYPE-014",
+            "BONE-TYPE-014",
             call->span,
             "enum constructor has the wrong number of payload arguments"
         );
     }
     free(field_ids);
     free(used);
-    return owner_type.kind == SOL_TYPE_UNKNOWN
-        ? (SolType){.kind = SOL_TYPE_NOMINAL, .definition = owner}
+    return owner_type.kind == BONE_TYPE_UNKNOWN
+        ? (BoneType){.kind = BONE_TYPE_NOMINAL, .definition = owner}
         : owner_type;
 }
 
-static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
-    SolExprId type_expression = record->as.record.type;
-    SolResolution resolution = checker->hir->resolutions[type_expression];
-    SolType record_type = sol_type_expression(checker, type_expression);
-    SolDefId record_definition = sol_type_nominal_definition(checker, record_type);
-    if (resolution.kind == SOL_RESOLUTION_DEFINITION
+static BoneType bone_type_record(BoneTypeChecker *checker, const BoneExpr *record) {
+    BoneExprId type_expression = record->as.record.type;
+    BoneResolution resolution = checker->hir->resolutions[type_expression];
+    BoneType record_type = bone_type_expression(checker, type_expression);
+    BoneDefId record_definition = bone_type_nominal_definition(checker, record_type);
+    if (resolution.kind == BONE_RESOLUTION_DEFINITION
         && resolution.target < checker->types->definition_count
-        && checker->syntax->items[resolution.target].kind == SOL_ITEM_CAPABILITY) {
-        const SolSyntaxItem *wrapper = &checker->syntax->items[resolution.target];
-        SolArgumentId field_id = record->as.record.first_field;
-        if (wrapper->capability_source == SOL_AST_NONE) {
+        && checker->syntax->items[resolution.target].kind == BONE_ITEM_CAPABILITY) {
+        const BoneSyntaxItem *wrapper = &checker->syntax->items[resolution.target];
+        BoneArgumentId field_id = record->as.record.first_field;
+        if (wrapper->capability_source == BONE_AST_NONE) {
             /* A capability built on no source holds no authority: its
                operations are ordinary code, so it is constructed with no
                fields. An interface has no operations to run. */
-            bool interface = sol_type_capability_is_interface(checker, resolution.target);
-            if (!interface && field_id == SOL_AST_NONE) {
-                return (SolType){.kind = SOL_TYPE_NOMINAL, .definition = resolution.target};
+            bool interface = bone_type_capability_is_interface(checker, resolution.target);
+            if (!interface && field_id == BONE_AST_NONE) {
+                return (BoneType){.kind = BONE_TYPE_NOMINAL, .definition = resolution.target};
             }
-            sol_type_arguments(checker, field_id);
-            sol_type_error(
+            bone_type_arguments(checker, field_id);
+            bone_type_error(
                 checker,
-                "SOL-TYPE-015",
+                "BONE-TYPE-015",
                 record->span,
                 interface
                     ? "an interface cannot be constructed; construct a capability that "
                       "implements it"
                     : "a capability without a source is constructed with no fields"
             );
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
-        const SolParameter *source
+        const BoneParameter *source
             = &checker->syntax->parameters[wrapper->capability_source];
         size_t field_count = 0;
         bool valid = true;
-        while (field_id != SOL_AST_NONE) {
-            const SolArgument *field = &checker->syntax->arguments[field_id];
-            SolType actual = sol_type_expression(checker, field->value);
+        while (field_id != BONE_AST_NONE) {
+            const BoneArgument *field = &checker->syntax->arguments[field_id];
+            BoneType actual = bone_type_expression(checker, field->value);
             ++field_count;
             if (!field->is_named
-                || !sol_type_name_equal(checker->source, field->name, source->name)) {
-                sol_type_error(
+                || !bone_type_name_equal(checker->source, field->name, source->name)) {
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-015",
+                    "BONE-TYPE-015",
                     field->is_named ? field->name : record->span,
                     "derived capability construction only accepts its private source"
                 );
                 valid = false;
             } else {
-                SolType expected = sol_type_from_id(checker, source->type_id);
-                if (!sol_type_assignable(checker, expected, actual, field->value)) {
-                    sol_type_error(
+                BoneType expected = bone_type_from_id(checker, source->type_id);
+                if (!bone_type_assignable(checker, expected, actual, field->value)) {
+                    bone_type_error(
                         checker,
-                        "SOL-TYPE-015",
+                        "BONE-TYPE-015",
                         checker->syntax->expressions[field->value].span,
                         "derived capability source has the wrong capability type"
                     );
                     valid = false;
                 }
                 if (checker->types->expression_capability_origins[field->value]
-                    == SOL_PROVENANCE_NONE) {
-                    sol_type_error(
+                    == BONE_PROVENANCE_NONE) {
+                    bone_type_error(
                         checker,
-                        "SOL-TYPE-015",
+                        "BONE-TYPE-015",
                         checker->syntax->expressions[field->value].span,
                         "derived capability source has no known root authority"
                     );
@@ -5796,75 +5796,75 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
             field_id = field->next;
         }
         if (field_count != 1) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-015",
+                "BONE-TYPE-015",
                 record->span,
                 "derived capability construction requires exactly one source"
             );
             valid = false;
         }
         return valid
-            ? (SolType){.kind = SOL_TYPE_NOMINAL, .definition = resolution.target}
-            : (SolType){.kind = SOL_TYPE_ERROR};
+            ? (BoneType){.kind = BONE_TYPE_NOMINAL, .definition = resolution.target}
+            : (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (sol_type_is_intrinsic(checker, record_definition)) {
-        sol_type_arguments(checker, record->as.record.first_field);
-        sol_type_error(checker, "SOL-TYPE-038", record->span,
+    if (bone_type_is_intrinsic(checker, record_definition)) {
+        bone_type_arguments(checker, record->as.record.first_field);
+        bone_type_error(checker, "BONE-TYPE-038", record->span,
             "this type has no fields to give: a list is written '[a, b]' and a map "
             "'[key: value]'");
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     if (record_definition >= checker->types->definition_count
-        || checker->syntax->items[record_definition].kind != SOL_ITEM_RECORD) {
-        sol_type_arguments(checker, record->as.record.first_field);
-        sol_type_error(
+        || checker->syntax->items[record_definition].kind != BONE_ITEM_RECORD) {
+        bone_type_arguments(checker, record->as.record.first_field);
+        bone_type_error(
             checker,
-            "SOL-TYPE-011",
+            "BONE-TYPE-011",
             record->span,
             "record construction requires a record type"
         );
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
 
     size_t field_count = 0;
-    SolFieldId field_id = checker->syntax->items[record_definition].first_field;
-    while (field_id != SOL_AST_NONE) {
+    BoneFieldId field_id = checker->syntax->items[record_definition].first_field;
+    while (field_id != BONE_AST_NONE) {
         ++field_count;
         field_id = checker->syntax->fields[field_id].next;
     }
-    if (field_count > SIZE_MAX / sizeof(SolFieldId)) {
+    if (field_count > SIZE_MAX / sizeof(BoneFieldId)) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     bool *used = field_count == 0 ? NULL : calloc(field_count, sizeof(*used));
-    SolFieldId *field_ids = field_count == 0
+    BoneFieldId *field_ids = field_count == 0
         ? NULL
         : malloc(field_count * sizeof(*field_ids));
     if (field_count != 0 && (used == NULL || field_ids == NULL)) {
         free(used);
         free(field_ids);
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     field_id = checker->syntax->items[record_definition].first_field;
     for (size_t index = 0; index < field_count; ++index) {
         field_ids[index] = field_id;
         field_id = checker->syntax->fields[field_id].next;
     }
-    SolTypeArgumentInference inference;
-    if (!sol_type_inference_begin(checker, record_type, &inference)) {
+    BoneTypeArgumentInference inference;
+    if (!bone_type_inference_begin(checker, record_type, &inference)) {
         free(used);
         free(field_ids);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
 
-    SolArgumentId argument_id = record->as.record.first_field;
-    while (argument_id != SOL_AST_NONE) {
-        const SolArgument *argument = &checker->syntax->arguments[argument_id];
+    BoneArgumentId argument_id = record->as.record.first_field;
+    while (argument_id != BONE_AST_NONE) {
+        const BoneArgument *argument = &checker->syntax->arguments[argument_id];
         size_t matched = SIZE_MAX;
         for (size_t index = 0; index < field_count; ++index) {
-            if (sol_type_name_equal(
+            if (bone_type_name_equal(
                 checker->source,
                 checker->syntax->fields[field_ids[index]].name,
                 argument->name
@@ -5874,66 +5874,66 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
             }
         }
         if (matched == SIZE_MAX) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-013",
+                "BONE-TYPE-013",
                 argument->name,
                 "record literal contains an unknown field"
             );
         } else if (used[matched]) {
-            sol_type_expression(checker, argument->value);
-            sol_type_error(
+            bone_type_expression(checker, argument->value);
+            bone_type_error(
                 checker,
-                "SOL-TYPE-013",
+                "BONE-TYPE-013",
                 argument->name,
                 "record literal supplies a field more than once"
             );
         } else {
             used[matched] = true;
             checker->types->argument_field_resolutions[argument_id] = field_ids[matched];
-            SolType declared = sol_type_from_id(
+            BoneType declared = bone_type_from_id(
                 checker,
                 checker->syntax->fields[field_ids[matched]].type
             );
-            SolType expected = inference.arguments != NULL
-                ? sol_type_inference_expected(checker, &inference, declared)
-                : sol_type_member_template(checker, record_type, declared);
-            SolType actual = sol_type_expression_expected(
+            BoneType expected = inference.arguments != NULL
+                ? bone_type_inference_expected(checker, &inference, declared)
+                : bone_type_member_template(checker, record_type, declared);
+            BoneType actual = bone_type_expression_expected(
                 checker, argument->value, expected
             );
             if (inference.arguments != NULL) {
-                sol_type_inference_observe(checker, &inference, declared, actual);
-            } else if (!sol_type_assignable(checker, expected, actual, argument->value)) {
-                sol_type_error(
+                bone_type_inference_observe(checker, &inference, declared, actual);
+            } else if (!bone_type_assignable(checker, expected, actual, argument->value)) {
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-013",
+                    "BONE-TYPE-013",
                     checker->syntax->expressions[argument->value].span,
                     "record field value has the wrong type"
                 );
             }
         }
         if (matched == SIZE_MAX || (matched != SIZE_MAX && used[matched]
-                && checker->types->argument_field_resolutions[argument_id] == SOL_AST_NONE)) {
-            sol_type_expression(checker, argument->value);
+                && checker->types->argument_field_resolutions[argument_id] == BONE_AST_NONE)) {
+            bone_type_expression(checker, argument->value);
         }
         argument_id = argument->next;
     }
     if (inference.arguments != NULL) {
-        record_type = sol_type_inference_finish(checker, &inference,
+        record_type = bone_type_inference_finish(checker, &inference,
             checker->syntax->expressions[type_expression].span);
-        argument_id = record_type.kind == SOL_TYPE_ERROR
-            ? SOL_AST_NONE : record->as.record.first_field;
-        while (argument_id != SOL_AST_NONE) {
-            const SolArgument *argument = &checker->syntax->arguments[argument_id];
-            SolFieldId field = checker->types->argument_field_resolutions[argument_id];
-            if (field != SOL_AST_NONE) {
-                SolType expected = sol_type_member_template(checker, record_type,
-                    sol_type_from_id(checker, checker->syntax->fields[field].type));
-                if (!sol_type_assignable(checker, expected,
+        argument_id = record_type.kind == BONE_TYPE_ERROR
+            ? BONE_AST_NONE : record->as.record.first_field;
+        while (argument_id != BONE_AST_NONE) {
+            const BoneArgument *argument = &checker->syntax->arguments[argument_id];
+            BoneFieldId field = checker->types->argument_field_resolutions[argument_id];
+            if (field != BONE_AST_NONE) {
+                BoneType expected = bone_type_member_template(checker, record_type,
+                    bone_type_from_id(checker, checker->syntax->fields[field].type));
+                if (!bone_type_assignable(checker, expected,
                         checker->types->expressions[argument->value], argument->value)) {
-                    sol_type_error(
+                    bone_type_error(
                         checker,
-                        "SOL-TYPE-013",
+                        "BONE-TYPE-013",
                         checker->syntax->expressions[argument->value].span,
                         "record field value has the wrong type"
                     );
@@ -5945,9 +5945,9 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
     }
     for (size_t index = 0; index < field_count; ++index) {
         if (!used[index]) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-013",
+                "BONE-TYPE-013",
                 record->span,
                 "record literal is missing a required field"
             );
@@ -5963,173 +5963,173 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
    record of data, or a distinct or refined type whose representation is one;
    each named field must be one of the record's fields, named once, and
    receive a value of that field's type. */
-static SolType sol_type_record_update(SolTypeChecker *checker, const SolExpr *update) {
-    SolType base_type = sol_type_expression(checker, update->as.record_update.base);
-    if (base_type.kind == SOL_TYPE_ERROR) {
-        sol_type_arguments(checker, update->as.record_update.first_field);
+static BoneType bone_type_record_update(BoneTypeChecker *checker, const BoneExpr *update) {
+    BoneType base_type = bone_type_expression(checker, update->as.record_update.base);
+    if (base_type.kind == BONE_TYPE_ERROR) {
+        bone_type_arguments(checker, update->as.record_update.first_field);
         return base_type;
     }
-    SolType record_type = base_type;
-    SolDefId definition = sol_type_nominal_definition(checker, base_type);
+    BoneType record_type = base_type;
+    BoneDefId definition = bone_type_nominal_definition(checker, base_type);
     if (definition < checker->types->definition_count
-        && checker->syntax->items[definition].kind == SOL_ITEM_TYPE
-        && !sol_type_is_intrinsic(checker, definition)) {
-        const SolTypeRepresentation *wrapped
-            = sol_type_representation(checker->types, definition);
-        record_type = wrapped == NULL ? (SolType){.kind = SOL_TYPE_ERROR}
-            : base_type.kind == SOL_TYPE_APPLICATION
-            ? sol_type_member_template(checker, base_type, wrapped->representation)
+        && checker->syntax->items[definition].kind == BONE_ITEM_TYPE
+        && !bone_type_is_intrinsic(checker, definition)) {
+        const BoneTypeRepresentation *wrapped
+            = bone_type_representation(checker->types, definition);
+        record_type = wrapped == NULL ? (BoneType){.kind = BONE_TYPE_ERROR}
+            : base_type.kind == BONE_TYPE_APPLICATION
+            ? bone_type_member_template(checker, base_type, wrapped->representation)
             : wrapped->representation;
-        definition = sol_type_nominal_definition(checker, record_type);
+        definition = bone_type_nominal_definition(checker, record_type);
     }
     if (definition >= checker->types->definition_count
-        || checker->syntax->items[definition].kind != SOL_ITEM_RECORD
-        || sol_type_is_intrinsic(checker, definition)) {
-        sol_type_arguments(checker, update->as.record_update.first_field);
-        sol_type_error_named(checker, "SOL-TYPE-011",
+        || checker->syntax->items[definition].kind != BONE_ITEM_RECORD
+        || bone_type_is_intrinsic(checker, definition)) {
+        bone_type_arguments(checker, update->as.record_update.first_field);
+        bone_type_error_named(checker, "BONE-TYPE-011",
             checker->syntax->expressions[update->as.record_update.base].span,
             "'with' updates a record, or a distinct or refined type over one, "
             "but this value has type ", base_type, "");
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (!sol_type_is_data(checker, base_type)) {
-        sol_type_arguments(checker, update->as.record_update.first_field);
-        sol_type_error_named(checker, "SOL-TYPE-011",
+    if (!bone_type_is_data(checker, base_type)) {
+        bone_type_arguments(checker, update->as.record_update.first_field);
+        bone_type_error_named(checker, "BONE-TYPE-011",
             checker->syntax->expressions[update->as.record_update.base].span,
             "'with' updates a record of data, but ", base_type,
             " holds a capability or a function");
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     bool valid = true;
-    for (SolArgumentId argument_id = update->as.record_update.first_field;
-        argument_id != SOL_AST_NONE;
+    for (BoneArgumentId argument_id = update->as.record_update.first_field;
+        argument_id != BONE_AST_NONE;
         argument_id = checker->syntax->arguments[argument_id].next) {
-        const SolArgument *argument = &checker->syntax->arguments[argument_id];
-        SolFieldId field = SOL_AST_NONE;
+        const BoneArgument *argument = &checker->syntax->arguments[argument_id];
+        BoneFieldId field = BONE_AST_NONE;
         size_t fields = 0;
-        for (SolFieldId current = checker->syntax->items[definition].first_field;
-            current != SOL_AST_NONE && current < checker->syntax->field_count
+        for (BoneFieldId current = checker->syntax->items[definition].first_field;
+            current != BONE_AST_NONE && current < checker->syntax->field_count
                 && fields++ < checker->syntax->field_count;
             current = checker->syntax->fields[current].next) {
-            if (sol_type_name_equal(checker->source,
+            if (bone_type_name_equal(checker->source,
                     checker->syntax->fields[current].name, argument->name)) {
                 field = current;
                 break;
             }
         }
         bool repeated = false;
-        for (SolArgumentId earlier = update->as.record_update.first_field;
-            field != SOL_AST_NONE && earlier != argument_id;
+        for (BoneArgumentId earlier = update->as.record_update.first_field;
+            field != BONE_AST_NONE && earlier != argument_id;
             earlier = checker->syntax->arguments[earlier].next) {
             repeated = repeated
                 || checker->types->argument_field_resolutions[earlier] == field;
         }
-        if (field == SOL_AST_NONE || repeated) {
-            sol_type_expression(checker, argument->value);
-            sol_type_error(checker, "SOL-TYPE-013", argument->name,
-                field == SOL_AST_NONE ? "record update names an unknown field"
+        if (field == BONE_AST_NONE || repeated) {
+            bone_type_expression(checker, argument->value);
+            bone_type_error(checker, "BONE-TYPE-013", argument->name,
+                field == BONE_AST_NONE ? "record update names an unknown field"
                     : "record update names a field more than once");
             valid = false;
             continue;
         }
         checker->types->argument_field_resolutions[argument_id] = field;
-        SolType expected = sol_type_member_template(checker, record_type,
-            sol_type_from_id(checker, checker->syntax->fields[field].type));
-        SolType actual = sol_type_expression_expected(checker, argument->value, expected);
-        if (!sol_type_assignable(checker, expected, actual, argument->value)) {
-            sol_type_error(checker, "SOL-TYPE-013",
+        BoneType expected = bone_type_member_template(checker, record_type,
+            bone_type_from_id(checker, checker->syntax->fields[field].type));
+        BoneType actual = bone_type_expression_expected(checker, argument->value, expected);
+        if (!bone_type_assignable(checker, expected, actual, argument->value)) {
+            bone_type_error(checker, "BONE-TYPE-013",
                 checker->syntax->expressions[argument->value].span,
                 "record field value has the wrong type");
             valid = false;
         }
     }
-    return valid ? base_type : (SolType){.kind = SOL_TYPE_ERROR};
+    return valid ? base_type : (BoneType){.kind = BONE_TYPE_ERROR};
 }
 
 /* A pattern binding carries no authority provenance, so it may not hold a
    function or capability. A type parameter (or Self) stands for data. */
-static bool sol_type_pattern_binding_safe(SolTypeChecker *checker, SolType type) {
-    if (type.kind == SOL_TYPE_CAPABILITY_OPERATION) return false;
+static bool bone_type_pattern_binding_safe(BoneTypeChecker *checker, BoneType type) {
+    if (type.kind == BONE_TYPE_CAPABILITY_OPERATION) return false;
     /* A function value that is not a bound operation is data. */
-    if (type.kind == SOL_TYPE_SELF || type.kind == SOL_TYPE_FUNCTION
-        || type.kind == SOL_TYPE_FUNCTION_SIGNATURE) return true;
-    SolType expanded[256] = {0};
-    return !sol_type_representation_has_capability(
+    if (type.kind == BONE_TYPE_SELF || type.kind == BONE_TYPE_FUNCTION
+        || type.kind == BONE_TYPE_FUNCTION_SIGNATURE) return true;
+    BoneType expanded[256] = {0};
+    return !bone_type_representation_has_capability(
         checker, type, 0, expanded, false, true
     );
 }
 
-static size_t sol_type_pattern_child_count(
-    SolTypeChecker *checker,
-    SolPatternId pattern_id
+static size_t bone_type_pattern_child_count(
+    BoneTypeChecker *checker,
+    BonePatternId pattern_id
 ) {
     size_t count = 0;
-    SolPatternBindingId child = checker->syntax->patterns[pattern_id].first_binding;
-    while (child != SOL_AST_NONE) {
+    BonePatternBindingId child = checker->syntax->patterns[pattern_id].first_binding;
+    while (child != BONE_AST_NONE) {
         ++count;
         child = checker->syntax->pattern_bindings[child].next;
     }
     return count;
 }
 
-static bool sol_type_pattern(
-    SolTypeChecker *checker,
-    SolPatternId pattern_id,
-    SolType expected,
+static bool bone_type_pattern(
+    BoneTypeChecker *checker,
+    BonePatternId pattern_id,
+    BoneType expected,
     size_t depth
 ) {
     if (pattern_id >= checker->syntax->pattern_count || depth >= 64) {
         if (pattern_id < checker->syntax->pattern_count) {
-            sol_type_error(checker, "SOL-MATCH-002",
+            bone_type_error(checker, "BONE-MATCH-002",
                 checker->syntax->patterns[pattern_id].span,
                 "pattern structure exceeds the semantic limit of 64");
         }
         return false;
     }
     checker->types->pattern_types[pattern_id] = expected;
-    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
-    if (pattern->kind == SOL_PATTERN_WILDCARD) return true;
-    if (pattern->kind == SOL_PATTERN_BINDING) {
-        SolLocalId local = sol_type_find_local(
-            checker, SOL_LOCAL_PATTERN, pattern_id
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_WILDCARD) return true;
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        BoneLocalId local = bone_type_find_local(
+            checker, BONE_LOCAL_PATTERN, pattern_id
         );
-        if (local != SOL_AST_NONE) checker->types->locals[local] = expected;
+        if (local != BONE_AST_NONE) checker->types->locals[local] = expected;
         /* `name: Type` says it binds; a bare name could have meant a variant. */
-        SolDefId definition = sol_type_nominal_definition(checker, expected);
+        BoneDefId definition = bone_type_nominal_definition(checker, expected);
         if (!pattern->has_type && definition < checker->syntax->item_count
-            && checker->syntax->items[definition].kind == SOL_ITEM_ENUM
-            && sol_type_find_variant(checker, definition, pattern->name) != SOL_AST_NONE) {
-            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+            && checker->syntax->items[definition].kind == BONE_ITEM_ENUM
+            && bone_type_find_variant(checker, definition, pattern->name) != BONE_AST_NONE) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 "nested bare enum variant is a binding; write variant() to match the variant, or rename it to bind");
             return false;
         }
-        if (!sol_type_pattern_binding_safe(checker, expected)) {
-            sol_type_error(checker, "SOL-TYPE-028", pattern->span,
+        if (!bone_type_pattern_binding_safe(checker, expected)) {
+            bone_type_error(checker, "BONE-TYPE-028", pattern->span,
                 "a pattern binding requires a concrete authority-free value type");
             return false;
         }
         return true;
     }
-    if (pattern->kind == SOL_PATTERN_BOOL) {
-        if (expected.kind != SOL_TYPE_BOOL) {
-            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+    if (pattern->kind == BONE_PATTERN_BOOL) {
+        if (expected.kind != BONE_TYPE_BOOL) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 "boolean pattern requires an exact Bool value");
             return false;
         }
         return true;
     }
-    if (pattern->kind == SOL_PATTERN_INTEGER || pattern->kind == SOL_PATTERN_TEXT) {
-        bool integer = pattern->kind == SOL_PATTERN_INTEGER;
-        SolTypeKind literal = integer ? SOL_TYPE_INT64 : SOL_TYPE_TEXT;
-        if (expected.kind == SOL_TYPE_ERROR) return false;
+    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
+        bool integer = pattern->kind == BONE_PATTERN_INTEGER;
+        BoneTypeKind literal = integer ? BONE_TYPE_INT64 : BONE_TYPE_TEXT;
+        if (expected.kind == BONE_TYPE_ERROR) return false;
         if (expected.kind != literal) {
             /* A distinct or refined type is matched through `.value`. */
-            SolDefId nominal = sol_type_nominal_definition(checker, expected);
-            const SolTypeRepresentation *representation = nominal == SOL_AST_NONE
-                ? NULL : sol_type_representation(checker->types, nominal);
+            BoneDefId nominal = bone_type_nominal_definition(checker, expected);
+            const BoneTypeRepresentation *representation = nominal == BONE_AST_NONE
+                ? NULL : bone_type_representation(checker->types, nominal);
             bool over = representation != NULL
                 && representation->representation.kind == literal;
-            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 integer
                     ? (over ? "an integer pattern requires an exact Int64 value; match on '.value'"
                         : "an integer pattern requires an exact Int64 value")
@@ -6138,75 +6138,75 @@ static bool sol_type_pattern(
             return false;
         }
         int64_t value;
-        if (integer && !sol_integer_pattern_value(checker->source, pattern->span, &value)) {
-            sol_type_error(checker, "SOL-TYPE-029", pattern->span,
+        if (integer && !bone_integer_pattern_value(checker->source, pattern->span, &value)) {
+            bone_type_error(checker, "BONE-TYPE-029", pattern->span,
                 "integer literal is out of range for Int64");
             return false;
         }
         return true;
     }
 
-    SolDefId definition = sol_type_nominal_definition(checker, expected);
-    if (pattern->kind == SOL_PATTERN_VARIANT) {
+    BoneDefId definition = bone_type_nominal_definition(checker, expected);
+    if (pattern->kind == BONE_PATTERN_VARIANT) {
         if (definition >= checker->syntax->item_count
-            || checker->syntax->items[definition].kind != SOL_ITEM_ENUM) {
-            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+            || checker->syntax->items[definition].kind != BONE_ITEM_ENUM) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 "variant pattern requires an exact enum value");
             return false;
         }
-        SolVariantId variant = sol_type_find_variant(checker, definition, pattern->name);
-        if (variant == SOL_AST_NONE) {
-            sol_type_error(checker, "SOL-MATCH-001", pattern->name,
+        BoneVariantId variant = bone_type_find_variant(checker, definition, pattern->name);
+        if (variant == BONE_AST_NONE) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->name,
                 "enum has no variant with this name");
             return false;
         }
         checker->types->pattern_variant_resolutions[pattern_id] = variant;
-        SolPatternBindingId child = pattern->first_binding;
-        SolFieldId payload = checker->syntax->variants[variant].first_field;
+        BonePatternBindingId child = pattern->first_binding;
+        BoneFieldId payload = checker->syntax->variants[variant].first_field;
         bool valid = true;
-        while (child != SOL_AST_NONE && payload != SOL_AST_NONE) {
-            SolType child_type = sol_type_member_template(checker, expected,
-                sol_type_from_id(checker, checker->syntax->fields[payload].type));
-            valid = sol_type_pattern(checker,
+        while (child != BONE_AST_NONE && payload != BONE_AST_NONE) {
+            BoneType child_type = bone_type_member_template(checker, expected,
+                bone_type_from_id(checker, checker->syntax->fields[payload].type));
+            valid = bone_type_pattern(checker,
                 checker->syntax->pattern_bindings[child].pattern,
                 child_type, depth + 1) && valid;
             child = checker->syntax->pattern_bindings[child].next;
             payload = checker->syntax->fields[payload].next;
         }
-        if (child != SOL_AST_NONE || payload != SOL_AST_NONE) {
-            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+        if (child != BONE_AST_NONE || payload != BONE_AST_NONE) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 "variant pattern has the wrong payload arity");
             valid = false;
-            while (child != SOL_AST_NONE) {
-                SolPatternId nested = checker->syntax->pattern_bindings[child].pattern;
-                checker->types->pattern_types[nested] = (SolType){.kind = SOL_TYPE_ERROR};
+            while (child != BONE_AST_NONE) {
+                BonePatternId nested = checker->syntax->pattern_bindings[child].pattern;
+                checker->types->pattern_types[nested] = (BoneType){.kind = BONE_TYPE_ERROR};
                 child = checker->syntax->pattern_bindings[child].next;
             }
         }
         return valid;
     }
-    if (pattern->kind == SOL_PATTERN_TUPLE) {
-        const SolType *elements = NULL;
+    if (pattern->kind == BONE_PATTERN_TUPLE) {
+        const BoneType *elements = NULL;
         size_t element_count = 0;
-        const SolTypeApplication *tuple = sol_type_application(checker->types, expected);
-        if (tuple == NULL || tuple->constructor != SOL_TYPE_CONSTRUCTOR_TUPLE
-            || !sol_type_application_arguments(
+        const BoneTypeApplication *tuple = bone_type_application(checker->types, expected);
+        if (tuple == NULL || tuple->constructor != BONE_TYPE_CONSTRUCTOR_TUPLE
+            || !bone_type_application_arguments(
                 checker->types, expected, &elements, &element_count)) {
-            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 "tuple pattern requires an exact structural tuple value");
             return false;
         }
-        size_t child_count = sol_type_pattern_child_count(checker, pattern_id);
+        size_t child_count = bone_type_pattern_child_count(checker, pattern_id);
         if (child_count != element_count || child_count < 2 || child_count > 16) {
-            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 "tuple pattern has the wrong arity");
             return false;
         }
-        SolPatternBindingId child = pattern->first_binding;
+        BonePatternBindingId child = pattern->first_binding;
         bool valid = true;
         for (size_t ordinal = 0; ordinal < element_count; ++ordinal) {
             checker->types->pattern_tuple_ordinals[child] = ordinal;
-            valid = sol_type_pattern(checker,
+            valid = bone_type_pattern(checker,
                 checker->syntax->pattern_bindings[child].pattern,
                 elements[ordinal], depth + 1) && valid;
             child = checker->syntax->pattern_bindings[child].next;
@@ -6215,44 +6215,44 @@ static bool sol_type_pattern(
     }
 
     if (definition >= checker->syntax->item_count
-        || checker->syntax->items[definition].kind != SOL_ITEM_RECORD
-        || !sol_type_name_equal(checker->source,
+        || checker->syntax->items[definition].kind != BONE_ITEM_RECORD
+        || !bone_type_name_equal(checker->source,
             checker->syntax->items[definition].name, pattern->name)) {
-        sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+        bone_type_error(checker, "BONE-MATCH-001", pattern->span,
             "record pattern head must name the exact record type");
         return false;
     }
-    if (sol_type_is_intrinsic(checker, definition)) {
-        sol_type_error(checker, "SOL-TYPE-038", pattern->span,
+    if (bone_type_is_intrinsic(checker, definition)) {
+        bone_type_error(checker, "BONE-TYPE-038", pattern->span,
             "a list or a map has no fields for a pattern to match");
         return false;
     }
     bool valid = true;
-    SolPatternBindingId child = pattern->first_binding;
-    while (child != SOL_AST_NONE) {
-        const SolPatternBinding *entry = &checker->syntax->pattern_bindings[child];
-        SolFieldId field = sol_type_find_field(checker, definition, entry->field);
-        if (field == SOL_AST_NONE) {
-            sol_type_error(checker, "SOL-MATCH-001", entry->field,
+    BonePatternBindingId child = pattern->first_binding;
+    while (child != BONE_AST_NONE) {
+        const BonePatternBinding *entry = &checker->syntax->pattern_bindings[child];
+        BoneFieldId field = bone_type_find_field(checker, definition, entry->field);
+        if (field == BONE_AST_NONE) {
+            bone_type_error(checker, "BONE-MATCH-001", entry->field,
                 "record pattern contains an unknown field");
             valid = false;
         } else {
-            for (SolPatternBindingId previous = pattern->first_binding;
+            for (BonePatternBindingId previous = pattern->first_binding;
                 previous != child;
                 previous = checker->syntax->pattern_bindings[previous].next) {
                 if (checker->types->pattern_field_resolutions[previous] == field) {
-                    sol_type_error(checker, "SOL-MATCH-001", entry->field,
+                    bone_type_error(checker, "BONE-MATCH-001", entry->field,
                         "record pattern supplies a field more than once");
-                    field = SOL_AST_NONE;
+                    field = BONE_AST_NONE;
                     valid = false;
                     break;
                 }
             }
-            if (field != SOL_AST_NONE) {
+            if (field != BONE_AST_NONE) {
                 checker->types->pattern_field_resolutions[child] = field;
-                SolType child_type = sol_type_member_template(checker, expected,
-                    sol_type_from_id(checker, checker->syntax->fields[field].type));
-                valid = sol_type_pattern(checker, entry->pattern,
+                BoneType child_type = bone_type_member_template(checker, expected,
+                    bone_type_from_id(checker, checker->syntax->fields[field].type));
+                valid = bone_type_pattern(checker, entry->pattern,
                     child_type, depth + 1) && valid;
             }
         }
@@ -6262,114 +6262,114 @@ static bool sol_type_pattern(
 }
 
 typedef struct {
-    SolPatternId pattern;
-} SolMatchCell;
+    BonePatternId pattern;
+} BoneMatchCell;
 
 typedef struct {
-    SolMatchCell *cells;
+    BoneMatchCell *cells;
     size_t row_count;
     size_t column_count;
-} SolMatchMatrix;
+} BoneMatchMatrix;
 
 typedef struct {
     unsigned kind;
     size_t id;
-} SolMatchConstructor;
+} BoneMatchConstructor;
 
-static bool sol_type_pattern_constructor(
-    const SolTypeChecker *checker,
-    SolPatternId pattern_id,
-    SolMatchConstructor *constructor
+static bool bone_type_pattern_constructor(
+    const BoneTypeChecker *checker,
+    BonePatternId pattern_id,
+    BoneMatchConstructor *constructor
 ) {
-    if (pattern_id == SOL_AST_NONE) return false;
-    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
-    if (pattern->kind == SOL_PATTERN_BOOL) {
-        *constructor = (SolMatchConstructor){1, pattern->bool_value ? 1 : 0};
+    if (pattern_id == BONE_AST_NONE) return false;
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_BOOL) {
+        *constructor = (BoneMatchConstructor){1, pattern->bool_value ? 1 : 0};
         return true;
     }
     /* A literal is a constructor of no fields among infinitely many; it is
        identified by its pattern and compared by value. */
-    if (pattern->kind == SOL_PATTERN_INTEGER || pattern->kind == SOL_PATTERN_TEXT) {
-        *constructor = (SolMatchConstructor){
-            pattern->kind == SOL_PATTERN_INTEGER ? 4 : 5, pattern_id
+    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
+        *constructor = (BoneMatchConstructor){
+            pattern->kind == BONE_PATTERN_INTEGER ? 4 : 5, pattern_id
         };
         return true;
     }
-    if (pattern->kind == SOL_PATTERN_VARIANT) {
-        *constructor = (SolMatchConstructor){
+    if (pattern->kind == BONE_PATTERN_VARIANT) {
+        *constructor = (BoneMatchConstructor){
             2, checker->types->pattern_variant_resolutions[pattern_id]
         };
-        return constructor->id != SOL_AST_NONE;
+        return constructor->id != BONE_AST_NONE;
     }
-    if (pattern->kind == SOL_PATTERN_TUPLE
-        || pattern->kind == SOL_PATTERN_RECORD) {
-        *constructor = (SolMatchConstructor){3, 0};
+    if (pattern->kind == BONE_PATTERN_TUPLE
+        || pattern->kind == BONE_PATTERN_RECORD) {
+        *constructor = (BoneMatchConstructor){3, 0};
         return true;
     }
     return false;
 }
 
-static bool sol_type_match_constructor_same(
-    const SolTypeChecker *checker,
-    SolMatchConstructor left,
-    SolMatchConstructor right
+static bool bone_type_match_constructor_same(
+    const BoneTypeChecker *checker,
+    BoneMatchConstructor left,
+    BoneMatchConstructor right
 ) {
     if (left.kind != right.kind) return false;
     if (left.kind == 4) {
         int64_t left_value = 0;
         int64_t right_value = 0;
-        return sol_integer_pattern_value(checker->source,
+        return bone_integer_pattern_value(checker->source,
                 checker->syntax->patterns[left.id].span, &left_value)
-            && sol_integer_pattern_value(checker->source,
+            && bone_integer_pattern_value(checker->source,
                 checker->syntax->patterns[right.id].span, &right_value)
             && left_value == right_value;
     }
     if (left.kind == 5) {
-        return sol_text_literals_equal(checker->source,
+        return bone_text_literals_equal(checker->source,
             checker->syntax->patterns[left.id].span,
             checker->syntax->patterns[right.id].span);
     }
     return left.id == right.id;
 }
 
-static bool sol_type_match_constructor_fields(
-    SolTypeChecker *checker,
-    SolType type,
-    SolMatchConstructor constructor,
-    SolType **field_types,
-    SolFieldId **field_ids,
+static bool bone_type_match_constructor_fields(
+    BoneTypeChecker *checker,
+    BoneType type,
+    BoneMatchConstructor constructor,
+    BoneType **field_types,
+    BoneFieldId **field_ids,
     size_t *field_count
 ) {
     *field_types = NULL;
     *field_ids = NULL;
     *field_count = 0;
-    if (constructor.kind == 1) return type.kind == SOL_TYPE_BOOL;
-    if (constructor.kind == 4) return type.kind == SOL_TYPE_INT64;
-    if (constructor.kind == 5) return type.kind == SOL_TYPE_TEXT;
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
+    if (constructor.kind == 1) return type.kind == BONE_TYPE_BOOL;
+    if (constructor.kind == 4) return type.kind == BONE_TYPE_INT64;
+    if (constructor.kind == 5) return type.kind == BONE_TYPE_TEXT;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
     if (constructor.kind == 3 && application != NULL
-        && application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE) {
-        const SolType *arguments = NULL;
-        if (!sol_type_application_arguments(
+        && application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE) {
+        const BoneType *arguments = NULL;
+        if (!bone_type_application_arguments(
             checker->types, type, &arguments, field_count)) return false;
         *field_types = malloc(*field_count * sizeof(**field_types));
         if (*field_types == NULL) return false;
         memcpy(*field_types, arguments, *field_count * sizeof(**field_types));
         return true;
     }
-    SolDefId definition = sol_type_nominal_definition(checker, type);
-    SolFieldId field = SOL_AST_NONE;
+    BoneDefId definition = bone_type_nominal_definition(checker, type);
+    BoneFieldId field = BONE_AST_NONE;
     if (constructor.kind == 2 && constructor.id < checker->syntax->variant_count
         && checker->syntax->variants[constructor.id].owner_item == definition) {
         field = checker->syntax->variants[constructor.id].first_field;
     } else if (constructor.kind == 3 && definition < checker->syntax->item_count
-        && checker->syntax->items[definition].kind == SOL_ITEM_RECORD) {
+        && checker->syntax->items[definition].kind == BONE_ITEM_RECORD) {
         field = checker->syntax->items[definition].first_field;
     } else {
         return false;
     }
-    SolFieldId current = field;
-    while (current != SOL_AST_NONE) {
+    BoneFieldId current = field;
+    while (current != BONE_AST_NONE) {
         if ((*field_count)++ >= checker->syntax->field_count) return false;
         current = checker->syntax->fields[current].next;
     }
@@ -6386,198 +6386,198 @@ static bool sol_type_match_constructor_fields(
     current = field;
     for (size_t index = 0; index < *field_count; ++index) {
         (*field_ids)[index] = current;
-        (*field_types)[index] = sol_type_member_template(checker, type,
-            sol_type_from_id(checker, checker->syntax->fields[current].type));
+        (*field_types)[index] = bone_type_member_template(checker, type,
+            bone_type_from_id(checker, checker->syntax->fields[current].type));
         current = checker->syntax->fields[current].next;
     }
     return true;
 }
 
 typedef enum {
-    SOL_INHABITATION_EMPTY,
-    SOL_INHABITATION_INHABITED,
-    SOL_INHABITATION_CYCLE,
-    SOL_INHABITATION_INDETERMINATE,
-} SolInhabitation;
+    BONE_INHABITATION_EMPTY,
+    BONE_INHABITATION_INHABITED,
+    BONE_INHABITATION_CYCLE,
+    BONE_INHABITATION_INDETERMINATE,
+} BoneInhabitation;
 
-static SolInhabitation sol_type_finite_inhabitation(
-    SolTypeChecker *checker,
-    SolType type,
-    SolType *stack,
+static BoneInhabitation bone_type_finite_inhabitation(
+    BoneTypeChecker *checker,
+    BoneType type,
+    BoneType *stack,
     size_t depth,
     size_t *steps
 );
 
-static SolInhabitation sol_type_fields_inhabitation(
-    SolTypeChecker *checker,
-    SolType owner,
-    SolFieldId field,
-    SolType *stack,
+static BoneInhabitation bone_type_fields_inhabitation(
+    BoneTypeChecker *checker,
+    BoneType owner,
+    BoneFieldId field,
+    BoneType *stack,
     size_t depth,
     size_t *steps
 ) {
-    SolInhabitation result = SOL_INHABITATION_INHABITED;
+    BoneInhabitation result = BONE_INHABITATION_INHABITED;
     size_t traversed = 0;
-    while (field != SOL_AST_NONE) {
+    while (field != BONE_AST_NONE) {
         if (field >= checker->syntax->field_count
             || traversed++ >= checker->syntax->field_count) {
-            return SOL_INHABITATION_INDETERMINATE;
+            return BONE_INHABITATION_INDETERMINATE;
         }
-        SolType field_type = sol_type_member_template(checker, owner,
-            sol_type_from_id(checker, checker->syntax->fields[field].type));
-        SolInhabitation child = sol_type_finite_inhabitation(
+        BoneType field_type = bone_type_member_template(checker, owner,
+            bone_type_from_id(checker, checker->syntax->fields[field].type));
+        BoneInhabitation child = bone_type_finite_inhabitation(
             checker, field_type, stack, depth, steps);
-        if (child == SOL_INHABITATION_EMPTY) return child;
-        if (child == SOL_INHABITATION_INDETERMINATE) {
-            result = SOL_INHABITATION_INDETERMINATE;
-        } else if (child == SOL_INHABITATION_CYCLE
-            && result == SOL_INHABITATION_INHABITED) {
-            result = SOL_INHABITATION_CYCLE;
+        if (child == BONE_INHABITATION_EMPTY) return child;
+        if (child == BONE_INHABITATION_INDETERMINATE) {
+            result = BONE_INHABITATION_INDETERMINATE;
+        } else if (child == BONE_INHABITATION_CYCLE
+            && result == BONE_INHABITATION_INHABITED) {
+            result = BONE_INHABITATION_CYCLE;
         }
         field = checker->syntax->fields[field].next;
     }
     return result;
 }
 
-static SolInhabitation sol_type_finite_inhabitation(
-    SolTypeChecker *checker,
-    SolType type,
-    SolType *stack,
+static BoneInhabitation bone_type_finite_inhabitation(
+    BoneTypeChecker *checker,
+    BoneType type,
+    BoneType *stack,
     size_t depth,
     size_t *steps
 ) {
     if (depth >= 64 || (*steps)++ >= 1024) {
-        return SOL_INHABITATION_INDETERMINATE;
+        return BONE_INHABITATION_INDETERMINATE;
     }
-    if (type.kind == SOL_TYPE_NEVER) return SOL_INHABITATION_EMPTY;
-    if (type.kind == SOL_TYPE_UNKNOWN || type.kind == SOL_TYPE_ERROR
-        || type.kind == SOL_TYPE_PARAMETER || type.kind == SOL_TYPE_SELF) {
-        return SOL_INHABITATION_INDETERMINATE;
+    if (type.kind == BONE_TYPE_NEVER) return BONE_INHABITATION_EMPTY;
+    if (type.kind == BONE_TYPE_UNKNOWN || type.kind == BONE_TYPE_ERROR
+        || type.kind == BONE_TYPE_PARAMETER || type.kind == BONE_TYPE_SELF) {
+        return BONE_INHABITATION_INDETERMINATE;
     }
     for (size_t index = 0; index < depth; ++index) {
-        if (sol_type_exact_equal(stack[index], type)) return SOL_INHABITATION_CYCLE;
+        if (bone_type_exact_equal(stack[index], type)) return BONE_INHABITATION_CYCLE;
     }
     stack[depth] = type;
 
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    if (application != NULL && application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE) {
-        const SolType *arguments = NULL;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    if (application != NULL && application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE) {
+        const BoneType *arguments = NULL;
         size_t count = 0;
-        if (!sol_type_application_arguments(
+        if (!bone_type_application_arguments(
             checker->types, type, &arguments, &count)) {
-            return SOL_INHABITATION_INDETERMINATE;
+            return BONE_INHABITATION_INDETERMINATE;
         }
-        SolInhabitation result = SOL_INHABITATION_INHABITED;
+        BoneInhabitation result = BONE_INHABITATION_INHABITED;
         for (size_t index = 0; index < count; ++index) {
-            SolInhabitation child = sol_type_finite_inhabitation(
+            BoneInhabitation child = bone_type_finite_inhabitation(
                 checker, arguments[index], stack, depth + 1, steps);
-            if (child == SOL_INHABITATION_EMPTY) return child;
-            if (child == SOL_INHABITATION_INDETERMINATE) {
-                result = SOL_INHABITATION_INDETERMINATE;
-            } else if (child == SOL_INHABITATION_CYCLE
-                && result == SOL_INHABITATION_INHABITED) {
-                result = SOL_INHABITATION_CYCLE;
+            if (child == BONE_INHABITATION_EMPTY) return child;
+            if (child == BONE_INHABITATION_INDETERMINATE) {
+                result = BONE_INHABITATION_INDETERMINATE;
+            } else if (child == BONE_INHABITATION_CYCLE
+                && result == BONE_INHABITATION_INHABITED) {
+                result = BONE_INHABITATION_CYCLE;
             }
         }
         return result;
     }
 
-    SolDefId definition = sol_type_nominal_definition(checker, type);
-    if (definition == SOL_AST_NONE) return SOL_INHABITATION_INHABITED;
+    BoneDefId definition = bone_type_nominal_definition(checker, type);
+    if (definition == BONE_AST_NONE) return BONE_INHABITATION_INHABITED;
     if (definition >= checker->syntax->item_count) {
-        return SOL_INHABITATION_INDETERMINATE;
+        return BONE_INHABITATION_INDETERMINATE;
     }
-    const SolSyntaxItem *item = &checker->syntax->items[definition];
-    if (item->kind == SOL_ITEM_RECORD) {
-        return sol_type_fields_inhabitation(checker, type, item->first_field,
+    const BoneSyntaxItem *item = &checker->syntax->items[definition];
+    if (item->kind == BONE_ITEM_RECORD) {
+        return bone_type_fields_inhabitation(checker, type, item->first_field,
             stack, depth + 1, steps);
     }
-    if (item->kind != SOL_ITEM_ENUM) {
-        return SOL_INHABITATION_INHABITED;
+    if (item->kind != BONE_ITEM_ENUM) {
+        return BONE_INHABITATION_INHABITED;
     }
-    SolInhabitation result = SOL_INHABITATION_EMPTY;
-    SolVariantId variant = item->first_variant;
+    BoneInhabitation result = BONE_INHABITATION_EMPTY;
+    BoneVariantId variant = item->first_variant;
     size_t traversed = 0;
-    while (variant != SOL_AST_NONE) {
+    while (variant != BONE_AST_NONE) {
         if (variant >= checker->syntax->variant_count
             || traversed++ >= checker->syntax->variant_count) {
-            return SOL_INHABITATION_INDETERMINATE;
+            return BONE_INHABITATION_INDETERMINATE;
         }
-        SolInhabitation constructor = sol_type_fields_inhabitation(checker, type,
+        BoneInhabitation constructor = bone_type_fields_inhabitation(checker, type,
             checker->syntax->variants[variant].first_field,
             stack, depth + 1, steps);
-        if (constructor == SOL_INHABITATION_INHABITED) return constructor;
-        if (constructor == SOL_INHABITATION_INDETERMINATE) {
-            result = SOL_INHABITATION_INDETERMINATE;
-        } else if (constructor == SOL_INHABITATION_CYCLE
-            && result == SOL_INHABITATION_EMPTY) {
-            result = SOL_INHABITATION_CYCLE;
+        if (constructor == BONE_INHABITATION_INHABITED) return constructor;
+        if (constructor == BONE_INHABITATION_INDETERMINATE) {
+            result = BONE_INHABITATION_INDETERMINATE;
+        } else if (constructor == BONE_INHABITATION_CYCLE
+            && result == BONE_INHABITATION_EMPTY) {
+            result = BONE_INHABITATION_CYCLE;
         }
         variant = checker->syntax->variants[variant].next;
     }
     return result;
 }
 
-static bool sol_type_maybe_finitely_inhabited(
-    SolTypeChecker *checker,
-    SolType type
+static bool bone_type_maybe_finitely_inhabited(
+    BoneTypeChecker *checker,
+    BoneType type
 ) {
-    SolType stack[64];
+    BoneType stack[64];
     size_t steps = 0;
-    SolInhabitation result = sol_type_finite_inhabitation(
+    BoneInhabitation result = bone_type_finite_inhabitation(
         checker, type, stack, 0, &steps);
-    return result != SOL_INHABITATION_EMPTY && result != SOL_INHABITATION_CYCLE;
+    return result != BONE_INHABITATION_EMPTY && result != BONE_INHABITATION_CYCLE;
 }
 
-static bool sol_type_match_constructor_inhabited(
-    SolTypeChecker *checker,
-    SolType type,
-    SolMatchConstructor constructor
+static bool bone_type_match_constructor_inhabited(
+    BoneTypeChecker *checker,
+    BoneType type,
+    BoneMatchConstructor constructor
 ) {
-    SolType *fields = NULL;
-    SolFieldId *field_ids = NULL;
+    BoneType *fields = NULL;
+    BoneFieldId *field_ids = NULL;
     size_t count = 0;
-    if (!sol_type_match_constructor_fields(
+    if (!bone_type_match_constructor_fields(
         checker, type, constructor, &fields, &field_ids, &count)) {
         return true;
     }
     bool inhabited = true;
     for (size_t index = 0; inhabited && index < count; ++index) {
-        inhabited = sol_type_maybe_finitely_inhabited(checker, fields[index]);
+        inhabited = bone_type_maybe_finitely_inhabited(checker, fields[index]);
     }
     free(fields);
     free(field_ids);
     return inhabited;
 }
 
-static SolPatternId sol_type_pattern_constructor_child(
-    const SolTypeChecker *checker,
-    SolPatternId pattern_id,
+static BonePatternId bone_type_pattern_constructor_child(
+    const BoneTypeChecker *checker,
+    BonePatternId pattern_id,
     size_t ordinal,
-    SolFieldId field
+    BoneFieldId field
 ) {
-    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
-    SolPatternBindingId child = pattern->first_binding;
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    BonePatternBindingId child = pattern->first_binding;
     size_t index = 0;
-    while (child != SOL_AST_NONE) {
-        if ((pattern->kind == SOL_PATTERN_RECORD
+    while (child != BONE_AST_NONE) {
+        if ((pattern->kind == BONE_PATTERN_RECORD
                 && checker->types->pattern_field_resolutions[child] == field)
-            || (pattern->kind != SOL_PATTERN_RECORD && index == ordinal)) {
+            || (pattern->kind != BONE_PATTERN_RECORD && index == ordinal)) {
             return checker->syntax->pattern_bindings[child].pattern;
         }
         child = checker->syntax->pattern_bindings[child].next;
         ++index;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
-static bool sol_type_match_specialize(
-    SolTypeChecker *checker,
-    const SolMatchMatrix *source,
-    SolMatchConstructor constructor,
+static bool bone_type_match_specialize(
+    BoneTypeChecker *checker,
+    const BoneMatchMatrix *source,
+    BoneMatchConstructor constructor,
     size_t arity,
-    const SolFieldId *fields,
-    SolMatchMatrix *result,
+    const BoneFieldId *fields,
+    BoneMatchMatrix *result,
     bool *overflow
 ) {
     result->column_count = source->column_count - 1 + arity;
@@ -6591,20 +6591,20 @@ static bool sol_type_match_specialize(
     result->cells = capacity == 0 ? NULL : malloc(capacity * sizeof(*result->cells));
     if (capacity != 0 && result->cells == NULL) return false;
     for (size_t row = 0; row < source->row_count; ++row) {
-        const SolMatchCell *input = source->cells + row * source->column_count;
-        SolMatchConstructor actual;
-        bool wildcard = !sol_type_pattern_constructor(
+        const BoneMatchCell *input = source->cells + row * source->column_count;
+        BoneMatchConstructor actual;
+        bool wildcard = !bone_type_pattern_constructor(
             checker, input[0].pattern, &actual);
-        if (!wildcard && !sol_type_match_constructor_same(
+        if (!wildcard && !bone_type_match_constructor_same(
                 checker, actual, constructor)) continue;
-        SolMatchCell *output = result->column_count == 0 ? NULL
+        BoneMatchCell *output = result->column_count == 0 ? NULL
             : result->cells + result->row_count * result->column_count;
         ++result->row_count;
         for (size_t index = 0; index < arity; ++index) {
-            output[index].pattern = wildcard ? SOL_AST_NONE
-                : sol_type_pattern_constructor_child(checker,
+            output[index].pattern = wildcard ? BONE_AST_NONE
+                : bone_type_pattern_constructor_child(checker,
                     input[0].pattern, index,
-                    fields == NULL ? SOL_AST_NONE : fields[index]);
+                    fields == NULL ? BONE_AST_NONE : fields[index]);
         }
         if (source->column_count > 1) {
             memcpy(output + arity, input + 1,
@@ -6614,11 +6614,11 @@ static bool sol_type_match_specialize(
     return true;
 }
 
-static bool sol_type_match_useful(
-    SolTypeChecker *checker,
-    const SolMatchMatrix *matrix,
-    const SolMatchCell *candidate,
-    const SolType *types,
+static bool bone_type_match_useful(
+    BoneTypeChecker *checker,
+    const BoneMatchMatrix *matrix,
+    const BoneMatchCell *candidate,
+    const BoneType *types,
     size_t depth,
     size_t *steps,
     bool *overflow
@@ -6629,83 +6629,83 @@ static bool sol_type_match_useful(
         return false;
     }
     if (matrix->column_count == 0) return matrix->row_count == 0;
-    if (!sol_type_maybe_finitely_inhabited(checker, types[0])) return false;
+    if (!bone_type_maybe_finitely_inhabited(checker, types[0])) return false;
     bool candidate_wildcards = true;
     for (size_t column = 0; column < matrix->column_count; ++column) {
-        SolMatchConstructor ignored;
+        BoneMatchConstructor ignored;
         candidate_wildcards = candidate_wildcards
-            && !sol_type_pattern_constructor(checker, candidate[column].pattern, &ignored);
+            && !bone_type_pattern_constructor(checker, candidate[column].pattern, &ignored);
     }
     if (candidate_wildcards) {
         for (size_t row = 0; row < matrix->row_count; ++row) {
             bool row_wildcards = true;
             for (size_t column = 0; column < matrix->column_count; ++column) {
-                SolMatchConstructor ignored;
-                row_wildcards = row_wildcards && !sol_type_pattern_constructor(checker,
+                BoneMatchConstructor ignored;
+                row_wildcards = row_wildcards && !bone_type_pattern_constructor(checker,
                     matrix->cells[row * matrix->column_count + column].pattern,
                     &ignored);
             }
             if (row_wildcards) return false;
         }
     }
-    SolMatchConstructor direct;
-    bool has_direct = sol_type_pattern_constructor(
+    BoneMatchConstructor direct;
+    bool has_direct = bone_type_pattern_constructor(
         checker, candidate[0].pattern, &direct);
-    SolDefId definition = sol_type_nominal_definition(checker, types[0]);
-    bool product = sol_type_application(checker->types, types[0]) != NULL
-        && sol_type_application(checker->types, types[0])->constructor
-            == SOL_TYPE_CONSTRUCTOR_TUPLE;
+    BoneDefId definition = bone_type_nominal_definition(checker, types[0]);
+    bool product = bone_type_application(checker->types, types[0]) != NULL
+        && bone_type_application(checker->types, types[0])->constructor
+            == BONE_TYPE_CONSTRUCTOR_TUPLE;
     product = product || (definition < checker->syntax->item_count
-        && checker->syntax->items[definition].kind == SOL_ITEM_RECORD);
+        && checker->syntax->items[definition].kind == BONE_ITEM_RECORD);
     bool closed_enum = definition < checker->syntax->item_count
-        && checker->syntax->items[definition].kind == SOL_ITEM_ENUM;
-    bool complete = types[0].kind == SOL_TYPE_BOOL || product || closed_enum;
+        && checker->syntax->items[definition].kind == BONE_ITEM_ENUM;
+    bool complete = types[0].kind == BONE_TYPE_BOOL || product || closed_enum;
 
-    SolMatchConstructor constructors[2] = {{0}};
+    BoneMatchConstructor constructors[2] = {{0}};
     size_t constructor_count = 0;
-    SolVariantId enum_constructor = SOL_AST_NONE;
+    BoneVariantId enum_constructor = BONE_AST_NONE;
     if (has_direct) {
         constructors[constructor_count++] = direct;
-    } else if (types[0].kind == SOL_TYPE_BOOL) {
-        constructors[0] = (SolMatchConstructor){1, 0};
-        constructors[1] = (SolMatchConstructor){1, 1};
+    } else if (types[0].kind == BONE_TYPE_BOOL) {
+        constructors[0] = (BoneMatchConstructor){1, 0};
+        constructors[1] = (BoneMatchConstructor){1, 1};
         constructor_count = 2;
     } else if (product) {
-        constructors[constructor_count++] = (SolMatchConstructor){3, 0};
+        constructors[constructor_count++] = (BoneMatchConstructor){3, 0};
     } else if (closed_enum) {
         enum_constructor = checker->syntax->items[definition].first_variant;
     }
 
     if (has_direct || complete) {
         for (;;) {
-            SolMatchConstructor constructor;
-            if (enum_constructor != SOL_AST_NONE) {
-                constructor = (SolMatchConstructor){2, enum_constructor};
+            BoneMatchConstructor constructor;
+            if (enum_constructor != BONE_AST_NONE) {
+                constructor = (BoneMatchConstructor){2, enum_constructor};
                 enum_constructor = checker->syntax->variants[enum_constructor].next;
             } else if (constructor_count != 0) {
                 constructor = constructors[--constructor_count];
             } else {
                 break;
             }
-            if (!sol_type_match_constructor_inhabited(
+            if (!bone_type_match_constructor_inhabited(
                 checker, types[0], constructor)) continue;
-            SolType *fields = NULL;
-            SolFieldId *field_ids = NULL;
+            BoneType *fields = NULL;
+            BoneFieldId *field_ids = NULL;
             size_t arity = 0;
-            if (!sol_type_match_constructor_fields(checker, types[0], constructor,
+            if (!bone_type_match_constructor_fields(checker, types[0], constructor,
                     &fields, &field_ids, &arity)) {
                 checker->allocation_failed = true;
                 return false;
             }
             size_t columns = matrix->column_count - 1 + arity;
-            SolType *specialized_types = columns == 0 ? NULL
+            BoneType *specialized_types = columns == 0 ? NULL
                 : malloc(columns * sizeof(*specialized_types));
-            SolMatchCell *specialized_candidate = columns == 0 ? NULL
+            BoneMatchCell *specialized_candidate = columns == 0 ? NULL
                 : malloc(columns * sizeof(*specialized_candidate));
-            SolMatchMatrix specialized;
+            BoneMatchMatrix specialized;
             bool allocated = (columns == 0
                     || (specialized_types != NULL && specialized_candidate != NULL))
-                && sol_type_match_specialize(checker, matrix, constructor,
+                && bone_type_match_specialize(checker, matrix, constructor,
                     arity, field_ids, &specialized, overflow);
             if (!allocated) {
                 free(fields); free(field_ids); free(specialized_types);
@@ -6722,16 +6722,16 @@ static bool sol_type_match_useful(
             }
             for (size_t index = 0; index < arity; ++index) {
                 specialized_candidate[index].pattern = has_direct
-                    ? sol_type_pattern_constructor_child(checker,
+                    ? bone_type_pattern_constructor_child(checker,
                         candidate[0].pattern, index,
-                        field_ids == NULL ? SOL_AST_NONE : field_ids[index])
-                    : SOL_AST_NONE;
+                        field_ids == NULL ? BONE_AST_NONE : field_ids[index])
+                    : BONE_AST_NONE;
             }
             if (matrix->column_count > 1) {
                 memcpy(specialized_candidate + arity, candidate + 1,
                     (matrix->column_count - 1) * sizeof(*candidate));
             }
-            bool useful = sol_type_match_useful(checker, &specialized,
+            bool useful = bone_type_match_useful(checker, &specialized,
                 specialized_candidate, specialized_types,
                 depth + 1, steps, overflow);
             free(fields); free(field_ids); free(specialized_types);
@@ -6741,64 +6741,64 @@ static bool sol_type_match_useful(
         return false;
     }
 
-    SolMatchConstructor fallback = {0, 0};
-    SolMatchMatrix defaults;
-    if (!sol_type_match_specialize(checker, matrix, fallback, 0,
+    BoneMatchConstructor fallback = {0, 0};
+    BoneMatchMatrix defaults;
+    if (!bone_type_match_specialize(checker, matrix, fallback, 0,
             NULL, &defaults, overflow)) {
         if (!*overflow) checker->allocation_failed = true;
         return false;
     }
-    bool useful = sol_type_match_useful(checker, &defaults,
+    bool useful = bone_type_match_useful(checker, &defaults,
         candidate + 1, types + 1, depth + 1, steps, overflow);
     free(defaults.cells);
     return useful;
 }
 
-static bool sol_type_pattern_has_literal(
-    const SolTypeChecker *checker, SolPatternId pattern_id, size_t depth
+static bool bone_type_pattern_has_literal(
+    const BoneTypeChecker *checker, BonePatternId pattern_id, size_t depth
 ) {
     if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return false;
-    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
-    if (pattern->kind == SOL_PATTERN_INTEGER || pattern->kind == SOL_PATTERN_TEXT) {
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
         return true;
     }
-    for (SolPatternBindingId child = pattern->first_binding;
+    for (BonePatternBindingId child = pattern->first_binding;
         child < checker->syntax->pattern_binding_count;
         child = checker->syntax->pattern_bindings[child].next) {
-        if (sol_type_pattern_has_literal(checker,
+        if (bone_type_pattern_has_literal(checker,
             checker->syntax->pattern_bindings[child].pattern, depth + 1)) return true;
     }
     return false;
 }
 
-static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expression) {
-    SolType scrutinee = sol_type_expression(
+static BoneType bone_type_match(BoneTypeChecker *checker, const BoneExpr *match_expression) {
+    BoneType scrutinee = bone_type_expression(
         checker, match_expression->as.match_expr.scrutinee
     );
-    SolPatternId *rows = checker->syntax->match_arm_count == 0 ? NULL
+    BonePatternId *rows = checker->syntax->match_arm_count == 0 ? NULL
         : malloc(checker->syntax->match_arm_count * sizeof(*rows));
     /* Arms whose value is checked after the others; see below. */
-    SolMatchArmId *deferred = checker->syntax->match_arm_count == 0 ? NULL
+    BoneMatchArmId *deferred = checker->syntax->match_arm_count == 0 ? NULL
         : malloc(checker->syntax->match_arm_count * sizeof(*deferred));
     if (checker->syntax->match_arm_count != 0 && (rows == NULL || deferred == NULL)) {
         free(rows);
         free(deferred);
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     size_t row_count = 0;
     size_t deferred_count = 0;
     bool have_result = false;
     bool overflow_reported = false;
-    SolType result = {.kind = SOL_TYPE_UNKNOWN};
-    SolMatchArmId arm_id = match_expression->as.match_expr.first_arm;
-    while (arm_id != SOL_AST_NONE) {
-        const SolMatchArm *arm = &checker->syntax->match_arms[arm_id];
-        bool pattern_valid = sol_type_pattern(
+    BoneType result = {.kind = BONE_TYPE_UNKNOWN};
+    BoneMatchArmId arm_id = match_expression->as.match_expr.first_arm;
+    while (arm_id != BONE_AST_NONE) {
+        const BoneMatchArm *arm = &checker->syntax->match_arms[arm_id];
+        bool pattern_valid = bone_type_pattern(
             checker, arm->pattern, scrutinee, 0
         );
         if (pattern_valid) {
-            SolMatchCell *matrix_cells = row_count == 0 ? NULL
+            BoneMatchCell *matrix_cells = row_count == 0 ? NULL
                 : malloc(row_count * sizeof(*matrix_cells));
             if (row_count != 0 && matrix_cells == NULL) {
                 checker->allocation_failed = true;
@@ -6806,38 +6806,38 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
                 for (size_t index = 0; index < row_count; ++index) {
                     matrix_cells[index].pattern = rows[index];
                 }
-                SolMatchMatrix matrix = {matrix_cells, row_count, 1};
-                SolMatchCell candidate = {arm->pattern};
+                BoneMatchMatrix matrix = {matrix_cells, row_count, 1};
+                BoneMatchCell candidate = {arm->pattern};
                 size_t steps = 0;
                 bool overflow = false;
-                bool useful = sol_type_match_useful(checker, &matrix,
+                bool useful = bone_type_match_useful(checker, &matrix,
                     &candidate, &scrutinee, 0, &steps, &overflow);
                 if (overflow && !overflow_reported) {
-                    sol_type_error(checker, "SOL-MATCH-002",
+                    bone_type_error(checker, "BONE-MATCH-002",
                         checker->syntax->patterns[arm->pattern].span,
                         "nested match analysis exceeds the deterministic complexity limit");
                     overflow_reported = true;
                 } else if (!overflow && !useful && match_expression->as.match_expr.is_test) {
                     /* Only the `_` arm can be unreachable. */
-                    sol_type_error(checker, "SOL-MATCH-001", match_expression->span,
+                    bone_type_error(checker, "BONE-MATCH-001", match_expression->span,
                         "'is' test always holds: its pattern matches every value");
                 } else if (!overflow && !useful) {
-                    sol_type_error(checker, "SOL-MATCH-001",
+                    bone_type_error(checker, "BONE-MATCH-001",
                         checker->syntax->patterns[arm->pattern].span,
                         "match arm is structurally unreachable");
                 }
                 free(matrix_cells);
             }
-            if (arm->guard == SOL_AST_NONE) rows[row_count++] = arm->pattern;
+            if (arm->guard == BONE_AST_NONE) rows[row_count++] = arm->pattern;
         }
-        if (arm->guard != SOL_AST_NONE) {
+        if (arm->guard != BONE_AST_NONE) {
             const char *enclosing_context = checker->pure_context;
             checker->pure_context = "a guard";
-            SolType guard = sol_type_expression_expected(checker, arm->guard,
-                (SolType){.kind = SOL_TYPE_BOOL});
+            BoneType guard = bone_type_expression_expected(checker, arm->guard,
+                (BoneType){.kind = BONE_TYPE_BOOL});
             checker->pure_context = enclosing_context;
-            if (guard.kind != SOL_TYPE_BOOL && guard.kind != SOL_TYPE_ERROR) {
-                sol_type_error(checker, "SOL-TYPE-003",
+            if (guard.kind != BONE_TYPE_BOOL && guard.kind != BONE_TYPE_ERROR) {
+                bone_type_error(checker, "BONE-TYPE-003",
                     checker->syntax->expressions[arm->guard].span,
                     "match guard must have exact type Bool");
             }
@@ -6845,49 +6845,49 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
         /* An arm is expected to have the type the match is expected to
            have, or else the type another arm produced. An arm whose type
            depends on context waits for one that does not. */
-        SolType arm_expected = checker->contextual_expected;
-        if (arm_expected.kind == SOL_TYPE_UNKNOWN && have_result
-            && result.kind != SOL_TYPE_NEVER && result.kind != SOL_TYPE_ERROR) {
+        BoneType arm_expected = checker->contextual_expected;
+        if (arm_expected.kind == BONE_TYPE_UNKNOWN && have_result
+            && result.kind != BONE_TYPE_NEVER && result.kind != BONE_TYPE_ERROR) {
             arm_expected = result;
         }
-        if (arm_expected.kind == SOL_TYPE_UNKNOWN
-            && sol_type_expression_needs_context(checker, arm->value, 0)) {
+        if (arm_expected.kind == BONE_TYPE_UNKNOWN
+            && bone_type_expression_needs_context(checker, arm->value, 0)) {
             deferred[deferred_count++] = arm_id;
             arm_id = arm->next;
             continue;
         }
-        SolType arm_type = sol_type_expression_expected(
+        BoneType arm_type = bone_type_expression_expected(
             checker, arm->value, arm_expected);
-        if (!have_result || result.kind == SOL_TYPE_NEVER) {
+        if (!have_result || result.kind == BONE_TYPE_NEVER) {
             result = arm_type;
             have_result = true;
-        } else if (arm_type.kind != SOL_TYPE_NEVER
-            && !sol_type_equal(result, arm_type)) {
-            sol_type_error(checker, "SOL-TYPE-008", arm->span,
+        } else if (arm_type.kind != BONE_TYPE_NEVER
+            && !bone_type_equal(result, arm_type)) {
+            bone_type_error(checker, "BONE-TYPE-008", arm->span,
                 "match arms must produce the same type");
-            result = (SolType){.kind = SOL_TYPE_ERROR};
+            result = (BoneType){.kind = BONE_TYPE_ERROR};
         }
         arm_id = arm->next;
     }
     for (size_t index = 0; index < deferred_count; ++index) {
-        const SolMatchArm *arm = &checker->syntax->match_arms[deferred[index]];
-        SolType arm_expected = have_result && result.kind != SOL_TYPE_NEVER
-            && result.kind != SOL_TYPE_ERROR ? result : (SolType){.kind = SOL_TYPE_UNKNOWN};
-        SolType arm_type = sol_type_expression_expected(
+        const BoneMatchArm *arm = &checker->syntax->match_arms[deferred[index]];
+        BoneType arm_expected = have_result && result.kind != BONE_TYPE_NEVER
+            && result.kind != BONE_TYPE_ERROR ? result : (BoneType){.kind = BONE_TYPE_UNKNOWN};
+        BoneType arm_type = bone_type_expression_expected(
             checker, arm->value, arm_expected);
-        if (!have_result || result.kind == SOL_TYPE_NEVER) {
+        if (!have_result || result.kind == BONE_TYPE_NEVER) {
             result = arm_type;
             have_result = true;
-        } else if (arm_type.kind != SOL_TYPE_NEVER
-            && !sol_type_equal(result, arm_type)) {
-            sol_type_error(checker, "SOL-TYPE-008", arm->span,
+        } else if (arm_type.kind != BONE_TYPE_NEVER
+            && !bone_type_equal(result, arm_type)) {
+            bone_type_error(checker, "BONE-TYPE-008", arm->span,
                 "match arms must produce the same type");
-            result = (SolType){.kind = SOL_TYPE_ERROR};
+            result = (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
-    bool uninhabited = !sol_type_maybe_finitely_inhabited(checker, scrutinee);
+    bool uninhabited = !bone_type_maybe_finitely_inhabited(checker, scrutinee);
     if (!uninhabited) {
-        SolMatchCell *matrix_cells = row_count == 0 ? NULL
+        BoneMatchCell *matrix_cells = row_count == 0 ? NULL
             : malloc(row_count * sizeof(*matrix_cells));
         if (row_count != 0 && matrix_cells == NULL) {
             checker->allocation_failed = true;
@@ -6895,21 +6895,21 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
             for (size_t index = 0; index < row_count; ++index) {
                 matrix_cells[index].pattern = rows[index];
             }
-            SolMatchMatrix matrix = {matrix_cells, row_count, 1};
-            SolMatchCell wildcard = {SOL_AST_NONE};
+            BoneMatchMatrix matrix = {matrix_cells, row_count, 1};
+            BoneMatchCell wildcard = {BONE_AST_NONE};
             size_t steps = 0;
             bool overflow = false;
-            bool missing = sol_type_match_useful(checker, &matrix,
+            bool missing = bone_type_match_useful(checker, &matrix,
                 &wildcard, &scrutinee, 0, &steps, &overflow);
             if (overflow && !overflow_reported) {
-                sol_type_error(checker, "SOL-MATCH-002", match_expression->span,
+                bone_type_error(checker, "BONE-MATCH-002", match_expression->span,
                     "nested match analysis exceeds the deterministic complexity limit");
             } else if (!overflow && missing) {
                 bool literal = false;
                 for (size_t index = 0; !literal && index < row_count; ++index) {
-                    literal = sol_type_pattern_has_literal(checker, rows[index], 0);
+                    literal = bone_type_pattern_has_literal(checker, rows[index], 0);
                 }
-                sol_type_error(checker, "SOL-MATCH-001", match_expression->span,
+                bone_type_error(checker, "BONE-MATCH-001", match_expression->span,
                     literal ? "match expression is not exhaustive: a literal pattern matches "
                         "only the value it names; cover the rest with '_' or a binding"
                         : "match expression is not exhaustive");
@@ -6920,70 +6920,70 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
     free(rows);
     free(deferred);
     if (have_result) return result;
-    return uninhabited ? (SolType){.kind = SOL_TYPE_NEVER}
-        : (SolType){.kind = SOL_TYPE_ERROR};
+    return uninhabited ? (BoneType){.kind = BONE_TYPE_NEVER}
+        : (BoneType){.kind = BONE_TYPE_ERROR};
 }
 
 /* Gives a pattern that could not be typed, and the names it binds, the
    error type so that later uses do not report again. */
-static void sol_type_pattern_poison(
-    SolTypeChecker *checker, SolPatternId pattern_id, size_t depth
+static void bone_type_pattern_poison(
+    BoneTypeChecker *checker, BonePatternId pattern_id, size_t depth
 ) {
     if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return;
-    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
-    checker->types->pattern_types[pattern_id] = (SolType){.kind = SOL_TYPE_ERROR};
-    if (pattern->kind == SOL_PATTERN_BINDING) {
-        SolLocalId local = sol_type_find_local(checker, SOL_LOCAL_PATTERN, pattern_id);
-        if (local != SOL_AST_NONE) {
-            checker->types->locals[local] = (SolType){.kind = SOL_TYPE_ERROR};
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    checker->types->pattern_types[pattern_id] = (BoneType){.kind = BONE_TYPE_ERROR};
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        BoneLocalId local = bone_type_find_local(checker, BONE_LOCAL_PATTERN, pattern_id);
+        if (local != BONE_AST_NONE) {
+            checker->types->locals[local] = (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
     size_t traversed = 0;
-    for (SolPatternBindingId child = pattern->first_binding;
-        child != SOL_AST_NONE && child < checker->syntax->pattern_binding_count
+    for (BonePatternBindingId child = pattern->first_binding;
+        child != BONE_AST_NONE && child < checker->syntax->pattern_binding_count
             && traversed++ < checker->syntax->pattern_binding_count;
         child = checker->syntax->pattern_bindings[child].next) {
-        sol_type_pattern_poison(
+        bone_type_pattern_poison(
             checker, checker->syntax->pattern_bindings[child].pattern, depth + 1);
     }
 }
 
 /* Whether a top-level pattern spelled as a bare name names this type. */
-static bool sol_type_error_type_named(
-    const SolTypeChecker *checker, SolType type, SolSpan name
+static bool bone_type_error_type_named(
+    const BoneTypeChecker *checker, BoneType type, BoneSpan name
 ) {
-    if (type.kind == SOL_TYPE_INT64) return sol_type_span_equal(checker->source, name, "Int64");
-    if (type.kind == SOL_TYPE_BOOL) return sol_type_span_equal(checker->source, name, "Bool");
-    if (type.kind == SOL_TYPE_TEXT) return sol_type_span_equal(checker->source, name, "Text");
-    if (type.kind == SOL_TYPE_PARAMETER) {
+    if (type.kind == BONE_TYPE_INT64) return bone_type_span_equal(checker->source, name, "Int64");
+    if (type.kind == BONE_TYPE_BOOL) return bone_type_span_equal(checker->source, name, "Bool");
+    if (type.kind == BONE_TYPE_TEXT) return bone_type_span_equal(checker->source, name, "Text");
+    if (type.kind == BONE_TYPE_PARAMETER) {
         return type.definition < checker->syntax->type_parameter_count
-            && sol_type_name_equal(checker->source,
+            && bone_type_name_equal(checker->source,
                 checker->syntax->type_parameters[type.definition].name, name);
     }
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    SolDefId definition = type.kind == SOL_TYPE_NOMINAL ? type.definition
-        : application != NULL && application->constructor == SOL_TYPE_CONSTRUCTOR_USER
-            ? application->definition : SOL_AST_NONE;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    BoneDefId definition = type.kind == BONE_TYPE_NOMINAL ? type.definition
+        : application != NULL && application->constructor == BONE_TYPE_CONSTRUCTOR_USER
+            ? application->definition : BONE_AST_NONE;
     return definition < checker->syntax->item_count
-        && sol_type_name_equal(checker->source,
+        && bone_type_name_equal(checker->source,
             checker->syntax->items[definition].name, name);
 }
 
 /* Whether a top-level recover pattern names this type: `name: Type` and `()`
    name the type they write, a bare name the type so named. */
-static bool sol_type_pattern_names_type(
-    SolTypeChecker *checker, SolPatternId pattern_id, SolType type
+static bool bone_type_pattern_names_type(
+    BoneTypeChecker *checker, BonePatternId pattern_id, BoneType type
 ) {
-    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
-    if (type.kind == SOL_TYPE_ERROR || type.kind == SOL_TYPE_UNKNOWN
-        || type.kind == SOL_TYPE_NEVER) return false;
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    if (type.kind == BONE_TYPE_ERROR || type.kind == BONE_TYPE_UNKNOWN
+        || type.kind == BONE_TYPE_NEVER) return false;
     if (pattern->has_type) {
-        return sol_type_exact_equal(sol_type_from_id(checker, pattern->type_id), type);
+        return bone_type_exact_equal(bone_type_from_id(checker, pattern->type_id), type);
     }
-    return pattern->kind == SOL_PATTERN_VARIANT
-        && pattern->first_binding == SOL_AST_NONE
+    return pattern->kind == BONE_PATTERN_VARIANT
+        && pattern->first_binding == BONE_AST_NONE
         && pattern->span.end == pattern->name.end
-        && sol_type_error_type_named(checker, type, pattern->name);
+        && bone_type_error_type_named(checker, type, pattern->name);
 }
 
 /*
@@ -6999,70 +6999,70 @@ static bool sol_type_pattern_names_type(
  * is NULL where that cannot be (a `fails` line); otherwise it is set when the
  * pattern is such an arm's, and SIZE_MAX is returned without a report.
  */
-static size_t sol_type_error_pattern(
-    SolTypeChecker *checker,
-    SolPatternId pattern_id,
-    const SolType *errors,
+static size_t bone_type_error_pattern(
+    BoneTypeChecker *checker,
+    BonePatternId pattern_id,
+    const BoneType *errors,
     size_t error_count,
     bool of_call,
-    SolType result,
+    BoneType result,
     bool *takes_result
 ) {
-    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
     size_t found = SIZE_MAX;
     size_t candidates = 0;
     bool type_test = false;
-    bool bare_name = pattern->kind == SOL_PATTERN_VARIANT
-        && pattern->first_binding == SOL_AST_NONE
+    bool bare_name = pattern->kind == BONE_PATTERN_VARIANT
+        && pattern->first_binding == BONE_AST_NONE
         && pattern->span.end == pattern->name.end;
-    SolType written = pattern->has_type
-        ? sol_type_from_id(checker, pattern->type_id) : (SolType){.kind = SOL_TYPE_UNKNOWN};
+    BoneType written = pattern->has_type
+        ? bone_type_from_id(checker, pattern->type_id) : (BoneType){.kind = BONE_TYPE_UNKNOWN};
     if (takes_result != NULL) *takes_result = false;
-    if (pattern->has_type && written.kind == SOL_TYPE_ERROR) {
+    if (pattern->has_type && written.kind == BONE_TYPE_ERROR) {
         /* Reported where the type was resolved. */
-        sol_type_pattern_poison(checker, pattern_id, 0);
+        bone_type_pattern_poison(checker, pattern_id, 0);
         return SIZE_MAX;
     }
     for (size_t index = 0; index < error_count; ++index) {
-        SolType type = errors[index];
-        const SolTypeApplication *application = sol_type_application(checker->types, type);
-        SolDefId definition = sol_type_nominal_definition(checker, type);
+        BoneType type = errors[index];
+        const BoneTypeApplication *application = bone_type_application(checker->types, type);
+        BoneDefId definition = bone_type_nominal_definition(checker, type);
         bool matches = false;
         bool names_type = false;
         if (pattern->has_type) {
-            matches = sol_type_exact_equal(written, type);
+            matches = bone_type_exact_equal(written, type);
         } else switch (pattern->kind) {
-            case SOL_PATTERN_WILDCARD:
+            case BONE_PATTERN_WILDCARD:
                 matches = true;
                 break;
-            case SOL_PATTERN_BOOL:
-                matches = type.kind == SOL_TYPE_BOOL;
+            case BONE_PATTERN_BOOL:
+                matches = type.kind == BONE_TYPE_BOOL;
                 break;
-            case SOL_PATTERN_INTEGER:
-                matches = type.kind == SOL_TYPE_INT64;
+            case BONE_PATTERN_INTEGER:
+                matches = type.kind == BONE_TYPE_INT64;
                 break;
-            case SOL_PATTERN_TEXT:
-                matches = type.kind == SOL_TYPE_TEXT;
+            case BONE_PATTERN_TEXT:
+                matches = type.kind == BONE_TYPE_TEXT;
                 break;
-            case SOL_PATTERN_TUPLE:
+            case BONE_PATTERN_TUPLE:
                 matches = application != NULL
-                    && application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
+                    && application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE;
                 break;
-            case SOL_PATTERN_RECORD:
+            case BONE_PATTERN_RECORD:
                 matches = definition < checker->syntax->item_count
-                    && checker->syntax->items[definition].kind == SOL_ITEM_RECORD
-                    && sol_type_name_equal(checker->source,
+                    && checker->syntax->items[definition].kind == BONE_ITEM_RECORD
+                    && bone_type_name_equal(checker->source,
                         checker->syntax->items[definition].name, pattern->name);
                 break;
-            case SOL_PATTERN_VARIANT:
+            case BONE_PATTERN_VARIANT:
                 matches = definition < checker->syntax->item_count
-                    && checker->syntax->items[definition].kind == SOL_ITEM_ENUM
-                    && sol_type_find_variant(checker, definition, pattern->name)
-                        != SOL_AST_NONE;
+                    && checker->syntax->items[definition].kind == BONE_ITEM_ENUM
+                    && bone_type_find_variant(checker, definition, pattern->name)
+                        != BONE_AST_NONE;
                 names_type = bare_name
-                    && sol_type_error_type_named(checker, type, pattern->name);
+                    && bone_type_error_type_named(checker, type, pattern->name);
                 break;
-            case SOL_PATTERN_BINDING:
+            case BONE_PATTERN_BINDING:
                 break;
         }
         if (matches || names_type) {
@@ -7075,12 +7075,12 @@ static size_t sol_type_error_pattern(
     }
     char message[256];
     const char *source = of_call ? "this call" : "this function";
-    if (takes_result != NULL && sol_type_pattern_names_type(checker, pattern_id, result)) {
+    if (takes_result != NULL && bone_type_pattern_names_type(checker, pattern_id, result)) {
         if (candidates == 0) {
             /* The arm for the call's result. */
             if (pattern->has_type) {
-                if (!sol_type_pattern(checker, pattern_id, result, 0)) {
-                    sol_type_pattern_poison(checker, pattern_id, 0);
+                if (!bone_type_pattern(checker, pattern_id, result, 0)) {
+                    bone_type_pattern_poison(checker, pattern_id, 0);
                     return SIZE_MAX;
                 }
             } else {
@@ -7093,20 +7093,20 @@ static size_t sol_type_error_pattern(
         }
         bool same_type = false;
         for (size_t index = 0; index < error_count; ++index) {
-            same_type = same_type || sol_type_exact_equal(errors[index], result);
+            same_type = same_type || bone_type_exact_equal(errors[index], result);
         }
         if (same_type) {
-            sol_type_error_named(checker, "SOL-FAIL-011", pattern->span,
+            bone_type_error_named(checker, "BONE-FAIL-011", pattern->span,
                 "this arm is ambiguous: ", result,
                 " is both the result type of this call and one of its error types; "
                 "give the error a type of its own");
         } else {
-            sol_type_error(checker, "SOL-FAIL-007", pattern->span,
+            bone_type_error(checker, "BONE-FAIL-007", pattern->span,
                 "this name is ambiguous: it names the result type of this call and "
                 "also matches one of its error types; write 'name: Type' for a type "
                 "or 'variant()' for a variant");
         }
-        sol_type_pattern_poison(checker, pattern_id, 0);
+        bone_type_pattern_poison(checker, pattern_id, 0);
         return SIZE_MAX;
     }
     if (candidates == 1) {
@@ -7115,12 +7115,12 @@ static size_t sol_type_error_pattern(
             checker->types->pattern_type_tests[pattern_id] = true;
             return found;
         }
-        if (sol_type_pattern(checker, pattern_id, errors[found], 0)) return found;
-        sol_type_pattern_poison(checker, pattern_id, 0);
+        if (bone_type_pattern(checker, pattern_id, errors[found], 0)) return found;
+        bone_type_pattern_poison(checker, pattern_id, 0);
         return SIZE_MAX;
     }
     if (pattern->has_type) {
-        sol_type_error_named(checker, "SOL-FAIL-007", pattern->span,
+        bone_type_error_named(checker, "BONE-FAIL-007", pattern->span,
             "", written,
             takes_result != NULL
                 ? " is neither the result type of this call nor one of the error "
@@ -7130,7 +7130,7 @@ static size_t sol_type_error_pattern(
         if (candidates == 0) {
             snprintf(message, sizeof(message),
                 "this pattern matches none of the error types %s can fail with", source);
-        } else if (pattern->kind == SOL_PATTERN_WILDCARD) {
+        } else if (pattern->kind == BONE_PATTERN_WILDCARD) {
             snprintf(message, sizeof(message),
                 "'_' is ambiguous because %s can fail with several error types; "
                 "name each error type instead", source);
@@ -7139,35 +7139,35 @@ static size_t sol_type_error_pattern(
                 "this pattern could match more than one of the error types %s can fail "
                 "with; name the error type to handle all of its errors", source);
         }
-        sol_type_error(checker, "SOL-FAIL-007", pattern->span, message);
+        bone_type_error(checker, "BONE-FAIL-007", pattern->span, message);
     }
-    sol_type_pattern_poison(checker, pattern_id, 0);
+    bone_type_pattern_poison(checker, pattern_id, 0);
     return SIZE_MAX;
 }
 
 /* `try call` and `try call recover { arms }`. */
-static SolType sol_type_try(
-    SolTypeChecker *checker, SolExprId try_id, const SolExpr *expression
+static BoneType bone_type_try(
+    BoneTypeChecker *checker, BoneExprId try_id, const BoneExpr *expression
 ) {
-    SolExprId call_id = expression->as.try_expr.call;
-    SolExprId outer_operand = checker->try_operand;
+    BoneExprId call_id = expression->as.try_expr.call;
+    BoneExprId outer_operand = checker->try_operand;
     checker->try_call = call_id;
     checker->try_expression = try_id;
     checker->try_operand = try_id;
-    SolType call_type = sol_type_expression_expected(
+    BoneType call_type = bone_type_expression_expected(
         checker, call_id, checker->contextual_expected);
-    checker->try_call = SOL_AST_NONE;
+    checker->try_call = BONE_AST_NONE;
     checker->try_operand = outer_operand;
-    SolTypeList known = {0};
-    SolDefList pending = {0};
-    sol_type_call_failure(checker, call_id, true, &known, &pending);
+    BoneTypeList known = {0};
+    BoneDefList pending = {0};
+    bone_type_call_failure(checker, call_id, true, &known, &pending);
     /* One mistake is reported once: a call into a function whose own errors
        are in doubt is not judged, and passes the doubt on. */
-    bool doubted = sol_type_call_doubted(checker, call_id);
-    if (doubted) sol_type_failure_doubted(checker);
+    bool doubted = bone_type_call_doubted(checker, call_id);
+    if (doubted) bone_type_failure_doubted(checker);
     if (!expression->as.try_expr.has_recover) {
-        sol_type_failure_propagates(checker, &known, &pending);
-        sol_type_list_free(&known);
+        bone_type_failure_propagates(checker, &known, &pending);
+        bone_type_list_free(&known);
         return call_type;
     }
 
@@ -7175,9 +7175,9 @@ static SolType sol_type_try(
     /* For each arm the index of its error type, and whether it is a row of
        the exhaustiveness analysis (a guarded arm is not). */
     size_t *arm_types = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*arm_types));
-    SolMatchArmId *arms = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*arms));
-    SolMatchArmId *deferred = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*deferred));
-    SolMatchCell *cells = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*cells));
+    BoneMatchArmId *arms = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*arms));
+    BoneMatchArmId *deferred = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*deferred));
+    BoneMatchCell *cells = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*cells));
     bool *mentioned = known.count == 0 ? NULL : calloc(known.count, sizeof(*mentioned));
     if ((arm_total != 0 && (arm_types == NULL || arms == NULL || deferred == NULL
                 || cells == NULL))
@@ -7188,15 +7188,15 @@ static SolType sol_type_try(
         free(deferred);
         free(cells);
         free(mentioned);
-        sol_type_list_free(&known);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        bone_type_list_free(&known);
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     bool resolvable = pending.count == 0 && !pending.overflow && known.count != 0
         && !doubted;
     /* A recover block that is itself rejected handles nothing reliably. */
     bool rejected = pending.count != 0 || pending.overflow;
     if (pending.count != 0 || pending.overflow) {
-        sol_type_error(checker, "SOL-FAIL-010", expression->span,
+        bone_type_error(checker, "BONE-FAIL-010", expression->span,
             "the errors of this call are still being inferred, because the function "
             "it calls is in a recursive group without effects clauses; declare that "
             "function's effects to recover from it");
@@ -7208,30 +7208,30 @@ static SolType sol_type_try(
      * Without one the value of the expression is the call's, and so is the
      * type every arm produces.
      */
-    SolType context = checker->contextual_expected;
+    BoneType context = checker->contextual_expected;
     bool takes_result = false;
     size_t scanned = 0;
-    for (SolMatchArmId scan = expression->as.try_expr.first_arm;
-        resolvable && scan != SOL_AST_NONE && scan < arm_total && scanned++ < arm_total;
+    for (BoneMatchArmId scan = expression->as.try_expr.first_arm;
+        resolvable && scan != BONE_AST_NONE && scan < arm_total && scanned++ < arm_total;
         scan = checker->syntax->match_arms[scan].next) {
-        takes_result = takes_result || sol_type_pattern_names_type(
+        takes_result = takes_result || bone_type_pattern_names_type(
             checker, checker->syntax->match_arms[scan].pattern, call_type);
     }
     bool overflow_reported = false;
     bool result_taken = false;
     bool have_result = false;
-    SolType result = {.kind = SOL_TYPE_UNKNOWN};
+    BoneType result = {.kind = BONE_TYPE_UNKNOWN};
     size_t deferred_count = 0;
     size_t arm_count = 0;
-    SolMatchArmId arm_id = expression->as.try_expr.first_arm;
-    while (arm_id != SOL_AST_NONE) {
-        const SolMatchArm *arm = &checker->syntax->match_arms[arm_id];
+    BoneMatchArmId arm_id = expression->as.try_expr.first_arm;
+    while (arm_id != BONE_AST_NONE) {
+        const BoneMatchArm *arm = &checker->syntax->match_arms[arm_id];
         size_t error_index = SIZE_MAX;
         bool result_arm = false;
         if (!resolvable) {
-            sol_type_pattern_poison(checker, arm->pattern, 0);
+            bone_type_pattern_poison(checker, arm->pattern, 0);
         } else {
-            error_index = sol_type_error_pattern(checker, arm->pattern,
+            error_index = bone_type_error_pattern(checker, arm->pattern,
                 known.items, known.count, true, call_type, &result_arm);
             rejected = rejected || (error_index == SIZE_MAX && !result_arm);
         }
@@ -7240,11 +7240,11 @@ static SolType sol_type_try(
         if (result_arm) {
             /* One arm takes every result, so it has no guard and no second. */
             if (result_taken) {
-                sol_type_error(checker, "SOL-MATCH-001",
+                bone_type_error(checker, "BONE-MATCH-001",
                     checker->syntax->patterns[arm->pattern].span,
                     "recover arm is structurally unreachable");
-            } else if (arm->guard != SOL_AST_NONE) {
-                sol_type_error(checker, "SOL-FAIL-012",
+            } else if (arm->guard != BONE_AST_NONE) {
+                bone_type_error(checker, "BONE-FAIL-012",
                     checker->syntax->expressions[arm->guard].span,
                     "the arm for the call's result cannot have a guard: it takes "
                     "every result");
@@ -7257,43 +7257,43 @@ static SolType sol_type_try(
                arms for the same error type. */
             size_t row_count = 0;
             for (size_t previous = 0; previous < arm_count; ++previous) {
-                const SolMatchArm *earlier = &checker->syntax->match_arms[arms[previous]];
-                if (arm_types[previous] != error_index || earlier->guard != SOL_AST_NONE) {
+                const BoneMatchArm *earlier = &checker->syntax->match_arms[arms[previous]];
+                if (arm_types[previous] != error_index || earlier->guard != BONE_AST_NONE) {
                     continue;
                 }
                 cells[row_count++].pattern
                     = checker->types->pattern_type_tests[earlier->pattern]
-                    ? SOL_AST_NONE : earlier->pattern;
+                    ? BONE_AST_NONE : earlier->pattern;
             }
-            SolMatchMatrix matrix = {cells, row_count, 1};
-            SolMatchCell candidate = {
+            BoneMatchMatrix matrix = {cells, row_count, 1};
+            BoneMatchCell candidate = {
                 checker->types->pattern_type_tests[arm->pattern]
-                    ? SOL_AST_NONE : arm->pattern
+                    ? BONE_AST_NONE : arm->pattern
             };
             size_t steps = 0;
             bool overflow = false;
-            bool useful = sol_type_match_useful(checker, &matrix, &candidate,
+            bool useful = bone_type_match_useful(checker, &matrix, &candidate,
                 &known.items[error_index], 0, &steps, &overflow);
             if (overflow && !overflow_reported) {
-                sol_type_error(checker, "SOL-MATCH-002",
+                bone_type_error(checker, "BONE-MATCH-002",
                     checker->syntax->patterns[arm->pattern].span,
                     "nested match analysis exceeds the deterministic complexity limit");
                 overflow_reported = true;
             } else if (!overflow && !useful) {
-                sol_type_error(checker, "SOL-MATCH-001",
+                bone_type_error(checker, "BONE-MATCH-001",
                     checker->syntax->patterns[arm->pattern].span,
                     "recover arm is structurally unreachable");
             }
             mentioned[error_index] = true;
         }
-        if (arm->guard != SOL_AST_NONE) {
+        if (arm->guard != BONE_AST_NONE) {
             const char *enclosing = checker->pure_context;
             checker->pure_context = "a guard";
-            SolType guard = sol_type_expression_expected(checker, arm->guard,
-                (SolType){.kind = SOL_TYPE_BOOL});
+            BoneType guard = bone_type_expression_expected(checker, arm->guard,
+                (BoneType){.kind = BONE_TYPE_BOOL});
             checker->pure_context = enclosing;
-            if (guard.kind != SOL_TYPE_BOOL && guard.kind != SOL_TYPE_ERROR) {
-                sol_type_error(checker, "SOL-TYPE-003",
+            if (guard.kind != BONE_TYPE_BOOL && guard.kind != BONE_TYPE_ERROR) {
+                bone_type_error(checker, "BONE-TYPE-003",
                     checker->syntax->expressions[arm->guard].span,
                     "recover guard must have exact type Bool");
             }
@@ -7302,11 +7302,11 @@ static SolType sol_type_try(
         arm_id = arm->next;
         if (!takes_result) {
             /* An arm yields the call's result, or leaves the function. */
-            SolType arm_type = sol_type_expression_expected(checker, arm->value, call_type);
-            if (arm_type.kind != SOL_TYPE_NEVER && arm_type.kind != SOL_TYPE_ERROR
-                && call_type.kind != SOL_TYPE_ERROR && call_type.kind != SOL_TYPE_UNKNOWN
-                && !sol_type_assignable(checker, call_type, arm_type, arm->value)) {
-                sol_type_error(checker, "SOL-FAIL-006", arm->span,
+            BoneType arm_type = bone_type_expression_expected(checker, arm->value, call_type);
+            if (arm_type.kind != BONE_TYPE_NEVER && arm_type.kind != BONE_TYPE_ERROR
+                && call_type.kind != BONE_TYPE_ERROR && call_type.kind != BONE_TYPE_UNKNOWN
+                && !bone_type_assignable(checker, call_type, arm_type, arm->value)) {
+                bone_type_error(checker, "BONE-FAIL-006", arm->span,
                     "a recover arm must produce a value of the call's result type "
                     "or leave the function");
             }
@@ -7315,42 +7315,42 @@ static SolType sol_type_try(
         /* As in `match`: an arm is expected to have the type the expression
            is expected to have, or else the type another arm produced, and an
            arm whose type depends on context waits for one that does not. */
-        SolType arm_expected = context;
-        if (arm_expected.kind == SOL_TYPE_UNKNOWN && have_result
-            && result.kind != SOL_TYPE_NEVER && result.kind != SOL_TYPE_ERROR) {
+        BoneType arm_expected = context;
+        if (arm_expected.kind == BONE_TYPE_UNKNOWN && have_result
+            && result.kind != BONE_TYPE_NEVER && result.kind != BONE_TYPE_ERROR) {
             arm_expected = result;
         }
-        if (arm_expected.kind == SOL_TYPE_UNKNOWN
-            && sol_type_expression_needs_context(checker, arm->value, 0)) {
+        if (arm_expected.kind == BONE_TYPE_UNKNOWN
+            && bone_type_expression_needs_context(checker, arm->value, 0)) {
             deferred[deferred_count++] = arms[arm_count - 1];
             continue;
         }
-        SolType arm_type = sol_type_expression_expected(checker, arm->value, arm_expected);
-        if (!have_result || result.kind == SOL_TYPE_NEVER) {
+        BoneType arm_type = bone_type_expression_expected(checker, arm->value, arm_expected);
+        if (!have_result || result.kind == BONE_TYPE_NEVER) {
             result = arm_type;
             have_result = true;
-        } else if (arm_type.kind != SOL_TYPE_NEVER && arm_type.kind != SOL_TYPE_ERROR
-            && result.kind != SOL_TYPE_ERROR && !sol_type_equal(result, arm_type)) {
-            sol_type_error(checker, "SOL-FAIL-006", arm->span,
+        } else if (arm_type.kind != BONE_TYPE_NEVER && arm_type.kind != BONE_TYPE_ERROR
+            && result.kind != BONE_TYPE_ERROR && !bone_type_equal(result, arm_type)) {
+            bone_type_error(checker, "BONE-FAIL-006", arm->span,
                 "the arms of a recover block that takes the call's result must all "
                 "produce the same type or leave the function");
-            result = (SolType){.kind = SOL_TYPE_ERROR};
+            result = (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
     for (size_t index = 0; index < deferred_count; ++index) {
-        const SolMatchArm *arm = &checker->syntax->match_arms[deferred[index]];
-        SolType arm_expected = have_result && result.kind != SOL_TYPE_NEVER
-            && result.kind != SOL_TYPE_ERROR ? result : (SolType){.kind = SOL_TYPE_UNKNOWN};
-        SolType arm_type = sol_type_expression_expected(checker, arm->value, arm_expected);
-        if (!have_result || result.kind == SOL_TYPE_NEVER) {
+        const BoneMatchArm *arm = &checker->syntax->match_arms[deferred[index]];
+        BoneType arm_expected = have_result && result.kind != BONE_TYPE_NEVER
+            && result.kind != BONE_TYPE_ERROR ? result : (BoneType){.kind = BONE_TYPE_UNKNOWN};
+        BoneType arm_type = bone_type_expression_expected(checker, arm->value, arm_expected);
+        if (!have_result || result.kind == BONE_TYPE_NEVER) {
             result = arm_type;
             have_result = true;
-        } else if (arm_type.kind != SOL_TYPE_NEVER && arm_type.kind != SOL_TYPE_ERROR
-            && result.kind != SOL_TYPE_ERROR && !sol_type_equal(result, arm_type)) {
-            sol_type_error(checker, "SOL-FAIL-006", arm->span,
+        } else if (arm_type.kind != BONE_TYPE_NEVER && arm_type.kind != BONE_TYPE_ERROR
+            && result.kind != BONE_TYPE_ERROR && !bone_type_equal(result, arm_type)) {
+            bone_type_error(checker, "BONE-FAIL-006", arm->span,
                 "the arms of a recover block that takes the call's result must all "
                 "produce the same type or leave the function");
-            result = (SolType){.kind = SOL_TYPE_ERROR};
+            result = (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
     /* The arms are exhaustive for every error type they mention. */
@@ -7358,70 +7358,70 @@ static SolType sol_type_try(
         if (!mentioned[error_index]) continue;
         size_t row_count = 0;
         for (size_t index = 0; index < arm_count; ++index) {
-            const SolMatchArm *arm = &checker->syntax->match_arms[arms[index]];
-            if (arm_types[index] != error_index || arm->guard != SOL_AST_NONE) continue;
+            const BoneMatchArm *arm = &checker->syntax->match_arms[arms[index]];
+            if (arm_types[index] != error_index || arm->guard != BONE_AST_NONE) continue;
             cells[row_count++].pattern
                 = checker->types->pattern_type_tests[arm->pattern]
-                ? SOL_AST_NONE : arm->pattern;
+                ? BONE_AST_NONE : arm->pattern;
         }
-        if (!sol_type_maybe_finitely_inhabited(checker, known.items[error_index])) continue;
-        SolMatchMatrix matrix = {cells, row_count, 1};
-        SolMatchCell wildcard = {SOL_AST_NONE};
+        if (!bone_type_maybe_finitely_inhabited(checker, known.items[error_index])) continue;
+        BoneMatchMatrix matrix = {cells, row_count, 1};
+        BoneMatchCell wildcard = {BONE_AST_NONE};
         size_t steps = 0;
         bool overflow = false;
-        bool missing = sol_type_match_useful(checker, &matrix, &wildcard,
+        bool missing = bone_type_match_useful(checker, &matrix, &wildcard,
             &known.items[error_index], 0, &steps, &overflow);
         if (overflow && !overflow_reported) {
-            sol_type_error(checker, "SOL-MATCH-002", expression->span,
+            bone_type_error(checker, "BONE-MATCH-002", expression->span,
                 "nested match analysis exceeds the deterministic complexity limit");
             overflow_reported = true;
         } else if (!overflow && missing) {
-            sol_type_error_named(checker, "SOL-FAIL-005", expression->span,
+            bone_type_error_named(checker, "BONE-FAIL-005", expression->span,
                 "recover arms are not exhaustive for the error type ",
                 known.items[error_index], "");
             rejected = true;
         }
     }
-    if (rejected) sol_type_failure_doubted(checker);
+    if (rejected) bone_type_failure_doubted(checker);
     /* What no arm mentions propagates. */
-    SolTypeList propagated = {0};
+    BoneTypeList propagated = {0};
     for (size_t error_index = 0; !rejected && error_index < known.count; ++error_index) {
         if (!mentioned[error_index]) {
-            sol_type_list_add(checker, &propagated, known.items[error_index], NULL);
+            bone_type_list_add(checker, &propagated, known.items[error_index], NULL);
         }
     }
-    sol_type_failure_propagates(checker, &propagated, NULL);
+    bone_type_failure_propagates(checker, &propagated, NULL);
     checker->types->expression_errors[try_id]
-        = sol_type_store_errors(checker, propagated.items, propagated.count);
-    sol_type_list_free(&propagated);
+        = bone_type_store_errors(checker, propagated.items, propagated.count);
+    bone_type_list_free(&propagated);
     free(arm_types);
     free(arms);
     free(deferred);
     free(cells);
     free(mentioned);
-    sol_type_list_free(&known);
+    bone_type_list_free(&known);
     if (!takes_result) return call_type;
-    return have_result ? result : (SolType){.kind = SOL_TYPE_ERROR};
+    return have_result ? result : (BoneType){.kind = BONE_TYPE_ERROR};
 }
 
-static bool sol_type_expression_is_definition_head(
-    const SolTypeChecker *checker,
-    SolExprId expression,
-    SolDefId definition
+static bool bone_type_expression_is_definition_head(
+    const BoneTypeChecker *checker,
+    BoneExprId expression,
+    BoneDefId definition
 ) {
     while (expression < checker->syntax->expression_count
-        && checker->syntax->expressions[expression].kind == SOL_EXPR_TYPE_APPLICATION) {
+        && checker->syntax->expressions[expression].kind == BONE_EXPR_TYPE_APPLICATION) {
         expression = checker->syntax->expressions[expression].as.type_application.base;
     }
     if (expression >= checker->hir->resolution_count) return false;
-    SolResolution resolution = checker->hir->resolutions[expression];
-    return resolution.kind == SOL_RESOLUTION_DEFINITION
+    BoneResolution resolution = checker->hir->resolutions[expression];
+    return resolution.kind == BONE_RESOLUTION_DEFINITION
         && resolution.target == definition;
 }
 
-static bool sol_type_field_ordinal(
-    const SolTypeChecker *checker,
-    SolSpan span,
+static bool bone_type_field_ordinal(
+    const BoneTypeChecker *checker,
+    BoneSpan span,
     size_t *ordinal
 ) {
     if (span.start >= span.end || span.end > checker->source->length) return false;
@@ -7438,17 +7438,17 @@ static bool sol_type_field_ordinal(
     return true;
 }
 
-static SolType sol_type_tuple_expression(
-    SolTypeChecker *checker,
-    const SolExpr *expression
+static BoneType bone_type_tuple_expression(
+    BoneTypeChecker *checker,
+    const BoneExpr *expression
 ) {
-    const SolType *expected_elements = NULL;
-    SolType expected_copy[16];
+    const BoneType *expected_elements = NULL;
+    BoneType expected_copy[16];
     size_t expected_count = 0;
-    const SolTypeApplication *expected = sol_type_application(
+    const BoneTypeApplication *expected = bone_type_application(
         checker->types, checker->contextual_expected);
-    if (expected == NULL || expected->constructor != SOL_TYPE_CONSTRUCTOR_TUPLE
-        || !sol_type_application_arguments(checker->types,
+    if (expected == NULL || expected->constructor != BONE_TYPE_CONSTRUCTOR_TUPLE
+        || !bone_type_application_arguments(checker->types,
             checker->contextual_expected, &expected_elements, &expected_count)) {
         expected_elements = NULL;
         expected_count = 0;
@@ -7457,33 +7457,33 @@ static SolType sol_type_tuple_expression(
         expected_elements = expected_copy;
     }
     size_t count = 0;
-    SolArgumentId element = expression->as.tuple.first_element;
-    while (element != SOL_AST_NONE) {
+    BoneArgumentId element = expression->as.tuple.first_element;
+    while (element != BONE_AST_NONE) {
         ++count;
         element = checker->syntax->arguments[element].next;
     }
-    SolType *elements = malloc(count * sizeof(*elements));
+    BoneType *elements = malloc(count * sizeof(*elements));
     if (elements == NULL) {
         checker->allocation_failed = true;
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     element = expression->as.tuple.first_element;
     bool valid = true;
     for (size_t index = 0; index < count; ++index) {
-        const SolArgument *entry = &checker->syntax->arguments[element];
+        const BoneArgument *entry = &checker->syntax->arguments[element];
         elements[index] = expected_elements != NULL && expected_count == count
-                && sol_type_context_available(checker, expected_elements[index], 0)
-            ? sol_type_expression_expected(checker, entry->value, expected_elements[index])
-            : sol_type_expression(checker, entry->value);
-        valid = valid && elements[index].kind != SOL_TYPE_ERROR;
+                && bone_type_context_available(checker, expected_elements[index], 0)
+            ? bone_type_expression_expected(checker, entry->value, expected_elements[index])
+            : bone_type_expression(checker, entry->value);
+        valid = valid && elements[index].kind != BONE_TYPE_ERROR;
         element = entry->next;
     }
     if (!valid) {
         free(elements);
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    return sol_type_intern_application(checker, SOL_TYPE_CONSTRUCTOR_TUPLE,
-        SOL_AST_NONE, elements, count);
+    return bone_type_intern_application(checker, BONE_TYPE_CONSTRUCTOR_TUPLE,
+        BONE_AST_NONE, elements, count);
 }
 
 /*
@@ -7492,58 +7492,58 @@ static SolType sol_type_tuple_expression(
  * fixes them, and every other element must have them too. An empty literal
  * needs an expected type.
  */
-static SolType sol_type_collection(SolTypeChecker *checker, const SolExpr *expression) {
+static BoneType bone_type_collection(BoneTypeChecker *checker, const BoneExpr *expression) {
     bool is_map = expression->as.collection.is_map;
-    SolType parts[2] = {{.kind = SOL_TYPE_UNKNOWN}, {.kind = SOL_TYPE_UNKNOWN}};
+    BoneType parts[2] = {{.kind = BONE_TYPE_UNKNOWN}, {.kind = BONE_TYPE_UNKNOWN}};
     size_t part_count = is_map ? 2 : 1;
-    if ((is_map ? checker->map_definition : checker->list_definition) == SOL_AST_NONE) {
-        sol_type_arguments(checker, expression->as.collection.first_element);
-        sol_type_error(checker, "SOL-TYPE-035", expression->span,
+    if ((is_map ? checker->map_definition : checker->list_definition) == BONE_AST_NONE) {
+        bone_type_arguments(checker, expression->as.collection.first_element);
+        bone_type_error(checker, "BONE-TYPE-035", expression->span,
             "lists and maps need the standard prelude, which this compilation lacks");
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     bool expected = is_map
-        ? sol_type_map_entry(checker, checker->contextual_expected, &parts[0], &parts[1])
-        : sol_type_list_element(checker, checker->contextual_expected, &parts[0]);
+        ? bone_type_map_entry(checker, checker->contextual_expected, &parts[0], &parts[1])
+        : bone_type_list_element(checker, checker->contextual_expected, &parts[0]);
     if (expected) {
-        expected = sol_type_context_available(checker, parts[0], 0)
-            && (!is_map || sol_type_context_available(checker, parts[1], 0));
+        expected = bone_type_context_available(checker, parts[0], 0)
+            && (!is_map || bone_type_context_available(checker, parts[1], 0));
     }
-    if (!expected) parts[0] = parts[1] = (SolType){.kind = SOL_TYPE_UNKNOWN};
+    if (!expected) parts[0] = parts[1] = (BoneType){.kind = BONE_TYPE_UNKNOWN};
     bool valid = true;
     size_t position = 0;
     size_t traversed = 0;
     /* Without an expected type, the first element whose own type does not
        depend on context fixes it, so `[[], [1]]` is a list of lists of Int64
        as `[[1], []]` is. Elements are still evaluated in written order. */
-    for (SolArgumentId element = expression->as.collection.first_element;
-        !expected && element != SOL_AST_NONE && element < checker->syntax->argument_count
+    for (BoneArgumentId element = expression->as.collection.first_element;
+        !expected && element != BONE_AST_NONE && element < checker->syntax->argument_count
             && traversed++ < checker->syntax->argument_count;
         element = checker->syntax->arguments[element].next, ++position) {
-        SolExprId value = checker->syntax->arguments[element].value;
-        SolType *part = &parts[position % part_count];
-        if (part->kind != SOL_TYPE_UNKNOWN
-            || sol_type_expression_needs_context(checker, value, 0)) continue;
-        SolType actual = sol_type_expression(checker, value);
-        if (actual.kind != SOL_TYPE_ERROR && actual.kind != SOL_TYPE_NEVER) *part = actual;
+        BoneExprId value = checker->syntax->arguments[element].value;
+        BoneType *part = &parts[position % part_count];
+        if (part->kind != BONE_TYPE_UNKNOWN
+            || bone_type_expression_needs_context(checker, value, 0)) continue;
+        BoneType actual = bone_type_expression(checker, value);
+        if (actual.kind != BONE_TYPE_ERROR && actual.kind != BONE_TYPE_NEVER) *part = actual;
     }
     position = 0;
     traversed = 0;
-    for (SolArgumentId element = expression->as.collection.first_element;
-        element != SOL_AST_NONE && element < checker->syntax->argument_count
+    for (BoneArgumentId element = expression->as.collection.first_element;
+        element != BONE_AST_NONE && element < checker->syntax->argument_count
             && traversed++ < checker->syntax->argument_count;
         element = checker->syntax->arguments[element].next, ++position) {
-        SolExprId value = checker->syntax->arguments[element].value;
-        SolType *part = &parts[position % part_count];
-        SolType actual = sol_type_expression_expected(checker, value, *part);
-        if (actual.kind == SOL_TYPE_ERROR || actual.kind == SOL_TYPE_UNKNOWN) {
+        BoneExprId value = checker->syntax->arguments[element].value;
+        BoneType *part = &parts[position % part_count];
+        BoneType actual = bone_type_expression_expected(checker, value, *part);
+        if (actual.kind == BONE_TYPE_ERROR || actual.kind == BONE_TYPE_UNKNOWN) {
             valid = false;
-        } else if (actual.kind == SOL_TYPE_NEVER) {
+        } else if (actual.kind == BONE_TYPE_NEVER) {
             /* An element that does not complete fixes nothing. */
-        } else if (part->kind == SOL_TYPE_UNKNOWN) {
+        } else if (part->kind == BONE_TYPE_UNKNOWN) {
             *part = actual;
-        } else if (!sol_type_assignable(checker, *part, actual, value)) {
-            sol_type_error_named(checker, "SOL-TYPE-035",
+        } else if (!bone_type_assignable(checker, *part, actual, value)) {
+            bone_type_error_named(checker, "BONE-TYPE-035",
                 checker->syntax->expressions[value].span,
                 is_map ? "the keys of a map have one type and its values have one "
                         "type, but this one does not have type "
@@ -7553,64 +7553,64 @@ static SolType sol_type_collection(SolTypeChecker *checker, const SolExpr *expre
             valid = false;
         }
     }
-    if (!valid) return (SolType){.kind = SOL_TYPE_ERROR};
-    SolType other[2];
-    if (expression->as.collection.first_element == SOL_AST_NONE && (is_map
-            ? sol_type_list_element(checker, checker->contextual_expected, &other[0])
-            : sol_type_map_entry(checker, checker->contextual_expected, &other[0],
+    if (!valid) return (BoneType){.kind = BONE_TYPE_ERROR};
+    BoneType other[2];
+    if (expression->as.collection.first_element == BONE_AST_NONE && (is_map
+            ? bone_type_list_element(checker, checker->contextual_expected, &other[0])
+            : bone_type_map_entry(checker, checker->contextual_expected, &other[0],
                 &other[1]))) {
-        sol_type_error(checker, "SOL-TYPE-035", expression->span,
+        bone_type_error(checker, "BONE-TYPE-035", expression->span,
             is_map ? "'[:]' is the empty map, but a list is expected here: write '[]'"
                 : "'[]' is the empty list, but a map is expected here: write '[:]'");
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     for (size_t index = 0; index < part_count; ++index) {
-        if (parts[index].kind == SOL_TYPE_UNKNOWN) {
-            sol_type_error(checker, "SOL-TYPE-035", expression->span,
+        if (parts[index].kind == BONE_TYPE_UNKNOWN) {
+            bone_type_error(checker, "BONE-TYPE-035", expression->span,
                 is_map ? "the types of this map's keys and values are unknown: say "
                         "them where the map is used, as in "
                         "'let name: Map<Text, Int64> = [:]'"
                     : "the type of this list's elements is unknown: say it where the "
                         "list is used, as in 'let name: List<Int64> = []'");
-            return (SolType){.kind = SOL_TYPE_ERROR};
+            return (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
-    if (!sol_type_arguments_are_data(checker, parts, part_count, expression->span)) {
-        return (SolType){.kind = SOL_TYPE_ERROR};
+    if (!bone_type_arguments_are_data(checker, parts, part_count, expression->span)) {
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    return sol_type_collection_of(checker, parts[0], is_map ? &parts[1] : NULL);
+    return bone_type_collection_of(checker, parts[0], is_map ? &parts[1] : NULL);
 }
 
 /* `base[index]`: an element of a list, by position, or the value a map holds
    for a key. */
-static SolType sol_type_index(SolTypeChecker *checker, const SolExpr *expression) {
-    SolType base = sol_type_expression(checker, expression->as.binary.left);
-    SolType key = {.kind = SOL_TYPE_INT64};
-    SolType value = {.kind = SOL_TYPE_ERROR};
-    bool list = sol_type_list_element(checker, base, &value);
-    bool indexable = list || sol_type_map_entry(checker, base, &key, &value);
-    SolType index = indexable
-        ? sol_type_expression_expected(checker, expression->as.binary.right, key)
-        : sol_type_expression(checker, expression->as.binary.right);
-    if (base.kind == SOL_TYPE_ERROR || base.kind == SOL_TYPE_UNKNOWN) {
-        return (SolType){.kind = SOL_TYPE_ERROR};
+static BoneType bone_type_index(BoneTypeChecker *checker, const BoneExpr *expression) {
+    BoneType base = bone_type_expression(checker, expression->as.binary.left);
+    BoneType key = {.kind = BONE_TYPE_INT64};
+    BoneType value = {.kind = BONE_TYPE_ERROR};
+    bool list = bone_type_list_element(checker, base, &value);
+    bool indexable = list || bone_type_map_entry(checker, base, &key, &value);
+    BoneType index = indexable
+        ? bone_type_expression_expected(checker, expression->as.binary.right, key)
+        : bone_type_expression(checker, expression->as.binary.right);
+    if (base.kind == BONE_TYPE_ERROR || base.kind == BONE_TYPE_UNKNOWN) {
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     if (!indexable) {
-        sol_type_error_named(checker, "SOL-TYPE-036", expression->span,
+        bone_type_error_named(checker, "BONE-TYPE-036", expression->span,
             "only a list or a map can be indexed, but this value has type ", base, "");
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (index.kind == SOL_TYPE_ERROR || index.kind == SOL_TYPE_UNKNOWN) {
-        return (SolType){.kind = SOL_TYPE_ERROR};
+    if (index.kind == BONE_TYPE_ERROR || index.kind == BONE_TYPE_UNKNOWN) {
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (index.kind != SOL_TYPE_NEVER
-        && !sol_type_assignable(checker, key, index, expression->as.binary.right)) {
-        sol_type_error_named(checker, "SOL-TYPE-036",
+    if (index.kind != BONE_TYPE_NEVER
+        && !bone_type_assignable(checker, key, index, expression->as.binary.right)) {
+        bone_type_error_named(checker, "BONE-TYPE-036",
             checker->syntax->expressions[expression->as.binary.right].span,
             list ? "a list is indexed by position, which has type "
                 : "this map is indexed by its keys, which have type ",
             key, "");
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     return value;
 }
@@ -7623,88 +7623,88 @@ static SolType sol_type_index(SolTypeChecker *checker, const SolExpr *expression
  * a list or range, `(key, value)` for an entry of a map; the names it binds
  * are immutable.
  */
-static SolType sol_type_iteration(SolTypeChecker *checker, const SolExpr *expression) {
-    const SolSyntaxTree *syntax = checker->syntax;
-    SolIterationKind kind = expression->as.iteration.kind;
-    bool loop = kind == SOL_ITERATION_FOR;
+static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *expression) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    BoneIterationKind kind = expression->as.iteration.kind;
+    bool loop = kind == BONE_ITERATION_FOR;
     const char *what = loop ? "a 'for' loop" : "a quantifier";
-    SolType source = sol_type_expression(checker, expression->as.iteration.source);
-    SolType element = {.kind = SOL_TYPE_ERROR};
-    SolType key = {.kind = SOL_TYPE_ERROR};
-    SolType value = {.kind = SOL_TYPE_ERROR};
+    BoneType source = bone_type_expression(checker, expression->as.iteration.source);
+    BoneType element = {.kind = BONE_TYPE_ERROR};
+    BoneType key = {.kind = BONE_TYPE_ERROR};
+    BoneType value = {.kind = BONE_TYPE_ERROR};
     bool map = false;
     char message[200];
-    if (expression->as.iteration.range_end != SOL_AST_NONE) {
-        SolType end = sol_type_expression(checker, expression->as.iteration.range_end);
-        if ((source.kind != SOL_TYPE_INT64 && source.kind != SOL_TYPE_ERROR
-                && source.kind != SOL_TYPE_UNKNOWN)
-            || (end.kind != SOL_TYPE_INT64 && end.kind != SOL_TYPE_ERROR
-                && end.kind != SOL_TYPE_UNKNOWN)) {
-            sol_type_error(checker, "SOL-TYPE-037",
-                (SolSpan){syntax->expressions[expression->as.iteration.source].span.start,
+    if (expression->as.iteration.range_end != BONE_AST_NONE) {
+        BoneType end = bone_type_expression(checker, expression->as.iteration.range_end);
+        if ((source.kind != BONE_TYPE_INT64 && source.kind != BONE_TYPE_ERROR
+                && source.kind != BONE_TYPE_UNKNOWN)
+            || (end.kind != BONE_TYPE_INT64 && end.kind != BONE_TYPE_ERROR
+                && end.kind != BONE_TYPE_UNKNOWN)) {
+            bone_type_error(checker, "BONE-TYPE-037",
+                (BoneSpan){syntax->expressions[expression->as.iteration.source].span.start,
                     syntax->expressions[expression->as.iteration.range_end].span.end},
                 "the two bounds of a range 'a .. b' have type Int64");
-        } else if (source.kind == SOL_TYPE_INT64 && end.kind == SOL_TYPE_INT64) {
-            element = (SolType){.kind = SOL_TYPE_INT64};
+        } else if (source.kind == BONE_TYPE_INT64 && end.kind == BONE_TYPE_INT64) {
+            element = (BoneType){.kind = BONE_TYPE_INT64};
         }
-    } else if (sol_type_list_element(checker, source, &element)) {
+    } else if (bone_type_list_element(checker, source, &element)) {
         /* The element type is set. */
-    } else if (sol_type_map_entry(checker, source, &key, &value)) {
+    } else if (bone_type_map_entry(checker, source, &key, &value)) {
         map = true;
-        SolType *entry = malloc(2 * sizeof(*entry));
+        BoneType *entry = malloc(2 * sizeof(*entry));
         if (entry == NULL) {
             checker->allocation_failed = true;
         } else {
             entry[0] = key;
             entry[1] = value;
-            element = sol_type_intern_application(
-                checker, SOL_TYPE_CONSTRUCTOR_TUPLE, SOL_AST_NONE, entry, 2);
+            element = bone_type_intern_application(
+                checker, BONE_TYPE_CONSTRUCTOR_TUPLE, BONE_AST_NONE, entry, 2);
         }
-    } else if (source.kind != SOL_TYPE_ERROR && source.kind != SOL_TYPE_UNKNOWN) {
+    } else if (source.kind != BONE_TYPE_ERROR && source.kind != BONE_TYPE_UNKNOWN) {
         (void)snprintf(message, sizeof(message),
             "%s goes through a list, a map or a range 'a .. b', but this value has type ",
             what);
-        sol_type_error_named(checker, "SOL-TYPE-037",
+        bone_type_error_named(checker, "BONE-TYPE-037",
             syntax->expressions[expression->as.iteration.source].span, message, source, "");
     }
 
     /* The pattern cannot fail to match, so the body runs once per element. */
-    SolPatternId pattern_id = expression->as.iteration.pattern;
-    const SolPattern *pattern = &syntax->patterns[pattern_id];
-    bool simple = pattern->kind == SOL_PATTERN_BINDING
-        || pattern->kind == SOL_PATTERN_WILDCARD;
-    bool pair = pattern->kind == SOL_PATTERN_TUPLE;
+    BonePatternId pattern_id = expression->as.iteration.pattern;
+    const BonePattern *pattern = &syntax->patterns[pattern_id];
+    bool simple = pattern->kind == BONE_PATTERN_BINDING
+        || pattern->kind == BONE_PATTERN_WILDCARD;
+    bool pair = pattern->kind == BONE_PATTERN_TUPLE;
     size_t children = 0;
-    for (SolPatternBindingId child = pattern->first_binding;
-        pair && child != SOL_AST_NONE && child < syntax->pattern_binding_count
+    for (BonePatternBindingId child = pattern->first_binding;
+        pair && child != BONE_AST_NONE && child < syntax->pattern_binding_count
             && children <= syntax->pattern_binding_count;
         child = syntax->pattern_bindings[child].next, ++children) {
-        SolPatternId part = syntax->pattern_bindings[child].pattern;
+        BonePatternId part = syntax->pattern_bindings[child].pattern;
         pair = part < syntax->pattern_count
-            && (syntax->patterns[part].kind == SOL_PATTERN_BINDING
-                || syntax->patterns[part].kind == SOL_PATTERN_WILDCARD);
+            && (syntax->patterns[part].kind == BONE_PATTERN_BINDING
+                || syntax->patterns[part].kind == BONE_PATTERN_WILDCARD);
     }
     pair = pair && children == 2;
-    bool pattern_valid = element.kind != SOL_TYPE_ERROR;
-    if (element.kind != SOL_TYPE_ERROR && (map ? !pair : !simple)) {
-        sol_type_error(checker, "SOL-TYPE-037", pattern->span,
+    bool pattern_valid = element.kind != BONE_TYPE_ERROR;
+    if (element.kind != BONE_TYPE_ERROR && (map ? !pair : !simple)) {
+        bone_type_error(checker, "BONE-TYPE-037", pattern->span,
             map ? "an entry of a map is named '(key, value)'; either name may be '_'"
                 : "an element of a list or a range is named by one name or '_'");
         pattern_valid = false;
     }
     if (pattern_valid) {
-        pattern_valid = sol_type_pattern(checker, pattern_id, element, 0);
+        pattern_valid = bone_type_pattern(checker, pattern_id, element, 0);
     } else {
-        sol_type_pattern_poison(checker, pattern_id, 0);
+        bone_type_pattern_poison(checker, pattern_id, 0);
     }
 
-    SolTypeLoopFrame outer_frame = {0};
+    BoneTypeLoopFrame outer_frame = {0};
     bool framed = loop && checker->loop_overflow == 0 && checker->loop_count < 256;
     if (framed) {
-        checker->loops[checker->loop_count++] = (SolTypeLoopFrame){0};
+        checker->loops[checker->loop_count++] = (BoneTypeLoopFrame){0};
     } else if (loop) {
         ++checker->loop_overflow;
-        sol_type_error(checker, "SOL-TYPE-007", expression->span,
+        bone_type_error(checker, "BONE-TYPE-007", expression->span,
             "nested loops exceed the limit of 256");
     } else if (checker->loop_count != 0) {
         /* `break` and `continue` in a quantifier's body do not parse, so
@@ -7713,10 +7713,10 @@ static SolType sol_type_iteration(SolTypeChecker *checker, const SolExpr *expres
     }
     const char *enclosing_context = checker->pure_context;
     if (!loop) checker->pure_context = "the body of a quantifier";
-    SolType expected_body = loop ? (SolType){.kind = SOL_TYPE_UNKNOWN}
-        : kind == SOL_ITERATION_SUM ? (SolType){.kind = SOL_TYPE_INT64}
-        : (SolType){.kind = SOL_TYPE_BOOL};
-    SolType body = sol_type_expression_expected(
+    BoneType expected_body = loop ? (BoneType){.kind = BONE_TYPE_UNKNOWN}
+        : kind == BONE_ITERATION_SUM ? (BoneType){.kind = BONE_TYPE_INT64}
+        : (BoneType){.kind = BONE_TYPE_BOOL};
+    BoneType body = bone_type_expression_expected(
         checker, expression->as.iteration.body, expected_body);
     checker->pure_context = enclosing_context;
     if (framed) --checker->loop_count;
@@ -7724,122 +7724,122 @@ static SolType sol_type_iteration(SolTypeChecker *checker, const SolExpr *expres
     else if (checker->loop_count != 0) checker->loops[checker->loop_count - 1] = outer_frame;
 
     if (loop) {
-        if (body.kind != SOL_TYPE_UNIT && body.kind != SOL_TYPE_NEVER
-            && body.kind != SOL_TYPE_ERROR) {
-            sol_type_error(checker, "SOL-TYPE-002",
+        if (body.kind != BONE_TYPE_UNIT && body.kind != BONE_TYPE_NEVER
+            && body.kind != BONE_TYPE_ERROR) {
+            bone_type_error(checker, "BONE-TYPE-002",
                 syntax->expressions[expression->as.iteration.body].span,
                 "a for body must have type Unit");
         }
-        return (SolType){.kind = SOL_TYPE_UNIT};
+        return (BoneType){.kind = BONE_TYPE_UNIT};
     }
-    if (body.kind != expected_body.kind && body.kind != SOL_TYPE_ERROR) {
-        sol_type_error(checker, "SOL-TYPE-037",
+    if (body.kind != expected_body.kind && body.kind != BONE_TYPE_ERROR) {
+        bone_type_error(checker, "BONE-TYPE-037",
             syntax->expressions[expression->as.iteration.body].span,
-            kind == SOL_ITERATION_SUM
+            kind == BONE_ITERATION_SUM
                 ? "the body of 'sum' is the Int64 value to add for each element"
                 : "the body of 'all', 'any' and 'count' is a condition of type Bool");
     }
-    return kind == SOL_ITERATION_ALL || kind == SOL_ITERATION_ANY
-        ? (SolType){.kind = SOL_TYPE_BOOL} : (SolType){.kind = SOL_TYPE_INT64};
+    return kind == BONE_ITERATION_ALL || kind == BONE_ITERATION_ANY
+        ? (BoneType){.kind = BONE_TYPE_BOOL} : (BoneType){.kind = BONE_TYPE_INT64};
 }
 
-static SolType sol_type_expression_contextual(
-    SolTypeChecker *checker, SolExprId expression_id
+static BoneType bone_type_expression_contextual(
+    BoneTypeChecker *checker, BoneExprId expression_id
 ) {
     if (expression_id >= checker->syntax->expression_count) {
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     if (checker->states[expression_id] == 2) {
         return checker->types->expressions[expression_id];
     }
     if (checker->depth >= 256) {
         if (!checker->depth_reported) {
-            sol_type_error(
+            bone_type_error(
                 checker,
-                "SOL-TYPE-007",
+                "BONE-TYPE-007",
                 checker->syntax->expressions[expression_id].span,
                 "expression structure exceeds the type-checking limit of 256"
             );
             checker->depth_reported = true;
         }
-        return (SolType){.kind = SOL_TYPE_ERROR};
+        return (BoneType){.kind = BONE_TYPE_ERROR};
     }
 
     checker->states[expression_id] = 1;
     ++checker->depth;
-    const SolExpr *expression = &checker->syntax->expressions[expression_id];
-    SolType type = {.kind = SOL_TYPE_UNKNOWN};
+    const BoneExpr *expression = &checker->syntax->expressions[expression_id];
+    BoneType type = {.kind = BONE_TYPE_UNKNOWN};
     switch (expression->kind) {
-        case SOL_EXPR_ERROR:
-            type = (SolType){.kind = SOL_TYPE_ERROR};
+        case BONE_EXPR_ERROR:
+            type = (BoneType){.kind = BONE_TYPE_ERROR};
             break;
-        case SOL_EXPR_INTEGER: {
+        case BONE_EXPR_INTEGER: {
             int64_t value;
-            const SolExpr *negation = checker->negation == SOL_AST_NONE ? NULL
+            const BoneExpr *negation = checker->negation == BONE_AST_NONE ? NULL
                 : &checker->syntax->expressions[checker->negation];
-            if (!sol_integer_literal_value(checker->source, expression->span, &value)
+            if (!bone_integer_literal_value(checker->source, expression->span, &value)
                 && (negation == NULL || negation->as.unary.operand != expression_id
-                    || !sol_negated_integer_literal_value(checker->source,
+                    || !bone_negated_integer_literal_value(checker->source,
                         negation->span, expression->span, &value))) {
-                sol_type_error(checker, "SOL-TYPE-029", expression->span,
+                bone_type_error(checker, "BONE-TYPE-029", expression->span,
                     "integer literal is out of range for Int64");
             }
-            type = (SolType){.kind = SOL_TYPE_INT64};
+            type = (BoneType){.kind = BONE_TYPE_INT64};
             break;
         }
-        case SOL_EXPR_STRING:
-            type = (SolType){.kind = SOL_TYPE_TEXT};
+        case BONE_EXPR_STRING:
+            type = (BoneType){.kind = BONE_TYPE_TEXT};
             break;
-        case SOL_EXPR_BOOL:
-            type = (SolType){.kind = SOL_TYPE_BOOL};
+        case BONE_EXPR_BOOL:
+            type = (BoneType){.kind = BONE_TYPE_BOOL};
             break;
-        case SOL_EXPR_UNIT:
-            type = (SolType){.kind = SOL_TYPE_UNIT};
+        case BONE_EXPR_UNIT:
+            type = (BoneType){.kind = BONE_TYPE_UNIT};
             break;
-        case SOL_EXPR_PATH: {
-            SolResolution resolution = checker->hir->resolutions[expression_id];
-            if (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF) {
-                type = sol_type_representation(checker->types, resolution.target)
+        case BONE_EXPR_PATH: {
+            BoneResolution resolution = checker->hir->resolutions[expression_id];
+            if (resolution.kind == BONE_RESOLUTION_REFINEMENT_SELF) {
+                type = bone_type_representation(checker->types, resolution.target)
                     ->representation;
-            } else if (resolution.kind == SOL_RESOLUTION_LOCAL
+            } else if (resolution.kind == BONE_RESOLUTION_LOCAL
                 && resolution.target < checker->types->local_count) {
                 type = checker->types->locals[resolution.target];
-            } else if (resolution.kind == SOL_RESOLUTION_DEFINITION
+            } else if (resolution.kind == BONE_RESOLUTION_DEFINITION
                 && resolution.target < checker->types->definition_count) {
                 bool function
-                    = checker->syntax->items[resolution.target].kind == SOL_ITEM_FUNCTION;
+                    = checker->syntax->items[resolution.target].kind == BONE_ITEM_FUNCTION;
                 if (function && expression_id != checker->callee_path
-                    && (sol_type_overloaded(checker, resolution.target)
+                    && (bone_type_overloaded(checker, resolution.target)
                         || checker->syntax->items[resolution.target].body
-                            == SOL_AST_NONE)) {
-                    sol_type_error(checker, "SOL-TYPE-034", expression->span,
+                            == BONE_AST_NONE)) {
+                    bone_type_error(checker, "BONE-TYPE-034", expression->span,
                         "this function of the standard prelude is not a value: "
                         "it can only be called");
-                    type = (SolType){.kind = SOL_TYPE_ERROR};
+                    type = (BoneType){.kind = BONE_TYPE_ERROR};
                     break;
                 }
                 type = function
-                    ? (SolType){
-                        .kind = SOL_TYPE_FUNCTION,
+                    ? (BoneType){
+                        .kind = BONE_TYPE_FUNCTION,
                         .definition = resolution.target,
                     }
                     : checker->types->definitions[resolution.target];
             }
             break;
         }
-        case SOL_EXPR_UNARY: {
-            SolExprId enclosing_negation = checker->negation;
-            checker->negation = expression->as.unary.operator_kind == SOL_TOKEN_MINUS
-                ? expression_id : SOL_AST_NONE;
-            SolType operand = sol_type_expression(checker, expression->as.unary.operand);
+        case BONE_EXPR_UNARY: {
+            BoneExprId enclosing_negation = checker->negation;
+            checker->negation = expression->as.unary.operator_kind == BONE_TOKEN_MINUS
+                ? expression_id : BONE_AST_NONE;
+            BoneType operand = bone_type_expression(checker, expression->as.unary.operand);
             checker->negation = enclosing_negation;
-            SolType expected = expression->as.unary.operator_kind == SOL_TOKEN_BANG
-                ? (SolType){.kind = SOL_TYPE_BOOL}
-                : (SolType){.kind = SOL_TYPE_INT64};
-            if (!sol_type_equal(operand, expected)) {
-                sol_type_error(
+            BoneType expected = expression->as.unary.operator_kind == BONE_TOKEN_BANG
+                ? (BoneType){.kind = BONE_TYPE_BOOL}
+                : (BoneType){.kind = BONE_TYPE_INT64};
+            if (!bone_type_equal(operand, expected)) {
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-002",
+                    "BONE-TYPE-002",
                     expression->span,
                     "invalid operand type for unary operator"
                 );
@@ -7847,218 +7847,218 @@ static SolType sol_type_expression_contextual(
             type = expected;
             break;
         }
-        case SOL_EXPR_BINARY: {
-            SolTokenKind operator_kind = expression->as.binary.operator_kind;
-            if (operator_kind == SOL_TOKEN_LEFT_BRACKET) {
-                type = sol_type_index(checker, expression);
+        case BONE_EXPR_BINARY: {
+            BoneTokenKind operator_kind = expression->as.binary.operator_kind;
+            if (operator_kind == BONE_TOKEN_LEFT_BRACKET) {
+                type = bone_type_index(checker, expression);
                 break;
             }
-            bool logical = operator_kind == SOL_TOKEN_AMP_AMP
-                || operator_kind == SOL_TOKEN_PIPE_PIPE;
-            bool equality = operator_kind == SOL_TOKEN_EQUAL_EQUAL
-                || operator_kind == SOL_TOKEN_BANG_EQUAL;
-            bool comparison = operator_kind == SOL_TOKEN_LESS
-                || operator_kind == SOL_TOKEN_LESS_EQUAL
-                || operator_kind == SOL_TOKEN_GREATER
-                || operator_kind == SOL_TOKEN_GREATER_EQUAL;
-            SolType expected = logical
-                ? (SolType){.kind = SOL_TYPE_BOOL}
-                : (SolType){.kind = SOL_TYPE_INT64};
+            bool logical = operator_kind == BONE_TOKEN_AMP_AMP
+                || operator_kind == BONE_TOKEN_PIPE_PIPE;
+            bool equality = operator_kind == BONE_TOKEN_EQUAL_EQUAL
+                || operator_kind == BONE_TOKEN_BANG_EQUAL;
+            bool comparison = operator_kind == BONE_TOKEN_LESS
+                || operator_kind == BONE_TOKEN_LESS_EQUAL
+                || operator_kind == BONE_TOKEN_GREATER
+                || operator_kind == BONE_TOKEN_GREATER_EQUAL;
+            BoneType expected = logical
+                ? (BoneType){.kind = BONE_TYPE_BOOL}
+                : (BoneType){.kind = BONE_TYPE_INT64};
             /* Each operand of a comparison is the other's expected type; the
                one whose type does not depend on context is checked first. */
             /* The same holds for `+`, which joins two values of one type. */
-            bool paired = equality || operator_kind == SOL_TOKEN_PLUS;
-            bool left_contextual = paired && sol_type_expression_needs_context(
+            bool paired = equality || operator_kind == BONE_TOKEN_PLUS;
+            bool left_contextual = paired && bone_type_expression_needs_context(
                 checker, expression->as.binary.left, 0
             );
-            bool right_contextual = paired && sol_type_expression_needs_context(
+            bool right_contextual = paired && bone_type_expression_needs_context(
                 checker, expression->as.binary.right, 0
             );
-            SolType left;
-            SolType right;
+            BoneType left;
+            BoneType right;
             if (left_contextual && !right_contextual) {
-                right = sol_type_expression(checker, expression->as.binary.right);
-                left = sol_type_expression_expected(
+                right = bone_type_expression(checker, expression->as.binary.right);
+                left = bone_type_expression_expected(
                     checker, expression->as.binary.left, right
                 );
             } else {
-                left = sol_type_expression(checker, expression->as.binary.left);
+                left = bone_type_expression(checker, expression->as.binary.left);
                 right = right_contextual
-                    ? sol_type_expression_expected(
+                    ? bone_type_expression_expected(
                         checker, expression->as.binary.right, left
                     )
-                    : sol_type_expression(checker, expression->as.binary.right);
+                    : bone_type_expression(checker, expression->as.binary.right);
             }
-            bool equal_types = sol_type_equal(left, right);
+            bool equal_types = bone_type_equal(left, right);
             /* `+` also joins two texts, and the ordering operators also
                compare two texts. */
-            bool textual = (comparison || operator_kind == SOL_TOKEN_PLUS)
-                && left.kind == SOL_TYPE_TEXT && right.kind == SOL_TYPE_TEXT;
+            bool textual = (comparison || operator_kind == BONE_TOKEN_PLUS)
+                && left.kind == BONE_TYPE_TEXT && right.kind == BONE_TYPE_TEXT;
             /* `+` also joins two lists of one element type. */
-            textual = textual || (operator_kind == SOL_TOKEN_PLUS && equal_types
-                && sol_type_joinable(checker, left));
+            textual = textual || (operator_kind == BONE_TOKEN_PLUS && equal_types
+                && bone_type_joinable(checker, left));
             if (textual) expected = left;
             if ((equality && !equal_types)
                 || (!equality
-                    && (!sol_type_equal(left, expected) || !sol_type_equal(right, expected)))) {
-                sol_type_error(
+                    && (!bone_type_equal(left, expected) || !bone_type_equal(right, expected)))) {
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-002",
+                    "BONE-TYPE-002",
                     expression->span,
                     "invalid operand types for binary operator"
                 );
             } else if (equality && equal_types
-                && left.kind != SOL_TYPE_ERROR && left.kind != SOL_TYPE_UNKNOWN
-                && !sol_type_equality_supported(checker, left)
+                && left.kind != BONE_TYPE_ERROR && left.kind != BONE_TYPE_UNKNOWN
+                && !bone_type_equality_supported(checker, left)
                 && !checker->allocation_failed) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-027",
+                    "BONE-TYPE-027",
                     expression->span,
                     "equality is unavailable for values containing runtime-only identity"
                 );
             }
             type = logical || equality || comparison
-                ? (SolType){.kind = SOL_TYPE_BOOL}
-                : textual ? left : (SolType){.kind = SOL_TYPE_INT64};
+                ? (BoneType){.kind = BONE_TYPE_BOOL}
+                : textual ? left : (BoneType){.kind = BONE_TYPE_INT64};
             break;
         }
-        case SOL_EXPR_CALL: {
+        case BONE_EXPR_CALL: {
             /* Only the call a `try` is written before is covered by it. */
-            SolExprId covering_try = checker->try_call == expression_id
-                ? checker->try_expression : SOL_AST_NONE;
-            checker->try_call = SOL_AST_NONE;
-            type = sol_type_call(checker, expression_id, expression);
-            sol_type_record_failure_site(checker, expression_id, covering_try);
-            if (covering_try == SOL_AST_NONE) {
+            BoneExprId covering_try = checker->try_call == expression_id
+                ? checker->try_expression : BONE_AST_NONE;
+            checker->try_call = BONE_AST_NONE;
+            type = bone_type_call(checker, expression_id, expression);
+            bone_type_record_failure_site(checker, expression_id, covering_try);
+            if (covering_try == BONE_AST_NONE) {
                 /* A failing call without `try` is reported when the sites are
                    settled; until it is marked, its function's errors are in
                    doubt. */
-                SolTypeList known = {0};
-                SolDefList pending = {0};
-                sol_type_call_failure(checker, expression_id, false, &known, &pending);
-                if (known.count != 0 || sol_type_call_doubted(checker, expression_id)) {
-                    sol_type_failure_doubted(checker);
+                BoneTypeList known = {0};
+                BoneDefList pending = {0};
+                bone_type_call_failure(checker, expression_id, false, &known, &pending);
+                if (known.count != 0 || bone_type_call_doubted(checker, expression_id)) {
+                    bone_type_failure_doubted(checker);
                 }
-                sol_type_list_free(&known);
+                bone_type_list_free(&known);
             }
             break;
         }
-        case SOL_EXPR_TRY:
-            type = sol_type_try(checker, expression_id, expression);
+        case BONE_EXPR_TRY:
+            type = bone_type_try(checker, expression_id, expression);
             break;
-        case SOL_EXPR_TUPLE:
-            type = sol_type_tuple_expression(checker, expression);
+        case BONE_EXPR_TUPLE:
+            type = bone_type_tuple_expression(checker, expression);
             break;
-        case SOL_EXPR_TYPE_APPLICATION:
-            type = sol_type_expression_application(checker, expression);
+        case BONE_EXPR_TYPE_APPLICATION:
+            type = bone_type_expression_application(checker, expression);
             break;
-        case SOL_EXPR_FIELD:
+        case BONE_EXPR_FIELD:
             {
-                SolType base = sol_type_expression(checker, expression->as.field.base);
-                const SolTypeApplication *base_application = sol_type_application(
+                BoneType base = bone_type_expression(checker, expression->as.field.base);
+                const BoneTypeApplication *base_application = bone_type_application(
                     checker->types, base);
-                size_t ordinal = SOL_AST_NONE;
-                bool numeric = sol_type_field_ordinal(
+                size_t ordinal = BONE_AST_NONE;
+                bool numeric = bone_type_field_ordinal(
                     checker, expression->as.field.name, &ordinal);
                 if (base_application != NULL
-                    && base_application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE) {
-                    const SolType *elements = NULL;
+                    && base_application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE) {
+                    const BoneType *elements = NULL;
                     size_t count = 0;
-                    if (!numeric || !sol_type_application_arguments(
+                    if (!numeric || !bone_type_application_arguments(
                             checker->types, base, &elements, &count)) {
-                        sol_type_error(checker, "SOL-TYPE-021", expression->as.field.name,
+                        bone_type_error(checker, "BONE-TYPE-021", expression->as.field.name,
                             "tuple fields require a canonical numeric index");
-                        type = (SolType){.kind = SOL_TYPE_ERROR};
+                        type = (BoneType){.kind = BONE_TYPE_ERROR};
                     } else if (ordinal >= count) {
-                        sol_type_error(checker, "SOL-TYPE-021", expression->as.field.name,
+                        bone_type_error(checker, "BONE-TYPE-021", expression->as.field.name,
                             "tuple projection index is out of range");
-                        type = (SolType){.kind = SOL_TYPE_ERROR};
+                        type = (BoneType){.kind = BONE_TYPE_ERROR};
                     } else {
                         checker->types->tuple_projections[expression_id] = ordinal;
                         type = elements[ordinal];
                     }
                     break;
                 }
-                SolDefId base_definition = sol_type_nominal_definition(checker, base);
+                BoneDefId base_definition = bone_type_nominal_definition(checker, base);
                 if (base_definition < checker->syntax->item_count
-                    && checker->syntax->items[base_definition].kind == SOL_ITEM_RECORD) {
+                    && checker->syntax->items[base_definition].kind == BONE_ITEM_RECORD) {
                     if (numeric) {
-                        sol_type_error(checker, "SOL-TYPE-021", expression->as.field.name,
+                        bone_type_error(checker, "BONE-TYPE-021", expression->as.field.name,
                             "record fields cannot use numeric tuple indices");
-                        type = (SolType){.kind = SOL_TYPE_ERROR};
+                        type = (BoneType){.kind = BONE_TYPE_ERROR};
                         break;
                     }
-                    SolFieldId field = sol_type_find_field(
+                    BoneFieldId field = bone_type_find_field(
                         checker,
                         base_definition,
                         expression->as.field.name
                     );
-                    if (field == SOL_AST_NONE) {
-                        SolDefId trait;
-                        SolDefId implementation;
-                        SolTraitMethodId method = sol_type_resolve_method(
+                    if (field == BONE_AST_NONE) {
+                        BoneDefId trait;
+                        BoneDefId implementation;
+                        BoneTraitMethodId method = bone_type_resolve_method(
                             checker, base, expression->as.field.name,
                             &trait, &implementation
                         );
-                        if (method == SOL_AST_NONE) {
-                            sol_type_error(checker, "SOL-TYPE-021",
+                        if (method == BONE_AST_NONE) {
+                            bone_type_error(checker, "BONE-TYPE-021",
                                 expression->as.field.name,
                                 "no trait method candidate for receiver type");
-                            type = (SolType){.kind = SOL_TYPE_ERROR};
+                            type = (BoneType){.kind = BONE_TYPE_ERROR};
                         } else {
-                            type = (SolType){SOL_TYPE_TRAIT_METHOD, method};
+                            type = (BoneType){BONE_TYPE_TRAIT_METHOD, method};
                         }
                     } else {
                         checker->types->field_resolutions[expression_id] = field;
-                        type = sol_type_member_template(
+                        type = bone_type_member_template(
                             checker,
                             base,
-                            sol_type_from_id(checker, checker->syntax->fields[field].type)
+                            bone_type_from_id(checker, checker->syntax->fields[field].type)
                         );
                     }
                 } else if (base_definition < checker->syntax->item_count
-                    && checker->syntax->items[base_definition].kind == SOL_ITEM_ENUM) {
-                    bool enum_head = sol_type_expression_is_definition_head(
+                    && checker->syntax->items[base_definition].kind == BONE_ITEM_ENUM) {
+                    bool enum_head = bone_type_expression_is_definition_head(
                         checker, expression->as.field.base, base_definition
                     );
                     if (!enum_head) {
-                        SolDefId trait;
-                        SolDefId implementation;
-                        SolTraitMethodId method = sol_type_resolve_method(
+                        BoneDefId trait;
+                        BoneDefId implementation;
+                        BoneTraitMethodId method = bone_type_resolve_method(
                             checker, base, expression->as.field.name,
                             &trait, &implementation
                         );
-                        if (method == SOL_AST_NONE) {
-                            sol_type_error(checker, "SOL-TYPE-021",
+                        if (method == BONE_AST_NONE) {
+                            bone_type_error(checker, "BONE-TYPE-021",
                                 expression->as.field.name,
                                 "no trait method candidate for receiver type");
-                            type = (SolType){.kind = SOL_TYPE_ERROR};
+                            type = (BoneType){.kind = BONE_TYPE_ERROR};
                         } else {
-                            type = (SolType){SOL_TYPE_TRAIT_METHOD, method};
+                            type = (BoneType){BONE_TYPE_TRAIT_METHOD, method};
                         }
                         break;
                     }
-                    SolVariantId variant = sol_type_find_variant(
+                    BoneVariantId variant = bone_type_find_variant(
                         checker,
                         base_definition,
                         expression->as.field.name
                     );
-                    if (variant == SOL_AST_NONE) {
-                        sol_type_error(
+                    if (variant == BONE_AST_NONE) {
+                        bone_type_error(
                             checker,
-                            "SOL-TYPE-014",
+                            "BONE-TYPE-014",
                             expression->as.field.name,
                             "enum type has no variant with this name"
                         );
-                        type = (SolType){.kind = SOL_TYPE_ERROR};
-                    } else if (checker->syntax->variants[variant].first_field == SOL_AST_NONE) {
+                        type = (BoneType){.kind = BONE_TYPE_ERROR};
+                    } else if (checker->syntax->variants[variant].first_field == BONE_AST_NONE) {
                         checker->types->variant_resolutions[expression_id] = variant;
-                        SolTypeArgumentInference inference;
-                        if (!sol_type_inference_begin(checker, base, &inference)) {
-                            type = (SolType){.kind = SOL_TYPE_ERROR};
+                        BoneTypeArgumentInference inference;
+                        if (!bone_type_inference_begin(checker, base, &inference)) {
+                            type = (BoneType){.kind = BONE_TYPE_ERROR};
                         } else if (inference.arguments != NULL) {
-                            type = sol_type_inference_finish(
+                            type = bone_type_inference_finish(
                                 checker, &inference, expression->span);
                             checker->types->expressions[expression->as.field.base] = type;
                         } else {
@@ -8066,88 +8066,88 @@ static SolType sol_type_expression_contextual(
                         }
                     } else {
                         checker->types->variant_resolutions[expression_id] = variant;
-                        type = sol_type_intern_variant_constructor(
+                        type = bone_type_intern_variant_constructor(
                             checker,
                             variant,
                             base
                         );
                     }
-                } else if (base.kind == SOL_TYPE_NOMINAL
+                } else if (base.kind == BONE_TYPE_NOMINAL
                     && base.definition < checker->syntax->item_count
-                    && checker->syntax->items[base.definition].kind == SOL_ITEM_CAPABILITY) {
-                    SolCapabilityMemberId member = sol_type_find_capability_member(
+                    && checker->syntax->items[base.definition].kind == BONE_ITEM_CAPABILITY) {
+                    BoneCapabilityMemberId member = bone_type_find_capability_member(
                         checker,
                         base.definition,
                         expression->as.field.name
                     );
-                    if (member == SOL_AST_NONE) {
-                        sol_type_error(
+                    if (member == BONE_AST_NONE) {
+                        bone_type_error(
                             checker,
-                            "SOL-TYPE-015",
+                            "BONE-TYPE-015",
                             expression->as.field.name,
                             "capability has no operation with this name"
                         );
-                        type = (SolType){.kind = SOL_TYPE_ERROR};
+                        type = (BoneType){.kind = BONE_TYPE_ERROR};
                     } else {
-                        type = (SolType){
-                            .kind = SOL_TYPE_CAPABILITY_OPERATION,
+                        type = (BoneType){
+                            .kind = BONE_TYPE_CAPABILITY_OPERATION,
                             .definition = member,
                         };
                     }
-                } else if (base.kind != SOL_TYPE_UNKNOWN && base.kind != SOL_TYPE_ERROR) {
-                    SolDefId trait;
-                    SolDefId implementation;
-                    SolTraitMethodId method = sol_type_resolve_method(
+                } else if (base.kind != BONE_TYPE_UNKNOWN && base.kind != BONE_TYPE_ERROR) {
+                    BoneDefId trait;
+                    BoneDefId implementation;
+                    BoneTraitMethodId method = bone_type_resolve_method(
                         checker, base, expression->as.field.name, &trait, &implementation
                     );
                     /* `.value` reads the underlying value of a distinct or
                        refined value, unless the type has a trait method of
                        that name. */
-                    const SolTypeRepresentation *underlying
-                        = method != SOL_AST_NONE || base_definition == SOL_AST_NONE
+                    const BoneTypeRepresentation *underlying
+                        = method != BONE_AST_NONE || base_definition == BONE_AST_NONE
                             || base_definition >= checker->syntax->item_count
-                            || checker->syntax->items[base_definition].kind != SOL_ITEM_TYPE
-                            || !sol_type_span_text_equal(checker->source,
+                            || checker->syntax->items[base_definition].kind != BONE_ITEM_TYPE
+                            || !bone_type_span_text_equal(checker->source,
                                 expression->as.field.name, "value")
-                        ? NULL : sol_type_representation(checker->types, base_definition);
+                        ? NULL : bone_type_representation(checker->types, base_definition);
                     if (underlying != NULL) {
                         checker->types->value_projections[expression_id] = true;
-                        type = base.kind == SOL_TYPE_APPLICATION
-                            ? sol_type_member_template(
+                        type = base.kind == BONE_TYPE_APPLICATION
+                            ? bone_type_member_template(
                                 checker, base, underlying->representation)
                             : underlying->representation;
                         break;
                     }
-                    if (method == SOL_AST_NONE) {
-                        sol_type_error(checker, "SOL-TYPE-021", expression->span,
+                    if (method == BONE_AST_NONE) {
+                        bone_type_error(checker, "BONE-TYPE-021", expression->span,
                             "no trait method candidate for receiver type");
-                        type = (SolType){.kind = SOL_TYPE_ERROR};
+                        type = (BoneType){.kind = BONE_TYPE_ERROR};
                     } else {
-                        type = (SolType){SOL_TYPE_TRAIT_METHOD, method};
+                        type = (BoneType){BONE_TYPE_TRAIT_METHOD, method};
                     }
                 }
             }
             break;
-        case SOL_EXPR_RECORD:
-            type = sol_type_record(checker, expression);
+        case BONE_EXPR_RECORD:
+            type = bone_type_record(checker, expression);
             break;
-        case SOL_EXPR_RECORD_UPDATE: {
+        case BONE_EXPR_RECORD_UPDATE: {
             /* As for a call, a `try` covers the update alone. */
-            SolExprId covering_try = checker->try_call == expression_id
-                ? checker->try_expression : SOL_AST_NONE;
-            checker->try_call = SOL_AST_NONE;
-            type = sol_type_record_update(checker, expression);
-            if (covering_try != SOL_AST_NONE) {
-                sol_type_record_failure_site(checker, expression_id, covering_try);
+            BoneExprId covering_try = checker->try_call == expression_id
+                ? checker->try_expression : BONE_AST_NONE;
+            checker->try_call = BONE_AST_NONE;
+            type = bone_type_record_update(checker, expression);
+            if (covering_try != BONE_AST_NONE) {
+                bone_type_record_failure_site(checker, expression_id, covering_try);
             }
             break;
         }
-        case SOL_EXPR_IF: {
-            SolType condition = sol_type_expression(checker, expression->as.if_expr.condition);
-            if (!sol_type_equal(condition, (SolType){.kind = SOL_TYPE_BOOL})) {
-                sol_type_error(
+        case BONE_EXPR_IF: {
+            BoneType condition = bone_type_expression(checker, expression->as.if_expr.condition);
+            if (!bone_type_equal(condition, (BoneType){.kind = BONE_TYPE_BOOL})) {
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-003",
+                    "BONE-TYPE-003",
                     checker->syntax->expressions[expression->as.if_expr.condition].span,
                     "if condition must have type Bool"
                 );
@@ -8155,101 +8155,101 @@ static SolType sol_type_expression_contextual(
             /* When nothing is expected of the `if`, each branch is expected
                to have the other's type; the one whose type does not depend on
                context is checked first. */
-            SolType branch_expected = checker->contextual_expected;
-            SolExprId first_branch = expression->as.if_expr.then_branch;
-            SolExprId second_branch = expression->as.if_expr.else_branch;
-            bool swapped = branch_expected.kind == SOL_TYPE_UNKNOWN
-                && sol_type_expression_needs_context(checker, first_branch, 0)
-                && !sol_type_expression_needs_context(checker, second_branch, 0);
+            BoneType branch_expected = checker->contextual_expected;
+            BoneExprId first_branch = expression->as.if_expr.then_branch;
+            BoneExprId second_branch = expression->as.if_expr.else_branch;
+            bool swapped = branch_expected.kind == BONE_TYPE_UNKNOWN
+                && bone_type_expression_needs_context(checker, first_branch, 0)
+                && !bone_type_expression_needs_context(checker, second_branch, 0);
             if (swapped) {
                 first_branch = expression->as.if_expr.else_branch;
                 second_branch = expression->as.if_expr.then_branch;
             }
-            SolType first_type = sol_type_expression_expected(
+            BoneType first_type = bone_type_expression_expected(
                 checker, first_branch, branch_expected);
-            if (branch_expected.kind == SOL_TYPE_UNKNOWN
-                && first_type.kind != SOL_TYPE_NEVER && first_type.kind != SOL_TYPE_ERROR) {
+            if (branch_expected.kind == BONE_TYPE_UNKNOWN
+                && first_type.kind != BONE_TYPE_NEVER && first_type.kind != BONE_TYPE_ERROR) {
                 branch_expected = first_type;
             }
-            SolType second_type = sol_type_expression_expected(
+            BoneType second_type = bone_type_expression_expected(
                 checker, second_branch, branch_expected);
-            SolType then_type = swapped ? second_type : first_type;
-            SolType else_type = swapped ? first_type : second_type;
-            if (then_type.kind == SOL_TYPE_NEVER) {
+            BoneType then_type = swapped ? second_type : first_type;
+            BoneType else_type = swapped ? first_type : second_type;
+            if (then_type.kind == BONE_TYPE_NEVER) {
                 type = else_type;
-            } else if (else_type.kind == SOL_TYPE_NEVER) {
+            } else if (else_type.kind == BONE_TYPE_NEVER) {
                 type = then_type;
-            } else if (!sol_type_equal(then_type, else_type)) {
-                SolSpan else_span
+            } else if (!bone_type_equal(then_type, else_type)) {
+                BoneSpan else_span
                     = checker->syntax->expressions[expression->as.if_expr.else_branch].span;
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-TYPE-008",
+                    "BONE-TYPE-008",
                     expression->span,
                     else_span.start == else_span.end
                         ? "an 'if' without 'else' cannot produce a value; "
                             "add an 'else' branch or end its block with ()"
                         : "if branches must produce the same type"
                 );
-                type = (SolType){.kind = SOL_TYPE_ERROR};
+                type = (BoneType){.kind = BONE_TYPE_ERROR};
             } else {
-                type = then_type.kind == SOL_TYPE_UNKNOWN ? else_type : then_type;
+                type = then_type.kind == BONE_TYPE_UNKNOWN ? else_type : then_type;
             }
             break;
         }
-        case SOL_EXPR_MATCH:
-            type = sol_type_match(checker, expression);
+        case BONE_EXPR_MATCH:
+            type = bone_type_match(checker, expression);
             break;
-        case SOL_EXPR_BLOCK:
-            type = sol_type_block(checker, expression);
+        case BONE_EXPR_BLOCK:
+            type = bone_type_block(checker, expression);
             break;
-        case SOL_EXPR_COLLECTION:
-            type = sol_type_collection(checker, expression);
+        case BONE_EXPR_COLLECTION:
+            type = bone_type_collection(checker, expression);
             break;
-        case SOL_EXPR_ITERATION:
-            type = sol_type_iteration(checker, expression);
+        case BONE_EXPR_ITERATION:
+            type = bone_type_iteration(checker, expression);
             break;
-        case SOL_EXPR_RESULT:
-            if (!checker->in_contract || checker->contract_kind != SOL_CONTRACT_ENSURES) {
-                sol_type_error(
+        case BONE_EXPR_RESULT:
+            if (!checker->in_contract || checker->contract_kind != BONE_CONTRACT_ENSURES) {
+                bone_type_error(
                     checker,
-                    "SOL-CONTRACT-003",
+                    "BONE-CONTRACT-003",
                     expression->span,
                     "result is unavailable in this contract condition"
                 );
-                type = (SolType){.kind = SOL_TYPE_ERROR};
+                type = (BoneType){.kind = BONE_TYPE_ERROR};
             } else if (checker->in_old) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-CONTRACT-003",
+                    "BONE-CONTRACT-003",
                     expression->span,
                     "old(result) is not a valid entry-state snapshot"
                 );
-                type = (SolType){.kind = SOL_TYPE_ERROR};
+                type = (BoneType){.kind = BONE_TYPE_ERROR};
             } else {
                 type = checker->contract_result;
             }
             break;
-        case SOL_EXPR_OLD: {
-            if (!checker->in_contract || checker->contract_kind != SOL_CONTRACT_ENSURES) {
-                sol_type_error(
+        case BONE_EXPR_OLD: {
+            if (!checker->in_contract || checker->contract_kind != BONE_CONTRACT_ENSURES) {
+                bone_type_error(
                     checker,
-                    "SOL-CONTRACT-003",
+                    "BONE-CONTRACT-003",
                     expression->span,
                     "old is only available in postconditions"
                 );
             }
             if (checker->in_old) {
-                sol_type_error(
+                bone_type_error(
                     checker,
-                    "SOL-CONTRACT-003",
+                    "BONE-CONTRACT-003",
                     expression->span,
                     "nested old expressions are not allowed"
                 );
             }
             bool previous = checker->in_old;
             checker->in_old = true;
-            type = sol_type_expression(checker, expression->as.old_expression);
+            type = bone_type_expression(checker, expression->as.old_expression);
             checker->in_old = previous;
             break;
         }
@@ -8258,9 +8258,9 @@ static SolType sol_type_expression_contextual(
     checker->states[expression_id] = 2;
     checker->types->expressions[expression_id] = type;
     checker->types->expression_capability_origins[expression_id]
-        = sol_type_expression_origin(checker, expression_id, type, true);
+        = bone_type_expression_origin(checker, expression_id, type, true);
     checker->types->expression_operation_origins[expression_id]
-        = sol_type_expression_origin(checker, expression_id, type, false);
+        = bone_type_expression_origin(checker, expression_id, type, false);
     return type;
 }
 
@@ -8270,34 +8270,34 @@ static SolType sol_type_expression_contextual(
  * the error types of its function. A function without an effects clause
  * gains the type, as it does from a `fail` in its body.
  */
-static void sol_type_fails_guard(
-    SolTypeChecker *checker, const SolContractCondition *condition
+static void bone_type_fails_guard(
+    BoneTypeChecker *checker, const BoneContractCondition *condition
 ) {
-    SolFailureOwner owner = sol_type_failure_owner(checker);
-    SolType expected = {.kind = SOL_TYPE_UNKNOWN};
-    if (owner.kind == SOL_FAILURE_OWNER_FUNCTION
-        && !sol_type_failure_owner_inferred(checker, owner)
+    BoneFailureOwner owner = bone_type_failure_owner(checker);
+    BoneType expected = {.kind = BONE_TYPE_UNKNOWN};
+    if (owner.kind == BONE_FAILURE_OWNER_FUNCTION
+        && !bone_type_failure_owner_inferred(checker, owner)
         && checker->function_error_lists[owner.index].count == 1) {
         expected = checker->function_error_lists[owner.index].items[0];
-    } else if (owner.kind == SOL_FAILURE_OWNER_MEMBER
+    } else if (owner.kind == BONE_FAILURE_OWNER_MEMBER
         && checker->types->member_errors[owner.index].count == 1) {
         expected = checker->types->error_types[
             checker->types->member_errors[owner.index].offset];
     }
     checker->pure_context = "the error of a fails line";
-    SolType error = sol_type_expression_expected(checker, condition->error, expected);
+    BoneType error = bone_type_expression_expected(checker, condition->error, expected);
     checker->pure_context = NULL;
-    if (error.kind == SOL_TYPE_ERROR || error.kind == SOL_TYPE_UNKNOWN
-        || error.kind == SOL_TYPE_NEVER) return;
-    SolSpan span = checker->syntax->expressions[condition->error].span;
-    if (!sol_type_valid_error_type(checker, error)) {
-        sol_type_error(checker, "SOL-FAIL-009", span,
+    if (error.kind == BONE_TYPE_ERROR || error.kind == BONE_TYPE_UNKNOWN
+        || error.kind == BONE_TYPE_NEVER) return;
+    BoneSpan span = checker->syntax->expressions[condition->error].span;
+    if (!bone_type_valid_error_type(checker, error)) {
+        bone_type_error(checker, "BONE-FAIL-009", span,
             "an error must be a concrete data value that can be copied: "
             "it cannot hold a function, a capability or a type parameter");
-    } else if (sol_type_failure_owner_inferred(checker, owner)) {
-        sol_type_list_add(checker, &checker->function_error_lists[owner.index], error, NULL);
-    } else if (!sol_type_failure_owner_declares(checker, owner, error)) {
-        sol_type_error_named(checker, "SOL-FAIL-004", span,
+    } else if (bone_type_failure_owner_inferred(checker, owner)) {
+        bone_type_list_add(checker, &checker->function_error_lists[owner.index], error, NULL);
+    } else if (!bone_type_failure_owner_declares(checker, owner, error)) {
+        bone_type_error_named(checker, "BONE-FAIL-004", span,
             "the function does not declare this error: add fails<",
             error, "> to its effects");
     }
@@ -8307,17 +8307,17 @@ static void sol_type_fails_guard(
  * The error a refined type names with `fails`: what `try Type(value)` fails
  * with when the predicate does not hold. It is pure and may read `self`.
  */
-static void sol_type_refinement_error(
-    SolTypeChecker *checker, SolDefId definition, const SolContractCondition *condition
+static void bone_type_refinement_error(
+    BoneTypeChecker *checker, BoneDefId definition, const BoneContractCondition *condition
 ) {
     checker->pure_context = "the error of a refined type";
-    SolType error = sol_type_expression(checker, condition->error);
+    BoneType error = bone_type_expression(checker, condition->error);
     checker->pure_context = NULL;
-    if (error.kind == SOL_TYPE_ERROR || error.kind == SOL_TYPE_UNKNOWN
-        || error.kind == SOL_TYPE_NEVER
+    if (error.kind == BONE_TYPE_ERROR || error.kind == BONE_TYPE_UNKNOWN
+        || error.kind == BONE_TYPE_NEVER
         || definition >= checker->types->representation_count) return;
-    if (!sol_type_valid_error_type(checker, error)) {
-        sol_type_error(checker, "SOL-FAIL-009",
+    if (!bone_type_valid_error_type(checker, error)) {
+        bone_type_error(checker, "BONE-FAIL-009",
             checker->syntax->expressions[condition->error].span,
             "an error must be a concrete data value that can be copied: "
             "it cannot hold a function, a capability or a type parameter");
@@ -8326,18 +8326,18 @@ static void sol_type_refinement_error(
     checker->types->representations[definition].error = error;
 }
 
-static void sol_type_contracts(
-    SolTypeChecker *checker,
-    SolContractClauseId clause_id,
-    SolType result
+static void bone_type_contracts(
+    BoneTypeChecker *checker,
+    BoneContractClauseId clause_id,
+    BoneType result
 ) {
-    while (clause_id != SOL_AST_NONE) {
-        const SolContractClause *clause
+    while (clause_id != BONE_AST_NONE) {
+        const BoneContractClause *clause
             = &checker->syntax->contract_clauses[clause_id];
-        bool owner_is_type = clause->owner_kind == SOL_CONTRACT_OWNER_TYPE;
-        SolContractConditionId condition_id = clause->first_condition;
-        while (condition_id != SOL_AST_NONE) {
-            const SolContractCondition *condition
+        bool owner_is_type = clause->owner_kind == BONE_CONTRACT_OWNER_TYPE;
+        BoneContractConditionId condition_id = clause->first_condition;
+        while (condition_id != BONE_AST_NONE) {
+            const BoneContractCondition *condition
                 = &checker->syntax->contract_conditions[condition_id];
             checker->in_contract = true;
             checker->in_old = false;
@@ -8349,32 +8349,32 @@ static void sol_type_contracts(
                 0,
                 checker->syntax->expression_count * sizeof(*checker->states)
             );
-            if (condition->error != SOL_AST_NONE && owner_is_type) {
-                sol_type_refinement_error(checker, clause->owner, condition);
-            } else if (condition->error != SOL_AST_NONE) {
-                sol_type_fails_guard(checker, condition);
+            if (condition->error != BONE_AST_NONE && owner_is_type) {
+                bone_type_refinement_error(checker, clause->owner, condition);
+            } else if (condition->error != BONE_AST_NONE) {
+                bone_type_fails_guard(checker, condition);
             }
             /* A `fails` line without `when` has no predicate. */
-            bool measure = clause->kind == SOL_CONTRACT_DECREASES;
+            bool measure = clause->kind == BONE_CONTRACT_DECREASES;
             checker->pure_context = owner_is_type ? "a refinement predicate"
                 : measure ? "a recursion measure" : "a contract predicate";
-            SolType predicate = condition->expression == SOL_AST_NONE
-                ? (SolType){.kind = SOL_TYPE_BOOL}
-                : sol_type_expression(checker, condition->expression);
+            BoneType predicate = condition->expression == BONE_AST_NONE
+                ? (BoneType){.kind = BONE_TYPE_BOOL}
+                : bone_type_expression(checker, condition->expression);
             checker->pure_context = NULL;
             if (measure) {
-                if (predicate.kind != SOL_TYPE_INT64 && predicate.kind != SOL_TYPE_ERROR) {
-                    sol_type_error(
+                if (predicate.kind != BONE_TYPE_INT64 && predicate.kind != BONE_TYPE_ERROR) {
+                    bone_type_error(
                         checker,
-                        "SOL-CONTRACT-001",
+                        "BONE-CONTRACT-001",
                         checker->syntax->expressions[condition->expression].span,
                         "decreases expression must have type Int64"
                     );
                 }
-            } else if (predicate.kind != SOL_TYPE_BOOL && predicate.kind != SOL_TYPE_ERROR) {
-                sol_type_error(
+            } else if (predicate.kind != BONE_TYPE_BOOL && predicate.kind != BONE_TYPE_ERROR) {
+                bone_type_error(
                     checker,
-                    "SOL-CONTRACT-001",
+                    "BONE-CONTRACT-001",
                     /* A `fails` line also spans its error. */
                     checker->syntax->expressions[condition->expression].span,
                     "contract predicate must have type Bool"
@@ -8387,36 +8387,36 @@ static void sol_type_contracts(
     }
 }
 
-static bool sol_type_method_signature_equal(
-    SolTypeChecker *checker,
-    const SolTraitMethod *requirement,
-    const SolTraitMethod *method,
-    SolType target
+static bool bone_type_method_signature_equal(
+    BoneTypeChecker *checker,
+    const BoneTraitMethod *requirement,
+    const BoneTraitMethod *method,
+    BoneType target
 ) {
-    SolParameterId left = requirement->first_parameter;
-    SolParameterId right = method->first_parameter;
-    while (left != SOL_AST_NONE && right != SOL_AST_NONE) {
-        const SolParameter *left_parameter = &checker->syntax->parameters[left];
-        const SolParameter *right_parameter = &checker->syntax->parameters[right];
-        SolType left_type = sol_type_replace_self(
-            checker, sol_type_from_id(checker, left_parameter->type_id), target
+    BoneParameterId left = requirement->first_parameter;
+    BoneParameterId right = method->first_parameter;
+    while (left != BONE_AST_NONE && right != BONE_AST_NONE) {
+        const BoneParameter *left_parameter = &checker->syntax->parameters[left];
+        const BoneParameter *right_parameter = &checker->syntax->parameters[right];
+        BoneType left_type = bone_type_replace_self(
+            checker, bone_type_from_id(checker, left_parameter->type_id), target
         );
-        SolType right_type = sol_type_replace_self(
-            checker, sol_type_from_id(checker, right_parameter->type_id), target
+        BoneType right_type = bone_type_replace_self(
+            checker, bone_type_from_id(checker, right_parameter->type_id), target
         );
         if (left_parameter->access != right_parameter->access
-            || !sol_type_exact_equal(left_type, right_type)) return false;
+            || !bone_type_exact_equal(left_type, right_type)) return false;
         left = left_parameter->next;
         right = right_parameter->next;
     }
-    SolType left_result = sol_type_replace_self(
-        checker, sol_type_from_id(checker, requirement->return_type_id), target
+    BoneType left_result = bone_type_replace_self(
+        checker, bone_type_from_id(checker, requirement->return_type_id), target
     );
-    SolType right_result = sol_type_replace_self(
-        checker, sol_type_from_id(checker, method->return_type_id), target
+    BoneType right_result = bone_type_replace_self(
+        checker, bone_type_from_id(checker, method->return_type_id), target
     );
-    return left == SOL_AST_NONE && right == SOL_AST_NONE
-        && sol_type_exact_equal(left_result, right_result);
+    return left == BONE_AST_NONE && right == BONE_AST_NONE
+        && bone_type_exact_equal(left_result, right_result);
 }
 
 /*
@@ -8424,149 +8424,149 @@ static bool sol_type_method_signature_equal(
  * takes the same parameters, by position and mode (their names may differ),
  * and returns the same type.
  */
-static bool sol_type_operation_signature_equal(
-    SolTypeChecker *checker,
-    const SolCapabilityMember *required,
-    const SolCapabilityMember *provided
+static bool bone_type_operation_signature_equal(
+    BoneTypeChecker *checker,
+    const BoneCapabilityMember *required,
+    const BoneCapabilityMember *provided
 ) {
-    SolParameterId left = required->first_parameter;
-    SolParameterId right = provided->first_parameter;
-    while (left != SOL_AST_NONE && right != SOL_AST_NONE) {
-        const SolParameter *expected = &checker->syntax->parameters[left];
-        const SolParameter *actual = &checker->syntax->parameters[right];
+    BoneParameterId left = required->first_parameter;
+    BoneParameterId right = provided->first_parameter;
+    while (left != BONE_AST_NONE && right != BONE_AST_NONE) {
+        const BoneParameter *expected = &checker->syntax->parameters[left];
+        const BoneParameter *actual = &checker->syntax->parameters[right];
         if (expected->access != actual->access
-            || !sol_type_exact_equal(sol_type_from_id(checker, expected->type_id),
-                sol_type_from_id(checker, actual->type_id))) return false;
+            || !bone_type_exact_equal(bone_type_from_id(checker, expected->type_id),
+                bone_type_from_id(checker, actual->type_id))) return false;
         left = expected->next;
         right = actual->next;
     }
-    return left == SOL_AST_NONE && right == SOL_AST_NONE
+    return left == BONE_AST_NONE && right == BONE_AST_NONE
         && required->result_authority_from_self == provided->result_authority_from_self
-        && sol_type_exact_equal(sol_type_from_id(checker, required->return_type_id),
-            sol_type_from_id(checker, provided->return_type_id));
+        && bone_type_exact_equal(bone_type_from_id(checker, required->return_type_id),
+            bone_type_from_id(checker, provided->return_type_id));
 }
 
 /* A capability that names an interface provides each of its operations. */
-static void sol_type_validate_capability_interface(SolTypeChecker *checker, SolDefId item) {
-    SolDefId interface = sol_type_capability_interface(checker, item);
-    if (interface == SOL_AST_NONE) return;
-    const SolSyntaxItem *entry = &checker->syntax->items[item];
-    if (!sol_type_capability_is_interface(checker, interface)) {
-        sol_type_error(checker, "SOL-TYPE-023", entry->trait_name,
+static void bone_type_validate_capability_interface(BoneTypeChecker *checker, BoneDefId item) {
+    BoneDefId interface = bone_type_capability_interface(checker, item);
+    if (interface == BONE_AST_NONE) return;
+    const BoneSyntaxItem *entry = &checker->syntax->items[item];
+    if (!bone_type_capability_is_interface(checker, interface)) {
+        bone_type_error(checker, "BONE-TYPE-023", entry->trait_name,
             "a capability implements an interface: a capability whose operations "
             "have no bodies");
         return;
     }
-    for (SolCapabilityMemberId member = checker->syntax->items[interface].first_member;
-        member != SOL_AST_NONE; member = checker->syntax->capability_members[member].next) {
-        const SolCapabilityMember *required = &checker->syntax->capability_members[member];
-        SolCapabilityMemberId found
-            = sol_type_find_capability_member(checker, item, required->name);
-        if (found == SOL_AST_NONE) {
-            sol_type_error(checker, "SOL-TYPE-023", entry->name,
+    for (BoneCapabilityMemberId member = checker->syntax->items[interface].first_member;
+        member != BONE_AST_NONE; member = checker->syntax->capability_members[member].next) {
+        const BoneCapabilityMember *required = &checker->syntax->capability_members[member];
+        BoneCapabilityMemberId found
+            = bone_type_find_capability_member(checker, item, required->name);
+        if (found == BONE_AST_NONE) {
+            bone_type_error(checker, "BONE-TYPE-023", entry->name,
                 "capability is missing an operation of the interface it implements");
-        } else if (!sol_type_operation_signature_equal(
+        } else if (!bone_type_operation_signature_equal(
             checker, required, &checker->syntax->capability_members[found])) {
-            sol_type_error(checker, "SOL-TYPE-023",
+            bone_type_error(checker, "BONE-TYPE-023",
                 checker->syntax->capability_members[found].span,
                 "operation signature does not match the interface's operation");
         }
     }
 }
 
-static void sol_type_validate_traits(SolTypeChecker *checker) {
-    for (SolDefId item = 0; item < checker->syntax->item_count; ++item) {
-        const SolSyntaxItem *entry = &checker->syntax->items[item];
-        if (entry->kind == SOL_ITEM_CAPABILITY) {
-            sol_type_validate_capability_interface(checker, item);
+static void bone_type_validate_traits(BoneTypeChecker *checker) {
+    for (BoneDefId item = 0; item < checker->syntax->item_count; ++item) {
+        const BoneSyntaxItem *entry = &checker->syntax->items[item];
+        if (entry->kind == BONE_ITEM_CAPABILITY) {
+            bone_type_validate_capability_interface(checker, item);
             continue;
         }
-        if (entry->kind != SOL_ITEM_TRAIT && entry->kind != SOL_ITEM_IMPLEMENTATION) continue;
-        SolTraitMethodId method = entry->first_trait_method;
-        while (method != SOL_AST_NONE) {
-            const SolTraitMethod *current = &checker->syntax->trait_methods[method];
-            SolParameterId receiver = current->first_parameter;
-            bool valid_receiver = receiver != SOL_AST_NONE
-                && sol_type_span_equal(
+        if (entry->kind != BONE_ITEM_TRAIT && entry->kind != BONE_ITEM_IMPLEMENTATION) continue;
+        BoneTraitMethodId method = entry->first_trait_method;
+        while (method != BONE_AST_NONE) {
+            const BoneTraitMethod *current = &checker->syntax->trait_methods[method];
+            BoneParameterId receiver = current->first_parameter;
+            bool valid_receiver = receiver != BONE_AST_NONE
+                && bone_type_span_equal(
                     checker->source, checker->syntax->parameters[receiver].name, "self"
                 )
-                && sol_type_from_id(
+                && bone_type_from_id(
                     checker, checker->syntax->parameters[receiver].type_id
-                ).kind == SOL_TYPE_SELF;
+                ).kind == BONE_TYPE_SELF;
             if (!valid_receiver) {
-                sol_type_error(checker, "SOL-TYPE-021", current->span,
+                bone_type_error(checker, "BONE-TYPE-021", current->span,
                     "trait methods require first parameter 'self: Self'");
             }
-            for (SolTraitMethodId previous = entry->first_trait_method;
+            for (BoneTraitMethodId previous = entry->first_trait_method;
                 previous != method;
                 previous = checker->syntax->trait_methods[previous].next) {
-                if (sol_type_name_equal(
+                if (bone_type_name_equal(
                     checker->source,
                     checker->syntax->trait_methods[previous].name,
                     current->name
                 )) {
-                    sol_type_error(checker, "SOL-TYPE-023", current->name,
+                    bone_type_error(checker, "BONE-TYPE-023", current->name,
                         "method is declared more than once");
                     break;
                 }
             }
             method = current->next;
         }
-        if (entry->kind != SOL_ITEM_IMPLEMENTATION) continue;
-        SolResolution trait_resolution = checker->hir->trait_resolutions[item];
-        if (trait_resolution.kind != SOL_RESOLUTION_DEFINITION) continue;
-        SolDefId trait = trait_resolution.target;
-        SolType target = checker->types->implementation_targets[item];
+        if (entry->kind != BONE_ITEM_IMPLEMENTATION) continue;
+        BoneResolution trait_resolution = checker->hir->trait_resolutions[item];
+        if (trait_resolution.kind != BONE_RESOLUTION_DEFINITION) continue;
+        BoneDefId trait = trait_resolution.target;
+        BoneType target = checker->types->implementation_targets[item];
         /* Coherence: an implementation belongs to the package of its trait
            or of its type, so no two packages can implement one trait for one
            type. A builtin or prelude type belongs to no package. */
-        SolDefId owner = target.kind == SOL_TYPE_NOMINAL ? target.definition
-            : target.kind == SOL_TYPE_APPLICATION
+        BoneDefId owner = target.kind == BONE_TYPE_NOMINAL ? target.definition
+            : target.kind == BONE_TYPE_APPLICATION
                 ? checker->types->type_applications[target.definition].definition
-                : SOL_AST_NONE;
-        size_t package = sol_type_item_package(checker, item);
-        if (target.kind != SOL_TYPE_ERROR && target.kind != SOL_TYPE_UNKNOWN
-            && package != sol_type_item_package(checker, trait)
+                : BONE_AST_NONE;
+        size_t package = bone_type_item_package(checker, item);
+        if (target.kind != BONE_TYPE_ERROR && target.kind != BONE_TYPE_UNKNOWN
+            && package != bone_type_item_package(checker, trait)
             && (owner >= checker->syntax->item_count
-                || package != sol_type_item_package(checker, owner))) {
-            sol_type_error(checker, "SOL-TYPE-040", entry->span,
+                || package != bone_type_item_package(checker, owner))) {
+            bone_type_error(checker, "BONE-TYPE-040", entry->span,
                 "implementation must be in the package that declares the trait "
                 "or the one that declares the type");
         }
-        for (SolDefId previous = 0; previous < item; ++previous) {
-            if (checker->syntax->items[previous].kind == SOL_ITEM_IMPLEMENTATION
+        for (BoneDefId previous = 0; previous < item; ++previous) {
+            if (checker->syntax->items[previous].kind == BONE_ITEM_IMPLEMENTATION
                 && checker->hir->trait_resolutions[previous].kind
-                    == SOL_RESOLUTION_DEFINITION
+                    == BONE_RESOLUTION_DEFINITION
                 && checker->hir->trait_resolutions[previous].target == trait
-                && sol_type_exact_equal(
+                && bone_type_exact_equal(
                     checker->types->implementation_targets[previous], target
                 )) {
-                sol_type_error(checker, "SOL-TYPE-023", entry->span,
+                bone_type_error(checker, "BONE-TYPE-023", entry->span,
                     "duplicate coherent implementation for trait and target");
             }
         }
-        SolTraitMethodId requirement = checker->syntax->items[trait].first_trait_method;
-        while (requirement != SOL_AST_NONE) {
-            const SolTraitMethod *required = &checker->syntax->trait_methods[requirement];
-            SolTraitMethodId found = sol_type_find_trait_method(checker, item, required->name);
-            if (found == SOL_AST_NONE) {
-                sol_type_error(checker, "SOL-TYPE-023", entry->span,
+        BoneTraitMethodId requirement = checker->syntax->items[trait].first_trait_method;
+        while (requirement != BONE_AST_NONE) {
+            const BoneTraitMethod *required = &checker->syntax->trait_methods[requirement];
+            BoneTraitMethodId found = bone_type_find_trait_method(checker, item, required->name);
+            if (found == BONE_AST_NONE) {
+                bone_type_error(checker, "BONE-TYPE-023", entry->span,
                     "implementation is missing a required trait method");
-            } else if (!sol_type_method_signature_equal(
+            } else if (!bone_type_method_signature_equal(
                 checker, required, &checker->syntax->trait_methods[found], target
             )) {
-                sol_type_error(checker, "SOL-TYPE-023",
+                bone_type_error(checker, "BONE-TYPE-023",
                     checker->syntax->trait_methods[found].span,
                     "implementation method signature does not match its requirement");
             }
             requirement = required->next;
         }
         method = entry->first_trait_method;
-        while (method != SOL_AST_NONE) {
-            if (sol_type_find_trait_method(
+        while (method != BONE_AST_NONE) {
+            if (bone_type_find_trait_method(
                 checker, trait, checker->syntax->trait_methods[method].name
-            ) == SOL_AST_NONE) {
-                sol_type_error(checker, "SOL-TYPE-023",
+            ) == BONE_AST_NONE) {
+                bone_type_error(checker, "BONE-TYPE-023",
                     checker->syntax->trait_methods[method].name,
                     "implementation declares a method not present in the trait");
             }
@@ -8576,12 +8576,12 @@ static void sol_type_validate_traits(SolTypeChecker *checker) {
     /* Signature comparison above resolves result types only for methods that
        take part in an implementation.  Resolve the rest so a trait without an
        implementation still reaches IR lowering with declared result types. */
-    for (SolDefId item = 0; item < checker->syntax->item_count; ++item) {
-        const SolSyntaxItem *entry = &checker->syntax->items[item];
-        if (entry->kind != SOL_ITEM_TRAIT && entry->kind != SOL_ITEM_IMPLEMENTATION) continue;
-        SolTraitMethodId method = entry->first_trait_method;
-        while (method != SOL_AST_NONE) {
-            (void)sol_type_from_id(
+    for (BoneDefId item = 0; item < checker->syntax->item_count; ++item) {
+        const BoneSyntaxItem *entry = &checker->syntax->items[item];
+        if (entry->kind != BONE_ITEM_TRAIT && entry->kind != BONE_ITEM_IMPLEMENTATION) continue;
+        BoneTraitMethodId method = entry->first_trait_method;
+        while (method != BONE_AST_NONE) {
+            (void)bone_type_from_id(
                 checker, checker->syntax->trait_methods[method].return_type_id);
             method = checker->syntax->trait_methods[method].next;
         }
@@ -8589,16 +8589,16 @@ static void sol_type_validate_traits(SolTypeChecker *checker) {
 }
 
 /* Allocates the failure tables and records every declared error set. */
-static bool sol_type_failure_prepare(SolTypeChecker *checker) {
-    const SolSyntaxTree *syntax = checker->syntax;
-    SolTypeTable *types = checker->types;
+static bool bone_type_failure_prepare(BoneTypeChecker *checker) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    BoneTypeTable *types = checker->types;
     size_t item_count = syntax->item_count;
-    if (!sol_resource_charge_arena(item_count) || !sol_resource_charge_arena(item_count)
-        || !sol_resource_charge_arena(syntax->capability_member_count)
-        || !sol_resource_charge_arena(syntax->trait_method_count)
-        || !sol_resource_charge_arena(syntax->expression_count)
-        || !sol_resource_charge_arena(syntax->pattern_count)
-        || !sol_resource_charge_arena(syntax->pattern_count)) return false;
+    if (!bone_resource_charge_arena(item_count) || !bone_resource_charge_arena(item_count)
+        || !bone_resource_charge_arena(syntax->capability_member_count)
+        || !bone_resource_charge_arena(syntax->trait_method_count)
+        || !bone_resource_charge_arena(syntax->expression_count)
+        || !bone_resource_charge_arena(syntax->pattern_count)
+        || !bone_resource_charge_arena(syntax->pattern_count)) return false;
     checker->function_error_lists = calloc(item_count, sizeof(*checker->function_error_lists));
     checker->function_error_states = calloc(item_count, 1);
     checker->function_error_doubts = calloc(item_count, 1);
@@ -8630,47 +8630,47 @@ static bool sol_type_failure_prepare(SolTypeChecker *checker) {
     return true;
 }
 
-static void sol_type_declared_failures(SolTypeChecker *checker) {
-    const SolSyntaxTree *syntax = checker->syntax;
-    SolTypeTable *types = checker->types;
+static void bone_type_declared_failures(BoneTypeChecker *checker) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    BoneTypeTable *types = checker->types;
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        const SolSyntaxItem *item = &syntax->items[index];
-        if (item->kind != SOL_ITEM_FUNCTION) {
-            checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
+        const BoneSyntaxItem *item = &syntax->items[index];
+        if (item->kind != BONE_ITEM_FUNCTION) {
+            checker->function_error_states[index] = BONE_FUNCTION_ERRORS_KNOWN;
             continue;
         }
         checker->current_definition = index;
-        sol_type_declared_errors(
+        bone_type_declared_errors(
             checker, item->first_effect, &checker->function_error_lists[index]);
         if (item->has_effect_clause) {
-            checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
+            checker->function_error_states[index] = BONE_FUNCTION_ERRORS_KNOWN;
         }
     }
-    SolTypeList declared = {0};
+    BoneTypeList declared = {0};
     for (size_t member_id = 0; member_id < syntax->capability_member_count; ++member_id) {
         declared.count = 0;
         checker->current_definition = syntax->capability_members[member_id].owner_item;
-        sol_type_declared_errors(
+        bone_type_declared_errors(
             checker, syntax->capability_members[member_id].first_effect, &declared);
         types->member_errors[member_id]
-            = sol_type_store_errors(checker, declared.items, declared.count);
+            = bone_type_store_errors(checker, declared.items, declared.count);
     }
     for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
         declared.count = 0;
         checker->current_definition = syntax->trait_methods[method_id].owner_item;
-        sol_type_declared_errors(
+        bone_type_declared_errors(
             checker, syntax->trait_methods[method_id].first_effect, &declared);
         types->trait_method_errors[method_id]
-            = sol_type_store_errors(checker, declared.items, declared.count);
+            = bone_type_store_errors(checker, declared.items, declared.count);
     }
-    sol_type_list_free(&declared);
+    bone_type_list_free(&declared);
 }
 
-static void sol_type_failure_release(SolTypeChecker *checker) {
+static void bone_type_failure_release(BoneTypeChecker *checker) {
     for (size_t index = 0;
         checker->function_error_lists != NULL && index < checker->syntax->item_count;
         ++index) {
-        sol_type_list_free(&checker->function_error_lists[index]);
+        bone_type_list_free(&checker->function_error_lists[index]);
     }
     free(checker->function_error_lists);
     free(checker->function_error_states);
@@ -8681,37 +8681,37 @@ static void sol_type_failure_release(SolTypeChecker *checker) {
 
 /* Resolves and checks the error patterns of a callable's `fails` clauses
    against the errors it can fail with. */
-static void sol_type_fails_clauses(
-    SolTypeChecker *checker,
-    SolContractClauseId clause_id,
-    const SolType *errors,
+static void bone_type_fails_clauses(
+    BoneTypeChecker *checker,
+    BoneContractClauseId clause_id,
+    const BoneType *errors,
     size_t error_count
 ) {
     size_t clauses = 0;
-    while (clause_id != SOL_AST_NONE && clause_id < checker->syntax->contract_clause_count
+    while (clause_id != BONE_AST_NONE && clause_id < checker->syntax->contract_clause_count
         && clauses++ < checker->syntax->contract_clause_count) {
-        const SolContractClause *clause = &checker->syntax->contract_clauses[clause_id];
+        const BoneContractClause *clause = &checker->syntax->contract_clauses[clause_id];
         size_t conditions = 0;
-        for (SolContractConditionId condition_id = clause->first_condition;
-            clause->kind == SOL_CONTRACT_FAILS && condition_id != SOL_AST_NONE
+        for (BoneContractConditionId condition_id = clause->first_condition;
+            clause->kind == BONE_CONTRACT_FAILS && condition_id != BONE_AST_NONE
                 && condition_id < checker->syntax->contract_condition_count
                 && conditions++ < checker->syntax->contract_condition_count;
             condition_id = checker->syntax->contract_conditions[condition_id].next) {
-            SolPatternId pattern
+            BonePatternId pattern
                 = checker->syntax->contract_conditions[condition_id].pattern;
             /* A guard line has an error expression instead, checked with the
                other contract expressions. */
-            if (checker->syntax->contract_conditions[condition_id].error != SOL_AST_NONE) {
+            if (checker->syntax->contract_conditions[condition_id].error != BONE_AST_NONE) {
                 continue;
             }
             if (error_count == 0) {
-                sol_type_error(checker, "SOL-FAIL-007",
+                bone_type_error(checker, "BONE-FAIL-007",
                     checker->syntax->patterns[pattern].span,
                     "this function cannot fail: its effects declare no fails<...>");
-                sol_type_pattern_poison(checker, pattern, 0);
+                bone_type_pattern_poison(checker, pattern, 0);
             } else {
-                sol_type_error_pattern(checker, pattern, errors, error_count, false,
-                    (SolType){.kind = SOL_TYPE_UNKNOWN}, NULL);
+                bone_type_error_pattern(checker, pattern, errors, error_count, false,
+                    (BoneType){.kind = BONE_TYPE_UNKNOWN}, NULL);
             }
         }
         clause_id = clause->next;
@@ -8719,8 +8719,8 @@ static void sol_type_fails_clauses(
 }
 
 /* Appends the spellings of a set of error types to a message. */
-static void sol_type_spell_errors(
-    const SolTypeChecker *checker, const SolTypeList *errors, char *buffer, size_t size
+static void bone_type_spell_errors(
+    const BoneTypeChecker *checker, const BoneTypeList *errors, char *buffer, size_t size
 ) {
     size_t length = 0;
     buffer[0] = '\0';
@@ -8729,7 +8729,7 @@ static void sol_type_spell_errors(
             length += (size_t)snprintf(buffer + length, size - length, ", ");
             if (length + 1 >= size) break;
         }
-        sol_type_spell(checker, errors->items[index], buffer + length, size - length, 0);
+        bone_type_spell(checker, errors->items[index], buffer + length, size - length, 0);
         length += strlen(buffer + length);
     }
 }
@@ -8739,139 +8739,139 @@ static void sol_type_spell_errors(
  * recursive functions, stores every function's errors, and applies the rules
  * for `try` to each call.
  */
-static void sol_type_settle_failures(SolTypeChecker *checker) {
-    const SolSyntaxTree *syntax = checker->syntax;
-    SolTypeTable *types = checker->types;
+static void bone_type_settle_failures(BoneTypeChecker *checker) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    BoneTypeTable *types = checker->types;
     /* errors(from) includes errors(to) for every recorded dependency. */
     bool changed = checker->failure_edge_count != 0;
     while (changed && !checker->allocation_failed) {
         changed = false;
         for (size_t index = 0; index < checker->failure_edge_count; ++index) {
-            SolFailureEdge edge = checker->failure_edges[index];
-            const SolTypeList *source = &checker->function_error_lists[edge.to];
+            BoneFailureEdge edge = checker->failure_edges[index];
+            const BoneTypeList *source = &checker->function_error_lists[edge.to];
             for (size_t error = 0; error < source->count; ++error) {
                 bool added = false;
-                if (!sol_type_list_add(checker, &checker->function_error_lists[edge.from],
+                if (!bone_type_list_add(checker, &checker->function_error_lists[edge.from],
                         source->items[error], &added)) break;
                 changed = changed || added;
             }
         }
     }
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
-        const SolTypeList *errors = &checker->function_error_lists[index];
+        checker->function_error_states[index] = BONE_FUNCTION_ERRORS_KNOWN;
+        const BoneTypeList *errors = &checker->function_error_lists[index];
         types->function_errors[index]
-            = sol_type_store_errors(checker, errors->items, errors->count);
+            = bone_type_store_errors(checker, errors->items, errors->count);
     }
     for (size_t index = 0; index < checker->failure_site_count; ++index) {
-        const SolFailureSite *site = &checker->failure_sites[index];
-        const SolExpr *call = &syntax->expressions[site->call];
-        SolTypeList known = {0};
-        SolDefList pending = {0};
-        sol_type_call_failure(checker, site->call,
-            site->try_expression != SOL_AST_NONE, &known, &pending);
+        const BoneFailureSite *site = &checker->failure_sites[index];
+        const BoneExpr *call = &syntax->expressions[site->call];
+        BoneTypeList known = {0};
+        BoneDefList pending = {0};
+        bone_type_call_failure(checker, site->call,
+            site->try_expression != BONE_AST_NONE, &known, &pending);
         types->expression_errors[site->call]
-            = sol_type_store_errors(checker, known.items, known.count);
-        const SolExpr *try_expression = site->try_expression == SOL_AST_NONE
+            = bone_type_store_errors(checker, known.items, known.count);
+        const BoneExpr *try_expression = site->try_expression == BONE_AST_NONE
             ? NULL : &syntax->expressions[site->try_expression];
         char spelled[160];
         char message[400];
-        sol_type_spell_errors(checker, &known, spelled, sizeof(spelled));
-        bool update = call->kind == SOL_EXPR_RECORD_UPDATE;
-        if (sol_type_call_doubted(checker, site->call)
-            || (update && types->expressions[site->call].kind == SOL_TYPE_ERROR)) {
+        bone_type_spell_errors(checker, &known, spelled, sizeof(spelled));
+        bool update = call->kind == BONE_EXPR_RECORD_UPDATE;
+        if (bone_type_call_doubted(checker, site->call)
+            || (update && types->expressions[site->call].kind == BONE_TYPE_ERROR)) {
             /* Reported where the called function, or the update, goes wrong. */
         } else if (known.count == 0) {
             if (try_expression != NULL && update) {
-                sol_type_error(checker, "SOL-FAIL-002",
-                    (SolSpan){try_expression->span.start, try_expression->span.start + 3},
+                bone_type_error(checker, "BONE-FAIL-002",
+                    (BoneSpan){try_expression->span.start, try_expression->span.start + 3},
                     "this record update cannot fail, so it must not be marked with 'try': "
                     "only an update of a refined type that names an error with 'fails' can");
             } else if (try_expression != NULL) {
                 /* A callback with an open effect row fails with whatever the
                    row stands for; that is the enclosing function's own row. */
-                SolType callee = call->kind == SOL_EXPR_CALL
+                BoneType callee = call->kind == BONE_EXPR_CALL
                     ? types->expressions[call->as.call.callee]
-                    : (SolType){.kind = SOL_TYPE_ERROR};
-                bool open_row = callee.kind == SOL_TYPE_FUNCTION_SIGNATURE
+                    : (BoneType){.kind = BONE_TYPE_ERROR};
+                bool open_row = callee.kind == BONE_TYPE_FUNCTION_SIGNATURE
                     && callee.definition < types->function_type_count
                     && types->function_types[callee.definition].effect_parameter
-                        != SOL_AST_NONE;
-                sol_type_error(checker, "SOL-FAIL-002",
-                    (SolSpan){try_expression->span.start, try_expression->span.start + 3},
+                        != BONE_AST_NONE;
+                bone_type_error(checker, "BONE-FAIL-002",
+                    (BoneSpan){try_expression->span.start, try_expression->span.start + 3},
                     open_row
                         ? "this call names no error type: what it can fail with is carried "
                             "by its effect-row parameter and propagates without 'try'"
                         : "this call cannot fail, so it must not be marked with 'try'");
             }
-        } else if (site->owner.kind == SOL_FAILURE_OWNER_PURE) {
+        } else if (site->owner.kind == BONE_FAILURE_OWNER_PURE) {
             snprintf(message, sizeof(message),
                 "%s cannot fail, but this call can fail with %s",
                 site->pure_context, spelled);
-            sol_type_error(checker, "SOL-FAIL-008", call->span, message);
-        } else if (try_expression == NULL && site->within_try != SOL_AST_NONE) {
-            SolExprId operand = syntax->expressions[site->within_try].as.try_expr.call;
+            bone_type_error(checker, "BONE-FAIL-008", call->span, message);
+        } else if (try_expression == NULL && site->within_try != BONE_AST_NONE) {
+            BoneExprId operand = syntax->expressions[site->within_try].as.try_expr.call;
             bool in_update = operand < syntax->expression_count
-                && syntax->expressions[operand].kind == SOL_EXPR_RECORD_UPDATE;
+                && syntax->expressions[operand].kind == BONE_EXPR_RECORD_UPDATE;
             snprintf(message, sizeof(message),
                 "this call can fail with %s: mark it with its own 'try'; the 'try' "
                 "before %s covers only %s", spelled,
                 in_update ? "the update" : "the call",
                 in_update ? "the update, as in 'try (try load(id)) with { ... }'"
                     : "that call, not the calls among its operands");
-            sol_type_error(checker, "SOL-FAIL-001", call->span, message);
+            bone_type_error(checker, "BONE-FAIL-001", call->span, message);
         } else if (try_expression == NULL) {
             snprintf(message, sizeof(message),
                 "this call can fail with %s: mark it with 'try'", spelled);
-            sol_type_error(checker, "SOL-FAIL-001", call->span, message);
+            bone_type_error(checker, "BONE-FAIL-001", call->span, message);
         } else {
             if (!try_expression->as.try_expr.has_recover) {
                 types->expression_errors[site->try_expression]
                     = types->expression_errors[site->call];
             }
-            SolErrorSet propagated = types->expression_errors[site->try_expression];
-            bool declared = site->owner.kind == SOL_FAILURE_OWNER_MEMBER
-                || site->owner.kind == SOL_FAILURE_OWNER_TRAIT_METHOD
-                || (site->owner.kind == SOL_FAILURE_OWNER_FUNCTION
-                    && !sol_type_failure_owner_inferred(checker, site->owner));
+            BoneErrorSet propagated = types->expression_errors[site->try_expression];
+            bool declared = site->owner.kind == BONE_FAILURE_OWNER_MEMBER
+                || site->owner.kind == BONE_FAILURE_OWNER_TRAIT_METHOD
+                || (site->owner.kind == BONE_FAILURE_OWNER_FUNCTION
+                    && !bone_type_failure_owner_inferred(checker, site->owner));
             for (size_t error = 0; declared && error < propagated.count; ++error) {
-                SolType type = types->error_types[propagated.offset + error];
-                if (!sol_type_failure_owner_declares(checker, site->owner, type)) {
-                    sol_type_error_named(checker, "SOL-FAIL-003", try_expression->span,
+                BoneType type = types->error_types[propagated.offset + error];
+                if (!bone_type_failure_owner_declares(checker, site->owner, type)) {
+                    bone_type_error_named(checker, "BONE-FAIL-003", try_expression->span,
                         "this call's error propagates, but the enclosing function does "
                         "not declare it: add fails<", type,
                         "> to its effects, or recover from it");
                 }
             }
         }
-        sol_type_list_free(&known);
+        bone_type_list_free(&known);
     }
     /* A `fails` clause describes the errors its function can fail with. */
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        if (syntax->items[index].kind != SOL_ITEM_FUNCTION) continue;
-        const SolTypeList *errors = &checker->function_error_lists[index];
+        if (syntax->items[index].kind != BONE_ITEM_FUNCTION) continue;
+        const BoneTypeList *errors = &checker->function_error_lists[index];
         checker->current_definition = index;
-        checker->current_member = SOL_AST_NONE;
-        checker->current_trait_method = SOL_AST_NONE;
-        sol_type_fails_clauses(checker, syntax->items[index].first_contract,
+        checker->current_member = BONE_AST_NONE;
+        checker->current_trait_method = BONE_AST_NONE;
+        bone_type_fails_clauses(checker, syntax->items[index].first_contract,
             errors->items, errors->count);
     }
     for (size_t member_id = 0; member_id < syntax->capability_member_count; ++member_id) {
-        SolErrorSet errors = types->member_errors[member_id];
+        BoneErrorSet errors = types->member_errors[member_id];
         checker->current_definition = syntax->capability_members[member_id].owner_item;
         checker->current_member = member_id;
-        checker->current_trait_method = SOL_AST_NONE;
-        sol_type_fails_clauses(checker, syntax->capability_members[member_id].first_contract,
+        checker->current_trait_method = BONE_AST_NONE;
+        bone_type_fails_clauses(checker, syntax->capability_members[member_id].first_contract,
             errors.count == 0 ? NULL : types->error_types + errors.offset, errors.count);
     }
     for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
-        const SolTraitMethod *method = &syntax->trait_methods[method_id];
-        if (method->first_contract == SOL_AST_NONE) continue;
-        SolErrorSet errors = types->trait_method_errors[method_id];
+        const BoneTraitMethod *method = &syntax->trait_methods[method_id];
+        if (method->first_contract == BONE_AST_NONE) continue;
+        BoneErrorSet errors = types->trait_method_errors[method_id];
         checker->current_definition = method->owner_item;
-        checker->current_member = SOL_AST_NONE;
+        checker->current_member = BONE_AST_NONE;
         checker->current_trait_method = method_id;
-        sol_type_fails_clauses(checker, method->first_contract,
+        bone_type_fails_clauses(checker, method->first_contract,
             errors.count == 0 ? NULL : types->error_types + errors.offset, errors.count);
     }
 }
@@ -8882,34 +8882,34 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
  * errors are known where it is called. Functions of a recursive group keep
  * their source order. Returns item indices, `*count` of them, or NULL.
  */
-static SolDefId *sol_type_function_order(SolTypeChecker *checker, size_t *count) {
-    const SolSyntaxTree *syntax = checker->syntax;
-    const SolHirModule *hir = checker->hir;
+static BoneDefId *bone_type_function_order(BoneTypeChecker *checker, size_t *count) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    const BoneHirModule *hir = checker->hir;
     size_t item_count = syntax->item_count;
     *count = 0;
-    SolDefId *order = item_count == 0 ? NULL : malloc(item_count * sizeof(*order));
+    BoneDefId *order = item_count == 0 ? NULL : malloc(item_count * sizeof(*order));
     size_t *first = calloc(item_count + 1, sizeof(*first));
     unsigned char *state = item_count == 0 ? NULL : calloc(item_count, 1);
-    SolDefId *stack = item_count == 0 ? NULL : malloc(item_count * sizeof(*stack));
+    BoneDefId *stack = item_count == 0 ? NULL : malloc(item_count * sizeof(*stack));
     size_t *cursor = item_count == 0 ? NULL : malloc(item_count * sizeof(*cursor));
-    SolDefId *targets = NULL;
+    BoneDefId *targets = NULL;
     bool ready = first != NULL
         && (item_count == 0 || (order != NULL && state != NULL && stack != NULL
             && cursor != NULL));
     /* An edge runs from the owner of an expression to the function without
        an effects clause that the expression names. */
-#define SOL_TYPE_ORDER_EDGE(expression, from, to) \
-    (hir->resolutions[expression].kind == SOL_RESOLUTION_DEFINITION \
+#define BONE_TYPE_ORDER_EDGE(expression, from, to) \
+    (hir->resolutions[expression].kind == BONE_RESOLUTION_DEFINITION \
         && ((to) = hir->resolutions[expression].target) < item_count \
-        && syntax->items[to].kind == SOL_ITEM_FUNCTION \
+        && syntax->items[to].kind == BONE_ITEM_FUNCTION \
         && !syntax->items[to].has_effect_clause \
         && ((from) = hir->expression_owners[expression]) < item_count \
         && (from) != (to))
     size_t edge_count = 0;
     for (size_t index = 0; ready && index < syntax->expression_count; ++index) {
-        SolDefId from;
-        SolDefId to;
-        if (SOL_TYPE_ORDER_EDGE(index, from, to)) {
+        BoneDefId from;
+        BoneDefId to;
+        if (BONE_TYPE_ORDER_EDGE(index, from, to)) {
             ++first[from + 1];
             ++edge_count;
         }
@@ -8923,11 +8923,11 @@ static SolDefId *sol_type_function_order(SolTypeChecker *checker, size_t *count)
     }
     for (size_t index = 0; ready && index < item_count; ++index) cursor[index] = first[index];
     for (size_t index = 0; ready && index < syntax->expression_count; ++index) {
-        SolDefId from;
-        SolDefId to;
-        if (SOL_TYPE_ORDER_EDGE(index, from, to)) targets[cursor[from]++] = to;
+        BoneDefId from;
+        BoneDefId to;
+        if (BONE_TYPE_ORDER_EDGE(index, from, to)) targets[cursor[from]++] = to;
     }
-#undef SOL_TYPE_ORDER_EDGE
+#undef BONE_TYPE_ORDER_EDGE
     for (size_t root = 0; ready && root < item_count; ++root) {
         if (state[root] != 0) continue;
         size_t depth = 0;
@@ -8935,9 +8935,9 @@ static SolDefId *sol_type_function_order(SolTypeChecker *checker, size_t *count)
         cursor[root] = first[root];
         state[root] = 1;
         for (;;) {
-            SolDefId node = stack[depth];
+            BoneDefId node = stack[depth];
             if (cursor[node] < first[node + 1]) {
-                SolDefId next = targets[cursor[node]++];
+                BoneDefId next = targets[cursor[node]++];
                 if (state[next] == 0) {
                     state[next] = 1;
                     cursor[next] = first[next];
@@ -8946,9 +8946,9 @@ static SolDefId *sol_type_function_order(SolTypeChecker *checker, size_t *count)
                 continue;
             }
             state[node] = 2;
-            const SolSyntaxItem *item = &syntax->items[node];
-            if ((item->kind == SOL_ITEM_FUNCTION || item->kind == SOL_ITEM_TEST)
-                && item->body != SOL_AST_NONE) order[(*count)++] = node;
+            const BoneSyntaxItem *item = &syntax->items[node];
+            if ((item->kind == BONE_ITEM_FUNCTION || item->kind == BONE_ITEM_TEST)
+                && item->body != BONE_AST_NONE) order[(*count)++] = node;
             if (depth == 0) break;
             --depth;
         }
@@ -8968,33 +8968,33 @@ static SolDefId *sol_type_function_order(SolTypeChecker *checker, size_t *count)
 }
 
 /* Checks the body of one function or test. */
-static void sol_type_function_body(SolTypeChecker *checker, SolDefId index) {
-    const SolSyntaxItem *item = &checker->syntax->items[index];
+static void bone_type_function_body(BoneTypeChecker *checker, BoneDefId index) {
+    const BoneSyntaxItem *item = &checker->syntax->items[index];
     checker->current_definition = index;
-    checker->current_member = SOL_AST_NONE;
-    checker->current_trait_method = SOL_AST_NONE;
+    checker->current_member = BONE_AST_NONE;
+    checker->current_trait_method = BONE_AST_NONE;
     checker->expected_return = checker->types->definitions[index];
     memset(checker->states, 0,
         checker->syntax->expression_count * sizeof(*checker->states));
-    SolType body_type = sol_type_expression_expected(
+    BoneType body_type = bone_type_expression_expected(
         checker, item->body, checker->expected_return
     );
-    if (item->result_authority_parameter != SOL_AST_NONE
-        && body_type.kind != SOL_TYPE_NEVER
-        && !sol_type_provenance_is_singleton(
+    if (item->result_authority_parameter != BONE_AST_NONE
+        && body_type.kind != BONE_TYPE_NEVER
+        && !bone_type_provenance_is_singleton(
             checker->types,
             checker->types->expression_capability_origins[item->body],
             item->result_authority_parameter
         )) {
-        sol_type_error(
+        bone_type_error(
             checker,
-            "SOL-AUTHORITY-001",
+            "BONE-AUTHORITY-001",
             item->span,
             "function result does not derive from the declared authority parameter"
         );
     }
-    if (body_type.kind != SOL_TYPE_NEVER
-        && !sol_type_assignable(
+    if (body_type.kind != BONE_TYPE_NEVER
+        && !bone_type_assignable(
             checker,
             checker->expected_return,
             body_type,
@@ -9004,13 +9004,13 @@ static void sol_type_function_body(SolTypeChecker *checker, SolDefId index) {
         snprintf(
             message,
             sizeof(message),
-            item->kind == SOL_ITEM_TEST
+            item->kind == BONE_ITEM_TEST
                 ? "test body type mismatch: expected %s, found %s"
                 : "function body type mismatch: expected %s, found %s",
-            sol_type_name(checker->expected_return),
-            sol_type_name(body_type)
+            bone_type_name(checker->expected_return),
+            bone_type_name(body_type)
         );
-        sol_type_error(checker, "SOL-TYPE-004", item->span, message);
+        bone_type_error(checker, "BONE-TYPE-004", item->span, message);
     }
 }
 
@@ -9020,10 +9020,10 @@ static void sol_type_function_body(SolTypeChecker *checker, SolDefId index) {
  * (the implementation method bodies, which are checked afterwards but
  * reported first).
  */
-static void sol_type_function_bodies(SolTypeChecker *checker) {
+static void bone_type_function_bodies(BoneTypeChecker *checker) {
     size_t item_count = checker->syntax->item_count;
     size_t order_count = 0;
-    SolDefId *order = sol_type_function_order(checker, &order_count);
+    BoneDefId *order = bone_type_function_order(checker, &order_count);
     size_t *starts = item_count == 0 ? NULL : calloc(item_count, sizeof(*starts));
     size_t *ends = item_count == 0 ? NULL : calloc(item_count, sizeof(*ends));
     if (item_count != 0 && (starts == NULL || ends == NULL)) {
@@ -9032,18 +9032,18 @@ static void sol_type_function_bodies(SolTypeChecker *checker) {
     }
     size_t phase_start = checker->diagnostics->count;
     for (size_t position = 0; position < order_count; ++position) {
-        SolDefId index = order[position];
+        BoneDefId index = order[position];
         if (!checker->syntax->items[index].has_effect_clause) {
-            checker->function_error_states[index] = SOL_FUNCTION_ERRORS_INFERRING;
+            checker->function_error_states[index] = BONE_FUNCTION_ERRORS_INFERRING;
         }
         starts[index] = checker->diagnostics->count;
-        sol_type_function_body(checker, index);
+        bone_type_function_body(checker, index);
         ends[index] = checker->diagnostics->count;
-        checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
+        checker->function_error_states[index] = BONE_FUNCTION_ERRORS_KNOWN;
     }
     size_t phase_end = checker->diagnostics->count;
     if (phase_end > phase_start && order_count != 0) {
-        SolDiagnostic *sorted = malloc((phase_end - phase_start) * sizeof(*sorted));
+        BoneDiagnostic *sorted = malloc((phase_end - phase_start) * sizeof(*sorted));
         if (sorted == NULL) {
             checker->allocation_failed = true;
         } else {
@@ -9078,27 +9078,27 @@ static void sol_type_function_bodies(SolTypeChecker *checker) {
  * itself before one can exist has none.
  */
 typedef struct {
-    SolDefId definition;
+    BoneDefId definition;
     uint64_t arguments;
     bool has_value;
-} SolTypeValueFact;
+} BoneTypeValueFact;
 
 typedef struct {
-    SolTypeValueFact *items;
+    BoneTypeValueFact *items;
     size_t count;
     size_t capacity;
-} SolTypeValueFacts;
+} BoneTypeValueFacts;
 
-static bool sol_type_declares_values(const SolTypeChecker *checker, SolDefId definition) {
+static bool bone_type_declares_values(const BoneTypeChecker *checker, BoneDefId definition) {
     if (definition >= checker->syntax->item_count) return false;
-    SolItemKind kind = checker->syntax->items[definition].kind;
-    return kind == SOL_ITEM_RECORD || kind == SOL_ITEM_ENUM || kind == SOL_ITEM_TYPE;
+    BoneItemKind kind = checker->syntax->items[definition].kind;
+    return kind == BONE_ITEM_RECORD || kind == BONE_ITEM_ENUM || kind == BONE_ITEM_TYPE;
 }
 
 /* The current answer for a definition under an argument mask; a fact met for
    the first time starts as "no value" and is settled by the iteration. */
-static bool sol_type_value_fact(
-    SolTypeChecker *checker, SolTypeValueFacts *facts, SolDefId definition, uint64_t arguments
+static bool bone_type_value_fact(
+    BoneTypeChecker *checker, BoneTypeValueFacts *facts, BoneDefId definition, uint64_t arguments
 ) {
     for (size_t index = 0; index < facts->count; ++index) {
         if (facts->items[index].definition == definition
@@ -9108,7 +9108,7 @@ static bool sol_type_value_fact(
     }
     if (facts->count == facts->capacity) {
         size_t capacity = facts->capacity == 0 ? 64 : facts->capacity * 2;
-        SolTypeValueFact *grown = capacity > SIZE_MAX / sizeof(*grown)
+        BoneTypeValueFact *grown = capacity > SIZE_MAX / sizeof(*grown)
             ? NULL : realloc(facts->items, capacity * sizeof(*grown));
         if (grown == NULL) {
             checker->allocation_failed = true;
@@ -9117,22 +9117,22 @@ static bool sol_type_value_fact(
         facts->items = grown;
         facts->capacity = capacity;
     }
-    facts->items[facts->count++] = (SolTypeValueFact){definition, arguments, false};
+    facts->items[facts->count++] = (BoneTypeValueFact){definition, arguments, false};
     return false;
 }
 
-static bool sol_type_has_value(
-    SolTypeChecker *checker,
-    SolTypeValueFacts *facts,
-    SolType type,
-    SolDefId owner,
+static bool bone_type_has_value(
+    BoneTypeChecker *checker,
+    BoneTypeValueFacts *facts,
+    BoneType type,
+    BoneDefId owner,
     uint64_t owner_arguments,
     size_t depth
 ) {
     if (depth >= 64) return true;
-    if (type.kind == SOL_TYPE_PARAMETER) {
-        SolTypeParameterId parameter = checker->syntax->items[owner].first_type_parameter;
-        for (size_t ordinal = 0; ordinal < 64 && parameter != SOL_AST_NONE
+    if (type.kind == BONE_TYPE_PARAMETER) {
+        BoneTypeParameterId parameter = checker->syntax->items[owner].first_type_parameter;
+        for (size_t ordinal = 0; ordinal < 64 && parameter != BONE_AST_NONE
             && parameter < checker->syntax->type_parameter_count; ++ordinal) {
             if (parameter == type.definition) {
                 return (owner_arguments >> ordinal & 1u) != 0;
@@ -9141,78 +9141,78 @@ static bool sol_type_has_value(
         }
         return true;
     }
-    if (type.kind == SOL_TYPE_NOMINAL) {
-        return !sol_type_declares_values(checker, type.definition)
-            || sol_type_value_fact(checker, facts, type.definition, UINT64_MAX);
+    if (type.kind == BONE_TYPE_NOMINAL) {
+        return !bone_type_declares_values(checker, type.definition)
+            || bone_type_value_fact(checker, facts, type.definition, UINT64_MAX);
     }
-    if (type.kind != SOL_TYPE_APPLICATION) return true;
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    const SolType *arguments = NULL;
+    if (type.kind != BONE_TYPE_APPLICATION) return true;
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    const BoneType *arguments = NULL;
     size_t count = 0;
-    if (application == NULL || !sol_type_application_arguments(
+    if (application == NULL || !bone_type_application_arguments(
             checker->types, type, &arguments, &count)) return true;
-    bool tuple = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
+    bool tuple = application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE;
     uint64_t mask = UINT64_MAX;
     for (size_t index = 0; index < count; ++index) {
-        if (sol_type_has_value(checker, facts, arguments[index], owner,
+        if (bone_type_has_value(checker, facts, arguments[index], owner,
                 owner_arguments, depth + 1)) continue;
         if (tuple) return false;
         if (index < 64) mask &= ~((uint64_t)1 << index);
     }
-    return tuple || !sol_type_declares_values(checker, application->definition)
-        || sol_type_value_fact(checker, facts, application->definition, mask);
+    return tuple || !bone_type_declares_values(checker, application->definition)
+        || bone_type_value_fact(checker, facts, application->definition, mask);
 }
 
-static bool sol_type_fields_have_values(
-    SolTypeChecker *checker, SolTypeValueFacts *facts, SolFieldId field,
-    const SolTypeValueFact *fact
+static bool bone_type_fields_have_values(
+    BoneTypeChecker *checker, BoneTypeValueFacts *facts, BoneFieldId field,
+    const BoneTypeValueFact *fact
 ) {
     size_t traversed = 0;
-    while (field != SOL_AST_NONE) {
+    while (field != BONE_AST_NONE) {
         if (field >= checker->syntax->field_count
             || traversed++ >= checker->syntax->field_count) return true;
-        SolType type = sol_type_from_id(checker, checker->syntax->fields[field].type);
-        if (!sol_type_has_value(checker, facts, type, fact->definition,
+        BoneType type = bone_type_from_id(checker, checker->syntax->fields[field].type);
+        if (!bone_type_has_value(checker, facts, type, fact->definition,
                 fact->arguments, 0)) return false;
         field = checker->syntax->fields[field].next;
     }
     return true;
 }
 
-static bool sol_type_definition_has_value(
-    SolTypeChecker *checker, SolTypeValueFacts *facts, SolTypeValueFact fact
+static bool bone_type_definition_has_value(
+    BoneTypeChecker *checker, BoneTypeValueFacts *facts, BoneTypeValueFact fact
 ) {
-    const SolSyntaxItem *item = &checker->syntax->items[fact.definition];
-    if (item->kind == SOL_ITEM_RECORD) {
-        return sol_type_fields_have_values(checker, facts, item->first_field, &fact);
+    const BoneSyntaxItem *item = &checker->syntax->items[fact.definition];
+    if (item->kind == BONE_ITEM_RECORD) {
+        return bone_type_fields_have_values(checker, facts, item->first_field, &fact);
     }
-    if (item->kind == SOL_ITEM_TYPE) {
-        const SolTypeRepresentation *representation
-            = sol_type_representation(checker->types, fact.definition);
-        return representation == NULL || sol_type_has_value(checker, facts,
+    if (item->kind == BONE_ITEM_TYPE) {
+        const BoneTypeRepresentation *representation
+            = bone_type_representation(checker->types, fact.definition);
+        return representation == NULL || bone_type_has_value(checker, facts,
             representation->representation, fact.definition, fact.arguments, 0);
     }
-    SolVariantId variant = item->first_variant;
+    BoneVariantId variant = item->first_variant;
     size_t traversed = 0;
-    while (variant != SOL_AST_NONE) {
+    while (variant != BONE_AST_NONE) {
         if (variant >= checker->syntax->variant_count
             || traversed++ >= checker->syntax->variant_count) return true;
-        if (sol_type_fields_have_values(checker, facts,
+        if (bone_type_fields_have_values(checker, facts,
                 checker->syntax->variants[variant].first_field, &fact)) return true;
         variant = checker->syntax->variants[variant].next;
     }
-    return item->first_variant == SOL_AST_NONE;
+    return item->first_variant == BONE_AST_NONE;
 }
 
 /* Whether a field in the list holds the definition, through any type. */
-static bool sol_type_fields_reach(
-    SolTypeChecker *checker, SolFieldId field, SolDefId target, unsigned char *expanded
+static bool bone_type_fields_reach(
+    BoneTypeChecker *checker, BoneFieldId field, BoneDefId target, unsigned char *expanded
 ) {
     for (size_t traversed = 0; field < checker->syntax->field_count
         && traversed < checker->syntax->field_count; ++traversed) {
         memset(expanded, 0, checker->syntax->item_count);
-        if (sol_type_representation_reaches(checker,
-                sol_type_from_id(checker, checker->syntax->fields[field].type),
+        if (bone_type_representation_reaches(checker,
+                bone_type_from_id(checker, checker->syntax->fields[field].type),
                 target, 0, expanded)) return true;
         field = checker->syntax->fields[field].next;
     }
@@ -9220,12 +9220,12 @@ static bool sol_type_fields_reach(
 }
 
 /* Rejects a record, or an enum with no base case, that contains itself. */
-static void sol_type_reject_valueless_types(SolTypeChecker *checker) {
-    const SolSyntaxTree *syntax = checker->syntax;
-    SolTypeValueFacts facts = {0};
-    for (SolDefId item = 0; item < syntax->item_count; ++item) {
-        if (sol_type_declares_values(checker, item)) {
-            sol_type_value_fact(checker, &facts, item, UINT64_MAX);
+static void bone_type_reject_valueless_types(BoneTypeChecker *checker) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    BoneTypeValueFacts facts = {0};
+    for (BoneDefId item = 0; item < syntax->item_count; ++item) {
+        if (bone_type_declares_values(checker, item)) {
+            bone_type_value_fact(checker, &facts, item, UINT64_MAX);
         }
     }
     /* Facts only ever change from "no value" to "has a value", and the facts
@@ -9235,7 +9235,7 @@ static void sol_type_reject_valueless_types(SolTypeChecker *checker) {
         changed = false;
         for (size_t index = 0; index < facts.count && facts.count <= limit; ++index) {
             if (facts.items[index].has_value) continue;
-            bool has_value = sol_type_definition_has_value(
+            bool has_value = bone_type_definition_has_value(
                 checker, &facts, facts.items[index]);
             if (has_value) {
                 facts.items[index].has_value = true;
@@ -9248,24 +9248,24 @@ static void sol_type_reject_valueless_types(SolTypeChecker *checker) {
     if (syntax->item_count != 0 && facts.count <= limit && expanded == NULL) {
         checker->allocation_failed = true;
     }
-    for (SolDefId definition = 0; expanded != NULL
+    for (BoneDefId definition = 0; expanded != NULL
         && definition < syntax->item_count; ++definition) {
-        const SolSyntaxItem *item = &syntax->items[definition];
-        if ((item->kind != SOL_ITEM_RECORD && item->kind != SOL_ITEM_ENUM)
-            || sol_type_value_fact(checker, &facts, definition, UINT64_MAX)) continue;
+        const BoneSyntaxItem *item = &syntax->items[definition];
+        if ((item->kind != BONE_ITEM_RECORD && item->kind != BONE_ITEM_ENUM)
+            || bone_type_value_fact(checker, &facts, definition, UINT64_MAX)) continue;
         /* Report the types on the cycle, not those that merely hold one. */
-        bool contains_itself = sol_type_fields_reach(
+        bool contains_itself = bone_type_fields_reach(
             checker, item->first_field, definition, expanded);
-        SolVariantId variant = item->first_variant;
+        BoneVariantId variant = item->first_variant;
         for (size_t traversed = 0; !contains_itself && variant < syntax->variant_count
             && traversed < syntax->variant_count; ++traversed) {
-            contains_itself = sol_type_fields_reach(checker,
+            contains_itself = bone_type_fields_reach(checker,
                 syntax->variants[variant].first_field, definition, expanded);
             variant = syntax->variants[variant].next;
         }
         if (!contains_itself) continue;
-        sol_type_error(checker, "SOL-TYPE-031", item->name,
-            item->kind == SOL_ITEM_RECORD
+        bone_type_error(checker, "BONE-TYPE-031", item->name,
+            item->kind == BONE_ITEM_RECORD
                 ? "a record cannot contain itself, directly or through other "
                   "types: no value of it could exist; put the recursion in an "
                   "enum variant that has an alternative"
@@ -9276,102 +9276,102 @@ static void sol_type_reject_valueless_types(SolTypeChecker *checker) {
     free(facts.items);
 }
 
-bool sol_type_check(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolHirModule *hir,
-    SolTypeTable *types,
-    SolDiagnostics *diagnostics
+bool bone_type_check(
+    const BoneSource *source,
+    const BoneSyntaxTree *syntax,
+    const BoneHirModule *hir,
+    BoneTypeTable *types,
+    BoneDiagnostics *diagnostics
 ) {
     if (diagnostics == NULL) {
         return false;
     }
     if (source == NULL || source->text == NULL || syntax == NULL || hir == NULL || types == NULL) {
-        sol_diagnostics_add(
+        bone_diagnostics_add(
             diagnostics,
-            "SOL-INTERNAL-003",
-            SOL_SEVERITY_ERROR,
-            (SolSpan){0},
+            "BONE-INTERNAL-003",
+            BONE_SEVERITY_ERROR,
+            (BoneSpan){0},
             "null compiler input passed to type checking"
         );
         return false;
     }
-    SolTypeChecker checker = {
+    BoneTypeChecker checker = {
         .source = source,
         .syntax = syntax,
         .hir = hir,
         .types = types,
         .diagnostics = diagnostics,
-        .current_member = SOL_AST_NONE,
-        .current_trait_method = SOL_AST_NONE,
-        .negation = SOL_AST_NONE,
-        .try_call = SOL_AST_NONE,
-        .try_expression = SOL_AST_NONE,
-        .try_operand = SOL_AST_NONE,
-        .callee_path = SOL_AST_NONE,
-        .list_definition = SOL_AST_NONE,
-        .map_definition = SOL_AST_NONE,
+        .current_member = BONE_AST_NONE,
+        .current_trait_method = BONE_AST_NONE,
+        .negation = BONE_AST_NONE,
+        .try_call = BONE_AST_NONE,
+        .try_expression = BONE_AST_NONE,
+        .try_operand = BONE_AST_NONE,
+        .callee_path = BONE_AST_NONE,
+        .list_definition = BONE_AST_NONE,
+        .map_definition = BONE_AST_NONE,
     };
     for (size_t index = syntax == NULL || syntax->prelude_item_count > syntax->item_count
             ? SIZE_MAX : syntax->item_count - syntax->prelude_item_count;
         index != SIZE_MAX && index < syntax->item_count; ++index) {
-        SolSpan name = syntax->items[index].intrinsic;
+        BoneSpan name = syntax->items[index].intrinsic;
         if (name.end < name.start + 2 || name.end > source->length) continue;
-        SolIntrinsic intrinsic = sol_intrinsic_named(
+        BoneIntrinsic intrinsic = bone_intrinsic_named(
             source->text + name.start + 1, name.end - name.start - 2);
-        if (intrinsic == SOL_INTRINSIC_LIST) checker.list_definition = index;
-        if (intrinsic == SOL_INTRINSIC_MAP) checker.map_definition = index;
+        if (intrinsic == BONE_INTRINSIC_LIST) checker.list_definition = index;
+        if (intrinsic == BONE_INTRINSIC_MAP) checker.map_definition = index;
     }
-    if (!sol_type_allocate(&checker)
-        || !sol_type_failure_prepare(&checker)) {
+    if (!bone_type_allocate(&checker)
+        || !bone_type_failure_prepare(&checker)) {
         checker.allocation_failed = true;
         free(checker.states);
         free(checker.declared_states);
-        sol_type_failure_release(&checker);
+        bone_type_failure_release(&checker);
         return false;
     }
 
     for (size_t index = 0; index < hir->definition_count; ++index) {
-        const SolSyntaxItem *item = &syntax->items[index];
+        const BoneSyntaxItem *item = &syntax->items[index];
         checker.current_definition = index;
-        checker.types->definitions[index] = item->kind == SOL_ITEM_FUNCTION
-            ? sol_type_from_id(&checker, item->return_type_id)
-            : item->kind == SOL_ITEM_TEST
-                ? (SolType){.kind = SOL_TYPE_BOOL}
-            : (item->kind == SOL_ITEM_RECORD || item->kind == SOL_ITEM_ENUM
-                    || item->kind == SOL_ITEM_TYPE
-                    || item->kind == SOL_ITEM_CAPABILITY)
-                ? (SolType){.kind = SOL_TYPE_NOMINAL, .definition = index}
-                : (SolType){.kind = SOL_TYPE_UNIT};
-        if (item->kind == SOL_ITEM_TYPE) {
-            checker.types->representations[index] = (SolTypeRepresentation){
+        checker.types->definitions[index] = item->kind == BONE_ITEM_FUNCTION
+            ? bone_type_from_id(&checker, item->return_type_id)
+            : item->kind == BONE_ITEM_TEST
+                ? (BoneType){.kind = BONE_TYPE_BOOL}
+            : (item->kind == BONE_ITEM_RECORD || item->kind == BONE_ITEM_ENUM
+                    || item->kind == BONE_ITEM_TYPE
+                    || item->kind == BONE_ITEM_CAPABILITY)
+                ? (BoneType){.kind = BONE_TYPE_NOMINAL, .definition = index}
+                : (BoneType){.kind = BONE_TYPE_UNIT};
+        if (item->kind == BONE_ITEM_TYPE) {
+            checker.types->representations[index] = (BoneTypeRepresentation){
                 .flavor = item->flavor,
-                .representation = sol_type_from_id(&checker, item->representation_type),
+                .representation = bone_type_from_id(&checker, item->representation_type),
             };
         }
-        if (item->kind == SOL_ITEM_IMPLEMENTATION) {
-            SolType target = sol_type_from_id(&checker, item->implementation_type);
+        if (item->kind == BONE_ITEM_IMPLEMENTATION) {
+            BoneType target = bone_type_from_id(&checker, item->implementation_type);
             checker.types->implementation_targets[index] = target;
-            if (!sol_type_closed_target(&checker, target, 0)) {
-                sol_type_error(&checker, "SOL-TYPE-023", item->span,
+            if (!bone_type_closed_target(&checker, target, 0)) {
+                bone_type_error(&checker, "BONE-TYPE-023", item->span,
                     "implementation target must be an exact closed builtin or nominal type");
             }
         }
-        if (item->kind == SOL_ITEM_RECORD) {
-            SolFieldId field_id = item->first_field;
-            while (field_id != SOL_AST_NONE) {
-                const SolField *field = &syntax->fields[field_id];
-                sol_type_from_id(&checker, field->type);
-                SolFieldId previous = item->first_field;
+        if (item->kind == BONE_ITEM_RECORD) {
+            BoneFieldId field_id = item->first_field;
+            while (field_id != BONE_AST_NONE) {
+                const BoneField *field = &syntax->fields[field_id];
+                bone_type_from_id(&checker, field->type);
+                BoneFieldId previous = item->first_field;
                 while (previous != field_id) {
-                    if (sol_type_name_equal(
+                    if (bone_type_name_equal(
                         source,
                         syntax->fields[previous].name,
                         field->name
                     )) {
-                        sol_type_error(
+                        bone_type_error(
                             &checker,
-                            "SOL-TYPE-013",
+                            "BONE-TYPE-013",
                             field->name,
                             "record declares the same field more than once"
                         );
@@ -9381,20 +9381,20 @@ bool sol_type_check(
                 }
                 field_id = field->next;
             }
-        } else if (item->kind == SOL_ITEM_ENUM) {
-            SolVariantId variant_id = item->first_variant;
-            while (variant_id != SOL_AST_NONE) {
-                const SolVariant *variant = &syntax->variants[variant_id];
-                SolVariantId previous = item->first_variant;
+        } else if (item->kind == BONE_ITEM_ENUM) {
+            BoneVariantId variant_id = item->first_variant;
+            while (variant_id != BONE_AST_NONE) {
+                const BoneVariant *variant = &syntax->variants[variant_id];
+                BoneVariantId previous = item->first_variant;
                 while (previous != variant_id) {
-                    if (sol_type_name_equal(
+                    if (bone_type_name_equal(
                         source,
                         syntax->variants[previous].name,
                         variant->name
                     )) {
-                        sol_type_error(
+                        bone_type_error(
                             &checker,
-                            "SOL-TYPE-014",
+                            "BONE-TYPE-014",
                             variant->name,
                             "enum declares the same variant more than once"
                         );
@@ -9402,20 +9402,20 @@ bool sol_type_check(
                     }
                     previous = syntax->variants[previous].next;
                 }
-                SolFieldId payload = variant->first_field;
-                while (payload != SOL_AST_NONE) {
-                    const SolField *payload_field = &syntax->fields[payload];
-                    sol_type_from_id(&checker, payload_field->type);
-                    SolFieldId previous_payload = variant->first_field;
+                BoneFieldId payload = variant->first_field;
+                while (payload != BONE_AST_NONE) {
+                    const BoneField *payload_field = &syntax->fields[payload];
+                    bone_type_from_id(&checker, payload_field->type);
+                    BoneFieldId previous_payload = variant->first_field;
                     while (previous_payload != payload) {
-                        if (sol_type_name_equal(
+                        if (bone_type_name_equal(
                             source,
                             syntax->fields[previous_payload].name,
                             payload_field->name
                         )) {
-                            sol_type_error(
+                            bone_type_error(
                                 &checker,
-                                "SOL-TYPE-014",
+                                "BONE-TYPE-014",
                                 payload_field->name,
                                 "enum payload declares the same field more than once"
                             );
@@ -9427,27 +9427,27 @@ bool sol_type_check(
                 }
                 variant_id = variant->next;
             }
-        } else if (item->kind == SOL_ITEM_CAPABILITY) {
-            if (item->capability_source != SOL_AST_NONE) {
-                sol_type_from_id(
+        } else if (item->kind == BONE_ITEM_CAPABILITY) {
+            if (item->capability_source != BONE_AST_NONE) {
+                bone_type_from_id(
                     &checker,
                     syntax->parameters[item->capability_source].type_id
                 );
             }
-            SolCapabilityMemberId member_id = item->first_member;
-            while (member_id != SOL_AST_NONE) {
-                const SolCapabilityMember *member = &syntax->capability_members[member_id];
-                sol_type_from_id(&checker, member->return_type_id);
-                SolCapabilityMemberId previous_member = item->first_member;
+            BoneCapabilityMemberId member_id = item->first_member;
+            while (member_id != BONE_AST_NONE) {
+                const BoneCapabilityMember *member = &syntax->capability_members[member_id];
+                bone_type_from_id(&checker, member->return_type_id);
+                BoneCapabilityMemberId previous_member = item->first_member;
                 while (previous_member != member_id) {
-                    if (sol_type_name_equal(
+                    if (bone_type_name_equal(
                         source,
                         syntax->capability_members[previous_member].name,
                         member->name
                     )) {
-                        sol_type_error(
+                        bone_type_error(
                             &checker,
-                            "SOL-TYPE-015",
+                            "BONE-TYPE-015",
                             member->name,
                             "capability declares the same operation more than once"
                         );
@@ -9455,20 +9455,20 @@ bool sol_type_check(
                     }
                     previous_member = syntax->capability_members[previous_member].next;
                 }
-                SolParameterId parameter_id = member->first_parameter;
-                while (parameter_id != SOL_AST_NONE) {
-                    const SolParameter *parameter = &syntax->parameters[parameter_id];
-                    sol_type_from_id(&checker, parameter->type_id);
-                    SolParameterId previous_parameter = member->first_parameter;
+                BoneParameterId parameter_id = member->first_parameter;
+                while (parameter_id != BONE_AST_NONE) {
+                    const BoneParameter *parameter = &syntax->parameters[parameter_id];
+                    bone_type_from_id(&checker, parameter->type_id);
+                    BoneParameterId previous_parameter = member->first_parameter;
                     while (previous_parameter != parameter_id) {
-                        if (sol_type_name_equal(
+                        if (bone_type_name_equal(
                             source,
                             syntax->parameters[previous_parameter].name,
                             parameter->name
                         )) {
-                            sol_type_error(
+                            bone_type_error(
                                 &checker,
-                                "SOL-TYPE-015",
+                                "BONE-TYPE-015",
                                 parameter->name,
                                 "capability operation declares the same parameter more than once"
                             );
@@ -9482,57 +9482,57 @@ bool sol_type_check(
             }
         }
     }
-    for (SolDefId item = 0; item < syntax->item_count; ++item) {
-        if (syntax->items[item].kind != SOL_ITEM_TYPE) continue;
-        SolType representation = checker.types->representations[item].representation;
+    for (BoneDefId item = 0; item < syntax->item_count; ++item) {
+        if (syntax->items[item].kind != BONE_ITEM_TYPE) continue;
+        BoneType representation = checker.types->representations[item].representation;
         unsigned char *expanded = calloc(syntax->item_count, 1);
         if (syntax->item_count != 0 && expanded == NULL) {
             checker.allocation_failed = true;
             break;
         }
-        bool reaches = sol_type_representation_reaches(
+        bool reaches = bone_type_representation_reaches(
             &checker, representation, item, 0, expanded
         );
         free(expanded);
         if (reaches) {
-            sol_type_error(
+            bone_type_error(
                 &checker,
-                "SOL-TYPE-024",
+                "BONE-TYPE-024",
                 syntax->items[item].name,
                 "type representation cycle"
             );
-        } else if (sol_type_concrete_representation_has_capability(
+        } else if (bone_type_concrete_representation_has_capability(
             &checker, representation
         )) {
-            sol_type_error(
+            bone_type_error(
                 &checker,
-                "SOL-TYPE-024",
+                "BONE-TYPE-024",
                 syntax->types[syntax->items[item].representation_type].span,
                 "type representations cannot contain capabilities"
             );
         }
     }
-    sol_type_reject_valueless_types(&checker);
-    sol_type_validate_traits(&checker);
+    bone_type_reject_valueless_types(&checker);
+    bone_type_validate_traits(&checker);
     for (size_t start = 0; start < syntax->item_count; ++start) {
-        if (syntax->items[start].kind != SOL_ITEM_CAPABILITY
-            || syntax->items[start].capability_source == SOL_AST_NONE) {
+        if (syntax->items[start].kind != BONE_ITEM_CAPABILITY
+            || syntax->items[start].capability_source == BONE_AST_NONE) {
             continue;
         }
-        SolDefId current = start;
+        BoneDefId current = start;
         for (size_t steps = 0; steps < syntax->item_count; ++steps) {
-            const SolSyntaxItem *item = &syntax->items[current];
-            if (item->capability_source == SOL_AST_NONE) break;
-            SolType source_type = sol_type_from_id(
+            const BoneSyntaxItem *item = &syntax->items[current];
+            if (item->capability_source == BONE_AST_NONE) break;
+            BoneType source_type = bone_type_from_id(
                 &checker,
                 syntax->parameters[item->capability_source].type_id
             );
-            if (!sol_type_is_capability(&checker, source_type)) break;
+            if (!bone_type_is_capability(&checker, source_type)) break;
             current = source_type.definition;
             if (current == start) {
-                sol_type_error(
+                bone_type_error(
                     &checker,
-                    "SOL-TYPE-015",
+                    "BONE-TYPE-015",
                     syntax->items[start].name,
                     "derived capability source cycle"
                 );
@@ -9541,37 +9541,37 @@ bool sol_type_check(
         }
     }
     for (size_t index = 0; index < hir->local_count; ++index) {
-        const SolHirLocal *local = &hir->locals[index];
-        if (local->kind == SOL_LOCAL_PARAMETER && local->syntax_id < syntax->parameter_count) {
-            checker.types->locals[index] = sol_type_from_id(
+        const BoneHirLocal *local = &hir->locals[index];
+        if (local->kind == BONE_LOCAL_PARAMETER && local->syntax_id < syntax->parameter_count) {
+            checker.types->locals[index] = bone_type_from_id(
                 &checker,
                 syntax->parameters[local->syntax_id].type_id
             );
             if (local->owner < syntax->item_count
-                && syntax->items[local->owner].kind == SOL_ITEM_IMPLEMENTATION) {
-                checker.types->locals[index] = sol_type_replace_self(
+                && syntax->items[local->owner].kind == BONE_ITEM_IMPLEMENTATION) {
+                checker.types->locals[index] = bone_type_replace_self(
                     &checker,
                     checker.types->locals[index],
                     checker.types->implementation_targets[local->owner]
                 );
             }
-            SolType type = checker.types->locals[index];
-            if (type.kind == SOL_TYPE_NOMINAL
+            BoneType type = checker.types->locals[index];
+            if (type.kind == BONE_TYPE_NOMINAL
                 && type.definition < syntax->item_count
-                && syntax->items[type.definition].kind == SOL_ITEM_CAPABILITY) {
+                && syntax->items[type.definition].kind == BONE_ITEM_CAPABILITY) {
                 checker.types->local_capability_origins[index]
-                    = sol_type_singleton_provenance(&checker, local->syntax_id);
+                    = bone_type_singleton_provenance(&checker, local->syntax_id);
             }
         }
     }
-    sol_type_declared_failures(&checker);
+    bone_type_declared_failures(&checker);
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        const SolSyntaxItem *item = &syntax->items[index];
-        if (item->kind == SOL_ITEM_FUNCTION) {
+        const BoneSyntaxItem *item = &syntax->items[index];
+        if (item->kind == BONE_ITEM_FUNCTION) {
             checker.current_definition = index;
-            checker.current_member = SOL_AST_NONE;
-            checker.current_trait_method = SOL_AST_NONE;
-            sol_type_contracts(
+            checker.current_member = BONE_AST_NONE;
+            checker.current_trait_method = BONE_AST_NONE;
+            bone_type_contracts(
                 &checker,
                 item->first_contract,
                 checker.types->definitions[index]
@@ -9579,78 +9579,78 @@ bool sol_type_check(
         }
     }
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        const SolSyntaxItem *item = &syntax->items[index];
-        if (item->kind != SOL_ITEM_TYPE || item->flavor != SOL_TYPE_DECLARATION_REFINED) {
+        const BoneSyntaxItem *item = &syntax->items[index];
+        if (item->kind != BONE_ITEM_TYPE || item->flavor != BONE_TYPE_DECLARATION_REFINED) {
             continue;
         }
         checker.current_definition = index;
-        checker.current_member = SOL_AST_NONE;
-        checker.current_trait_method = SOL_AST_NONE;
-        sol_type_contracts(
+        checker.current_member = BONE_AST_NONE;
+        checker.current_trait_method = BONE_AST_NONE;
+        bone_type_contracts(
             &checker,
             item->first_contract,
             checker.types->representations[index].representation
         );
     }
     for (size_t member_id = 0; member_id < syntax->capability_member_count; ++member_id) {
-        const SolCapabilityMember *member = &syntax->capability_members[member_id];
+        const BoneCapabilityMember *member = &syntax->capability_members[member_id];
         checker.current_definition = member->owner_item;
         checker.current_member = member_id;
-        checker.current_trait_method = SOL_AST_NONE;
-        sol_type_contracts(
+        checker.current_trait_method = BONE_AST_NONE;
+        bone_type_contracts(
             &checker,
             member->first_contract,
-            sol_type_from_id(&checker, member->return_type_id)
+            bone_type_from_id(&checker, member->return_type_id)
         );
     }
     for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
-        const SolTraitMethod *method = &syntax->trait_methods[method_id];
-        if (method->first_contract == SOL_AST_NONE) continue;
+        const BoneTraitMethod *method = &syntax->trait_methods[method_id];
+        if (method->first_contract == BONE_AST_NONE) continue;
         checker.current_definition = method->owner_item;
-        checker.current_member = SOL_AST_NONE;
+        checker.current_member = BONE_AST_NONE;
         checker.current_trait_method = method_id;
         /* A trait's clauses are typed once, with `Self` kept abstract. */
-        SolType result = sol_type_from_id(&checker, method->return_type_id);
-        if (syntax->items[method->owner_item].kind == SOL_ITEM_IMPLEMENTATION) {
-            result = sol_type_replace_self(&checker, result,
+        BoneType result = bone_type_from_id(&checker, method->return_type_id);
+        if (syntax->items[method->owner_item].kind == BONE_ITEM_IMPLEMENTATION) {
+            result = bone_type_replace_self(&checker, result,
                 checker.types->implementation_targets[method->owner_item]);
         }
-        sol_type_contracts(&checker, method->first_contract, result);
+        bone_type_contracts(&checker, method->first_contract, result);
     }
-    checker.current_trait_method = SOL_AST_NONE;
+    checker.current_trait_method = BONE_AST_NONE;
     /* Function bodies are checked first, so that the errors a function
        without an effects clause can fail with are known to the method bodies
        that call it; their diagnostics are still reported after the methods'. */
     size_t function_diagnostics = diagnostics->count;
-    sol_type_function_bodies(&checker);
+    bone_type_function_bodies(&checker);
     size_t method_diagnostics = diagnostics->count;
-    checker.current_member = SOL_AST_NONE;
+    checker.current_member = BONE_AST_NONE;
     for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
-        const SolTraitMethod *method = &syntax->trait_methods[method_id];
-        if (method->body == SOL_AST_NONE) continue;
+        const BoneTraitMethod *method = &syntax->trait_methods[method_id];
+        if (method->body == BONE_AST_NONE) continue;
         checker.current_definition = method->owner_item;
-        checker.current_member = SOL_AST_NONE;
+        checker.current_member = BONE_AST_NONE;
         checker.current_trait_method = method_id;
-        checker.expected_return = sol_type_replace_self(
+        checker.expected_return = bone_type_replace_self(
             &checker,
-            sol_type_from_id(&checker, method->return_type_id),
+            bone_type_from_id(&checker, method->return_type_id),
             checker.types->implementation_targets[method->owner_item]
         );
         memset(checker.states, 0, syntax->expression_count * sizeof(*checker.states));
-        SolType body_type = sol_type_expression_expected(
+        BoneType body_type = bone_type_expression_expected(
             &checker, method->body, checker.expected_return
         );
-        if (body_type.kind != SOL_TYPE_NEVER && !sol_type_assignable(
+        if (body_type.kind != BONE_TYPE_NEVER && !bone_type_assignable(
             &checker, checker.expected_return, body_type, method->body
         )) {
-            sol_type_error(&checker, "SOL-TYPE-004", method->span,
+            bone_type_error(&checker, "BONE-TYPE-004", method->span,
                 "implementation method body type does not match its result type");
         }
     }
     if (diagnostics->count > method_diagnostics && method_diagnostics > function_diagnostics) {
         size_t moved = diagnostics->count - method_diagnostics;
         size_t kept = method_diagnostics - function_diagnostics;
-        SolDiagnostic *functions = malloc(kept * sizeof(*functions));
+        BoneDiagnostic *functions = malloc(kept * sizeof(*functions));
         if (functions == NULL) {
             checker.allocation_failed = true;
         } else {
@@ -9664,42 +9664,42 @@ bool sol_type_check(
         }
     }
     for (size_t member_id = 0; member_id < syntax->capability_member_count; ++member_id) {
-        const SolCapabilityMember *member = &syntax->capability_members[member_id];
-        if (member->body == SOL_AST_NONE) continue;
+        const BoneCapabilityMember *member = &syntax->capability_members[member_id];
+        if (member->body == BONE_AST_NONE) continue;
         checker.current_definition = member->owner_item;
         checker.current_member = member_id;
-        checker.current_trait_method = SOL_AST_NONE;
-        checker.expected_return = sol_type_from_id(&checker, member->return_type_id);
+        checker.current_trait_method = BONE_AST_NONE;
+        checker.expected_return = bone_type_from_id(&checker, member->return_type_id);
         memset(checker.states, 0, syntax->expression_count * sizeof(*checker.states));
-        SolType body_type = sol_type_expression_expected(
+        BoneType body_type = bone_type_expression_expected(
             &checker, member->body, checker.expected_return
         );
-        SolParameterId expected_authority = member->result_authority_from_self
+        BoneParameterId expected_authority = member->result_authority_from_self
             ? syntax->items[member->owner_item].capability_source
-            : SOL_AST_NONE;
-        if (expected_authority != SOL_AST_NONE && body_type.kind != SOL_TYPE_NEVER
-            && !sol_type_provenance_is_singleton(
+            : BONE_AST_NONE;
+        if (expected_authority != BONE_AST_NONE && body_type.kind != BONE_TYPE_NEVER
+            && !bone_type_provenance_is_singleton(
                 checker.types,
                 checker.types->expression_capability_origins[member->body],
                 expected_authority
             )) {
-            sol_type_error(
+            bone_type_error(
                 &checker,
-                "SOL-AUTHORITY-001",
+                "BONE-AUTHORITY-001",
                 member->span,
                 "capability member result does not derive from its source root"
             );
         }
-        if (body_type.kind != SOL_TYPE_NEVER
-            && !sol_type_assignable(
+        if (body_type.kind != BONE_TYPE_NEVER
+            && !bone_type_assignable(
                 &checker,
                 checker.expected_return,
                 body_type,
                 member->body
             )) {
-            sol_type_error(
+            bone_type_error(
                 &checker,
-                "SOL-TYPE-004",
+                "BONE-TYPE-004",
                 member->span,
                 "capability member body type does not match its result type"
             );
@@ -9710,21 +9710,21 @@ bool sol_type_check(
     size_t settled = diagnostics->count;
     /* Every written type argument, of a type or of a call, now that the
        bodies have resolved theirs. */
-    for (SolTypeId type_id = 0; type_id < syntax->type_count; ++type_id) {
-        if (syntax->types[type_id].kind == SOL_SYNTAX_TYPE_PATH) {
-            sol_type_written_arguments_are_data(
+    for (BoneTypeId type_id = 0; type_id < syntax->type_count; ++type_id) {
+        if (syntax->types[type_id].kind == BONE_SYNTAX_TYPE_PATH) {
+            bone_type_written_arguments_are_data(
                 &checker, syntax->types[type_id].first_argument);
         }
     }
-    for (SolExprId expression = 0; expression < syntax->expression_count; ++expression) {
-        if (syntax->expressions[expression].kind == SOL_EXPR_TYPE_APPLICATION) {
-            sol_type_written_arguments_are_data(&checker,
+    for (BoneExprId expression = 0; expression < syntax->expression_count; ++expression) {
+        if (syntax->expressions[expression].kind == BONE_EXPR_TYPE_APPLICATION) {
+            bone_type_written_arguments_are_data(&checker,
                 syntax->expressions[expression].as.type_application.first_argument);
         }
     }
-    sol_type_settle_failures(&checker);
+    bone_type_settle_failures(&checker);
     for (size_t index = settled + 1; index < diagnostics->count; ++index) {
-        SolDiagnostic moved = diagnostics->items[index];
+        BoneDiagnostic moved = diagnostics->items[index];
         size_t slot = index;
         for (; slot > settled
             && diagnostics->items[slot - 1].span.start > moved.span.start; --slot) {
@@ -9732,33 +9732,33 @@ bool sol_type_check(
         }
         diagnostics->items[slot] = moved;
     }
-    sol_type_reject_recursive_generics(&checker);
+    bone_type_reject_recursive_generics(&checker);
     unsigned char *call_callees = calloc(syntax->expression_count, sizeof(*call_callees));
     if (syntax->expression_count != 0 && call_callees == NULL) {
         checker.allocation_failed = true;
     } else {
         for (size_t index = 0; index < syntax->expression_count; ++index) {
-            const SolExpr *expression = &syntax->expressions[index];
-            if (expression->kind == SOL_EXPR_CALL) {
+            const BoneExpr *expression = &syntax->expressions[index];
+            if (expression->kind == BONE_EXPR_CALL) {
                 call_callees[expression->as.call.callee] = 1;
             }
         }
         for (size_t index = 0; index < syntax->expression_count; ++index) {
-            if (checker.types->expressions[index].kind == SOL_TYPE_TRAIT_METHOD
+            if (checker.types->expressions[index].kind == BONE_TYPE_TRAIT_METHOD
                 && !call_callees[index]) {
-                sol_type_error(&checker, "SOL-TYPE-021",
+                bone_type_error(&checker, "BONE-TYPE-021",
                     syntax->expressions[index].span,
                     "trait methods can only be used as immediate dot calls");
             }
-            if (checker.types->expressions[index].kind != SOL_TYPE_CAPABILITY_OPERATION
+            if (checker.types->expressions[index].kind != BONE_TYPE_CAPABILITY_OPERATION
                 || checker.types->expression_operation_origins[index]
-                    != SOL_PROVENANCE_NONE
+                    != BONE_PROVENANCE_NONE
                 || call_callees[index]) {
                 continue;
             }
-            sol_type_error(
+            bone_type_error(
                 &checker,
-                "SOL-TYPE-015",
+                "BONE-TYPE-015",
                 syntax->expressions[index].span,
                 "capability operation has no known receiver authority"
             );
@@ -9771,21 +9771,21 @@ bool sol_type_check(
         checker.allocation_failed = true;
     } else {
         for (size_t index = 0; index < syntax->expression_count; ++index) {
-            if (syntax->expressions[index].kind == SOL_EXPR_TYPE_APPLICATION) {
+            if (syntax->expressions[index].kind == BONE_EXPR_TYPE_APPLICATION) {
                 applied_heads[syntax->expressions[index].as.type_application.base] = 1;
             }
         }
         for (size_t index = 0; index < syntax->expression_count; ++index) {
-            SolType type = checker.types->expressions[index];
-            if (type.kind != SOL_TYPE_NOMINAL || applied_heads[index]
+            BoneType type = checker.types->expressions[index];
+            if (type.kind != BONE_TYPE_NOMINAL || applied_heads[index]
                 || type.definition >= syntax->item_count
-                || (syntax->items[type.definition].kind != SOL_ITEM_RECORD
-                    && syntax->items[type.definition].kind != SOL_ITEM_ENUM
-                    && syntax->items[type.definition].kind != SOL_ITEM_TYPE)
-                || sol_type_parameter_count(&checker, type.definition) == 0) continue;
-            sol_type_error(
+                || (syntax->items[type.definition].kind != BONE_ITEM_RECORD
+                    && syntax->items[type.definition].kind != BONE_ITEM_ENUM
+                    && syntax->items[type.definition].kind != BONE_ITEM_TYPE)
+                || bone_type_parameter_count(&checker, type.definition) == 0) continue;
+            bone_type_error(
                 &checker,
-                "SOL-TYPE-016",
+                "BONE-TYPE-016",
                 syntax->expressions[index].span,
                 "generic type constructors require explicit type arguments"
             );
@@ -9801,45 +9801,45 @@ bool sol_type_check(
         checker.allocation_failed = true;
     } else {
         for (size_t index = 0; index < syntax->expression_count; ++index) {
-            const SolExpr *expression = &syntax->expressions[index];
+            const BoneExpr *expression = &syntax->expressions[index];
             /* The base of a field that reads a value is itself a value. */
-            bool reads_value = expression->kind == SOL_EXPR_FIELD
-                && (checker.types->field_resolutions[index] != SOL_AST_NONE
-                    || checker.types->tuple_projections[index] != SOL_AST_NONE
+            bool reads_value = expression->kind == BONE_EXPR_FIELD
+                && (checker.types->field_resolutions[index] != BONE_AST_NONE
+                    || checker.types->tuple_projections[index] != BONE_AST_NONE
                     || checker.types->value_projections[index]);
-            SolExprId head = reads_value ? SOL_AST_NONE
-                : expression->kind == SOL_EXPR_FIELD ? expression->as.field.base
-                : expression->kind == SOL_EXPR_CALL ? expression->as.call.callee
-                : expression->kind == SOL_EXPR_RECORD ? expression->as.record.type
-                : expression->kind == SOL_EXPR_TYPE_APPLICATION
+            BoneExprId head = reads_value ? BONE_AST_NONE
+                : expression->kind == BONE_EXPR_FIELD ? expression->as.field.base
+                : expression->kind == BONE_EXPR_CALL ? expression->as.call.callee
+                : expression->kind == BONE_EXPR_RECORD ? expression->as.record.type
+                : expression->kind == BONE_EXPR_TYPE_APPLICATION
                     ? expression->as.type_application.base
-                : SOL_AST_NONE;
+                : BONE_AST_NONE;
             if (head < syntax->expression_count) heads[head] = 1;
         }
         for (size_t index = 0; index < syntax->expression_count; ++index) {
-            const SolExpr *expression = &syntax->expressions[index];
-            if (heads[index] || checker.types->expressions[index].kind == SOL_TYPE_ERROR
-                || (expression->kind != SOL_EXPR_PATH
-                    && expression->kind != SOL_EXPR_TYPE_APPLICATION)) continue;
-            SolExprId path = index;
+            const BoneExpr *expression = &syntax->expressions[index];
+            if (heads[index] || checker.types->expressions[index].kind == BONE_TYPE_ERROR
+                || (expression->kind != BONE_EXPR_PATH
+                    && expression->kind != BONE_EXPR_TYPE_APPLICATION)) continue;
+            BoneExprId path = index;
             size_t steps = 0;
             while (path < syntax->expression_count
-                && syntax->expressions[path].kind == SOL_EXPR_TYPE_APPLICATION
+                && syntax->expressions[path].kind == BONE_EXPR_TYPE_APPLICATION
                 && steps++ < syntax->expression_count) {
                 path = syntax->expressions[path].as.type_application.base;
             }
             if (path >= syntax->expression_count || path >= hir->resolution_count
-                || syntax->expressions[path].kind != SOL_EXPR_PATH
-                || hir->resolutions[path].kind != SOL_RESOLUTION_DEFINITION
+                || syntax->expressions[path].kind != BONE_EXPR_PATH
+                || hir->resolutions[path].kind != BONE_RESOLUTION_DEFINITION
                 || hir->resolutions[path].target >= syntax->item_count) continue;
-            SolDefId definition = hir->resolutions[path].target;
-            SolItemKind kind = syntax->items[definition].kind;
-            if (kind != SOL_ITEM_RECORD && kind != SOL_ITEM_ENUM && kind != SOL_ITEM_TYPE
-                && kind != SOL_ITEM_TRAIT && kind != SOL_ITEM_CAPABILITY) continue;
+            BoneDefId definition = hir->resolutions[path].target;
+            BoneItemKind kind = syntax->items[definition].kind;
+            if (kind != BONE_ITEM_RECORD && kind != BONE_ITEM_ENUM && kind != BONE_ITEM_TYPE
+                && kind != BONE_ITEM_TRAIT && kind != BONE_ITEM_CAPABILITY) continue;
             /* A generic type named without arguments is reported above. */
-            if (path == index && kind != SOL_ITEM_TRAIT && kind != SOL_ITEM_CAPABILITY
-                && sol_type_parameter_count(&checker, definition) != 0) continue;
-            sol_type_error(&checker, "SOL-TYPE-033", expression->span,
+            if (path == index && kind != BONE_ITEM_TRAIT && kind != BONE_ITEM_CAPABILITY
+                && bone_type_parameter_count(&checker, definition) != 0) continue;
+            bone_type_error(&checker, "BONE-TYPE-033", expression->span,
                 "a type name is not a value: write a value of the type, such as "
                 "one of its variants or a record with its fields");
         }
@@ -9847,36 +9847,36 @@ bool sol_type_check(
     free(heads);
 
     for (size_t index = 0; index < syntax->item_count; ++index) {
-        const SolSyntaxItem *item = &syntax->items[index];
+        const BoneSyntaxItem *item = &syntax->items[index];
         if (!item->is_entrypoint) continue;
-        bool valid = types->definitions[index].kind == SOL_TYPE_UNIT
-            || types->definitions[index].kind == SOL_TYPE_INT64;
-        SolParameterId parameter = item->first_parameter;
+        bool valid = types->definitions[index].kind == BONE_TYPE_UNIT
+            || types->definitions[index].kind == BONE_TYPE_INT64;
+        BoneParameterId parameter = item->first_parameter;
         /* A capability parameter is supplied by the host, so it is a root
            capability; any other parameter is bound to a program argument, so
            it is data. */
-        while (parameter != SOL_AST_NONE) {
-            const SolParameter *entry = &syntax->parameters[parameter];
-            SolType declared = types->declared_types[entry->type_id];
-            if (entry->access != SOL_ACCESS_OWNED || declared.kind == SOL_TYPE_ERROR) {
+        while (parameter != BONE_AST_NONE) {
+            const BoneParameter *entry = &syntax->parameters[parameter];
+            BoneType declared = types->declared_types[entry->type_id];
+            if (entry->access != BONE_ACCESS_OWNED || declared.kind == BONE_TYPE_ERROR) {
                 valid = false;
             } else if (syntax->types[entry->type_id].is_capability) {
-                if (syntax->types[entry->type_id].kind != SOL_SYNTAX_TYPE_PATH
-                    || syntax->types[entry->type_id].first_argument != SOL_AST_NONE
-                    || declared.kind != SOL_TYPE_NOMINAL
+                if (syntax->types[entry->type_id].kind != BONE_SYNTAX_TYPE_PATH
+                    || syntax->types[entry->type_id].first_argument != BONE_AST_NONE
+                    || declared.kind != BONE_TYPE_NOMINAL
                     || declared.definition >= syntax->item_count
-                    || syntax->items[declared.definition].kind != SOL_ITEM_CAPABILITY
+                    || syntax->items[declared.definition].kind != BONE_ITEM_CAPABILITY
                     || syntax->items[declared.definition].capability_source
-                        != SOL_AST_NONE) valid = false;
-            } else if (!sol_type_is_data(&checker, declared)) {
+                        != BONE_AST_NONE) valid = false;
+            } else if (!bone_type_is_data(&checker, declared)) {
                 valid = false;
             }
             parameter = entry->next;
         }
         if (!valid) {
-            sol_type_error(
+            bone_type_error(
                 &checker,
-                "SOL-ENTRY-003",
+                "BONE-ENTRY-003",
                 item->span,
                 "entrypoint must return () or Int64 and take owned parameters: root "
                 "capabilities, which the host supplies, and data, which the program "
@@ -9887,7 +9887,7 @@ bool sol_type_check(
 
     free(checker.states);
     free(checker.declared_states);
-    sol_type_failure_release(&checker);
+    bone_type_failure_release(&checker);
     return !checker.allocation_failed
         && !diagnostics->allocation_failed;
 }

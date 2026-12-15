@@ -1,6 +1,6 @@
 # Reading `delta.txt`
 
-`delta.txt` is what `sol diff` prints for the change. It compares the package
+`delta.txt` is what `bone diff` prints for the change. It compares the package
 before the change with the package after it, declaration by declaration, and
 ends with a summary. This page says what its lines mean and what they do not
 tell you.
@@ -28,8 +28,8 @@ These lines are complete: a change to a contract always appears here.
 
 ## Whether the new code honors its contract
 
-Sol checks every `requires`, `ensures`, `fails` clause and refinement while a
-program runs. `sol diff` uses that: it runs each changed or added function of
+Bone checks every `requires`, `ensures`, `fails` clause and refinement while a
+program runs. `bone diff` uses that: it runs each changed or added function of
 the new version on inputs that its `requires` admits. The inputs are the calls
 the package's tests make to the function, and up to 200 generated ones. Each
 distinct input counts once, so a function that takes only an enum is run on a

@@ -1,7 +1,7 @@
-#include "sol/diagnostic.h"
-#include "sol/lexer.h"
-#include "sol/parser.h"
-#include "sol/source.h"
+#include "bone/diagnostic.h"
+#include "bone/lexer.h"
+#include "bone/parser.h"
+#include "bone/source.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -17,90 +17,90 @@ static int failures = 0;
         } \
     } while (0)
 
-static bool span_text_equal(const SolSource *source, SolSpan span, const char *text) {
+static bool span_text_equal(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = span.end - span.start;
     return strlen(text) == length
         && memcmp(source->text + span.start, text, length) == 0;
 }
 
-static void check_ast_links(const SolSyntaxTree *tree) {
+static void check_ast_links(const BoneSyntaxTree *tree) {
     for (size_t index = 0; index < tree->item_count; ++index) {
-        CHECK(tree->items[index].body == SOL_AST_NONE
+        CHECK(tree->items[index].body == BONE_AST_NONE
             || tree->items[index].body < tree->expression_count);
-        CHECK(tree->items[index].first_parameter == SOL_AST_NONE
+        CHECK(tree->items[index].first_parameter == BONE_AST_NONE
             || tree->items[index].first_parameter < tree->parameter_count);
-        CHECK(tree->items[index].return_type_id == SOL_AST_NONE
+        CHECK(tree->items[index].return_type_id == BONE_AST_NONE
             || tree->items[index].return_type_id < tree->type_count);
-        CHECK(tree->items[index].representation_type == SOL_AST_NONE
+        CHECK(tree->items[index].representation_type == BONE_AST_NONE
             || tree->items[index].representation_type < tree->type_count);
-        CHECK(tree->items[index].first_field == SOL_AST_NONE
+        CHECK(tree->items[index].first_field == BONE_AST_NONE
             || tree->items[index].first_field < tree->field_count);
-        CHECK(tree->items[index].first_variant == SOL_AST_NONE
+        CHECK(tree->items[index].first_variant == BONE_AST_NONE
             || tree->items[index].first_variant < tree->variant_count);
-        CHECK(tree->items[index].first_member == SOL_AST_NONE
+        CHECK(tree->items[index].first_member == BONE_AST_NONE
             || tree->items[index].first_member < tree->capability_member_count);
-        CHECK(tree->items[index].capability_source == SOL_AST_NONE
+        CHECK(tree->items[index].capability_source == BONE_AST_NONE
             || tree->items[index].capability_source < tree->parameter_count);
-        CHECK(tree->items[index].first_contract == SOL_AST_NONE
+        CHECK(tree->items[index].first_contract == BONE_AST_NONE
             || tree->items[index].first_contract < tree->contract_clause_count);
-        CHECK(tree->items[index].first_type_parameter == SOL_AST_NONE
+        CHECK(tree->items[index].first_type_parameter == BONE_AST_NONE
             || tree->items[index].first_type_parameter < tree->type_parameter_count);
     }
     for (size_t index = 0; index < tree->expression_count; ++index) {
-        const SolExpr *expression = &tree->expressions[index];
+        const BoneExpr *expression = &tree->expressions[index];
         switch (expression->kind) {
-            case SOL_EXPR_UNARY:
+            case BONE_EXPR_UNARY:
                 CHECK(expression->as.unary.operand < tree->expression_count);
                 break;
-            case SOL_EXPR_BINARY:
+            case BONE_EXPR_BINARY:
                 CHECK(expression->as.binary.left < tree->expression_count);
                 CHECK(expression->as.binary.right < tree->expression_count);
                 break;
-            case SOL_EXPR_CALL:
+            case BONE_EXPR_CALL:
                 CHECK(expression->as.call.callee < tree->expression_count);
-                CHECK(expression->as.call.first_argument == SOL_AST_NONE
+                CHECK(expression->as.call.first_argument == BONE_AST_NONE
                     || expression->as.call.first_argument < tree->argument_count);
                 break;
-            case SOL_EXPR_TYPE_APPLICATION:
+            case BONE_EXPR_TYPE_APPLICATION:
                 CHECK(expression->as.type_application.base < tree->expression_count);
                 CHECK(expression->as.type_application.first_argument
                     < tree->type_argument_count);
                 break;
-            case SOL_EXPR_FIELD:
+            case BONE_EXPR_FIELD:
                 CHECK(expression->as.field.base < tree->expression_count);
                 break;
-            case SOL_EXPR_TUPLE:
+            case BONE_EXPR_TUPLE:
                 CHECK(expression->as.tuple.first_element < tree->argument_count);
                 break;
-            case SOL_EXPR_RECORD:
+            case BONE_EXPR_RECORD:
                 CHECK(expression->as.record.type < tree->expression_count);
-                CHECK(expression->as.record.first_field == SOL_AST_NONE
+                CHECK(expression->as.record.first_field == BONE_AST_NONE
                     || expression->as.record.first_field < tree->argument_count);
                 break;
-            case SOL_EXPR_IF:
+            case BONE_EXPR_IF:
                 CHECK(expression->as.if_expr.condition < tree->expression_count);
                 CHECK(expression->as.if_expr.then_branch < tree->expression_count);
                 CHECK(expression->as.if_expr.else_branch < tree->expression_count);
                 break;
-            case SOL_EXPR_MATCH:
+            case BONE_EXPR_MATCH:
                 CHECK(expression->as.match_expr.scrutinee < tree->expression_count);
-                CHECK(expression->as.match_expr.first_arm == SOL_AST_NONE
+                CHECK(expression->as.match_expr.first_arm == BONE_AST_NONE
                     || expression->as.match_expr.first_arm < tree->match_arm_count);
                 break;
-            case SOL_EXPR_BLOCK:
-                CHECK(expression->as.block.first_statement == SOL_AST_NONE
+            case BONE_EXPR_BLOCK:
+                CHECK(expression->as.block.first_statement == BONE_AST_NONE
                     || expression->as.block.first_statement < tree->statement_count);
                 break;
-            case SOL_EXPR_TRY:
+            case BONE_EXPR_TRY:
                 CHECK(expression->as.try_expr.call < tree->expression_count);
-                CHECK(expression->as.try_expr.first_arm == SOL_AST_NONE
+                CHECK(expression->as.try_expr.first_arm == BONE_AST_NONE
                     || expression->as.try_expr.first_arm < tree->match_arm_count);
                 /* Arms belong to a recover block (which a rejected program
                    may have left empty). */
                 CHECK(expression->as.try_expr.has_recover
-                    || expression->as.try_expr.first_arm == SOL_AST_NONE);
+                    || expression->as.try_expr.first_arm == BONE_AST_NONE);
                 break;
-            case SOL_EXPR_OLD:
+            case BONE_EXPR_OLD:
                 CHECK(expression->as.old_expression < tree->expression_count);
                 break;
             default:
@@ -109,37 +109,37 @@ static void check_ast_links(const SolSyntaxTree *tree) {
     }
     for (size_t index = 0; index < tree->argument_count; ++index) {
         CHECK(tree->arguments[index].value < tree->expression_count);
-        CHECK(tree->arguments[index].next == SOL_AST_NONE
+        CHECK(tree->arguments[index].next == BONE_AST_NONE
             || tree->arguments[index].next < tree->argument_count);
     }
     for (size_t index = 0; index < tree->statement_count; ++index) {
-        const SolStatement *statement = &tree->statements[index];
-        CHECK(statement->next == SOL_AST_NONE || statement->next < tree->statement_count);
-        if (statement->kind == SOL_STATEMENT_LET
-            || statement->kind == SOL_STATEMENT_VAR) {
-            CHECK(statement->as.let_statement.value == SOL_AST_NONE
+        const BoneStatement *statement = &tree->statements[index];
+        CHECK(statement->next == BONE_AST_NONE || statement->next < tree->statement_count);
+        if (statement->kind == BONE_STATEMENT_LET
+            || statement->kind == BONE_STATEMENT_VAR) {
+            CHECK(statement->as.let_statement.value == BONE_AST_NONE
                 || statement->as.let_statement.value < tree->expression_count);
-            CHECK(statement->as.let_statement.type_id == SOL_AST_NONE
+            CHECK(statement->as.let_statement.type_id == BONE_AST_NONE
                 || statement->as.let_statement.type_id < tree->type_count);
-        } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
+        } else if (statement->kind == BONE_STATEMENT_ASSIGNMENT) {
             CHECK(statement->as.assignment.target < tree->expression_count);
             CHECK(statement->as.assignment.value < tree->expression_count);
-        } else if (statement->kind == SOL_STATEMENT_LOOP
-            || statement->kind == SOL_STATEMENT_WHILE) {
-            CHECK((statement->kind == SOL_STATEMENT_LOOP
-                    && statement->as.loop_statement.condition == SOL_AST_NONE)
-                || (statement->kind == SOL_STATEMENT_WHILE
+        } else if (statement->kind == BONE_STATEMENT_LOOP
+            || statement->kind == BONE_STATEMENT_WHILE) {
+            CHECK((statement->kind == BONE_STATEMENT_LOOP
+                    && statement->as.loop_statement.condition == BONE_AST_NONE)
+                || (statement->kind == BONE_STATEMENT_WHILE
                     && statement->as.loop_statement.condition < tree->expression_count));
             CHECK(statement->as.loop_statement.body < tree->expression_count);
-            CHECK(statement->as.loop_statement.first_invariant == SOL_AST_NONE
+            CHECK(statement->as.loop_statement.first_invariant == BONE_AST_NONE
                 || statement->as.loop_statement.first_invariant
                     < tree->loop_invariant_count);
-            CHECK(statement->as.loop_statement.decreases == SOL_AST_NONE
+            CHECK(statement->as.loop_statement.decreases == BONE_AST_NONE
                 || statement->as.loop_statement.decreases < tree->expression_count);
-        } else if (statement->kind == SOL_STATEMENT_BREAK
-            || statement->kind == SOL_STATEMENT_CONTINUE) {
-            CHECK(statement->as.expression == SOL_AST_NONE);
-        } else if (statement->kind == SOL_STATEMENT_FAIL) {
+        } else if (statement->kind == BONE_STATEMENT_BREAK
+            || statement->kind == BONE_STATEMENT_CONTINUE) {
+            CHECK(statement->as.expression == BONE_AST_NONE);
+        } else if (statement->kind == BONE_STATEMENT_FAIL) {
             CHECK(statement->as.fail_statement.error < tree->expression_count);
         } else {
             CHECK(statement->as.expression < tree->expression_count);
@@ -147,108 +147,108 @@ static void check_ast_links(const SolSyntaxTree *tree) {
     }
     for (size_t index = 0; index < tree->loop_invariant_count; ++index) {
         CHECK(tree->loop_invariants[index].expression < tree->expression_count);
-        CHECK(tree->loop_invariants[index].next == SOL_AST_NONE
+        CHECK(tree->loop_invariants[index].next == BONE_AST_NONE
             || tree->loop_invariants[index].next < tree->loop_invariant_count);
     }
     for (size_t index = 0; index < tree->parameter_count; ++index) {
         CHECK(tree->parameters[index].type_id < tree->type_count);
-        CHECK(tree->parameters[index].next == SOL_AST_NONE
+        CHECK(tree->parameters[index].next == BONE_AST_NONE
             || tree->parameters[index].next < tree->parameter_count);
     }
     for (size_t index = 0; index < tree->effect_count; ++index) {
         CHECK(!tree->effects[index].is_fails
             || tree->effects[index].error_type < tree->type_count);
-        CHECK(tree->effects[index].next == SOL_AST_NONE
+        CHECK(tree->effects[index].next == BONE_AST_NONE
             || tree->effects[index].next < tree->effect_count);
     }
     for (size_t index = 0; index < tree->type_count; ++index) {
-        CHECK(tree->types[index].first_argument == SOL_AST_NONE
+        CHECK(tree->types[index].first_argument == BONE_AST_NONE
             || tree->types[index].first_argument < tree->type_argument_count);
-        if (tree->types[index].kind == SOL_SYNTAX_TYPE_FUNCTION) {
+        if (tree->types[index].kind == BONE_SYNTAX_TYPE_FUNCTION) {
             CHECK(tree->types[index].return_type < tree->type_count);
-            CHECK(tree->types[index].first_effect == SOL_AST_NONE
+            CHECK(tree->types[index].first_effect == BONE_AST_NONE
                 || tree->types[index].first_effect < tree->effect_count);
         }
     }
     for (size_t index = 0; index < tree->type_argument_count; ++index) {
         CHECK(tree->type_arguments[index].type < tree->type_count);
-        CHECK(tree->type_arguments[index].next == SOL_AST_NONE
+        CHECK(tree->type_arguments[index].next == BONE_AST_NONE
             || tree->type_arguments[index].next < tree->type_argument_count);
     }
     for (size_t index = 0; index < tree->type_parameter_count; ++index) {
         CHECK(tree->type_parameters[index].owner_item < tree->item_count);
-        CHECK(tree->type_parameters[index].next == SOL_AST_NONE
+        CHECK(tree->type_parameters[index].next == BONE_AST_NONE
             || tree->type_parameters[index].next < tree->type_parameter_count);
     }
     for (size_t index = 0; index < tree->field_count; ++index) {
         CHECK(tree->fields[index].type < tree->type_count);
-        CHECK(tree->fields[index].next == SOL_AST_NONE
+        CHECK(tree->fields[index].next == BONE_AST_NONE
             || tree->fields[index].next < tree->field_count);
     }
     for (size_t index = 0; index < tree->variant_count; ++index) {
-        CHECK(tree->variants[index].first_field == SOL_AST_NONE
+        CHECK(tree->variants[index].first_field == BONE_AST_NONE
             || tree->variants[index].first_field < tree->field_count);
-        CHECK(tree->variants[index].next == SOL_AST_NONE
+        CHECK(tree->variants[index].next == BONE_AST_NONE
             || tree->variants[index].next < tree->variant_count);
     }
     for (size_t index = 0; index < tree->pattern_count; ++index) {
-        CHECK(tree->patterns[index].first_binding == SOL_AST_NONE
+        CHECK(tree->patterns[index].first_binding == BONE_AST_NONE
             || tree->patterns[index].first_binding < tree->pattern_binding_count);
     }
     for (size_t index = 0; index < tree->pattern_binding_count; ++index) {
         CHECK(tree->pattern_bindings[index].pattern < tree->pattern_count);
-        CHECK(tree->pattern_bindings[index].next == SOL_AST_NONE
+        CHECK(tree->pattern_bindings[index].next == BONE_AST_NONE
             || tree->pattern_bindings[index].next < tree->pattern_binding_count);
     }
     for (size_t index = 0; index < tree->match_arm_count; ++index) {
         CHECK(tree->match_arms[index].pattern < tree->pattern_count);
-        CHECK(tree->match_arms[index].guard == SOL_AST_NONE
+        CHECK(tree->match_arms[index].guard == BONE_AST_NONE
             || tree->match_arms[index].guard < tree->expression_count);
         CHECK(tree->match_arms[index].value < tree->expression_count);
-        CHECK(tree->match_arms[index].next == SOL_AST_NONE
+        CHECK(tree->match_arms[index].next == BONE_AST_NONE
             || tree->match_arms[index].next < tree->match_arm_count);
     }
     for (size_t index = 0; index < tree->effect_count; ++index) {
-        const SolEffect *effect = &tree->effects[index];
-        CHECK(effect->next == SOL_AST_NONE || effect->next < tree->effect_count);
-        CHECK((effect->owner_kind == SOL_EFFECT_OWNER_ITEM
+        const BoneEffect *effect = &tree->effects[index];
+        CHECK(effect->next == BONE_AST_NONE || effect->next < tree->effect_count);
+        CHECK((effect->owner_kind == BONE_EFFECT_OWNER_ITEM
                 && effect->owner < tree->item_count)
-            || (effect->owner_kind == SOL_EFFECT_OWNER_CAPABILITY_MEMBER
+            || (effect->owner_kind == BONE_EFFECT_OWNER_CAPABILITY_MEMBER
                 && effect->owner < tree->capability_member_count)
-            || (effect->owner_kind == SOL_EFFECT_OWNER_TRAIT_METHOD
+            || (effect->owner_kind == BONE_EFFECT_OWNER_TRAIT_METHOD
                 && effect->owner < tree->trait_method_count)
-            || (effect->owner_kind == SOL_EFFECT_OWNER_TYPE
+            || (effect->owner_kind == BONE_EFFECT_OWNER_TYPE
                 && effect->owner < tree->type_count));
     }
     for (size_t index = 0; index < tree->capability_member_count; ++index) {
-        CHECK(tree->capability_members[index].first_parameter == SOL_AST_NONE
+        CHECK(tree->capability_members[index].first_parameter == BONE_AST_NONE
             || tree->capability_members[index].first_parameter < tree->parameter_count);
         CHECK(tree->capability_members[index].return_type_id < tree->type_count);
-        CHECK(tree->capability_members[index].first_effect == SOL_AST_NONE
+        CHECK(tree->capability_members[index].first_effect == BONE_AST_NONE
             || tree->capability_members[index].first_effect < tree->effect_count);
-        CHECK(tree->capability_members[index].body == SOL_AST_NONE
+        CHECK(tree->capability_members[index].body == BONE_AST_NONE
             || tree->capability_members[index].body < tree->expression_count);
-        CHECK(tree->capability_members[index].next == SOL_AST_NONE
+        CHECK(tree->capability_members[index].next == BONE_AST_NONE
             || tree->capability_members[index].next < tree->capability_member_count);
-        CHECK(tree->capability_members[index].first_contract == SOL_AST_NONE
+        CHECK(tree->capability_members[index].first_contract == BONE_AST_NONE
             || tree->capability_members[index].first_contract
                 < tree->contract_clause_count);
     }
     for (size_t index = 0; index < tree->trait_method_count; ++index) {
         CHECK(tree->trait_methods[index].return_type_id < tree->type_count);
-        CHECK(tree->trait_methods[index].next == SOL_AST_NONE
+        CHECK(tree->trait_methods[index].next == BONE_AST_NONE
             || tree->trait_methods[index].next < tree->trait_method_count);
         CHECK(tree->trait_methods[index].owner_item < tree->item_count);
     }
     for (size_t index = 0; index < tree->contract_clause_count; ++index) {
-        CHECK(tree->contract_clauses[index].first_condition == SOL_AST_NONE
+        CHECK(tree->contract_clauses[index].first_condition == BONE_AST_NONE
             || tree->contract_clauses[index].first_condition
                 < tree->contract_condition_count);
-        CHECK(tree->contract_clauses[index].next == SOL_AST_NONE
+        CHECK(tree->contract_clauses[index].next == BONE_AST_NONE
             || tree->contract_clauses[index].next < tree->contract_clause_count);
     }
     for (size_t index = 0; index < tree->contract_condition_count; ++index) {
-        const SolContractCondition *condition = &tree->contract_conditions[index];
+        const BoneContractCondition *condition = &tree->contract_conditions[index];
         CHECK(condition->owner_clause < tree->contract_clause_count);
         /* A `fails` line is either a guard (an error expression and a
            condition, no pattern) or an error pattern (no error, no
@@ -256,29 +256,29 @@ static void check_ast_links(const SolSyntaxTree *tree) {
            failed construction fails with; every other condition is an
            expression alone. */
         bool line = condition->owner_clause < tree->contract_clause_count
-            && tree->contract_clauses[condition->owner_clause].kind == SOL_CONTRACT_FAILS;
+            && tree->contract_clauses[condition->owner_clause].kind == BONE_CONTRACT_FAILS;
         bool refinement = condition->owner_clause < tree->contract_clause_count
-            && tree->contract_clauses[condition->owner_clause].kind == SOL_CONTRACT_REQUIRES
+            && tree->contract_clauses[condition->owner_clause].kind == BONE_CONTRACT_REQUIRES
             && tree->contract_clauses[condition->owner_clause].owner_kind
-                == SOL_CONTRACT_OWNER_TYPE;
+                == BONE_CONTRACT_OWNER_TYPE;
         if (refinement) {
-            CHECK(condition->pattern == SOL_AST_NONE);
-            CHECK(condition->error == SOL_AST_NONE
+            CHECK(condition->pattern == BONE_AST_NONE);
+            CHECK(condition->error == BONE_AST_NONE
                 || condition->error < tree->expression_count);
             CHECK(condition->expression < tree->expression_count);
-        } else if (line && condition->pattern == SOL_AST_NONE) {
+        } else if (line && condition->pattern == BONE_AST_NONE) {
             CHECK(condition->error < tree->expression_count);
             CHECK(condition->expression < tree->expression_count);
         } else if (line) {
             CHECK(condition->pattern < tree->pattern_count);
-            CHECK(condition->error == SOL_AST_NONE);
-            CHECK(condition->expression == SOL_AST_NONE);
+            CHECK(condition->error == BONE_AST_NONE);
+            CHECK(condition->expression == BONE_AST_NONE);
         } else {
-            CHECK(condition->pattern == SOL_AST_NONE);
-            CHECK(condition->error == SOL_AST_NONE);
+            CHECK(condition->pattern == BONE_AST_NONE);
+            CHECK(condition->error == BONE_AST_NONE);
             CHECK(condition->expression < tree->expression_count);
         }
-        CHECK(tree->contract_conditions[index].next == SOL_AST_NONE
+        CHECK(tree->contract_conditions[index].next == BONE_AST_NONE
             || tree->contract_conditions[index].next < tree->contract_condition_count);
     }
 }
@@ -301,20 +301,20 @@ static void test_valid_declarations(void) {
         "    return user.name\n"
         "}\n";
 
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "valid.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "valid.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.import_count == 1);
     if (tree.import_count == 1) {
-        CHECK(span_text_equal(&source, sol_import_span(tree.imports[0]), "core.Text"));
+        CHECK(span_text_equal(&source, bone_import_span(tree.imports[0]), "core.Text"));
     }
     CHECK(tree.item_count == 4);
     if (tree.item_count == 4) {
@@ -325,27 +325,27 @@ static void test_valid_declarations(void) {
     }
     /* `fails<GreetError>` is the second atom of greet's effect row. */
     if (tree.item_count == 4 && tree.items[3].first_effect < tree.effect_count) {
-        const SolEffect *first = &tree.effects[tree.items[3].first_effect];
+        const BoneEffect *first = &tree.effects[tree.items[3].first_effect];
         CHECK(!first->is_fails);
         CHECK(first->next < tree.effect_count);
         if (first->next < tree.effect_count) {
-            const SolEffect *second = &tree.effects[first->next];
+            const BoneEffect *second = &tree.effects[first->next];
             CHECK(second->is_fails && !second->is_pure && second->has_argument);
             CHECK(span_text_equal(&source, second->name, "fails"));
             CHECK(span_text_equal(&source, second->argument, "GreetError"));
             CHECK(span_text_equal(&source, second->span, "fails<GreetError>"));
             CHECK(second->error_type < tree.type_count);
-            CHECK(second->next == SOL_AST_NONE);
+            CHECK(second->next == BONE_AST_NONE);
         }
     }
     CHECK(tree.capability_member_count == 1);
     CHECK(tree.items[2].first_member == 0);
     if (tree.capability_member_count == 1) {
-        const SolCapabilityMember *member = &tree.capability_members[0];
+        const BoneCapabilityMember *member = &tree.capability_members[0];
         CHECK(member->owner_item == 2);
         CHECK(member->first_effect < tree.effect_count);
         CHECK(member->return_type_id < tree.type_count);
-        CHECK(member->next == SOL_AST_NONE);
+        CHECK(member->next == BONE_AST_NONE);
     }
 
     size_t covered = 0;
@@ -355,10 +355,10 @@ static void test_valid_declarations(void) {
     }
     CHECK(covered == source.length);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_retained_imports(void) {
@@ -367,27 +367,27 @@ static void test_retained_imports(void) {
         "use core.Text\n"
         "use application.models.User\n"
         "function value() -> Int64 { return 1 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "imports.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "imports.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.import_count == 2);
     if (tree.import_count == 2) {
-        CHECK(span_text_equal(&source, sol_import_span(tree.imports[0]), "core.Text"));
-        CHECK(span_text_equal(&source, sol_import_span(tree.imports[1]), "application.models.User"));
+        CHECK(span_text_equal(&source, bone_import_span(tree.imports[0]), "core.Text"));
+        CHECK(span_text_equal(&source, bone_import_span(tree.imports[1]), "application.models.User"));
     }
     CHECK(tree.item_count == 1);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_malformed_imports(void) {
@@ -396,27 +396,27 @@ static void test_malformed_imports(void) {
         "use Symbol\n"
         "use core.\n"
         "function recovered() -> Int64 { return 1 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "malformed_imports.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "malformed_imports.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.import_count == 0);
     CHECK(tree.item_count == 1);
     if (tree.item_count == 1) {
         CHECK(span_text_equal(&source, tree.items[0].name, "recovered"));
     }
     CHECK(diagnostics.count == 2);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_generic_syntax_and_comparison_disambiguation(void) {
@@ -435,38 +435,38 @@ static void test_generic_syntax_and_comparison_disambiguation(void) {
         ") -> Int64 {\n"
         "    return identity<function(Int64) -> Int64 effects { pure }>(callback)(1)\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "generic_syntax.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "generic_syntax.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.type_parameter_count == 4);
     size_t applications = 0;
     size_t comparisons = 0;
     for (size_t index = 0; index < tree.expression_count; ++index) {
-        applications += tree.expressions[index].kind == SOL_EXPR_TYPE_APPLICATION ? 1 : 0;
-        comparisons += tree.expressions[index].kind == SOL_EXPR_BINARY
-            && (tree.expressions[index].as.binary.operator_kind == SOL_TOKEN_LESS
-                || tree.expressions[index].as.binary.operator_kind == SOL_TOKEN_GREATER)
+        applications += tree.expressions[index].kind == BONE_EXPR_TYPE_APPLICATION ? 1 : 0;
+        comparisons += tree.expressions[index].kind == BONE_EXPR_BINARY
+            && (tree.expressions[index].as.binary.operator_kind == BONE_TOKEN_LESS
+                || tree.expressions[index].as.binary.operator_kind == BONE_TOKEN_GREATER)
             ? 1
             : 0;
     }
     CHECK(applications == 4);
     CHECK(comparisons == 2);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_unsupported_generic_syntax(void) {
@@ -475,25 +475,25 @@ static void test_unsupported_generic_syntax(void) {
         "record Bounded<T: Bound> {}\n"
         "function defaulted<T = Int64>(value: T) -> T { return value }\n"
         "capability Generic<T> {}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "unsupported_generics.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "unsupported_generics.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     size_t unsupported = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        unsupported += strcmp(diagnostics.items[index].code, "SOL-PARSE-018") == 0 ? 1 : 0;
+        unsupported += strcmp(diagnostics.items[index].code, "BONE-PARSE-018") == 0 ? 1 : 0;
     }
     CHECK(unsupported == 3);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_effect_row_generic_syntax(void) {
@@ -504,24 +504,24 @@ static void test_effect_row_generic_syntax(void) {
         "effects { E, service.fixed } { return callback(value) }\n"
         "function retain<effects E>(callback: function() -> Int64 effects E) -> Int64\n"
         "effects { E } { return identity<function() -> Int64 effects E>(callback)() }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "row_syntax.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "row_syntax.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.effect_parameter_count == 2);
     CHECK(tree.items[1].first_effect_parameter == 0);
     CHECK(tree.effect_parameters[0].owner_item == 1);
     CHECK(tree.items[2].first_effect_parameter == 1);
     CHECK(tree.effect_parameters[1].owner_item == 2);
     bool found_tail = false;
-    for (SolTypeId type = 0; type < tree.type_count; ++type) {
+    for (BoneTypeId type = 0; type < tree.type_count; ++type) {
         if (tree.types[type].has_effect_tail) {
             found_tail = true;
             CHECK(span_text_equal(&source, tree.types[type].effect_tail, "E"));
@@ -529,31 +529,31 @@ static void test_effect_row_generic_syntax(void) {
     }
     CHECK(found_tail);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char invalid[] =
         "module invalid_rows\n"
         "record Bad<effects E> {}\n"
         "function order<effects E, T>(value: T) -> T { return value }\n"
         "function many<effects E, effects F>() -> Int64 { return 1 }\n";
-    CHECK(sol_source_from_text(&source, "invalid_rows.sol", invalid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_source_from_text(&source, "invalid_rows.bone", invalid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     size_t unsupported = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        unsupported += strcmp(diagnostics.items[index].code, "SOL-PARSE-018") == 0;
+        unsupported += strcmp(diagnostics.items[index].code, "BONE-PARSE-018") == 0;
     }
     CHECK(unsupported >= 3);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_generic_lookahead_recovery_and_spans(void) {
@@ -564,126 +564,126 @@ static void test_generic_lookahead_recovery_and_spans(void) {
         "    let value = identity<Option<Int64>>(some(1))\n"
         "    return a<b && b>c\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "generic_lookahead.sol", valid_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "generic_lookahead.bone", valid_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     size_t applications = 0;
     size_t comparisons = 0;
     for (size_t index = 0; index < tree.expression_count; ++index) {
-        const SolExpr *expression = &tree.expressions[index];
-        if (expression->kind == SOL_EXPR_TYPE_APPLICATION) {
+        const BoneExpr *expression = &tree.expressions[index];
+        if (expression->kind == BONE_EXPR_TYPE_APPLICATION) {
             ++applications;
             CHECK(span_text_equal(&source, expression->span, "identity<Option<Int64>>"));
         }
-        comparisons += expression->kind == SOL_EXPR_BINARY
-            && (expression->as.binary.operator_kind == SOL_TOKEN_LESS
-                || expression->as.binary.operator_kind == SOL_TOKEN_GREATER)
+        comparisons += expression->kind == BONE_EXPR_BINARY
+            && (expression->as.binary.operator_kind == BONE_TOKEN_LESS
+                || expression->as.binary.operator_kind == BONE_TOKEN_GREATER)
             ? 1
             : 0;
     }
     CHECK(applications == 1);
     CHECK(comparisons == 2);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char malformed_text[] =
         "module malformed_application\n"
         "function identity<T>(value: T) -> T { return value }\n"
         "function sample() -> Int64 { return identity<Int64(1) }\n";
-    CHECK(sol_source_from_text(&source, "malformed_application.sol", malformed_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_source_from_text(&source, "malformed_application.bone", malformed_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     size_t malformed = 0;
     size_t calls = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        malformed += strcmp(diagnostics.items[index].code, "SOL-PARSE-019") == 0 ? 1 : 0;
+        malformed += strcmp(diagnostics.items[index].code, "BONE-PARSE-019") == 0 ? 1 : 0;
     }
     for (size_t index = 0; index < tree.expression_count; ++index) {
-        calls += tree.expressions[index].kind == SOL_EXPR_CALL ? 1 : 0;
+        calls += tree.expressions[index].kind == BONE_EXPR_CALL ? 1 : 0;
     }
     /* `identity<Int64(1)` is the comparison `identity < Int64(1)`: a `<`
        is only a type argument list when it closes before a call. */
     CHECK(malformed == 0);
     CHECK(calls == 1);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char nested_bound_text[] =
         "module nested_bound\n"
         "record Bounded<T: Option<Outcome<Int64, Text>>> {}\n"
         "function following() -> Int64 { return 1 }\n";
-    CHECK(sol_source_from_text(&source, "nested_bound.sol", nested_bound_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_source_from_text(&source, "nested_bound.bone", nested_bound_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(tree.item_count == 2);
     CHECK(diagnostics.count == 1);
     if (diagnostics.count == 1) {
-        CHECK(strcmp(diagnostics.items[0].code, "SOL-PARSE-018") == 0);
+        CHECK(strcmp(diagnostics.items[0].code, "BONE-PARSE-018") == 0);
     }
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_missing_module(void) {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "missing.sol", "record Value { value: Int64, }\n"));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "missing.bone", "record Value { value: Int64, }\n"));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(diagnostics.count >= 1);
     if (diagnostics.count >= 1) {
-        CHECK(strcmp(diagnostics.items[0].code, "SOL-PARSE-004") == 0);
+        CHECK(strcmp(diagnostics.items[0].code, "BONE-PARSE-004") == 0);
     }
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_nested_and_unterminated_comments(void) {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    CHECK(sol_source_from_text(&source, "comments.sol", "/* outer /* inner */"));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    CHECK(bone_source_from_text(&source, "comments.bone", "/* outer /* inner */"));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(diagnostics.count == 1);
     if (diagnostics.count == 1) {
-        CHECK(strcmp(diagnostics.items[0].code, "SOL-LEX-003") == 0);
+        CHECK(strcmp(diagnostics.items[0].code, "BONE-LEX-003") == 0);
     }
 
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_clause_order(void) {
@@ -692,27 +692,27 @@ static void test_clause_order(void) {
         "function value() -> Int64\n"
         "ensures { true }\n"
         "effects { pure } { return 1 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "ordering.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "ordering.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     bool found = false;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "SOL-PARSE-009") == 0;
+        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-009") == 0;
     }
     CHECK(found);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_structured_contract_syntax(void) {
@@ -736,67 +736,67 @@ static void test_structured_contract_syntax(void) {
         "    true when value > 9\n"
         "    Bool\n"
         "} { return ready }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "contracts.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "contracts.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.contract_clause_count == 5);
     CHECK(tree.contract_condition_count == 8);
     if (tree.item_count == 2 && tree.capability_member_count == 1
         && tree.contract_clause_count == 5 && tree.contract_condition_count == 8) {
-        CHECK(tree.items[0].first_contract == SOL_AST_NONE);
+        CHECK(tree.items[0].first_contract == BONE_AST_NONE);
         CHECK(tree.capability_members[0].first_contract == 0);
         CHECK(tree.items[1].first_contract == 2);
-        CHECK(tree.contract_clauses[0].kind == SOL_CONTRACT_REQUIRES);
+        CHECK(tree.contract_clauses[0].kind == BONE_CONTRACT_REQUIRES);
         CHECK(tree.contract_clauses[0].owner_kind
-            == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER);
+            == BONE_CONTRACT_OWNER_CAPABILITY_MEMBER);
         CHECK(tree.contract_clauses[0].owner == 0);
-        CHECK(tree.contract_clauses[1].kind == SOL_CONTRACT_ENSURES);
+        CHECK(tree.contract_clauses[1].kind == BONE_CONTRACT_ENSURES);
         CHECK(tree.contract_clauses[2].next == 3);
-        CHECK(tree.contract_clauses[2].owner_kind == SOL_CONTRACT_OWNER_ITEM);
+        CHECK(tree.contract_clauses[2].owner_kind == BONE_CONTRACT_OWNER_ITEM);
         CHECK(tree.contract_clauses[2].owner == 1);
-        CHECK(tree.contract_clauses[3].kind == SOL_CONTRACT_ENSURES);
+        CHECK(tree.contract_clauses[3].kind == BONE_CONTRACT_ENSURES);
         CHECK(tree.contract_clauses[3].next == 4);
-        CHECK(tree.contract_clauses[4].kind == SOL_CONTRACT_FAILS);
-        CHECK(tree.contract_clauses[4].owner_kind == SOL_CONTRACT_OWNER_ITEM);
+        CHECK(tree.contract_clauses[4].kind == BONE_CONTRACT_FAILS);
+        CHECK(tree.contract_clauses[4].owner_kind == BONE_CONTRACT_OWNER_ITEM);
         CHECK(tree.contract_clauses[4].owner == 1);
-        CHECK(tree.contract_clauses[4].next == SOL_AST_NONE);
+        CHECK(tree.contract_clauses[4].next == BONE_AST_NONE);
         CHECK(tree.contract_clauses[4].first_condition == 6);
         /* Only the lines of the `fails` clause have an error or an error
            pattern, and only a pattern line lacks a condition. */
         for (size_t index = 0; index < 6; ++index) {
-            CHECK(tree.contract_conditions[index].pattern == SOL_AST_NONE);
-            CHECK(tree.contract_conditions[index].error == SOL_AST_NONE);
-            CHECK(tree.contract_conditions[index].expression != SOL_AST_NONE);
+            CHECK(tree.contract_conditions[index].pattern == BONE_AST_NONE);
+            CHECK(tree.contract_conditions[index].error == BONE_AST_NONE);
+            CHECK(tree.contract_conditions[index].expression != BONE_AST_NONE);
         }
-        const SolContractCondition *guard = &tree.contract_conditions[6];
-        const SolContractCondition *bare = &tree.contract_conditions[7];
+        const BoneContractCondition *guard = &tree.contract_conditions[6];
+        const BoneContractCondition *bare = &tree.contract_conditions[7];
         CHECK(guard->owner_clause == 4 && guard->next == 7);
-        CHECK(guard->pattern == SOL_AST_NONE);
+        CHECK(guard->pattern == BONE_AST_NONE);
         CHECK(guard->error < tree.expression_count);
         CHECK(guard->expression < tree.expression_count);
         CHECK(span_text_equal(&source, guard->span, "true when value > 9"));
         if (guard->error < tree.expression_count
             && guard->expression < tree.expression_count) {
-            CHECK(tree.expressions[guard->error].kind == SOL_EXPR_BOOL);
+            CHECK(tree.expressions[guard->error].kind == BONE_EXPR_BOOL);
             CHECK(span_text_equal(&source, tree.expressions[guard->error].span, "true"));
             CHECK(span_text_equal(&source, tree.expressions[guard->expression].span,
                 "value > 9"));
         }
-        CHECK(bare->owner_clause == 4 && bare->next == SOL_AST_NONE);
+        CHECK(bare->owner_clause == 4 && bare->next == BONE_AST_NONE);
         CHECK(bare->pattern < tree.pattern_count);
-        CHECK(bare->error == SOL_AST_NONE);
-        CHECK(bare->expression == SOL_AST_NONE);
+        CHECK(bare->error == BONE_AST_NONE);
+        CHECK(bare->expression == BONE_AST_NONE);
         CHECK(span_text_equal(&source, bare->span, "Bool"));
         if (bare->pattern < tree.pattern_count) {
             CHECK(span_text_equal(&source, tree.patterns[bare->pattern].span, "Bool"));
@@ -805,16 +805,16 @@ static void test_structured_contract_syntax(void) {
     size_t old_count = 0;
     size_t result_count = 0;
     for (size_t index = 0; index < tree.expression_count; ++index) {
-        old_count += tree.expressions[index].kind == SOL_EXPR_OLD ? 1 : 0;
-        result_count += tree.expressions[index].kind == SOL_EXPR_RESULT ? 1 : 0;
+        old_count += tree.expressions[index].kind == BONE_EXPR_OLD ? 1 : 0;
+        result_count += tree.expressions[index].kind == BONE_EXPR_RESULT ? 1 : 0;
     }
     CHECK(old_count == 2);
     CHECK(result_count == 2);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_contract_diagnostics_and_recovery(void) {
@@ -830,17 +830,17 @@ static void test_contract_diagnostics_and_recovery(void) {
         "requires { true }\n"
         "{ return true }\n"
         "function recovered() -> Bool { return true }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "malformed_contracts.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "malformed_contracts.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 2);
     CHECK(tree.contract_clause_count == 2);
     /* `when` belongs to `fails` lines: here it ends one condition, is
@@ -849,18 +849,18 @@ static void test_contract_diagnostics_and_recovery(void) {
     size_t contextual = 0;
     size_t duplicates = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        contextual += strcmp(diagnostics.items[index].code, "SOL-PARSE-017") == 0 ? 1 : 0;
-        duplicates += strcmp(diagnostics.items[index].code, "SOL-PARSE-008") == 0 ? 1 : 0;
+        contextual += strcmp(diagnostics.items[index].code, "BONE-PARSE-017") == 0 ? 1 : 0;
+        duplicates += strcmp(diagnostics.items[index].code, "BONE-PARSE-008") == 0 ? 1 : 0;
     }
     CHECK(contextual >= 4);
     CHECK(duplicates == 1);
     CHECK(tree.items[0].first_contract == 0);
     CHECK(tree.contract_clauses[0].next == 1);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_contract_rollback(void) {
@@ -868,25 +868,25 @@ static void test_contract_rollback(void) {
         "module contract_rollback\n"
         "function broken() -> Bool requires { true }\n"
         "function recovered() -> Bool { return true }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "contract_rollback.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "contract_rollback.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     CHECK(tree.contract_clause_count == 0);
     CHECK(tree.contract_condition_count == 0);
-    CHECK(tree.items[0].first_contract == SOL_AST_NONE);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    CHECK(tree.items[0].first_contract == BONE_AST_NONE);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_capability_contract_rollback(void) {
@@ -896,17 +896,17 @@ static void test_capability_contract_rollback(void) {
         "    function broken() -> Bool requires { true } effects\n"
         "    function recovered() -> Bool requires { true }\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "capability_contract_rollback.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "capability_contract_rollback.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     CHECK(tree.capability_member_count == 1);
     CHECK(tree.contract_clause_count == 1);
@@ -916,19 +916,19 @@ static void test_capability_contract_rollback(void) {
         CHECK(tree.contract_clauses[0].owner == 0);
     }
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_carriage_return_positions(void) {
-    SolSource source;
-    CHECK(sol_source_from_text(&source, "cr.sol", "module first\rrecord Value {}\r"));
-    SolPosition position = sol_source_position(&source, 13);
+    BoneSource source;
+    CHECK(bone_source_from_text(&source, "cr.bone", "module first\rrecord Value {}\r"));
+    BonePosition position = bone_source_position(&source, 13);
     CHECK(position.line == 2);
     CHECK(position.column == 1);
-    sol_source_free(&source);
+    bone_source_free(&source);
 }
 
 static void test_type_depth_limit(void) {
@@ -950,26 +950,26 @@ static void test_type_depth_limit(void) {
     source_text[used++] = '}';
     source_text[used] = '\0';
 
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "depth.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "depth.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     bool found = false;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "SOL-PARSE-010") == 0;
+        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-010") == 0;
     }
     CHECK(found);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_declaration_recovery(void) {
@@ -977,28 +977,28 @@ static void test_declaration_recovery(void) {
         "module recovery\n"
         "record Broken { value: Int64\n"
         "function recovered() -> Int64 { return 1 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "recovery.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "recovery.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     if (tree.item_count == 1) {
-        CHECK(tree.items[0].kind == SOL_ITEM_FUNCTION);
-        SolToken name = {.span = tree.items[0].name};
-        CHECK(sol_token_text_equal(&source, name, "recovered"));
+        CHECK(tree.items[0].kind == BONE_ITEM_FUNCTION);
+        BoneToken name = {.span = tree.items[0].name};
+        CHECK(bone_token_text_equal(&source, name, "recovered"));
     }
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_expression_ast(void) {
@@ -1017,139 +1017,139 @@ static void test_expression_ast(void) {
         "        try checked(value = pair)\n"
         "    }\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "expressions.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "expressions.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 2);
     check_ast_links(&tree);
 
     if (tree.item_count == 2) {
-        SolExprId body_id = tree.items[1].body;
-        CHECK(body_id != SOL_AST_NONE);
-        if (body_id != SOL_AST_NONE) {
-            SolExpr *body = &tree.expressions[body_id];
-            CHECK(body->kind == SOL_EXPR_BLOCK);
-            SolStatementId let_id = body->as.block.first_statement;
-            CHECK(let_id != SOL_AST_NONE);
-            if (let_id != SOL_AST_NONE) {
-                SolStatement *let_statement = &tree.statements[let_id];
-                CHECK(let_statement->kind == SOL_STATEMENT_LET);
-                SolExpr *record = &tree.expressions[let_statement->as.let_statement.value];
-                CHECK(record->kind == SOL_EXPR_RECORD);
-                SolArgumentId left_field = record->as.record.first_field;
-                CHECK(left_field != SOL_AST_NONE);
-                if (left_field != SOL_AST_NONE) {
-                    SolExpr *sum = &tree.expressions[tree.arguments[left_field].value];
-                    CHECK(sum->kind == SOL_EXPR_BINARY);
-                    CHECK(sum->as.binary.operator_kind == SOL_TOKEN_PLUS);
-                    SolExpr *product = &tree.expressions[sum->as.binary.right];
-                    CHECK(product->kind == SOL_EXPR_BINARY);
-                    CHECK(product->as.binary.operator_kind == SOL_TOKEN_STAR);
+        BoneExprId body_id = tree.items[1].body;
+        CHECK(body_id != BONE_AST_NONE);
+        if (body_id != BONE_AST_NONE) {
+            BoneExpr *body = &tree.expressions[body_id];
+            CHECK(body->kind == BONE_EXPR_BLOCK);
+            BoneStatementId let_id = body->as.block.first_statement;
+            CHECK(let_id != BONE_AST_NONE);
+            if (let_id != BONE_AST_NONE) {
+                BoneStatement *let_statement = &tree.statements[let_id];
+                CHECK(let_statement->kind == BONE_STATEMENT_LET);
+                BoneExpr *record = &tree.expressions[let_statement->as.let_statement.value];
+                CHECK(record->kind == BONE_EXPR_RECORD);
+                BoneArgumentId left_field = record->as.record.first_field;
+                CHECK(left_field != BONE_AST_NONE);
+                if (left_field != BONE_AST_NONE) {
+                    BoneExpr *sum = &tree.expressions[tree.arguments[left_field].value];
+                    CHECK(sum->kind == BONE_EXPR_BINARY);
+                    CHECK(sum->as.binary.operator_kind == BONE_TOKEN_PLUS);
+                    BoneExpr *product = &tree.expressions[sum->as.binary.right];
+                    CHECK(product->kind == BONE_EXPR_BINARY);
+                    CHECK(product->as.binary.operator_kind == BONE_TOKEN_STAR);
                 }
 
-                SolStatementId return_id = let_statement->next;
-                CHECK(return_id != SOL_AST_NONE);
-                if (return_id != SOL_AST_NONE) {
-                    SolStatement *return_statement = &tree.statements[return_id];
-                    CHECK(return_statement->kind == SOL_STATEMENT_RETURN);
-                    SolExpr *if_expression = &tree.expressions[return_statement->as.expression];
-                    CHECK(if_expression->kind == SOL_EXPR_IF);
-                    SolExpr *then_block = &tree.expressions[if_expression->as.if_expr.then_branch];
-                    SolStatementId then_statement_id = then_block->as.block.first_statement;
-                    CHECK(then_statement_id != SOL_AST_NONE);
-                    if (then_statement_id != SOL_AST_NONE) {
+                BoneStatementId return_id = let_statement->next;
+                CHECK(return_id != BONE_AST_NONE);
+                if (return_id != BONE_AST_NONE) {
+                    BoneStatement *return_statement = &tree.statements[return_id];
+                    CHECK(return_statement->kind == BONE_STATEMENT_RETURN);
+                    BoneExpr *if_expression = &tree.expressions[return_statement->as.expression];
+                    CHECK(if_expression->kind == BONE_EXPR_IF);
+                    BoneExpr *then_block = &tree.expressions[if_expression->as.if_expr.then_branch];
+                    BoneStatementId then_statement_id = then_block->as.block.first_statement;
+                    CHECK(then_statement_id != BONE_AST_NONE);
+                    if (then_statement_id != BONE_AST_NONE) {
                         /* `try call recover { arm arm }`: a guarded arm, then
                            one whose body fails in turn. */
-                        SolExprId try_id = tree.statements[then_statement_id].as.expression;
-                        const SolExpr *recovered = &tree.expressions[try_id];
-                        CHECK(recovered->kind == SOL_EXPR_TRY);
+                        BoneExprId try_id = tree.statements[then_statement_id].as.expression;
+                        const BoneExpr *recovered = &tree.expressions[try_id];
+                        CHECK(recovered->kind == BONE_EXPR_TRY);
                         CHECK(recovered->as.try_expr.has_recover);
                         CHECK(tree.expressions[recovered->as.try_expr.call].kind
-                            == SOL_EXPR_CALL);
+                            == BONE_EXPR_CALL);
                         CHECK(recovered->span.start
                             < tree.expressions[recovered->as.try_expr.call].span.start);
-                        SolMatchArmId first_arm = recovered->as.try_expr.first_arm;
+                        BoneMatchArmId first_arm = recovered->as.try_expr.first_arm;
                         CHECK(first_arm < tree.match_arm_count);
                         if (first_arm < tree.match_arm_count) {
-                            const SolMatchArm *guarded = &tree.match_arms[first_arm];
-                            CHECK(guarded->guard != SOL_AST_NONE);
-                            CHECK(tree.patterns[guarded->pattern].kind == SOL_PATTERN_VARIANT);
+                            const BoneMatchArm *guarded = &tree.match_arms[first_arm];
+                            CHECK(guarded->guard != BONE_AST_NONE);
+                            CHECK(tree.patterns[guarded->pattern].kind == BONE_PATTERN_VARIANT);
                             CHECK(guarded->next < tree.match_arm_count);
                             if (guarded->next < tree.match_arm_count) {
-                                const SolMatchArm *second = &tree.match_arms[guarded->next];
-                                CHECK(second->guard == SOL_AST_NONE);
-                                CHECK(second->next == SOL_AST_NONE);
-                                const SolExpr *arm_body = &tree.expressions[second->value];
-                                CHECK(arm_body->kind == SOL_EXPR_BLOCK);
-                                SolStatementId fail_id = arm_body->as.block.first_statement;
+                                const BoneMatchArm *second = &tree.match_arms[guarded->next];
+                                CHECK(second->guard == BONE_AST_NONE);
+                                CHECK(second->next == BONE_AST_NONE);
+                                const BoneExpr *arm_body = &tree.expressions[second->value];
+                                CHECK(arm_body->kind == BONE_EXPR_BLOCK);
+                                BoneStatementId fail_id = arm_body->as.block.first_statement;
                                 CHECK(fail_id < tree.statement_count);
                                 if (fail_id < tree.statement_count) {
-                                    CHECK(tree.statements[fail_id].kind == SOL_STATEMENT_FAIL);
+                                    CHECK(tree.statements[fail_id].kind == BONE_STATEMENT_FAIL);
                                     CHECK(tree.expressions[tree.statements[fail_id]
-                                        .as.fail_statement.error].kind == SOL_EXPR_CALL);
+                                        .as.fail_statement.error].kind == BONE_EXPR_CALL);
                                 }
                             }
                         }
                     }
                     /* `try call` without a recover block has no arms. */
-                    SolExpr *else_block = &tree.expressions[if_expression->as.if_expr.else_branch];
-                    SolStatementId else_statement_id = else_block->as.block.first_statement;
-                    CHECK(else_statement_id != SOL_AST_NONE);
-                    if (else_statement_id != SOL_AST_NONE) {
-                        const SolExpr *propagated
+                    BoneExpr *else_block = &tree.expressions[if_expression->as.if_expr.else_branch];
+                    BoneStatementId else_statement_id = else_block->as.block.first_statement;
+                    CHECK(else_statement_id != BONE_AST_NONE);
+                    if (else_statement_id != BONE_AST_NONE) {
+                        const BoneExpr *propagated
                             = &tree.expressions[tree.statements[else_statement_id].as.expression];
-                        CHECK(propagated->kind == SOL_EXPR_TRY);
+                        CHECK(propagated->kind == BONE_EXPR_TRY);
                         CHECK(!propagated->as.try_expr.has_recover);
-                        CHECK(propagated->as.try_expr.first_arm == SOL_AST_NONE);
+                        CHECK(propagated->as.try_expr.first_arm == BONE_AST_NONE);
                         CHECK(tree.expressions[propagated->as.try_expr.call].kind
-                            == SOL_EXPR_CALL);
+                            == BONE_EXPR_CALL);
                     }
                 }
             }
         }
     }
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_expression_recovery(void) {
     static const char source_text[] =
         "module recovery.expression\n"
         "function broken() -> Int64 { return 1 + }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "expression_recovery.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "expression_recovery.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     check_ast_links(&tree);
     bool found = false;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "SOL-PARSE-011") == 0;
+        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-011") == 0;
     }
     CHECK(found);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_nested_record_condition(void) {
@@ -1170,23 +1170,23 @@ static void test_nested_record_condition(void) {
         "        0\n"
         "    }\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "condition.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "condition.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_expression_depth_limit(void) {
@@ -1201,76 +1201,76 @@ static void test_expression_depth_limit(void) {
     }
     snprintf(source_text + used, sizeof(source_text) - used, "1 }\n");
 
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "expression_depth.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "expression_depth.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     bool found = false;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "SOL-PARSE-013") == 0;
+        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-013") == 0;
     }
     CHECK(found);
     check_ast_links(&tree);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_malformed_expression_delimiters(void) {
     static const char source_text[] =
         "module malformed\n"
         "function broken() -> Int64 { return call(1, }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "malformed.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "malformed.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     check_ast_links(&tree);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_root_capability_member_body(void) {
     static const char source_text[] =
         "module capability_body\n"
         "capability Clock { function now() -> Int64 { return 1 } }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "capability_body.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "capability_body.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.capability_member_count == 1 && tree.expression_count != 0);
-    CHECK(tree.capability_members[0].body != SOL_AST_NONE);
+    CHECK(tree.capability_members[0].body != BONE_AST_NONE);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_derived_capability_syntax(void) {
@@ -1284,28 +1284,28 @@ static void test_derived_capability_syntax(void) {
         "        return source.read(path)\n"
         "    }\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "derived_capability.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "derived_capability.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 2);
-    CHECK(tree.items[0].capability_source == SOL_AST_NONE);
+    CHECK(tree.items[0].capability_source == BONE_AST_NONE);
     CHECK(tree.items[1].capability_source < tree.parameter_count);
     CHECK(tree.capability_member_count == 2);
-    CHECK(tree.capability_members[0].body == SOL_AST_NONE);
+    CHECK(tree.capability_members[0].body == BONE_AST_NONE);
     CHECK(tree.capability_members[1].body < tree.expression_count);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_derived_capability_requires_member_bodies(void) {
@@ -1316,27 +1316,27 @@ static void test_derived_capability_requires_member_bodies(void) {
         "    function read(path: Text) -> Text effects { pure }\n"
         "}\n"
         "function recovered() -> Int64 { return 1 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "malformed_derived.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "malformed_derived.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     bool found = false;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "SOL-PARSE-001") == 0;
+        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-001") == 0;
     }
     CHECK(found);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_failed_function_parameter_rollback(void) {
@@ -1344,17 +1344,17 @@ static void test_failed_function_parameter_rollback(void) {
         "module parameter_recovery\n"
         "function broken(value: Int64) ->\n"
         "function recovered(actual: Int64) -> Int64 { return actual }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "parameter_recovery.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "parameter_recovery.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     CHECK(tree.parameter_count == 1);
     if (tree.item_count == 1) {
@@ -1362,10 +1362,10 @@ static void test_failed_function_parameter_rollback(void) {
     }
     check_ast_links(&tree);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_multiline_record_return_rejected(void) {
@@ -1376,26 +1376,26 @@ static void test_multiline_record_return_rejected(void) {
         "    return Pair\n"
         "    {}\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "multiline_record.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "multiline_record.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     bool found = false;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "SOL-PARSE-015") == 0;
+        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-015") == 0;
     }
     CHECK(found);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_function_types(void) {
@@ -1414,38 +1414,38 @@ static void test_function_types(void) {
         ") -> function(\n"
         "    function() -> Int64 effects { pure },\n"
         ") -> Text effects { memory.allocate } { return callback }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "function_types.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "function_types.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     size_t function_type_count = 0;
     size_t type_effect_count = 0;
     for (size_t index = 0; index < tree.type_count; ++index) {
-        if (tree.types[index].kind == SOL_SYNTAX_TYPE_FUNCTION) ++function_type_count;
+        if (tree.types[index].kind == BONE_SYNTAX_TYPE_FUNCTION) ++function_type_count;
     }
     for (size_t index = 0; index < tree.effect_count; ++index) {
-        if (tree.effects[index].owner_kind == SOL_EFFECT_OWNER_TYPE) {
+        if (tree.effects[index].owner_kind == BONE_EFFECT_OWNER_TYPE) {
             ++type_effect_count;
-            CHECK(tree.types[tree.effects[index].owner].kind == SOL_SYNTAX_TYPE_FUNCTION);
+            CHECK(tree.types[tree.effects[index].owner].kind == BONE_SYNTAX_TYPE_FUNCTION);
         }
     }
     CHECK(function_type_count == 5);
     CHECK(type_effect_count == 6);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_function_type_requires_effects(void) {
@@ -1453,24 +1453,24 @@ static void test_function_type_requires_effects(void) {
         "module function_type_recovery\n"
         "function broken(callback: function(Int64) -> Bool) -> Bool { return true }\n"
         "function recovered(actual: Int64) -> Int64 { return actual }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "function_type_recovery.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "function_type_recovery.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     CHECK(tree.parameter_count == 1);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_function_type_recovery_skips_nested_function(void) {
@@ -1481,25 +1481,25 @@ static void test_function_type_recovery_skips_nested_function(void) {
         "    callback: function(Int64) -> Bool effects { pure },\n"
         ") -> Bool { return true }\n"
         "function recovered(actual: Int64) -> Int64 { return actual }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "nested_recovery.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "nested_recovery.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 1);
     CHECK(tree.parameter_count == 1);
     CHECK(tree.type_count == 2);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 /* The removed `handle … with` handlers: `handle` is an ordinary name again;
@@ -1511,22 +1511,22 @@ static void test_handle_is_an_identifier(void) {
         "    let handle = value + 1\n"
         "    return handle\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "handle.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "handle.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_malformed_handle_expressions(void) {
@@ -1540,22 +1540,22 @@ static void test_malformed_handle_expressions(void) {
         "module malformed_handle\nfunction bad(a: Int64) -> Int64 { return handle clock.read<a> with a 1 }\n",
     };
     for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
-        SolSource source;
-        SolTokens tokens;
-        SolDiagnostics diagnostics;
-        SolSyntaxTree tree;
-        CHECK(sol_source_from_text(&source, "malformed_handle.sol", cases[index]));
-        sol_tokens_init(&tokens);
-        sol_diagnostics_init(&diagnostics);
-        sol_syntax_tree_init(&tree);
-        CHECK(sol_lex(&source, &tokens, &diagnostics));
-        CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-        CHECK(sol_diagnostics_has_errors(&diagnostics));
+        BoneSource source;
+        BoneTokens tokens;
+        BoneDiagnostics diagnostics;
+        BoneSyntaxTree tree;
+        CHECK(bone_source_from_text(&source, "malformed_handle.bone", cases[index]));
+        bone_tokens_init(&tokens);
+        bone_diagnostics_init(&diagnostics);
+        bone_syntax_tree_init(&tree);
+        CHECK(bone_lex(&source, &tokens, &diagnostics));
+        CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+        CHECK(bone_diagnostics_has_errors(&diagnostics));
         check_ast_links(&tree);
-        sol_syntax_tree_free(&tree);
-        sol_diagnostics_free(&diagnostics);
-        sol_tokens_free(&tokens);
-        sol_source_free(&source);
+        bone_syntax_tree_free(&tree);
+        bone_diagnostics_free(&diagnostics);
+        bone_tokens_free(&tokens);
+        bone_source_free(&source);
     }
 }
 
@@ -1567,27 +1567,27 @@ static void test_trait_and_implementation_syntax(void) {
         " function show(self: Self) -> Text effects { pure } { return \"ok\" }\n"
         "}\n"
         "function bounded<T: Show>(value: T) -> Text effects { pure } { return value.show() }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "traits.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "traits.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 3);
     CHECK(tree.trait_method_count == 2);
-    CHECK(tree.items[0].kind == SOL_ITEM_TRAIT);
-    CHECK(tree.items[1].kind == SOL_ITEM_IMPLEMENTATION);
+    CHECK(tree.items[0].kind == BONE_ITEM_TRAIT);
+    CHECK(tree.items[1].kind == BONE_ITEM_IMPLEMENTATION);
     CHECK(tree.type_parameters[0].bound.start != tree.type_parameters[0].bound.end);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_malformed_trait_method_recovery(void) {
@@ -1598,20 +1598,20 @@ static void test_malformed_trait_method_recovery(void) {
         " function good(self: Self) -> Text effects { pure }\n"
         "}\n"
         "function after() -> Int64 { return 1 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "trait_recovery.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "trait_recovery.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 2);
-    CHECK(tree.items[0].kind == SOL_ITEM_TRAIT);
-    CHECK(tree.items[1].kind == SOL_ITEM_FUNCTION);
+    CHECK(tree.items[0].kind == BONE_ITEM_TRAIT);
+    CHECK(tree.items[1].kind == BONE_ITEM_FUNCTION);
     CHECK(tree.trait_method_count == 1);
     CHECK(span_text_equal(&source, tree.trait_methods[0].name, "good"));
     CHECK(tree.parameter_count == 1);
@@ -1620,10 +1620,10 @@ static void test_malformed_trait_method_recovery(void) {
     CHECK(tree.expression_count == 2);
     CHECK(tree.statement_count == 1);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_trait_method_authority_rejected(void) {
@@ -1638,34 +1638,34 @@ static void test_trait_method_authority_rejected(void) {
         " function good(self: Self) -> Text effects { pure } { return \"good\" }\n"
         "}\n"
         "function after() -> Int64 { return 1 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "trait_authority.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "trait_authority.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     size_t authority_errors = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        authority_errors += strcmp(diagnostics.items[index].code, "SOL-PARSE-019") == 0;
+        authority_errors += strcmp(diagnostics.items[index].code, "BONE-PARSE-019") == 0;
     }
     CHECK(authority_errors == 2);
     CHECK(tree.item_count == 3);
     CHECK(tree.trait_method_count == 4);
-    CHECK(tree.items[0].kind == SOL_ITEM_TRAIT);
-    CHECK(tree.items[1].kind == SOL_ITEM_IMPLEMENTATION);
-    CHECK(tree.items[2].kind == SOL_ITEM_FUNCTION);
+    CHECK(tree.items[0].kind == BONE_ITEM_TRAIT);
+    CHECK(tree.items[1].kind == BONE_ITEM_IMPLEMENTATION);
+    CHECK(tree.items[2].kind == BONE_ITEM_FUNCTION);
     CHECK(tree.parameter_count == 4);
     CHECK(tree.effect_count == 4);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_type_declaration_syntax(void) {
@@ -1673,39 +1673,39 @@ static void test_type_declaration_syntax(void) {
         "module type_declarations\n"
         "public type UserId = distinct Int64\n"
         "type NonEmpty<T> = refined List<T> where value.size > 0\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "type_declarations.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "type_declarations.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 2);
-    CHECK(tree.items[0].kind == SOL_ITEM_TYPE);
-    CHECK(tree.items[0].flavor == SOL_TYPE_DECLARATION_DISTINCT);
-    CHECK(tree.items[0].first_contract == SOL_AST_NONE);
-    CHECK(tree.items[1].kind == SOL_ITEM_TYPE);
-    CHECK(tree.items[1].flavor == SOL_TYPE_DECLARATION_REFINED);
+    CHECK(tree.items[0].kind == BONE_ITEM_TYPE);
+    CHECK(tree.items[0].flavor == BONE_TYPE_DECLARATION_DISTINCT);
+    CHECK(tree.items[0].first_contract == BONE_AST_NONE);
+    CHECK(tree.items[1].kind == BONE_ITEM_TYPE);
+    CHECK(tree.items[1].flavor == BONE_TYPE_DECLARATION_REFINED);
     CHECK(tree.items[1].first_type_parameter == 0);
     CHECK(tree.items[1].first_contract == 0);
     CHECK(tree.contract_clause_count == 1);
     CHECK(tree.contract_condition_count == 1);
-    CHECK(tree.contract_clauses[0].kind == SOL_CONTRACT_REQUIRES);
-    CHECK(tree.contract_clauses[0].owner_kind == SOL_CONTRACT_OWNER_TYPE);
+    CHECK(tree.contract_clauses[0].kind == BONE_CONTRACT_REQUIRES);
+    CHECK(tree.contract_clauses[0].owner_kind == BONE_CONTRACT_OWNER_TYPE);
     CHECK(tree.contract_clauses[0].owner == 1);
-    CHECK(tree.contract_conditions[0].pattern == SOL_AST_NONE);
+    CHECK(tree.contract_conditions[0].pattern == BONE_AST_NONE);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static size_t parse_diagnostic_count(const char *text, const char *code);
@@ -1718,47 +1718,47 @@ static void test_refined_fails_syntax(void) {
         "enum MoneyError { negative(amount: Int64) }\n"
         "type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)\n"
         "type Plain = refined Int64 where self >= 0\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "refined_fails.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "refined_fails.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 3);
-    CHECK(tree.items[1].flavor == SOL_TYPE_DECLARATION_REFINED);
-    CHECK(tree.items[2].flavor == SOL_TYPE_DECLARATION_REFINED);
-    SolContractClauseId cents = tree.items[1].first_contract;
-    SolContractClauseId plain = tree.items[2].first_contract;
+    CHECK(tree.items[1].flavor == BONE_TYPE_DECLARATION_REFINED);
+    CHECK(tree.items[2].flavor == BONE_TYPE_DECLARATION_REFINED);
+    BoneContractClauseId cents = tree.items[1].first_contract;
+    BoneContractClauseId plain = tree.items[2].first_contract;
     CHECK(cents < tree.contract_clause_count && plain < tree.contract_clause_count);
     if (cents < tree.contract_clause_count && plain < tree.contract_clause_count) {
-        CHECK(tree.contract_clauses[cents].kind == SOL_CONTRACT_REQUIRES);
-        CHECK(tree.contract_clauses[cents].owner_kind == SOL_CONTRACT_OWNER_TYPE);
-        const SolContractCondition *with_error =
+        CHECK(tree.contract_clauses[cents].kind == BONE_CONTRACT_REQUIRES);
+        CHECK(tree.contract_clauses[cents].owner_kind == BONE_CONTRACT_OWNER_TYPE);
+        const BoneContractCondition *with_error =
             &tree.contract_conditions[tree.contract_clauses[cents].first_condition];
-        CHECK(with_error->next == SOL_AST_NONE);
+        CHECK(with_error->next == BONE_AST_NONE);
         CHECK(with_error->error < tree.expression_count);
         CHECK(with_error->expression < tree.expression_count);
         if (with_error->error < tree.expression_count) {
             CHECK(span_text_equal(&source, tree.expressions[with_error->error].span,
                 "MoneyError.negative(self)"));
         }
-        const SolContractCondition *without_error =
+        const BoneContractCondition *without_error =
             &tree.contract_conditions[tree.contract_clauses[plain].first_condition];
-        CHECK(without_error->error == SOL_AST_NONE);
+        CHECK(without_error->error == BONE_AST_NONE);
     }
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 /* @intrinsic applies to a function or to a `type`; on any other
@@ -1767,17 +1767,17 @@ static void test_refined_fails_syntax(void) {
 static void test_intrinsic_annotation_placement(void) {
     CHECK(parse_diagnostic_count(
         "module m\n@intrinsic(\"text.length\") record R { a: Int64 }\n",
-        "SOL-PARSE-028") == 1);
+        "BONE-PARSE-028") == 1);
     CHECK(parse_diagnostic_count(
         "module m\n@intrinsic(\"text.length\") enum E { a }\n",
-        "SOL-PARSE-028") == 1);
+        "BONE-PARSE-028") == 1);
     CHECK(parse_diagnostic_count(
         "module m\n@intrinsic(\"text.length\") type D = distinct Int64\n",
-        "SOL-PARSE-028") == 0);
+        "BONE-PARSE-028") == 0);
     CHECK(parse_diagnostic_count(
         "module m\n@intrinsic(\"text.length\")\n"
         "function length(text: Text) -> Int64 effects { pure }\n",
-        "SOL-PARSE-028") == 0);
+        "BONE-PARSE-028") == 0);
 }
 
 static void test_invalid_type_declarations_and_recovery(void) {
@@ -1792,32 +1792,32 @@ static void test_invalid_type_declarations_and_recovery(void) {
         "type Missing = refined Int64 where\n"
         "type Recovered<T> = refined T where true\n"
         "function after() -> Bool { return true }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "invalid_types.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "invalid_types.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.item_count == 5);
-    CHECK(tree.items[0].kind == SOL_ITEM_TYPE);
-    CHECK(tree.items[1].kind == SOL_ITEM_TYPE);
-    CHECK(tree.items[2].kind == SOL_ITEM_TYPE);
-    CHECK(tree.items[3].kind == SOL_ITEM_TYPE);
-    CHECK(tree.items[4].kind == SOL_ITEM_FUNCTION);
+    CHECK(tree.items[0].kind == BONE_ITEM_TYPE);
+    CHECK(tree.items[1].kind == BONE_ITEM_TYPE);
+    CHECK(tree.items[2].kind == BONE_ITEM_TYPE);
+    CHECK(tree.items[3].kind == BONE_ITEM_TYPE);
+    CHECK(tree.items[4].kind == BONE_ITEM_FUNCTION);
     CHECK(span_text_equal(&source, tree.items[3].name, "Recovered"));
     CHECK(tree.type_parameter_count == 3);
     CHECK(tree.contract_clause_count == 1);
     CHECK(tree.contract_condition_count == 1);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_recursive_pattern_syntax(void) {
@@ -1827,17 +1827,17 @@ static void test_recursive_pattern_syntax(void) {
         "some((left, Pair { first, second = some(inner) }, _)) "
         "if ready && left == inner => left, "
         "Pair { first = _, second } => second, true => 1, bare => bare } }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "patterns.sol", valid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "patterns.bone", valid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.match_arm_count == 4);
     CHECK(tree.pattern_count > tree.match_arm_count);
     CHECK(tree.pattern_binding_count != 0);
@@ -1845,24 +1845,24 @@ static void test_recursive_pattern_syntax(void) {
     bool record = false;
     bool binding = false;
     for (size_t index = 0; index < tree.pattern_count; ++index) {
-        tuple = tuple || tree.patterns[index].kind == SOL_PATTERN_TUPLE;
-        record = record || tree.patterns[index].kind == SOL_PATTERN_RECORD;
-        binding = binding || tree.patterns[index].kind == SOL_PATTERN_BINDING;
+        tuple = tuple || tree.patterns[index].kind == BONE_PATTERN_TUPLE;
+        record = record || tree.patterns[index].kind == BONE_PATTERN_RECORD;
+        binding = binding || tree.patterns[index].kind == BONE_PATTERN_BINDING;
     }
     CHECK(tuple && record && binding);
     bool nested_bare_binding = false;
     for (size_t index = 0; index < tree.pattern_count; ++index) {
         nested_bare_binding = nested_bare_binding
-            || (tree.patterns[index].kind == SOL_PATTERN_BINDING
+            || (tree.patterns[index].kind == BONE_PATTERN_BINDING
                 && span_text_equal(&source, tree.patterns[index].name, "inner"));
     }
     CHECK(nested_bare_binding);
     CHECK(tree.match_arms[0].guard < tree.expression_count);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char malformed[] =
         "module bad_patterns\n"
@@ -1872,13 +1872,13 @@ static void test_recursive_pattern_syntax(void) {
         "(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q) => 0, true => 1 }\n"
         "test \"separator\" match true { (left right) => 0, false => 1 }\n"
         "function recovered() -> Int64 { return 1 }\n";
-    CHECK(sol_source_from_text(&source, "bad_patterns.sol", malformed));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    CHECK(bone_source_from_text(&source, "bad_patterns.bone", malformed));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     bool recovered = false;
     for (size_t index = 0; index < tree.item_count; ++index) {
         recovered = recovered || span_text_equal(&source, tree.items[index].name, "recovered");
@@ -1886,10 +1886,10 @@ static void test_recursive_pattern_syntax(void) {
     CHECK(recovered);
     CHECK(diagnostics.count == 4);
     CHECK(tree.item_count == 5);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_callable_access_syntax(void) {
@@ -1898,30 +1898,30 @@ static void test_callable_access_syntax(void) {
         "function access_values(left: borrow Text, right: inout Text, "
         "callback: function(borrow Text, inout Text) -> () effects { pure }) "
         "-> () effects { pure } { () }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "access.sol", valid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "access.bone", valid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(tree.parameter_count == 3);
-    CHECK(tree.parameters[0].access == SOL_ACCESS_SHARED);
-    CHECK(tree.parameters[1].access == SOL_ACCESS_EXCLUSIVE);
-    SolTypeId callback = tree.parameters[2].type_id;
-    CHECK(tree.types[callback].kind == SOL_SYNTAX_TYPE_FUNCTION);
-    SolTypeArgumentId argument = tree.types[callback].first_argument;
-    CHECK(tree.type_arguments[argument].access == SOL_ACCESS_SHARED);
+    CHECK(tree.parameters[0].access == BONE_ACCESS_SHARED);
+    CHECK(tree.parameters[1].access == BONE_ACCESS_EXCLUSIVE);
+    BoneTypeId callback = tree.parameters[2].type_id;
+    CHECK(tree.types[callback].kind == BONE_SYNTAX_TYPE_FUNCTION);
+    BoneTypeArgumentId argument = tree.types[callback].first_argument;
+    CHECK(tree.type_arguments[argument].access == BONE_ACCESS_SHARED);
     argument = tree.type_arguments[argument].next;
-    CHECK(tree.type_arguments[argument].access == SOL_ACCESS_EXCLUSIVE);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    CHECK(tree.type_arguments[argument].access == BONE_ACCESS_EXCLUSIVE);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char invalid[] =
         "module invalid_access\n"
@@ -1934,42 +1934,42 @@ static void test_callable_access_syntax(void) {
         "{ function read() -> Int64 effects { pure } { return source.read() } }\n"
         "function bad(value: Text, callback: function() -> borrow Text "
         "effects { pure }) -> inout Text effects { pure } { value }\n";
-    CHECK(sol_source_from_text(&source, "invalid_access.sol", invalid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_source_from_text(&source, "invalid_access.bone", invalid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     size_t invalid_access = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        invalid_access += strcmp(diagnostics.items[index].code, "SOL-PARSE-021") == 0;
+        invalid_access += strcmp(diagnostics.items[index].code, "BONE-PARSE-021") == 0;
     }
     CHECK(invalid_access == 7);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static bool parse_has_code(const char *text, const char *code) {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "parsed.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    sol_parse(&source, &tokens, &tree, &diagnostics);
-    bool found = code == NULL ? !sol_diagnostics_has_errors(&diagnostics) : false;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "parsed.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    bone_parse(&source, &tokens, &tree, &diagnostics);
+    bool found = code == NULL ? !bone_diagnostics_has_errors(&diagnostics) : false;
     for (size_t index = 0; code != NULL && index < diagnostics.count; ++index) {
         found = found || strcmp(diagnostics.items[index].code, code) == 0;
     }
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
     return found;
 }
 
@@ -1977,9 +1977,9 @@ static bool parse_has_code(const char *text, const char *code) {
    as statements, and both words are ordinary names. */
 static void test_region_and_modify_are_names(void) {
     CHECK(parse_has_code("module bad\nfunction f() -> () { region outer { let value = 1 } }\n",
-        "SOL-PARSE-001"));
+        "BONE-PARSE-001"));
     CHECK(parse_has_code("module bad\nfunction f(value: Int64) -> Int64 "
-        "{ modify value { value += 1 } return value }\n", "SOL-PARSE-001"));
+        "{ modify value { value += 1 } return value }\n", "BONE-PARSE-001"));
     CHECK(parse_has_code("module names\nfunction region(modify: Int64) -> Int64 "
         "{ let region = modify\nvar modify_copy = region\nmodify_copy += 1\n"
         "return modify_copy }\n", NULL));
@@ -1992,84 +1992,84 @@ static void test_var_requires_initializer(void) {
         "{ var value: Int64 = if flag { 1 } else { 2 }\nvalue += 1\nreturn value }\n",
         NULL));
     CHECK(parse_has_code("module bad\nfunction f() -> Int64 "
-        "{ var value: Int64\nvalue = 1\nreturn value }\n", "SOL-PARSE-001"));
+        "{ var value: Int64\nvalue = 1\nreturn value }\n", "BONE-PARSE-001"));
     CHECK(parse_has_code("module bad\nfunction f() -> () { var value: Int64 }\n",
-        "SOL-PARSE-001"));
+        "BONE-PARSE-001"));
 }
 
 static void test_mutable_statement_syntax(void) {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "mutable.sol",
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "mutable.bone",
         "module mutable\nrecord Pair { left: Int64, right: Int64 }\n"
         "function named(value: Int64) -> Int64 { return value }\n"
         "function f() -> Int64 { var value = Pair { left = 1, right = 2 }\n"
         "let observed = named(value = value.left)\nvalue = Pair { left = observed, "
         "right = 3 }\nreturn value.right }\n"));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     size_t variables = 0;
     size_t assignments = 0;
     for (size_t index = 0; index < tree.statement_count; ++index) {
-        variables += tree.statements[index].kind == SOL_STATEMENT_VAR;
-        assignments += tree.statements[index].kind == SOL_STATEMENT_ASSIGNMENT;
+        variables += tree.statements[index].kind == BONE_STATEMENT_VAR;
+        assignments += tree.statements[index].kind == BONE_STATEMENT_ASSIGNMENT;
     }
     CHECK(variables == 1);
     CHECK(assignments == 1);
     CHECK(tree.argument_count == 5);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_projected_mutation_frontend(void) {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
     static const char valid[] =
         "module mutation\nfunction f() -> Int64 { "
         "var pending: Int64 = 0\nvar value = 1\nvalue += 2\nvalue -= 3\nvalue *= 4\n"
         "value /= 5\nvalue %= 6\nvalue = 7\nreturn value }\n";
-    CHECK(sol_source_from_text(&source, "mutation.sol", valid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_source_from_text(&source, "mutation.bone", valid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
     size_t compound_tokens = 0;
     for (size_t index = 0; index < tokens.count; ++index) {
-        SolTokenKind kind = tokens.items[index].kind;
-        compound_tokens += kind == SOL_TOKEN_PLUS_EQUAL || kind == SOL_TOKEN_MINUS_EQUAL
-            || kind == SOL_TOKEN_STAR_EQUAL || kind == SOL_TOKEN_SLASH_EQUAL
-            || kind == SOL_TOKEN_PERCENT_EQUAL;
+        BoneTokenKind kind = tokens.items[index].kind;
+        compound_tokens += kind == BONE_TOKEN_PLUS_EQUAL || kind == BONE_TOKEN_MINUS_EQUAL
+            || kind == BONE_TOKEN_STAR_EQUAL || kind == BONE_TOKEN_SLASH_EQUAL
+            || kind == BONE_TOKEN_PERCENT_EQUAL;
     }
     CHECK(compound_tokens == 5);
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     size_t typed_vars = 0;
     size_t initialized_vars = 0;
     size_t assignments = 0;
     bool saw_compounds[5] = {false};
     for (size_t index = 0; index < tree.statement_count; ++index) {
-        const SolStatement *statement = &tree.statements[index];
-        if (statement->kind == SOL_STATEMENT_VAR) {
-            CHECK(statement->as.let_statement.value != SOL_AST_NONE);
-            if (statement->as.let_statement.type_id != SOL_AST_NONE) ++typed_vars;
+        const BoneStatement *statement = &tree.statements[index];
+        if (statement->kind == BONE_STATEMENT_VAR) {
+            CHECK(statement->as.let_statement.value != BONE_AST_NONE);
+            if (statement->as.let_statement.type_id != BONE_AST_NONE) ++typed_vars;
             else ++initialized_vars;
-        } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
+        } else if (statement->kind == BONE_STATEMENT_ASSIGNMENT) {
             ++assignments;
-            if (statement->as.assignment.operator_kind >= SOL_TOKEN_PLUS_EQUAL
-                && statement->as.assignment.operator_kind <= SOL_TOKEN_PERCENT_EQUAL) {
+            if (statement->as.assignment.operator_kind >= BONE_TOKEN_PLUS_EQUAL
+                && statement->as.assignment.operator_kind <= BONE_TOKEN_PERCENT_EQUAL) {
                 saw_compounds[statement->as.assignment.operator_kind
-                    - SOL_TOKEN_PLUS_EQUAL] = true;
+                    - BONE_TOKEN_PLUS_EQUAL] = true;
             }
         }
     }
@@ -2078,26 +2078,26 @@ static void test_projected_mutation_frontend(void) {
     CHECK(assignments == 6);
     for (size_t index = 0; index < 5; ++index) CHECK(saw_compounds[index]);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char malformed[] =
         "module bad\n"
         "function annotated() -> () { let value: Int64 = 1 }\n"
         "function missing() -> () { var value }\n";
-    CHECK(sol_source_from_text(&source, "bad_mutation.sol", malformed));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    CHECK(bone_source_from_text(&source, "bad_mutation.bone", malformed));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_loop_statement_syntax(void) {
@@ -2107,27 +2107,27 @@ static void test_loop_statement_syntax(void) {
         "while ready invariant { ready\nready == true } decreases { 1 } "
         "{ if ready { continue } else { break } }\n"
         "loop invariant { ready } { while ready { break }\nbreak } }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "loops.sol", valid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "loops.bone", valid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
     size_t loop_keywords = 0;
     size_t clause_keywords = 0;
     for (size_t index = 0; index < tokens.count; ++index) {
-        SolTokenKind kind = tokens.items[index].kind;
-        loop_keywords += kind == SOL_TOKEN_LOOP || kind == SOL_TOKEN_WHILE
-            || kind == SOL_TOKEN_BREAK || kind == SOL_TOKEN_CONTINUE;
-        clause_keywords += kind == SOL_TOKEN_INVARIANT || kind == SOL_TOKEN_DECREASES;
+        BoneTokenKind kind = tokens.items[index].kind;
+        loop_keywords += kind == BONE_TOKEN_LOOP || kind == BONE_TOKEN_WHILE
+            || kind == BONE_TOKEN_BREAK || kind == BONE_TOKEN_CONTINUE;
+        clause_keywords += kind == BONE_TOKEN_INVARIANT || kind == BONE_TOKEN_DECREASES;
     }
     CHECK(loop_keywords == 7);
     CHECK(clause_keywords == 3);
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     size_t loops = 0;
     size_t whiles = 0;
     size_t breaks = 0;
@@ -2135,43 +2135,43 @@ static void test_loop_statement_syntax(void) {
     size_t invariants = 0;
     bool checked_decreases = false;
     for (size_t index = 0; index < tree.statement_count; ++index) {
-        const SolStatement *statement = &tree.statements[index];
-        loops += statement->kind == SOL_STATEMENT_LOOP;
-        whiles += statement->kind == SOL_STATEMENT_WHILE;
-        breaks += statement->kind == SOL_STATEMENT_BREAK;
-        continues += statement->kind == SOL_STATEMENT_CONTINUE;
-        if (statement->kind == SOL_STATEMENT_LOOP) {
-            CHECK(statement->as.loop_statement.condition == SOL_AST_NONE);
-        } else if (statement->kind == SOL_STATEMENT_WHILE) {
+        const BoneStatement *statement = &tree.statements[index];
+        loops += statement->kind == BONE_STATEMENT_LOOP;
+        whiles += statement->kind == BONE_STATEMENT_WHILE;
+        breaks += statement->kind == BONE_STATEMENT_BREAK;
+        continues += statement->kind == BONE_STATEMENT_CONTINUE;
+        if (statement->kind == BONE_STATEMENT_LOOP) {
+            CHECK(statement->as.loop_statement.condition == BONE_AST_NONE);
+        } else if (statement->kind == BONE_STATEMENT_WHILE) {
             CHECK(statement->as.loop_statement.condition < tree.expression_count);
             CHECK(tree.expressions[statement->as.loop_statement.condition].kind
-                == SOL_EXPR_PATH);
-        } else if (statement->kind == SOL_STATEMENT_BREAK
-            || statement->kind == SOL_STATEMENT_CONTINUE) {
-            CHECK(statement->next == SOL_AST_NONE);
-            CHECK(statement->as.expression == SOL_AST_NONE);
+                == BONE_EXPR_PATH);
+        } else if (statement->kind == BONE_STATEMENT_BREAK
+            || statement->kind == BONE_STATEMENT_CONTINUE) {
+            CHECK(statement->next == BONE_AST_NONE);
+            CHECK(statement->as.expression == BONE_AST_NONE);
         }
-        if (statement->kind == SOL_STATEMENT_LOOP
-            || statement->kind == SOL_STATEMENT_WHILE) {
-            SolLoopInvariantId invariant
+        if (statement->kind == BONE_STATEMENT_LOOP
+            || statement->kind == BONE_STATEMENT_WHILE) {
+            BoneLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
-            while (invariant != SOL_AST_NONE) {
+            while (invariant != BONE_AST_NONE) {
                 CHECK(invariant < tree.loop_invariant_count);
                 if (invariant >= tree.loop_invariant_count) break;
-                const SolLoopInvariant *entry = &tree.loop_invariants[invariant];
+                const BoneLoopInvariant *entry = &tree.loop_invariants[invariant];
                 CHECK(entry->expression < tree.expression_count);
                 CHECK(entry->span.start >= statement->as.loop_statement.invariant_span.start);
                 CHECK(entry->span.end <= statement->as.loop_statement.invariant_span.end);
                 ++invariants;
                 invariant = entry->next;
             }
-            if (statement->as.loop_statement.decreases != SOL_AST_NONE) {
-                CHECK(statement->kind == SOL_STATEMENT_WHILE);
+            if (statement->as.loop_statement.decreases != BONE_AST_NONE) {
+                CHECK(statement->kind == BONE_STATEMENT_WHILE);
                 CHECK(span_text_equal(&source,
                     statement->as.loop_statement.decreases_span,
                     "decreases { 1 }"));
                 CHECK(tree.expressions[statement->as.loop_statement.decreases].kind
-                    == SOL_EXPR_INTEGER);
+                    == BONE_EXPR_INTEGER);
                 checked_decreases = true;
             }
         }
@@ -2183,10 +2183,10 @@ static void test_loop_statement_syntax(void) {
     CHECK(invariants == 3);
     CHECK(checked_decreases);
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char malformed[] =
         "module bad_loops\n"
@@ -2201,18 +2201,18 @@ static void test_loop_statement_syntax(void) {
         "function order() -> () { loop decreases { 1 } invariant { true } {} }\n"
         "function separator() -> () { loop invariant { true false } {} }\n"
         "function trailing() -> () { loop invariant { true, } {} }\n";
-    CHECK(sol_source_from_text(&source, "bad_loops.sol", malformed));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    CHECK(bone_source_from_text(&source, "bad_loops.bone", malformed));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(diagnostics.count >= 12);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_failure_statement_syntax(void) {
@@ -2223,41 +2223,41 @@ static void test_failure_statement_syntax(void) {
         "unreachable\n"
         "require ready else { panic \"required\" }\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "failures.sol", valid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "failures.bone", valid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
     size_t keywords[3] = {0};
     for (size_t index = 0; index < tokens.count; ++index) {
-        SolTokenKind kind = tokens.items[index].kind;
-        keywords[0] += kind == SOL_TOKEN_REQUIRE;
-        keywords[1] += kind == SOL_TOKEN_PANIC;
-        keywords[2] += kind == SOL_TOKEN_UNREACHABLE;
+        BoneTokenKind kind = tokens.items[index].kind;
+        keywords[0] += kind == BONE_TOKEN_REQUIRE;
+        keywords[1] += kind == BONE_TOKEN_PANIC;
+        keywords[2] += kind == BONE_TOKEN_UNREACHABLE;
     }
     CHECK(keywords[0] == 1);
     CHECK(keywords[1] == 2);
     CHECK(keywords[2] == 1);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_REQUIRE), "require") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_PANIC), "panic") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_UNREACHABLE), "unreachable") == 0);
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_REQUIRE), "require") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_PANIC), "panic") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_UNREACHABLE), "unreachable") == 0);
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
 
-    SolStatementId panic_id = SOL_AST_NONE;
-    SolStatementId unreachable_id = SOL_AST_NONE;
-    SolStatementId require_id = SOL_AST_NONE;
+    BoneStatementId panic_id = BONE_AST_NONE;
+    BoneStatementId unreachable_id = BONE_AST_NONE;
+    BoneStatementId require_id = BONE_AST_NONE;
     for (size_t index = 0; index < tree.statement_count; ++index) {
-        if (tree.statements[index].kind == SOL_STATEMENT_PANIC
-            && panic_id == SOL_AST_NONE) panic_id = index;
-        if (tree.statements[index].kind == SOL_STATEMENT_UNREACHABLE) {
+        if (tree.statements[index].kind == BONE_STATEMENT_PANIC
+            && panic_id == BONE_AST_NONE) panic_id = index;
+        if (tree.statements[index].kind == BONE_STATEMENT_UNREACHABLE) {
             unreachable_id = index;
         }
-        if (tree.statements[index].kind == SOL_STATEMENT_REQUIRE) require_id = index;
+        if (tree.statements[index].kind == BONE_STATEMENT_REQUIRE) require_id = index;
     }
     CHECK(panic_id < tree.statement_count);
     CHECK(unreachable_id < tree.statement_count);
@@ -2271,16 +2271,16 @@ static void test_failure_statement_syntax(void) {
             "unreachable"));
     }
     if (require_id < tree.statement_count) {
-        SolStatement *statement = &tree.statements[require_id];
+        BoneStatement *statement = &tree.statements[require_id];
         CHECK(statement->as.require_statement.condition < tree.expression_count);
         CHECK(statement->as.require_statement.fallback_block < tree.expression_count);
         CHECK(tree.expressions[statement->as.require_statement.fallback_block].kind
-            == SOL_EXPR_BLOCK);
+            == BONE_EXPR_BLOCK);
     }
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char malformed[] =
         "module bad_failures\n"
@@ -2288,31 +2288,31 @@ static void test_failure_statement_syntax(void) {
         "function missing_else() -> () { require true {} }\n"
         "function nonblock_fallback() -> () { require true else panic \"bad\" }\n"
         "function expression_position() -> () { return panic \"bad\" }\n";
-    CHECK(sol_source_from_text(&source, "bad_failures.sol", malformed));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    CHECK(bone_source_from_text(&source, "bad_failures.bone", malformed));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 /* Lexes and parses `text`; returns how many diagnostics carry `code`. */
 static size_t parse_diagnostic_count(const char *text, const char *code) {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "probe.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "probe.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     size_t count = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
         count += strcmp(diagnostics.items[index].code, code) == 0 ? 1 : 0;
@@ -2321,10 +2321,10 @@ static size_t parse_diagnostic_count(const char *text, const char *code) {
         CHECK(diagnostics.items[index].span.end <= source.length);
     }
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
     return count;
 }
 
@@ -2332,31 +2332,31 @@ static size_t parse_diagnostic_count(const char *text, const char *code) {
    reported at the first occurrence of `at` with a message containing
    `message`; with `at` NULL, that it has no diagnostic at all. */
 static void check_separator(const char *text, const char *at, const char *message) {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "separators.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "separators.bone", text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     if (at == NULL) {
-        if (diagnostics.count != 0) sol_diagnostics_render_human(stderr, &source, &diagnostics);
+        if (diagnostics.count != 0) bone_diagnostics_render_human(stderr, &source, &diagnostics);
         CHECK(diagnostics.count == 0);
     } else {
         CHECK(diagnostics.count == 1);
         if (diagnostics.count == 1) {
-            CHECK(strcmp(diagnostics.items[0].code, "SOL-PARSE-001") == 0);
+            CHECK(strcmp(diagnostics.items[0].code, "BONE-PARSE-001") == 0);
             CHECK(strstr(diagnostics.items[0].message, message) != NULL);
             CHECK(diagnostics.items[0].span.start == (size_t)(strstr(text, at) - text));
         }
     }
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 /* Statements are separated by newlines; `match` and `recover` arms and the
@@ -2370,7 +2370,7 @@ static void test_sequence_separators(void) {
         "return", statements);
     /* A comma does not separate statements. */
     CHECK(parse_diagnostic_count(
-        "module s\nfunction f() -> Int64 { let x = 1, return x }\n", "SOL-PARSE-011") == 1);
+        "module s\nfunction f() -> Int64 { let x = 1, return x }\n", "BONE-PARSE-011") == 1);
     check_separator("module s\nfunction f() -> Int64 { let x = 1\n    return x }\n",
         NULL, NULL);
     check_separator("module s\nfunction f() -> Int64 { return 1 }\n", NULL, NULL);
@@ -2405,9 +2405,9 @@ static void test_sequence_separators(void) {
     /* A malformed statement is reported for what it is, not also for the
        separator in front of it. */
     CHECK(parse_diagnostic_count(
-        "module s\nfunction f() -> () { let r = 0 .. 3 }\n", "SOL-PARSE-001") == 0);
+        "module s\nfunction f() -> () { let r = 0 .. 3 }\n", "BONE-PARSE-001") == 0);
     CHECK(parse_diagnostic_count(
-        "module s\nfunction f() -> () { let r = 0 .. 3 }\n", "SOL-PARSE-011") == 1);
+        "module s\nfunction f() -> () { let r = 0 .. 3 }\n", "BONE-PARSE-011") == 1);
 }
 
 static void test_failure_effect_syntax(void) {
@@ -2434,43 +2434,43 @@ static void test_failure_effect_syntax(void) {
         "    }\n"
         "    return v + try x.f(y) recover { _ => 1 } + w\n"
         "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "failing.sol", valid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "failing.bone", valid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
     size_t keywords[5] = {0};
     for (size_t index = 0; index < tokens.count; ++index) {
-        SolTokenKind kind = tokens.items[index].kind;
-        keywords[0] += kind == SOL_TOKEN_FAIL;
-        keywords[1] += kind == SOL_TOKEN_TRY;
-        keywords[2] += kind == SOL_TOKEN_RECOVER;
-        keywords[3] += kind == SOL_TOKEN_FAILS;
-        keywords[4] += kind == SOL_TOKEN_WHEN;
+        BoneTokenKind kind = tokens.items[index].kind;
+        keywords[0] += kind == BONE_TOKEN_FAIL;
+        keywords[1] += kind == BONE_TOKEN_TRY;
+        keywords[2] += kind == BONE_TOKEN_RECOVER;
+        keywords[3] += kind == BONE_TOKEN_FAILS;
+        keywords[4] += kind == BONE_TOKEN_WHEN;
     }
     CHECK(keywords[0] == 2);
     CHECK(keywords[1] == 3);
     CHECK(keywords[2] == 2);
     CHECK(keywords[3] == 4);
     CHECK(keywords[4] == 2);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_FAIL), "fail") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_TRY), "try") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_RECOVER), "recover") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_FAILS), "fails") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_WHEN), "when") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_FAIL), "fail") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_TRY), "try") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_RECOVER), "recover") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_FAILS), "fails") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_WHEN), "when") == 0);
     /* The names of the tokens after the removed `?` did not move. */
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_AT), "@") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_ARROW), "->") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_FAT_ARROW), "=>") == 0);
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_AT), "@") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_ARROW), "->") == 0);
+    CHECK(strcmp(bone_token_kind_name(BONE_TOKEN_FAT_ARROW), "=>") == 0);
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
     CHECK(tree.item_count == 2);
 
@@ -2478,8 +2478,8 @@ static void test_failure_effect_syntax(void) {
     size_t error_atoms = 0;
     size_t function_type_atoms = 0;
     for (size_t index = 0; index < tree.type_count; ++index) {
-        if (tree.types[index].kind != SOL_SYNTAX_TYPE_FUNCTION) continue;
-        SolEffectId effect = tree.types[index].first_effect;
+        if (tree.types[index].kind != BONE_SYNTAX_TYPE_FUNCTION) continue;
+        BoneEffectId effect = tree.types[index].first_effect;
         CHECK(effect < tree.effect_count);
         if (effect < tree.effect_count) {
             CHECK(tree.effects[effect].is_fails);
@@ -2489,7 +2489,7 @@ static void test_failure_effect_syntax(void) {
     }
     CHECK(function_type_atoms == 1);
     for (size_t index = 0; index < tree.effect_count; ++index) {
-        const SolEffect *effect = &tree.effects[index];
+        const BoneEffect *effect = &tree.effects[index];
         if (!effect->is_fails) continue;
         ++error_atoms;
         CHECK(!effect->is_pure && effect->has_argument);
@@ -2502,24 +2502,24 @@ static void test_failure_effect_syntax(void) {
     }
     CHECK(error_atoms == 3);
     if (tree.item_count == 2 && tree.items[1].first_effect < tree.effect_count) {
-        const SolEffect *first = &tree.effects[tree.items[1].first_effect];
+        const BoneEffect *first = &tree.effects[tree.items[1].first_effect];
         CHECK(first->is_fails && span_text_equal(&source, first->span, "fails<E>"));
-        const SolEffect *second = first->next < tree.effect_count
+        const BoneEffect *second = first->next < tree.effect_count
             ? &tree.effects[first->next] : first;
         CHECK(second->is_fails && span_text_equal(&source, second->span, "fails<Int64>"));
-        const SolEffect *third = second->next < tree.effect_count
+        const BoneEffect *third = second->next < tree.effect_count
             ? &tree.effects[second->next] : second;
         CHECK(!third->is_fails && span_text_equal(&source, third->name, "panic"));
-        CHECK(third->next == SOL_AST_NONE);
+        CHECK(third->next == BONE_AST_NONE);
     }
 
     /* requires, ensures, then the `fails` clause with its four lines. */
     CHECK(tree.contract_clause_count == 3);
     CHECK(tree.contract_condition_count == 6);
     if (tree.contract_clause_count == 3 && tree.contract_condition_count == 6) {
-        CHECK(tree.contract_clauses[0].kind == SOL_CONTRACT_REQUIRES);
-        CHECK(tree.contract_clauses[1].kind == SOL_CONTRACT_ENSURES);
-        CHECK(tree.contract_clauses[2].kind == SOL_CONTRACT_FAILS);
+        CHECK(tree.contract_clauses[0].kind == BONE_CONTRACT_REQUIRES);
+        CHECK(tree.contract_clauses[1].kind == BONE_CONTRACT_ENSURES);
+        CHECK(tree.contract_clauses[2].kind == BONE_CONTRACT_FAILS);
         CHECK(tree.contract_clauses[2].first_condition == 2);
         /* Guards and error patterns alternate: a guard has an error and a
            condition, a pattern line only its pattern. */
@@ -2530,12 +2530,12 @@ static void test_failure_effect_syntax(void) {
         static const char *const conditions[4] = {"y > 5", NULL, "y == 3", NULL};
         static const char *const patterns[4] = {NULL, "a(n)", NULL, "_"};
         for (size_t line = 0; line < 4; ++line) {
-            const SolContractCondition *condition = &tree.contract_conditions[2 + line];
+            const BoneContractCondition *condition = &tree.contract_conditions[2 + line];
             CHECK(condition->owner_clause == 2);
-            CHECK(condition->next == (line == 3 ? SOL_AST_NONE : 3 + line));
+            CHECK(condition->next == (line == 3 ? BONE_AST_NONE : 3 + line));
             CHECK(span_text_equal(&source, condition->span, lines[line]));
             if (errors[line] != NULL) {
-                CHECK(condition->pattern == SOL_AST_NONE);
+                CHECK(condition->pattern == BONE_AST_NONE);
                 CHECK(condition->error < tree.expression_count);
                 CHECK(condition->expression < tree.expression_count);
                 if (condition->error < tree.expression_count
@@ -2546,8 +2546,8 @@ static void test_failure_effect_syntax(void) {
                         tree.expressions[condition->expression].span, conditions[line]));
                 }
             } else {
-                CHECK(condition->error == SOL_AST_NONE);
-                CHECK(condition->expression == SOL_AST_NONE);
+                CHECK(condition->error == BONE_AST_NONE);
+                CHECK(condition->expression == BONE_AST_NONE);
                 CHECK(condition->pattern < tree.pattern_count);
                 if (condition->pattern < tree.pattern_count) {
                     CHECK(span_text_equal(&source,
@@ -2557,26 +2557,26 @@ static void test_failure_effect_syntax(void) {
         }
         if (tree.contract_conditions[2].error < tree.expression_count) {
             CHECK(tree.expressions[tree.contract_conditions[2].error].kind
-                == SOL_EXPR_CALL);
+                == BONE_EXPR_CALL);
         }
         if (tree.contract_conditions[3].pattern < tree.pattern_count) {
-            const SolPattern *payload
+            const BonePattern *payload
                 = &tree.patterns[tree.contract_conditions[3].pattern];
-            CHECK(payload->kind == SOL_PATTERN_VARIANT);
-            CHECK(payload->first_binding != SOL_AST_NONE);
+            CHECK(payload->kind == BONE_PATTERN_VARIANT);
+            CHECK(payload->first_binding != BONE_AST_NONE);
             CHECK(!payload->has_type);
         }
         if (tree.contract_conditions[5].pattern < tree.pattern_count) {
             CHECK(tree.patterns[tree.contract_conditions[5].pattern].kind
-                == SOL_PATTERN_WILDCARD);
+                == BONE_PATTERN_WILDCARD);
         }
     }
 
     size_t fail_statements = 0;
     for (size_t index = 0; index < tree.statement_count; ++index) {
-        if (tree.statements[index].kind != SOL_STATEMENT_FAIL) continue;
+        if (tree.statements[index].kind != BONE_STATEMENT_FAIL) continue;
         ++fail_statements;
-        SolExprId error = tree.statements[index].as.fail_statement.error;
+        BoneExprId error = tree.statements[index].as.fail_statement.error;
         CHECK(error < tree.expression_count);
         CHECK(tree.statements[index].span.start < tree.expressions[error].span.start);
         CHECK(tree.statements[index].span.end == tree.expressions[error].span.end);
@@ -2587,16 +2587,16 @@ static void test_failure_effect_syntax(void) {
     size_t recovered = 0;
     size_t arms = 0;
     size_t guards = 0;
-    SolExprId recovered_try = SOL_AST_NONE;
+    BoneExprId recovered_try = BONE_AST_NONE;
     for (size_t index = 0; index < tree.expression_count; ++index) {
-        const SolExpr *expression = &tree.expressions[index];
-        if (expression->kind != SOL_EXPR_TRY) continue;
-        CHECK(tree.expressions[expression->as.try_expr.call].kind == SOL_EXPR_CALL);
+        const BoneExpr *expression = &tree.expressions[index];
+        if (expression->kind != BONE_EXPR_TRY) continue;
+        CHECK(tree.expressions[expression->as.try_expr.call].kind == BONE_EXPR_CALL);
         CHECK(expression->span.start
             < tree.expressions[expression->as.try_expr.call].span.start);
         if (!expression->as.try_expr.has_recover) {
             ++plain;
-            CHECK(expression->as.try_expr.first_arm == SOL_AST_NONE);
+            CHECK(expression->as.try_expr.first_arm == BONE_AST_NONE);
             CHECK(expression->span.end
                 == tree.expressions[expression->as.try_expr.call].span.end);
             continue;
@@ -2604,12 +2604,12 @@ static void test_failure_effect_syntax(void) {
         ++recovered;
         recovered_try = index;
         size_t steps = 0;
-        for (SolMatchArmId arm = expression->as.try_expr.first_arm;
-            arm != SOL_AST_NONE && arm < tree.match_arm_count
+        for (BoneMatchArmId arm = expression->as.try_expr.first_arm;
+            arm != BONE_AST_NONE && arm < tree.match_arm_count
                 && steps++ < tree.match_arm_count;
             arm = tree.match_arms[arm].next) {
             ++arms;
-            guards += tree.match_arms[arm].guard != SOL_AST_NONE ? 1 : 0;
+            guards += tree.match_arms[arm].guard != BONE_AST_NONE ? 1 : 0;
             CHECK(tree.match_arms[arm].pattern < tree.pattern_count);
             CHECK(tree.match_arms[arm].value < tree.expression_count);
         }
@@ -2621,18 +2621,18 @@ static void test_failure_effect_syntax(void) {
     /* `try` binds tighter than `+`: the sum's operands are the tries. */
     CHECK(tree.expressions[recovered_try].span.end < source.length);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 /* Finds the `fails` clause of the only function that has one. */
-static SolContractClauseId find_fails_clause(const SolSyntaxTree *tree) {
+static BoneContractClauseId find_fails_clause(const BoneSyntaxTree *tree) {
     for (size_t index = 0; index < tree->contract_clause_count; ++index) {
-        if (tree->contract_clauses[index].kind == SOL_CONTRACT_FAILS) return index;
+        if (tree->contract_clauses[index].kind == BONE_CONTRACT_FAILS) return index;
     }
-    return SOL_AST_NONE;
+    return BONE_AST_NONE;
 }
 
 static void test_fails_guard_lines(void) {
@@ -2673,36 +2673,36 @@ static void test_fails_guard_lines(void) {
         {"_", NULL, NULL, "_"},
     };
     static const size_t expected_count = sizeof expected / sizeof expected[0];
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "guards.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "guards.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
-    SolContractClauseId clause = find_fails_clause(&tree);
-    CHECK(clause != SOL_AST_NONE);
+    BoneContractClauseId clause = find_fails_clause(&tree);
+    CHECK(clause != BONE_AST_NONE);
     size_t line = 0;
-    SolContractConditionId first_guard = SOL_AST_NONE;
-    SolContractConditionId first_pattern = SOL_AST_NONE;
-    for (SolContractConditionId condition_id = clause == SOL_AST_NONE
-            ? SOL_AST_NONE : tree.contract_clauses[clause].first_condition;
-        condition_id != SOL_AST_NONE && condition_id < tree.contract_condition_count
+    BoneContractConditionId first_guard = BONE_AST_NONE;
+    BoneContractConditionId first_pattern = BONE_AST_NONE;
+    for (BoneContractConditionId condition_id = clause == BONE_AST_NONE
+            ? BONE_AST_NONE : tree.contract_clauses[clause].first_condition;
+        condition_id != BONE_AST_NONE && condition_id < tree.contract_condition_count
             && line < expected_count;
         condition_id = tree.contract_conditions[condition_id].next, ++line) {
-        const SolContractCondition *condition = &tree.contract_conditions[condition_id];
+        const BoneContractCondition *condition = &tree.contract_conditions[condition_id];
         CHECK(span_text_equal(&source, condition->span, expected[line].line));
         if (expected[line].error != NULL) {
-            if (first_guard == SOL_AST_NONE) first_guard = condition_id;
-            CHECK(condition->pattern == SOL_AST_NONE);
+            if (first_guard == BONE_AST_NONE) first_guard = condition_id;
+            CHECK(condition->pattern == BONE_AST_NONE);
             CHECK(condition->error < tree.expression_count);
             CHECK(condition->expression < tree.expression_count);
             if (condition->error < tree.expression_count
@@ -2717,9 +2717,9 @@ static void test_fails_guard_lines(void) {
                     == tree.expressions[condition->expression].span.end);
             }
         } else {
-            if (first_pattern == SOL_AST_NONE) first_pattern = condition_id;
-            CHECK(condition->error == SOL_AST_NONE);
-            CHECK(condition->expression == SOL_AST_NONE);
+            if (first_pattern == BONE_AST_NONE) first_pattern = condition_id;
+            CHECK(condition->error == BONE_AST_NONE);
+            CHECK(condition->expression == BONE_AST_NONE);
             CHECK(condition->pattern < tree.pattern_count);
             if (condition->pattern < tree.pattern_count) {
                 CHECK(span_text_equal(&source,
@@ -2730,38 +2730,38 @@ static void test_fails_guard_lines(void) {
     }
     CHECK(line == expected_count);
     /* The kinds of the errors: a tuple, a record literal, a variant call. */
-    for (SolContractConditionId condition_id = first_guard;
-        condition_id != SOL_AST_NONE && condition_id < tree.contract_condition_count;
+    for (BoneContractConditionId condition_id = first_guard;
+        condition_id != BONE_AST_NONE && condition_id < tree.contract_condition_count;
         condition_id = tree.contract_conditions[condition_id].next) {
-        SolExprId error = tree.contract_conditions[condition_id].error;
+        BoneExprId error = tree.contract_conditions[condition_id].error;
         if (error >= tree.expression_count) continue;
         if (span_text_equal(&source, tree.expressions[error].span, "(x, y)")) {
-            CHECK(tree.expressions[error].kind == SOL_EXPR_TUPLE);
+            CHECK(tree.expressions[error].kind == BONE_EXPR_TUPLE);
         } else if (span_text_equal(&source, tree.expressions[error].span, "R { code = x }")) {
-            CHECK(tree.expressions[error].kind == SOL_EXPR_RECORD);
+            CHECK(tree.expressions[error].kind == BONE_EXPR_RECORD);
         } else if (span_text_equal(&source, tree.expressions[error].span, "E.a(x)")) {
-            CHECK(tree.expressions[error].kind == SOL_EXPR_CALL);
+            CHECK(tree.expressions[error].kind == BONE_EXPR_CALL);
         }
     }
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 /* The arm of the only `try … recover` whose pattern starts with `text`. */
-static const SolMatchArm *find_recover_arm(
-    const SolSource *source,
-    const SolSyntaxTree *tree,
+static const BoneMatchArm *find_recover_arm(
+    const BoneSource *source,
+    const BoneSyntaxTree *tree,
     const char *text
 ) {
     for (size_t index = 0; index < tree->expression_count; ++index) {
-        const SolExpr *expression = &tree->expressions[index];
-        if (expression->kind != SOL_EXPR_TRY) continue;
-        for (SolMatchArmId arm = expression->as.try_expr.first_arm;
-            arm != SOL_AST_NONE && arm < tree->match_arm_count;
+        const BoneExpr *expression = &tree->expressions[index];
+        if (expression->kind != BONE_EXPR_TRY) continue;
+        for (BoneMatchArmId arm = expression->as.try_expr.first_arm;
+            arm != BONE_AST_NONE && arm < tree->match_arm_count;
             arm = tree->match_arms[arm].next) {
-            const SolPattern *pattern = &tree->patterns[tree->match_arms[arm].pattern];
+            const BonePattern *pattern = &tree->patterns[tree->match_arms[arm].pattern];
             if (span_text_equal(source, pattern->span, text)) return &tree->match_arms[arm];
         }
     }
@@ -2788,39 +2788,39 @@ static void test_recover_typed_patterns(void) {
     /* Per typed arm: its pattern, kind, name and written type. */
     static const struct {
         const char *pattern;
-        SolPatternKind kind;
+        BonePatternKind kind;
         const char *name;
         const char *type;
     } expected[] = {
-        {"whole: E", SOL_PATTERN_BINDING, "whole", "E"},
-        {"_: Text", SOL_PATTERN_BINDING, "_", "Text"},
-        {"()", SOL_PATTERN_WILDCARD, NULL, "()"},
-        {"pair: (Int64, Text)", SOL_PATTERN_BINDING, "pair", "(Int64, Text)"},
-        {"missing: Option<Int64>", SOL_PATTERN_BINDING, "missing", "Option<Int64>"},
+        {"whole: E", BONE_PATTERN_BINDING, "whole", "E"},
+        {"_: Text", BONE_PATTERN_BINDING, "_", "Text"},
+        {"()", BONE_PATTERN_WILDCARD, NULL, "()"},
+        {"pair: (Int64, Text)", BONE_PATTERN_BINDING, "pair", "(Int64, Text)"},
+        {"missing: Option<Int64>", BONE_PATTERN_BINDING, "missing", "Option<Int64>"},
     };
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "typed.sol", source_text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    if (sol_diagnostics_has_errors(&diagnostics)) {
-        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "typed.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    if (bone_diagnostics_has_errors(&diagnostics)) {
+        bone_diagnostics_render_human(stderr, &source, &diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
     for (size_t index = 0; index < sizeof expected / sizeof expected[0]; ++index) {
-        const SolMatchArm *arm = find_recover_arm(&source, &tree, expected[index].pattern);
+        const BoneMatchArm *arm = find_recover_arm(&source, &tree, expected[index].pattern);
         CHECK(arm != NULL);
         if (arm == NULL) continue;
-        const SolPattern *pattern = &tree.patterns[arm->pattern];
+        const BonePattern *pattern = &tree.patterns[arm->pattern];
         CHECK(pattern->kind == expected[index].kind);
         CHECK(pattern->has_type);
-        CHECK(pattern->first_binding == SOL_AST_NONE);
+        CHECK(pattern->first_binding == BONE_AST_NONE);
         CHECK(arm->span.start == pattern->span.start);
         if (expected[index].name != NULL) {
             CHECK(span_text_equal(&source, pattern->name, expected[index].name));
@@ -2835,20 +2835,20 @@ static void test_recover_typed_patterns(void) {
         }
     }
     /* Untyped arms are as before. */
-    const SolMatchArm *variant = find_recover_arm(&source, &tree, "a(n)");
-    const SolMatchArm *bare = find_recover_arm(&source, &tree, "b");
+    const BoneMatchArm *variant = find_recover_arm(&source, &tree, "a(n)");
+    const BoneMatchArm *bare = find_recover_arm(&source, &tree, "b");
     CHECK(variant != NULL && bare != NULL);
     if (bare != NULL) CHECK(!tree.patterns[bare->pattern].has_type);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     /* `name: Type` is not a pattern of a match arm. */
     CHECK(parse_diagnostic_count(
         "module typed_match\n"
         "function f(x: Int64) -> Int64 { return match x { value: Int64 => value } }\n",
-        "SOL-PARSE-001") == 1);
+        "BONE-PARSE-001") == 1);
 }
 
 static void test_failure_effect_diagnostics(void) {
@@ -2857,27 +2857,27 @@ static void test_failure_effect_diagnostics(void) {
         "module order\n"
         "function ordered(value: Int64) -> Bool effects { fails<Int64> }\n"
         "requires { true } ensures { true } fails { Int64 } { return true }\n",
-        "SOL-PARSE-009") == 0);
+        "BONE-PARSE-009") == 0);
     CHECK(parse_diagnostic_count(
         "module order\n"
         "function early(value: Int64) -> Bool fails { Int64 } ensures { true }\n"
         "{ return true }\n",
-        "SOL-PARSE-009") == 1);
+        "BONE-PARSE-009") == 1);
     CHECK(parse_diagnostic_count(
         "module order\n"
         "function early(value: Int64) -> Bool fails { Int64 } requires { true }\n"
         "{ return true }\n",
-        "SOL-PARSE-009") == 1);
+        "BONE-PARSE-009") == 1);
     CHECK(parse_diagnostic_count(
         "module order\n"
         "function early(value: Int64) -> Bool fails { Int64 }\n"
         "effects { fails<Int64> } { return true }\n",
-        "SOL-PARSE-009") == 1);
+        "BONE-PARSE-009") == 1);
     CHECK(parse_diagnostic_count(
         "module order\n"
         "function twice(value: Int64) -> Bool effects { fails<Int64> }\n"
         "fails { Int64 } fails { Int64 } { return true }\n",
-        "SOL-PARSE-008") == 1);
+        "BONE-PARSE-008") == 1);
 
     /* `try` goes directly before a call, and `recover` needs an arm. */
     static const char misplaced_try[] =
@@ -2890,51 +2890,51 @@ static void test_failure_effect_diagnostics(void) {
         "    let e = try x.f(1) recover { _ if x > 0 => 1, Int64 => 2 }\n"
         "    return 1\n"
         "}\n";
-    CHECK(parse_diagnostic_count(misplaced_try, "SOL-PARSE-027") == 3);
-    CHECK(parse_diagnostic_count(misplaced_try, "SOL-PARSE-011") == 0);
+    CHECK(parse_diagnostic_count(misplaced_try, "BONE-PARSE-027") == 3);
+    CHECK(parse_diagnostic_count(misplaced_try, "BONE-PARSE-011") == 0);
     CHECK(parse_diagnostic_count(
         "module tries\n"
         "function f(x: Int64) -> Int64 { return try f(x) recover { Int64 => } }\n",
-        "SOL-PARSE-011") == 1);
+        "BONE-PARSE-011") == 1);
 
     /* The condition and the error of a guard see the entry state only. */
     CHECK(parse_diagnostic_count(
         "module entry_state\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { 1 when result == 1, 2 when old(value) == 1 } { return 1 }\n",
-        "SOL-PARSE-017") == 2);
+        "BONE-PARSE-017") == 2);
     CHECK(parse_diagnostic_count(
         "module entry_state\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { result when value > 1, old(value) when value > 2 } { return 1 }\n",
-        "SOL-PARSE-017") == 2);
+        "BONE-PARSE-017") == 2);
     CHECK(parse_diagnostic_count(
         "module separators\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { 1 when value > 0 Int64 } { return 1 }\n",
-        "SOL-PARSE-017") == 1);
+        "BONE-PARSE-017") == 1);
     CHECK(parse_diagnostic_count(
         "module missing_condition\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { 1 when } { return 1 }\n",
-        "SOL-PARSE-011") == 1);
+        "BONE-PARSE-011") == 1);
     /* A line that is not exactly a pattern is a guard and needs `when`. */
     CHECK(parse_diagnostic_count(
         "module missing_when\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { value + 1 } { return 1 }\n",
-        "SOL-PARSE-001") == 1);
+        "BONE-PARSE-001") == 1);
     CHECK(parse_diagnostic_count(
         "module missing_when\n"
         "enum E { a }\n"
         "function f(value: Int64) -> Int64 effects { fails<E> }\n"
         "fails { E.a } { return 1 }\n",
-        "SOL-PARSE-001") == 1);
+        "BONE-PARSE-001") == 1);
     CHECK(parse_diagnostic_count(
         "module missing_when\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { Int64 Int64 } { return 1 }\n",
-        "SOL-PARSE-001") == 1);
+        "BONE-PARSE-001") == 1);
     /* A new line that has a `when` starts the next guard even when it
        begins with `(`, also after a pattern line that is a bare name. */
     CHECK(parse_diagnostic_count(
@@ -2946,39 +2946,39 @@ static void test_failure_effect_diagnostics(void) {
         "    b\n"
         "    (x, y) when x > y\n"
         "} { return x }\n",
-        "SOL-PARSE-001") == 0);
+        "BONE-PARSE-001") == 0);
     CHECK(parse_diagnostic_count(
         "module pattern_lines\n"
         "enum E { a(n: Int64), b }\n"
         "function f(value: Int64) -> Int64 effects { fails<E> }\n"
         "fails { a(_), b } { return 1 }\n",
-        "SOL-PARSE-001") == 0);
+        "BONE-PARSE-001") == 0);
     /* `when` belongs to `fails` lines; the removed outcome qualifiers are
        no longer contract syntax. */
     CHECK(parse_diagnostic_count(
         "module foreign_when\n"
         "function f(value: Int64) -> Int64 requires { value > 0 when true } { return 1 }\n",
-        "SOL-PARSE-017") >= 1);
+        "BONE-PARSE-017") >= 1);
     CHECK(parse_diagnostic_count(
         "module qualifiers\n"
         "function f(value: Int64) -> Int64 ensures { success => true } { return 1 }\n",
-        "SOL-PARSE-017") >= 1);
+        "BONE-PARSE-017") >= 1);
     /* A refinement's `fails` takes the error a failed construction fails
        with; it cannot be left empty or run into the next declaration. */
     CHECK(parse_diagnostic_count(
         "module refinement\n"
         "type P = refined Int64 where true fails\n",
-        "SOL-PARSE-011") == 1);
+        "BONE-PARSE-011") == 1);
     CHECK(parse_diagnostic_count(
         "module refinement\n"
         "type P = refined Int64 where true fails\n"
         "function f() -> Int64 { return 1 }\n",
-        "SOL-PARSE-011") == 1);
+        "BONE-PARSE-011") == 1);
     CHECK(parse_diagnostic_count(
         "module refinement\n"
         "type P = refined Int64 where true fails\n"
         "type Q = distinct Int64\n",
-        "SOL-PARSE-011") == 1);
+        "BONE-PARSE-011") == 1);
     CHECK(parse_has_code(
         "module refinement\n"
         "enum E { negative }\n"
@@ -2988,19 +2988,19 @@ static void test_failure_effect_diagnostics(void) {
     /* `fails` needs its error type, and `fail` its error. */
     CHECK(parse_diagnostic_count(
         "module atom\nfunction f() -> Int64 effects { fails } { return 1 }\n",
-        "SOL-PARSE-001") == 1);
+        "BONE-PARSE-001") == 1);
     CHECK(parse_diagnostic_count(
         "module atom\nfunction f() -> Int64 effects { fails<> } { return 1 }\n",
-        "SOL-PARSE-001") == 1);
+        "BONE-PARSE-001") == 1);
     CHECK(parse_diagnostic_count(
         "module statement\nfunction f() -> Int64 { fail }\n",
-        "SOL-PARSE-011") == 1);
+        "BONE-PARSE-011") == 1);
     /* A predicate has no statements that leave the function. */
     CHECK(parse_diagnostic_count(
         "module predicate\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "requires { if value > 0 { true } else { fail 1 } } { return 1 }\n",
-        "SOL-PARSE-022") == 1);
+        "BONE-PARSE-022") == 1);
 
     /* The five new words are reserved everywhere a name is expected. */
     static const char *const words[5] = {"fail", "try", "recover", "fails", "when"};
@@ -3008,35 +3008,35 @@ static void test_failure_effect_diagnostics(void) {
         char text[256];
         (void)snprintf(text, sizeof(text),
             "module reserved\nfunction %s() -> Int64 { return 1 }\n", words[word]);
-        CHECK(parse_diagnostic_count(text, "SOL-PARSE-001") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 1);
         (void)snprintf(text, sizeof(text),
             "module reserved\nfunction f(%s: Int64) -> Int64 { return 1 }\n", words[word]);
-        CHECK(parse_diagnostic_count(text, "SOL-PARSE-001") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 1);
         (void)snprintf(text, sizeof(text),
             "module reserved\nrecord R { %s: Int64 }\n", words[word]);
-        CHECK(parse_diagnostic_count(text, "SOL-PARSE-001") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 1);
         (void)snprintf(text, sizeof(text),
             "module reserved\nfunction f() -> Int64 { let %s = 1\nreturn 1 }\n", words[word]);
-        CHECK(parse_diagnostic_count(text, "SOL-PARSE-001") >= 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") >= 1);
         (void)snprintf(text, sizeof(text),
             "module reserved\nfunction f(x: Int64) -> Int64 { return x.%s }\n", words[word]);
-        CHECK(parse_diagnostic_count(text, "SOL-PARSE-001") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 1);
     }
 
     /* `?` is no token any more. */
     static const char question[] =
         "module question\nfunction f(x: Int64) -> Int64 { return x? }\n";
-    CHECK(parse_diagnostic_count(question, "SOL-LEX-001") == 1);
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    CHECK(sol_source_from_text(&source, "question.sol", question));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    CHECK(parse_diagnostic_count(question, "BONE-LEX-001") == 1);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    CHECK(bone_source_from_text(&source, "question.bone", question));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
     size_t invalid = 0;
     for (size_t index = 0; index < tokens.count; ++index) {
-        if (tokens.items[index].kind != SOL_TOKEN_INVALID) continue;
+        if (tokens.items[index].kind != BONE_TOKEN_INVALID) continue;
         ++invalid;
         CHECK(span_text_equal(&source, tokens.items[index].span, "?"));
     }
@@ -3045,9 +3045,9 @@ static void test_failure_effect_diagnostics(void) {
     if (diagnostics.count == 1) {
         CHECK(span_text_equal(&source, diagnostics.items[0].span, "?"));
     }
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 static void test_tuple_syntax(void) {
@@ -3062,30 +3062,30 @@ static void test_tuple_syntax(void) {
         "function wide(value: Int64) -> Int64 { return "
         "(value,value,value,value,value,value,value,value,"
         "value,value,value,value,value,value,value,value,).15 }\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "tuples.sol", valid));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "tuples.bone", valid));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
 
     size_t tuples = 0;
     size_t numeric_fields = 0;
-    SolExprId first_tuple = SOL_AST_NONE;
-    SolExprId second_tuple = SOL_AST_NONE;
+    BoneExprId first_tuple = BONE_AST_NONE;
+    BoneExprId second_tuple = BONE_AST_NONE;
     for (size_t index = 0; index < tree.expression_count; ++index) {
-        const SolExpr *expression = &tree.expressions[index];
-        if (expression->kind == SOL_EXPR_TUPLE) {
-            if (first_tuple == SOL_AST_NONE) first_tuple = index;
-            else if (second_tuple == SOL_AST_NONE) second_tuple = index;
+        const BoneExpr *expression = &tree.expressions[index];
+        if (expression->kind == BONE_EXPR_TUPLE) {
+            if (first_tuple == BONE_AST_NONE) first_tuple = index;
+            else if (second_tuple == BONE_AST_NONE) second_tuple = index;
             ++tuples;
-        } else if (expression->kind == SOL_EXPR_FIELD
+        } else if (expression->kind == BONE_EXPR_FIELD
             && (span_text_equal(&source, expression->as.field.name, "0")
                 || span_text_equal(&source, expression->as.field.name, "1")
                 || span_text_equal(&source, expression->as.field.name, "15"))) {
@@ -3095,19 +3095,19 @@ static void test_tuple_syntax(void) {
     CHECK(tuples == 5);
     CHECK(numeric_fields == 3);
     size_t tuple_types = 0;
-    SolTypeId first_tuple_type = SOL_AST_NONE;
+    BoneTypeId first_tuple_type = BONE_AST_NONE;
     for (size_t index = 0; index < tree.type_count; ++index) {
-        if (tree.types[index].kind == SOL_SYNTAX_TYPE_TUPLE) {
-            if (first_tuple_type == SOL_AST_NONE) first_tuple_type = index;
+        if (tree.types[index].kind == BONE_SYNTAX_TYPE_TUPLE) {
+            if (first_tuple_type == BONE_AST_NONE) first_tuple_type = index;
             ++tuple_types;
         }
     }
     CHECK(tuple_types == 2);
 
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 
     static const char malformed[] =
         "module bad_tuples\n"
@@ -3122,16 +3122,16 @@ static void test_tuple_syntax(void) {
         "function leading_zero(value: (Int64, Int64)) -> Int64 { return value.00 }\n"
         "function delimiter() -> () { let bad = (1, 2] }\n"
         "function recovered() -> () { let good = (1, 2,) }\n";
-    CHECK(sol_source_from_text(&source, "bad_tuples.sol", malformed));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    CHECK(bone_source_from_text(&source, "bad_tuples.bone", malformed));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     size_t tuple_errors = 0;
     for (size_t index = 0; index < diagnostics.count; ++index) {
-        tuple_errors += strcmp(diagnostics.items[index].code, "SOL-PARSE-024") == 0;
+        tuple_errors += strcmp(diagnostics.items[index].code, "BONE-PARSE-024") == 0;
     }
     CHECK(tuple_errors >= 7);
     bool recovered = false;
@@ -3139,74 +3139,74 @@ static void test_tuple_syntax(void) {
         recovered = recovered || span_text_equal(&source, tree.items[index].name, "recovered");
     }
     CHECK(recovered);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
 }
 
 /* A parsed source whose first item is a function: the data layer tests look
    at the statements of its body in order. */
 typedef struct {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
     bool clean;
 } DataParse;
 
 static void data_parse_open(DataParse *parse, const char *text) {
-    CHECK(sol_source_from_text(&parse->source, "data.sol", text));
-    sol_tokens_init(&parse->tokens);
-    sol_diagnostics_init(&parse->diagnostics);
-    sol_syntax_tree_init(&parse->tree);
-    CHECK(sol_lex(&parse->source, &parse->tokens, &parse->diagnostics));
-    sol_parse(&parse->source, &parse->tokens, &parse->tree, &parse->diagnostics);
-    parse->clean = !sol_diagnostics_has_errors(&parse->diagnostics);
+    CHECK(bone_source_from_text(&parse->source, "data.bone", text));
+    bone_tokens_init(&parse->tokens);
+    bone_diagnostics_init(&parse->diagnostics);
+    bone_syntax_tree_init(&parse->tree);
+    CHECK(bone_lex(&parse->source, &parse->tokens, &parse->diagnostics));
+    bone_parse(&parse->source, &parse->tokens, &parse->tree, &parse->diagnostics);
+    parse->clean = !bone_diagnostics_has_errors(&parse->diagnostics);
     if (parse->clean) {
         check_ast_links(&parse->tree);
     }
 }
 
 static void data_parse_close(DataParse *parse) {
-    sol_syntax_tree_free(&parse->tree);
-    sol_diagnostics_free(&parse->diagnostics);
-    sol_tokens_free(&parse->tokens);
-    sol_source_free(&parse->source);
+    bone_syntax_tree_free(&parse->tree);
+    bone_diagnostics_free(&parse->diagnostics);
+    bone_tokens_free(&parse->tokens);
+    bone_source_free(&parse->source);
 }
 
 /* The statement at a position in the body of the first item, or NULL. */
-static const SolStatement *data_statement(const DataParse *parse, size_t position) {
+static const BoneStatement *data_statement(const DataParse *parse, size_t position) {
     if (parse->tree.item_count == 0) return NULL;
-    SolExprId body = parse->tree.items[0].body;
+    BoneExprId body = parse->tree.items[0].body;
     if (body >= parse->tree.expression_count
-        || parse->tree.expressions[body].kind != SOL_EXPR_BLOCK) return NULL;
-    SolStatementId id = parse->tree.expressions[body].as.block.first_statement;
-    for (size_t index = 0; index < position && id != SOL_AST_NONE; ++index) {
+        || parse->tree.expressions[body].kind != BONE_EXPR_BLOCK) return NULL;
+    BoneStatementId id = parse->tree.expressions[body].as.block.first_statement;
+    for (size_t index = 0; index < position && id != BONE_AST_NONE; ++index) {
         id = parse->tree.statements[id].next;
     }
     return id < parse->tree.statement_count ? &parse->tree.statements[id] : NULL;
 }
 
 /* The value of the `let` at a position in the body of the first item. */
-static const SolExpr *data_let_value(const DataParse *parse, size_t position) {
-    const SolStatement *statement = data_statement(parse, position);
-    if (statement == NULL || (statement->kind != SOL_STATEMENT_LET
-            && statement->kind != SOL_STATEMENT_VAR)) return NULL;
-    SolExprId value = statement->as.let_statement.value;
+static const BoneExpr *data_let_value(const DataParse *parse, size_t position) {
+    const BoneStatement *statement = data_statement(parse, position);
+    if (statement == NULL || (statement->kind != BONE_STATEMENT_LET
+            && statement->kind != BONE_STATEMENT_VAR)) return NULL;
+    BoneExprId value = statement->as.let_statement.value;
     return value < parse->tree.expression_count ? &parse->tree.expressions[value] : NULL;
 }
 
-static size_t data_argument_count(const SolSyntaxTree *tree, SolArgumentId first) {
+static size_t data_argument_count(const BoneSyntaxTree *tree, BoneArgumentId first) {
     size_t count = 0;
-    for (SolArgumentId id = first; id != SOL_AST_NONE && count <= tree->argument_count;
+    for (BoneArgumentId id = first; id != BONE_AST_NONE && count <= tree->argument_count;
         id = tree->arguments[id].next) ++count;
     return count;
 }
 
-static bool data_is_path(const DataParse *parse, SolExprId id, const char *name) {
+static bool data_is_path(const DataParse *parse, BoneExprId id, const char *name) {
     return id < parse->tree.expression_count
-        && parse->tree.expressions[id].kind == SOL_EXPR_PATH
+        && parse->tree.expressions[id].kind == BONE_EXPR_PATH
         && span_text_equal(&parse->source, parse->tree.expressions[id].span, name);
 }
 
@@ -3225,53 +3225,53 @@ static void test_collection_literal_syntax(void) {
         "    ]\n"
         "}\n");
     CHECK(parse.clean);
-    const SolExpr *pair = data_let_value(&parse, 0);
-    CHECK(pair != NULL && pair->kind == SOL_EXPR_COLLECTION);
-    if (pair != NULL && pair->kind == SOL_EXPR_COLLECTION) {
+    const BoneExpr *pair = data_let_value(&parse, 0);
+    CHECK(pair != NULL && pair->kind == BONE_EXPR_COLLECTION);
+    if (pair != NULL && pair->kind == BONE_EXPR_COLLECTION) {
         CHECK(!pair->as.collection.is_map);
         CHECK(data_argument_count(&parse.tree, pair->as.collection.first_element) == 2);
-        SolArgumentId first = pair->as.collection.first_element;
+        BoneArgumentId first = pair->as.collection.first_element;
         CHECK(data_is_path(&parse, parse.tree.arguments[first].value, "a"));
         CHECK(data_is_path(&parse,
             parse.tree.arguments[parse.tree.arguments[first].next].value, "b"));
         CHECK(span_text_equal(&parse.source, pair->span, "[a, b]"));
     }
-    const SolExpr *empty = data_let_value(&parse, 1);
-    CHECK(empty != NULL && empty->kind == SOL_EXPR_COLLECTION);
-    if (empty != NULL && empty->kind == SOL_EXPR_COLLECTION) {
+    const BoneExpr *empty = data_let_value(&parse, 1);
+    CHECK(empty != NULL && empty->kind == BONE_EXPR_COLLECTION);
+    if (empty != NULL && empty->kind == BONE_EXPR_COLLECTION) {
         CHECK(!empty->as.collection.is_map);
-        CHECK(empty->as.collection.first_element == SOL_AST_NONE);
+        CHECK(empty->as.collection.first_element == BONE_AST_NONE);
     }
     /* A map's arguments alternate key and value. */
-    const SolExpr *stock = data_let_value(&parse, 2);
-    CHECK(stock != NULL && stock->kind == SOL_EXPR_COLLECTION);
-    if (stock != NULL && stock->kind == SOL_EXPR_COLLECTION) {
+    const BoneExpr *stock = data_let_value(&parse, 2);
+    CHECK(stock != NULL && stock->kind == BONE_EXPR_COLLECTION);
+    if (stock != NULL && stock->kind == BONE_EXPR_COLLECTION) {
         CHECK(stock->as.collection.is_map);
         CHECK(data_argument_count(&parse.tree, stock->as.collection.first_element) == 4);
-        SolArgumentId key = stock->as.collection.first_element;
-        SolArgumentId value = parse.tree.arguments[key].next;
+        BoneArgumentId key = stock->as.collection.first_element;
+        BoneArgumentId value = parse.tree.arguments[key].next;
         CHECK(parse.tree.expressions[parse.tree.arguments[key].value].kind
-            == SOL_EXPR_STRING);
+            == BONE_EXPR_STRING);
         CHECK(data_is_path(&parse, parse.tree.arguments[value].value, "a"));
     }
-    const SolExpr *none = data_let_value(&parse, 3);
-    CHECK(none != NULL && none->kind == SOL_EXPR_COLLECTION);
-    if (none != NULL && none->kind == SOL_EXPR_COLLECTION) {
+    const BoneExpr *none = data_let_value(&parse, 3);
+    CHECK(none != NULL && none->kind == BONE_EXPR_COLLECTION);
+    if (none != NULL && none->kind == BONE_EXPR_COLLECTION) {
         CHECK(none->as.collection.is_map);
-        CHECK(none->as.collection.first_element == SOL_AST_NONE);
+        CHECK(none->as.collection.first_element == BONE_AST_NONE);
     }
-    const SolExpr *trailing = data_let_value(&parse, 4);
-    CHECK(trailing != NULL && trailing->kind == SOL_EXPR_COLLECTION);
-    if (trailing != NULL && trailing->kind == SOL_EXPR_COLLECTION) {
+    const BoneExpr *trailing = data_let_value(&parse, 4);
+    CHECK(trailing != NULL && trailing->kind == BONE_EXPR_COLLECTION);
+    if (trailing != NULL && trailing->kind == BONE_EXPR_COLLECTION) {
         CHECK(data_argument_count(&parse.tree, trailing->as.collection.first_element) == 2);
     }
     data_parse_close(&parse);
 
     /* One literal cannot mix list elements and map entries. */
     CHECK(parse_has_code("module mixed\nfunction f() -> () { let bad = [1, 2: 3] }\n",
-        "SOL-PARSE-029"));
+        "BONE-PARSE-029"));
     CHECK(parse_has_code("module mixed\nfunction f() -> () { let bad = [1: 2, 3] }\n",
-        "SOL-PARSE-029"));
+        "BONE-PARSE-029"));
 }
 
 static void test_index_syntax(void) {
@@ -3285,34 +3285,34 @@ static void test_index_syntax(void) {
         "    let shifted = xs[i + 1]\n"
         "}\n");
     CHECK(parse.clean);
-    const SolExpr *one = data_let_value(&parse, 0);
-    CHECK(one != NULL && one->kind == SOL_EXPR_BINARY
-        && one->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
-    if (one != NULL && one->kind == SOL_EXPR_BINARY) {
+    const BoneExpr *one = data_let_value(&parse, 0);
+    CHECK(one != NULL && one->kind == BONE_EXPR_BINARY
+        && one->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET);
+    if (one != NULL && one->kind == BONE_EXPR_BINARY) {
         CHECK(data_is_path(&parse, one->as.binary.left, "xs"));
         CHECK(data_is_path(&parse, one->as.binary.right, "i"));
         CHECK(span_text_equal(&parse.source, one->span, "xs[i]"));
     }
     /* `grid[r][c]` indexes the result of `grid[r]`. */
-    const SolExpr *cell = data_let_value(&parse, 1);
-    CHECK(cell != NULL && cell->kind == SOL_EXPR_BINARY
-        && cell->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
-    if (cell != NULL && cell->kind == SOL_EXPR_BINARY) {
+    const BoneExpr *cell = data_let_value(&parse, 1);
+    CHECK(cell != NULL && cell->kind == BONE_EXPR_BINARY
+        && cell->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET);
+    if (cell != NULL && cell->kind == BONE_EXPR_BINARY) {
         CHECK(data_is_path(&parse, cell->as.binary.right, "c"));
-        const SolExpr *row = &parse.tree.expressions[cell->as.binary.left];
-        CHECK(row->kind == SOL_EXPR_BINARY
-            && row->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
-        if (row->kind == SOL_EXPR_BINARY) {
+        const BoneExpr *row = &parse.tree.expressions[cell->as.binary.left];
+        CHECK(row->kind == BONE_EXPR_BINARY
+            && row->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET);
+        if (row->kind == BONE_EXPR_BINARY) {
             CHECK(data_is_path(&parse, row->as.binary.left, "grid"));
             CHECK(data_is_path(&parse, row->as.binary.right, "r"));
         }
     }
-    const SolExpr *shifted = data_let_value(&parse, 2);
-    CHECK(shifted != NULL && shifted->kind == SOL_EXPR_BINARY
-        && shifted->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
-    if (shifted != NULL && shifted->kind == SOL_EXPR_BINARY) {
-        const SolExpr *index = &parse.tree.expressions[shifted->as.binary.right];
-        CHECK(index->kind == SOL_EXPR_BINARY && index->as.binary.operator_kind == SOL_TOKEN_PLUS);
+    const BoneExpr *shifted = data_let_value(&parse, 2);
+    CHECK(shifted != NULL && shifted->kind == BONE_EXPR_BINARY
+        && shifted->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET);
+    if (shifted != NULL && shifted->kind == BONE_EXPR_BINARY) {
+        const BoneExpr *index = &parse.tree.expressions[shifted->as.binary.right];
+        CHECK(index->kind == BONE_EXPR_BINARY && index->as.binary.operator_kind == BONE_TOKEN_PLUS);
     }
     data_parse_close(&parse);
 
@@ -3323,23 +3323,23 @@ static void test_index_syntax(void) {
         "    xs\n"
         "    [1, 2]\n"
         "}\n");
-    const SolStatement *first = data_statement(&parse, 0);
-    const SolStatement *second = data_statement(&parse, 1);
-    CHECK(first != NULL && first->kind == SOL_STATEMENT_EXPRESSION
+    const BoneStatement *first = data_statement(&parse, 0);
+    const BoneStatement *second = data_statement(&parse, 1);
+    CHECK(first != NULL && first->kind == BONE_STATEMENT_EXPRESSION
         && data_is_path(&parse, first->as.expression, "xs"));
-    CHECK(second != NULL && second->kind == SOL_STATEMENT_EXPRESSION
+    CHECK(second != NULL && second->kind == BONE_STATEMENT_EXPRESSION
         && second->as.expression < parse.tree.expression_count
-        && parse.tree.expressions[second->as.expression].kind == SOL_EXPR_COLLECTION);
+        && parse.tree.expressions[second->as.expression].kind == BONE_EXPR_COLLECTION);
     data_parse_close(&parse);
 }
 
 /* The iteration of a `for` statement at a position in the first item's body. */
-static const SolExpr *data_for_iteration(const DataParse *parse, size_t position) {
-    const SolStatement *statement = data_statement(parse, position);
-    if (statement == NULL || statement->kind != SOL_STATEMENT_FOR
+static const BoneExpr *data_for_iteration(const DataParse *parse, size_t position) {
+    const BoneStatement *statement = data_statement(parse, position);
+    if (statement == NULL || statement->kind != BONE_STATEMENT_FOR
         || statement->as.expression >= parse->tree.expression_count) return NULL;
-    const SolExpr *iteration = &parse->tree.expressions[statement->as.expression];
-    return iteration->kind == SOL_EXPR_ITERATION ? iteration : NULL;
+    const BoneExpr *iteration = &parse->tree.expressions[statement->as.expression];
+    return iteration->kind == BONE_EXPR_ITERATION ? iteration : NULL;
 }
 
 static void test_for_statement_syntax(void) {
@@ -3353,57 +3353,57 @@ static void test_for_statement_syntax(void) {
         "    for _ in 0 .. length(xs) - 1 { break }\n"
         "}\n");
     CHECK(parse.clean);
-    const SolExpr *list = data_for_iteration(&parse, 0);
+    const BoneExpr *list = data_for_iteration(&parse, 0);
     CHECK(list != NULL);
     if (list != NULL) {
-        CHECK(list->as.iteration.kind == SOL_ITERATION_FOR);
+        CHECK(list->as.iteration.kind == BONE_ITERATION_FOR);
         CHECK(data_is_path(&parse, list->as.iteration.source, "xs"));
-        CHECK(list->as.iteration.range_end == SOL_AST_NONE);
-        const SolPattern *pattern = &parse.tree.patterns[list->as.iteration.pattern];
-        CHECK(pattern->kind == SOL_PATTERN_BINDING);
+        CHECK(list->as.iteration.range_end == BONE_AST_NONE);
+        const BonePattern *pattern = &parse.tree.patterns[list->as.iteration.pattern];
+        CHECK(pattern->kind == BONE_PATTERN_BINDING);
         CHECK(span_text_equal(&parse.source, pattern->name, "x"));
-        CHECK(parse.tree.expressions[list->as.iteration.body].kind == SOL_EXPR_BLOCK);
+        CHECK(parse.tree.expressions[list->as.iteration.body].kind == BONE_EXPR_BLOCK);
     }
-    const SolExpr *map = data_for_iteration(&parse, 1);
+    const BoneExpr *map = data_for_iteration(&parse, 1);
     CHECK(map != NULL);
     if (map != NULL) {
         CHECK(data_is_path(&parse, map->as.iteration.source, "m"));
-        const SolPattern *pattern = &parse.tree.patterns[map->as.iteration.pattern];
-        CHECK(pattern->kind == SOL_PATTERN_TUPLE);
+        const BonePattern *pattern = &parse.tree.patterns[map->as.iteration.pattern];
+        CHECK(pattern->kind == BONE_PATTERN_TUPLE);
         CHECK(span_text_equal(&parse.source, pattern->span, "(k, v)"));
     }
-    const SolExpr *range = data_for_iteration(&parse, 2);
+    const BoneExpr *range = data_for_iteration(&parse, 2);
     CHECK(range != NULL);
     if (range != NULL) {
         CHECK(data_is_path(&parse, range->as.iteration.source, "a"));
         CHECK(data_is_path(&parse, range->as.iteration.range_end, "b"));
     }
     /* `..` binds loosest: the end bound is the whole `length(xs) - 1`. */
-    const SolExpr *wildcard = data_for_iteration(&parse, 3);
+    const BoneExpr *wildcard = data_for_iteration(&parse, 3);
     CHECK(wildcard != NULL);
     if (wildcard != NULL) {
         CHECK(parse.tree.patterns[wildcard->as.iteration.pattern].kind
-            == SOL_PATTERN_WILDCARD);
+            == BONE_PATTERN_WILDCARD);
         CHECK(wildcard->as.iteration.range_end < parse.tree.expression_count);
         if (wildcard->as.iteration.range_end < parse.tree.expression_count) {
-            const SolExpr *end = &parse.tree.expressions[wildcard->as.iteration.range_end];
-            CHECK(end->kind == SOL_EXPR_BINARY && end->as.binary.operator_kind == SOL_TOKEN_MINUS);
+            const BoneExpr *end = &parse.tree.expressions[wildcard->as.iteration.range_end];
+            CHECK(end->kind == BONE_EXPR_BINARY && end->as.binary.operator_kind == BONE_TOKEN_MINUS);
         }
     }
     data_parse_close(&parse);
 
     CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () { for x xs { } }\n",
-        "SOL-PARSE-030"));
+        "BONE-PARSE-030"));
     CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () { for in xs { } }\n",
-        "SOL-PARSE-030"));
+        "BONE-PARSE-030"));
     CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () { for 1 in xs { } }\n",
-        "SOL-PARSE-030"));
+        "BONE-PARSE-030"));
 }
 
 static void test_quantifier_syntax(void) {
-    static const SolIterationKind kinds[] = {
-        SOL_ITERATION_ALL, SOL_ITERATION_ANY, SOL_ITERATION_COUNT, SOL_ITERATION_SUM,
-        SOL_ITERATION_ALL, SOL_ITERATION_SUM,
+    static const BoneIterationKind kinds[] = {
+        BONE_ITERATION_ALL, BONE_ITERATION_ANY, BONE_ITERATION_COUNT, BONE_ITERATION_SUM,
+        BONE_ITERATION_ALL, BONE_ITERATION_SUM,
     };
     DataParse parse;
     data_parse_open(&parse,
@@ -3418,14 +3418,14 @@ static void test_quantifier_syntax(void) {
         "}\n");
     CHECK(parse.clean);
     for (size_t position = 0; position < sizeof(kinds) / sizeof(kinds[0]); ++position) {
-        const SolExpr *value = data_let_value(&parse, position);
-        CHECK(value != NULL && value->kind == SOL_EXPR_ITERATION);
-        if (value == NULL || value->kind != SOL_EXPR_ITERATION) continue;
+        const BoneExpr *value = data_let_value(&parse, position);
+        CHECK(value != NULL && value->kind == BONE_EXPR_ITERATION);
+        if (value == NULL || value->kind != BONE_EXPR_ITERATION) continue;
         CHECK(value->as.iteration.kind == kinds[position]);
-        CHECK(parse.tree.expressions[value->as.iteration.body].kind == SOL_EXPR_BLOCK);
-        SolPatternKind pattern = parse.tree.patterns[value->as.iteration.pattern].kind;
-        CHECK(pattern == (position == 4 ? SOL_PATTERN_TUPLE : SOL_PATTERN_BINDING));
-        CHECK((value->as.iteration.range_end != SOL_AST_NONE) == (position == 5));
+        CHECK(parse.tree.expressions[value->as.iteration.body].kind == BONE_EXPR_BLOCK);
+        BonePatternKind pattern = parse.tree.patterns[value->as.iteration.pattern].kind;
+        CHECK(pattern == (position == 4 ? BONE_PATTERN_TUPLE : BONE_PATTERN_BINDING));
+        CHECK((value->as.iteration.range_end != BONE_AST_NONE) == (position == 5));
     }
     data_parse_close(&parse);
 
@@ -3439,11 +3439,11 @@ static void test_quantifier_syntax(void) {
         snprintf(text, sizeof(text),
             "module bad\nfunction f(xs: List<Int64>) -> Bool "
             "{ return all x in xs { %s\nx > 0 } }\n", statements[index]);
-        CHECK(parse_has_code(text, "SOL-PARSE-022"));
+        CHECK(parse_has_code(text, "BONE-PARSE-022"));
     }
     /* `break` inside a quantifier inside a `for` does not reach the loop. */
     CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () "
-        "{ for y in xs { let b = any x in xs { break\nx > 0 } } }\n", "SOL-PARSE-022"));
+        "{ for y in xs { let b = any x in xs { break\nx > 0 } } }\n", "BONE-PARSE-022"));
 }
 
 /* `in`, `all`, `any`, `count` and `sum` are not reserved words. */
@@ -3470,10 +3470,10 @@ static void test_iteration_words_are_names(void) {
         "    let b = sum\n"
         "}\n");
     CHECK(parse.clean);
-    const SolExpr *call = data_let_value(&parse, 0);
-    CHECK(call != NULL && call->kind == SOL_EXPR_CALL);
-    const SolExpr *name = data_let_value(&parse, 1);
-    CHECK(name != NULL && name->kind == SOL_EXPR_PATH);
+    const BoneExpr *call = data_let_value(&parse, 0);
+    CHECK(call != NULL && call->kind == BONE_EXPR_CALL);
+    const BoneExpr *name = data_let_value(&parse, 1);
+    CHECK(name != NULL && name->kind == BONE_EXPR_PATH);
     data_parse_close(&parse);
 }
 

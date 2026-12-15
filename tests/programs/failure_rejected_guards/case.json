@@ -3,62 +3,62 @@
   "runs": [
     {
       "name": "error_type_not_declared",
-      "program": "error_type_not_declared.sol",
+      "program": "error_type_not_declared.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_guards/error_type_not_declared.sol:10:9: error[SOL-FAIL-004]: the function does not declare this error: add fails<Text> to its effects\n"
+      "stderr": "failure_rejected_guards/error_type_not_declared.bone:10:9: error[BONE-FAIL-004]: the function does not declare this error: add fails<Text> to its effects\n"
     },
     {
       "name": "no_fails_effect",
-      "program": "no_fails_effect.sol",
+      "program": "no_fails_effect.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_guards/no_fails_effect.sol:10:9: error[SOL-FAIL-004]: the function does not declare this error: add fails<Problem> to its effects\n"
+      "stderr": "failure_rejected_guards/no_fails_effect.bone:10:9: error[BONE-FAIL-004]: the function does not declare this error: add fails<Problem> to its effects\n"
     },
     {
       "name": "failing_call",
-      "program": "failing_call.sol",
+      "program": "failing_call.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "old_and_result",
-      "program": "old_and_result.sol",
+      "program": "old_and_result.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "condition_not_bool",
-      "program": "condition_not_bool.sol",
+      "program": "condition_not_bool.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_guards/condition_not_bool.sol:9:26: error[SOL-CONTRACT-001]: contract predicate must have type Bool\n"
+      "stderr": "failure_rejected_guards/condition_not_bool.bone:9:26: error[BONE-CONTRACT-001]: contract predicate must have type Bool\n"
     },
     {
       "name": "missing_when",
-      "program": "missing_when.sol",
+      "program": "missing_when.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_guards/missing_when.sol:10:32: error[SOL-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }\n"
+      "stderr": "failure_rejected_guards/missing_when.bone:10:32: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }\n"
     },
     {
       "name": "old_pattern_form",
-      "program": "old_pattern_form.sol",
+      "program": "old_pattern_form.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "impure_error_expression",
-      "program": "impure_error_expression.sol",
+      "program": "impure_error_expression.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "not_an_error_type",
-      "program": "not_an_error_type.sol",
+      "program": "not_an_error_type.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_guards/not_an_error_type.sol:5:9: error[SOL-FAIL-009]: an error must be a concrete data value that can be copied: it cannot hold a function, a capability or a type parameter\n"
+      "stderr": "failure_rejected_guards/not_an_error_type.bone:5:9: error[BONE-FAIL-009]: an error must be a concrete data value that can be copied: it cannot hold a function, a capability or a type parameter\n"
     }
   ]
 }

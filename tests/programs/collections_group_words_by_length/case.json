@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "sentence",
@@ -30,7 +30,7 @@
       "args": ["--distinct", "one", "two", "one"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] collections_group_words_by_length/main.sol:25:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] collections_group_words_by_length/main.bone:25:11: ensures contract was not satisfied\n"
     }
   ]
 }

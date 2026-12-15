@@ -1,17 +1,17 @@
 {
-  "program": "panic.sol",
+  "program": "panic.bone",
   "runs": [
     {
       "name": "human",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] cli_panic/panic.sol:5:5: boom\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] cli_panic/panic.bone:5:5: boom\n"
     },
     {
       "name": "json",
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"boom\",\"path\":\"cli_panic/panic.sol\",\"offset\":82}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"boom\",\"path\":\"cli_panic/panic.bone\",\"offset\":82}}\n",
       "stderr": ""
     }
   ]

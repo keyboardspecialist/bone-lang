@@ -1,8 +1,8 @@
 theirs   function       shop.catalog::discount  (changed by theirs)
 removed  function       shop.catalog::unused_helper  (by ours)
-wrote <work>/removal/merged/catalog.sol
-wrote <work>/removal/merged/extra.sol
-wrote <work>/removal/merged/main.sol
+wrote <work>/removal/merged/catalog.bone
+wrote <work>/removal/merged/extra.bone
+wrote <work>/removal/merged/main.bone
 
 changed  function       shop.catalog::discount  (public)
     implementation:      changed (contract unchanged)

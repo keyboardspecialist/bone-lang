@@ -1,6 +1,6 @@
-diff -ruN before/customers.sol after/customers.sol
---- before/customers.sol
-+++ after/customers.sol
+diff -ruN before/customers.bone after/customers.bone
+--- before/customers.bone
++++ after/customers.bone
 @@ -29,6 +29,13 @@
      over_limit(id: Text, exposure: Int64, limit: Int64),
  }

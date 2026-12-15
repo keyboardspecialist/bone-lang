@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "holds",
@@ -20,7 +20,7 @@
       "args": ["-1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_predicate_calls_function/main.sol:12:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_predicate_calls_function/main.bone:12:12: requires contract was not satisfied\n"
     }
   ]
 }

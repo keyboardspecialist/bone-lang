@@ -1,7 +1,7 @@
-moved    function       shop.catalog::bulk_price  (moved to catalog.sol by theirs)
-removed  file           extra.sol  (deleted by theirs; no declarations left)
-wrote <work>/moved/merged/catalog.sol
-wrote <work>/moved/merged/main.sol
+moved    function       shop.catalog::bulk_price  (moved to catalog.bone by theirs)
+removed  file           extra.bone  (deleted by theirs; no declarations left)
+wrote <work>/moved/merged/catalog.bone
+wrote <work>/moved/merged/main.bone
 
 changed  function       shop.catalog::bulk_price  (public)
     implementation:      changed (contract unchanged)

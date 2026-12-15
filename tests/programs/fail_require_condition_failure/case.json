@@ -1,12 +1,12 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "condition_itself_fails",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] fail_require_condition_failure/main.sol:5:13: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] fail_require_condition_failure/main.bone:5:13: integer division by zero\n"
     },
     {
       "name": "fallback",

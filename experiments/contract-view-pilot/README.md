@@ -6,7 +6,7 @@ are scored against, and the scripts that prepare and score the 54 runs. The
 pilot has been run; the outcome is in [RESULTS.md](RESULTS.md) and the data in
 `results/`.
 
-The runs used the compiler at commit `af1f8fb`. `sol diff` has changed since:
+The runs used the compiler at commit `af1f8fb`. `bone diff` has changed since:
 it now shows the changed lines of changed bodies and compares the behavior of
 the two versions on generated inputs. The harness turns both off (`--no-source
 --no-behavior`) so that the delta it prepares is the one the subjects saw; one
@@ -22,21 +22,21 @@ earlier.
 | --- | --- | --- |
 | `PROTOCOL.md` | The fixed protocol. | No |
 | `cheatsheet.md` | The one-page language sheet, identical for both arms. Every snippet compiles (`selftest.py` checks). | Yes, both arms |
-| `packages/<name>/` | The three packages: `stock_allocation`, `room_booking`, `timesheet`. Each has three code modules and a visible-test module, `tests.sol`. | Source arm: as files. Contract arm: as `sol contracts --all --targets` output and through `show` |
+| `packages/<name>/` | The three packages: `stock_allocation`, `room_booking`, `timesheet`. Each has three code modules and a visible-test module, `tests.bone`. | Source arm: as files. Contract arm: as `bone contracts --all --targets` output and through `show` |
 | `tasks/<name>/comprehension.json` | The ten questions and their options (no answers). | Yes, rendered as `task.md` |
 | `tasks/<name>/reviews/<id>/` | Six candidate changes: `intent.md` and the full changed package in `after/`. | Intent: yes. The change: as `changes.diff` (Source) or `delta.txt` and `show --after` (Contract) |
 | `tasks/<name>/maintenance/<id>/task.md` | Two maintenance tasks. | Yes |
-| `hidden/<name>/hidden_tests.sol` | Hidden tests of the package. | Never |
-| `hidden/<name>/maintenance/<id>/maintenance_tests.sol` | Acceptance tests of a maintenance task. | Never |
+| `hidden/<name>/hidden_tests.bone` | Hidden tests of the package. | Never |
+| `hidden/<name>/maintenance/<id>/maintenance_tests.bone` | Acceptance tests of a maintenance task. | Never |
 | `ground_truth/<name>/` | Answers and the evidence that established them (see below). | Never |
-| `harness/` | `prepare.py`, `score.py`, `selftest.py`, `establish.py`, `run_hidden.py` and the shared `solpilot.py`. Python 3 standard library only. | No |
+| `harness/` | `prepare.py`, `score.py`, `selftest.py`, `establish.py`, `run_hidden.py` and the shared `bonepilot.py`. Python 3 standard library only. | No |
 
 `ground_truth/<name>/` holds:
 
 - `package.json`: domain, modules, the public functions whose contracts are
   deliberately weak (fixed before any run), and a sample command line;
-- `package_evidence.txt`: `sol check`, `sol fmt --check`, visible and hidden
-  tests, `sol contracts --stats`, a sample `sol run`, and the same run and
+- `package_evidence.txt`: `bone check`, `bone fmt --check`, visible and hidden
+  tests, `bone contracts --stats`, a sample `bone run`, and the same run and
   tests under `--wasm`;
 - `comprehension.json`: for each question the correct option, whether it is
   answerable from the contract view or implementation-dependent, the probe
@@ -55,7 +55,7 @@ earlier.
 All of it is regenerated and re-checked by
 
 ```
-python3 harness/establish.py --sol ../../build/sol [--wasm-sol ../../build-wasm/sol]
+python3 harness/establish.py --bone ../../build/bone [--wasm-bone ../../build-wasm/bone]
 ```
 
 which exits with status 1 if any recorded answer disagrees with what was run.
@@ -66,8 +66,8 @@ scratch copy.
 ## Preparing the runs
 
 ```
-python3 harness/selftest.py --sol ../../build/sol          # must print "selftest passed"
-python3 harness/prepare.py --sol ../../build/sol --out RUNS
+python3 harness/selftest.py --bone ../../build/bone          # must print "selftest passed"
+python3 harness/prepare.py --bone ../../build/bone --out RUNS
 ```
 
 `RUNS/<arm>/<package>/<task>/` is one run (`arm` is `source` or `contract`;
@@ -112,11 +112,11 @@ views, and the protocol's decision rule computed from them.
 Notes on the harness that matter when reading results:
 
 - Maintenance is scored on a scratch copy with the package's original
-  `tests.sol` restored, so a subject cannot pass by editing the visible tests;
+  `tests.bone` restored, so a subject cannot pass by editing the visible tests;
   `own_tests_pass` records whether the subject's own copy passed its tests.
 - Both arms of a maintenance task can try their change before submitting:
   the Contract arm with `./try-patch`, the Source arm with `./try-work`, each
-  running `sol check` and the visible tests. Neither arm can run anything in
+  running `bone check` and the visible tests. Neither arm can run anything in
   comprehension or review runs except the Contract arm's `show`.
 - "Bytes given" counts what differs between the arms: the source files (and
   `changes.diff`) for the Source arm, `contracts.txt` (and `delta.txt`) for

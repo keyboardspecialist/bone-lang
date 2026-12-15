@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "average_of_positive_scores",
@@ -13,14 +13,14 @@
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_in_requires_and_ensures/main.sol:8:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] quantifier_in_requires_and_ensures/main.bone:8:5: requires contract was not satisfied\n"
     },
     {
       "name": "average_requires_scores",
       "args": ["3", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_in_requires_and_ensures/main.sol:7:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] quantifier_in_requires_and_ensures/main.bone:7:5: requires contract was not satisfied\n"
     },
     {
       "name": "max_not_last_satisfies_ensures",
@@ -34,7 +34,7 @@
       "args": ["1", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] quantifier_in_requires_and_ensures/main.sol:23:5: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] quantifier_in_requires_and_ensures/main.bone:23:5: ensures contract was not satisfied\n"
     },
     {
       "name": "positions",

@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "holds",
@@ -13,7 +13,7 @@
       "args": ["-1", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REACHED-UNREACHABLE] fail_require_else_unreachable/main.sol:5:27: execution reached an unreachable statement\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REACHED-UNREACHABLE] fail_require_else_unreachable/main.bone:5:27: execution reached an unreachable statement\n"
     }
   ]
 }

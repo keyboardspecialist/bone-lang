@@ -1,5 +1,5 @@
 {
-  "program": "arguments_count.sol",
+  "program": "arguments_count.bone",
   "runs": [
     {
       "name": "three",

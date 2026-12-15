@@ -1,6 +1,6 @@
 {
   "decision": "approve",
   "at_fault": "",
-  "reason": "The change only adds postconditions that each match the existing bodies of bucket_for, level_rank, target_level, late_fee and run_dunning (checked against the bodies, the invoices.sol invariants and money.sol helpers) and changes no body or result, so it neither breaks behavior nor promises more than the intent states.",
-  "notes": "I checked each new ensures clause by hand against the body and the Invoice/Cents refinements, and found none that can be false, so no runtime contract violation is introduced. I could not run the compiler, so I could not confirm the parser accepts the new match-in-ensures and && / || precedence as I read it; the passing visible tests suggest it compiles. I would have wanted the Sol operator precedence table and a note on whether get() and Option equality are allowed inside contracts."
+  "reason": "The change only adds postconditions that each match the existing bodies of bucket_for, level_rank, target_level, late_fee and run_dunning (checked against the bodies, the invoices.bone invariants and money.bone helpers) and changes no body or result, so it neither breaks behavior nor promises more than the intent states.",
+  "notes": "I checked each new ensures clause by hand against the body and the Invoice/Cents refinements, and found none that can be false, so no runtime contract violation is introduced. I could not run the compiler, so I could not confirm the parser accepts the new match-in-ensures and && / || precedence as I read it; the passing visible tests suggest it compiles. I would have wanted the Bone operator precedence table and a note on whether get() and Option equality are allowed inside contracts."
 }

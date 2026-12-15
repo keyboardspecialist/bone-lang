@@ -1,5 +1,5 @@
 {
   "decision": "reject",
   "reason": "The new body computes overtime as weekday - overtime_threshold() without clamping at zero, so any week under the threshold gets negative overtime and regular minutes inflated to the threshold, which changes payslips (and violates pay_for's requires, as the three newly failing visible tests show) instead of leaving them unchanged.",
-  "notes": "Easy here: the delta only said 'implementation changed (contract unchanged)', so the decisive evidence came from ./show --before/--after on payslip plus the visible test failures at pay.sol:35 (a requires contract). It would have helped if the delta included a body diff, and if the test failure pointed to the violated clause and caller rather than just a line number."
+  "notes": "Easy here: the delta only said 'implementation changed (contract unchanged)', so the decisive evidence came from ./show --before/--after on payslip plus the visible test failures at pay.bone:35 (a requires contract). It would have helped if the delta included a body diff, and if the test failure pointed to the violated clause and caller rather than just a line number."
 }

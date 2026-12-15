@@ -1,19 +1,19 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "argument_failure_wins",
       "args": ["-200", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_arguments_before_callee_contract/main.sol:11:21: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_arguments_before_callee_contract/main.bone:11:21: integer division by zero\n"
     },
     {
       "name": "requires_fails",
       "args": ["-200", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] order_arguments_before_callee_contract/main.sol:4:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] order_arguments_before_callee_contract/main.bone:4:12: requires contract was not satisfied\n"
     },
     {
       "name": "fine",

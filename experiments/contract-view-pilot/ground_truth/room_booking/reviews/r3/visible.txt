@@ -1,12 +1,12 @@
-$ sol test .
-PASS "spans that only touch do not overlap" (./tests.sol)
-PASS "clock times are read and written" (./tests.sol)
-PASS "a clock time with too many minutes is out of range" (./tests.sol)
-PASS "bookings get increasing ids" (./tests.sol)
-PASS "an overlapping booking is refused" (./tests.sol)
-PASS "cancelling an unknown booking fails" (./tests.sol)
-PASS "the schedule is in time order" (./tests.sol)
-PASS "free spans fill the gaps" (./tests.sol)
-PASS "commands produce a report" (./tests.sol)
-PASS "an unknown command is reported" (./tests.sol)
+$ bone test .
+PASS "spans that only touch do not overlap" (./tests.bone)
+PASS "clock times are read and written" (./tests.bone)
+PASS "a clock time with too many minutes is out of range" (./tests.bone)
+PASS "bookings get increasing ids" (./tests.bone)
+PASS "an overlapping booking is refused" (./tests.bone)
+PASS "cancelling an unknown booking fails" (./tests.bone)
+PASS "the schedule is in time order" (./tests.bone)
+PASS "free spans fill the gaps" (./tests.bone)
+PASS "commands produce a report" (./tests.bone)
+PASS "an unknown command is reported" (./tests.bone)
 10 tests, 10 passed, 0 failed

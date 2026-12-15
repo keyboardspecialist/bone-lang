@@ -21,7 +21,7 @@ static char *copy_text(const char *text) {
     return copy;
 }
 
-void sol_program_description_free(SolProgramDescription *description) {
+void bone_program_description_free(BoneProgramDescription *description) {
     if (description == NULL) return;
     free(description->program);
     free(description->entry);
@@ -54,15 +54,15 @@ void sol_program_description_free(SolProgramDescription *description) {
 
 /* What makes two IR types the same described type. */
 typedef struct {
-    SolIrTypeKind kind;
-    SolIrDefinitionId definition;
+    BoneIrTypeKind kind;
+    BoneIrDefinitionId definition;
     size_t first;
     size_t count;
 } TypeKey;
 
 typedef struct {
-    const SolIr *ir;
-    SolProgramDescription *out;
+    const BoneIr *ir;
+    BoneProgramDescription *out;
     size_t type_capacity;
     size_t key_capacity;
     size_t member_capacity;
@@ -100,7 +100,7 @@ static bool grow(Builder *builder, void **items, size_t *capacity, size_t needed
 
 /* Reserves count members; the index of the first. */
 static size_t reserve_members(Builder *builder, size_t count) {
-    SolProgramDescription *out = builder->out;
+    BoneProgramDescription *out = builder->out;
     if (!grow(builder, (void **)&out->members, &builder->member_capacity,
             out->member_count + count, sizeof(*out->members))) return SIZE_MAX;
     size_t first = out->member_count;
@@ -145,7 +145,7 @@ static char *written_name(Builder *builder, const char *name, const char *open,
 /* The type with this key, or a new one; SIZE_MAX when building failed. */
 static size_t find_or_add(Builder *builder, TypeKey key, const size_t *arguments,
     bool *added) {
-    SolProgramDescription *out = builder->out;
+    BoneProgramDescription *out = builder->out;
     *added = false;
     for (size_t index = 0; index < out->type_count; ++index) {
         const TypeKey *known = &builder->keys[index];
@@ -174,15 +174,15 @@ static size_t find_or_add(Builder *builder, TypeKey key, const size_t *arguments
     size_t index = out->type_count++;
     builder->keys[index] = key;
     memset(&out->types[index], 0, sizeof(out->types[index]));
-    out->types[index].definition = SOL_IR_NONE;
+    out->types[index].definition = BONE_IR_NONE;
     *added = true;
     return index;
 }
 
-static size_t describe(Builder *builder, SolIrTypeId type_id, const Scope *scope);
+static size_t describe(Builder *builder, BoneIrTypeId type_id, const Scope *scope);
 
 /* Describes each of the IR types; false when building failed. */
-static bool describe_all(Builder *builder, const SolIrTypeId *types, size_t count,
+static bool describe_all(Builder *builder, const BoneIrTypeId *types, size_t count,
     const Scope *scope, size_t *described) {
     for (size_t index = 0; index < count; ++index) {
         described[index] = describe(builder, types[index], scope);
@@ -191,12 +191,12 @@ static bool describe_all(Builder *builder, const SolIrTypeId *types, size_t coun
     return true;
 }
 
-static bool describe_members(Builder *builder, size_t first, const SolIrField *fields,
+static bool describe_members(Builder *builder, size_t first, const BoneIrField *fields,
     size_t count, bool named, const Scope *scope) {
     for (size_t index = 0; index < count; ++index) {
         size_t type = describe(builder, fields[index].type, scope);
         if (type == SIZE_MAX) return false;
-        SolDescribedMember *member = &builder->out->members[first + index];
+        BoneDescribedMember *member = &builder->out->members[first + index];
         member->type = type;
         if (named) {
             member->name = copy_text(fields[index].name);
@@ -209,10 +209,10 @@ static bool describe_members(Builder *builder, size_t first, const SolIrField *f
     return true;
 }
 
-static size_t describe_nominal(Builder *builder, SolIrTypeId type_id, const Scope *scope) {
-    const SolIr *ir = builder->ir;
-    const SolIrType *type = &ir->types[type_id];
-    const SolIrDefinition *definition = &ir->definitions[type->definition];
+static size_t describe_nominal(Builder *builder, BoneIrTypeId type_id, const Scope *scope) {
+    const BoneIr *ir = builder->ir;
+    const BoneIrType *type = &ir->types[type_id];
+    const BoneIrDefinition *definition = &ir->definitions[type->definition];
     size_t *arguments = type->argument_count == 0 ? NULL
         : malloc(type->argument_count * sizeof(*arguments));
     if (type->argument_count != 0 && arguments == NULL) {
@@ -222,14 +222,14 @@ static size_t describe_nominal(Builder *builder, SolIrTypeId type_id, const Scop
     bool added = false;
     size_t index = describe_all(builder, ir->type_ids + type->argument_offset,
         type->argument_count, scope, arguments)
-        ? find_or_add(builder, (TypeKey){SOL_IR_TYPE_NOMINAL, type->definition, 0,
+        ? find_or_add(builder, (TypeKey){BONE_IR_TYPE_NOMINAL, type->definition, 0,
             type->argument_count}, arguments, &added)
         : SIZE_MAX;
     if (!added) {
         free(arguments);
         return index;
     }
-    SolProgramDescription *out = builder->out;
+    BoneProgramDescription *out = builder->out;
     char *written = written_name(builder, definition->name, "<", arguments,
         type->argument_count, ">");
     char *name = copy_text(definition->name);
@@ -247,31 +247,31 @@ static size_t describe_nominal(Builder *builder, SolIrTypeId type_id, const Scop
         .count = type->argument_count,
         .arguments = arguments,
     };
-    SolIrTypeId element = SOL_IR_NONE;
-    SolIrTypeId key = SOL_IR_NONE;
+    BoneIrTypeId element = BONE_IR_NONE;
+    BoneIrTypeId key = BONE_IR_NONE;
     bool built = true;
-    SolDescribedKind kind = SOL_DESCRIBED_OTHER;
+    BoneDescribedKind kind = BONE_DESCRIBED_OTHER;
     size_t first = 0;
     size_t count = 0;
-    if (sol_ir_type_list_element(ir, type_id, &element)
-        || sol_ir_type_map_entry(ir, type_id, &key, &element)) {
-        kind = key == SOL_IR_NONE ? SOL_DESCRIBED_LIST : SOL_DESCRIBED_MAP;
-        count = key == SOL_IR_NONE ? 1 : 2;
+    if (bone_ir_type_list_element(ir, type_id, &element)
+        || bone_ir_type_map_entry(ir, type_id, &key, &element)) {
+        kind = key == BONE_IR_NONE ? BONE_DESCRIBED_LIST : BONE_DESCRIBED_MAP;
+        count = key == BONE_IR_NONE ? 1 : 2;
         first = reserve_members(builder, count);
-        SolIrTypeId items[2] = {key == SOL_IR_NONE ? element : key, element};
+        BoneIrTypeId items[2] = {key == BONE_IR_NONE ? element : key, element};
         size_t described[2];
         built = first != SIZE_MAX && describe_all(builder, items, count, scope, described);
         for (size_t item = 0; built && item < count; ++item) {
             out->members[first + item].type = described[item];
         }
-    } else if (definition->kind == SOL_IR_DEFINITION_RECORD) {
-        kind = SOL_DESCRIBED_RECORD;
+    } else if (definition->kind == BONE_IR_DEFINITION_RECORD) {
+        kind = BONE_DESCRIBED_RECORD;
         count = definition->fields.count;
         first = reserve_members(builder, count);
         built = first != SIZE_MAX && describe_members(builder, first,
             ir->fields + definition->fields.offset, count, true, &inner);
-    } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
-        kind = SOL_DESCRIBED_ENUM;
+    } else if (definition->kind == BONE_IR_DEFINITION_ENUM) {
+        kind = BONE_DESCRIBED_ENUM;
         count = definition->variants.count;
         out->types[index].variant_base = definition->variants.offset;
         built = grow(builder, (void **)&out->variants, &builder->variant_capacity,
@@ -283,8 +283,8 @@ static size_t describe_nominal(Builder *builder, SolIrTypeId type_id, const Scop
         }
         /* Every variant's members are reserved before any is described. */
         for (size_t variant = 0; built && variant < count; ++variant) {
-            const SolIrVariant *source = &ir->variants[definition->variants.offset + variant];
-            SolDescribedVariant *target = &out->variants[first + variant];
+            const BoneIrVariant *source = &ir->variants[definition->variants.offset + variant];
+            BoneDescribedVariant *target = &out->variants[first + variant];
             target->name = copy_text(source->name);
             target->count = source->fields.count;
             target->first = reserve_members(builder, target->count);
@@ -292,24 +292,24 @@ static size_t describe_nominal(Builder *builder, SolIrTypeId type_id, const Scop
             if (target->name == NULL) builder->failure = "out of memory";
         }
         for (size_t variant = 0; built && variant < count; ++variant) {
-            const SolIrVariant *source = &ir->variants[definition->variants.offset + variant];
+            const BoneIrVariant *source = &ir->variants[definition->variants.offset + variant];
             built = describe_members(builder, out->variants[first + variant].first,
                 ir->fields + source->fields.offset, source->fields.count, false, &inner);
         }
-    } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
-        || (definition->kind == SOL_IR_DEFINITION_REFINED && type->argument_count == 0)) {
+    } else if (definition->kind == BONE_IR_DEFINITION_DISTINCT
+        || (definition->kind == BONE_IR_DEFINITION_REFINED && type->argument_count == 0)) {
         /* A program checks the refined values among its arguments, but not
            those of a generic refined type, which no argument can give. */
-        kind = definition->kind == SOL_IR_DEFINITION_REFINED ? SOL_DESCRIBED_REFINED
-            : SOL_DESCRIBED_DISTINCT;
+        kind = definition->kind == BONE_IR_DEFINITION_REFINED ? BONE_DESCRIBED_REFINED
+            : BONE_DESCRIBED_DISTINCT;
         count = 1;
         first = reserve_members(builder, 1);
         size_t representation = first == SIZE_MAX ? SIZE_MAX
             : describe(builder, definition->representation, &inner);
         built = representation != SIZE_MAX;
         if (built) out->members[first].type = representation;
-    } else if (definition->kind == SOL_IR_DEFINITION_CAPABILITY) {
-        kind = SOL_DESCRIBED_CAPABILITY;
+    } else if (definition->kind == BONE_IR_DEFINITION_CAPABILITY) {
+        kind = BONE_DESCRIBED_CAPABILITY;
     }
     out->types[index].kind = kind;
     out->types[index].first = first;
@@ -318,17 +318,17 @@ static size_t describe_nominal(Builder *builder, SolIrTypeId type_id, const Scop
     return built ? index : SIZE_MAX;
 }
 
-static size_t describe(Builder *builder, SolIrTypeId type_id, const Scope *scope) {
-    const SolIr *ir = builder->ir;
+static size_t describe(Builder *builder, BoneIrTypeId type_id, const Scope *scope) {
+    const BoneIr *ir = builder->ir;
     if (type_id >= ir->type_count) {
         builder->failure = "the entry point's parameter types cannot be described";
         return SIZE_MAX;
     }
-    const SolIrType *type = &ir->types[type_id];
+    const BoneIrType *type = &ir->types[type_id];
     bool added = false;
     size_t index;
     switch (type->kind) {
-        case SOL_IR_TYPE_PARAMETER:
+        case BONE_IR_TYPE_PARAMETER:
             for (const Scope *found = scope; found != NULL; found = found->parent) {
                 if (type->definition >= found->offset
                     && type->definition - found->offset < found->count) {
@@ -337,12 +337,12 @@ static size_t describe(Builder *builder, SolIrTypeId type_id, const Scope *scope
             }
             builder->failure = "the entry point's parameter types cannot be described";
             return SIZE_MAX;
-        case SOL_IR_TYPE_NOMINAL:
+        case BONE_IR_TYPE_NOMINAL:
             if (type->definition < ir->definition_count) {
                 return describe_nominal(builder, type_id, scope);
             }
             break;
-        case SOL_IR_TYPE_TUPLE: {
+        case BONE_IR_TYPE_TUPLE: {
             size_t *elements = type->argument_count == 0 ? NULL
                 : malloc(type->argument_count * sizeof(*elements));
             if (type->argument_count != 0 && elements == NULL) {
@@ -351,12 +351,12 @@ static size_t describe(Builder *builder, SolIrTypeId type_id, const Scope *scope
             }
             index = describe_all(builder, ir->type_ids + type->argument_offset,
                 type->argument_count, scope, elements)
-                ? find_or_add(builder, (TypeKey){SOL_IR_TYPE_TUPLE, SOL_IR_NONE, 0,
+                ? find_or_add(builder, (TypeKey){BONE_IR_TYPE_TUPLE, BONE_IR_NONE, 0,
                     type->argument_count}, elements, &added)
                 : SIZE_MAX;
             if (added) {
-                SolDescribedType *described = &builder->out->types[index];
-                described->kind = SOL_DESCRIBED_TUPLE;
+                BoneDescribedType *described = &builder->out->types[index];
+                described->kind = BONE_DESCRIBED_TUPLE;
                 described->written = written_name(builder, "", "(", elements,
                     type->argument_count, ")");
                 described->count = type->argument_count;
@@ -377,20 +377,20 @@ static size_t describe(Builder *builder, SolIrTypeId type_id, const Scope *scope
             break;
     }
     static const struct {
-        SolDescribedKind kind;
+        BoneDescribedKind kind;
         const char *written;
     } simple[] = {
-        [SOL_IR_TYPE_INT64] = {SOL_DESCRIBED_INT64, "Int64"},
-        [SOL_IR_TYPE_BOOL] = {SOL_DESCRIBED_BOOL, "Bool"},
-        [SOL_IR_TYPE_TEXT] = {SOL_DESCRIBED_TEXT, "Text"},
-        [SOL_IR_TYPE_UNIT] = {SOL_DESCRIBED_UNIT, "()"},
+        [BONE_IR_TYPE_INT64] = {BONE_DESCRIBED_INT64, "Int64"},
+        [BONE_IR_TYPE_BOOL] = {BONE_DESCRIBED_BOOL, "Bool"},
+        [BONE_IR_TYPE_TEXT] = {BONE_DESCRIBED_TEXT, "Text"},
+        [BONE_IR_TYPE_UNIT] = {BONE_DESCRIBED_UNIT, "()"},
     };
-    bool plain = type->kind <= SOL_IR_TYPE_UNIT;
-    SolIrTypeKind key = plain ? type->kind : SOL_IR_TYPE_FUNCTION;
-    index = find_or_add(builder, (TypeKey){key, SOL_IR_NONE, 0, 0}, NULL, &added);
+    bool plain = type->kind <= BONE_IR_TYPE_UNIT;
+    BoneIrTypeKind key = plain ? type->kind : BONE_IR_TYPE_FUNCTION;
+    index = find_or_add(builder, (TypeKey){key, BONE_IR_NONE, 0, 0}, NULL, &added);
     if (added) {
-        SolDescribedType *described = &builder->out->types[index];
-        described->kind = plain ? simple[type->kind].kind : SOL_DESCRIBED_FUNCTION;
+        BoneDescribedType *described = &builder->out->types[index];
+        described->kind = plain ? simple[type->kind].kind : BONE_DESCRIBED_FUNCTION;
         described->written = copy_text(plain ? simple[type->kind].written : "a function");
         if (described->written == NULL) {
             builder->failure = "out of memory";
@@ -400,14 +400,14 @@ static size_t describe(Builder *builder, SolIrTypeId type_id, const Scope *scope
     return index;
 }
 
-static bool describe_entry(Builder *builder, SolIrCallableId entry) {
-    const SolIr *ir = builder->ir;
-    SolProgramDescription *out = builder->out;
-    const SolIrCallable *callable = &ir->callables[entry];
+static bool describe_entry(Builder *builder, BoneIrCallableId entry) {
+    const BoneIr *ir = builder->ir;
+    BoneProgramDescription *out = builder->out;
+    const BoneIrCallable *callable = &ir->callables[entry];
     out->entry = copy_text(callable->name);
     out->entry_offset = callable->span.start;
-    out->result = ir->types[callable->result].kind == SOL_IR_TYPE_UNIT
-        ? SOL_ENTRYPOINT_RESULT_UNIT : SOL_ENTRYPOINT_RESULT_INT64;
+    out->result = ir->types[callable->result].kind == BONE_IR_TYPE_UNIT
+        ? BONE_ENTRYPOINT_RESULT_UNIT : BONE_ENTRYPOINT_RESULT_INT64;
     size_t count = callable->parameters.count;
     out->parameters = count == 0 ? NULL : calloc(count, sizeof(*out->parameters));
     if (out->entry == NULL || (count != 0 && out->parameters == NULL)) {
@@ -416,7 +416,7 @@ static bool describe_entry(Builder *builder, SolIrCallableId entry) {
     }
     out->parameter_count = count;
     for (size_t index = 0; index < count; ++index) {
-        const SolIrLocal *local = &ir->locals[ir->roots[callable->parameters.offset + index]];
+        const BoneIrLocal *local = &ir->locals[ir->roots[callable->parameters.offset + index]];
         out->parameters[index].name = copy_text(local->name);
         out->parameters[index].type = describe(builder, local->type, NULL);
         if (out->parameters[index].name == NULL) builder->failure = "out of memory";
@@ -427,8 +427,8 @@ static bool describe_entry(Builder *builder, SolIrCallableId entry) {
 }
 
 static bool describe_source(Builder *builder) {
-    const SolIr *ir = builder->ir;
-    SolProgramDescription *out = builder->out;
+    const BoneIr *ir = builder->ir;
+    BoneProgramDescription *out = builder->out;
     out->program = copy_text(ir->source_path == NULL ? "" : ir->source_path);
     out->files = ir->file_count == 0 ? NULL : calloc(ir->file_count, sizeof(*out->files));
     if (out->program == NULL || (ir->file_count != 0 && out->files == NULL)) return false;
@@ -453,17 +453,17 @@ static bool describe_source(Builder *builder) {
     return true;
 }
 
-bool sol_program_description_build(const SolIr *ir, SolIrCallableId entry,
-    SolProgramDescription *description, const char **reason) {
+bool bone_program_description_build(const BoneIr *ir, BoneIrCallableId entry,
+    BoneProgramDescription *description, const char **reason) {
     memset(description, 0, sizeof(*description));
     Builder builder = {.ir = ir, .out = description};
     bool built = describe_source(&builder)
-        && (entry == SOL_IR_NONE || describe_entry(&builder, entry));
+        && (entry == BONE_IR_NONE || describe_entry(&builder, entry));
     free(builder.keys);
     free(builder.arguments);
     if (!built) {
         *reason = builder.failure != NULL ? builder.failure : "out of memory";
-        sol_program_description_free(description);
+        bone_program_description_free(description);
     }
     return built;
 }
@@ -506,7 +506,7 @@ static void put_text(Bytes *bytes, const char *text) {
     for (size_t index = 0; index < length; ++index) put_byte(bytes, (uint8_t)text[index]);
 }
 
-static void put_members(Bytes *bytes, const SolProgramDescription *description,
+static void put_members(Bytes *bytes, const BoneProgramDescription *description,
     size_t first, size_t count) {
     put_number(bytes, count);
     for (size_t index = 0; index < count; ++index) {
@@ -515,14 +515,14 @@ static void put_members(Bytes *bytes, const SolProgramDescription *description,
     }
 }
 
-uint8_t *sol_program_description_encode(const SolProgramDescription *description,
+uint8_t *bone_program_description_encode(const BoneProgramDescription *description,
     size_t *length) {
     Bytes bytes = {0};
     put_number(&bytes, FORMAT_VERSION);
     put_text(&bytes, description->program);
     put_text(&bytes, description->entry);
     put_number(&bytes, description->entry_offset);
-    put_number(&bytes, description->result == SOL_ENTRYPOINT_RESULT_UNIT ? 0 : 1);
+    put_number(&bytes, description->result == BONE_ENTRYPOINT_RESULT_UNIT ? 0 : 1);
     put_number(&bytes, description->frame_bytes);
     put_number(&bytes, description->parameter_count);
     for (size_t index = 0; index < description->parameter_count; ++index) {
@@ -531,14 +531,14 @@ uint8_t *sol_program_description_encode(const SolProgramDescription *description
     }
     put_number(&bytes, description->type_count);
     for (size_t index = 0; index < description->type_count; ++index) {
-        const SolDescribedType *type = &description->types[index];
+        const BoneDescribedType *type = &description->types[index];
         put_number(&bytes, (size_t)type->kind);
         put_text(&bytes, type->written);
         put_text(&bytes, type->name);
-        if (type->kind == SOL_DESCRIBED_ENUM) {
+        if (type->kind == BONE_DESCRIBED_ENUM) {
             put_number(&bytes, type->count);
             for (size_t variant = 0; variant < type->count; ++variant) {
-                const SolDescribedVariant *item = &description->variants[type->first + variant];
+                const BoneDescribedVariant *item = &description->variants[type->first + variant];
                 put_text(&bytes, item->name);
                 put_members(&bytes, description, item->first, item->count);
             }
@@ -620,7 +620,7 @@ static void *take_array(Reader *reader, size_t count, size_t size) {
     return items;
 }
 
-static bool add_members(Reader *reader, SolProgramDescription *out, size_t *capacity,
+static bool add_members(Reader *reader, BoneProgramDescription *out, size_t *capacity,
     size_t *first, size_t *count) {
     *count = take_count(reader);
     *first = out->member_count;
@@ -629,7 +629,7 @@ static bool add_members(Reader *reader, SolProgramDescription *out, size_t *capa
     if (needed > *capacity) {
         size_t next = *capacity == 0 ? 16 : *capacity;
         while (next < needed) next *= 2;
-        SolDescribedMember *members = realloc(out->members, next * sizeof(*members));
+        BoneDescribedMember *members = realloc(out->members, next * sizeof(*members));
         if (members == NULL) {
             reader->failed = true;
             return false;
@@ -638,7 +638,7 @@ static bool add_members(Reader *reader, SolProgramDescription *out, size_t *capa
         *capacity = next;
     }
     for (size_t index = 0; index < *count && !reader->failed; ++index) {
-        SolDescribedMember *member = &out->members[out->member_count];
+        BoneDescribedMember *member = &out->members[out->member_count];
         member->name = take_text(reader, true);
         member->type = take_number(reader);
         ++out->member_count;
@@ -647,7 +647,7 @@ static bool add_members(Reader *reader, SolProgramDescription *out, size_t *capa
 }
 
 /* Whether every type index in the description names a type. */
-static bool indices_valid(const SolProgramDescription *out) {
+static bool indices_valid(const BoneProgramDescription *out) {
     for (size_t index = 0; index < out->parameter_count; ++index) {
         if (out->parameters[index].type >= out->type_count) return false;
     }
@@ -655,13 +655,13 @@ static bool indices_valid(const SolProgramDescription *out) {
         if (out->members[index].type >= out->type_count) return false;
     }
     for (size_t index = 0; index < out->type_count; ++index) {
-        const SolDescribedType *type = &out->types[index];
-        size_t needed = type->kind == SOL_DESCRIBED_LIST || type->kind == SOL_DESCRIBED_DISTINCT
-            || type->kind == SOL_DESCRIBED_REFINED ? 1 : type->kind == SOL_DESCRIBED_MAP ? 2
+        const BoneDescribedType *type = &out->types[index];
+        size_t needed = type->kind == BONE_DESCRIBED_LIST || type->kind == BONE_DESCRIBED_DISTINCT
+            || type->kind == BONE_DESCRIBED_REFINED ? 1 : type->kind == BONE_DESCRIBED_MAP ? 2
             : SIZE_MAX;
-        if (type->kind > SOL_DESCRIBED_FUNCTION || type->written == NULL
+        if (type->kind > BONE_DESCRIBED_FUNCTION || type->written == NULL
             || (needed != SIZE_MAX && type->count != needed)) return false;
-        bool named = type->kind >= SOL_DESCRIBED_RECORD && type->kind <= SOL_DESCRIBED_OTHER;
+        bool named = type->kind >= BONE_DESCRIBED_RECORD && type->kind <= BONE_DESCRIBED_OTHER;
         if (named && type->name == NULL) return false;
     }
     for (size_t index = 1; index < out->line_count; ++index) {
@@ -670,18 +670,18 @@ static bool indices_valid(const SolProgramDescription *out) {
     return out->entry == NULL || out->entry_offset <= out->source_length;
 }
 
-const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
-    SolProgramDescription *out) {
+const char *bone_program_description_decode(const uint8_t *bytes, size_t length,
+    BoneProgramDescription *out) {
     memset(out, 0, sizeof(*out));
     Reader reader = {.data = bytes, .length = length};
     if (take_number(&reader) != FORMAT_VERSION || reader.failed) {
-        return "the module was written by an incompatible version of sol build";
+        return "the module was written by an incompatible version of bone build";
     }
     out->program = take_text(&reader, false);
     out->entry = take_text(&reader, true);
     out->entry_offset = take_number(&reader);
     size_t result = take_number(&reader);
-    out->result = result == 0 ? SOL_ENTRYPOINT_RESULT_UNIT : SOL_ENTRYPOINT_RESULT_INT64;
+    out->result = result == 0 ? BONE_ENTRYPOINT_RESULT_UNIT : BONE_ENTRYPOINT_RESULT_INT64;
     out->frame_bytes = take_number(&reader);
     out->parameter_count = take_count(&reader);
     out->parameters = take_array(&reader, out->parameter_count, sizeof(*out->parameters));
@@ -694,13 +694,13 @@ const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
     out->types = take_array(&reader, type_count, sizeof(*out->types));
     size_t variant_capacity = 0;
     for (size_t index = 0; index < type_count && !reader.failed; ++index) {
-        SolDescribedType *type = &out->types[index];
+        BoneDescribedType *type = &out->types[index];
         out->type_count = index + 1;
-        type->definition = SOL_IR_NONE;
-        type->kind = (SolDescribedKind)take_number(&reader);
+        type->definition = BONE_IR_NONE;
+        type->kind = (BoneDescribedKind)take_number(&reader);
         type->written = take_text(&reader, false);
         type->name = take_text(&reader, true);
-        if (type->kind != SOL_DESCRIBED_ENUM) {
+        if (type->kind != BONE_DESCRIBED_ENUM) {
             (void)add_members(&reader, out, &member_capacity, &type->first, &type->count);
         } else {
             type->count = take_count(&reader);
@@ -709,7 +709,7 @@ const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
             if (!reader.failed && needed > variant_capacity) {
                 size_t next = variant_capacity == 0 ? 16 : variant_capacity;
                 while (next < needed) next *= 2;
-                SolDescribedVariant *variants = realloc(out->variants,
+                BoneDescribedVariant *variants = realloc(out->variants,
                     next * sizeof(*variants));
                 if (variants == NULL) reader.failed = true;
                 else {
@@ -718,7 +718,7 @@ const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
                 }
             }
             for (size_t variant = 0; variant < type->count && !reader.failed; ++variant) {
-                SolDescribedVariant *item = &out->variants[out->variant_count++];
+                BoneDescribedVariant *item = &out->variants[out->variant_count++];
                 memset(item, 0, sizeof(*item));
                 item->name = take_text(&reader, false);
                 (void)add_members(&reader, out, &member_capacity, &item->first, &item->count);
@@ -743,7 +743,7 @@ const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
     }
     if (reader.failed || reader.offset != reader.length || out->program == NULL
         || !indices_valid(out)) {
-        sol_program_description_free(out);
+        bone_program_description_free(out);
         return "the module's description is malformed";
     }
     return NULL;
@@ -751,11 +751,11 @@ const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
 
 /* Locating */
 
-void sol_program_description_locate(const SolProgramDescription *description,
-    size_t offset, SolInterpreterDiagnostic *diagnostic) {
+void bone_program_description_locate(const BoneProgramDescription *description,
+    size_t offset, BoneInterpreterDiagnostic *diagnostic) {
     const char *file = description->program;
     size_t file_start = 0;
-    diagnostic->span = (SolSpan){offset, offset};
+    diagnostic->span = (BoneSpan){offset, offset};
     diagnostic->file_offset = offset;
     for (size_t index = 0; index < description->file_count; ++index) {
         if (offset >= description->files[index].start
@@ -824,23 +824,23 @@ static void puts_text(Text *text, const char *string) {
 }
 
 /* Values read from arguments are at most a few dozen levels deep. */
-static void render(const SolProgramDescription *description, size_t type_index,
-    const SolInterpreterValue *value, Text *out) {
-    const SolDescribedType *type = &description->types[type_index];
+static void render(const BoneProgramDescription *description, size_t type_index,
+    const BoneInterpreterValue *value, Text *out) {
+    const BoneDescribedType *type = &description->types[type_index];
     switch (value->kind) {
-        case SOL_INTERPRETER_VALUE_INT64: {
+        case BONE_INTERPRETER_VALUE_INT64: {
             char digits[32];
             (void)snprintf(digits, sizeof(digits), "%lld", (long long)value->as.integer);
             puts_text(out, digits);
             return;
         }
-        case SOL_INTERPRETER_VALUE_BOOL:
+        case BONE_INTERPRETER_VALUE_BOOL:
             puts_text(out, value->as.boolean ? "true" : "false");
             return;
-        case SOL_INTERPRETER_VALUE_UNIT:
+        case BONE_INTERPRETER_VALUE_UNIT:
             puts_text(out, "()");
             return;
-        case SOL_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_TEXT:
             puts_text(out, "\"");
             for (size_t index = 0; index < value->as.text.length; ++index) {
                 char byte = value->as.text.bytes[index];
@@ -852,7 +852,7 @@ static void render(const SolProgramDescription *description, size_t type_index,
             }
             puts_text(out, "\"");
             return;
-        case SOL_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_TUPLE:
             puts_text(out, "(");
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
                 if (index != 0) puts_text(out, ", ");
@@ -861,12 +861,12 @@ static void render(const SolProgramDescription *description, size_t type_index,
             }
             puts_text(out, ")");
             return;
-        case SOL_INTERPRETER_VALUE_RECORD: {
+        case BONE_INTERPRETER_VALUE_RECORD: {
             bool empty = value->as.aggregate.field_count == 0;
             puts_text(out, type->name);
             puts_text(out, empty ? " {" : " { ");
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                const SolDescribedMember *field = &description->members[type->first + index];
+                const BoneDescribedMember *field = &description->members[type->first + index];
                 if (index != 0) puts_text(out, ", ");
                 puts_text(out, field->name);
                 puts_text(out, " = ");
@@ -875,8 +875,8 @@ static void render(const SolProgramDescription *description, size_t type_index,
             puts_text(out, empty ? "}" : " }");
             return;
         }
-        case SOL_INTERPRETER_VALUE_ENUM: {
-            const SolDescribedVariant *variant = &description->variants[type->first
+        case BONE_INTERPRETER_VALUE_ENUM: {
+            const BoneDescribedVariant *variant = &description->variants[type->first
                 + (value->as.aggregate.variant - type->variant_base)];
             puts_text(out, type->name);
             puts_text(out, ".");
@@ -891,17 +891,17 @@ static void render(const SolProgramDescription *description, size_t type_index,
             puts_text(out, ")");
             return;
         }
-        case SOL_INTERPRETER_VALUE_DISTINCT:
+        case BONE_INTERPRETER_VALUE_DISTINCT:
             puts_text(out, type->name);
             puts_text(out, "(");
             render(description, description->members[type->first].type,
                 value->as.distinct.value, out);
             puts_text(out, ")");
             return;
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP: {
-            bool map = value->kind == SOL_INTERPRETER_VALUE_MAP;
-            const SolInterpreterCollection *collection = value->as.collection;
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP: {
+            bool map = value->kind == BONE_INTERPRETER_VALUE_MAP;
+            const BoneInterpreterCollection *collection = value->as.collection;
             puts_text(out, "[");
             if (map && collection->count == 0) puts_text(out, ":");
             for (size_t index = 0; index < collection->count; ++index) {
@@ -925,8 +925,8 @@ static void render(const SolProgramDescription *description, size_t type_index,
     }
 }
 
-char *sol_program_description_render(const SolProgramDescription *description,
-    size_t type, const SolInterpreterValue *value) {
+char *bone_program_description_render(const BoneProgramDescription *description,
+    size_t type, const BoneInterpreterValue *value) {
     Text out = {0};
     puts_text(&out, "");
     render(description, type, value, &out);

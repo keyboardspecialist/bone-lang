@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "within_default",
@@ -23,7 +23,7 @@
       "interpreter_only": true,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] limit_steps/main.sol:6:53: step limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] limit_steps/main.bone:6:53: step limit exceeded\n"
     },
     {
       "name": "completes_with_default_budget",

@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "deposit_returns",
@@ -20,14 +20,14 @@
       "args": ["1", "13"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] failure_contracts/main.sol:16:5: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] failure_contracts/main.bone:16:5: ensures contract was not satisfied\n"
     },
     {
       "name": "requires_violated",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.sol:13:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.bone:13:12: requires contract was not satisfied\n"
     },
     {
       "name": "average_returns",
@@ -48,7 +48,7 @@
       "args": ["2", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.sol:27:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.bone:27:12: requires contract was not satisfied\n"
     },
     {
       "name": "ratio_returns",
@@ -69,7 +69,7 @@
       "args": ["3", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_contracts/main.sol:37:32: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] failure_contracts/main.bone:37:32: integer division by zero\n"
     },
     {
       "name": "guard_fires_before_snapshot",
@@ -97,7 +97,7 @@
       "args": ["4", "5000"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:45:23: value out of range\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] failure_contracts/main.bone:45:23: value out of range\n"
     },
     {
       "name": "square_returns_again",
@@ -111,7 +111,7 @@
       "args": ["5", "-7"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:68:21: negative input\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] failure_contracts/main.bone:68:21: negative input\n"
     }
   ]
 }

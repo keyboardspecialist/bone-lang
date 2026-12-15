@@ -1,6 +1,6 @@
-diff -ruN before/tracking.sol after/tracking.sol
---- before/tracking.sol
-+++ after/tracking.sol
+diff -ruN before/tracking.bone after/tracking.bone
+--- before/tracking.bone
++++ after/tracking.bone
 @@ -88,6 +88,24 @@
      }
  }

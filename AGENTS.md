@@ -1,7 +1,7 @@
-# Working on Sol
+# Working on Bone
 
-Sol is an experimental language and a C17 compiler. The goal of current work is
-in [ROADMAP.md](ROADMAP.md): ordinary Sol programs run in the interpreter and
+Bone is an experimental language and a C17 compiler. The goal of current work is
+in [ROADMAP.md](ROADMAP.md): ordinary Bone programs run in the interpreter and
 compile to WebAssembly with identical behavior.
 
 ## Priorities
@@ -18,7 +18,7 @@ compile to WebAssembly with identical behavior.
 ## Build and test
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSOL_ENABLE_WERROR=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBONE_ENABLE_WERROR=ON
 cmake --build build
 ctest --test-dir build -LE slow -j 8
 ```
@@ -29,7 +29,7 @@ both the default and the Wasm-enabled build before committing.
 
 ## Tests
 
-- Language behavior belongs in `tests/programs/`: a small Sol program plus its
+- Language behavior belongs in `tests/programs/`: a small Bone program plus its
   expected output, run through both the interpreter and the Wasm backend.
 - Compiler-internal behavior (diagnostics, a specific pass) belongs in the C
   unit tests under `tests/`.
@@ -48,9 +48,9 @@ both the default and the Wasm-enabled build before committing.
 
 | Path | Contents |
 | --- | --- |
-| `src/`, `include/sol/` | Compiler: lexer, parser, checks, typed IR, interpreter, Wasm backend, CLI |
-| `host/` | JavaScript host for built modules (`sol.mjs`) |
+| `src/`, `include/bone/` | Compiler: lexer, parser, checks, typed IR, interpreter, Wasm backend, CLI |
+| `host/` | JavaScript host for built modules (`bone.mjs`) |
 | `tests/` | C unit tests, CLI tests, program corpus |
-| `examples/` | Complete Sol programs |
+| `examples/` | Complete Bone programs |
 | `docs/` | Language specification source and backend documentation |
 | `fuzz/` | libFuzzer targets |

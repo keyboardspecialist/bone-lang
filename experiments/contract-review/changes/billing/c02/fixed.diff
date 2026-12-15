@@ -1,6 +1,6 @@
-diff -ruN before/tax.sol after/tax.sol
---- before/tax.sol
-+++ after/tax.sol
+diff -ruN before/tax.bone after/tax.bone
+--- before/tax.bone
++++ after/tax.bone
 @@ -48,24 +48,42 @@
      }
  }

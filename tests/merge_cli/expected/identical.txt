@@ -1,7 +1,7 @@
 both     function       shop.catalog::price_of  (changed identically by both sides)
-wrote <work>/identical/merged/catalog.sol
-wrote <work>/identical/merged/extra.sol
-wrote <work>/identical/merged/main.sol
+wrote <work>/identical/merged/catalog.bone
+wrote <work>/identical/merged/extra.bone
+wrote <work>/identical/merged/main.bone
 
 changed  function       shop.catalog::price_of  (public)
     implementation:      changed (contract unchanged)

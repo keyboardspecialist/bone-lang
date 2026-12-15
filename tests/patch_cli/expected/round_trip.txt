@@ -1,5 +1,5 @@
 replaced function shop.catalog::price_of  base fp:4ff29e43f39a5890  new fp:d05ecab12df53149
-wrote <package>/catalog.sol
+wrote <package>/catalog.bone
 
 changed  function       shop.catalog::price_of  (public)
     ensures added:       result == item.price

@@ -24,7 +24,7 @@
       "program": "hidden",
       "status": 1,
       "stdout": "",
-      "stderr": "module_unimported_names/hidden/main.sol:2:5: error[SOL-RESOLVE-010]: imported declaration is private\n"
+      "stderr": "module_unimported_names/hidden/main.bone:2:5: error[BONE-RESOLVE-010]: imported declaration is private\n"
     }
   ]
 }

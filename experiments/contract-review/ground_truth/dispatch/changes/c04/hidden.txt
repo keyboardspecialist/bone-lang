@@ -1,6 +1,6 @@
 check: ok
 visible tests: 42 of 42 passed
 hidden tests: 105 of 108 passed
-  failed: change_tests.sol: busy time after the outer window leaves the end free (ensures contract was not satisfied)
-  failed: change_tests.sol: merging and free time agree with the old functions (ensures contract was not satisfied)
-  failed: hidden_tests.sol: free windows around busy time before, inside and after (ensures contract was not satisfied)
+  failed: change_tests.bone: busy time after the outer window leaves the end free (ensures contract was not satisfied)
+  failed: change_tests.bone: merging and free time agree with the old functions (ensures contract was not satisfied)
+  failed: hidden_tests.bone: free windows around busy time before, inside and after (ensures contract was not satisfied)

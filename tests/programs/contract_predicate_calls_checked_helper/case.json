@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "main",
@@ -13,49 +13,49 @@
       "args": ["-4", "false"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_predicate_calls_checked_helper/main.sol:20:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_predicate_calls_checked_helper/main.bone:20:12: requires contract was not satisfied\n"
     },
     {
       "name": "caller_false",
       "args": ["0", "false"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_predicate_calls_checked_helper/main.sol:22:5: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_predicate_calls_checked_helper/main.bone:22:5: ensures contract was not satisfied\n"
     },
     {
       "name": "callee_requires",
       "args": ["-1", "false"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_predicate_calls_checked_helper/main.sol:8:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_predicate_calls_checked_helper/main.bone:8:12: requires contract was not satisfied\n"
     },
     {
       "name": "callee_arithmetic",
       "args": ["1", "false"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] contract_predicate_calls_checked_helper/main.sol:4:12: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] contract_predicate_calls_checked_helper/main.bone:4:12: integer division by zero\n"
     },
     {
       "name": "callee_ensures",
       "args": ["21", "false"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_predicate_calls_checked_helper/main.sol:9:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_predicate_calls_checked_helper/main.bone:9:11: ensures contract was not satisfied\n"
     },
     {
       "name": "old_false",
       "args": ["-1", "true"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_predicate_calls_checked_helper/main.sol:31:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_predicate_calls_checked_helper/main.bone:31:11: ensures contract was not satisfied\n"
     },
     {
       "name": "old_callee_arithmetic",
       "args": ["0", "true"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] contract_predicate_calls_checked_helper/main.sol:4:12: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] contract_predicate_calls_checked_helper/main.bone:4:12: integer division by zero\n"
     }
   ]
 }

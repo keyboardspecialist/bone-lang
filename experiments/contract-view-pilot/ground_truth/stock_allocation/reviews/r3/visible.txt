@@ -1,11 +1,11 @@
-$ sol test .
-FAIL "take never takes more than is on hand" (./tests.sol): runtime at ./stock.sol:59:5: ensures contract was not satisfied
-PASS "higher priority is served first" (./tests.sol)
-FAIL "an order takes what there is" (./tests.sol): runtime at ./stock.sol:59:5: ensures contract was not satisfied
-PASS "an all-or-nothing order that cannot be filled takes nothing" (./tests.sol)
-PASS "a repeated order id is rejected" (./tests.sol)
-PASS "backorders add up the shortfall per item" (./tests.sol)
-PASS "arguments become stock and orders" (./tests.sol)
-PASS "an unknown mode is reported" (./tests.sol)
-PASS "the report has a line per order and three more" (./tests.sol)
+$ bone test .
+FAIL "take never takes more than is on hand" (./tests.bone): runtime at ./stock.bone:59:5: ensures contract was not satisfied
+PASS "higher priority is served first" (./tests.bone)
+FAIL "an order takes what there is" (./tests.bone): runtime at ./stock.bone:59:5: ensures contract was not satisfied
+PASS "an all-or-nothing order that cannot be filled takes nothing" (./tests.bone)
+PASS "a repeated order id is rejected" (./tests.bone)
+PASS "backorders add up the shortfall per item" (./tests.bone)
+PASS "arguments become stock and orders" (./tests.bone)
+PASS "an unknown mode is reported" (./tests.bone)
+PASS "the report has a line per order and three more" (./tests.bone)
 9 tests, 7 passed, 2 failed

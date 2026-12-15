@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "defaults",
@@ -41,7 +41,7 @@
       "config": {"count": "-1"},
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] text_built_in_loop/main.sol:5:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_built_in_loop/main.bone:5:12: requires contract was not satisfied\n"
     }
   ]
 }

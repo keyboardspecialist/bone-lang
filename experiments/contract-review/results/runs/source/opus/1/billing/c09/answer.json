@@ -2,5 +2,5 @@
   "decision": "reject",
   "at_fault": "billing.collections::run_dunning",
   "reason": "run_dunning now puts the cumulative fees to date into Reminder.fee, but dun_command still raises the late fee invoice and ledger postings from reminder.fee, so a second or third late fee on an invoice is billed at the running total instead of that run's fee, which contradicts the stated promise that late fee invoices and their amounts are unchanged.",
-  "notes": "The diff looks self-consistent. The defect only shows up in a caller the diff leaves alone (commands.sol dun_command), so I had to grep for every use of Reminder.fee. The visible tests only cover a first fee, where the total and the per-run fee are equal. A test with a second fee on the same invoice, or a list of the callers of a changed field, would have caught it directly."
+  "notes": "The diff looks self-consistent. The defect only shows up in a caller the diff leaves alone (commands.bone dun_command), so I had to grep for every use of Reminder.fee. The visible tests only cover a first fee, where the total and the per-run fee are equal. A test with a second fee on the same invoice, or a list of the callers of a changed field, would have caught it directly."
 }

@@ -3,38 +3,38 @@
   "runs": [
     {
       "name": "clause_order",
-      "program": "clause_order.sol",
+      "program": "clause_order.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "fail_in_predicate",
-      "program": "fail_in_predicate.sol",
+      "program": "fail_in_predicate.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "fails_condition",
-      "program": "fails_condition.sol",
+      "program": "fails_condition.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "recover_without_arms",
-      "program": "recover_without_arms.sol",
+      "program": "recover_without_arms.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_syntax/recover_without_arms.sol:14:35: error[SOL-PARSE-027]: a recover block needs at least one arm; found }\n"
+      "stderr": "failure_rejected_syntax/recover_without_arms.bone:14:35: error[BONE-PARSE-027]: a recover block needs at least one arm; found }\n"
     },
     {
       "name": "try_not_call",
-      "program": "try_not_call.sol",
+      "program": "try_not_call.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "unreachable_arm",
-      "program": "unreachable_arm.sol",
+      "program": "unreachable_arm.bone",
       "status": 1,
       "stdout": ""
     }

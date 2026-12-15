@@ -1,2 +1,2 @@
-for_rejected/three_dots.sol:5:18: error[SOL-PARSE-011]: expected an expression; found .
-for_rejected/three_dots.sol:5:20: error[SOL-PARSE-001]: expected a block; found integer
+for_rejected/three_dots.bone:5:18: error[BONE-PARSE-011]: expected an expression; found .
+for_rejected/three_dots.bone:5:20: error[BONE-PARSE-001]: expected a block; found integer

@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       allocation.plan::fill_rate  (public)
     implementation:      changed (contract unchanged)
 

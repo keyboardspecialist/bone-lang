@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "sorted_without_try",
@@ -20,7 +20,7 @@
       "args": ["0", "6"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] quantifier_in_refinement/main.sol:8:41: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] quantifier_in_refinement/main.bone:8:41: refined type predicate was not satisfied\n"
     },
     {
       "name": "sorted_with_try",
@@ -62,7 +62,7 @@
       "args": ["3", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] quantifier_in_refinement/main.sol:10:47: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] quantifier_in_refinement/main.bone:10:47: refined type predicate was not satisfied\n"
     },
     {
       "name": "empty_lists_satisfy_both",

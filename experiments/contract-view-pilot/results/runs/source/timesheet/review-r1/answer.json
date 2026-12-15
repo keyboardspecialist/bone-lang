@@ -1,5 +1,5 @@
 {
   "decision": "approve",
   "reason": "The new day_number accepts exactly mon..sun (mapped to 1..7) and otherwise applies the identical to_int range check as before, so numeric days parse unchanged and any other text still fails with bad_day at the same position, while the ensures clause (day 1 to 7) still holds.",
-  "notes": "Hard: no way to run sol here, so to_int edge cases (signs, spaces, leading zeros) had to be assumed unchanged since the same call is used; also had to check by hand that numeric text can never equal a day name. Minor non-blocking nit: the CLI's bad_day message in cli.sol still says 'a day from 1 to 7' and does not mention names. Would have wanted the ability to run sol test / sol check, and a test that a numeric day and a bad name (e.g. 'Mon' or 'monday') still behave as specified."
+  "notes": "Hard: no way to run bone here, so to_int edge cases (signs, spaces, leading zeros) had to be assumed unchanged since the same call is used; also had to check by hand that numeric text can never equal a day name. Minor non-blocking nit: the CLI's bad_day message in cli.bone still says 'a day from 1 to 7' and does not mention names. Would have wanted the ability to run bone test / bone check, and a test that a numeric day and a bad name (e.g. 'Mon' or 'monday') still behave as specified."
 }

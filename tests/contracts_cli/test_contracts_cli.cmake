@@ -1,9 +1,9 @@
-# Drives `sol contracts` and compares the view with the expected text files.
-# Required: SOL_EXECUTABLE, REPO_DIR, FIXTURE_DIR.
+# Drives `bone contracts` and compares the view with the expected text files.
+# Required: BONE_EXECUTABLE, REPO_DIR, FIXTURE_DIR.
 
-function(run_sol name)
+function(run_bone name)
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" ${ARGN}
+        COMMAND "${BONE_EXECUTABLE}" ${ARGN}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -14,7 +14,7 @@ function(run_sol name)
 endfunction()
 
 function(expect_view name expected_file)
-    run_sol(view contracts ${ARGN})
+    run_bone(view contracts ${ARGN})
     file(READ "${FIXTURE_DIR}/expected/${expected_file}" expected)
     if(NOT view_result EQUAL 0 OR NOT view_error STREQUAL "")
         message(FATAL_ERROR "${name}: exit ${view_result}\n${view_output}${view_error}")
@@ -22,7 +22,7 @@ function(expect_view name expected_file)
     if(NOT view_output STREQUAL expected)
         message(FATAL_ERROR "${name}: view differs from ${expected_file}:\n${view_output}")
     endif()
-    run_sol(repeat contracts ${ARGN})
+    run_bone(repeat contracts ${ARGN})
     if(NOT repeat_output STREQUAL view_output)
         message(FATAL_ERROR "${name}: view is not deterministic")
     endif()
@@ -37,7 +37,7 @@ expect_view(package_all package_all.txt "${package}" --all)
 expect_view(package_human package.txt --diagnostic-format=human "${package}")
 
 # --stats leaves stdout unchanged and reports on stderr.
-run_sol(stats contracts --stats "${package}")
+run_bone(stats contracts --stats "${package}")
 file(READ "${FIXTURE_DIR}/expected/package.txt" expected_package)
 string(LENGTH "${expected_package}" view_bytes)
 if(NOT stats_result EQUAL 0 OR NOT stats_output STREQUAL expected_package
@@ -51,8 +51,8 @@ endif()
 # that says nothing; a meaningful contract is not named, and a function that
 # returns () and changes no argument needs no postcondition.
 set(vacuity "${FIXTURE_DIR}/vacuity")
-run_sol(vacuity contracts --stats "${vacuity}")
-run_sol(vacuity_plain contracts "${vacuity}")
+run_bone(vacuity contracts --stats "${vacuity}")
+run_bone(vacuity_plain contracts "${vacuity}")
 string(REGEX REPLACE "^contracts: source [^\n]*\n" "" vacuity_report "${vacuity_error}")
 set(vacuity_expected [=[
 contracts: 9 public functions, 5 with requires, 5 with ensures, 1 with fails
@@ -70,7 +70,7 @@ if(NOT vacuity_result EQUAL 0 OR NOT vacuity_output STREQUAL vacuity_plain_outpu
     message(FATAL_ERROR "vacuity report mismatch: ${vacuity_result}\n${vacuity_error}")
 endif()
 # --all reports on the private functions it shows too.
-run_sol(vacuity_all contracts --stats --all "${vacuity}")
+run_bone(vacuity_all contracts --stats --all "${vacuity}")
 if(NOT vacuity_all_error MATCHES "\ncontracts: says nothing: vacuity.main::hidden ensures true: it mentions neither result nor a parameter\n$")
     message(FATAL_ERROR "vacuity --all mismatch: ${vacuity_all_error}")
 endif()
@@ -79,8 +79,8 @@ endif()
 # whether running it, with its contract checked, broke the contract; the rest
 # of the view is what it is without the flag.
 set(evidence "${FIXTURE_DIR}/evidence")
-run_sol(evidence contracts --evidence --stats "${evidence}")
-run_sol(plain contracts "${evidence}")
+run_bone(evidence contracts --evidence --stats "${evidence}")
+run_bone(plain contracts "${evidence}")
 string(REGEX REPLACE "// evidence: [^\n]*\n" "" evidence_stripped "${evidence_output}")
 if(NOT evidence_result EQUAL 0 OR NOT evidence_stripped STREQUAL plain_output
     OR NOT evidence_output MATCHES "// evidence: runtime-checked; held on 1 test call and [0-9]+ generated inputs\n/// The larger"
@@ -94,7 +94,7 @@ endif()
 # to the bounds a refinement states, and the input shown for a broken
 # contract is shrunk to the smallest that still breaks it.
 set(generated "${FIXTURE_DIR}/generated")
-run_sol(generated contracts --evidence "${generated}")
+run_bone(generated contracts --evidence "${generated}")
 if(NOT generated_result EQUAL 0
     OR NOT generated_output MATCHES "// evidence: runtime-checked; broken on 1 input, tried on [0-9]+ generated inputs; no test calls it; with name = Name\\(\"aaaaaaaaaaaa\"\\): stopped: ensures contract was not satisfied\n/// Claims"
     OR NOT generated_output MATCHES "; with x = 500: stopped: ensures contract was not satisfied\n/// Breaks"
@@ -103,8 +103,8 @@ if(NOT generated_result EQUAL 0
 endif()
 
 # --seed draws other inputs and says so; the same seed gives the same report.
-run_sol(seeded contracts --evidence --seed 7 "${generated}")
-run_sol(seeded_again contracts --evidence --seed 7 "${generated}")
+run_bone(seeded contracts --evidence --seed 7 "${generated}")
+run_bone(seeded_again contracts --evidence --seed 7 "${generated}")
 string(REPLACE "// evidence: generated inputs from seed 7\n\n" "" seeded_view "${seeded_output}")
 if(NOT seeded_result EQUAL 0
     OR NOT seeded_output MATCHES "^// evidence: generated inputs from seed 7\n\nmodule generated.main\n"
@@ -113,50 +113,50 @@ if(NOT seeded_result EQUAL 0
     OR NOT seeded_output MATCHES "; with x = 500: stopped")
     message(FATAL_ERROR "seeded evidence mismatch: ${seeded_result}\n${seeded_output}${seeded_error}")
 endif()
-run_sol(seed_zero contracts --evidence --seed 0 "${generated}")
+run_bone(seed_zero contracts --evidence --seed 0 "${generated}")
 if(NOT seed_zero_output STREQUAL generated_output)
     message(FATAL_ERROR "seed 0 is not the default: ${seed_zero_output}")
 endif()
-run_sol(bad_seed contracts --evidence --seed -1 "${generated}")
+run_bone(bad_seed contracts --evidence --seed -1 "${generated}")
 if(NOT bad_seed_result EQUAL 2
-    OR NOT bad_seed_error STREQUAL "sol: --seed takes a whole number from 0 to 18446744073709551615\n")
+    OR NOT bad_seed_error STREQUAL "bone: --seed takes a whole number from 0 to 18446744073709551615\n")
     message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
 endif()
 
-# A package that does not check prints exactly what `sol check` prints, and no view.
-set(invalid "${REPO_DIR}/tests/invalid_type.sol")
+# A package that does not check prints exactly what `bone check` prints, and no view.
+set(invalid "${REPO_DIR}/tests/invalid_type.bone")
 foreach(format human json)
-    run_sol(check check --diagnostic-format=${format} "${invalid}")
-    run_sol(failure contracts --stats --diagnostic-format=${format} "${invalid}")
+    run_bone(check check --diagnostic-format=${format} "${invalid}")
+    run_bone(failure contracts --stats --diagnostic-format=${format} "${invalid}")
     if(NOT failure_result EQUAL check_result OR NOT failure_result EQUAL 1
         OR NOT failure_output STREQUAL check_output
         OR NOT failure_error STREQUAL check_error)
-        message(FATAL_ERROR "${format} failure differs from sol check: ${failure_result}\n"
+        message(FATAL_ERROR "${format} failure differs from bone check: ${failure_result}\n"
             "${failure_output}${failure_error}")
     endif()
 endforeach()
-if(NOT failure_output MATCHES "\"code\":\"SOL-TYPE-002\"")
+if(NOT failure_output MATCHES "\"code\":\"BONE-TYPE-002\"")
     message(FATAL_ERROR "json failure lacks the type diagnostic: ${failure_output}")
 endif()
-run_sol(load_failure contracts --diagnostic-format=json "${invalid}.missing")
+run_bone(load_failure contracts --diagnostic-format=json "${invalid}.missing")
 if(NOT load_failure_result EQUAL 1
-    OR NOT load_failure_output MATCHES "\"schema\":\"sol.cli-error/1\""
+    OR NOT load_failure_output MATCHES "\"schema\":\"bone.cli-error/1\""
     OR NOT load_failure_output MATCHES "\"kind\":\"load\"")
     message(FATAL_ERROR "load failure mismatch: ${load_failure_output}")
 endif()
 
 # Usage errors.
-run_sol(missing contracts --all)
-if(NOT missing_result EQUAL 2 OR NOT missing_error MATCHES "sol contracts \\[--all\\] \\[--stats\\]")
+run_bone(missing contracts --all)
+if(NOT missing_result EQUAL 2 OR NOT missing_error MATCHES "bone contracts \\[--all\\] \\[--stats\\]")
     message(FATAL_ERROR "missing operand mismatch: ${missing_result} ${missing_error}")
 endif()
-run_sol(unknown contracts --bogus "${package}")
-if(NOT unknown_result EQUAL 2 OR NOT unknown_error STREQUAL "sol: unknown option '--bogus'\n"
+run_bone(unknown contracts --bogus "${package}")
+if(NOT unknown_result EQUAL 2 OR NOT unknown_error STREQUAL "bone: unknown option '--bogus'\n"
     OR NOT unknown_output STREQUAL "")
     message(FATAL_ERROR "unknown option mismatch: ${unknown_result} ${unknown_error}")
 endif()
-run_sol(two contracts "${package}" "${invalid}")
+run_bone(two contracts "${package}" "${invalid}")
 if(NOT two_result EQUAL 2
-    OR NOT two_error STREQUAL "sol: contracts accepts one source file or package directory\n")
+    OR NOT two_error STREQUAL "bone: contracts accepts one source file or package directory\n")
     message(FATAL_ERROR "two operands mismatch: ${two_result} ${two_error}")
 endif()

@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "four_quarters_fit",
@@ -13,14 +13,14 @@
       "args": ["0", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.sol:8:16: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.bone:8:16: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "partial_sum_overflows",
       "args": ["1", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.sol:12:16: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.bone:12:16: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "partial_sum_fits",
@@ -41,14 +41,14 @@
       "args": ["2", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.sol:16:16: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.bone:16:16: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "body_overflow_in_count",
       "args": ["3", "4611686018427387904"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.sol:20:33: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.bone:20:33: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "body_fits_in_count",
@@ -62,7 +62,7 @@
       "args": ["4", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.sol:22:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] quantifier_sum_overflow/main.bone:22:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "map_values_fit",

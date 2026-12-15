@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "no_guard_body_returns",
@@ -20,7 +20,7 @@
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:22:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.bone:22:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "guard_fires_before_body_would_fail",
@@ -41,7 +41,7 @@
       "args": ["3", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:23:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.bone:23:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "body_raises_guarded_error_with_pattern_line",
@@ -76,7 +76,7 @@
       "args": ["6", "7"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:50:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.bone:50:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "two_types_guard_needs_no_pattern_line",
@@ -97,7 +97,7 @@
       "args": ["8", "12"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:59:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.bone:59:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "guards_only_guard_fires",
@@ -125,7 +125,7 @@
       "args": ["11", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:37:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.bone:37:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     }
   ]
 }

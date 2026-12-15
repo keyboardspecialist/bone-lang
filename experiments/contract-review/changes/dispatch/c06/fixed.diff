@@ -1,6 +1,6 @@
-diff -ruN before/fleet.sol after/fleet.sol
---- before/fleet.sol
-+++ after/fleet.sol
+diff -ruN before/fleet.bone after/fleet.bone
+--- before/fleet.bone
++++ after/fleet.bone
 @@ -48,9 +48,42 @@
      return 5000
  }

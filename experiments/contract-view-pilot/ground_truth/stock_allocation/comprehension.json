@@ -41,7 +41,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q2/probe.sol"
+        "file": "probes/q2/probe.bone"
       },
       "derivation": "`allocate` ensures `total_units(stock) == total_units(old(stock)) - sum outcome in result { allocated_units(outcome) }`, and `allocated_units` ensures it is the sum of `line.allocated` over the lines.",
       "view_quotes": [
@@ -59,7 +59,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q3/probe.sol",
+        "file": "probes/q3/probe.bone",
         "expect": {
           "D": "requires contract was not satisfied"
         }
@@ -82,7 +82,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q4/probe.sol",
+        "file": "probes/q4/probe.bone",
         "expect": {
           "C": "requires contract was not satisfied"
         }
@@ -142,7 +142,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q6/probe.sol"
+        "file": "probes/q6/probe.bone"
       },
       "about": [
         "allocation.stock::by_priority"
@@ -155,7 +155,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q7/probe.sol"
+        "file": "probes/q7/probe.bone"
       },
       "about": [
         "allocation.plan::fill_rate"
@@ -168,7 +168,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q8/probe.sol"
+        "file": "probes/q8/probe.bone"
       },
       "about": [
         "allocation.cli::parse_request"
@@ -181,7 +181,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q9/probe.sol"
+        "file": "probes/q9/probe.bone"
       },
       "about": [
         "allocation.plan::validate"

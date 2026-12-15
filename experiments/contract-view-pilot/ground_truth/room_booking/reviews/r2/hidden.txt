@@ -1,6 +1,6 @@
 $ run_hidden.py room_booking --dir tasks/room_booking/reviews/r2/after
 the hidden tests do not compile against the changed package:
-./hidden_tests.sol:124:5: error[SOL-FAIL-001]: this call can fail with BookingError: mark it with 'try'
-./hidden_tests.sol:124:45: error[SOL-FAIL-001]: this call can fail with BookingError: mark it with 'try'
-./hidden_tests.sol:130:5: error[SOL-FAIL-001]: this call can fail with BookingError: mark it with 'try'
+./hidden_tests.bone:124:5: error[BONE-FAIL-001]: this call can fail with BookingError: mark it with 'try'
+./hidden_tests.bone:124:45: error[BONE-FAIL-001]: this call can fail with BookingError: mark it with 'try'
+./hidden_tests.bone:130:5: error[BONE-FAIL-001]: this call can fail with BookingError: mark it with 'try'
 null

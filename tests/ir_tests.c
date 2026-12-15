@@ -1,6 +1,6 @@
-#include "sol/ir.h"
-#include "sol/lexer.h"
-#include "sol/package.h"
+#include "bone/ir.h"
+#include "bone/lexer.h"
+#include "bone/package.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,93 +17,93 @@ static int failures;
     } while (0)
 
 typedef struct {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree syntax;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
-    SolIr ir;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree syntax;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
+    BoneIr ir;
 } TestCompilation;
 
 /* The low-level front-end entry points see no standard prelude, so a test
    source that uses Option gets the prelude's declaration of it appended. */
-static bool test_source_from_text(SolSource *source, const char *path, const char *text) {
+static bool test_source_from_text(BoneSource *source, const char *path, const char *text) {
     static const char option[] = "\nenum Option<T> { none, some(value: T) }\n";
     if (strstr(text, "Option") == NULL || strstr(text, "enum Option") != NULL) {
-        return sol_source_from_text(source, path, text);
+        return bone_source_from_text(source, path, text);
     }
     size_t length = strlen(text);
     char *combined = malloc(length + sizeof(option));
     if (combined == NULL) return false;
     memcpy(combined, text, length);
     memcpy(combined + length, option, sizeof(option));
-    bool loaded = sol_source_from_text(source, path, combined);
+    bool loaded = bone_source_from_text(source, path, combined);
     free(combined);
     return loaded;
 }
 
 static bool frontend(TestCompilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
-    sol_tokens_init(&compilation->tokens);
-    sol_diagnostics_init(&compilation->diagnostics);
-    sol_syntax_tree_init(&compilation->syntax);
-    sol_hir_module_init(&compilation->hir);
-    sol_type_table_init(&compilation->types);
-    sol_effect_table_init(&compilation->effects);
-    sol_contract_table_init(&compilation->contracts);
-    sol_ir_init(&compilation->ir);
-    return test_source_from_text(&compilation->source, "ir.sol", text)
-        && sol_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
-        && sol_parse(&compilation->source, &compilation->tokens,
+    bone_tokens_init(&compilation->tokens);
+    bone_diagnostics_init(&compilation->diagnostics);
+    bone_syntax_tree_init(&compilation->syntax);
+    bone_hir_module_init(&compilation->hir);
+    bone_type_table_init(&compilation->types);
+    bone_effect_table_init(&compilation->effects);
+    bone_contract_table_init(&compilation->contracts);
+    bone_ir_init(&compilation->ir);
+    return test_source_from_text(&compilation->source, "ir.bone", text)
+        && bone_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
+        && bone_parse(&compilation->source, &compilation->tokens,
             &compilation->syntax, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_hir_lower(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_hir_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_type_check(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_type_check(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_effect_check(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_effect_check(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types,
             &compilation->effects, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_contract_lower(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_contract_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->contracts, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics);
+        && !bone_diagnostics_has_errors(&compilation->diagnostics);
 }
 
 static bool compile_ir(TestCompilation *compilation, const char *text) {
     return frontend(compilation, text)
-        && sol_ir_lower(&compilation->source, &compilation->syntax,
+        && bone_ir_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->contracts, &compilation->ir, &compilation->diagnostics);
 }
 
 static void free_frontend(TestCompilation *compilation) {
-    sol_contract_table_free(&compilation->contracts);
-    sol_effect_table_free(&compilation->effects);
-    sol_type_table_free(&compilation->types);
-    sol_hir_module_free(&compilation->hir);
-    sol_syntax_tree_free(&compilation->syntax);
-    sol_tokens_free(&compilation->tokens);
-    sol_source_free(&compilation->source);
+    bone_contract_table_free(&compilation->contracts);
+    bone_effect_table_free(&compilation->effects);
+    bone_type_table_free(&compilation->types);
+    bone_hir_module_free(&compilation->hir);
+    bone_syntax_tree_free(&compilation->syntax);
+    bone_tokens_free(&compilation->tokens);
+    bone_source_free(&compilation->source);
 }
 
 static void free_compilation(TestCompilation *compilation) {
-    sol_ir_free(&compilation->ir);
+    bone_ir_free(&compilation->ir);
     free_frontend(compilation);
-    sol_diagnostics_free(&compilation->diagnostics);
+    bone_diagnostics_free(&compilation->diagnostics);
 }
 
 static bool memory_equal(const void *left, const void *right, size_t size) {
     return size == 0 || memcmp(left, right, size) == 0;
 }
 
-static bool ir_equal(const SolIr *left, const SolIr *right) {
+static bool ir_equal(const BoneIr *left, const BoneIr *right) {
     if (left->source_length != right->source_length
         || !memory_equal(left->source_bytes, right->source_bytes, left->source_length)
         || left->type_count != right->type_count
@@ -188,7 +188,7 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
             || left->expressions[index].type != right->expressions[index].type
             || left->expressions[index].span.start != right->expressions[index].span.start
             || left->expressions[index].span.end != right->expressions[index].span.end
-            || (left->expressions[index].kind == SOL_IR_EXPR_BLOCK
+            || (left->expressions[index].kind == BONE_IR_EXPR_BLOCK
                 && (left->expressions[index].as.block.statements.offset
                         != right->expressions[index].as.block.statements.offset
                     || left->expressions[index].as.block.statements.count
@@ -201,8 +201,8 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
         }
     }
     for (size_t index = 0; index < left->statement_count; ++index) {
-        const SolIrStatement *a = &left->statements[index];
-        const SolIrStatement *b = &right->statements[index];
+        const BoneIrStatement *a = &left->statements[index];
+        const BoneIrStatement *b = &right->statements[index];
         if (a->kind != b->kind || a->local != b->local || a->target != b->target
             || a->expression != b->expression || a->condition != b->condition
             || a->span.start != b->span.start
@@ -282,7 +282,7 @@ static void test_geometric_growth(void) {
     bool compiled = compile_ir(&compilation, text);
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
         free_compilation(&compilation);
         free(text);
         return;
@@ -326,33 +326,33 @@ static void test_complete_ir_and_lifetime(void) {
     bool pattern = false;
     bool nested_none = false;
     for (size_t index = 0; index < left.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &left.ir.expressions[index];
-        field = field || (expression->kind == SOL_IR_EXPR_PLACE
+        const BoneIrExpression *expression = &left.ir.expressions[index];
+        field = field || (expression->kind == BONE_IR_EXPR_PLACE
             && left.ir.places[expression->as.place].projections.count != 0);
-        nested_none = nested_none || (expression->kind == SOL_IR_EXPR_VARIANT
+        nested_none = nested_none || (expression->kind == BONE_IR_EXPR_VARIANT
             && strcmp(left.ir.variants[expression->as.variant.variant].name, "none") == 0);
     }
     for (size_t index = 0; index < left.ir.arm_count; ++index) {
         pattern = pattern || left.ir.patterns[left.ir.arms[index].pattern].kind
-            == SOL_IR_PATTERN_VARIANT;
+            == BONE_IR_PATTERN_VARIANT;
     }
     CHECK(field);
     CHECK(pattern);
     CHECK(nested_none);
     bool nested_type = false;
     for (size_t index = 0; index < left.ir.type_count; ++index) {
-        const SolIrType *outer = &left.ir.types[index];
+        const BoneIrType *outer = &left.ir.types[index];
         /* Option is the generic enum declared last. */
-        if (outer->kind != SOL_IR_TYPE_NOMINAL || outer->definition != 5
+        if (outer->kind != BONE_IR_TYPE_NOMINAL || outer->definition != 5
             || outer->argument_count != 1) continue;
-        SolIrTypeId child = left.ir.type_ids[outer->argument_offset];
+        BoneIrTypeId child = left.ir.type_ids[outer->argument_offset];
         if (child < left.ir.type_count
-            && left.ir.types[child].kind == SOL_IR_TYPE_NOMINAL
+            && left.ir.types[child].kind == BONE_IR_TYPE_NOMINAL
             && left.ir.types[child].definition == 5
             && left.ir.types[child].argument_count == 1) {
-            SolIrTypeId leaf = left.ir.type_ids[left.ir.types[child].argument_offset];
+            BoneIrTypeId leaf = left.ir.type_ids[left.ir.types[child].argument_offset];
             nested_type = leaf < left.ir.type_count
-                && left.ir.types[leaf].kind == SOL_IR_TYPE_INT64;
+                && left.ir.types[leaf].kind == BONE_IR_TYPE_INT64;
         }
     }
     CHECK(nested_type);
@@ -364,8 +364,8 @@ static void test_complete_ir_and_lifetime(void) {
     CHECK(normalized);
     free_frontend(&left);
     CHECK(strstr(left.ir.source_bytes, "module complete") != NULL);
-    sol_ir_free(&left.ir);
-    sol_diagnostics_free(&left.diagnostics);
+    bone_ir_free(&left.ir);
+    bone_diagnostics_free(&left.diagnostics);
     free_compilation(&right);
 }
 
@@ -383,7 +383,7 @@ static void test_variants_nested_arenas_and_evidence(void) {
     bool compiled = compile_ir(&compilation, text);
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
         free_compilation(&compilation);
         return;
     }
@@ -391,16 +391,16 @@ static void test_variants_nested_arenas_and_evidence(void) {
     bool evidence = false;
     bool nested = false;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        variant = variant || expression->kind == SOL_IR_EXPR_VARIANT;
-        evidence = evidence || (expression->kind == SOL_IR_EXPR_CALL
-            && expression->as.call.kind == SOL_IR_CALL_METHOD
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        variant = variant || expression->kind == BONE_IR_EXPR_VARIANT;
+        evidence = evidence || (expression->kind == BONE_IR_EXPR_CALL
+            && expression->as.call.kind == BONE_IR_CALL_METHOD
             && expression->as.call.evidence.count != 0);
-        nested = nested || (expression->kind == SOL_IR_EXPR_BLOCK
+        nested = nested || (expression->kind == BONE_IR_EXPR_BLOCK
             && expression->as.block.statements.count != 0
             && expression->as.block.statements.offset
                 < compilation.ir.statement_id_count);
-        if (expression->kind == SOL_IR_EXPR_MATCH) {
+        if (expression->kind == BONE_IR_EXPR_MATCH) {
             CHECK(expression->as.match_expr.arms.offset
                 + expression->as.match_expr.arms.count <= compilation.ir.arm_id_count);
         }
@@ -409,7 +409,7 @@ static void test_variants_nested_arenas_and_evidence(void) {
     CHECK(evidence);
     CHECK(nested);
     for (size_t definition = 0; definition < compilation.ir.definition_count; ++definition) {
-        SolIrSlice members = compilation.ir.definitions[definition].members;
+        BoneIrSlice members = compilation.ir.definitions[definition].members;
         CHECK(members.offset + members.count <= compilation.ir.member_count);
         for (size_t index = 0; index < members.count; ++index) {
             CHECK(compilation.ir.members[members.offset + index].callable
@@ -435,12 +435,12 @@ static void test_context_probes_and_escapes(void) {
         "function escaped() -> Text { return \"a\\n\\t\\\\\\\"b\" }\n");
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
     bool decoded = false;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind == SOL_IR_EXPR_STRING
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        if (expression->kind == BONE_IR_EXPR_STRING
             && strcmp(expression->as.string, "a\n\t\\\"b") == 0) decoded = true;
     }
     CHECK(decoded);
@@ -460,12 +460,12 @@ static void test_context_probes_and_escapes(void) {
         "module equality_ambiguous\n"
         "function bad() -> Bool "
         "{ return Option.some(Option.none) == Option.some(Option.none) }\n"));
-    CHECK(has_code(&compilation, "SOL-TYPE-016"));
+    CHECK(has_code(&compilation, "BONE-TYPE-016"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
         "module bad_escape\nfunction bad() -> Text { return \"bad\\q\" }\n"));
-    CHECK(has_code(&compilation, "SOL-LEX-003"));
+    CHECK(has_code(&compilation, "BONE-LEX-003"));
     free_compilation(&compilation);
 }
 
@@ -477,23 +477,23 @@ static void test_generic_metadata_and_cycles(void) {
         "implementation Show for Int64 { function show(self: Self) -> Text effects { pure } { return \"ok\" } }\n"
         "function f<A: Show, B>(x: B, y: A) -> A { return y }\n"));
     CHECK(compilation.ir.generic_parameter_count == 2);
-    SolIrDefinitionId f = SOL_IR_NONE;
+    BoneIrDefinitionId f = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "f") == 0) f = index;
     }
-    CHECK(f != SOL_IR_NONE);
-    if (f != SOL_IR_NONE) {
-        SolIrSlice parameters = compilation.ir.definitions[f].generic_parameters;
+    CHECK(f != BONE_IR_NONE);
+    if (f != BONE_IR_NONE) {
+        BoneIrSlice parameters = compilation.ir.definitions[f].generic_parameters;
         CHECK(parameters.count == 2);
         CHECK(strcmp(compilation.ir.generic_parameters[parameters.offset].name, "A") == 0);
         CHECK(compilation.ir.generic_parameters[parameters.offset].ordinal == 0);
-        CHECK(compilation.ir.generic_parameters[parameters.offset].trait_bound != SOL_IR_NONE);
+        CHECK(compilation.ir.generic_parameters[parameters.offset].trait_bound != BONE_IR_NONE);
         CHECK(strcmp(compilation.ir.generic_parameters[parameters.offset + 1].name, "B") == 0);
         CHECK(compilation.ir.generic_parameters[parameters.offset + 1].ordinal == 1);
     }
     free_frontend(&compilation);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_classified_calls_contract(void) {
@@ -513,12 +513,12 @@ static void test_classified_calls_contract(void) {
     bool method = false;
     bool capability = false;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        method = method || (expression->kind == SOL_IR_EXPR_CALL
-            && expression->as.call.kind == SOL_IR_CALL_METHOD
-            && expression->as.call.callable != SOL_IR_NONE);
-        capability = capability || (expression->kind == SOL_IR_EXPR_CALL
-            && expression->as.call.kind == SOL_IR_CALL_CAPABILITY);
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        method = method || (expression->kind == BONE_IR_EXPR_CALL
+            && expression->as.call.kind == BONE_IR_CALL_METHOD
+            && expression->as.call.callable != BONE_IR_NONE);
+        capability = capability || (expression->kind == BONE_IR_EXPR_CALL
+            && expression->as.call.kind == BONE_IR_CALL_CAPABILITY);
     }
     CHECK(method);
     CHECK(capability);
@@ -549,7 +549,7 @@ static void test_builtin_context_and_propagation_rejection(void) {
         "function argument() -> Option<Int64> { return wrap(Option.none) }\n");
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
     free_compilation(&compilation);
 
@@ -563,13 +563,13 @@ static void test_builtin_context_and_propagation_rejection(void) {
         "module generic_builtin_ambiguous\n"
         "function choose<T>(first: Option<T>, second: T) -> T { return second }\n"
         "function bad() -> Int64 { return choose(Option.none, 1) }\n"));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
         "module ambiguous\nfunction bad() -> Int64 { let value = Option.none\nreturn 1 }\n"));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(has_code(&compilation, "SOL-TYPE-016"));
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(has_code(&compilation, "BONE-TYPE-016"));
     free_compilation(&compilation);
 
     /* A call that cannot fail must not be marked. */
@@ -577,8 +577,8 @@ static void test_builtin_context_and_propagation_rejection(void) {
         "module generic_propagation\nrecord Box<T> { value: T }\n"
         "function same(value: Box<Int64>) -> Box<Int64> { return value }\n"
         "function bad(value: Box<Int64>) -> Box<Int64> { return try same(value) }\n"));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(has_code(&compilation, "SOL-FAIL-002"));
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(has_code(&compilation, "BONE-FAIL-002"));
     free_compilation(&compilation);
 
     /* One that can fail must be, and its error has to be declared. */
@@ -586,26 +586,26 @@ static void test_builtin_context_and_propagation_rejection(void) {
         "module unmarked\nenum Failure { bad }\n"
         "function raised() -> Int64 effects { fails<Failure> } { fail Failure.bad }\n"
         "function bad() -> Int64 effects { fails<Failure> } { return raised() }\n"));
-    CHECK(has_code(&compilation, "SOL-FAIL-001"));
+    CHECK(has_code(&compilation, "BONE-FAIL-001"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
         "module undeclared\nenum Failure { bad }\n"
         "function raised() -> Int64 effects { fails<Failure> } { fail Failure.bad }\n"
         "function bad() -> Int64 effects { pure } { return try raised() }\n"));
-    CHECK(has_code(&compilation, "SOL-FAIL-003"));
+    CHECK(has_code(&compilation, "BONE-FAIL-003"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
         "module wrong_error\nenum Failure { bad }\n"
         "function bad() -> Int64 effects { fails<Failure> } { fail 1 }\n"));
-    CHECK(has_code(&compilation, "SOL-FAIL-004"));
+    CHECK(has_code(&compilation, "BONE-FAIL-004"));
     free_compilation(&compilation);
 
     /* The removed built-ins are ordinary unknown names now. */
     CHECK(!frontend(&compilation,
         "module builtin_head\nfunction bad() -> Int64 { let value = ok\nreturn 1 }\n"));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -617,8 +617,8 @@ static void test_record_resolution(void) {
         "function make() -> Pair { return Pair { right = 2, left = 1 } }\n"));
     bool record = false;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_RECORD) continue;
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        if (expression->kind != BONE_IR_EXPR_RECORD) continue;
         record = true;
         CHECK(expression->as.record.fields.count == 2);
         CHECK(compilation.ir.operands[expression->as.record.fields.offset].formal == 0);
@@ -626,40 +626,40 @@ static void test_record_resolution(void) {
     }
     CHECK(record);
 
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
+    BoneDiagnostics diagnostics;
+    bone_diagnostics_init(&diagnostics);
+    CHECK(!bone_ir_lower(&compilation.source, &compilation.syntax,
         &compilation.hir, &compilation.types, &compilation.effects,
         &compilation.contracts, &compilation.ir, &diagnostics));
     CHECK(compilation.ir.source_bytes != NULL);
-    sol_diagnostics_free(&diagnostics);
+    bone_diagnostics_free(&diagnostics);
 
     free_compilation(&compilation);
 }
 
 static void test_package_file_lifetime(void) {
-    SolPackage package;
-    SolDiagnostics diagnostics;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
-    SolIr ir;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
+    BoneIr ir;
     char error[256];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    sol_hir_module_init(&hir);
-    sol_type_table_init(&types);
-    sol_effect_table_init(&effects);
-    sol_contract_table_init(&contracts);
-    sol_ir_init(&ir);
-    CHECK(sol_package_load_directory(&package,
-        SOL_TEST_SOURCE_DIR "/tests/packages/valid", &diagnostics, error, sizeof(error)));
-    SolHirFileScope *scopes = package.file_count == 0 ? NULL
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    bone_hir_module_init(&hir);
+    bone_type_table_init(&types);
+    bone_effect_table_init(&effects);
+    bone_contract_table_init(&contracts);
+    bone_ir_init(&ir);
+    CHECK(bone_package_load_directory(&package,
+        BONE_TEST_SOURCE_DIR "/tests/packages/valid", &diagnostics, error, sizeof(error)));
+    BoneHirFileScope *scopes = package.file_count == 0 ? NULL
         : malloc(package.file_count * sizeof(*scopes));
     CHECK(package.file_count == 0 || scopes != NULL);
     for (size_t index = 0; index < package.file_count; ++index) {
-        scopes[index] = (SolHirFileScope){
+        scopes[index] = (BoneHirFileScope){
             .module_name = package.files[index].module_name,
             .import_start = package.files[index].import_start,
             .import_count = package.files[index].import_count,
@@ -667,30 +667,30 @@ static void test_package_file_lifetime(void) {
             .item_count = package.files[index].item_count,
         };
     }
-    CHECK(sol_hir_lower_scoped(&package.source, &package.syntax, scopes,
+    CHECK(bone_hir_lower_scoped(&package.source, &package.syntax, scopes,
         package.file_count, &hir, &diagnostics));
-    CHECK(sol_type_check(&package.source, &package.syntax, &hir, &types, &diagnostics));
-    CHECK(sol_effect_check(&package.source, &package.syntax, &hir,
+    CHECK(bone_type_check(&package.source, &package.syntax, &hir, &types, &diagnostics));
+    CHECK(bone_effect_check(&package.source, &package.syntax, &hir,
         &types, &effects, &diagnostics));
-    CHECK(sol_contract_lower(&package.source, &package.syntax, &hir,
+    CHECK(bone_contract_lower(&package.source, &package.syntax, &hir,
         &types, &effects, &contracts, &diagnostics));
-    CHECK(sol_ir_lower_scoped(&package.source, &package.syntax, &hir,
+    CHECK(bone_ir_lower_scoped(&package.source, &package.syntax, &hir,
         &types, &effects, &contracts, package.files, package.file_count,
         &ir, &diagnostics));
     CHECK(ir.file_count == package.file_count);
     free(scopes);
-    sol_contract_table_free(&contracts);
-    sol_effect_table_free(&effects);
-    sol_type_table_free(&types);
-    sol_hir_module_free(&hir);
-    sol_package_free(&package);
+    bone_contract_table_free(&contracts);
+    bone_effect_table_free(&effects);
+    bone_type_table_free(&types);
+    bone_hir_module_free(&hir);
+    bone_package_free(&package);
     CHECK(ir.file_count == 7);
     for (size_t index = 0; index < ir.file_count; ++index) {
         CHECK(ir.files[index].path != NULL);
         CHECK(ir.files[index].aggregate_start <= ir.files[index].aggregate_end);
     }
-    sol_ir_free(&ir);
-    sol_diagnostics_free(&diagnostics);
+    bone_ir_free(&ir);
+    bone_diagnostics_free(&diagnostics);
 }
 
 static void test_call_kinds(void) {
@@ -724,12 +724,12 @@ static void test_call_kinds(void) {
         "function make_choice() -> Choice { return Choice.yes(value = 1) }\n"
         "function make_wrapper(root: capability Root) -> capability Wrapper "
         "{ return Wrapper { source = root } }\n"));
-    bool seen[SOL_IR_CALL_DISTINCT_CONSTRUCTOR + 1] = {false};
+    bool seen[BONE_IR_CALL_DISTINCT_CONSTRUCTOR + 1] = {false};
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind == SOL_IR_EXPR_CALL) seen[expression->as.call.kind] = true;
+        BoneIrExpression *expression = &compilation.ir.expressions[index];
+        if (expression->kind == BONE_IR_EXPR_CALL) seen[expression->as.call.kind] = true;
     }
-    for (size_t kind = 0; kind <= SOL_IR_CALL_DISTINCT_CONSTRUCTOR; ++kind) {
+    for (size_t kind = 0; kind <= BONE_IR_CALL_DISTINCT_CONSTRUCTOR; ++kind) {
         CHECK(seen[kind]);
     }
     free_compilation(&compilation);
@@ -753,11 +753,11 @@ static void test_affine_ownership(void) {
     bool saw_copy = false;
     bool saw_receiver = false;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        saw_copy = saw_copy || expression->local_use == SOL_IR_LOCAL_USE_COPY;
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        saw_copy = saw_copy || expression->local_use == BONE_IR_LOCAL_USE_COPY;
         saw_receiver = saw_receiver
-            || expression->local_use == SOL_IR_LOCAL_USE_SHARED
-            || expression->local_use == SOL_IR_LOCAL_USE_EXCLUSIVE;
+            || expression->local_use == BONE_IR_LOCAL_USE_SHARED
+            || expression->local_use == BONE_IR_LOCAL_USE_EXCLUSIVE;
     }
     CHECK(saw_copy);
     CHECK(saw_receiver);
@@ -777,11 +777,11 @@ static void test_affine_ownership(void) {
     bool saw_shared_operand = false;
     for (size_t index = 0; index < compilation.ir.local_count; ++index) {
         saw_shared_parameter = saw_shared_parameter
-            || compilation.ir.locals[index].access == SOL_ACCESS_SHARED;
+            || compilation.ir.locals[index].access == BONE_ACCESS_SHARED;
     }
     for (size_t index = 0; index < compilation.ir.operand_count; ++index) {
         saw_shared_operand = saw_shared_operand
-            || compilation.ir.operands[index].access == SOL_ACCESS_SHARED;
+            || compilation.ir.operands[index].access == BONE_ACCESS_SHARED;
     }
     CHECK(saw_shared_parameter && saw_shared_operand);
     free_compilation(&compilation);
@@ -794,7 +794,7 @@ static void test_affine_ownership(void) {
             "right: borrow capability Token) -> Int64 { return 0 }\n"
             "function bad(value: capability Token) -> Int64 "
             "{ var local = value\nreturn clash(inout local, local) }\n",
-            "SOL-OWNERSHIP-002"
+            "BONE-OWNERSHIP-002"
         },
         {
             "module borrow_move\n"
@@ -803,35 +803,35 @@ static void test_affine_ownership(void) {
             "right: capability Token) -> Int64 { return 0 }\n"
             "function bad(value: capability Token) -> Int64 "
             "{ return clash(value, value) }\n",
-            "SOL-OWNERSHIP-003"
+            "BONE-OWNERSHIP-003"
         },
         {
             "module exclusive_copy\n"
             "function clash(left: inout Text, right: Text) -> Int64 { return 0 }\n"
             "function bad(value: Text) -> Int64 { var local = value\n"
             "return clash(inout local, local) }\n",
-            "SOL-OWNERSHIP-003"
+            "BONE-OWNERSHIP-003"
         },
         {
             "module borrow_temporary\n"
             "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
             "function bad(flag: Bool, left: Text, right: Text) -> Int64 "
             "{ return inspect(if flag { left } else { right }) }\n",
-            "SOL-OWNERSHIP-004"
+            "BONE-OWNERSHIP-004"
         },
         {
             "module unreachable_borrow_temporary\n"
             "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
             "function bad(flag: Bool, left: Text, right: Text) -> Int64 "
             "{ return 0\ninspect(if flag { left } else { right }) }\n",
-            "SOL-OWNERSHIP-004"
+            "BONE-OWNERSHIP-004"
         },
         {
             "module borrow_escape\n"
             "capability Token { function read() -> Int64 effects { pure } }\n"
             "function bad(value: borrow capability Token) -> capability Token "
             "{ return value }\n",
-            "SOL-OWNERSHIP-004"
+            "BONE-OWNERSHIP-004"
         },
         {
             "module invalid_reborrow\n"
@@ -839,13 +839,13 @@ static void test_affine_ownership(void) {
             "function exclusive(value: inout capability Token) -> Int64 { return 0 }\n"
             "function bad(value: borrow capability Token) -> Int64 "
             "{ return exclusive(inout value) }\n",
-            "SOL-OWNERSHIP-004"
+            "BONE-OWNERSHIP-004"
         },
     };
     for (size_t index = 0; index < sizeof(borrow_invalid) / sizeof(borrow_invalid[0]);
         ++index) {
         CHECK(frontend(&compilation, borrow_invalid[index].source));
-        CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
+        CHECK(!bone_ir_lower(&compilation.source, &compilation.syntax,
             &compilation.hir, &compilation.types, &compilation.effects,
             &compilation.contracts, &compilation.ir, &compilation.diagnostics));
         CHECK(has_code(&compilation, borrow_invalid[index].code));
@@ -885,10 +885,10 @@ static void test_affine_ownership(void) {
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
         CHECK(frontend(&compilation, invalid[index]));
-        CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
+        CHECK(!bone_ir_lower(&compilation.source, &compilation.syntax,
             &compilation.hir, &compilation.types, &compilation.effects,
             &compilation.contracts, &compilation.ir, &compilation.diagnostics));
-        CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
+        CHECK(has_code(&compilation, "BONE-OWNERSHIP-001"));
         CHECK(compilation.ir.expression_count == 0);
         free_compilation(&compilation);
     }
@@ -923,11 +923,11 @@ static void test_mutable_assignment_ir_and_ownership(void) {
         "if flag { let moved = value } else { () }\nvalue = 2\nreturn value }\n"
         "function declaration_order() -> Int64 { var first = 1\nfirst = 2\n"
         "var later = 3\nreturn later }\n"));
-    SolIrStatement *assignment = NULL;
-    SolIrExpression *block = NULL;
+    BoneIrStatement *assignment = NULL;
+    BoneIrExpression *block = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        SolIrStatement *statement = &compilation.ir.statements[index];
-        if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
+        BoneIrStatement *statement = &compilation.ir.statements[index];
+        if (statement->kind == BONE_IR_STATEMENT_ASSIGNMENT
             && strcmp(compilation.ir.locals[compilation.ir.places[
                 compilation.ir.expressions[statement->target].as.place].local].name,
                 "first") == 0) {
@@ -935,19 +935,19 @@ static void test_mutable_assignment_ir_and_ownership(void) {
         }
     }
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        if (compilation.ir.expressions[index].kind == SOL_IR_EXPR_BLOCK
+        if (compilation.ir.expressions[index].kind == BONE_IR_EXPR_BLOCK
             && compilation.ir.expressions[index].as.block.cleanup.count == 1) {
             block = &compilation.ir.expressions[index];
         }
     }
     CHECK(assignment != NULL && block != NULL);
     if (assignment != NULL) {
-        SolIrLocalId target_local = compilation.ir.places[
+        BoneIrLocalId target_local = compilation.ir.places[
             compilation.ir.expressions[assignment->target].as.place].local;
-        CHECK(assignment->local == SOL_IR_NONE);
+        CHECK(assignment->local == BONE_IR_NONE);
         CHECK(compilation.ir.locals[target_local].mutable);
         CHECK(compilation.ir.expressions[assignment->target].local_use
-            == SOL_IR_LOCAL_USE_UPDATE);
+            == BONE_IR_LOCAL_USE_UPDATE);
     }
     free_compilation(&compilation);
 }
@@ -965,9 +965,9 @@ static void test_typed_var_and_compound_ir(void) {
         "return value }\n"));
     size_t compounds = 0;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        const SolIrStatement *statement = &compilation.ir.statements[index];
-        compounds += statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
-            && statement->operator_kind != SOL_TOKEN_EQUAL;
+        const BoneIrStatement *statement = &compilation.ir.statements[index];
+        compounds += statement->kind == BONE_IR_STATEMENT_ASSIGNMENT
+            && statement->operator_kind != BONE_TOKEN_EQUAL;
     }
     CHECK(compounds == 6);
     free_compilation(&compilation);
@@ -990,111 +990,111 @@ static void test_place_representation(void) {
         "(if flag { make() } else { make() }).box.value }\n"
         "function one(value: One) -> Int64 { return value.value }\n"
         "function update() -> Int64 { var value = 1\nvalue = 2\nreturn value }\n"));
-    SolIrExpressionId local = SOL_IR_NONE;
-    SolIrExpressionId local_field = SOL_IR_NONE;
-    SolIrExpressionId nested_local = SOL_IR_NONE;
-    SolIrExpressionId temporary = SOL_IR_NONE;
-    SolIrExpressionId temporary_if = SOL_IR_NONE;
+    BoneIrExpressionId local = BONE_IR_NONE;
+    BoneIrExpressionId local_field = BONE_IR_NONE;
+    BoneIrExpressionId nested_local = BONE_IR_NONE;
+    BoneIrExpressionId temporary = BONE_IR_NONE;
+    BoneIrExpressionId temporary_if = BONE_IR_NONE;
     bool generic_path = false;
-    bool root_kinds[SOL_IR_PLACE_ROOT_TEMPORARY + 1] = {false};
-    bool projection_kinds[SOL_IR_PROJECTION_VALUE + 1] = {false};
+    bool root_kinds[BONE_IR_PLACE_ROOT_TEMPORARY + 1] = {false};
+    bool projection_kinds[BONE_IR_PROJECTION_VALUE + 1] = {false};
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_PLACE) continue;
-        SolIrPlace *place = &compilation.ir.places[expression->as.place];
+        BoneIrExpression *expression = &compilation.ir.expressions[index];
+        if (expression->kind != BONE_IR_EXPR_PLACE) continue;
+        BoneIrPlace *place = &compilation.ir.places[expression->as.place];
         CHECK((int)place->root_kind >= 0
-            && place->root_kind <= SOL_IR_PLACE_ROOT_TEMPORARY);
+            && place->root_kind <= BONE_IR_PLACE_ROOT_TEMPORARY);
         if ((int)place->root_kind >= 0
-            && place->root_kind <= SOL_IR_PLACE_ROOT_TEMPORARY) {
+            && place->root_kind <= BONE_IR_PLACE_ROOT_TEMPORARY) {
             root_kinds[place->root_kind] = true;
         }
         for (size_t projection = 0; projection < place->projections.count; ++projection) {
-            SolIrProjectionKind kind = compilation.ir.projections[
+            BoneIrProjectionKind kind = compilation.ir.projections[
                 place->projections.offset + projection].kind;
-            CHECK((int)kind >= 0 && kind <= SOL_IR_PROJECTION_VALUE);
-            if ((int)kind >= 0 && kind <= SOL_IR_PROJECTION_VALUE) {
+            CHECK((int)kind >= 0 && kind <= BONE_IR_PROJECTION_VALUE);
+            if ((int)kind >= 0 && kind <= BONE_IR_PROJECTION_VALUE) {
                 projection_kinds[kind] = true;
             }
         }
-        if (place->root_kind == SOL_IR_PLACE_ROOT_LOCAL
-            && place->projections.count == 0 && local == SOL_IR_NONE) local = index;
-        if (place->root_kind == SOL_IR_PLACE_ROOT_LOCAL
+        if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL
+            && place->projections.count == 0 && local == BONE_IR_NONE) local = index;
+        if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL
             && place->projections.count == 1) local_field = index;
-        if (place->root_kind == SOL_IR_PLACE_ROOT_LOCAL
+        if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL
             && place->projections.count == 2) nested_local = index;
-        if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY
+        if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY
             && place->projections.count == 2) {
             temporary = index;
             if (place->temporary < compilation.ir.expression_count
-                && compilation.ir.expressions[place->temporary].kind == SOL_IR_EXPR_IF) {
+                && compilation.ir.expressions[place->temporary].kind == BONE_IR_EXPR_IF) {
                 temporary_if = index;
             }
         }
         if (place->projections.count == 2) {
-            const SolIrProjection *first
+            const BoneIrProjection *first
                 = &compilation.ir.projections[place->projections.offset];
-            const SolIrProjection *second
+            const BoneIrProjection *second
                 = &compilation.ir.projections[place->projections.offset + 1];
             generic_path = generic_path
                 || (first->type < compilation.ir.type_count
-                    && compilation.ir.types[first->type].kind == SOL_IR_TYPE_NOMINAL
+                    && compilation.ir.types[first->type].kind == BONE_IR_TYPE_NOMINAL
                     && compilation.ir.types[first->type].argument_count == 1
                     && second->type < compilation.ir.type_count
                     && compilation.ir.types[second->type].kind
-                        == SOL_IR_TYPE_PARAMETER);
+                        == BONE_IR_TYPE_PARAMETER);
         }
     }
-    CHECK(local != SOL_IR_NONE && local_field != SOL_IR_NONE
-        && nested_local != SOL_IR_NONE && temporary != SOL_IR_NONE
-        && temporary_if != SOL_IR_NONE);
+    CHECK(local != BONE_IR_NONE && local_field != BONE_IR_NONE
+        && nested_local != BONE_IR_NONE && temporary != BONE_IR_NONE
+        && temporary_if != BONE_IR_NONE);
     CHECK(generic_path);
-    CHECK(root_kinds[SOL_IR_PLACE_ROOT_LOCAL]);
-    CHECK(root_kinds[SOL_IR_PLACE_ROOT_TEMPORARY]);
-    CHECK(projection_kinds[SOL_IR_PROJECTION_FIELD]);
-    CHECK(!projection_kinds[SOL_IR_PROJECTION_INDEX]);
-    CHECK(!projection_kinds[SOL_IR_PROJECTION_VALUE]);
-    if (nested_local != SOL_IR_NONE) {
-        const SolIrPlace *place = &compilation.ir.places[
+    CHECK(root_kinds[BONE_IR_PLACE_ROOT_LOCAL]);
+    CHECK(root_kinds[BONE_IR_PLACE_ROOT_TEMPORARY]);
+    CHECK(projection_kinds[BONE_IR_PROJECTION_FIELD]);
+    CHECK(!projection_kinds[BONE_IR_PROJECTION_INDEX]);
+    CHECK(!projection_kinds[BONE_IR_PROJECTION_VALUE]);
+    if (nested_local != BONE_IR_NONE) {
+        const BoneIrPlace *place = &compilation.ir.places[
             compilation.ir.expressions[nested_local].as.place];
-        CHECK(place->temporary == SOL_IR_NONE);
+        CHECK(place->temporary == BONE_IR_NONE);
         CHECK(place->type == compilation.ir.expressions[nested_local].type);
-        const SolIrProjection *first
+        const BoneIrProjection *first
             = &compilation.ir.projections[place->projections.offset];
-        const SolIrProjection *second
+        const BoneIrProjection *second
             = &compilation.ir.projections[place->projections.offset + 1];
-        CHECK(first->kind == SOL_IR_PROJECTION_FIELD && first->index == SOL_IR_NONE);
-        CHECK(second->kind == SOL_IR_PROJECTION_FIELD && second->index == SOL_IR_NONE);
+        CHECK(first->kind == BONE_IR_PROJECTION_FIELD && first->index == BONE_IR_NONE);
+        CHECK(second->kind == BONE_IR_PROJECTION_FIELD && second->index == BONE_IR_NONE);
         CHECK(first->field < compilation.ir.field_count
             && strcmp(compilation.ir.fields[first->field].name, "box") == 0);
         CHECK(second->field < compilation.ir.field_count
             && strcmp(compilation.ir.fields[second->field].name, "value") == 0);
         CHECK(first->type < compilation.ir.type_count
-            && compilation.ir.types[first->type].kind == SOL_IR_TYPE_NOMINAL);
+            && compilation.ir.types[first->type].kind == BONE_IR_TYPE_NOMINAL);
         CHECK(second->type == place->type);
         /* A value of a type-parameter type is data: it is copied. */
         CHECK(compilation.ir.expressions[nested_local].local_use
-            == SOL_IR_LOCAL_USE_COPY);
+            == BONE_IR_LOCAL_USE_COPY);
     }
-    if (temporary != SOL_IR_NONE) {
-        const SolIrPlace *place = &compilation.ir.places[
+    if (temporary != BONE_IR_NONE) {
+        const BoneIrPlace *place = &compilation.ir.places[
             compilation.ir.expressions[temporary].as.place];
-        CHECK(place->local == SOL_IR_NONE);
+        CHECK(place->local == BONE_IR_NONE);
         CHECK(place->temporary < compilation.ir.expression_count);
-        CHECK(compilation.ir.expressions[place->temporary].kind != SOL_IR_EXPR_PLACE);
+        CHECK(compilation.ir.expressions[place->temporary].kind != BONE_IR_EXPR_PLACE);
     }
-    SolIrStatement *assignment = NULL;
+    BoneIrStatement *assignment = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_ASSIGNMENT) {
+        if (compilation.ir.statements[index].kind == BONE_IR_STATEMENT_ASSIGNMENT) {
             assignment = &compilation.ir.statements[index];
             break;
         }
     }
     CHECK(assignment != NULL);
     if (assignment != NULL) {
-        CHECK(assignment->local == SOL_IR_NONE);
-        CHECK(compilation.ir.expressions[assignment->target].kind == SOL_IR_EXPR_PLACE);
+        CHECK(assignment->local == BONE_IR_NONE);
+        CHECK(compilation.ir.expressions[assignment->target].kind == BONE_IR_EXPR_PLACE);
         CHECK(compilation.ir.expressions[assignment->target].local_use
-            == SOL_IR_LOCAL_USE_UPDATE);
+            == BONE_IR_LOCAL_USE_UPDATE);
     }
     free_compilation(&compilation);
 
@@ -1102,7 +1102,7 @@ static void test_place_representation(void) {
         "module projected_assignment\nrecord Pair { value: Int64 }\n"
         "function good() -> Int64 { var pair = Pair { value = 1 }\n"
         "pair.value = 2\nreturn pair.value }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_ir(&compilation,
@@ -1199,12 +1199,12 @@ static void test_projected_ownership(void) {
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
         CHECK(frontend(&compilation, invalid[index]));
-        CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
+        CHECK(!bone_ir_lower(&compilation.source, &compilation.syntax,
             &compilation.hir, &compilation.types, &compilation.effects,
             &compilation.contracts, &compilation.ir, &compilation.diagnostics));
-        const char *code = index < 6 ? "SOL-OWNERSHIP-001"
-            : index == 6 ? "SOL-OWNERSHIP-002"
-            : "SOL-OWNERSHIP-004";
+        const char *code = index < 6 ? "BONE-OWNERSHIP-001"
+            : index == 6 ? "BONE-OWNERSHIP-002"
+            : "BONE-OWNERSHIP-004";
         CHECK(has_code(&compilation, code));
         free_compilation(&compilation);
     }
@@ -1252,14 +1252,14 @@ static void test_value_semantics_ownership(void) {
         const char *code;
     } rejected[] = {
         {"function bad(token: capability Token) -> Int64 effects { pure } { "
-            "let moved = token\nreturn token.read() }\n", "SOL-OWNERSHIP-001"},
+            "let moved = token\nreturn token.read() }\n", "BONE-OWNERSHIP-001"},
         {"function bad(flag: Bool, token: capability Token) -> Int64 { "
             "return match flag { true if consume(token) == 0 => 1, _ => 0 } }\n",
-            "SOL-OWNERSHIP-005"},
+            "BONE-OWNERSHIP-005"},
         {"function bad(token: borrow capability Token) -> Int64 { "
-            "return consume(token) }\n", "SOL-OWNERSHIP-004"},
+            "return consume(token) }\n", "BONE-OWNERSHIP-004"},
         {"function bad() -> Int64 { var pair = (1, 2)\nswap(inout pair.0, inout pair.0)\n"
-            "return pair.0 }\n", "SOL-OWNERSHIP-002"},
+            "return pair.0 }\n", "BONE-OWNERSHIP-002"},
     };
     TestCompilation compilation;
     char source[2048];
@@ -1293,23 +1293,23 @@ static void test_loop_ir_and_ownership(void) {
         "function forever() -> Int64 effects { diverge } { loop {} }\n"
         "function never_condition() -> Int64 effects { diverge } { var value = 0\n"
             "while { loop {} } {}\nreturn value }\n"));
-    SolIrStatement *loop = NULL;
-    SolIrStatement *while_statement = NULL;
-    SolIrStatement *exit = NULL;
+    BoneIrStatement *loop = NULL;
+    BoneIrStatement *while_statement = NULL;
+    BoneIrStatement *exit = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        SolIrStatement *statement = &compilation.ir.statements[index];
-        if (statement->kind == SOL_IR_STATEMENT_LOOP && loop == NULL) loop = statement;
-        if (statement->kind == SOL_IR_STATEMENT_WHILE) while_statement = statement;
-        if (statement->kind == SOL_IR_STATEMENT_BREAK) exit = statement;
+        BoneIrStatement *statement = &compilation.ir.statements[index];
+        if (statement->kind == BONE_IR_STATEMENT_LOOP && loop == NULL) loop = statement;
+        if (statement->kind == BONE_IR_STATEMENT_WHILE) while_statement = statement;
+        if (statement->kind == BONE_IR_STATEMENT_BREAK) exit = statement;
     }
     CHECK(loop != NULL && while_statement != NULL && exit != NULL);
     if (loop != NULL) {
-        CHECK(loop->condition == SOL_IR_NONE && loop->local == SOL_IR_NONE
-            && loop->target == SOL_IR_NONE);
+        CHECK(loop->condition == BONE_IR_NONE && loop->local == BONE_IR_NONE
+            && loop->target == BONE_IR_NONE);
     }
     if (exit != NULL) {
-        CHECK(exit->expression == SOL_IR_NONE && exit->condition == SOL_IR_NONE
-            && exit->target == SOL_IR_NONE && exit->local == SOL_IR_NONE);
+        CHECK(exit->expression == BONE_IR_NONE && exit->condition == BONE_IR_NONE
+            && exit->target == BONE_IR_NONE && exit->local == BONE_IR_NONE);
     }
     free_compilation(&compilation);
 
@@ -1317,7 +1317,7 @@ static void test_loop_ir_and_ownership(void) {
         "module loop_move\ncapability Token {}\n"
         "function bad(value: capability Token) -> Int64 effects { diverge } "
             "{ loop { let moved = value\ncontinue } }\n"));
-    CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
+    CHECK(has_code(&compilation, "BONE-OWNERSHIP-001"));
     free_compilation(&compilation);
 
     /* A moved local never gets a value again, not even its own. */
@@ -1327,7 +1327,7 @@ static void test_loop_ir_and_ownership(void) {
             "authority { result derives_from value } { var slot = value\n"
             "loop decreases { 1 } { slot = slot\nif true { break } else { continue } }\n"
             "return slot }\n"));
-    CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
+    CHECK(has_code(&compilation, "BONE-OWNERSHIP-001"));
     free_compilation(&compilation);
 }
 
@@ -1342,30 +1342,30 @@ static void test_loop_obligation_ir(void) {
             "{ n += 1 }\nreturn n }\n"
         "function other() -> () { () }\n"));
     CHECK(compilation.ir.loop_obligation_count == 6);
-    SolIrStatementId loop_id = SOL_IR_NONE;
+    BoneIrStatementId loop_id = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_WHILE) {
+        if (compilation.ir.statements[index].kind == BONE_IR_STATEMENT_WHILE) {
             loop_id = index;
             break;
         }
     }
-    CHECK(loop_id != SOL_IR_NONE);
-    if (loop_id == SOL_IR_NONE || compilation.ir.loop_obligation_count != 6) {
+    CHECK(loop_id != BONE_IR_NONE);
+    if (loop_id == BONE_IR_NONE || compilation.ir.loop_obligation_count != 6) {
         free_compilation(&compilation);
         return;
     }
-    SolIrStatement *loop = &compilation.ir.statements[loop_id];
+    BoneIrStatement *loop = &compilation.ir.statements[loop_id];
     CHECK(loop->loop_obligations.count == 6);
-    const SolLoopObligationKind expected[] = {
-        SOL_LOOP_OBLIGATION_INVARIANT_ENTRY,
-        SOL_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
-        SOL_LOOP_OBLIGATION_INVARIANT_ENTRY,
-        SOL_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
-        SOL_LOOP_OBLIGATION_DECREASES_NONNEGATIVE,
-        SOL_LOOP_OBLIGATION_DECREASES_STRICT,
+    const BoneLoopObligationKind expected[] = {
+        BONE_LOOP_OBLIGATION_INVARIANT_ENTRY,
+        BONE_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
+        BONE_LOOP_OBLIGATION_INVARIANT_ENTRY,
+        BONE_LOOP_OBLIGATION_INVARIANT_PRESERVATION,
+        BONE_LOOP_OBLIGATION_DECREASES_NONNEGATIVE,
+        BONE_LOOP_OBLIGATION_DECREASES_STRICT,
     };
     for (size_t index = 0; index < 6; ++index) {
-        const SolIrLoopObligation *obligation
+        const BoneIrLoopObligation *obligation
             = &compilation.ir.loop_obligations[loop->loop_obligations.offset + index];
         CHECK(obligation->kind == expected[index]);
         CHECK(obligation->loop_statement == loop_id);
@@ -1373,9 +1373,9 @@ static void test_loop_obligation_ir(void) {
         CHECK(obligation->expression_type
             == compilation.ir.expressions[obligation->expression].type);
         CHECK(compilation.ir.types[obligation->expression_type].kind
-            == (index < 4 ? SOL_IR_TYPE_BOOL : SOL_IR_TYPE_INT64));
+            == (index < 4 ? BONE_IR_TYPE_BOOL : BONE_IR_TYPE_INT64));
     }
-    SolIrExpressionId copied_expression = compilation.ir.loop_obligations[0].expression;
+    BoneIrExpressionId copied_expression = compilation.ir.loop_obligations[0].expression;
     compilation.contracts.loop_obligations[0].expression
         = compilation.syntax.expression_count;
     CHECK(compilation.ir.loop_obligations[0].expression == copied_expression);
@@ -1383,8 +1383,8 @@ static void test_loop_obligation_ir(void) {
     CHECK(memcmp(compilation.ir.source_bytes
             + compilation.ir.loop_obligations[0].span.start,
         "valid(n)", strlen("valid(n)")) == 0);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_terminating_statement_ir(void) {
@@ -1405,9 +1405,9 @@ static void test_terminating_statement_ir(void) {
     bool repeated_compiled = compile_ir(&repeated, source);
     CHECK(compiled && repeated_compiled);
     if (!compiled || !repeated_compiled) {
-        if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
+        if (!compiled) bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
-        if (!repeated_compiled) sol_diagnostics_render_human(stderr,
+        if (!repeated_compiled) bone_diagnostics_render_human(stderr,
             &repeated.source, &repeated.diagnostics);
         free_compilation(&compilation);
         free_compilation(&repeated);
@@ -1418,29 +1418,29 @@ static void test_terminating_statement_ir(void) {
     size_t unreachable_count = 0;
     size_t require_count = 0;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        const SolIrStatement *statement = &compilation.ir.statements[index];
-        panic_count += statement->kind == SOL_IR_STATEMENT_PANIC;
-        require_count += statement->kind == SOL_IR_STATEMENT_REQUIRE;
-        if (statement->kind == SOL_IR_STATEMENT_UNREACHABLE) {
+        const BoneIrStatement *statement = &compilation.ir.statements[index];
+        panic_count += statement->kind == BONE_IR_STATEMENT_PANIC;
+        require_count += statement->kind == BONE_IR_STATEMENT_REQUIRE;
+        if (statement->kind == BONE_IR_STATEMENT_UNREACHABLE) {
             ++unreachable_count;
-            CHECK(statement->expression == SOL_IR_NONE);
+            CHECK(statement->expression == BONE_IR_NONE);
         }
     }
     CHECK(panic_count == 2 && unreachable_count == 2 && require_count == 1);
     free_frontend(&compilation);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
     free_compilation(&repeated);
 }
 
 /* How many `fails<E>` effects a row has, and whether one of them is for `type`. */
-static size_t row_error_count(const SolIr *ir, SolIrSlice row, SolIrTypeId type, bool *found) {
+static size_t row_error_count(const BoneIr *ir, BoneIrSlice row, BoneIrTypeId type, bool *found) {
     size_t count = 0;
     for (size_t index = 0; index < row.count; ++index) {
-        const SolIrEffect *effect = &ir->effects[row.offset + index];
-        if (effect->error_type == SOL_IR_NONE) continue;
+        const BoneIrEffect *effect = &ir->effects[row.offset + index];
+        if (effect->error_type == BONE_IR_NONE) continue;
         CHECK(strcmp(effect->name, "fails") == 0);
-        CHECK(effect->authority_kind == SOL_IR_AUTHORITY_NONE);
+        CHECK(effect->authority_kind == BONE_IR_AUTHORITY_NONE);
         if (effect->error_type == type) *found = true;
         ++count;
     }
@@ -1477,25 +1477,25 @@ static void test_failure_ir(void) {
         "Problem => true } }\n");
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
         free_compilation(&compilation);
         return;
     }
-    SolIr *ir = &compilation.ir;
-    SolIrTypeId text_type = SOL_IR_NONE;
-    SolIrTypeId problem_type = SOL_IR_NONE;
+    BoneIr *ir = &compilation.ir;
+    BoneIrTypeId text_type = BONE_IR_NONE;
+    BoneIrTypeId problem_type = BONE_IR_NONE;
     for (size_t index = 0; index < ir->type_count; ++index) {
-        if (ir->types[index].kind == SOL_IR_TYPE_TEXT) text_type = index;
-        if (ir->types[index].kind == SOL_IR_TYPE_NOMINAL
+        if (ir->types[index].kind == BONE_IR_TYPE_TEXT) text_type = index;
+        if (ir->types[index].kind == BONE_IR_TYPE_NOMINAL
             && strcmp(ir->definitions[ir->types[index].definition].name, "Problem") == 0) {
             problem_type = index;
         }
     }
-    CHECK(text_type != SOL_IR_NONE && problem_type != SOL_IR_NONE);
+    CHECK(text_type != BONE_IR_NONE && problem_type != BONE_IR_NONE);
 
     /* Declared and inferred error types are effects of the callable. */
     for (size_t index = 0; index < ir->callable_count; ++index) {
-        const SolIrCallable *callable = &ir->callables[index];
+        const BoneIrCallable *callable = &ir->callables[index];
         bool text = false;
         bool problem = false;
         size_t count = row_error_count(ir, callable->effects, text_type, &text);
@@ -1515,35 +1515,35 @@ static void test_failure_ir(void) {
        error type each, and a type test matches every error of its type.
        Only the try in settle has an arm that takes the call's result. */
     size_t tries = 0;
-    SolIrExpression *settled = NULL;
+    BoneIrExpression *settled = NULL;
     for (size_t index = 0; index < ir->expression_count; ++index) {
-        SolIrExpression *expression = &ir->expressions[index];
-        if (expression->kind != SOL_IR_EXPR_TRY) continue;
+        BoneIrExpression *expression = &ir->expressions[index];
+        if (expression->kind != BONE_IR_EXPR_TRY) continue;
         ++tries;
-        const SolIrExpression *call = &ir->expressions[expression->as.try_expr.call];
+        const BoneIrExpression *call = &ir->expressions[expression->as.try_expr.call];
         bool text = false;
-        CHECK(call->kind == SOL_IR_EXPR_CALL
+        CHECK(call->kind == BONE_IR_EXPR_CALL
             && row_error_count(ir, call->as.call.effects, text_type, &text) == 2 && text);
-        SolIrSlice arms = expression->as.try_expr.arms;
+        BoneIrSlice arms = expression->as.try_expr.arms;
         if (arms.count == 3) {
             settled = expression;
             continue;
         }
-        CHECK(expression->as.try_expr.success == SOL_IR_NONE);
+        CHECK(expression->as.try_expr.success == BONE_IR_NONE);
         CHECK(arms.count == 0 || arms.count == 1 || arms.count == 4);
         for (size_t arm = 0; arm < arms.count; ++arm) {
-            const SolIrArm *entry = &ir->arms[ir->arm_ids[arms.offset + arm]];
-            const SolIrPattern *pattern = &ir->patterns[entry->pattern];
+            const BoneIrArm *entry = &ir->arms[ir->arm_ids[arms.offset + arm]];
+            const BoneIrPattern *pattern = &ir->patterns[entry->pattern];
             if (arms.count == 1) {
-                CHECK(pattern->kind == SOL_IR_PATTERN_WILDCARD
+                CHECK(pattern->kind == BONE_IR_PATTERN_WILDCARD
                     && pattern->type == problem_type);
             } else if (arm == 3) {
-                CHECK(pattern->kind == SOL_IR_PATTERN_WILDCARD
+                CHECK(pattern->kind == BONE_IR_PATTERN_WILDCARD
                     && pattern->type == text_type);
             } else {
-                CHECK(pattern->kind == SOL_IR_PATTERN_VARIANT
+                CHECK(pattern->kind == BONE_IR_PATTERN_VARIANT
                     && pattern->type == problem_type);
-                CHECK((entry->guard != SOL_IR_NONE) == (arm == 0));
+                CHECK((entry->guard != BONE_IR_NONE) == (arm == 0));
             }
         }
     }
@@ -1552,16 +1552,16 @@ static void test_failure_ir(void) {
     /* settle: the second arm takes the result; the expression is Bool. */
     CHECK(settled != NULL);
     if (settled != NULL) {
-        SolIrSlice arms = settled->as.try_expr.arms;
-        SolIrArmId success = ir->arm_ids[arms.offset + 1];
-        SolIrExpressionId call = settled->as.try_expr.call;
+        BoneIrSlice arms = settled->as.try_expr.arms;
+        BoneIrArmId success = ir->arm_ids[arms.offset + 1];
+        BoneIrExpressionId call = settled->as.try_expr.call;
         CHECK(settled->as.try_expr.success == success);
-        CHECK(ir->types[settled->type].kind == SOL_IR_TYPE_BOOL);
-        CHECK(ir->types[ir->expressions[call].type].kind == SOL_IR_TYPE_INT64);
-        const SolIrPattern *taken = &ir->patterns[ir->arms[success].pattern];
-        CHECK(taken->kind == SOL_IR_PATTERN_BINDING);
+        CHECK(ir->types[settled->type].kind == BONE_IR_TYPE_BOOL);
+        CHECK(ir->types[ir->expressions[call].type].kind == BONE_IR_TYPE_INT64);
+        const BoneIrPattern *taken = &ir->patterns[ir->arms[success].pattern];
+        CHECK(taken->kind == BONE_IR_PATTERN_BINDING);
         CHECK(taken->type == ir->expressions[call].type);
-        CHECK(ir->arms[success].guard == SOL_IR_NONE);
+        CHECK(ir->arms[success].guard == BONE_IR_NONE);
         CHECK(ir->patterns[ir->arms[ir->arm_ids[arms.offset]].pattern].type
             == problem_type);
         CHECK(ir->patterns[ir->arms[ir->arm_ids[arms.offset + 2]].pattern].type
@@ -1570,11 +1570,11 @@ static void test_failure_ir(void) {
 
     size_t fail_statements = 0;
     for (size_t index = 0; index < ir->statement_count; ++index) {
-        const SolIrStatement *statement = &ir->statements[index];
-        if (statement->kind != SOL_IR_STATEMENT_FAIL) continue;
+        const BoneIrStatement *statement = &ir->statements[index];
+        if (statement->kind != BONE_IR_STATEMENT_FAIL) continue;
         ++fail_statements;
         CHECK(statement->expression < ir->expression_count);
-        SolIrTypeId type = ir->expressions[statement->expression].type;
+        BoneIrTypeId type = ir->expressions[statement->expression].type;
         CHECK(type == text_type || type == problem_type);
     }
     CHECK(fail_statements == 2);
@@ -1582,20 +1582,20 @@ static void test_failure_ir(void) {
     /* requires, ensures, then one obligation per `fails` line: a guard has
        its condition and its error, a pattern line its pattern alone. */
     CHECK(ir->obligation_count == 6);
-    SolIrObligation *lines[4] = {NULL, NULL, NULL, NULL};
-    SolIrObligation *requirement = NULL;
+    BoneIrObligation *lines[4] = {NULL, NULL, NULL, NULL};
+    BoneIrObligation *requirement = NULL;
     size_t line_count = 0;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
-        SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_REQUIRES) requirement = obligation;
-        if (obligation->kind != SOL_CONTRACT_FAILS) {
-            CHECK(obligation->pattern == SOL_IR_NONE);
-            CHECK(obligation->error == SOL_IR_NONE);
+        BoneIrObligation *obligation = &ir->obligations[index];
+        if (obligation->kind == BONE_CONTRACT_REQUIRES) requirement = obligation;
+        if (obligation->kind != BONE_CONTRACT_FAILS) {
+            CHECK(obligation->pattern == BONE_IR_NONE);
+            CHECK(obligation->error == BONE_IR_NONE);
             continue;
         }
         if (line_count < 4) lines[line_count] = obligation;
         ++line_count;
-        CHECK(!obligation->result_available && obligation->result_type == SOL_IR_NONE);
+        CHECK(!obligation->result_available && obligation->result_type == BONE_IR_NONE);
         CHECK(obligation->snapshots.count == 0);
     }
     CHECK(line_count == 4 && requirement != NULL);
@@ -1605,26 +1605,26 @@ static void test_failure_ir(void) {
             "\"seven\" when value == 7", "Text",
         };
         for (size_t line = 0; line < 4; ++line) {
-            SolSpan span = lines[line]->span;
+            BoneSpan span = lines[line]->span;
             CHECK(span.end - span.start == strlen(texts[line])
                 && memcmp(ir->source_bytes + span.start, texts[line],
                     strlen(texts[line])) == 0);
         }
         for (size_t line = 0; line < 4; line += 2) {
-            CHECK(lines[line]->pattern == SOL_IR_NONE);
+            CHECK(lines[line]->pattern == BONE_IR_NONE);
             CHECK(lines[line]->predicate < ir->expression_count);
             CHECK(lines[line]->error < ir->expression_count);
-            CHECK(lines[line + 1]->predicate == SOL_IR_NONE);
-            CHECK(lines[line + 1]->error == SOL_IR_NONE);
+            CHECK(lines[line + 1]->predicate == BONE_IR_NONE);
+            CHECK(lines[line + 1]->error == BONE_IR_NONE);
             CHECK(lines[line + 1]->pattern < ir->pattern_count);
         }
         CHECK(ir->expressions[lines[0]->error].type == problem_type);
         CHECK(ir->expressions[lines[2]->error].type == text_type);
         CHECK(ir->types[ir->expressions[lines[0]->predicate].type].kind
-            == SOL_IR_TYPE_BOOL);
-        CHECK(ir->patterns[lines[1]->pattern].kind == SOL_IR_PATTERN_VARIANT
+            == BONE_IR_TYPE_BOOL);
+        CHECK(ir->patterns[lines[1]->pattern].kind == BONE_IR_PATTERN_VARIANT
             && ir->patterns[lines[1]->pattern].type == problem_type);
-        CHECK(ir->patterns[lines[3]->pattern].kind == SOL_IR_PATTERN_WILDCARD
+        CHECK(ir->patterns[lines[3]->pattern].kind == BONE_IR_PATTERN_WILDCARD
             && ir->patterns[lines[3]->pattern].type == text_type);
     }
     free_compilation(&compilation);
@@ -1643,23 +1643,23 @@ static void test_tuple_ir_and_ownership(void) {
         "function authority(token: capability Token) -> Int64 "
             "effects { token.read<token> } { let pair = (token, 1)\n"
             "return pair.0.read() }\n"));
-    SolIrExpression *tuple = NULL;
-    SolIrProjection *projection = NULL;
-    SolIrType *tuple_type = NULL;
+    BoneIrExpression *tuple = NULL;
+    BoneIrProjection *projection = NULL;
+    BoneIrType *tuple_type = NULL;
     for (size_t index = 0; index < compilation.ir.type_count; ++index) {
-        if (compilation.ir.types[index].kind == SOL_IR_TYPE_TUPLE) {
+        if (compilation.ir.types[index].kind == BONE_IR_TYPE_TUPLE) {
             tuple_type = &compilation.ir.types[index];
             break;
         }
     }
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        if (compilation.ir.expressions[index].kind == SOL_IR_EXPR_TUPLE) {
+        if (compilation.ir.expressions[index].kind == BONE_IR_EXPR_TUPLE) {
             tuple = &compilation.ir.expressions[index];
         }
     }
     for (size_t index = 0; index < compilation.ir.projection_count; ++index) {
         if (compilation.ir.projections[index].kind
-            == SOL_IR_PROJECTION_TUPLE_FIELD) {
+            == BONE_IR_PROJECTION_TUPLE_FIELD) {
             projection = &compilation.ir.projections[index];
             break;
         }
@@ -1667,11 +1667,11 @@ static void test_tuple_ir_and_ownership(void) {
     CHECK(tuple != NULL && projection != NULL && tuple_type != NULL);
     if (tuple != NULL) {
         CHECK(tuple->type < compilation.ir.type_count
-            && compilation.ir.types[tuple->type].kind == SOL_IR_TYPE_TUPLE);
+            && compilation.ir.types[tuple->type].kind == BONE_IR_TYPE_TUPLE);
         CHECK(tuple->as.tuple.operands.count == 2);
     }
     if (projection != NULL) {
-        CHECK(projection->field == SOL_IR_NONE && projection->index == SOL_IR_NONE);
+        CHECK(projection->field == BONE_IR_NONE && projection->index == BONE_IR_NONE);
     }
     free_compilation(&compilation);
 
@@ -1679,7 +1679,7 @@ static void test_tuple_ir_and_ownership(void) {
         "module tuple_partial_bad\ncapability Token {}\n"
         "function bad(value: (capability Token, Int64)) -> Int64 { "
         "let moved = value.0\nreturn value.1 }\n"));
-    CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
+    CHECK(has_code(&compilation, "BONE-OWNERSHIP-001"));
     free_compilation(&compilation);
 
     CHECK(compile_ir(&compilation,
@@ -1714,41 +1714,41 @@ static void test_recursive_pattern_ir_and_guards(void) {
         "return try raise(value) }\n"
         "function imperative(flag: Bool) -> Bool { return if flag { "
         "var changed = false\nchanged = true\nchanged } else { false } }\n");
-    if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
+    if (!compiled) bone_diagnostics_render_human(stderr, &compilation.source,
         &compilation.diagnostics);
     CHECK(compiled);
     if (!compiled) {
         free_compilation(&compilation);
         return;
     }
-    bool kinds[SOL_IR_PATTERN_TUPLE + 1] = {false};
-    SolIrPattern *record = NULL;
-    SolIrPattern *tuple = NULL;
-    SolIrPattern *variant = NULL;
-    SolIrArm *guarded = NULL;
+    bool kinds[BONE_IR_PATTERN_TUPLE + 1] = {false};
+    BoneIrPattern *record = NULL;
+    BoneIrPattern *tuple = NULL;
+    BoneIrPattern *variant = NULL;
+    BoneIrArm *guarded = NULL;
     for (size_t index = 0; index < compilation.ir.pattern_count; ++index) {
-        SolIrPattern *pattern = &compilation.ir.patterns[index];
+        BoneIrPattern *pattern = &compilation.ir.patterns[index];
         kinds[pattern->kind] = true;
-        if (pattern->kind == SOL_IR_PATTERN_RECORD && record == NULL) record = pattern;
-        if (pattern->kind == SOL_IR_PATTERN_TUPLE && tuple == NULL) tuple = pattern;
-        if (pattern->kind == SOL_IR_PATTERN_VARIANT && variant == NULL) variant = pattern;
+        if (pattern->kind == BONE_IR_PATTERN_RECORD && record == NULL) record = pattern;
+        if (pattern->kind == BONE_IR_PATTERN_TUPLE && tuple == NULL) tuple = pattern;
+        if (pattern->kind == BONE_IR_PATTERN_VARIANT && variant == NULL) variant = pattern;
     }
     for (size_t index = 0; index < compilation.ir.arm_count; ++index) {
-        if (compilation.ir.arms[index].guard != SOL_IR_NONE
+        if (compilation.ir.arms[index].guard != BONE_IR_NONE
             && compilation.ir.arms[index].bindings.count == 1) {
             guarded = &compilation.ir.arms[index];
         }
     }
     CHECK(record != NULL && tuple != NULL && variant != NULL && guarded != NULL);
-    CHECK(kinds[SOL_IR_PATTERN_WILDCARD] && kinds[SOL_IR_PATTERN_BOOL]
-        && kinds[SOL_IR_PATTERN_BINDING] && kinds[SOL_IR_PATTERN_VARIANT]
-        && kinds[SOL_IR_PATTERN_RECORD] && kinds[SOL_IR_PATTERN_TUPLE]);
+    CHECK(kinds[BONE_IR_PATTERN_WILDCARD] && kinds[BONE_IR_PATTERN_BOOL]
+        && kinds[BONE_IR_PATTERN_BINDING] && kinds[BONE_IR_PATTERN_VARIANT]
+        && kinds[BONE_IR_PATTERN_RECORD] && kinds[BONE_IR_PATTERN_TUPLE]);
     CHECK(record == NULL || record->children.count == 1);
     CHECK(tuple == NULL || tuple->children.count == 2);
     CHECK(guarded == NULL || guarded->bindings.count == 1);
     free_frontend(&compilation);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 
     static const char *const guard_moves[] = {
         "function outer_true(value: Hold, box: Box) -> Bool { "
@@ -1768,7 +1768,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
             guard_moves[index]);
         CHECK(written > 0 && (size_t)written < sizeof(source));
         CHECK(!compile_ir(&compilation, source));
-        CHECK(has_code(&compilation, "SOL-OWNERSHIP-005"));
+        CHECK(has_code(&compilation, "BONE-OWNERSHIP-005"));
         free_compilation(&compilation);
     }
 }
@@ -1795,10 +1795,10 @@ static void test_recursive_uninhabited_ir_coverage(void) {
     CHECK(compile_ir(&compilation, source));
     size_t empty_matches = 0;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind == SOL_IR_EXPR_MATCH
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        if (expression->kind == BONE_IR_EXPR_MATCH
             && expression->as.match_expr.arms.count == 0) {
-            CHECK(compilation.ir.types[expression->type].kind == SOL_IR_TYPE_NEVER);
+            CHECK(compilation.ir.types[expression->type].kind == BONE_IR_TYPE_NEVER);
             ++empty_matches;
         }
     }

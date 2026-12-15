@@ -1,5 +1,5 @@
-PASS "contracted ownership core" (conformance_e6/main.sol)
-PASS "typed error path" (conformance_e6/main.sol)
-PASS "option propagation" (conformance_e6/main.sol)
-PASS "failure propagation" (conformance_e6/main.sol)
+PASS "contracted ownership core" (conformance_e6/main.bone)
+PASS "typed error path" (conformance_e6/main.bone)
+PASS "option propagation" (conformance_e6/main.bone)
+PASS "failure propagation" (conformance_e6/main.bone)
 4 tests, 4 passed, 0 failed

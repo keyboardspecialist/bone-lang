@@ -1,2 +1,2 @@
-$ sol contracts --all --targets . (functions whose effects mention process.arguments.get<)
+$ bone contracts --all --targets . (functions whose effects mention process.arguments.get<)
 functions with process.arguments.get in their effects row: booking.cli::launch

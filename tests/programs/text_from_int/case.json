@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "formats",
@@ -8,7 +8,7 @@
     },
     {
       "name": "digits_of_zero",
-      "program": "digits.sol",
+      "program": "digits.bone",
       "args": ["0"],
       "status": 0,
       "stdout": "1\n",
@@ -16,7 +16,7 @@
     },
     {
       "name": "digits_of_negative_one",
-      "program": "digits.sol",
+      "program": "digits.bone",
       "args": ["-1"],
       "status": 0,
       "stdout": "2\n",
@@ -24,7 +24,7 @@
     },
     {
       "name": "digits_of_largest",
-      "program": "digits.sol",
+      "program": "digits.bone",
       "args": ["9223372036854775807"],
       "status": 0,
       "stdout": "19\n",
@@ -32,7 +32,7 @@
     },
     {
       "name": "digits_of_least",
-      "program": "digits.sol",
+      "program": "digits.bone",
       "args": ["-9223372036854775808"],
       "status": 0,
       "stdout": "20\n",
@@ -40,7 +40,7 @@
     },
     {
       "name": "digits_of_power_of_ten",
-      "program": "digits.sol",
+      "program": "digits.bone",
       "args": ["1000000000000000000"],
       "status": 0,
       "stdout": "19\n",

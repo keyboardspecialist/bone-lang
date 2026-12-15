@@ -1,12 +1,12 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "fails_on_sixth_iteration",
       "args": ["100", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] fail_in_loop_iteration/main.sol:8:18: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] fail_in_loop_iteration/main.bone:8:18: integer division by zero\n"
     },
     {
       "name": "completes",

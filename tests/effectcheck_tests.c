@@ -1,10 +1,10 @@
-#include "sol/diagnostic.h"
-#include "sol/effectcheck.h"
-#include "sol/hir.h"
-#include "sol/lexer.h"
-#include "sol/parser.h"
-#include "sol/source.h"
-#include "sol/typecheck.h"
+#include "bone/diagnostic.h"
+#include "bone/effectcheck.h"
+#include "bone/hir.h"
+#include "bone/lexer.h"
+#include "bone/parser.h"
+#include "bone/source.h"
+#include "bone/typecheck.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -22,43 +22,43 @@ static int failures = 0;
     } while (0)
 
 typedef struct {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree syntax;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree syntax;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
 } TestCompilation;
 
 /* The low-level front-end entry points see no standard prelude, so a test
    source that uses Option gets the prelude's declaration of it appended. */
-static bool test_source_from_text(SolSource *source, const char *path, const char *text) {
+static bool test_source_from_text(BoneSource *source, const char *path, const char *text) {
     static const char option[] = "\nenum Option<T> { none, some(value: T) }\n";
     if (strstr(text, "Option") == NULL || strstr(text, "enum Option") != NULL) {
-        return sol_source_from_text(source, path, text);
+        return bone_source_from_text(source, path, text);
     }
     size_t length = strlen(text);
     char *combined = malloc(length + sizeof(option));
     if (combined == NULL) return false;
     memcpy(combined, text, length);
     memcpy(combined + length, option, sizeof(option));
-    bool loaded = sol_source_from_text(source, path, combined);
+    bool loaded = bone_source_from_text(source, path, combined);
     free(combined);
     return loaded;
 }
 
 static bool compile_source(TestCompilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
-    sol_tokens_init(&compilation->tokens);
-    sol_diagnostics_init(&compilation->diagnostics);
-    sol_syntax_tree_init(&compilation->syntax);
-    sol_hir_module_init(&compilation->hir);
-    sol_type_table_init(&compilation->types);
-    sol_effect_table_init(&compilation->effects);
-    if (!test_source_from_text(&compilation->source, "effects.sol", text)
-        || !sol_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
-        || !sol_parse(
+    bone_tokens_init(&compilation->tokens);
+    bone_diagnostics_init(&compilation->diagnostics);
+    bone_syntax_tree_init(&compilation->syntax);
+    bone_hir_module_init(&compilation->hir);
+    bone_type_table_init(&compilation->types);
+    bone_effect_table_init(&compilation->effects);
+    if (!test_source_from_text(&compilation->source, "effects.bone", text)
+        || !bone_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
+        || !bone_parse(
             &compilation->source,
             &compilation->tokens,
             &compilation->syntax,
@@ -66,25 +66,25 @@ static bool compile_source(TestCompilation *compilation, const char *text) {
         )) {
         return false;
     }
-    if (sol_diagnostics_has_errors(&compilation->diagnostics)) return true;
-    if (!sol_hir_lower(
+    if (bone_diagnostics_has_errors(&compilation->diagnostics)) return true;
+    if (!bone_hir_lower(
         &compilation->source,
         &compilation->syntax,
         &compilation->hir,
         &compilation->diagnostics
-    ) || sol_diagnostics_has_errors(&compilation->diagnostics)) {
+    ) || bone_diagnostics_has_errors(&compilation->diagnostics)) {
         return false;
     }
-    if (!sol_type_check(
+    if (!bone_type_check(
         &compilation->source,
         &compilation->syntax,
         &compilation->hir,
         &compilation->types,
         &compilation->diagnostics
-    ) || sol_diagnostics_has_errors(&compilation->diagnostics)) {
+    ) || bone_diagnostics_has_errors(&compilation->diagnostics)) {
         return false;
     }
-    return sol_effect_check(
+    return bone_effect_check(
         &compilation->source,
         &compilation->syntax,
         &compilation->hir,
@@ -95,13 +95,13 @@ static bool compile_source(TestCompilation *compilation, const char *text) {
 }
 
 static void free_compilation(TestCompilation *compilation) {
-    sol_effect_table_free(&compilation->effects);
-    sol_type_table_free(&compilation->types);
-    sol_hir_module_free(&compilation->hir);
-    sol_syntax_tree_free(&compilation->syntax);
-    sol_diagnostics_free(&compilation->diagnostics);
-    sol_tokens_free(&compilation->tokens);
-    sol_source_free(&compilation->source);
+    bone_effect_table_free(&compilation->effects);
+    bone_type_table_free(&compilation->types);
+    bone_hir_module_free(&compilation->hir);
+    bone_syntax_tree_free(&compilation->syntax);
+    bone_diagnostics_free(&compilation->diagnostics);
+    bone_tokens_free(&compilation->tokens);
+    bone_source_free(&compilation->source);
 }
 
 static bool has_diagnostic(const TestCompilation *compilation, const char *code) {
@@ -119,7 +119,7 @@ static size_t diagnostic_count(const TestCompilation *compilation, const char *c
     return count;
 }
 
-static bool span_equals(const SolSource *source, SolSpan span, const char *text) {
+static bool span_equals(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = span.end - span.start;
     return strlen(text) == length
         && memcmp(source->text + span.start, text, length) == 0;
@@ -141,7 +141,7 @@ static bool diagnostic_message_contains(
 
 static bool row_has_effect(
     const TestCompilation *compilation,
-    const SolEffectRow *row,
+    const BoneEffectRow *row,
     const char *name
 ) {
     for (size_t index = 0; index < row->count; ++index) {
@@ -152,12 +152,12 @@ static bool row_has_effect(
 
 static bool row_has_parameter_effect(
     const TestCompilation *compilation,
-    const SolEffectRow *row,
+    const BoneEffectRow *row,
     const char *name,
-    SolParameterId parameter
+    BoneParameterId parameter
 ) {
     for (size_t index = 0; index < row->count; ++index) {
-        if (row->atoms[index].argument_kind == SOL_EFFECT_ATOM_PARAMETER
+        if (row->atoms[index].argument_kind == BONE_EFFECT_ATOM_PARAMETER
             && row->atoms[index].parameter == parameter
             && span_equals(&compilation->source, row->atoms[index].name, name)) {
             return true;
@@ -176,7 +176,7 @@ static void test_termination_statement_effects(void) {
         "function erased() -> Int64 effects { pure } { unreachable }\n"
         "function guarded(flag: Bool) -> Int64 effects { panic } "
             "{ require flag else { panic \"fallback\" }\nreturn 1 }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[1].inferred);
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[1], "panic"));
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[2], "panic"));
@@ -187,7 +187,7 @@ static void test_termination_statement_effects(void) {
     CHECK(compile_source(&compilation,
         "module missing_panic_effect\n"
         "function bad() -> Int64 effects { pure } { panic \"missing\" }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-002"));
     free_compilation(&compilation);
 }
 
@@ -218,45 +218,45 @@ static void test_effect_row_generic_instantiation(void) {
         "function forward_call() -> Int64 effects { diverge, panic } { return forward(1, fixed_read_value) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     size_t pure_rows = 0;
     size_t read_rows = 0;
     size_t union_rows = 0;
     size_t symbolic_rows = 0;
     size_t fixed_rows = 0;
     size_t prefixed_rows = 0;
-    for (SolExprId expression = 0;
+    for (BoneExprId expression = 0;
         expression < compilation.effects.call_instantiation_count;
         ++expression) {
-        const SolEffectCallInstantiation *entry = sol_effect_call_instantiation(
+        const BoneEffectCallInstantiation *entry = bone_effect_call_instantiation(
             &compilation.effects, expression
         );
         if (entry == NULL) continue;
         pure_rows += entry->function == 3 && entry->row_count == 0
-            && entry->parameter == SOL_AST_NONE ? 1 : 0;
+            && entry->parameter == BONE_AST_NONE ? 1 : 0;
         read_rows += entry->function == 3 && entry->row_count == 1
-            && entry->parameter == SOL_AST_NONE ? 1 : 0;
+            && entry->parameter == BONE_AST_NONE ? 1 : 0;
         union_rows += entry->function == 4 && entry->row_count == 2 ? 1 : 0;
-        symbolic_rows += entry->function == 3 && entry->parameter != SOL_AST_NONE ? 1 : 0;
+        symbolic_rows += entry->function == 3 && entry->parameter != BONE_AST_NONE ? 1 : 0;
         fixed_rows += entry->function == 11 && entry->row_count == 0
-            && entry->parameter == SOL_AST_NONE ? 1 : 0;
-        if (entry->function == 15 && entry->parameter == SOL_AST_NONE) {
-            const SolEffectAtom *arguments = NULL;
-            const SolEffectAtom *row = NULL;
+            && entry->parameter == BONE_AST_NONE ? 1 : 0;
+        if (entry->function == 15 && entry->parameter == BONE_AST_NONE) {
+            const BoneEffectAtom *arguments = NULL;
+            const BoneEffectAtom *row = NULL;
             size_t argument_count = 0;
             size_t row_count = 0;
-            CHECK(sol_effect_call_arguments(
+            CHECK(bone_effect_call_arguments(
                 &compilation.effects, expression, &arguments, &argument_count
             ));
-            CHECK(sol_effect_call_row(
+            CHECK(bone_effect_call_row(
                 &compilation.effects, expression, &row, &row_count
             ));
-            SolEffectRow argument_view = {(SolEffectAtom *)arguments, argument_count, false,
-                SOL_AST_NONE};
-            SolEffectRow row_view = {(SolEffectAtom *)row, row_count, false, SOL_AST_NONE};
+            BoneEffectRow argument_view = {(BoneEffectAtom *)arguments, argument_count, false,
+                BONE_AST_NONE};
+            BoneEffectRow row_view = {(BoneEffectAtom *)row, row_count, false, BONE_AST_NONE};
             CHECK(argument_count == 1);
             CHECK(row_has_effect(&compilation, &argument_view, "panic"));
             CHECK(row_count == 2);
@@ -277,7 +277,7 @@ static void test_effect_row_generic_instantiation(void) {
         "module uninferred_row\n"
         "function bad<effects E>() -> Int64 effects { E } { return 1 }\n";
     CHECK(compile_source(&compilation, uninferred));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-008"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-008"));
     free_compilation(&compilation);
 
     static const char authority[] =
@@ -286,7 +286,7 @@ static void test_effect_row_generic_instantiation(void) {
         "function apply<effects E>(value: Int64, callback: function(Int64) -> Int64 effects E) -> Int64 effects { E } { return callback(value) }\n"
         "function bad(clock: capability Clock) -> Int64 effects { clock.read<clock> } { return apply(1, clock.read) }\n";
     CHECK(compile_source(&compilation, authority));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-007"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-007"));
     free_compilation(&compilation);
 
     static const char missing_effect[] =
@@ -295,14 +295,14 @@ static void test_effect_row_generic_instantiation(void) {
         "function apply<effects E>(callback: function() -> Int64 effects E) -> Int64 effects { E } { return callback() }\n"
         "function bad() -> Int64 effects { pure } { return apply(read) }\n";
     CHECK(compile_source(&compilation, missing_effect));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-002"));
     free_compilation(&compilation);
 
     static const char nested_output[] =
         "module nested_output_row\n"
         "function bad<effects E>(callback: function() -> Int64 effects E) -> (function() -> Int64 effects E, Int64) effects { E } { return (callback, 1) }\n";
     CHECK(compile_source(&compilation, nested_output));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-008"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-008"));
     free_compilation(&compilation);
 
     static const char missing_declared_tail[] =
@@ -310,20 +310,20 @@ static void test_effect_row_generic_instantiation(void) {
         "function inner<effects F>(callback: function() -> Int64 effects F) -> Int64 effects { F } { return callback() }\n"
         "function outer<effects E>(callback: function() -> Int64 effects E) -> Int64 effects { pure } { return inner(callback) }\n";
     CHECK(compile_source(&compilation, missing_declared_tail));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-008"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-008"));
     free_compilation(&compilation);
 
     free_compilation(&compilation);
 }
 
 static bool provenance_equals(
-    const SolTypeTable *types,
-    SolProvenanceId id,
-    const SolParameterId *roots,
+    const BoneTypeTable *types,
+    BoneProvenanceId id,
+    const BoneParameterId *roots,
     size_t count
 ) {
-    SolProvenance provenance;
-    return sol_type_provenance(types, id, &provenance)
+    BoneProvenance provenance;
+    return bone_type_provenance(types, id, &provenance)
         && provenance.count == count
         && memcmp(provenance.roots, roots, count * sizeof(*roots)) == 0;
 }
@@ -334,7 +334,7 @@ static void test_private_pure_inference(void) {
         "function value() -> Int64 { return 1 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.function_count == compilation.syntax.item_count);
     CHECK(compilation.effects.functions[0].inferred);
     CHECK(compilation.effects.functions[0].count == 0);
@@ -353,15 +353,15 @@ static void test_generic_closed_effect_rows(void) {
         "effects { clock.read<clock> } { return pass<Text>(\"text\", clock) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[1].count == 1);
     CHECK(!compilation.effects.functions[1].inferred);
     size_t instantiations = 0;
     for (size_t expression = 0; expression < compilation.syntax.expression_count; ++expression) {
-        const SolCallInstantiation *instantiation = sol_type_call_instantiation(
+        const BoneCallInstantiation *instantiation = bone_type_call_instantiation(
             &compilation.types,
             expression
         );
@@ -377,7 +377,7 @@ static void test_type_parameter_is_not_effect_authority(void) {
         "function invalid<T>(value: T) -> T effects { service.read<T> } { return value }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-010"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-010"));
     free_compilation(&compilation);
 }
 
@@ -389,23 +389,23 @@ static void test_refined_type_effect_inputs(void) {
         "function make(value: Int64) -> Meter effects { pure } { return Meter(value) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId self = SOL_AST_NONE;
-    SolExprId construction = SOL_AST_NONE;
-    for (SolExprId expression = 0;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneExprId self = BONE_AST_NONE;
+    BoneExprId construction = BONE_AST_NONE;
+    for (BoneExprId expression = 0;
         expression < compilation.syntax.expression_count;
         ++expression) {
         if (compilation.hir.resolutions[expression].kind
-            == SOL_RESOLUTION_REFINEMENT_SELF) self = expression;
-        if (sol_type_construction(&compilation.types, expression) != NULL) {
+            == BONE_RESOLUTION_REFINEMENT_SELF) self = expression;
+        if (bone_type_construction(&compilation.types, expression) != NULL) {
             construction = expression;
         }
     }
-    CHECK(self != SOL_AST_NONE);
-    CHECK(construction != SOL_AST_NONE);
+    CHECK(self != BONE_AST_NONE);
+    CHECK(construction != BONE_AST_NONE);
     free_compilation(&compilation);
 }
 
@@ -417,7 +417,7 @@ static void test_forward_transitive_inference(void) {
         "function source() -> Int64 effects { panic } { return 1 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[0].inferred);
     CHECK(compilation.effects.functions[0].count == 1);
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[0], "panic"));
@@ -425,7 +425,7 @@ static void test_forward_transitive_inference(void) {
     CHECK(compilation.effects.functions[1].count == 1);
     CHECK(!compilation.effects.functions[2].inferred);
     CHECK(compilation.effects.functions[2].atoms[0].argument_kind
-        == SOL_EFFECT_ATOM_NO_ARGUMENT);
+        == BONE_EFFECT_ATOM_NO_ARGUMENT);
     free_compilation(&compilation);
 }
 
@@ -438,14 +438,14 @@ static void test_capability_self_inference_identity(void) {
         "function read(clock: capability Clock) -> Int64 { return clock.now() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.capability_members[0].count == 1);
     CHECK(compilation.effects.capability_members[0].atoms[0].argument_kind
-        == SOL_EFFECT_ATOM_SELF);
-    const SolEffectRow *row = &compilation.effects.functions[1];
+        == BONE_EFFECT_ATOM_SELF);
+    const BoneEffectRow *row = &compilation.effects.functions[1];
     CHECK(row->inferred);
     CHECK(row->count == 1);
-    CHECK(row->atoms[0].argument_kind == SOL_EFFECT_ATOM_PARAMETER);
+    CHECK(row->atoms[0].argument_kind == BONE_EFFECT_ATOM_PARAMETER);
     CHECK(row->atoms[0].parameter == compilation.syntax.items[1].first_parameter);
     free_compilation(&compilation);
 }
@@ -463,8 +463,8 @@ static void test_branch_argument_union_and_deduplication(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    const SolEffectRow *row = &compilation.effects.functions[3];
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    const BoneEffectRow *row = &compilation.effects.functions[3];
     CHECK(row->inferred);
     CHECK(row->count == 2);
     CHECK(row_has_effect(&compilation, row, "panic"));
@@ -481,7 +481,7 @@ static void test_explicit_effect_boundaries(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-005") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-005") == 2);
     free_compilation(&compilation);
 }
 
@@ -495,7 +495,7 @@ static void test_recursive_pure_inference(void) {
         "function right(value: Int64) -> Int64 { return left(value) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[0].inferred);
     CHECK(compilation.effects.functions[0].count == 0);
     CHECK(compilation.effects.functions[1].inferred);
@@ -523,15 +523,15 @@ static void test_recursive_parameter_effect_fixed_point(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    for (SolDefId function = 1; function <= 2; ++function) {
-        const SolSyntaxItem *item = &compilation.syntax.items[function];
-        SolParameterId first = item->first_parameter;
-        SolParameterId second = compilation.syntax.parameters[first].next;
-        const SolEffectRow *row = &compilation.effects.functions[function];
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    for (BoneDefId function = 1; function <= 2; ++function) {
+        const BoneSyntaxItem *item = &compilation.syntax.items[function];
+        BoneParameterId first = item->first_parameter;
+        BoneParameterId second = compilation.syntax.parameters[first].next;
+        const BoneEffectRow *row = &compilation.effects.functions[function];
         CHECK(row->inferred);
         CHECK(row->count == 2);
         CHECK(row_has_parameter_effect(&compilation, row, "clock.read", first));
@@ -551,7 +551,7 @@ static void test_mixed_recursive_effect_boundary(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[0].inferred);
     CHECK(compilation.effects.functions[0].count == 1);
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[0], "panic"));
@@ -570,8 +570,8 @@ static void test_explicit_caller_checks_recursive_fixed_point(void) {
         "function caller(value: Int64) -> Int64 effects { pure } { return left(value) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
-    for (SolDefId function = 1; function <= 2; ++function) {
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
+    for (BoneDefId function = 1; function <= 2; ++function) {
         CHECK(compilation.effects.functions[function].inferred);
         CHECK(compilation.effects.functions[function].count == 1);
         CHECK(row_has_effect(
@@ -603,13 +603,13 @@ static void test_recursive_substitution_diagnostic_deduplication(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[3].inferred);
     CHECK(compilation.effects.functions[3].count == 3);
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[3], "panic"));
-    SolParameterId parameter = compilation.syntax.items[3].first_parameter;
-    SolParameterId first = compilation.syntax.parameters[parameter].next;
-    SolParameterId second = compilation.syntax.parameters[first].next;
+    BoneParameterId parameter = compilation.syntax.items[3].first_parameter;
+    BoneParameterId first = compilation.syntax.parameters[parameter].next;
+    BoneParameterId second = compilation.syntax.parameters[first].next;
     CHECK(row_has_parameter_effect(
         &compilation,
         &compilation.effects.functions[3],
@@ -635,7 +635,7 @@ static void test_explicit_recursive_effect_rows(void) {
         "function right(value: Int64) -> Int64 effects { pure } { return left(value) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -649,7 +649,7 @@ static void test_explicit_caller_checks_inferred_helper(void) {
     CHECK(compile_source(&compilation, text));
     CHECK(compilation.effects.functions[1].inferred);
     CHECK(compilation.effects.functions[1].count == 1);
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
     free_compilation(&compilation);
 }
 
@@ -661,7 +661,7 @@ static void test_valid_effect_propagation(void) {
         "function pure_value() -> Int64 effects { pure } { return 1 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -673,7 +673,7 @@ static void test_undeclared_effect(void) {
         "function pure_caller() -> Int64 effects { pure } { return read() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
     CHECK(compilation.effects.functions[1].inferred);
     CHECK(compilation.effects.functions[1].count == 1);
     free_compilation(&compilation);
@@ -687,7 +687,7 @@ static void test_invalid_effect_rows(void) {
         "function parameterized_pure() -> Int64 effects { pure<Value> } { return 1 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-001"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-001"));
     CHECK(compilation.effects.functions[0].count == 1);
     CHECK(compilation.effects.functions[1].count == 1);
     CHECK(compilation.effects.functions[2].count == 0);
@@ -704,7 +704,7 @@ static void test_bounded_effect_authority(void) {
         "effects { E } { return callback() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, valid));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     static const char missing[] =
@@ -713,7 +713,7 @@ static void test_bounded_effect_authority(void) {
     CHECK(compile_source(&compilation, missing));
     CHECK(diagnostic_message_contains(
         &compilation,
-        "SOL-EFFECT-010",
+        "BONE-EFFECT-010",
         "requires an explicit lexical capability authority"
     ));
     free_compilation(&compilation);
@@ -724,7 +724,7 @@ static void test_bounded_effect_authority(void) {
     CHECK(compile_source(&compilation, static_authority));
     CHECK(diagnostic_message_contains(
         &compilation,
-        "SOL-EFFECT-010",
+        "BONE-EFFECT-010",
         "static authority is unavailable"
     ));
     free_compilation(&compilation);
@@ -736,15 +736,15 @@ static void test_bounded_effect_authority(void) {
         "function static(callback: function() -> Int64 effects { filesystem.read<Primary> })\n"
         "-> Int64 effects { pure } { return 1 }\n";
     CHECK(!compile_source(&compilation, callback_rows));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-010") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-010") == 2);
     CHECK(diagnostic_message_contains(
         &compilation,
-        "SOL-EFFECT-010",
+        "BONE-EFFECT-010",
         "callback effects require an explicit lexical capability authority"
     ));
     CHECK(diagnostic_message_contains(
         &compilation,
-        "SOL-EFFECT-010",
+        "BONE-EFFECT-010",
         "static authority is unavailable in callback function types"
     ));
     free_compilation(&compilation);
@@ -758,7 +758,7 @@ static void test_parameterized_effects(void) {
         "function wrong() -> Int64 effects { database.read<Secondary> } { return read() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-010") == 3);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-010") == 3);
     free_compilation(&compilation);
 }
 
@@ -771,7 +771,7 @@ static void test_static_effect_argument_name_collision(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-010") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-010") == 2);
     free_compilation(&compilation);
 }
 
@@ -808,14 +808,14 @@ static void test_capability_operation_effects(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[5].inferred);
     CHECK(compilation.effects.functions[5].count == 1);
     CHECK(compilation.effects.functions[5].atoms[0].argument_kind
-        == SOL_EFFECT_ATOM_PARAMETER);
+        == BONE_EFFECT_ATOM_PARAMETER);
     CHECK(compilation.effects.functions[5].atoms[0].parameter
         == compilation.syntax.items[5].first_parameter);
     CHECK(compilation.effects.functions[6].inferred);
@@ -839,7 +839,7 @@ static void test_function_effect_parameter_substitution(void) {
         "effects { clock.read<other> } { let alias = actual\nreturn helper(alias) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
     free_compilation(&compilation);
 }
 
@@ -862,7 +862,7 @@ static void test_exact_function_alias_effects(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
     CHECK(compilation.effects.functions[4].inferred);
     CHECK(compilation.effects.functions[4].count == 1);
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[4], "panic"));
@@ -892,20 +892,20 @@ static void test_computed_effect_argument(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     for (size_t function = 2; function <= 5; ++function) {
-        const SolEffectRow *row = &compilation.effects.functions[function];
+        const BoneEffectRow *row = &compilation.effects.functions[function];
         if (function != 3) CHECK(row->inferred);
         CHECK(row->count == (function <= 3 ? 2 : 1));
-        SolParameterId expected_parameter
+        BoneParameterId expected_parameter
             = compilation.syntax.parameters[
                 compilation.syntax.items[function].first_parameter
             ].next;
         for (size_t atom = 0; atom < row->count; ++atom) {
-            CHECK(row->atoms[atom].argument_kind == SOL_EFFECT_ATOM_PARAMETER);
+            CHECK(row->atoms[atom].argument_kind == BONE_EFFECT_ATOM_PARAMETER);
             CHECK(row->atoms[atom].parameter == expected_parameter);
         }
     }
@@ -953,18 +953,18 @@ static void test_mixed_authority_effect_expansion(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 2);
-    const SolEffectRow *inferred = &compilation.effects.functions[4];
-    SolParameterId parameter = compilation.syntax.items[4].first_parameter;
-    SolParameterId first = compilation.syntax.parameters[parameter].next;
-    SolParameterId second = compilation.syntax.parameters[first].next;
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 2);
+    const BoneEffectRow *inferred = &compilation.effects.functions[4];
+    BoneParameterId parameter = compilation.syntax.items[4].first_parameter;
+    BoneParameterId first = compilation.syntax.parameters[parameter].next;
+    BoneParameterId second = compilation.syntax.parameters[first].next;
     CHECK(inferred->inferred);
     CHECK(inferred->count == 4);
     CHECK(row_has_parameter_effect(&compilation, inferred, "clock.read", first));
     CHECK(row_has_parameter_effect(&compilation, inferred, "clock.read", second));
     CHECK(row_has_parameter_effect(&compilation, inferred, "clock.observe", first));
     CHECK(row_has_parameter_effect(&compilation, inferred, "clock.observe", second));
-    const SolEffectRow *wrapped = &compilation.effects.functions[7];
+    const BoneEffectRow *wrapped = &compilation.effects.functions[7];
     parameter = compilation.syntax.items[7].first_parameter;
     first = compilation.syntax.parameters[parameter].next;
     second = compilation.syntax.parameters[first].next;
@@ -990,7 +990,7 @@ static void test_missing_capability_operation_effects(void) {
         "effects { clock.read<other> } { let operation = clock.now\nreturn operation() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 3);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 3);
     free_compilation(&compilation);
 }
 
@@ -1002,7 +1002,7 @@ static void test_invalid_capability_effect_row(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-001"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-001"));
     free_compilation(&compilation);
 }
 
@@ -1019,18 +1019,18 @@ static void test_contract_effect_firewall(void) {
         "{ return 1 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     if (compilation.effects.functions == NULL) {
         free_compilation(&compilation);
         return;
     }
     CHECK(compilation.effects.functions[1].count == 0);
     for (size_t index = 0; index < compilation.syntax.contract_condition_count; ++index) {
-        SolExprId expression = compilation.syntax.contract_conditions[index].expression;
-        CHECK(compilation.types.expressions[expression].kind == SOL_TYPE_BOOL);
+        BoneExprId expression = compilation.syntax.contract_conditions[index].expression;
+        CHECK(compilation.types.expressions[expression].kind == BONE_TYPE_BOOL);
     }
     free_compilation(&compilation);
 }
@@ -1047,14 +1047,14 @@ static void test_contract_result_provenance(void) {
         "{ return clock }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolParameterId root = compilation.syntax.items[2].first_parameter;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneParameterId root = compilation.syntax.items[2].first_parameter;
     bool found = false;
     for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind == SOL_EXPR_RESULT) {
+        if (compilation.syntax.expressions[index].kind == BONE_EXPR_RESULT) {
             CHECK(provenance_equals(
                 &compilation.types,
                 compilation.types.expression_capability_origins[index],
@@ -1078,20 +1078,20 @@ static void test_self_local_provenance(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolLocalId binding = SOL_AST_NONE;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneLocalId binding = BONE_AST_NONE;
     for (size_t index = 0; index < compilation.hir.local_count; ++index) {
-        if (compilation.hir.locals[index].kind == SOL_LOCAL_BINDING) {
+        if (compilation.hir.locals[index].kind == BONE_LOCAL_BINDING) {
             binding = index;
             break;
         }
     }
-    CHECK(binding != SOL_AST_NONE);
-    if (binding != SOL_AST_NONE) {
-        SolStatementId statement = compilation.hir.locals[binding].syntax_id;
-        SolExprId initializer
+    CHECK(binding != BONE_AST_NONE);
+    if (binding != BONE_AST_NONE) {
+        BoneStatementId statement = compilation.hir.locals[binding].syntax_id;
+        BoneExprId initializer
             = compilation.syntax.statements[statement].as.let_statement.value;
-        SolParameterId parameter = compilation.syntax.items[1].first_parameter;
+        BoneParameterId parameter = compilation.syntax.items[1].first_parameter;
         CHECK(provenance_equals(
             &compilation.types,
             compilation.types.local_capability_origins[binding],
@@ -1116,10 +1116,10 @@ static void test_function_type_effects_are_not_performed(void) {
         ") -> function() -> Int64 effects { panic } { return callback }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.types.function_type_count == 1);
     CHECK(compilation.types.function_types[0].effects.count == 1);
     CHECK(compilation.effects.functions[0].inferred);
@@ -1156,8 +1156,8 @@ static void test_higher_order_effects(void) {
         ") -> Int64 effects { pure } { return callback(1) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
-    CHECK(!has_diagnostic(&compilation, "SOL-EFFECT-006"));
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
+    CHECK(!has_diagnostic(&compilation, "BONE-EFFECT-006"));
     CHECK(compilation.effects.functions[3].inferred);
     CHECK(compilation.effects.functions[3].count == 1);
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[3], "panic"));
@@ -1176,7 +1176,7 @@ static void test_incompatible_callback_effects(void) {
         "function bad_effect() -> Int64 effects { panic } { return apply(1, network) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-006") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-006") == 1);
     free_compilation(&compilation);
 }
 
@@ -1194,7 +1194,7 @@ static void test_static_bound_operation_callback(void) {
         "effects { network.call<Primary> } { return apply(1, gateway.send) }\n";
     TestCompilation compilation;
     CHECK(!compile_source(&compilation, text));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-010"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-010"));
     free_compilation(&compilation);
 }
 
@@ -1220,15 +1220,15 @@ static void test_restricted_capability_return_authority(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolParameterId root = compilation.syntax.items[3].first_parameter;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneParameterId root = compilation.syntax.items[3].first_parameter;
     bool found_restricted_call = false;
     for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind == SOL_EXPR_CALL
-            && compilation.types.expressions[index].kind == SOL_TYPE_NOMINAL
+        if (compilation.syntax.expressions[index].kind == BONE_EXPR_CALL
+            && compilation.types.expressions[index].kind == BONE_TYPE_NOMINAL
             && compilation.types.expressions[index].definition == 0) {
             if (provenance_equals(
                 &compilation.types,
@@ -1262,15 +1262,15 @@ static void test_derived_capability_wrapper(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolParameterId root = compilation.syntax.items[2].first_parameter;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneParameterId root = compilation.syntax.items[2].first_parameter;
     bool found_wrapper = false;
     for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind == SOL_EXPR_RECORD
-            && compilation.types.expressions[index].kind == SOL_TYPE_NOMINAL
+        if (compilation.syntax.expressions[index].kind == BONE_EXPR_RECORD
+            && compilation.types.expressions[index].kind == BONE_TYPE_NOMINAL
             && compilation.types.expressions[index].definition == 1) {
             CHECK(provenance_equals(
                 &compilation.types,
@@ -1287,7 +1287,7 @@ static void test_derived_capability_wrapper(void) {
         CHECK(compilation.effects.capability_members[1].count == 1);
         if (compilation.effects.capability_members[1].count == 1) {
             CHECK(compilation.effects.capability_members[1].atoms[0].argument_kind
-                == SOL_EFFECT_ATOM_SELF);
+                == BONE_EFFECT_ATOM_SELF);
         }
     }
     free_compilation(&compilation);
@@ -1306,7 +1306,7 @@ static void test_derived_capability_body_effect_checked(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
     free_compilation(&compilation);
 }
 
@@ -1330,14 +1330,14 @@ static void test_joined_capability_provenance(void) {
         "function foreign(clock: capability Clock) -> Int64 effects { pure } { return 1 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolProvenanceId mixed = SOL_PROVENANCE_NONE;
-    for (SolProvenanceId id = 0; id < compilation.types.provenance_count; ++id) {
-        SolProvenance provenance;
-        if (sol_type_provenance(&compilation.types, id, &provenance)
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneProvenanceId mixed = BONE_PROVENANCE_NONE;
+    for (BoneProvenanceId id = 0; id < compilation.types.provenance_count; ++id) {
+        BoneProvenance provenance;
+        if (bone_type_provenance(&compilation.types, id, &provenance)
             && provenance.count == 2) mixed = id;
     }
-    CHECK(mixed != SOL_PROVENANCE_NONE);
+    CHECK(mixed != BONE_PROVENANCE_NONE);
     free_compilation(&compilation);
 }
 
@@ -1349,12 +1349,12 @@ static void test_trait_method_effects_and_metadata(void) {
         "function load(value: Int64) -> Text effects { panic } { return value.load() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, valid));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.trait_method_count == 2);
     bool method_call = false;
-    for (SolExprId expression = 0; expression < compilation.syntax.expression_count; ++expression) {
+    for (BoneExprId expression = 0; expression < compilation.syntax.expression_count; ++expression) {
         method_call = method_call
-            || sol_type_method_resolution(&compilation.types, expression) != NULL;
+            || bone_type_method_resolution(&compilation.types, expression) != NULL;
     }
     CHECK(method_call);
     free_compilation(&compilation);
@@ -1364,7 +1364,7 @@ static void test_trait_method_effects_and_metadata(void) {
         "trait Load { function load(self: Self) -> Text effects { pure } }\n"
         "implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return \"ok\" } }\n";
     CHECK(compile_source(&compilation, mismatch));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-009"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-009"));
     free_compilation(&compilation);
 
     static const char missing[] =
@@ -1373,7 +1373,7 @@ static void test_trait_method_effects_and_metadata(void) {
         "implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return \"ok\" } }\n"
         "function bad(value: Int64) -> Text effects { pure } { return value.load() }\n";
     CHECK(compile_source(&compilation, missing));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-002"));
     free_compilation(&compilation);
 
     static const char dependent[] =
@@ -1381,7 +1381,7 @@ static void test_trait_method_effects_and_metadata(void) {
         "trait Load { function load(self: Self) -> Text effects { io.read<Self> } }\n"
         "implementation Load for Int64 { function load(self: Self) -> Text effects { io.read<Self> } { return \"ok\" } }\n";
     CHECK(compile_source(&compilation, dependent));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-009"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-009"));
     free_compilation(&compilation);
 }
 
@@ -1399,10 +1399,10 @@ static void test_distinct_implementation_and_function_representation(void) {
         "function read_value(value: Identifier) -> Int64 effects { pure } { return value.value() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.types.function_coercion_count == 1);
     free_compilation(&compilation);
 }
@@ -1416,7 +1416,7 @@ static void test_distinct_borrowed_function_signatures(void) {
         "-> Int64 effects { pure } { return 2 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.types.function_type_count >= 2);
     free_compilation(&compilation);
 }
@@ -1429,10 +1429,10 @@ static void test_loop_effect_union(void) {
         "function step() -> () effects { diverge } { () }\n"
         "function valid() -> () effects { panic, diverge } "
         "{ while condition() { step()\nbreak } }\n"));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1441,7 +1441,7 @@ static void test_loop_effect_union(void) {
         "function step() -> () effects { diverge } { () }\n"
         "function bad() -> () effects { pure } "
         "{ while condition() { step()\nbreak } }\n"));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 2);
     free_compilation(&compilation);
 }
 
@@ -1452,7 +1452,7 @@ static void test_assignment_rhs_effects(void) {
         "function source() -> Int64 effects { panic } { return 2 }\n"
         "function good() -> Int64 effects { panic } { var value = 1\n"
         "value = source()\nreturn value }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1460,7 +1460,7 @@ static void test_assignment_rhs_effects(void) {
         "function source() -> Int64 effects { panic } { return 2 }\n"
         "function bad() -> Int64 effects { pure } { var value = 1\n"
         "value = source()\nreturn value }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-002"));
     free_compilation(&compilation);
 }
 
@@ -1471,7 +1471,7 @@ static void test_bounded_mutation_effects(void) {
         "function source() -> Int64 effects { panic } { return 2 }\n"
         "function good() -> Int64 effects { panic } { var value = 1\n"
         "value += source()\nreturn value }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1479,7 +1479,7 @@ static void test_bounded_mutation_effects(void) {
         "function source() -> Int64 effects { panic } { return 2 }\n"
         "function bad() -> Int64 effects { pure } { var value = 1\n"
         "value += source()\nreturn value }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-002"));
     free_compilation(&compilation);
 }
 
@@ -1490,7 +1490,7 @@ static void test_loop_specifications_are_effect_erased(void) {
         "function noisy() -> Int64 effects { panic } { return 1 }\n"
         "function run(flag: Bool) -> () effects { pure } { while flag "
         "invariant { noisy() == 1 } decreases { noisy() } { break } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[1].count == 0);
     free_compilation(&compilation);
 }
@@ -1502,7 +1502,7 @@ static void test_tuple_effects_and_metadata(void) {
         "function noisy() -> Int64 effects { panic } { return 1 }\n"
         "function good() -> (Int64, Bool) effects { panic } { return (noisy(), true) }\n"
         "function bad() -> (Int64, Bool) effects { pure } { return (noisy(), true) }\n"));
-    CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1510,21 +1510,21 @@ static void test_tuple_effects_and_metadata(void) {
         "capability Clock { function now() -> Int64 effects { clock.read<Self> } }\n"
         "function read(clock: capability Clock) -> Int64 effects { clock.read<clock> } "
             "{ let pair = (clock, true)\nreturn pair.0.now() }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module tuple_effect_metadata\n"
         "function value(input: (Int64, Bool)) -> Int64 { return input.0 }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId projection = SOL_AST_NONE;
-    for (SolExprId expression = 0; expression < compilation.syntax.expression_count;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    BoneExprId projection = BONE_AST_NONE;
+    for (BoneExprId expression = 0; expression < compilation.syntax.expression_count;
         ++expression) {
-        if (compilation.types.tuple_projections[expression] != SOL_AST_NONE) {
+        if (compilation.types.tuple_projections[expression] != BONE_AST_NONE) {
             projection = expression;
         }
     }
-    CHECK(projection != SOL_AST_NONE);
+    CHECK(projection != BONE_AST_NONE);
     free_compilation(&compilation);
 }
 
@@ -1535,11 +1535,11 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "function clean(value: Bool) -> Bool effects { pure } { return value }\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
         " true if clean(value) => 1, true => 2, false => 0 } }\n"));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[1].count == 0);
     free_compilation(&compilation);
 
@@ -1548,15 +1548,15 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "function noisy() -> Bool effects { panic } { return true }\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
         " true if noisy() => 1, true => 2, false => 0 } }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-010"));
-    CHECK(!has_diagnostic(&compilation, "SOL-EFFECT-002"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-010"));
+    CHECK(!has_diagnostic(&compilation, "BONE-EFFECT-002"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module mutating_guards\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
         " true if { var flag = true\nflag = false\nflag } => 1, true => 2, false => 0 } }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-010"));
+    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-010"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1564,7 +1564,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "enum Box { box(value: (Bool, Int64)), }\n"
         "function read(value: Box) -> Int64 effects { pure } { return match value {\n"
         " box((true, number)) => number, box((false, number)) => number } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 

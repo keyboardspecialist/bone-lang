@@ -1,5 +1,5 @@
 execute_process(
-    COMMAND "${SOL_EXECUTABLE}" check --diagnostic-format=json "${SOL_SOURCE}"
+    COMMAND "${BONE_EXECUTABLE}" check --diagnostic-format=json "${BONE_SOURCE}"
     RESULT_VARIABLE result
     OUTPUT_VARIABLE output
     ERROR_VARIABLE error

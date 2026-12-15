@@ -3,7 +3,7 @@
   "runs": [
     {
       "name": "recursion_through_a_base_case",
-      "program": "main.sol",
+      "program": "main.bone",
       "args": ["3", "4"],
       "status": 0,
       "stdout": "7107\n",
@@ -11,7 +11,7 @@
     },
     {
       "name": "types_without_values",
-      "program": "rejected.sol",
+      "program": "rejected.bone",
       "status": 1,
       "stdout": ""
     }

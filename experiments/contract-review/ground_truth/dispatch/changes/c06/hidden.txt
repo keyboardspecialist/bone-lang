@@ -1,5 +1,5 @@
 check: ok
 visible tests: 42 of 42 passed
 hidden tests: 106 of 108 passed
-  failed: change_tests.sol: a bike takes a parcel of exactly its limit, by weight or by volume (None)
-  failed: hidden_tests.sol: what a bike may carry (None)
+  failed: change_tests.bone: a bike takes a parcel of exactly its limit, by weight or by volume (None)
+  failed: hidden_tests.bone: what a bike may carry (None)

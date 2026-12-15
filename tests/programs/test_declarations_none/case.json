@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "no_tests",
@@ -13,7 +13,7 @@
       "command": "test",
       "json": true,
       "status": 0,
-      "stdout": "{\"schema\":\"sol.test-results\",\"version\":1,\"tests\":[],\"summary\":{\"total\":0,\"passed\":0,\"failed\":0}}\n",
+      "stdout": "{\"schema\":\"bone.test-results\",\"version\":1,\"tests\":[],\"summary\":{\"total\":0,\"passed\":0,\"failed\":0}}\n",
       "stderr": ""
     }
   ]

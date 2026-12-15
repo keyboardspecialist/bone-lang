@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "holds",
@@ -13,7 +13,7 @@
       "args": ["5", "-3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_old/main.sol:4:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_old/main.bone:4:11: ensures contract was not satisfied\n"
     },
     {
       "name": "boundary",

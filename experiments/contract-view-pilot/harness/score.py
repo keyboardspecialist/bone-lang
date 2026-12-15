@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scores the runs of the contract-view pilot.
 
-    score.py --runs DIR --out RESULTS.json [--sol PATH] [--tokens TOKENS.json]
+    score.py --runs DIR --out RESULTS.json [--bone PATH] [--tokens TOKENS.json]
 
 Reads DIR/manifest.json (written by prepare.py) and, for every run, its
 answer.json, its deliverable and its tool-calls.log, and scores it against
@@ -10,7 +10,7 @@ ground_truth/ and hidden/:
 - comprehension: each question, against the recorded answer;
 - review: the decision, against the recorded verdict;
 - maintenance: the Source arm's work/ or the Contract arm's change.patch
-  applied to a pristine copy, then `sol check`, the visible tests (restored
+  applied to a pristine copy, then `bone check`, the visible tests (restored
   from the pristine package) and the hidden tests.
 
 Missing, malformed or partial answers are scored as wrong and flagged.
@@ -28,7 +28,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-import solpilot
+import bonepilot
 
 
 def load_answer(run_dir, flags):
@@ -74,8 +74,8 @@ def normalize_target(target):
     return target
 
 
-def declaration_targets(sol, package):
-    view = solpilot.contracts_view(sol, package)
+def declaration_targets(bone, package):
+    view = bonepilot.contracts_view(bone, package)
     return [m.group(2) for m in re.finditer(r"^// (\S+) (.+?)  sem:1:", view, re.M)]
 
 
@@ -132,38 +132,38 @@ def score_review(record, answer, verdict, flags):
     })
 
 
-def score_maintenance(sol, record, run_dir, flags):
+def score_maintenance(bone, record, run_dir, flags):
     name = record["package"]
     mid = record["maintenance"]
-    hidden = [solpilot.hidden_dir(name) / solpilot.HIDDEN_TESTS,
-              solpilot.hidden_dir(name) / "maintenance" / mid / solpilot.MAINTENANCE_TESTS]
-    pristine_tests = solpilot.package_dir(name) / solpilot.VISIBLE_TESTS
-    scratch = Path(tempfile.mkdtemp(prefix="solpilot-score-"))
+    hidden = [bonepilot.hidden_dir(name) / bonepilot.HIDDEN_TESTS,
+              bonepilot.hidden_dir(name) / "maintenance" / mid / bonepilot.MAINTENANCE_TESTS]
+    pristine_tests = bonepilot.package_dir(name) / bonepilot.VISIBLE_TESTS
+    scratch = Path(tempfile.mkdtemp(prefix="bonepilot-score-"))
     try:
         if record["arm"] == "source":
             work = run_dir / "work"
-            if not work.is_dir() or not solpilot.sol_sources(work):
+            if not work.is_dir() or not bonepilot.bone_sources(work):
                 flags.append("work/ missing or empty")
                 record.update({"applied": False, "success": False})
                 return
-            candidate = solpilot.copy_package(work, scratch / "pkg")
+            candidate = bonepilot.copy_package(work, scratch / "pkg")
             record["applied"] = True
         else:
             patch = run_dir / "change.patch"
-            candidate = solpilot.copy_package(solpilot.package_dir(name), scratch / "pkg")
+            candidate = bonepilot.copy_package(bonepilot.package_dir(name), scratch / "pkg")
             if not patch.is_file() or not patch.read_text(encoding="utf-8", errors="replace").strip():
                 flags.append("change.patch missing or empty")
                 record.update({"applied": False, "success": False})
                 return
-            applied = solpilot.apply_patch(sol, candidate, patch)
+            applied = bonepilot.apply_patch(bone, candidate, patch)
             record["applied"] = applied["ok"]
             record["patch_output"] = applied["output"][-2000:]
             if not applied["ok"]:
                 record["success"] = False
                 return
-        own = solpilot.test(sol, candidate)
+        own = bonepilot.test(bone, candidate)
         record["own_tests_pass"] = own["status"] == 0
-        outcome = solpilot.evaluate(sol, candidate, hidden, pristine_tests)
+        outcome = bonepilot.evaluate(bone, candidate, hidden, pristine_tests)
         record.update({
             "check_ok": outcome["check_ok"], "visible_ok": outcome["visible_ok"], "hidden_ok": outcome["hidden_ok"],
             "check_output": outcome["check"]["output"][-2000:] if not outcome["check_ok"] else "",
@@ -182,7 +182,7 @@ def fraction(numerator, denominator):
 
 def aggregate(records):
     tables = {}
-    arms = solpilot.ARMS
+    arms = bonepilot.ARMS
     # Comprehension.
     comp = {}
     for arm in arms:
@@ -197,7 +197,7 @@ def aggregate(records):
             "implementation_dependent": share(lambda q: q["kind"] == "implementation"),
             "about_weak_contracts": share(lambda q: q["weak_contract"]),
             "about_other_contracts": share(lambda q: not q["weak_contract"]),
-            "by_package": {p: share(lambda q, p=p: q["package"] == p) for p in solpilot.PACKAGES},
+            "by_package": {p: share(lambda q, p=p: q["package"] == p) for p in bonepilot.PACKAGES},
         }
     tables["comprehension"] = comp
     # Review.
@@ -218,7 +218,7 @@ def aggregate(records):
             "false_approvals": sum(r["false_approval"] for r in rows),
             "false_rejections": sum(r["false_rejection"] for r in rows),
             "no_decision": sum(r["decision"] is None for r in rows),
-            "by_package": {p: share(lambda r, p=p: r["package"] == p) for p in solpilot.PACKAGES},
+            "by_package": {p: share(lambda r, p=p: r["package"] == p) for p in bonepilot.PACKAGES},
         }
     tables["review"] = rev
     # Maintenance.
@@ -228,7 +228,7 @@ def aggregate(records):
         main[arm] = {
             "successes": sum(bool(r.get("success")) for r in rows), "attempts": len(rows),
             "by_package": {p: {"successes": sum(bool(r.get("success")) for r in rows if r["package"] == p),
-                               "attempts": sum(1 for r in rows if r["package"] == p)} for p in solpilot.PACKAGES},
+                               "attempts": sum(1 for r in rows if r["package"] == p)} for p in bonepilot.PACKAGES},
         }
     tables["maintenance"] = main
     # Cost.
@@ -294,15 +294,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--sol")
+    parser.add_argument("--bone")
     parser.add_argument("--tokens", help="JSON file mapping run ids to token counts")
     args = parser.parse_args()
     runs_dir = Path(args.runs).resolve()
-    manifest = solpilot.read_json(runs_dir / "manifest.json")
-    sol = solpilot.find_sol(args.sol or manifest.get("sol"))
-    tokens = solpilot.read_json(args.tokens) if args.tokens else {}
-    truths = {name: solpilot.read_json(solpilot.truth_dir(name) / "comprehension.json") for name in solpilot.PACKAGES}
-    totals = {name: declaration_targets(sol, solpilot.package_dir(name)) for name in solpilot.PACKAGES}
+    manifest = bonepilot.read_json(runs_dir / "manifest.json")
+    bone = bonepilot.find_bone(args.bone or manifest.get("bone"))
+    tokens = bonepilot.read_json(args.tokens) if args.tokens else {}
+    truths = {name: bonepilot.read_json(bonepilot.truth_dir(name) / "comprehension.json") for name in bonepilot.PACKAGES}
+    totals = {name: declaration_targets(bone, bonepilot.package_dir(name)) for name in bonepilot.PACKAGES}
     records = []
     for run in manifest["runs"]:
         run_dir = runs_dir / run["dir"]
@@ -320,11 +320,11 @@ def main():
         if record["kind"] == "comprehension":
             score_comprehension(record, run_dir, answer, truths[run["package"]], flags)
         elif record["kind"] == "review":
-            verdict = solpilot.read_json(solpilot.truth_dir(run["package"]) / "reviews" / run["review"] / "verdict.json")
+            verdict = bonepilot.read_json(bonepilot.truth_dir(run["package"]) / "reviews" / run["review"] / "verdict.json")
             score_review(record, answer, verdict, flags)
         else:
             if run_dir.is_dir():
-                score_maintenance(sol, record, run_dir, flags)
+                score_maintenance(bone, record, run_dir, flags)
             else:
                 record.update({"applied": False, "success": False})
         calls = read_log(run_dir, flags) if run_dir.is_dir() else []
@@ -343,7 +343,7 @@ def main():
         if record["arm"] == "source":
             given = [run_dir / "source", run_dir / "changes.diff"] if record["kind"] != "maintenance" else [run_dir / "work"]
             if record["kind"] == "maintenance":
-                given_bytes = size_of([solpilot.package_dir(run["package"])])
+                given_bytes = size_of([bonepilot.package_dir(run["package"])])
             else:
                 given_bytes = size_of(given)
         else:
@@ -356,7 +356,7 @@ def main():
     result = {"runs": records, "tables": tables,
               "flagged_runs": [r["id"] for r in records if r["flags"]],
               "token_counts_merged": sum(1 for r in records if r["tokens"] is not None)}
-    solpilot.write_json(args.out, result)
+    bonepilot.write_json(args.out, result)
     print(json.dumps(tables, indent=2))
     print("%d runs scored, %d flagged; written to %s" % (len(records), len(result["flagged_runs"]), args.out))
     return 0

@@ -7,14 +7,14 @@ reason, never made silently.
 This is the second experiment. The first, the
 [contract-view pilot](../contract-view-pilot/RESULTS.md), was inconclusive:
 its packages were too small for a saving to show, its tasks too easy for
-either arm to get wrong, and `sol diff` said nothing about a changed body, so
+either arm to get wrong, and `bone diff` said nothing about a changed body, so
 every review opened the implementation.
 
 ## Question
 
 A reviewer should not need to read the code of a change when they know how its
 contracts changed and that the code honors them. On packages too large to read
-cheaply, does an agent that reviews a change from `sol diff` (the contract
+cheaply, does an agent that reviews a change from `bone diff` (the contract
 delta, the check of the new contracts on generated inputs, the comparison of
 behavior, and source only where those leave a question) decide as well as an
 agent that reads the source and a text diff, while reading less? Where does
@@ -28,8 +28,8 @@ made yet (ROADMAP C5).
 
 - **Source.** The run directory holds every source file of the package before
   the change and a unified text diff of the change.
-- **Contract.** The run directory holds the `sol diff` report of the change,
-  as the tool prints it by default, and the `sol contracts --all` view of the
+- **Contract.** The run directory holds the `bone diff` report of the change,
+  as the tool prints it by default, and the `bone contracts --all` view of the
   package before the change, one file per module. A `show` tool prints the
   full source of one declaration, before or after the change; every call is
   logged. The source files are not in the directory.
@@ -41,7 +41,7 @@ Each subject reads as much or as little of its directory as it chooses.
 
 ## Materials
 
-Two packages written for the experiment, each 2,500 to 3,500 lines of Sol in
+Two packages written for the experiment, each 2,500 to 3,500 lines of Bone in
 eight to twelve modules, in the language as it is now.
 
 - Invariants of data are stated where the type is declared, as refined types,
@@ -59,7 +59,7 @@ eight to twelve modules, in the language as it is now.
 
 Ten per package, twenty in all. Each is written like a pull request: a stated
 intent, and a change that touches two to six declarations and thirty to a
-hundred and fifty lines. Every changed package passes `sol check` and the
+hundred and fifty lines. Every changed package passes `bone check` and the
 visible tests, so the test results give nothing away.
 
 Five of each ten are good and five are bad. In a bad change the defect is a
@@ -84,7 +84,7 @@ by what any tool prints about it:
 
 Ground truth: a change is bad if it fails a hidden test or, for K1, if the
 contract delta contradicts the stated intent. Every verdict is established by
-running the tests and the tools, and recorded with its evidence. What `sol
+running the tests and the tools, and recorded with its evidence. What `bone
 diff` prints for each change is recorded before the runs and is not used to
 choose, drop or rewrite a change.
 
@@ -168,14 +168,14 @@ The splits matter as much as the totals:
 
 Recorded before any subject run.
 
-1. **The packages were hardened with `sol diff`.** The authors of the two
-   packages ran `sol diff` between each package and a copy with every body
+1. **The packages were hardened with `bone diff`.** The authors of the two
+   packages ran `bone diff` between each package and a copy with every body
    touched, to find contracts the package itself broke on generated inputs,
    and fixed what they found (among it a real defect in `dispatch`). This was before any change was written. It makes the
    packages kinder to the report than code written without it: fewer lines of
    "contract broken, as before the change". Some remain and were left in.
 
-2. **`sol diff` changed after this protocol was committed, before any change
+2. **`bone diff` changed after this protocol was committed, before any change
    was reported.** Measuring the finished packages (unchanged, against the
    same touched copy) showed that 26 of their 261 comparable functions were
    run on fewer than 50 inputs and several on none that returned, because a
@@ -199,7 +199,7 @@ Recorded before any subject run.
    change and reported with the results.
 
 4. **A change may carry tests of its own.** Besides the package's hidden
-   tests, the author of each change wrote `change_tests.sol`, tests of what
+   tests, the author of each change wrote `change_tests.bone`, tests of what
    the change must and must not do, which no subject sees. A bad change is
    established by a failing hidden test or a failing test of its own; three
    bad changes (`dispatch` c01, `billing` c05 and c09) fail only tests of
@@ -226,4 +226,4 @@ Recorded before any subject run.
    puts this repository's `AGENTS.md` and its git status at the start of
    the session (branch, recent commit subjects, untracked paths) into every
    agent's context. Neither holds a verdict, and both arms get the same, but
-   subjects can tell that they are part of an experiment on `sol diff`.
+   subjects can tell that they are part of an experiment on `bone diff`.

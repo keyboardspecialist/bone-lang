@@ -1,5 +1,5 @@
 check: ok
 visible tests: 42 of 42 passed
 hidden tests: 107 of 109 passed
-  failed: change_tests.sol: each route is driven by the vehicle that carries its parcels (None)
-  failed: change_tests.sol: a route keeps to the shift of its own vehicle (None)
+  failed: change_tests.bone: each route is driven by the vehicle that carries its parcels (None)
+  failed: change_tests.bone: a route keeps to the shift of its own vehicle (None)

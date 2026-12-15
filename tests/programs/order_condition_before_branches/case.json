@@ -1,26 +1,26 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "condition_fails_first",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:5:8: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.bone:5:8: integer division by zero\n"
     },
     {
       "name": "then_fails",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:5:29: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.bone:5:29: integer division by zero\n"
     },
     {
       "name": "else_fails",
       "args": ["-1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:5:57: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.bone:5:57: integer division by zero\n"
     },
     {
       "name": "fine",

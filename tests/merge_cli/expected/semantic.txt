@@ -1,9 +1,9 @@
-sol: semantic conflict: the merged declarations do not check together; nothing was written
-sol: positions below refer to the merged text, which exists only in memory
-<work>/semantic/merged/main.sol:13:12: error[SOL-TYPE-006]: function call has the wrong number of arguments
+bone: semantic conflict: the merged declarations do not check together; nothing was written
+bone: positions below refer to the merged text, which exists only in memory
+<work>/semantic/merged/main.bone:13:12: error[BONE-TYPE-006]: function call has the wrong number of arguments
 
 where the errors are, and which side last changed each declaration:
-  SOL-TYPE-006 in function shop.main::price_twice: added by theirs
+  BONE-TYPE-006 in function shop.main::price_twice: added by theirs
 
 what each side changed:
   ours    changed  function shop.catalog::price_of

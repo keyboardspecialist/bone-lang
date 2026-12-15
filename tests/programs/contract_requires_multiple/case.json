@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "all_hold",
@@ -13,21 +13,21 @@
       "args": ["-10", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.sol:5:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.bone:5:5: requires contract was not satisfied\n"
     },
     {
       "name": "second_reported",
       "args": ["10", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.sol:6:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.bone:6:5: requires contract was not satisfied\n"
     },
     {
       "name": "third_reported",
       "args": ["10", "20"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.sol:7:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.bone:7:5: requires contract was not satisfied\n"
     }
   ]
 }

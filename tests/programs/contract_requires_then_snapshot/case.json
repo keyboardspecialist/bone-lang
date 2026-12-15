@@ -1,19 +1,19 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "requires_before_snapshot",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_then_snapshot/main.sol:4:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_requires_then_snapshot/main.bone:4:12: requires contract was not satisfied\n"
     },
     {
       "name": "snapshot_fails",
       "args": ["5", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] contract_requires_then_snapshot/main.sol:5:25: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] contract_requires_then_snapshot/main.bone:5:25: integer division by zero\n"
     },
     {
       "name": "holds",

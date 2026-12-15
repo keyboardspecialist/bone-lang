@@ -1,16 +1,16 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "sol/compilation.h"
-#include "sol/contract_diff.h"
-#include "sol/contract_evidence.h"
-#include "sol/contract_view.h"
-#include "sol/diagnostic.h"
-#include "sol/formatter.h"
-#include "sol/interpreter.h"
-#include "sol/merge.h"
-#include "sol/package.h"
-#include "sol/patch.h"
-#include "sol/source.h"
+#include "bone/compilation.h"
+#include "bone/contract_diff.h"
+#include "bone/contract_evidence.h"
+#include "bone/contract_view.h"
+#include "bone/diagnostic.h"
+#include "bone/formatter.h"
+#include "bone/interpreter.h"
+#include "bone/merge.h"
+#include "bone/package.h"
+#include "bone/patch.h"
+#include "bone/source.h"
 #include "validated_ir_internal.h"
 #include "wasm_cli.h"
 
@@ -26,26 +26,26 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static void sol_print_usage(FILE *stream) {
+static void bone_print_usage(FILE *stream) {
     fputs(
-        "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol inspect <file.sol|package-directory>\n"
-        "       sol contracts [--all] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol diff [--source|--no-source] [--no-behavior] [--seed N] <old-file.sol|old-package> <new-file.sol|new-package>\n"
-        "       sol show <file.sol|package-directory> <target>\n"
-        "       sol patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.sol|package-directory> <patch-file|->\n"
-        "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
-        "       sol merge-file <base.sol> <ours.sol> <theirs.sol> [<path-label>]\n"
-        "       sol test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
-        "       sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] <file.sol|package-directory|module.wasm> [-- arguments...]\n"
-        "       sol build [-O] <file.sol|package-directory> -o <out.wasm>\n"
-        "       sol fmt [--check|--stdout] <file.sol|package-directory>\n"
-        "       sol --version\n",
+        "usage: bone check [--diagnostic-format=human|json] <file.bone|package-directory>\n"
+        "       bone inspect <file.bone|package-directory>\n"
+        "       bone contracts [--all] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory>\n"
+        "       bone diff [--source|--no-source] [--no-behavior] [--seed N] <old-file.bone|old-package> <new-file.bone|new-package>\n"
+        "       bone show <file.bone|package-directory> <target>\n"
+        "       bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.bone|package-directory> <patch-file|->\n"
+        "       bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
+        "       bone merge-file <base.bone> <ours.bone> <theirs.bone> [<path-label>]\n"
+        "       bone test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.bone|package-directory>\n"
+        "       bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
+        "       bone build [-O] <file.bone|package-directory> -o <out.wasm>\n"
+        "       bone fmt [--check|--stdout] <file.bone|package-directory>\n"
+        "       bone --version\n",
         stream
     );
 }
 
-static bool sol_write_all(int descriptor, const char *text, size_t length) {
+static bool bone_write_all(int descriptor, const char *text, size_t length) {
     size_t written = 0;
     while (written < length) {
         ssize_t result = write(descriptor, text + written, length - written);
@@ -64,14 +64,14 @@ static bool sol_write_all(int descriptor, const char *text, size_t length) {
 
 typedef struct {
     const char *path;
-    const SolSource *source;
+    const BoneSource *source;
     struct stat loaded_status;
     char *temporary;
     char *backup;
     bool original_in_backup;
-} SolFormatWrite;
+} BoneFormatWrite;
 
-static bool sol_same_file_status(const struct stat *left, const struct stat *right) {
+static bool bone_same_file_status(const struct stat *left, const struct stat *right) {
     return left->st_dev == right->st_dev
         && left->st_ino == right->st_ino
         && left->st_mode == right->st_mode
@@ -84,7 +84,7 @@ static bool sol_same_file_status(const struct stat *left, const struct stat *rig
         && left->st_ctime == right->st_ctime;
 }
 
-static bool sol_format_write_unchanged(const SolFormatWrite *write, bool *changed) {
+static bool bone_format_write_unchanged(const BoneFormatWrite *write, bool *changed) {
     *changed = false;
     struct stat path_status;
     if (lstat(write->path, &path_status) != 0) {
@@ -92,7 +92,7 @@ static bool sol_format_write_unchanged(const SolFormatWrite *write, bool *change
         return false;
     }
     if (!S_ISREG(path_status.st_mode)
-        || !sol_same_file_status(&write->loaded_status, &path_status)) {
+        || !bone_same_file_status(&write->loaded_status, &path_status)) {
         *changed = true;
         return false;
     }
@@ -106,7 +106,7 @@ static bool sol_format_write_unchanged(const SolFormatWrite *write, bool *change
     struct stat after;
     bool complete = fstat(descriptor, &before) == 0;
     if (complete && (!S_ISREG(before.st_mode)
-        || !sol_same_file_status(&write->loaded_status, &before))) {
+        || !bone_same_file_status(&write->loaded_status, &before))) {
         *changed = true;
         complete = false;
     }
@@ -143,8 +143,8 @@ static bool sol_format_write_unchanged(const SolFormatWrite *write, bool *change
         }
     }
     if (complete && fstat(descriptor, &after) != 0) complete = false;
-    if (complete && (!sol_same_file_status(&before, &after)
-        || !sol_same_file_status(&write->loaded_status, &after))) {
+    if (complete && (!bone_same_file_status(&before, &after)
+        || !bone_same_file_status(&write->loaded_status, &after))) {
         *changed = true;
         complete = false;
     }
@@ -157,7 +157,7 @@ static bool sol_format_write_unchanged(const SolFormatWrite *write, bool *change
     return complete;
 }
 
-static bool sol_create_sibling(
+static bool bone_create_sibling(
     const char *path, const char *suffix, char **temporary, int *descriptor
 ) {
     size_t path_length = strlen(path);
@@ -180,12 +180,12 @@ static bool sol_create_sibling(
     return false;
 }
 
-static void sol_format_writes_cleanup(SolFormatWrite *writes, size_t count) {
+static void bone_format_writes_cleanup(BoneFormatWrite *writes, size_t count) {
     for (size_t index = 0; index < count; ++index) {
         if (writes[index].temporary != NULL && unlink(writes[index].temporary) != 0) {
             fprintf(
                 stderr,
-                "sol: warning: cannot remove formatter staging file '%s': %s\n",
+                "bone: warning: cannot remove formatter staging file '%s': %s\n",
                 writes[index].temporary,
                 strerror(errno)
             );
@@ -194,7 +194,7 @@ static void sol_format_writes_cleanup(SolFormatWrite *writes, size_t count) {
             if (unlink(writes[index].backup) != 0) {
                 fprintf(
                     stderr,
-                    "sol: warning: cannot remove formatter backup reservation '%s': %s\n",
+                    "bone: warning: cannot remove formatter backup reservation '%s': %s\n",
                     writes[index].backup,
                     strerror(errno)
                 );
@@ -206,7 +206,7 @@ static void sol_format_writes_cleanup(SolFormatWrite *writes, size_t count) {
     free(writes);
 }
 
-static bool sol_fsync_parent(const char *path) {
+static bool bone_fsync_parent(const char *path) {
     const char *slash = strrchr(path, '/');
     size_t length = slash == NULL ? 1 : (size_t)(slash - path);
     if (slash == path) length = 1;
@@ -234,15 +234,15 @@ static bool sol_fsync_parent(const char *path) {
     return complete;
 }
 
-static bool sol_rollback_format_writes(SolFormatWrite *writes, size_t count) {
+static bool bone_rollback_format_writes(BoneFormatWrite *writes, size_t count) {
     bool complete = true;
     while (count > 0) {
-        SolFormatWrite *write = &writes[--count];
+        BoneFormatWrite *write = &writes[--count];
         if (!write->original_in_backup) continue;
         if (rename(write->backup, write->path) != 0) {
             fprintf(
                 stderr,
-                "sol: cannot restore '%s' after formatter write failure: %s\n",
+                "bone: cannot restore '%s' after formatter write failure: %s\n",
                 write->path,
                 strerror(errno)
             );
@@ -251,10 +251,10 @@ static bool sol_rollback_format_writes(SolFormatWrite *writes, size_t count) {
             write->original_in_backup = false;
             free(write->backup);
             write->backup = NULL;
-            if (!sol_fsync_parent(write->path)) {
+            if (!bone_fsync_parent(write->path)) {
                 fprintf(
                     stderr,
-                    "sol: cannot sync restored '%s' after formatter write failure: %s\n",
+                    "bone: cannot sync restored '%s' after formatter write failure: %s\n",
                     write->path,
                     strerror(errno)
                 );
@@ -265,16 +265,16 @@ static bool sol_rollback_format_writes(SolFormatWrite *writes, size_t count) {
     return complete;
 }
 
-static bool sol_format_write_transaction(
-    const SolPackage *package,
-    const SolFormatted *formatted,
+static bool bone_format_write_transaction(
+    const BonePackage *package,
+    const BoneFormatted *formatted,
     const struct stat *loaded_statuses
 ) {
-    static const char stage_suffix[] = ".solfmt-stage.XXXXXX";
-    static const char backup_suffix[] = ".solfmt-backup.XXXXXX";
+    static const char stage_suffix[] = ".bonefmt-stage.XXXXXX";
+    static const char backup_suffix[] = ".bonefmt-backup.XXXXXX";
     size_t count = 0;
     for (size_t index = 0; index < package->file_count; ++index) {
-        const SolSource *source = &package->files[index].source;
+        const BoneSource *source = &package->files[index].source;
         if (source->length != formatted[index].length
             || memcmp(source->text, formatted[index].text, source->length) != 0) {
             ++count;
@@ -282,32 +282,32 @@ static bool sol_format_write_transaction(
     }
     if (count == 0) return true;
 
-    SolFormatWrite *writes = calloc(count, sizeof(*writes));
+    BoneFormatWrite *writes = calloc(count, sizeof(*writes));
     if (writes == NULL) {
-        fprintf(stderr, "sol: out of memory while preparing formatter writes\n");
+        fprintf(stderr, "bone: out of memory while preparing formatter writes\n");
         return false;
     }
 
     size_t write_index = 0;
     bool complete = true;
     for (size_t index = 0; index < package->file_count && complete; ++index) {
-        const SolSource *source = &package->files[index].source;
+        const BoneSource *source = &package->files[index].source;
         if (source->length == formatted[index].length
             && memcmp(source->text, formatted[index].text, source->length) == 0) {
             continue;
         }
-        SolFormatWrite *write = &writes[write_index++];
+        BoneFormatWrite *write = &writes[write_index++];
         write->path = package->files[index].path;
         write->source = source;
         write->loaded_status = loaded_statuses[index];
 
         int descriptor = -1;
-        if (!sol_create_sibling(write->path, stage_suffix, &write->temporary, &descriptor)) {
-            fprintf(stderr, "sol: cannot stage '%s': %s\n", write->path, strerror(errno));
+        if (!bone_create_sibling(write->path, stage_suffix, &write->temporary, &descriptor)) {
+            fprintf(stderr, "bone: cannot stage '%s': %s\n", write->path, strerror(errno));
             complete = false;
             break;
         }
-        bool staged = sol_write_all(descriptor, formatted[index].text, formatted[index].length);
+        bool staged = bone_write_all(descriptor, formatted[index].text, formatted[index].length);
         // Formatter rewrites preserve mode bits only, not ownership or extended attributes.
         if (staged && fchmod(descriptor, write->loaded_status.st_mode & 07777) != 0) staged = false;
         if (staged && fsync(descriptor) != 0) staged = false;
@@ -318,44 +318,44 @@ static bool sol_format_write_transaction(
         }
         errno = error;
         if (!staged) {
-            fprintf(stderr, "sol: cannot stage '%s': %s\n", write->path, strerror(errno));
+            fprintf(stderr, "bone: cannot stage '%s': %s\n", write->path, strerror(errno));
             complete = false;
             break;
         }
 
         int backup_descriptor = -1;
-        if (!sol_create_sibling(
+        if (!bone_create_sibling(
             write->path, backup_suffix, &write->backup, &backup_descriptor
         )) {
-            fprintf(stderr, "sol: cannot reserve backup for '%s': %s\n", write->path, strerror(errno));
+            fprintf(stderr, "bone: cannot reserve backup for '%s': %s\n", write->path, strerror(errno));
             complete = false;
             break;
         }
         if (close(backup_descriptor) != 0) {
-            fprintf(stderr, "sol: cannot reserve backup for '%s': %s\n", write->path, strerror(errno));
+            fprintf(stderr, "bone: cannot reserve backup for '%s': %s\n", write->path, strerror(errno));
             complete = false;
         }
     }
     if (!complete) {
-        sol_format_writes_cleanup(writes, count);
+        bone_format_writes_cleanup(writes, count);
         return false;
     }
 
     for (size_t index = 0; index < count; ++index) {
         bool changed;
-        if (sol_format_write_unchanged(&writes[index], &changed)) continue;
+        if (bone_format_write_unchanged(&writes[index], &changed)) continue;
         if (changed) {
-            fprintf(stderr, "sol: concurrent modification of '%s'; formatter write aborted\n", writes[index].path);
+            fprintf(stderr, "bone: concurrent modification of '%s'; formatter write aborted\n", writes[index].path);
         } else {
-            fprintf(stderr, "sol: cannot verify '%s' before formatter write: %s\n", writes[index].path, strerror(errno));
+            fprintf(stderr, "bone: cannot verify '%s' before formatter write: %s\n", writes[index].path, strerror(errno));
         }
-        sol_format_writes_cleanup(writes, count);
+        bone_format_writes_cleanup(writes, count);
         return false;
     }
 
     size_t committed = 0;
     for (; committed < count; ++committed) {
-        SolFormatWrite *write = &writes[committed];
+        BoneFormatWrite *write = &writes[committed];
         if (rename(write->path, write->backup) != 0) break;
         write->original_in_backup = true;
         if (rename(write->temporary, write->path) != 0) break;
@@ -364,18 +364,18 @@ static bool sol_format_write_transaction(
     }
     if (committed != count) {
         int error = errno;
-        sol_rollback_format_writes(writes, committed + 1);
-        fprintf(stderr, "sol: cannot commit formatter write for '%s': %s\n", writes[committed].path, strerror(error));
-        sol_format_writes_cleanup(writes, count);
+        bone_rollback_format_writes(writes, committed + 1);
+        fprintf(stderr, "bone: cannot commit formatter write for '%s': %s\n", writes[committed].path, strerror(error));
+        bone_format_writes_cleanup(writes, count);
         return false;
     }
 
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_fsync_parent(writes[index].path)) {
+        if (!bone_fsync_parent(writes[index].path)) {
             int error = errno;
-            sol_rollback_format_writes(writes, count);
-            fprintf(stderr, "sol: cannot sync formatter write for '%s': %s\n", writes[index].path, strerror(error));
-            sol_format_writes_cleanup(writes, count);
+            bone_rollback_format_writes(writes, count);
+            fprintf(stderr, "bone: cannot sync formatter write for '%s': %s\n", writes[index].path, strerror(error));
+            bone_format_writes_cleanup(writes, count);
             return false;
         }
     }
@@ -383,7 +383,7 @@ static bool sol_format_write_transaction(
         if (unlink(writes[index].backup) != 0) {
             fprintf(
                 stderr,
-                "sol: warning: cannot remove formatter backup '%s' for '%s': %s\n",
+                "bone: warning: cannot remove formatter backup '%s' for '%s': %s\n",
                 writes[index].backup,
                 writes[index].path,
                 strerror(errno)
@@ -395,46 +395,46 @@ static bool sol_format_write_transaction(
         }
     }
     for (size_t index = 0; index < count; ++index) {
-        if (!sol_fsync_parent(writes[index].path)) {
+        if (!bone_fsync_parent(writes[index].path)) {
             fprintf(
                 stderr,
-                "sol: warning: cannot sync formatter cleanup for '%s': %s\n",
+                "bone: warning: cannot sync formatter cleanup for '%s': %s\n",
                 writes[index].path,
                 strerror(errno)
             );
         }
     }
-    sol_format_writes_cleanup(writes, count);
+    bone_format_writes_cleanup(writes, count);
     return true;
 }
 
-static int sol_fmt_path(const char *path, bool check, bool to_stdout) {
+static int bone_fmt_path(const char *path, bool check, bool to_stdout) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
-        fprintf(stderr, "sol: refusing to format symbolic link '%s'\n", path);
+        fprintf(stderr, "bone: refusing to format symbolic link '%s'\n", path);
         return 1;
     }
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char load_error[512];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    if (!sol_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
-        fprintf(stderr, "sol: %s\n", load_error);
-        sol_diagnostics_free(&diagnostics);
-        sol_package_free(&package);
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    if (!bone_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
+        fprintf(stderr, "bone: %s\n", load_error);
+        bone_diagnostics_free(&diagnostics);
+        bone_package_free(&package);
         return 1;
     }
     if (to_stdout && package.is_directory) {
-        fputs("sol: fmt --stdout accepts only a regular .sol file\n", stderr);
-        sol_diagnostics_free(&diagnostics);
-        sol_package_free(&package);
+        fputs("bone: fmt --stdout accepts only a regular .bone file\n", stderr);
+        bone_diagnostics_free(&diagnostics);
+        bone_package_free(&package);
         return 2;
     }
     if (diagnostics.count != 0) {
-        sol_package_diagnostics_render_human(stderr, &package, &diagnostics);
-        sol_diagnostics_free(&diagnostics);
-        sol_package_free(&package);
+        bone_package_diagnostics_render_human(stderr, &package, &diagnostics);
+        bone_diagnostics_free(&diagnostics);
+        bone_package_free(&package);
         return 1;
     }
 
@@ -442,73 +442,73 @@ static int sol_fmt_path(const char *path, bool check, bool to_stdout) {
     if (!check && !to_stdout) {
         loaded_statuses = calloc(package.file_count, sizeof(*loaded_statuses));
         if (loaded_statuses == NULL && package.file_count != 0) {
-            fprintf(stderr, "sol: out of memory while preparing formatter writes\n");
-            sol_diagnostics_free(&diagnostics);
-            sol_package_free(&package);
+            fprintf(stderr, "bone: out of memory while preparing formatter writes\n");
+            bone_diagnostics_free(&diagnostics);
+            bone_package_free(&package);
             return 1;
         }
         for (size_t index = 0; index < package.file_count; ++index) {
             const char *file_path = package.files[index].path;
             if (lstat(file_path, &loaded_statuses[index]) != 0) {
-                fprintf(stderr, "sol: cannot inspect '%s': %s\n", file_path, strerror(errno));
+                fprintf(stderr, "bone: cannot inspect '%s': %s\n", file_path, strerror(errno));
                 free(loaded_statuses);
-                sol_diagnostics_free(&diagnostics);
-                sol_package_free(&package);
+                bone_diagnostics_free(&diagnostics);
+                bone_package_free(&package);
                 return 1;
             }
             if (!S_ISREG(loaded_statuses[index].st_mode)) {
-                fprintf(stderr, "sol: refusing to rewrite non-regular file '%s'\n", file_path);
+                fprintf(stderr, "bone: refusing to rewrite non-regular file '%s'\n", file_path);
                 free(loaded_statuses);
-                sol_diagnostics_free(&diagnostics);
-                sol_package_free(&package);
+                bone_diagnostics_free(&diagnostics);
+                bone_package_free(&package);
                 return 1;
             }
         }
     }
 
-    SolFormatted *formatted = calloc(package.file_count, sizeof(*formatted));
+    BoneFormatted *formatted = calloc(package.file_count, sizeof(*formatted));
     if (formatted == NULL) {
-        fprintf(stderr, "sol: out of memory while formatting '%s'\n", path);
+        fprintf(stderr, "bone: out of memory while formatting '%s'\n", path);
         free(loaded_statuses);
-        sol_diagnostics_free(&diagnostics);
-        sol_package_free(&package);
+        bone_diagnostics_free(&diagnostics);
+        bone_package_free(&package);
         return 1;
     }
 
     bool complete = true;
     for (size_t index = 0; index < package.file_count; ++index) {
-        SolDiagnostics file_diagnostics;
-        sol_formatted_init(&formatted[index]);
-        sol_diagnostics_init(&file_diagnostics);
-        if (!sol_format_source(
+        BoneDiagnostics file_diagnostics;
+        bone_formatted_init(&formatted[index]);
+        bone_diagnostics_init(&file_diagnostics);
+        if (!bone_format_source(
             &package.files[index].source, &formatted[index], &file_diagnostics
         )) {
             if (file_diagnostics.count != 0) {
-                sol_diagnostics_render_human(
+                bone_diagnostics_render_human(
                     stderr, &package.files[index].source, &file_diagnostics
                 );
             } else {
                 fprintf(
                     stderr,
-                    "sol: out of memory while formatting '%s'\n",
+                    "bone: out of memory while formatting '%s'\n",
                     package.files[index].path
                 );
             }
             complete = false;
         }
-        sol_diagnostics_free(&file_diagnostics);
+        bone_diagnostics_free(&file_diagnostics);
         if (!complete) break;
     }
 
     int result = complete ? 0 : 1;
     if (complete && to_stdout) {
-        if (!sol_write_all(STDOUT_FILENO, formatted[0].text, formatted[0].length)) {
-            fprintf(stderr, "sol: cannot write formatted source: %s\n", strerror(errno));
+        if (!bone_write_all(STDOUT_FILENO, formatted[0].text, formatted[0].length)) {
+            fprintf(stderr, "bone: cannot write formatted source: %s\n", strerror(errno));
             result = 1;
         }
     } else if (complete && check) {
         for (size_t index = 0; index < package.file_count; ++index) {
-            const SolSource *source = &package.files[index].source;
+            const BoneSource *source = &package.files[index].source;
             if (source->length != formatted[index].length
                 || memcmp(source->text, formatted[index].text, source->length) != 0) {
                 fprintf(stderr, "%s: not formatted\n", package.files[index].path);
@@ -516,48 +516,48 @@ static int sol_fmt_path(const char *path, bool check, bool to_stdout) {
             }
         }
     } else if (complete) {
-        if (!sol_format_write_transaction(&package, formatted, loaded_statuses)) result = 1;
+        if (!bone_format_write_transaction(&package, formatted, loaded_statuses)) result = 1;
     }
 
     for (size_t index = 0; index < package.file_count; ++index) {
-        sol_formatted_free(&formatted[index]);
+        bone_formatted_free(&formatted[index]);
     }
     free(formatted);
     free(loaded_statuses);
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
     return result;
 }
 
-static void sol_print_json_string(FILE *stream, const char *text);
+static void bone_print_json_string(FILE *stream, const char *text);
 
-static void sol_render_cli_error(
+static void bone_render_cli_error(
     FILE *stream, const char *kind, const char *message, const char *path
 ) {
-    fputs("{\"schema\":\"sol.cli-error/1\",\"kind\":", stream);
-    sol_print_json_string(stream, kind);
+    fputs("{\"schema\":\"bone.cli-error/1\",\"kind\":", stream);
+    bone_print_json_string(stream, kind);
     fputs(",\"message\":", stream);
-    sol_print_json_string(stream, message);
+    bone_print_json_string(stream, message);
     fputs(",\"path\":", stream);
-    sol_print_json_string(stream, path);
+    bone_print_json_string(stream, path);
     fputs("}\n", stream);
 }
 
-static int sol_cli_infrastructure_failure(
+static int bone_cli_infrastructure_failure(
     const char *path, bool json, const char *message
 ) {
-    if (json) sol_render_cli_error(stdout, "infrastructure", message, path);
-    else fprintf(stderr, "sol: %s\n", message);
+    if (json) bone_render_cli_error(stdout, "infrastructure", message, path);
+    else fprintf(stderr, "bone: %s\n", message);
     return 1;
 }
 
 /* Explains a compilation that stopped without a source diagnostic to blame:
    the exhausted compiler resource limit when there is one, else memory. */
-static void sol_render_resource_failure(
-    const SolCompilationSession *session, const char *path, bool json
+static void bone_render_resource_failure(
+    const BoneCompilationSession *session, const char *path, bool json
 ) {
     char message[160];
-    const char *limit = sol_compilation_resource_limit(session);
+    const char *limit = bone_compilation_resource_limit(session);
     if (limit == NULL) {
         snprintf(message, sizeof(message),
             "compilation stopped because the compiler ran out of memory");
@@ -565,59 +565,59 @@ static void sol_render_resource_failure(
         snprintf(message, sizeof(message),
             "compilation stopped at a compiler resource limit: %s", limit);
     }
-    if (json) sol_render_cli_error(stdout, "infrastructure", message, path);
-    else fprintf(stderr, "sol: %s\n", message);
+    if (json) bone_render_cli_error(stdout, "infrastructure", message, path);
+    else fprintf(stderr, "bone: %s\n", message);
 }
 
-static void sol_render_failure_diagnostics_human(
-    const SolCompilationSession *session, const char *path
+static void bone_render_failure_diagnostics_human(
+    const BoneCompilationSession *session, const char *path
 ) {
-    (void)sol_compilation_diagnostics_render_human(stderr, session);
-    if (sol_compilation_resource_limit(session) != NULL) {
-        sol_render_resource_failure(session, path, false);
+    (void)bone_compilation_diagnostics_render_human(stderr, session);
+    if (bone_compilation_resource_limit(session) != NULL) {
+        bone_render_resource_failure(session, path, false);
     }
 }
 
 /* The JSON counterpart: the diagnostics array, then the exhausted limit as a
    CLI error object on its own line. */
-static void sol_render_failure_diagnostics_json(
-    const SolCompilationSession *session, const char *path
+static void bone_render_failure_diagnostics_json(
+    const BoneCompilationSession *session, const char *path
 ) {
-    (void)sol_compilation_diagnostics_render_json(stdout, session);
-    if (sol_compilation_resource_limit(session) != NULL) {
-        sol_render_resource_failure(session, path, true);
+    (void)bone_compilation_diagnostics_render_json(stdout, session);
+    if (bone_compilation_resource_limit(session) != NULL) {
+        bone_render_resource_failure(session, path, true);
     }
 }
 
-static int sol_check_path(const char *path, bool json) {
-    SolCompilationSession *session = sol_compilation_create();
+static int bone_check_path(const char *path, bool json) {
+    BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
-        if (json) sol_render_cli_error(stdout, "infrastructure",
+        if (json) bone_render_cli_error(stdout, "infrastructure",
             "compilation stopped because the compiler ran out of memory", path);
-        else fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        else fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
         return 1;
     }
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolCompilationSummary summary;
-    const char *error = sol_compilation_error(session);
-    if (!sol_compilation_summary(session, &summary)) {
-        sol_compilation_free(session);
-        return sol_cli_infrastructure_failure(path, json,
+    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneCompilationSummary summary;
+    const char *error = bone_compilation_error(session);
+    if (!bone_compilation_summary(session, &summary)) {
+        bone_compilation_free(session);
+        return bone_cli_infrastructure_failure(path, json,
             "compilation result is unavailable");
     }
-    if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
-        sol_render_cli_error(stdout, "load", error, path);
-    } else if (json && outcome == SOL_COMPILATION_RESOURCE_FAILED
+    if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
+        bone_render_cli_error(stdout, "load", error, path);
+    } else if (json && outcome == BONE_COMPILATION_RESOURCE_FAILED
         && summary.diagnostic_count == 0) {
-        sol_render_resource_failure(session, path, true);
+        bone_render_resource_failure(session, path, true);
     } else if (json) {
-        sol_render_failure_diagnostics_json(session, path);
-    } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-        fprintf(stderr, "sol: %s\n", error);
+        bone_render_failure_diagnostics_json(session, path);
+    } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
+        fprintf(stderr, "bone: %s\n", error);
     } else if (summary.diagnostic_count != 0) {
-        sol_render_failure_diagnostics_human(session, path);
-    } else if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        sol_render_resource_failure(session, path, false);
+        bone_render_failure_diagnostics_human(session, path);
+    } else if (outcome != BONE_COMPILATION_SUCCEEDED) {
+        bone_render_resource_failure(session, path, false);
     } else if (summary.is_directory) {
         printf("checked %s: %zu file%s, %zu declaration%s\n", path,
             summary.file_count,
@@ -629,44 +629,44 @@ static int sol_check_path(const char *path, bool json) {
             summary.declaration_count,
             summary.declaration_count == 1 ? "" : "s");
     }
-    sol_compilation_free(session);
-    return outcome == SOL_COMPILATION_SUCCEEDED ? 0 : 1;
+    bone_compilation_free(session);
+    return outcome == BONE_COMPILATION_SUCCEEDED ? 0 : 1;
 }
 
-static bool sol_json_continuation(unsigned char byte) {
+static bool bone_json_continuation(unsigned char byte) {
     return byte >= 0x80 && byte <= 0xbf;
 }
 
-static size_t sol_json_utf8_length(const unsigned char *text) {
+static size_t bone_json_utf8_length(const unsigned char *text) {
     unsigned char first = text[0];
     if (first < 0x80) return 1;
     unsigned char second = text[1];
     if (second == 0) return 0;
     if (first >= 0xc2 && first <= 0xdf) {
-        return sol_json_continuation(second) ? 2 : 0;
+        return bone_json_continuation(second) ? 2 : 0;
     }
     unsigned char third = text[2];
-    if (third == 0 || !sol_json_continuation(third)) return 0;
+    if (third == 0 || !bone_json_continuation(third)) return 0;
     if ((first == 0xe0 && second >= 0xa0 && second <= 0xbf)
-        || ((first >= 0xe1 && first <= 0xec) && sol_json_continuation(second))
+        || ((first >= 0xe1 && first <= 0xec) && bone_json_continuation(second))
         || (first == 0xed && second >= 0x80 && second <= 0x9f)
-        || ((first == 0xee || first == 0xef) && sol_json_continuation(second))) {
+        || ((first == 0xee || first == 0xef) && bone_json_continuation(second))) {
         return 3;
     }
     if (first < 0xf0 || first > 0xf4) return 0;
     unsigned char fourth = text[3];
-    if (fourth == 0 || !sol_json_continuation(fourth)) return 0;
+    if (fourth == 0 || !bone_json_continuation(fourth)) return 0;
     if ((first == 0xf0 && second >= 0x90 && second <= 0xbf)
-        || ((first >= 0xf1 && first <= 0xf3) && sol_json_continuation(second))
+        || ((first >= 0xf1 && first <= 0xf3) && bone_json_continuation(second))
         || (first == 0xf4 && second >= 0x80 && second <= 0x8f)) return 4;
     return 0;
 }
 
-static void sol_print_json_string(FILE *stream, const char *text) {
+static void bone_print_json_string(FILE *stream, const char *text) {
     fputc('"', stream);
     const unsigned char *cursor = (const unsigned char *)text;
     while (*cursor != 0) {
-        size_t utf8_length = sol_json_utf8_length(cursor);
+        size_t utf8_length = bone_json_utf8_length(cursor);
         if (*cursor >= 0x80 && utf8_length != 0) {
             (void)fwrite(cursor, 1, utf8_length, stream);
             cursor += utf8_length;
@@ -686,52 +686,52 @@ static void sol_print_json_string(FILE *stream, const char *text) {
     fputc('"', stream);
 }
 
-#define SOL_RUN_INPUT_LIMIT 256
-#define SOL_RUN_INPUT_BYTE_LIMIT 1048576
-#define SOL_RUN_CONSOLE_BYTE_LIMIT 1048576
+#define BONE_RUN_INPUT_LIMIT 256
+#define BONE_RUN_INPUT_BYTE_LIMIT 1048576
+#define BONE_RUN_CONSOLE_BYTE_LIMIT 1048576
 
-/* Deterministic `sol run` / `sol test` execution budgets. The interpreter runs
+/* Deterministic `bone run` / `bone test` execution budgets. The interpreter runs
    on a dedicated thread whose stack is sized from the call depth limit, so the
    limit is reached before the native stack can overflow. */
-#define SOL_RUN_DEFAULT_MAX_STEPS UINT64_C(10000000000)
-#define SOL_RUN_DEFAULT_MAX_DEPTH 10000u
-#define SOL_RUN_MAX_DEPTH_LIMIT 1000000u
-#define SOL_RUN_STACK_BYTES_PER_CALL ((size_t)64 * 1024)
-#define SOL_RUN_STACK_RESERVE_BYTES ((size_t)16 * 1024 * 1024)
+#define BONE_RUN_DEFAULT_MAX_STEPS UINT64_C(10000000000)
+#define BONE_RUN_DEFAULT_MAX_DEPTH 10000u
+#define BONE_RUN_MAX_DEPTH_LIMIT 1000000u
+#define BONE_RUN_STACK_BYTES_PER_CALL ((size_t)64 * 1024)
+#define BONE_RUN_STACK_RESERVE_BYTES ((size_t)16 * 1024 * 1024)
 
 typedef struct {
     size_t max_steps;
     size_t max_depth;
-} SolRunLimits;
+} BoneRunLimits;
 
-static SolRunLimits sol_run_default_limits(void) {
-    return (SolRunLimits){
-        .max_steps = SOL_RUN_DEFAULT_MAX_STEPS > SIZE_MAX
-            ? SIZE_MAX : (size_t)SOL_RUN_DEFAULT_MAX_STEPS,
-        .max_depth = SOL_RUN_DEFAULT_MAX_DEPTH,
+static BoneRunLimits bone_run_default_limits(void) {
+    return (BoneRunLimits){
+        .max_steps = BONE_RUN_DEFAULT_MAX_STEPS > SIZE_MAX
+            ? SIZE_MAX : (size_t)BONE_RUN_DEFAULT_MAX_STEPS,
+        .max_depth = BONE_RUN_DEFAULT_MAX_DEPTH,
     };
 }
 
-static size_t sol_run_scaled_limit(size_t steps, size_t factor, size_t minimum) {
+static size_t bone_run_scaled_limit(size_t steps, size_t factor, size_t minimum) {
     size_t scaled = steps > SIZE_MAX / factor ? SIZE_MAX : steps * factor;
     return scaled < minimum ? minimum : scaled;
 }
 
 /* Value-node, text-byte, and host-call budgets are cumulative work meters like
    the step count, so they scale with it instead of bounding a long run first. */
-static void sol_run_apply_limits(SolInterpreterRequest *request, const SolRunLimits *limits) {
-    request->limits = (SolInterpreterLimits){
+static void bone_run_apply_limits(BoneInterpreterRequest *request, const BoneRunLimits *limits) {
+    request->limits = (BoneInterpreterLimits){
         .steps = limits->max_steps,
         .call_depth = limits->max_depth,
-        .value_nodes = sol_run_scaled_limit(limits->max_steps, 16, 100000),
-        .text_bytes = sol_run_scaled_limit(limits->max_steps, 128, 1024 * 1024),
-        .host_calls = sol_run_scaled_limit(limits->max_steps, 1, 10000),
+        .value_nodes = bone_run_scaled_limit(limits->max_steps, 16, 100000),
+        .text_bytes = bone_run_scaled_limit(limits->max_steps, 128, 1024 * 1024),
+        .host_calls = bone_run_scaled_limit(limits->max_steps, 1, 10000),
     };
-    request->stack_bytes = limits->max_depth * SOL_RUN_STACK_BYTES_PER_CALL
-        + SOL_RUN_STACK_RESERVE_BYTES / 2;
+    request->stack_bytes = limits->max_depth * BONE_RUN_STACK_BYTES_PER_CALL
+        + BONE_RUN_STACK_RESERVE_BYTES / 2;
 }
 
-static bool sol_run_parse_limit(const char *text, size_t maximum, size_t *value) {
+static bool bone_run_parse_limit(const char *text, size_t maximum, size_t *value) {
     size_t parsed = 0;
     if (*text == '\0') return false;
     for (; *text != '\0'; ++text) {
@@ -746,18 +746,18 @@ static bool sol_run_parse_limit(const char *text, size_t maximum, size_t *value)
 }
 
 /* Returns 0 when current is not a limit option, 1 when parsed, -1 when invalid. */
-static int sol_run_parse_limit_option(const char *current, SolRunLimits *limits) {
+static int bone_run_parse_limit_option(const char *current, BoneRunLimits *limits) {
     if (strncmp(current, "--max-steps=", 12) == 0) {
-        if (sol_run_parse_limit(current + 12, SIZE_MAX, &limits->max_steps)) return 1;
-        fputs("sol: --max-steps requires a positive decimal step count\n", stderr);
+        if (bone_run_parse_limit(current + 12, SIZE_MAX, &limits->max_steps)) return 1;
+        fputs("bone: --max-steps requires a positive decimal step count\n", stderr);
         return -1;
     }
     if (strncmp(current, "--max-depth=", 12) == 0) {
-        if (sol_run_parse_limit(current + 12, SOL_RUN_MAX_DEPTH_LIMIT, &limits->max_depth)
-            && limits->max_depth <= (SIZE_MAX - SOL_RUN_STACK_RESERVE_BYTES)
-                / SOL_RUN_STACK_BYTES_PER_CALL) return 1;
-        fprintf(stderr, "sol: --max-depth requires a decimal call depth from 1 through %u\n",
-            SOL_RUN_MAX_DEPTH_LIMIT);
+        if (bone_run_parse_limit(current + 12, BONE_RUN_MAX_DEPTH_LIMIT, &limits->max_depth)
+            && limits->max_depth <= (SIZE_MAX - BONE_RUN_STACK_RESERVE_BYTES)
+                / BONE_RUN_STACK_BYTES_PER_CALL) return 1;
+        fprintf(stderr, "bone: --max-depth requires a decimal call depth from 1 through %u\n",
+            BONE_RUN_MAX_DEPTH_LIMIT);
         return -1;
     }
     return 0;
@@ -768,7 +768,7 @@ typedef struct {
     size_t key_length;
     const char *value;
     size_t value_length;
-} SolRunConfiguration;
+} BoneRunConfiguration;
 
 typedef struct {
     bool json;
@@ -779,58 +779,58 @@ typedef struct {
     /* The program arguments, bound to the entry point's data parameters. */
     const char **arguments;
     size_t argument_count;
-    SolRunConfiguration *configuration;
-    SolHostValue *configuration_values;
+    BoneRunConfiguration *configuration;
+    BoneHostValue *configuration_values;
     size_t configuration_count;
     char *console;
     size_t console_length;
     size_t console_capacity;
-} SolRunHost;
+} BoneRunHost;
 
-static void sol_run_host_failure(
-    SolInterpreterHostFailure *failure,
+static void bone_run_host_failure(
+    BoneInterpreterHostFailure *failure,
     const char *message
 ) {
     failure->bytes = message;
     failure->length = strlen(message);
 }
 
-static bool sol_run_console_write(
+static bool bone_run_console_write(
     void *context,
-    const SolHostValue *arguments,
+    const BoneHostValue *arguments,
     size_t argument_count,
-    SolHostValue *result,
-    SolInterpreterHostFailure *failure
+    BoneHostValue *result,
+    BoneInterpreterHostFailure *failure
 ) {
-    SolRunHost *host = context;
-    if (argument_count != 1 || arguments[0].kind != SOL_HOST_VALUE_TEXT) {
-        sol_run_host_failure(failure, "Console.write received an invalid argument");
+    BoneRunHost *host = context;
+    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
+        bone_run_host_failure(failure, "Console.write received an invalid argument");
         return false;
     }
     const char *bytes = arguments[0].as.text.bytes;
     size_t length = arguments[0].as.text.length;
     if (!host->json) {
-        if (!sol_write_all(STDOUT_FILENO, bytes, length)) {
-            sol_run_host_failure(failure, "cannot write application console output");
+        if (!bone_write_all(STDOUT_FILENO, bytes, length)) {
+            bone_run_host_failure(failure, "cannot write application console output");
             return false;
         }
     } else {
-        if (length > SOL_RUN_CONSOLE_BYTE_LIMIT - host->console_length) {
-            sol_run_host_failure(failure, "application console output limit exceeded");
+        if (length > BONE_RUN_CONSOLE_BYTE_LIMIT - host->console_length) {
+            bone_run_host_failure(failure, "application console output limit exceeded");
             return false;
         }
         size_t required = host->console_length + length;
         if (required > host->console_capacity) {
             size_t capacity = host->console_capacity == 0 ? 256 : host->console_capacity;
             while (capacity < required) {
-                size_t next = capacity > SOL_RUN_CONSOLE_BYTE_LIMIT / 2
-                    ? SOL_RUN_CONSOLE_BYTE_LIMIT : capacity * 2;
+                size_t next = capacity > BONE_RUN_CONSOLE_BYTE_LIMIT / 2
+                    ? BONE_RUN_CONSOLE_BYTE_LIMIT : capacity * 2;
                 if (next <= capacity) break;
                 capacity = next;
             }
             char *console = realloc(host->console, capacity);
             if (console == NULL) {
-                sol_run_host_failure(failure, "cannot buffer application console output");
+                bone_run_host_failure(failure, "cannot buffer application console output");
                 return false;
             }
             host->console = console;
@@ -839,26 +839,26 @@ static bool sol_run_console_write(
         if (length != 0) memcpy(host->console + host->console_length, bytes, length);
         host->console_length += length;
     }
-    result->kind = SOL_HOST_VALUE_UNIT;
+    result->kind = BONE_HOST_VALUE_UNIT;
     return true;
 }
 
-static bool sol_run_configuration_read(
+static bool bone_run_configuration_read(
     void *context,
-    const SolHostValue *arguments,
+    const BoneHostValue *arguments,
     size_t argument_count,
-    SolHostValue *result,
-    SolInterpreterHostFailure *failure
+    BoneHostValue *result,
+    BoneInterpreterHostFailure *failure
 ) {
-    SolRunHost *host = context;
-    if (argument_count != 1 || arguments[0].kind != SOL_HOST_VALUE_TEXT) {
-        sol_run_host_failure(failure, "Configuration.read received an invalid argument");
+    BoneRunHost *host = context;
+    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
+        bone_run_host_failure(failure, "Configuration.read received an invalid argument");
         return false;
     }
-    result->kind = SOL_HOST_VALUE_OPTION;
+    result->kind = BONE_HOST_VALUE_OPTION;
     result->as.option.value = NULL;
     for (size_t index = 0; index < host->configuration_count; ++index) {
-        const SolRunConfiguration *entry = &host->configuration[index];
+        const BoneRunConfiguration *entry = &host->configuration[index];
         if (entry->key_length == arguments[0].as.text.length
             && memcmp(entry->key, arguments[0].as.text.bytes, entry->key_length) == 0) {
             result->as.option.value = &host->configuration_values[index];
@@ -868,46 +868,46 @@ static bool sol_run_configuration_read(
     return true;
 }
 
-static const char *sol_run_runtime_code(SolInterpreterCode code) {
+static const char *bone_run_runtime_code(BoneInterpreterCode code) {
     switch (code) {
-        case SOL_INTERPRETER_INVALID_REQUEST: return "SOL-RUNTIME-INVALID-REQUEST";
-        case SOL_INTERPRETER_TYPE_INVARIANT: return "SOL-RUNTIME-TYPE-INVARIANT";
-        case SOL_INTERPRETER_UNBOUND_OPERATION: return "SOL-RUNTIME-UNBOUND-OPERATION";
-        case SOL_INTERPRETER_HOST_ERROR: return "SOL-RUNTIME-HOST-ERROR";
-        case SOL_INTERPRETER_INTEGER_OVERFLOW: return "SOL-RUNTIME-INTEGER-OVERFLOW";
-        case SOL_INTERPRETER_DIVISION_BY_ZERO: return "SOL-RUNTIME-DIVISION-BY-ZERO";
-        case SOL_INTERPRETER_STEP_LIMIT: return "SOL-RUNTIME-STEP-LIMIT";
-        case SOL_INTERPRETER_CALL_DEPTH_LIMIT: return "SOL-RUNTIME-CALL-DEPTH-LIMIT";
-        case SOL_INTERPRETER_VALUE_LIMIT: return "SOL-RUNTIME-VALUE-LIMIT";
-        case SOL_INTERPRETER_TEXT_LIMIT: return "SOL-RUNTIME-TEXT-LIMIT";
-        case SOL_INTERPRETER_HOST_CALL_LIMIT: return "SOL-RUNTIME-HOST-CALL-LIMIT";
-        case SOL_INTERPRETER_NO_MATCH: return "SOL-RUNTIME-NO-MATCH";
-        case SOL_INTERPRETER_PANIC: return "SOL-RUNTIME-PANIC";
-        case SOL_INTERPRETER_REACHED_UNREACHABLE:
-            return "SOL-RUNTIME-REACHED-UNREACHABLE";
-        case SOL_INTERPRETER_REQUIRE_FALLBACK_RETURNED:
-            return "SOL-RUNTIME-REQUIRE-FALLBACK-RETURNED";
-        case SOL_INTERPRETER_REQUIRE_VIOLATION:
-            return "SOL-RUNTIME-REQUIRE-VIOLATION";
-        case SOL_INTERPRETER_ENSURE_VIOLATION:
-            return "SOL-RUNTIME-ENSURE-VIOLATION";
-        case SOL_INTERPRETER_REFINEMENT_VIOLATION:
-            return "SOL-RUNTIME-REFINEMENT-VIOLATION";
-        case SOL_INTERPRETER_INTERNAL_INVARIANT: return "SOL-RUNTIME-INTERNAL";
-        case SOL_INTERPRETER_FAILS_VIOLATION: return "SOL-RUNTIME-FAILS-VIOLATION";
-        case SOL_INTERPRETER_UNHANDLED_FAILURE: return "SOL-RUNTIME-UNHANDLED-FAILURE";
-        case SOL_INTERPRETER_INDEX_OUT_OF_RANGE: return "SOL-RUNTIME-INDEX-OUT-OF-RANGE";
-        case SOL_INTERPRETER_KEY_NOT_FOUND: return "SOL-RUNTIME-KEY-NOT-FOUND";
-        case SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION:
-            return "SOL-RUNTIME-INVARIANT-VIOLATION";
-        case SOL_INTERPRETER_LOOP_MEASURE_VIOLATION:
-            return "SOL-RUNTIME-DECREASES-VIOLATION";
-        case SOL_INTERPRETER_OK: return "SOL-RUNTIME-OK";
+        case BONE_INTERPRETER_INVALID_REQUEST: return "BONE-RUNTIME-INVALID-REQUEST";
+        case BONE_INTERPRETER_TYPE_INVARIANT: return "BONE-RUNTIME-TYPE-INVARIANT";
+        case BONE_INTERPRETER_UNBOUND_OPERATION: return "BONE-RUNTIME-UNBOUND-OPERATION";
+        case BONE_INTERPRETER_HOST_ERROR: return "BONE-RUNTIME-HOST-ERROR";
+        case BONE_INTERPRETER_INTEGER_OVERFLOW: return "BONE-RUNTIME-INTEGER-OVERFLOW";
+        case BONE_INTERPRETER_DIVISION_BY_ZERO: return "BONE-RUNTIME-DIVISION-BY-ZERO";
+        case BONE_INTERPRETER_STEP_LIMIT: return "BONE-RUNTIME-STEP-LIMIT";
+        case BONE_INTERPRETER_CALL_DEPTH_LIMIT: return "BONE-RUNTIME-CALL-DEPTH-LIMIT";
+        case BONE_INTERPRETER_VALUE_LIMIT: return "BONE-RUNTIME-VALUE-LIMIT";
+        case BONE_INTERPRETER_TEXT_LIMIT: return "BONE-RUNTIME-TEXT-LIMIT";
+        case BONE_INTERPRETER_HOST_CALL_LIMIT: return "BONE-RUNTIME-HOST-CALL-LIMIT";
+        case BONE_INTERPRETER_NO_MATCH: return "BONE-RUNTIME-NO-MATCH";
+        case BONE_INTERPRETER_PANIC: return "BONE-RUNTIME-PANIC";
+        case BONE_INTERPRETER_REACHED_UNREACHABLE:
+            return "BONE-RUNTIME-REACHED-UNREACHABLE";
+        case BONE_INTERPRETER_REQUIRE_FALLBACK_RETURNED:
+            return "BONE-RUNTIME-REQUIRE-FALLBACK-RETURNED";
+        case BONE_INTERPRETER_REQUIRE_VIOLATION:
+            return "BONE-RUNTIME-REQUIRE-VIOLATION";
+        case BONE_INTERPRETER_ENSURE_VIOLATION:
+            return "BONE-RUNTIME-ENSURE-VIOLATION";
+        case BONE_INTERPRETER_REFINEMENT_VIOLATION:
+            return "BONE-RUNTIME-REFINEMENT-VIOLATION";
+        case BONE_INTERPRETER_INTERNAL_INVARIANT: return "BONE-RUNTIME-INTERNAL";
+        case BONE_INTERPRETER_FAILS_VIOLATION: return "BONE-RUNTIME-FAILS-VIOLATION";
+        case BONE_INTERPRETER_UNHANDLED_FAILURE: return "BONE-RUNTIME-UNHANDLED-FAILURE";
+        case BONE_INTERPRETER_INDEX_OUT_OF_RANGE: return "BONE-RUNTIME-INDEX-OUT-OF-RANGE";
+        case BONE_INTERPRETER_KEY_NOT_FOUND: return "BONE-RUNTIME-KEY-NOT-FOUND";
+        case BONE_INTERPRETER_LOOP_INVARIANT_VIOLATION:
+            return "BONE-RUNTIME-INVARIANT-VIOLATION";
+        case BONE_INTERPRETER_LOOP_MEASURE_VIOLATION:
+            return "BONE-RUNTIME-DECREASES-VIOLATION";
+        case BONE_INTERPRETER_OK: return "BONE-RUNTIME-OK";
     }
-    return "SOL-RUNTIME-UNKNOWN";
+    return "BONE-RUNTIME-UNKNOWN";
 }
 
-static void sol_print_base64(FILE *stream, const char *bytes, size_t length) {
+static void bone_print_base64(FILE *stream, const char *bytes, size_t length) {
     static const char alphabet[]
         = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     fputc('"', stream);
@@ -924,364 +924,364 @@ static void sol_print_base64(FILE *stream, const char *bytes, size_t length) {
     fputc('"', stream);
 }
 
-static void sol_run_json_prefix(FILE *stream, const char *outcome, const SolRunHost *host) {
-    fputs("{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":", stream);
-    sol_print_json_string(stream, outcome);
+static void bone_run_json_prefix(FILE *stream, const char *outcome, const BoneRunHost *host) {
+    fputs("{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":", stream);
+    bone_print_json_string(stream, outcome);
     fputs(",\"console\":{\"encoding\":\"base64\",\"data\":", stream);
-    sol_print_base64(stream, host->console, host->console_length);
+    bone_print_base64(stream, host->console, host->console_length);
     fputc('}', stream);
 }
 
-static void sol_run_render_application_error(
+static void bone_run_render_application_error(
     bool json,
     const char *code,
     const char *message,
     const char *path,
-    const SolRunHost *host
+    const BoneRunHost *host
 ) {
     if (!json) {
-        fprintf(stderr, "sol: application error [%s] %s: %s\n", code, path, message);
+        fprintf(stderr, "bone: application error [%s] %s: %s\n", code, path, message);
         return;
     }
-    sol_run_json_prefix(stdout, "application_boundary_error", host);
+    bone_run_json_prefix(stdout, "application_boundary_error", host);
     fputs(",\"exit_status\":null,\"diagnostic\":{\"code\":", stdout);
-    sol_print_json_string(stdout, code);
-    fputs(",\"message\":", stdout); sol_print_json_string(stdout, message);
-    fputs(",\"path\":", stdout); sol_print_json_string(stdout, path);
+    bone_print_json_string(stdout, code);
+    fputs(",\"message\":", stdout); bone_print_json_string(stdout, message);
+    fputs(",\"path\":", stdout); bone_print_json_string(stdout, path);
     fputs(",\"offset\":0}}\n", stdout);
 }
 
-static void sol_run_render_runtime_error(
+static void bone_run_render_runtime_error(
     bool json,
-    const SolInterpreterResult *result,
-    const SolRunHost *host
+    const BoneInterpreterResult *result,
+    const BoneRunHost *host
 ) {
-    const char *code = sol_run_runtime_code(result->diagnostic.code);
+    const char *code = bone_run_runtime_code(result->diagnostic.code);
     if (!json) {
-        fprintf(stderr, "sol: runtime error [%s] %s:%zu:%zu: %s\n",
+        fprintf(stderr, "bone: runtime error [%s] %s:%zu:%zu: %s\n",
             code, result->diagnostic.file, result->diagnostic.line,
             result->diagnostic.column, result->diagnostic.message);
         return;
     }
-    sol_run_json_prefix(stdout, "runtime_error", host);
+    bone_run_json_prefix(stdout, "runtime_error", host);
     fputs(",\"exit_status\":null,\"diagnostic\":{\"code\":", stdout);
-    sol_print_json_string(stdout, code);
+    bone_print_json_string(stdout, code);
     fputs(",\"message\":", stdout);
-    sol_print_json_string(stdout, result->diagnostic.message);
-    fputs(",\"path\":", stdout); sol_print_json_string(stdout, result->diagnostic.file);
+    bone_print_json_string(stdout, result->diagnostic.message);
+    fputs(",\"path\":", stdout); bone_print_json_string(stdout, result->diagnostic.file);
     fprintf(stdout, ",\"offset\":%zu}}\n", result->diagnostic.file_offset);
 }
 
 /* The host serves the prelude's Console and Configuration, and nothing else:
    any other capability is built by the program, from these or from nothing. */
-static bool sol_run_wire_host(
-    const SolValidatedIr *validated,
-    SolHostRegistry *registry,
-    SolRunHost *host,
+static bool bone_run_wire_host(
+    const BoneValidatedIr *validated,
+    BoneHostRegistry *registry,
+    BoneRunHost *host,
     const char **message
 ) {
-    SolEntrypointView entrypoint;
-    if (!sol_validated_ir_entrypoint(validated, &entrypoint)) return false;
-    SolIrDefinitionId console = sol_ir_prelude_definition(&validated->ir, "Console");
-    SolIrDefinitionId configuration
-        = sol_ir_prelude_definition(&validated->ir, "Configuration");
+    BoneEntrypointView entrypoint;
+    if (!bone_validated_ir_entrypoint(validated, &entrypoint)) return false;
+    BoneIrDefinitionId console = bone_ir_prelude_definition(&validated->ir, "Console");
+    BoneIrDefinitionId configuration
+        = bone_ir_prelude_definition(&validated->ir, "Configuration");
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
-        SolEntrypointParameterView parameter;
-        if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
+        BoneEntrypointParameterView parameter;
+        if (!bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
         if (parameter.capability == NULL) continue;
         if (parameter.capability_definition != console
             && parameter.capability_definition != configuration) {
             *message = "the host supplies only the capabilities Console and Configuration";
             return false;
         }
-        if (!sol_host_registry_bind_root(registry, index)) return false;
+        if (!bone_host_registry_bind_root(registry, index)) return false;
         if (parameter.capability_definition == console
-            && !sol_host_registry_allow(
-                registry, index, "write", sol_run_console_write, host)) return false;
+            && !bone_host_registry_allow(
+                registry, index, "write", bone_run_console_write, host)) return false;
         if (parameter.capability_definition == configuration
-            && !sol_host_registry_allow(
-                registry, index, "read", sol_run_configuration_read, host)) return false;
+            && !bone_host_registry_allow(
+                registry, index, "read", bone_run_configuration_read, host)) return false;
     }
     return true;
 }
 
 /* Reports how an entry call ended and returns the exit status. */
-static int sol_run_finish(bool json, const char *path, const SolRunHost *host,
-    bool executed, const SolInterpreterResult *result, bool returns_status) {
+static int bone_run_finish(bool json, const char *path, const BoneRunHost *host,
+    bool executed, const BoneInterpreterResult *result, bool returns_status) {
     int status = 1;
-    if (!executed && result->diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
-        sol_run_render_application_error(json, "SOL-RUN-003",
+    if (!executed && result->diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST) {
+        bone_run_render_application_error(json, "BONE-RUN-003",
             result->diagnostic.message, path, host);
         return 1;
     }
     if (!executed) {
-        sol_run_render_runtime_error(json, result, host);
+        bone_run_render_runtime_error(json, result, host);
         return 1;
     }
-    if (!returns_status && result->value.kind == SOL_INTERPRETER_VALUE_UNIT) {
+    if (!returns_status && result->value.kind == BONE_INTERPRETER_VALUE_UNIT) {
         status = 0;
-    } else if (returns_status && result->value.kind == SOL_INTERPRETER_VALUE_INT64
+    } else if (returns_status && result->value.kind == BONE_INTERPRETER_VALUE_INT64
         && result->value.as.integer >= 0 && result->value.as.integer <= 255) {
         status = (int)result->value.as.integer;
     } else {
-        sol_run_render_application_error(json, "SOL-RUN-002",
+        bone_run_render_application_error(json, "BONE-RUN-002",
             "entrypoint Int64 result is outside 0 through 255", path, host);
         return 1;
     }
     if (json) {
-        sol_run_json_prefix(stdout, "returned", host);
+        bone_run_json_prefix(stdout, "returned", host);
         fprintf(stdout, ",\"exit_status\":%d,\"diagnostic\":null}\n", status);
     }
     return status;
 }
 
 /* Says why the program arguments do not fit; the program does not start. */
-static int sol_run_reject_arguments(SolArgumentsOutcome bound, const char *message,
+static int bone_run_reject_arguments(BoneArgumentsOutcome bound, const char *message,
     const char *path, bool json) {
-    if (bound == SOL_ARGUMENTS_EXHAUSTED) {
-        return sol_cli_infrastructure_failure(path, json,
+    if (bound == BONE_ARGUMENTS_EXHAUSTED) {
+        return bone_cli_infrastructure_failure(path, json,
             "cannot read the program arguments: out of memory");
     }
-    if (json) sol_render_cli_error(stdout, "usage", message, path);
-    else fprintf(stderr, "sol: %s\n", message);
+    if (json) bone_render_cli_error(stdout, "usage", message, path);
+    else fprintf(stderr, "bone: %s\n", message);
     return 2;
 }
 
 /* Runs a module as built (and frees it): it reports as the program it was
-   built from, as `sol run --wasm` on that program would. */
-static int sol_run_module(SolWasmCliProgram *program, bool json, SolRunHost *host,
-    const SolRunLimits *limits) {
-    const char *path = sol_wasm_cli_program_path(program);
-    SolInterpreterRequest request = {0};
-    sol_run_apply_limits(&request, limits);
-    SolWasmCliHost wasm_host = {
-        .console_write = sol_run_console_write,
-        .configuration_read = sol_run_configuration_read,
+   built from, as `bone run --wasm` on that program would. */
+static int bone_run_module(BoneWasmCliProgram *program, bool json, BoneRunHost *host,
+    const BoneRunLimits *limits) {
+    const char *path = bone_wasm_cli_program_path(program);
+    BoneInterpreterRequest request = {0};
+    bone_run_apply_limits(&request, limits);
+    BoneWasmCliHost wasm_host = {
+        .console_write = bone_run_console_write,
+        .configuration_read = bone_run_configuration_read,
         .context = host,
     };
-    SolInterpreterResult result;
-    sol_interpreter_result_init(&result);
+    BoneInterpreterResult result;
+    bone_interpreter_result_init(&result);
     bool returned = false;
     char error[512] = "";
-    SolArgumentsOutcome bound = sol_wasm_cli_run_entrypoint(program, &wasm_host,
+    BoneArgumentsOutcome bound = bone_wasm_cli_run_entrypoint(program, &wasm_host,
         host->arguments, host->argument_count, &request.limits, &result, &returned,
         error, sizeof(error));
-    int status = bound != SOL_ARGUMENTS_BOUND
-        ? sol_run_reject_arguments(bound, error, path, json)
-        : sol_run_finish(json, path, host, returned, &result,
-            sol_wasm_cli_returns_status(program));
-    sol_interpreter_result_free(&result);
-    sol_wasm_cli_program_free(program);
+    int status = bound != BONE_ARGUMENTS_BOUND
+        ? bone_run_reject_arguments(bound, error, path, json)
+        : bone_run_finish(json, path, host, returned, &result,
+            bone_wasm_cli_returns_status(program));
+    bone_interpreter_result_free(&result);
+    bone_wasm_cli_program_free(program);
     return status;
 }
 
 /* Runs the program at path, in the interpreter or, with --wasm, as the module
-   `sol build` would write for it. */
-static int sol_run_program(const char *path, bool json, SolRunHost *host,
-    const SolRunLimits *limits) {
-    SolCompilationSession *session = sol_compilation_create();
+   `bone build` would write for it. */
+static int bone_run_program(const char *path, bool json, BoneRunHost *host,
+    const BoneRunLimits *limits) {
+    BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
-        return sol_cli_infrastructure_failure(path, json,
+        return bone_cli_infrastructure_failure(path, json,
             "compilation stopped because the compiler ran out of memory");
     }
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolCompilationSummary summary;
-    if (!sol_compilation_summary(session, &summary)) {
-        sol_compilation_free(session);
-        return sol_cli_infrastructure_failure(path, json, "compilation result is unavailable");
+    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneCompilationSummary summary;
+    if (!bone_compilation_summary(session, &summary)) {
+        bone_compilation_free(session);
+        return bone_cli_infrastructure_failure(path, json, "compilation result is unavailable");
     }
-    if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
-            sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) {
+        if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
+            bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
         } else if (json && summary.diagnostic_count == 0) {
-            sol_render_resource_failure(session, path, true);
+            bone_render_resource_failure(session, path, true);
         } else if (json) {
-            sol_render_failure_diagnostics_json(session, path);
-        } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-            fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
+            bone_render_failure_diagnostics_json(session, path);
+        } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
+            fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
-            sol_render_failure_diagnostics_human(session, path);
+            bone_render_failure_diagnostics_human(session, path);
         } else {
-            sol_render_resource_failure(session, path, false);
+            bone_render_resource_failure(session, path, false);
         }
-        sol_compilation_free(session);
+        bone_compilation_free(session);
         return 1;
     }
     if (!json && summary.diagnostic_count != 0) {
-        (void)sol_compilation_diagnostics_render_human(stderr, session);
+        (void)bone_compilation_diagnostics_render_human(stderr, session);
     }
-    SolValidatedIr *validated = NULL;
-    SolCompilationOutcome transfer = sol_compilation_take_ir(session, &validated);
-    sol_compilation_free(session);
-    if (transfer != SOL_COMPILATION_SUCCEEDED || validated == NULL) {
-        sol_validated_ir_free(validated);
-        return sol_cli_infrastructure_failure(path, json,
+    BoneValidatedIr *validated = NULL;
+    BoneCompilationOutcome transfer = bone_compilation_take_ir(session, &validated);
+    bone_compilation_free(session);
+    if (transfer != BONE_COMPILATION_SUCCEEDED || validated == NULL) {
+        bone_validated_ir_free(validated);
+        return bone_cli_infrastructure_failure(path, json,
             "validated compilation result is unavailable");
     }
-    SolEntrypointView entrypoint;
-    if (!sol_validated_ir_entrypoint(validated, &entrypoint)) {
-        sol_run_render_application_error(json, "SOL-RUN-001",
+    BoneEntrypointView entrypoint;
+    if (!bone_validated_ir_entrypoint(validated, &entrypoint)) {
+        bone_run_render_application_error(json, "BONE-RUN-001",
             "package declares no @entry function", path, host);
-        sol_validated_ir_free(validated);
+        bone_validated_ir_free(validated);
         return 1;
     }
-    SolHostRegistry *registry = sol_host_registry_create(validated);
+    BoneHostRegistry *registry = bone_host_registry_create(validated);
     const char *message = NULL;
-    if (registry == NULL || !sol_run_wire_host(validated, registry, host, &message)) {
+    if (registry == NULL || !bone_run_wire_host(validated, registry, host, &message)) {
         if (message == NULL) {
             message = registry == NULL ? "cannot create bounded host registry"
-                : sol_host_registry_error(registry);
+                : bone_host_registry_error(registry);
         }
-        sol_run_render_application_error(json, "SOL-RUN-003",
+        bone_run_render_application_error(json, "BONE-RUN-003",
             message == NULL ? "entrypoint requires an unsupported host operation" : message,
             path, host);
-        sol_host_registry_free(registry);
-        sol_validated_ir_free(validated);
+        bone_host_registry_free(registry);
+        bone_validated_ir_free(validated);
         return 1;
     }
     if (host->wasm) {
-        sol_host_registry_free(registry);
-        SolWasmCliProgram *program = NULL;
-        bool compiled = sol_wasm_cli_compile(validated, json, limits->max_depth,
+        bone_host_registry_free(registry);
+        BoneWasmCliProgram *program = NULL;
+        bool compiled = bone_wasm_cli_compile(validated, json, limits->max_depth,
             host->optimize, &program);
-        sol_validated_ir_free(validated);
-        return compiled ? sol_run_module(program, json, host, limits) : 1;
+        bone_validated_ir_free(validated);
+        return compiled ? bone_run_module(program, json, host, limits) : 1;
     }
-    SolArgumentsOutcome bound = sol_host_registry_bind_arguments(registry,
+    BoneArgumentsOutcome bound = bone_host_registry_bind_arguments(registry,
         host->arguments, host->argument_count);
-    if (bound != SOL_ARGUMENTS_BOUND) {
-        int status = sol_run_reject_arguments(bound, sol_host_registry_error(registry),
+    if (bound != BONE_ARGUMENTS_BOUND) {
+        int status = bone_run_reject_arguments(bound, bone_host_registry_error(registry),
             path, json);
-        sol_host_registry_free(registry);
-        sol_validated_ir_free(validated);
+        bone_host_registry_free(registry);
+        bone_validated_ir_free(validated);
         return status;
     }
-    SolInterpreterRequest request = {0};
-    sol_run_apply_limits(&request, limits);
-    SolInterpreterResult result;
-    bool executed = sol_validated_ir_interpret_entrypoint(validated, registry, &request,
+    BoneInterpreterRequest request = {0};
+    bone_run_apply_limits(&request, limits);
+    BoneInterpreterResult result;
+    bool executed = bone_validated_ir_interpret_entrypoint(validated, registry, &request,
         &result);
-    int status = sol_run_finish(json, path, host, executed, &result,
-        entrypoint.result == SOL_ENTRYPOINT_RESULT_INT64);
-    sol_interpreter_result_free(&result);
-    sol_host_registry_free(registry);
-    sol_validated_ir_free(validated);
+    int status = bone_run_finish(json, path, host, executed, &result,
+        entrypoint.result == BONE_ENTRYPOINT_RESULT_INT64);
+    bone_interpreter_result_free(&result);
+    bone_host_registry_free(registry);
+    bone_validated_ir_free(validated);
     return status;
 }
 
-static int sol_run_path(const char *path, bool json, SolRunHost *host,
-    const SolRunLimits *limits) {
-    if (!sol_wasm_cli_is_module(path)) return sol_run_program(path, json, host, limits);
-    SolWasmCliProgram *program = NULL;
+static int bone_run_path(const char *path, bool json, BoneRunHost *host,
+    const BoneRunLimits *limits) {
+    if (!bone_wasm_cli_is_module(path)) return bone_run_program(path, json, host, limits);
+    BoneWasmCliProgram *program = NULL;
     const char *reason = NULL;
-    if (!sol_wasm_cli_open_module(path, &program, &reason)) {
-        if (json) sol_render_cli_error(stdout, "load", reason, path);
-        else fprintf(stderr, "sol: %s: %s\n", path, reason);
+    if (!bone_wasm_cli_open_module(path, &program, &reason)) {
+        if (json) bone_render_cli_error(stdout, "load", reason, path);
+        else fprintf(stderr, "bone: %s: %s\n", path, reason);
         return 1;
     }
-    return sol_run_module(program, json, host, limits);
+    return bone_run_module(program, json, host, limits);
 }
 
-static int sol_test_path(const char *path, bool json, const SolRunLimits *limits,
+static int bone_test_path(const char *path, bool json, const BoneRunLimits *limits,
     bool wasm, bool optimize) {
-    SolCompilationSession *session = sol_compilation_create();
+    BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
-        if (json) sol_render_cli_error(stdout, "infrastructure",
+        if (json) bone_render_cli_error(stdout, "infrastructure",
             "compilation stopped because the compiler ran out of memory", path);
-        else fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        else fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
         return 1;
     }
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolCompilationSummary summary;
-    if (!sol_compilation_summary(session, &summary)) {
-        sol_compilation_free(session);
-        return sol_cli_infrastructure_failure(path, json,
+    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneCompilationSummary summary;
+    if (!bone_compilation_summary(session, &summary)) {
+        bone_compilation_free(session);
+        return bone_cli_infrastructure_failure(path, json,
             "compilation result is unavailable");
     }
-    if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
-            sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) {
+        if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
+            bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
         } else if (json && summary.diagnostic_count == 0) {
-            sol_render_resource_failure(session, path, true);
+            bone_render_resource_failure(session, path, true);
         } else if (json) {
-            sol_render_failure_diagnostics_json(session, path);
-        } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-            fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
+            bone_render_failure_diagnostics_json(session, path);
+        } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
+            fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
-            sol_render_failure_diagnostics_human(session, path);
+            bone_render_failure_diagnostics_human(session, path);
         }
-        else sol_render_resource_failure(session, path, false);
-        sol_compilation_free(session);
+        else bone_render_resource_failure(session, path, false);
+        bone_compilation_free(session);
         return 1;
     }
     if (!json && summary.diagnostic_count != 0) {
-        (void)sol_compilation_diagnostics_render_human(stderr, session);
+        (void)bone_compilation_diagnostics_render_human(stderr, session);
     }
-    SolValidatedIr *validated = NULL;
-    SolCompilationOutcome transfer = sol_compilation_take_ir(session, &validated);
-    sol_compilation_free(session);
-    if (transfer != SOL_COMPILATION_SUCCEEDED || validated == NULL) {
-        sol_validated_ir_free(validated);
-        return sol_cli_infrastructure_failure(path, json,
+    BoneValidatedIr *validated = NULL;
+    BoneCompilationOutcome transfer = bone_compilation_take_ir(session, &validated);
+    bone_compilation_free(session);
+    if (transfer != BONE_COMPILATION_SUCCEEDED || validated == NULL) {
+        bone_validated_ir_free(validated);
+        return bone_cli_infrastructure_failure(path, json,
             "validated compilation result is unavailable");
     }
-    SolWasmCliProgram *wasm_program = NULL;
-    if (wasm && !sol_wasm_cli_compile_tests(validated, json, limits->max_depth, optimize,
+    BoneWasmCliProgram *wasm_program = NULL;
+    if (wasm && !bone_wasm_cli_compile_tests(validated, json, limits->max_depth, optimize,
             &wasm_program)) {
-        sol_validated_ir_free(validated);
+        bone_validated_ir_free(validated);
         return 1;
     }
 
     size_t total = 0;
     size_t passed = 0;
-    if (json) fputs("{\"schema\":\"sol.test-results\",\"version\":1,\"tests\":[", stdout);
-    size_t definition_count = sol_validated_ir_definition_count(validated);
+    if (json) fputs("{\"schema\":\"bone.test-results\",\"version\":1,\"tests\":[", stdout);
+    size_t definition_count = bone_validated_ir_definition_count(validated);
     for (size_t id = 0; id < definition_count; ++id) {
-        SolValidatedDefinitionView test;
-        if (!sol_validated_ir_definition_at(validated, id, &test)) {
-            sol_wasm_cli_program_free(wasm_program);
-            sol_validated_ir_free(validated);
-            return sol_cli_infrastructure_failure(path, json,
+        BoneValidatedDefinitionView test;
+        if (!bone_validated_ir_definition_at(validated, id, &test)) {
+            bone_wasm_cli_program_free(wasm_program);
+            bone_validated_ir_free(validated);
+            return bone_cli_infrastructure_failure(path, json,
                 "validated definition is unavailable");
         }
-        if (test.kind != SOL_VALIDATED_DEFINITION_TEST || test.in_dependency) continue;
-        SolInterpreterRequest request = {
-            .ir = NULL, .callable = test.callable, .definition = SOL_IR_NONE,
+        if (test.kind != BONE_VALIDATED_DEFINITION_TEST || test.in_dependency) continue;
+        BoneInterpreterRequest request = {
+            .ir = NULL, .callable = test.callable, .definition = BONE_IR_NONE,
             .test_entry = true,
         };
-        sol_run_apply_limits(&request, limits);
-        SolInterpreterResult result;
+        bone_run_apply_limits(&request, limits);
+        BoneInterpreterResult result;
         bool executed = wasm
-            ? sol_wasm_cli_run_test(wasm_program, validated, test.callable, &request, &result)
-            : sol_validated_ir_interpret(validated, &request, &result);
-        bool truth = executed && result.value.kind == SOL_INTERPRETER_VALUE_BOOL
+            ? bone_wasm_cli_run_test(wasm_program, validated, test.callable, &request, &result)
+            : bone_validated_ir_interpret(validated, &request, &result);
+        bool truth = executed && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
             && result.value.as.boolean;
         const char *status = truth ? "passed" : executed ? "false" : "runtime_error";
-        const char *source_path = sol_validated_ir_path_at(validated, test.span);
+        const char *source_path = bone_validated_ir_path_at(validated, test.span);
         if (source_path == NULL || test.name == NULL) {
-            sol_interpreter_result_free(&result);
-            sol_wasm_cli_program_free(wasm_program);
-            sol_validated_ir_free(validated);
-            return sol_cli_infrastructure_failure(path, json,
+            bone_interpreter_result_free(&result);
+            bone_wasm_cli_program_free(wasm_program);
+            bone_validated_ir_free(validated);
+            return bone_cli_infrastructure_failure(path, json,
                 "validated definition metadata is unavailable");
         }
         if (json) {
             if (total != 0) fputc(',', stdout);
-            fputs("{\"path\":", stdout); sol_print_json_string(stdout, source_path);
-            fputs(",\"label\":", stdout); sol_print_json_string(stdout, test.name);
-            fputs(",\"status\":", stdout); sol_print_json_string(stdout, status);
+            fputs("{\"path\":", stdout); bone_print_json_string(stdout, source_path);
+            fputs(",\"label\":", stdout); bone_print_json_string(stdout, test.name);
+            fputs(",\"status\":", stdout); bone_print_json_string(stdout, status);
             if (executed) fputs(",\"diagnostic\":null}", stdout);
             else {
                 fprintf(stdout, ",\"diagnostic\":{\"code\":%d,\"message\":",
                     (int)result.diagnostic.code);
-                sol_print_json_string(stdout, result.diagnostic.message);
+                bone_print_json_string(stdout, result.diagnostic.message);
                 fputs(",\"path\":", stdout);
-                sol_print_json_string(stdout, result.diagnostic.file);
+                bone_print_json_string(stdout, result.diagnostic.file);
                 fprintf(stdout, ",\"offset\":%zu}}", result.diagnostic.file_offset);
             }
         } else {
             fputs(truth ? "PASS " : "FAIL ", stdout);
-            sol_print_json_string(stdout, test.name);
+            bone_print_json_string(stdout, test.name);
             printf(" (%s)", source_path);
             if (executed && !truth) fputs(": evaluated to false", stdout);
             else if (!executed) printf(": runtime at %s:%zu:%zu: %s",
@@ -1291,7 +1291,7 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
         }
         ++total;
         if (truth) ++passed;
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
     size_t failed = total - passed;
     if (json) fprintf(stdout,
@@ -1299,91 +1299,91 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
         total, passed, failed);
     else printf("%zu test%s, %zu passed, %zu failed\n",
         total, total == 1 ? "" : "s", passed, failed);
-    sol_wasm_cli_program_free(wasm_program);
-    sol_validated_ir_free(validated);
+    bone_wasm_cli_program_free(wasm_program);
+    bone_validated_ir_free(validated);
     return failed == 0 ? 0 : 1;
 }
 
 typedef struct {
     bool testing;
-    /* For `sol test`: execute through the Wasm backend, optimized with `-O`. */
+    /* For `bone test`: execute through the Wasm backend, optimized with `-O`. */
     bool wasm;
     bool optimize;
     const char *path;
     bool json;
-    SolRunHost *host;
-    const SolRunLimits *limits;
+    BoneRunHost *host;
+    const BoneRunLimits *limits;
     int result;
-} SolRunTask;
+} BoneRunTask;
 
-static void *sol_run_task_main(void *opaque) {
-    SolRunTask *task = opaque;
+static void *bone_run_task_main(void *opaque) {
+    BoneRunTask *task = opaque;
     task->result = task->testing
-        ? sol_test_path(task->path, task->json, task->limits, task->wasm, task->optimize)
-        : sol_run_path(task->path, task->json, task->host, task->limits);
+        ? bone_test_path(task->path, task->json, task->limits, task->wasm, task->optimize)
+        : bone_run_path(task->path, task->json, task->host, task->limits);
     return NULL;
 }
 
 /* Runs the task on a thread whose stack covers the configured call depth. */
-static int sol_run_task_execute(SolRunTask *task) {
-    size_t stack_bytes = task->limits->max_depth * SOL_RUN_STACK_BYTES_PER_CALL
-        + SOL_RUN_STACK_RESERVE_BYTES;
+static int bone_run_task_execute(BoneRunTask *task) {
+    size_t stack_bytes = task->limits->max_depth * BONE_RUN_STACK_BYTES_PER_CALL
+        + BONE_RUN_STACK_RESERVE_BYTES;
     pthread_attr_t attributes;
     pthread_t thread;
     bool started = false;
     if (pthread_attr_init(&attributes) == 0) {
         started = pthread_attr_setstacksize(&attributes, stack_bytes) == 0
-            && pthread_create(&thread, &attributes, sol_run_task_main, task) == 0;
+            && pthread_create(&thread, &attributes, bone_run_task_main, task) == 0;
         (void)pthread_attr_destroy(&attributes);
     }
     if (!started || pthread_join(thread, NULL) != 0) {
-        return sol_cli_infrastructure_failure(task->path, task->json,
+        return bone_cli_infrastructure_failure(task->path, task->json,
             "cannot reserve the interpreter call stack; lower --max-depth");
     }
     return task->result;
 }
 
-static int sol_inspect_path(const char *path) {
-    SolCompilationSession *session = sol_compilation_create();
+static int bone_inspect_path(const char *path) {
+    BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
-        sol_render_cli_error(stdout, "infrastructure",
+        bone_render_cli_error(stdout, "infrastructure",
             "compilation stopped because the compiler ran out of memory", path);
         return 1;
     }
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolCompilationSummary summary;
-    if (!sol_compilation_summary(session, &summary)) {
-        sol_compilation_free(session);
-        return sol_cli_infrastructure_failure(path, true,
+    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneCompilationSummary summary;
+    if (!bone_compilation_summary(session, &summary)) {
+        bone_compilation_free(session);
+        return bone_cli_infrastructure_failure(path, true,
             "compilation result is unavailable");
     }
-    if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-        sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
-    } else if (outcome == SOL_COMPILATION_RESOURCE_FAILED
+    if (outcome == BONE_COMPILATION_LOAD_FAILED) {
+        bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
+    } else if (outcome == BONE_COMPILATION_RESOURCE_FAILED
         && summary.diagnostic_count == 0) {
-        sol_render_resource_failure(session, path, true);
-    } else if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        sol_render_failure_diagnostics_json(session, path);
-    } else if (!sol_compilation_inspection_render(stdout, session)) {
-        if (ferror(stdout) == 0) sol_render_cli_error(stdout, "infrastructure",
+        bone_render_resource_failure(session, path, true);
+    } else if (outcome != BONE_COMPILATION_SUCCEEDED) {
+        bone_render_failure_diagnostics_json(session, path);
+    } else if (!bone_compilation_inspection_render(stdout, session)) {
+        if (ferror(stdout) == 0) bone_render_cli_error(stdout, "infrastructure",
             "cannot construct inspection projection", path);
-        outcome = SOL_COMPILATION_RESOURCE_FAILED;
+        outcome = BONE_COMPILATION_RESOURCE_FAILED;
     }
-    sol_compilation_free(session);
-    return outcome == SOL_COMPILATION_SUCCEEDED ? 0 : 1;
+    bone_compilation_free(session);
+    return outcome == BONE_COMPILATION_SUCCEEDED ? 0 : 1;
 }
 
 /* Reads `--seed N` at argv[*index]: 1 when it is there (and *index is moved
    to N), 0 when the argument is something else, 2 when N is not a whole
    number that fits in 64 bits. */
-static int sol_seed_option(int argc, char **argv, int *index, uint64_t *seed) {
+static int bone_seed_option(int argc, char **argv, int *index, uint64_t *seed) {
     if (strcmp(argv[*index], "--seed") != 0) return 0;
     const char *text = *index + 1 < argc ? argv[*index + 1] : "";
     char *end = NULL;
     errno = 0;
     unsigned long long value = strtoull(text, &end, 10);
     if (text[0] < '0' || text[0] > '9' || *end != '\0' || errno == ERANGE) {
-        fputs("sol: --seed takes a whole number from 0 to 18446744073709551615\n", stderr);
+        fputs("bone: --seed takes a whole number from 0 to 18446744073709551615\n", stderr);
         return 2;
     }
     *seed = (uint64_t)value;
@@ -1391,45 +1391,45 @@ static int sol_seed_option(int argc, char **argv, int *index, uint64_t *seed) {
     return 1;
 }
 
-static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
+static int bone_contracts_path(const char *path, bool json, bool all, bool stats,
     bool targets, bool evidence, uint64_t seed) {
-    SolCompilationSession *session = sol_compilation_create();
-    if (session == NULL) return sol_cli_infrastructure_failure(path, json,
+    BoneCompilationSession *session = bone_compilation_create();
+    if (session == NULL) return bone_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolCompilationSummary summary;
-    if (!sol_compilation_summary(session, &summary)) {
-        sol_compilation_free(session);
-        return sol_cli_infrastructure_failure(path, json, "compilation result is unavailable");
+    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneCompilationSummary summary;
+    if (!bone_compilation_summary(session, &summary)) {
+        bone_compilation_free(session);
+        return bone_cli_infrastructure_failure(path, json, "compilation result is unavailable");
     }
-    if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
-            sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) {
+        if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
+            bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
         } else if (json && summary.diagnostic_count == 0) {
-            sol_render_resource_failure(session, path, true);
+            bone_render_resource_failure(session, path, true);
         } else if (json) {
-            sol_render_failure_diagnostics_json(session, path);
-        } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-            fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
+            bone_render_failure_diagnostics_json(session, path);
+        } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
+            fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
-            sol_render_failure_diagnostics_human(session, path);
+            bone_render_failure_diagnostics_human(session, path);
         } else {
-            sol_render_resource_failure(session, path, false);
+            bone_render_resource_failure(session, path, false);
         }
-        sol_compilation_free(session);
+        bone_compilation_free(session);
         return 1;
     }
     if (!json && summary.diagnostic_count != 0) {
-        (void)sol_compilation_diagnostics_render_human(stderr, session);
+        (void)bone_compilation_diagnostics_render_human(stderr, session);
     }
-    SolContractView view;
-    sol_contract_view_init(&view);
-    SolContractEvidence found = {0};
+    BoneContractView view;
+    bone_contract_view_init(&view);
+    BoneContractEvidence found = {0};
     bool rendered = evidence
-        ? sol_contract_evidence_render(session, all, targets, seed, &view, &found)
-        : sol_compilation_contract_view_render_targets(session, all, targets, &view);
-    sol_compilation_free(session);
-    if (!rendered) return sol_cli_infrastructure_failure(path, json,
+        ? bone_contract_evidence_render(session, all, targets, seed, &view, &found)
+        : bone_compilation_contract_view_render_targets(session, all, targets, &view);
+    bone_compilation_free(session);
+    if (!rendered) return bone_cli_infrastructure_failure(path, json,
         "cannot construct contract view");
     if (evidence && seed != 0) {
         printf("// evidence: generated inputs from seed %" PRIu64 "\n\n", seed);
@@ -1456,110 +1456,110 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
                 found.untested);
         }
     }
-    sol_contract_view_free(&view);
+    bone_contract_view_free(&view);
     return 0;
 }
 
-/* Compiles path like `sol check`; on failure renders why (naming side when
+/* Compiles path like `bone check`; on failure renders why (naming side when
    given) and returns NULL. */
-static SolCompilationSession *sol_compile_checked(const char *path, const char *side) {
-    SolCompilationSession *session = sol_compilation_create();
+static BoneCompilationSession *bone_compile_checked(const char *path, const char *side) {
+    BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
-        fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
         return NULL;
     }
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolCompilationSummary summary;
-    bool summarized = sol_compilation_summary(session, &summary);
-    if (outcome == SOL_COMPILATION_SUCCEEDED && summarized) {
+    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneCompilationSummary summary;
+    bool summarized = bone_compilation_summary(session, &summary);
+    if (outcome == BONE_COMPILATION_SUCCEEDED && summarized) {
         if (summary.diagnostic_count != 0) {
-            (void)sol_compilation_diagnostics_render_human(stderr, session);
+            (void)bone_compilation_diagnostics_render_human(stderr, session);
         }
         return session;
     }
-    if (side != NULL) fprintf(stderr, "sol: the %s side '%s' does not check\n", side, path);
+    if (side != NULL) fprintf(stderr, "bone: the %s side '%s' does not check\n", side, path);
     if (!summarized) {
-        fputs("sol: compilation result is unavailable\n", stderr);
-    } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-        fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
+        fputs("bone: compilation result is unavailable\n", stderr);
+    } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
+        fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
     } else if (summary.diagnostic_count != 0) {
-        sol_render_failure_diagnostics_human(session, path);
+        bone_render_failure_diagnostics_human(session, path);
     } else {
-        sol_render_resource_failure(session, path, false);
+        bone_render_resource_failure(session, path, false);
     }
-    sol_compilation_free(session);
+    bone_compilation_free(session);
     return NULL;
 }
 
-static int sol_diff_command(const char *old_path, const char *new_path,
-    SolContractDiffSource source, bool compare_behavior, uint64_t seed) {
-    SolCompilationSession *old_session = sol_compile_checked(old_path, "old");
-    SolCompilationSession *new_session = sol_compile_checked(new_path, "new");
+static int bone_diff_command(const char *old_path, const char *new_path,
+    BoneContractDiffSource source, bool compare_behavior, uint64_t seed) {
+    BoneCompilationSession *old_session = bone_compile_checked(old_path, "old");
+    BoneCompilationSession *new_session = bone_compile_checked(new_path, "new");
     int result = 1;
     if (old_session != NULL && new_session != NULL) {
-        if (sol_compilation_contract_diff_render(stdout, old_session, new_session, source,
+        if (bone_compilation_contract_diff_render(stdout, old_session, new_session, source,
             compare_behavior, seed)) result = 0;
-        else fputs("sol: cannot construct contract delta\n", stderr);
+        else fputs("bone: cannot construct contract delta\n", stderr);
     }
-    sol_compilation_free(old_session);
-    sol_compilation_free(new_session);
+    bone_compilation_free(old_session);
+    bone_compilation_free(new_session);
     return result;
 }
 
-static int sol_show_command(const char *path, const char *target) {
-    SolCompilationSession *session = sol_compile_checked(path, NULL);
+static int bone_show_command(const char *path, const char *target) {
+    BoneCompilationSession *session = bone_compile_checked(path, NULL);
     if (session == NULL) return 1;
-    SolShowOutcome outcome = sol_compilation_show_render(stdout, stderr, session, target);
-    sol_compilation_free(session);
-    if (outcome == SOL_SHOW_NO_MEMORY) fputs("sol: cannot construct declaration view\n", stderr);
-    return outcome == SOL_SHOW_PRINTED ? 0 : 1;
+    BoneShowOutcome outcome = bone_compilation_show_render(stdout, stderr, session, target);
+    bone_compilation_free(session);
+    if (outcome == BONE_SHOW_NO_MEMORY) fputs("bone: cannot construct declaration view\n", stderr);
+    return outcome == BONE_SHOW_PRINTED ? 0 : 1;
 }
 
-static int sol_patch_command(const char *path, const char *patch_path, bool dry_run,
+static int bone_patch_command(const char *path, const char *patch_path, bool dry_run,
     bool check_behavior, bool accept_broken, uint64_t seed) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
-        fprintf(stderr, "sol: refusing to patch symbolic link '%s'\n", path);
+        fprintf(stderr, "bone: refusing to patch symbolic link '%s'\n", path);
         return 1;
     }
     bool from_stdin = strcmp(patch_path, "-") == 0;
     FILE *stream = from_stdin ? stdin : fopen(patch_path, "rb");
     if (stream == NULL) {
-        fprintf(stderr, "sol: cannot open patch '%s': %s\n", patch_path, strerror(errno));
+        fprintf(stderr, "bone: cannot open patch '%s': %s\n", patch_path, strerror(errno));
         return 1;
     }
     char *patch = NULL;
     size_t patch_length = 0;
-    bool read = sol_patch_read_stream(stream, &patch, &patch_length);
+    bool read = bone_patch_read_stream(stream, &patch, &patch_length);
     if (!from_stdin) (void)fclose(stream);
     if (!read) {
-        fprintf(stderr, "sol: cannot read patch '%s'\n", patch_path);
+        fprintf(stderr, "bone: cannot read patch '%s'\n", patch_path);
         return 1;
     }
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char load_error[512];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
     int result = 1;
     struct stat *statuses = NULL;
-    SolPatchResult patched;
-    sol_patch_result_init(&patched);
-    SolFormatted *outputs = NULL;
-    if (!sol_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
-        fprintf(stderr, "sol: %s\n", load_error);
+    BonePatchResult patched;
+    bone_patch_result_init(&patched);
+    BoneFormatted *outputs = NULL;
+    if (!bone_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
+        fprintf(stderr, "bone: %s\n", load_error);
         goto done;
     }
-    SolPatchStatus status = sol_patch_apply(&package, patch, patch_length,
+    BonePatchStatus status = bone_patch_apply(&package, patch, patch_length,
         from_stdin ? "<stdin>" : patch_path, dry_run, check_behavior, seed, &patched, stderr);
-    if (status != SOL_PATCH_APPLIED) {
-        result = status == SOL_PATCH_SYNTAX_ERROR ? 2 : 1;
+    if (status != BONE_PATCH_APPLIED) {
+        result = status == BONE_PATCH_SYNTAX_ERROR ? 2 : 1;
         goto done;
     }
     if (patched.broken != NULL && !accept_broken) {
         (void)fwrite(patched.output, 1, patched.output_length, stdout);
         (void)fflush(stdout);
-        fprintf(stderr, "sol: patch rejected: it breaks the contract of %s "
+        fprintf(stderr, "bone: patch rejected: it breaks the contract of %s "
             "(--accept-broken writes it anyway); nothing was written\n", patched.broken);
         goto done;
     }
@@ -1567,13 +1567,13 @@ static int sol_patch_command(const char *path, const char *patch_path, bool dry_
         statuses = calloc(package.file_count, sizeof(*statuses));
         outputs = calloc(package.file_count, sizeof(*outputs));
         if (statuses == NULL || outputs == NULL) {
-            fputs("sol: out of memory while preparing patch writes\n", stderr);
+            fputs("bone: out of memory while preparing patch writes\n", stderr);
             goto done;
         }
         for (size_t index = 0; index < package.file_count; ++index) {
             const char *file_path = package.files[index].path;
             if (lstat(file_path, &statuses[index]) != 0 || !S_ISREG(statuses[index].st_mode)) {
-                fprintf(stderr, "sol: cannot rewrite '%s'; nothing was written\n", file_path);
+                fprintf(stderr, "bone: cannot rewrite '%s'; nothing was written\n", file_path);
                 goto done;
             }
             const char *text = patched.texts[index] != NULL
@@ -1581,22 +1581,22 @@ static int sol_patch_command(const char *path, const char *patch_path, bool dry_
             outputs[index].text = (char *)text;
             outputs[index].length = strlen(text);
         }
-        if (!sol_format_write_transaction(&package, outputs, statuses)) goto done;
+        if (!bone_format_write_transaction(&package, outputs, statuses)) goto done;
     }
     (void)fwrite(patched.output, 1, patched.output_length, stdout);
     result = 0;
 done:
     free(outputs);
     free(statuses);
-    sol_patch_result_free(&patched);
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_patch_result_free(&patched);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
     free(patch);
     return result;
 }
 
-/* sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory> */
-static int sol_merge_command(int argc, char **argv) {
+/* bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory> */
+static int bone_merge_command(int argc, char **argv) {
     const char *operands[3];
     size_t operand_count = 0;
     const char *output = NULL;
@@ -1615,22 +1615,22 @@ static int sol_merge_command(int argc, char **argv) {
         }
     }
     if (operand_count != 3 || (output == NULL && !dry_run)) {
-        fputs("sol: merge accepts [--dry-run], a base, an ours and a theirs source file or "
+        fputs("bone: merge accepts [--dry-run], a base, an ours and a theirs source file or "
             "package directory, and -o <output-directory>\n", stderr);
         return 2;
     }
-    return sol_merge_packages(operands[0], operands[1], operands[2], output, dry_run,
+    return bone_merge_packages(operands[0], operands[1], operands[2], output, dry_run,
         stdout, stderr);
 }
 
-static int sol_main(int argc, char **argv) {
+static int bone_main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
-        puts("sol 0.1.0-dev");
+        puts("bone 0.1.0-dev");
         return 0;
     }
     if (argc < 3) {
-        sol_print_usage(stderr);
+        bone_print_usage(stderr);
         return 2;
     }
 
@@ -1644,24 +1644,24 @@ static int sol_main(int argc, char **argv) {
             } else if (strcmp(argv[index], "--stdout") == 0) {
                 to_stdout = true;
             } else if (argv[index][0] == '-') {
-                fprintf(stderr, "sol: unknown option '%s'\n", argv[index]);
+                fprintf(stderr, "bone: unknown option '%s'\n", argv[index]);
                 return 2;
             } else if (path != NULL) {
-                fputs("sol: fmt accepts one source file or package directory\n", stderr);
+                fputs("bone: fmt accepts one source file or package directory\n", stderr);
                 return 2;
             } else {
                 path = argv[index];
             }
         }
         if (check && to_stdout) {
-            fputs("sol: fmt --check and --stdout are mutually exclusive\n", stderr);
+            fputs("bone: fmt --check and --stdout are mutually exclusive\n", stderr);
             return 2;
         }
         if (path == NULL) {
-            sol_print_usage(stderr);
+            bone_print_usage(stderr);
             return 2;
         }
-        return sol_fmt_path(path, check, to_stdout);
+        return bone_fmt_path(path, check, to_stdout);
     }
 
     if (strcmp(argv[1], "run") == 0) {
@@ -1670,31 +1670,31 @@ static int sol_main(int argc, char **argv) {
         bool optimize = false;
         bool arguments_started = false;
         const char *path = NULL;
-        const char *arguments[SOL_RUN_INPUT_LIMIT];
+        const char *arguments[BONE_RUN_INPUT_LIMIT];
         size_t argument_count = 0;
         size_t argument_bytes = 0;
-        SolRunConfiguration configuration[SOL_RUN_INPUT_LIMIT];
+        BoneRunConfiguration configuration[BONE_RUN_INPUT_LIMIT];
         size_t configuration_count = 0;
         size_t configuration_bytes = 0;
-        SolRunLimits limits = sol_run_default_limits();
+        BoneRunLimits limits = bone_run_default_limits();
         for (int index = 2; index < argc; ++index) {
             const char *current = argv[index];
             int limit_option = arguments_started
-                ? 0 : sol_run_parse_limit_option(current, &limits);
+                ? 0 : bone_run_parse_limit_option(current, &limits);
             if (limit_option < 0) return 2;
             if (limit_option > 0) continue;
             if (arguments_started) {
                 size_t length = strlen(current);
-                if (argument_count == SOL_RUN_INPUT_LIMIT
-                    || length > SOL_RUN_INPUT_BYTE_LIMIT - argument_bytes) {
-                    fputs("sol: application argument limit exceeded\n", stderr);
+                if (argument_count == BONE_RUN_INPUT_LIMIT
+                    || length > BONE_RUN_INPUT_BYTE_LIMIT - argument_bytes) {
+                    fputs("bone: application argument limit exceeded\n", stderr);
                     return 2;
                 }
                 arguments[argument_count++] = current;
                 argument_bytes += length;
             } else if (strcmp(current, "--") == 0) {
                 if (path == NULL) {
-                    fputs("sol: run requires a source path before '--'\n", stderr);
+                    fputs("bone: run requires a source path before '--'\n", stderr);
                     return 2;
                 }
                 arguments_started = true;
@@ -1710,26 +1710,26 @@ static int sol_main(int argc, char **argv) {
                 const char *entry = current + 9;
                 const char *equal = strchr(entry, '=');
                 if (equal == NULL || equal == entry) {
-                    fputs("sol: --config requires a non-empty KEY=VALUE\n", stderr);
+                    fputs("bone: --config requires a non-empty KEY=VALUE\n", stderr);
                     return 2;
                 }
                 size_t key_length = (size_t)(equal - entry);
                 size_t value_length = strlen(equal + 1);
-                if (configuration_count == SOL_RUN_INPUT_LIMIT
-                    || key_length > SOL_RUN_INPUT_BYTE_LIMIT - configuration_bytes
-                    || value_length > SOL_RUN_INPUT_BYTE_LIMIT
+                if (configuration_count == BONE_RUN_INPUT_LIMIT
+                    || key_length > BONE_RUN_INPUT_BYTE_LIMIT - configuration_bytes
+                    || value_length > BONE_RUN_INPUT_BYTE_LIMIT
                         - configuration_bytes - key_length) {
-                    fputs("sol: application configuration limit exceeded\n", stderr);
+                    fputs("bone: application configuration limit exceeded\n", stderr);
                     return 2;
                 }
                 for (size_t prior = 0; prior < configuration_count; ++prior) {
                     if (configuration[prior].key_length == key_length
                         && memcmp(configuration[prior].key, entry, key_length) == 0) {
-                        fputs("sol: duplicate application configuration key\n", stderr);
+                        fputs("bone: duplicate application configuration key\n", stderr);
                         return 2;
                     }
                 }
-                configuration[configuration_count++] = (SolRunConfiguration){
+                configuration[configuration_count++] = (BoneRunConfiguration){
                     .key = entry,
                     .key_length = key_length,
                     .value = equal + 1,
@@ -1737,10 +1737,10 @@ static int sol_main(int argc, char **argv) {
                 };
                 configuration_bytes += key_length + value_length;
             } else if (current[0] == '-') {
-                fprintf(stderr, "sol: unknown option '%s'\n", current);
+                fprintf(stderr, "bone: unknown option '%s'\n", current);
                 return 2;
             } else if (path != NULL) {
-                fputs("sol: run accepts one source file or package directory before '--'\n",
+                fputs("bone: run accepts one source file or package directory before '--'\n",
                     stderr);
                 return 2;
             } else {
@@ -1748,15 +1748,15 @@ static int sol_main(int argc, char **argv) {
             }
         }
         if (path == NULL) {
-            sol_print_usage(stderr);
+            bone_print_usage(stderr);
             return 2;
         }
         if (optimize && !wasm) {
-            fputs("sol: -O requires --wasm\n", stderr);
+            fputs("bone: -O requires --wasm\n", stderr);
             return 2;
         }
-        if (wasm && !sol_wasm_cli_enabled("run --wasm")) return 1;
-        SolRunHost host = {
+        if (wasm && !bone_wasm_cli_enabled("run --wasm")) return 1;
+        BoneRunHost host = {
             .json = json,
             .wasm = wasm,
             .optimize = optimize,
@@ -1771,25 +1771,25 @@ static int sol_main(int argc, char **argv) {
         }
         if (configuration_count != 0 && host.configuration_values == NULL) {
             free(host.configuration_values);
-            return sol_cli_infrastructure_failure(path, json,
+            return bone_cli_infrastructure_failure(path, json,
                 "cannot construct application host inputs");
         }
         for (size_t index = 0; index < configuration_count; ++index) {
-            host.configuration_values[index] = (SolHostValue){
-                .kind = SOL_HOST_VALUE_TEXT,
+            host.configuration_values[index] = (BoneHostValue){
+                .kind = BONE_HOST_VALUE_TEXT,
                 .as.text = {
                     .bytes = configuration[index].value,
                     .length = configuration[index].value_length,
                 },
             };
         }
-        SolRunTask task = {
+        BoneRunTask task = {
             .path = path,
             .json = json,
             .host = &host,
             .limits = &limits,
         };
-        int result = sol_run_task_execute(&task);
+        int result = bone_run_task_execute(&task);
         free(host.console);
         free(host.configuration_values);
         return result;
@@ -1804,7 +1804,7 @@ static int sol_main(int argc, char **argv) {
         uint64_t seed = 0;
         const char *path = NULL;
         for (int index = 2; index < argc; ++index) {
-            int seed_status = sol_seed_option(argc, argv, &index, &seed);
+            int seed_status = bone_seed_option(argc, argv, &index, &seed);
             if (seed_status == 2) return 2;
             if (seed_status == 1) continue;
             if (strcmp(argv[index], "--all") == 0) all = true;
@@ -1814,20 +1814,20 @@ static int sol_main(int argc, char **argv) {
             else if (strcmp(argv[index], "--diagnostic-format=json") == 0) json = true;
             else if (strcmp(argv[index], "--diagnostic-format=human") == 0) json = false;
             else if (argv[index][0] == '-') {
-                fprintf(stderr, "sol: unknown option '%s'\n", argv[index]);
+                fprintf(stderr, "bone: unknown option '%s'\n", argv[index]);
                 return 2;
             } else if (path != NULL) {
-                fputs("sol: contracts accepts one source file or package directory\n", stderr);
+                fputs("bone: contracts accepts one source file or package directory\n", stderr);
                 return 2;
             } else {
                 path = argv[index];
             }
         }
         if (path == NULL) {
-            sol_print_usage(stderr);
+            bone_print_usage(stderr);
             return 2;
         }
-        return sol_contracts_path(path, json, all, stats, targets, evidence, seed);
+        return bone_contracts_path(path, json, all, stats, targets, evidence, seed);
     }
 
     if (strcmp(argv[1], "patch") == 0) {
@@ -1837,7 +1837,7 @@ static int sol_main(int argc, char **argv) {
         uint64_t seed = 0;
         int operand = 2;
         for (; operand < argc; ++operand) {
-            int seed_status = sol_seed_option(argc, argv, &operand, &seed);
+            int seed_status = bone_seed_option(argc, argv, &operand, &seed);
             if (seed_status == 2) return 2;
             if (seed_status == 1) continue;
             if (strcmp(argv[operand], "--dry-run") == 0) dry_run = true;
@@ -1847,68 +1847,68 @@ static int sol_main(int argc, char **argv) {
         }
         if (argc != operand + 2 || argv[operand][0] == '-'
             || (argv[operand + 1][0] == '-' && argv[operand + 1][1] != '\0')) {
-            fputs("sol: patch accepts [--dry-run], [--no-behavior], [--accept-broken], [--seed N], one "
+            fputs("bone: patch accepts [--dry-run], [--no-behavior], [--accept-broken], [--seed N], one "
                 "source file or package directory, and one patch file or '-'\n", stderr);
             return 2;
         }
-        return sol_patch_command(argv[operand], argv[operand + 1], dry_run, check_behavior,
+        return bone_patch_command(argv[operand], argv[operand + 1], dry_run, check_behavior,
             accept_broken, seed);
     }
 
-    if (strcmp(argv[1], "merge") == 0) return sol_merge_command(argc, argv);
+    if (strcmp(argv[1], "merge") == 0) return bone_merge_command(argc, argv);
     if (strcmp(argv[1], "merge-file") == 0) {
         if ((argc != 5 && argc != 6) || argv[2][0] == '-' || argv[3][0] == '-'
             || argv[4][0] == '-') {
-            fputs("sol: merge-file accepts a base, an ours and a theirs file and an optional "
+            fputs("bone: merge-file accepts a base, an ours and a theirs file and an optional "
                 "path label\n", stderr);
             return 2;
         }
-        return sol_merge_file(argv[2], argv[3], argv[4], argc == 6 ? argv[5] : NULL, stderr);
+        return bone_merge_file(argv[2], argv[3], argv[4], argc == 6 ? argv[5] : NULL, stderr);
     }
 
     if (strcmp(argv[1], "diff") == 0) {
-        SolContractDiffSource source = SOL_DIFF_SOURCE_WHERE_NEEDED;
+        BoneContractDiffSource source = BONE_DIFF_SOURCE_WHERE_NEEDED;
         bool compare_behavior = true;
         uint64_t seed = 0;
         int first = 2;
         for (; first < argc; ++first) {
-            int seed_status = sol_seed_option(argc, argv, &first, &seed);
+            int seed_status = bone_seed_option(argc, argv, &first, &seed);
             if (seed_status == 2) return 2;
             if (seed_status == 1) continue;
-            if (strcmp(argv[first], "--no-source") == 0) source = SOL_DIFF_SOURCE_NONE;
-            else if (strcmp(argv[first], "--source") == 0) source = SOL_DIFF_SOURCE_ALL;
+            if (strcmp(argv[first], "--no-source") == 0) source = BONE_DIFF_SOURCE_NONE;
+            else if (strcmp(argv[first], "--source") == 0) source = BONE_DIFF_SOURCE_ALL;
             else if (strcmp(argv[first], "--no-behavior") == 0) compare_behavior = false;
             else break;
         }
         if (argc != first + 2 || (argv[first][0] == '-' && argv[first][1] != '\0')
             || argv[first + 1][0] == '-') {
-            fputs("sol: diff accepts --source, --no-source, --no-behavior, --seed N and exactly an old and a new "
+            fputs("bone: diff accepts --source, --no-source, --no-behavior, --seed N and exactly an old and a new "
                 "source file or package directory\n", stderr);
             return 2;
         }
-        return sol_diff_command(argv[first], argv[first + 1], source, compare_behavior, seed);
+        return bone_diff_command(argv[first], argv[first + 1], source, compare_behavior, seed);
     }
 
     if (strcmp(argv[1], "show") == 0) {
         if (argc != 4 || (argv[2][0] == '-' && argv[2][1] != '\0')) {
-            fputs("sol: show accepts exactly one source file or package directory and one "
+            fputs("bone: show accepts exactly one source file or package directory and one "
                 "target\n", stderr);
             return 2;
         }
-        return sol_show_command(argv[2], argv[3]);
+        return bone_show_command(argv[2], argv[3]);
     }
 
     if (strcmp(argv[1], "inspect") == 0) {
         if (argc != 3 || argv[2][0] == '-') {
-            fputs("sol: inspect accepts exactly one source file or package directory\n", stderr);
+            fputs("bone: inspect accepts exactly one source file or package directory\n", stderr);
             return 2;
         }
-        return sol_inspect_path(argv[2]);
+        return bone_inspect_path(argv[2]);
     }
 
     bool testing = strcmp(argv[1], "test") == 0;
     if (!testing && strcmp(argv[1], "check") != 0) {
-        sol_print_usage(stderr);
+        bone_print_usage(stderr);
         return 2;
     }
 
@@ -1916,9 +1916,9 @@ static int sol_main(int argc, char **argv) {
     bool wasm = false;
     bool optimize = false;
     const char *path = NULL;
-    SolRunLimits limits = sol_run_default_limits();
+    BoneRunLimits limits = bone_run_default_limits();
     for (int index = 2; index < argc; ++index) {
-        int limit_option = testing ? sol_run_parse_limit_option(argv[index], &limits) : 0;
+        int limit_option = testing ? bone_run_parse_limit_option(argv[index], &limits) : 0;
         if (limit_option < 0) return 2;
         if (limit_option > 0) continue;
         if (testing && strcmp(argv[index], "--wasm") == 0) {
@@ -1930,10 +1930,10 @@ static int sol_main(int argc, char **argv) {
         } else if (strcmp(argv[index], "--diagnostic-format=human") == 0) {
             json = false;
         } else if (argv[index][0] == '-') {
-            fprintf(stderr, "sol: unknown option '%s'\n", argv[index]);
+            fprintf(stderr, "bone: unknown option '%s'\n", argv[index]);
             return 2;
         } else if (path != NULL) {
-            fprintf(stderr, "sol: %s accepts one source file or package directory\n",
+            fprintf(stderr, "bone: %s accepts one source file or package directory\n",
                 testing ? "test" : "check");
             return 2;
         } else {
@@ -1941,29 +1941,29 @@ static int sol_main(int argc, char **argv) {
         }
     }
     if (path == NULL) {
-        sol_print_usage(stderr);
+        bone_print_usage(stderr);
         return 2;
     }
     if (testing) {
         if (optimize && !wasm) {
-            fputs("sol: -O requires --wasm\n", stderr);
+            fputs("bone: -O requires --wasm\n", stderr);
             return 2;
         }
-        if (wasm && !sol_wasm_cli_enabled("test --wasm")) return 1;
-        SolRunTask task = {
+        if (wasm && !bone_wasm_cli_enabled("test --wasm")) return 1;
+        BoneRunTask task = {
             .testing = true, .wasm = wasm, .optimize = optimize, .path = path, .json = json,
             .limits = &limits,
         };
-        return sol_run_task_execute(&task);
+        return bone_run_task_execute(&task);
     }
-    return sol_check_path(path, json);
+    return bone_check_path(path, json);
 }
 
 int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "build") == 0) {
-        return sol_wasm_cli_build(argc, argv, SOL_RUN_DEFAULT_MAX_DEPTH);
+        return bone_wasm_cli_build(argc, argv, BONE_RUN_DEFAULT_MAX_DEPTH);
     }
-    int result = sol_main(argc, argv);
+    int result = bone_main(argc, argv);
     bool output_failed = fflush(stdout) == EOF || ferror(stdout) != 0;
     return output_failed ? 1 : result;
 }

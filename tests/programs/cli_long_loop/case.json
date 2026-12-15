@@ -1,5 +1,5 @@
 {
-  "program": "long_loop.sol",
+  "program": "long_loop.bone",
   "runs": [
     {
       "name": "default_budget",
@@ -13,7 +13,7 @@
       "interpreter_only": true,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] cli_long_loop/long_loop.sol:8:18: step limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] cli_long_loop/long_loop.bone:8:18: step limit exceeded\n"
     },
     {
       "name": "exact_budgets",

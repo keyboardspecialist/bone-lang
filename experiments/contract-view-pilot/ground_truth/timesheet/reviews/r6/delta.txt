@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       payroll.sheet::workers  (public)
     ensures added:       all worker in result { any entry in entries { entry.worker == worker } }
     ensures added:       all index in 0 .. length(result) { count worker in result { worker == result[index] } == 1 }

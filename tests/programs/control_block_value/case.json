@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "nested_bindings",
@@ -13,7 +13,7 @@
       "args": ["9223372036854775807", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] control_block_value/main.sol:6:23: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] control_block_value/main.bone:6:23: checked Int64 arithmetic overflow\n"
     }
   ]
 }

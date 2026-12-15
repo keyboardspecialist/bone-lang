@@ -10,7 +10,7 @@
       ],
       "agrees": true,
       "view_quotes_found": true,
-      "command": "sol contracts --all --targets . (functions whose effects mention process.arguments.get<)",
+      "command": "bone contracts --all --targets . (functions whose effects mention process.arguments.get<)",
       "output": "probes/q1/output.txt"
     },
     {
@@ -22,7 +22,7 @@
       ],
       "agrees": true,
       "view_quotes_found": true,
-      "command": "sol test . (in a scratch copy of packages/room_booking with probes/q2/probe.sol added as probe_q2.sol)",
+      "command": "bone test . (in a scratch copy of packages/room_booking with probes/q2/probe.bone added as probe_q2.bone)",
       "output": "probes/q2/output.txt"
     },
     {
@@ -34,7 +34,7 @@
       ],
       "agrees": true,
       "view_quotes_found": true,
-      "command": "sol test . (in a scratch copy of packages/room_booking with probes/q3/probe.sol added as probe_q3.sol)",
+      "command": "bone test . (in a scratch copy of packages/room_booking with probes/q3/probe.bone added as probe_q3.bone)",
       "output": "probes/q3/output.txt"
     },
     {
@@ -46,7 +46,7 @@
       ],
       "agrees": true,
       "view_quotes_found": true,
-      "command": "sol test . (in a scratch copy of packages/room_booking with probes/q4/probe.sol added as probe_q4.sol)",
+      "command": "bone test . (in a scratch copy of packages/room_booking with probes/q4/probe.bone added as probe_q4.bone)",
       "output": "probes/q4/output.txt"
     },
     {
@@ -58,7 +58,7 @@
       ],
       "agrees": true,
       "view_quotes_found": true,
-      "command": "sol run . -- room a 900 1000 book a 900 930",
+      "command": "bone run . -- room a 900 1000 book a 900 930",
       "output": "probes/q5/output.txt"
     },
     {
@@ -70,7 +70,7 @@
       ],
       "agrees": true,
       "view_quotes_found": null,
-      "command": "sol test . (in a scratch copy of packages/room_booking with probes/q6/probe.sol added as probe_q6.sol)",
+      "command": "bone test . (in a scratch copy of packages/room_booking with probes/q6/probe.bone added as probe_q6.bone)",
       "output": "probes/q6/output.txt"
     },
     {
@@ -82,7 +82,7 @@
       ],
       "agrees": true,
       "view_quotes_found": null,
-      "command": "sol test . (in a scratch copy of packages/room_booking with probes/q7/probe.sol added as probe_q7.sol)",
+      "command": "bone test . (in a scratch copy of packages/room_booking with probes/q7/probe.bone added as probe_q7.bone)",
       "output": "probes/q7/output.txt"
     },
     {
@@ -94,7 +94,7 @@
       ],
       "agrees": true,
       "view_quotes_found": null,
-      "command": "sol test . (in a scratch copy of packages/room_booking with probes/q8/probe.sol added as probe_q8.sol)",
+      "command": "bone test . (in a scratch copy of packages/room_booking with probes/q8/probe.bone added as probe_q8.bone)",
       "output": "probes/q8/output.txt"
     },
     {
@@ -106,7 +106,7 @@
       ],
       "agrees": true,
       "view_quotes_found": null,
-      "command": "sol test . (in a scratch copy of packages/room_booking with probes/q9/probe.sol added as probe_q9.sol)",
+      "command": "bone test . (in a scratch copy of packages/room_booking with probes/q9/probe.bone added as probe_q9.bone)",
       "output": "probes/q9/output.txt"
     },
     {
@@ -118,7 +118,7 @@
       ],
       "agrees": true,
       "view_quotes_found": null,
-      "command": "sol run . -- room a 900 1000 book a 900 910 ann",
+      "command": "bone run . -- room a 900 1000 book a 900 910 ann",
       "output": "probes/q10/output.txt"
     }
   ]

@@ -1,6 +1,6 @@
-#include "sol/diagnostic.h"
-#include "sol/formatter.h"
-#include "sol/source.h"
+#include "bone/diagnostic.h"
+#include "bone/formatter.h"
+#include "bone/source.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -19,17 +19,17 @@ static int failures = 0;
 
 static bool format_text(
     const char *text,
-    SolFormatted *formatted,
-    SolDiagnostics *diagnostics
+    BoneFormatted *formatted,
+    BoneDiagnostics *diagnostics
 ) {
-    SolSource source;
-    if (!sol_source_from_text(&source, "formatter.sol", text)) return false;
-    bool result = sol_format_source(&source, formatted, diagnostics);
-    sol_source_free(&source);
+    BoneSource source;
+    if (!bone_source_from_text(&source, "formatter.bone", text)) return false;
+    bool result = bone_format_source(&source, formatted, diagnostics);
+    bone_source_free(&source);
     return result;
 }
 
-static void check_output(const SolFormatted *formatted, const char *expected) {
+static void check_output(const BoneFormatted *formatted, const char *expected) {
     size_t expected_length = strlen(expected);
     bool equal = formatted->length == expected_length
         && memcmp(formatted->text, expected, expected_length) == 0;
@@ -46,21 +46,21 @@ static void check_output(const SolFormatted *formatted, const char *expected) {
     }
 }
 
-static void check_second_pass(const SolFormatted *first) {
-    SolFormatted second;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&second);
-    sol_diagnostics_init(&diagnostics);
+static void check_second_pass(const BoneFormatted *first) {
+    BoneFormatted second;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&second);
+    bone_diagnostics_init(&diagnostics);
 
     CHECK(format_text(first->text, &second, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(second.length == first->length);
     if (second.length == first->length) {
         CHECK(memcmp(second.text, first->text, first->length) == 0);
     }
 
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&second);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&second);
 }
 
 static void test_golden_formatting(void) {
@@ -100,18 +100,18 @@ static void test_golden_formatting(void) {
         "        -chosen\n"
         "    }\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
 
     CHECK(format_text(source_text, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
 
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_comments_and_preserved_bytes(void) {
@@ -131,13 +131,13 @@ static void test_comments_and_preserved_bytes(void) {
         "    // nested line:\tkeep  bytes\n"
         "    return /* inline BLOCK:\tMiX  */ \"a  b\\tC\" // inline LINE:\tTail  \n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
 
     CHECK(format_text(source_text, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     CHECK(strstr(formatted.text, "// Standalone LINE:  two spaces  ") != NULL);
     CHECK(strstr(formatted.text, "/* Standalone BLOCK:\tA  B */") != NULL);
@@ -146,25 +146,25 @@ static void test_comments_and_preserved_bytes(void) {
     CHECK(strstr(formatted.text, "// inline LINE:\tTail  ") != NULL);
     check_second_pass(&formatted);
 
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_final_line_comment_preserves_trailing_spaces(void) {
     static const char source_text[] = "module eof_comment\n// exact trailing bytes   ";
     static const char expected[] = "module eof_comment\n// exact trailing bytes   \n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
 
     CHECK(format_text(source_text, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
 
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_angle_canonicality(void) {
@@ -201,27 +201,27 @@ static void test_angle_canonicality(void) {
         "    let compared = left /* lhs */ < /* rhs */ right && right > left\n"
         "    return compared\n"
         "}\n";
-    SolFormatted first;
-    SolFormatted second;
-    SolDiagnostics first_diagnostics;
-    SolDiagnostics second_diagnostics;
-    sol_formatted_init(&first);
-    sol_formatted_init(&second);
-    sol_diagnostics_init(&first_diagnostics);
-    sol_diagnostics_init(&second_diagnostics);
+    BoneFormatted first;
+    BoneFormatted second;
+    BoneDiagnostics first_diagnostics;
+    BoneDiagnostics second_diagnostics;
+    bone_formatted_init(&first);
+    bone_formatted_init(&second);
+    bone_diagnostics_init(&first_diagnostics);
+    bone_diagnostics_init(&second_diagnostics);
 
     CHECK(format_text(compact, &first, &first_diagnostics));
     CHECK(format_text(spaced, &second, &second_diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&first_diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&second_diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&first_diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&second_diagnostics));
     check_output(&first, expected);
     check_output(&second, expected);
     check_second_pass(&first);
 
-    sol_diagnostics_free(&first_diagnostics);
-    sol_diagnostics_free(&second_diagnostics);
-    sol_formatted_free(&first);
-    sol_formatted_free(&second);
+    bone_diagnostics_free(&first_diagnostics);
+    bone_diagnostics_free(&second_diagnostics);
+    bone_formatted_free(&first);
+    bone_formatted_free(&second);
 }
 
 static void test_blank_line_collapse_and_final_newline(void) {
@@ -229,20 +229,20 @@ static void test_blank_line_collapse_and_final_newline(void) {
         "module blanks\n\n\n\nrecord Empty {}\n\n\n\n\nfunction empty()->Int64{return 0}   \t";
     static const char expected[] =
         "module blanks\n\nrecord Empty {}\n\nfunction empty() -> Int64 { return 0 }\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
 
     CHECK(format_text(source_text, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     CHECK(formatted.length > 0 && formatted.text[formatted.length - 1] == '\n');
     CHECK(formatted.length < 2 || formatted.text[formatted.length - 2] != '\n');
     check_second_pass(&formatted);
 
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_continuation_indentation(void) {
@@ -262,24 +262,24 @@ static void test_continuation_indentation(void) {
         ") -> Int64 effects { pure } {\n"
         "    return left\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source_text, &formatted, &diagnostics));
     check_output(&formatted, expected);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_malformed_source_preserves_output(void) {
     static const char malformed[] =
         "module broken\nrecord Missing { value: Int64\n";
     static const char sentinel[] = "preexisting output\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
 
     formatted.capacity = sizeof(sentinel) + 16;
     formatted.text = malloc(formatted.capacity);
@@ -291,56 +291,56 @@ static void test_malformed_source_preserves_output(void) {
         size_t original_capacity = formatted.capacity;
 
         CHECK(!format_text(malformed, &formatted, &diagnostics));
-        CHECK(sol_diagnostics_has_errors(&diagnostics));
+        CHECK(bone_diagnostics_has_errors(&diagnostics));
         CHECK(formatted.text == original_text);
         CHECK(formatted.length == sizeof(sentinel) - 1);
         CHECK(formatted.capacity == original_capacity);
         CHECK(memcmp(formatted.text, sentinel, sizeof(sentinel)) == 0);
     }
 
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_embedded_nul_is_rejected(void) {
     char text[] = "module nul\n// embedded\0byte\n";
-    SolSource source = {
-        .path = "nul.sol",
+    BoneSource source = {
+        .path = "nul.bone",
         .text = text,
         .length = sizeof(text) - 1,
     };
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
 
-    CHECK(!sol_format_source(&source, &formatted, &diagnostics));
+    CHECK(!bone_format_source(&source, &formatted, &diagnostics));
     CHECK(formatted.text == NULL);
     CHECK(diagnostics.count == 1);
     if (diagnostics.count == 1) {
-        CHECK(strcmp(diagnostics.items[0].code, "SOL-FMT-002") == 0);
+        CHECK(strcmp(diagnostics.items[0].code, "BONE-FMT-002") == 0);
     }
 
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_access_qualifiers(void) {
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(
         "module access\nfunction f(a:borrow Text,b:inout Text,"
         "c:function(borrow Text)->() effects { pure })->() effects { pure } { () }\n",
         &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(strstr(formatted.text, "a: borrow Text") != NULL);
     CHECK(strstr(formatted.text, "b: inout Text") != NULL);
     CHECK(strstr(formatted.text, "function(borrow Text)") != NULL);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_projected_mutation_formatting(void) {
@@ -358,16 +358,16 @@ static void test_projected_mutation_formatting(void) {
         "    value /= 5\n"
         "    value %= 6\n"
         "    return value }\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_loop_formatting(void) {
@@ -387,16 +387,16 @@ static void test_loop_formatting(void) {
         "        break\n"
         "    }\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_construct_golden_formatting(void) {
@@ -432,16 +432,16 @@ static void test_construct_golden_formatting(void) {
         "    }\n"
         "}\n"
         "test \"boolean patterns\" match true { true => true, false => false }\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source_text, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_failure_statement_formatting(void) {
@@ -456,16 +456,16 @@ static void test_failure_statement_formatting(void) {
         "    unreachable\n"
         "    require ready else { panic \"required\" }\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_failure_effect_formatting(void) {
@@ -502,16 +502,16 @@ static void test_failure_effect_formatting(void) {
         "    }\n"
         "    return v + try f(x, y) recover { a(n) if n > 2 => 1, E => 2 }\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_tuple_formatting(void) {
@@ -524,16 +524,16 @@ static void test_tuple_formatting(void) {
         "    let pair = ((value.0, value.1), ())\n"
         "    return pair.0.0\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_nested_pattern_formatting(void) {
@@ -550,16 +550,16 @@ static void test_nested_pattern_formatting(void) {
         "        Pair { first = _, second } => second\n"
         "    }\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_literal_pattern_formatting(void) {
@@ -579,16 +579,16 @@ static void test_literal_pattern_formatting(void) {
         "        -4 => 4\n"
         "    }\n"
         "}\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void test_keyword_and_parenthesis_spacing(void) {
@@ -607,31 +607,31 @@ static void test_keyword_and_parenthesis_spacing(void) {
         "    return (f(4), 4)\n"
         "}\n"
         "function nothing() -> () effects { pure } { let unit = f(()) }\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_output(&formatted, expected);
     check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 static void check_formats_to(const char *source, const char *expected) {
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(source, &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     if (formatted.text != NULL) {
         check_output(&formatted, expected);
         check_second_pass(&formatted);
     }
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 /* Every list kind, each closed on a later line than its last item. */
@@ -912,15 +912,15 @@ static void test_trailing_comma_precedes_comments(void) {
 
 static void test_trailing_comma_on_unparsed_source_is_untouched(void) {
     static const char malformed[] = "module broken\nrecord Pair {\n    left: Int64\n";
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(!format_text(malformed, &formatted, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    CHECK(bone_diagnostics_has_errors(&diagnostics));
     CHECK(formatted.text == NULL);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 /* Lists, maps, indexing, `for` and quantifiers in canonical form. */
@@ -1041,18 +1041,18 @@ static void test_data_layer_formatting(void) {
     /* A map quantifier's `(key, value)` header formats stably. Its spacing
        after the quantifier word is not pinned here (see the report on
        `all (k, v)` versus `all(k, v)`). */
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
     CHECK(format_text(
         "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
         "{ return all (k, v) in m { v > 0 } || count (k, _) in m { true } > 1 }\n",
         &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     if (formatted.text != NULL) check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
 }
 
 int main(void) {

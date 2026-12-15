@@ -43,7 +43,7 @@
     },
     {
       "id": "q5",
-      "question": "The program is run as `sol run <package> -- room a 900 1000 book a 900 930`, so the `book` command has no holder. What exit status does it return?",
+      "question": "The program is run as `bone run <package> -- room a 900 1000 book a 900 930`, so the `book` command has no holder. What exit status does it return?",
       "options": {
         "A": "0",
         "B": "1",
@@ -93,7 +93,7 @@
     },
     {
       "id": "q10",
-      "question": "The program is run as `sol run <package> -- room a 900 1000 book a 900 910 ann`. What is the first line it prints?",
+      "question": "The program is run as `bone run <package> -- room a 900 1000 book a 900 910 ann`. What is the first line it prints?",
       "options": {
         "A": "`booked #1 a 09:00-09:10 ann`",
         "B": "`rejected a 09:00-09:10 ann: shorter than 15 minutes`",

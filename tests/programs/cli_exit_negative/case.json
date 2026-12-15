@@ -1,11 +1,11 @@
 {
-  "program": "exit_negative.sol",
+  "program": "exit_negative.bone",
   "runs": [
     {
       "name": "out_of_range",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-002] cli_exit_negative/exit_negative.sol: entrypoint Int64 result is outside 0 through 255\n"
+      "stderr": "bone: application error [BONE-RUN-002] cli_exit_negative/exit_negative.bone: entrypoint Int64 result is outside 0 through 255\n"
     }
   ]
 }

@@ -3,231 +3,231 @@
   "runs": [
     {
       "name": "all_body_not_bool",
-      "program": "all_body_not_bool.sol",
+      "program": "all_body_not_bool.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/all_body_not_bool.sol:6:20: error[SOL-TYPE-037]: the body of 'all', 'any' and 'count' is a condition of type Bool\n"
+      "stderr": "quantifier_rejected/all_body_not_bool.bone:6:20: error[BONE-TYPE-037]: the body of 'all', 'any' and 'count' is a condition of type Bool\n"
     },
     {
       "name": "assignment",
-      "program": "assignment.sol",
+      "program": "assignment.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/assignment.sol:7:27: error[SOL-EFFECT-010]: assignment is not allowed in contract or refinement predicates\n"
+      "stderr": "quantifier_rejected/assignment.bone:7:27: error[BONE-EFFECT-010]: assignment is not allowed in contract or refinement predicates\n"
     },
     {
       "name": "break_inside",
-      "program": "break_inside.sol",
+      "program": "break_inside.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "compound_assignment",
-      "program": "compound_assignment.sol",
+      "program": "compound_assignment.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/compound_assignment.sol:7:29: error[SOL-EFFECT-010]: compound assignment is not allowed in contract or refinement predicates\n"
+      "stderr": "quantifier_rejected/compound_assignment.bone:7:29: error[BONE-EFFECT-010]: compound assignment is not allowed in contract or refinement predicates\n"
     },
     {
       "name": "count_body_not_bool",
-      "program": "count_body_not_bool.sol",
+      "program": "count_body_not_bool.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/count_body_not_bool.sol:6:26: error[SOL-TYPE-037]: the body of 'all', 'any' and 'count' is a condition of type Bool\n"
+      "stderr": "quantifier_rejected/count_body_not_bool.bone:6:26: error[BONE-TYPE-037]: the body of 'all', 'any' and 'count' is a condition of type Bool\n"
     },
     {
       "name": "effectful_call",
-      "program": "effectful_call.sol",
+      "program": "effectful_call.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/effectful_call.sol:13:22: error[SOL-EFFECT-010]: contract predicates may only call pure functions or operations\n"
+      "stderr": "quantifier_rejected/effectful_call.bone:13:22: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations\n"
     },
     {
       "name": "fail_inside",
-      "program": "fail_inside.sol",
+      "program": "fail_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/fail_inside.sol:9:37: error[SOL-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail\n"
+      "stderr": "quantifier_rejected/fail_inside.bone:9:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail\n"
     },
     {
       "name": "failing_call",
-      "program": "failing_call.sol",
+      "program": "failing_call.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/failing_call.sol:15:26: error[SOL-FAIL-008]: the body of a quantifier cannot fail, but this call can fail with Problem\n"
+      "stderr": "quantifier_rejected/failing_call.bone:15:26: error[BONE-FAIL-008]: the body of a quantifier cannot fail, but this call can fail with Problem\n"
     },
     {
       "name": "failing_call_recovered_inside",
-      "program": "failing_call_recovered_inside.sol",
+      "program": "failing_call_recovered_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/failing_call_recovered_inside.sol:15:30: error[SOL-FAIL-008]: the body of a quantifier cannot fail, but this call can fail with Problem\n"
+      "stderr": "quantifier_rejected/failing_call_recovered_inside.bone:15:30: error[BONE-FAIL-008]: the body of a quantifier cannot fail, but this call can fail with Problem\n"
     },
     {
       "name": "failing_call_with_try",
-      "program": "failing_call_with_try.sol",
+      "program": "failing_call_with_try.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/failing_call_with_try.sol:15:30: error[SOL-FAIL-008]: the body of a quantifier cannot fail, but this call can fail with Problem\n"
+      "stderr": "quantifier_rejected/failing_call_with_try.bone:15:30: error[BONE-FAIL-008]: the body of a quantifier cannot fail, but this call can fail with Problem\n"
     },
     {
       "name": "for_inside",
-      "program": "for_inside.sol",
+      "program": "for_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/for_inside.sol:7:9: error[SOL-PARSE-022]: this statement is not allowed in the body of a quantifier; found for\n"
+      "stderr": "quantifier_rejected/for_inside.bone:7:9: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for\n"
     },
     {
       "name": "header_missing_body",
-      "program": "header_missing_body.sol",
+      "program": "header_missing_body.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/header_missing_body.sol:7:1: error[SOL-PARSE-001]: expected a block; found }\n"
+      "stderr": "quantifier_rejected/header_missing_body.bone:7:1: error[BONE-PARSE-001]: expected a block; found }\n"
     },
     {
       "name": "header_missing_in",
-      "program": "header_missing_in.sol",
+      "program": "header_missing_in.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "header_pair_without_comma",
-      "program": "header_pair_without_comma.sol",
+      "program": "header_pair_without_comma.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "inout_argument_call",
-      "program": "inout_argument_call.sol",
+      "program": "inout_argument_call.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/inout_argument_call.sol:12:28: error[SOL-EFFECT-010]: contract predicates cannot call a function or operation that takes an inout argument\n"
+      "stderr": "quantifier_rejected/inout_argument_call.bone:12:28: error[BONE-EFFECT-010]: contract predicates cannot call a function or operation that takes an inout argument\n"
     },
     {
       "name": "list_named_as_pair",
-      "program": "list_named_as_pair.sol",
+      "program": "list_named_as_pair.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/list_named_as_pair.sol:6:18: error[SOL-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "quantifier_rejected/list_named_as_pair.bone:6:18: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
     },
     {
       "name": "map_named_once",
-      "program": "map_named_once.sol",
+      "program": "map_named_once.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/map_named_once.sol:5:18: error[SOL-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "quantifier_rejected/map_named_once.bone:5:18: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
     },
     {
       "name": "old_of_bound_map_value",
-      "program": "old_of_bound_map_value.sol",
+      "program": "old_of_bound_map_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/old_of_bound_map_value.sol:4:41: error[SOL-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
+      "stderr": "quantifier_rejected/old_of_bound_map_value.bone:4:41: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
     },
     {
       "name": "old_of_bound_name",
-      "program": "old_of_bound_name.sol",
+      "program": "old_of_bound_name.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/old_of_bound_name.sol:4:47: error[SOL-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
+      "stderr": "quantifier_rejected/old_of_bound_name.bone:4:47: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
     },
     {
       "name": "panic_inside",
-      "program": "panic_inside.sol",
+      "program": "panic_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/panic_inside.sol:6:37: error[SOL-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic\n"
+      "stderr": "quantifier_rejected/panic_inside.bone:6:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic\n"
     },
     {
       "name": "range_bound_not_int",
-      "program": "range_bound_not_int.sol",
+      "program": "range_bound_not_int.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/range_bound_not_int.sol:5:23: error[SOL-TYPE-037]: the two bounds of a range 'a .. b' have type Int64\n"
+      "stderr": "quantifier_rejected/range_bound_not_int.bone:5:23: error[BONE-TYPE-037]: the two bounds of a range 'a .. b' have type Int64\n"
     },
     {
       "name": "range_named_as_pair",
-      "program": "range_named_as_pair.sol",
+      "program": "range_named_as_pair.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/range_named_as_pair.sol:5:18: error[SOL-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "quantifier_rejected/range_named_as_pair.bone:5:18: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
     },
     {
       "name": "range_outside_quantifier",
-      "program": "range_outside_quantifier.sol",
+      "program": "range_outside_quantifier.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/range_outside_quantifier.sol:5:15: error[SOL-PARSE-011]: expected an expression; found ..\n"
+      "stderr": "quantifier_rejected/range_outside_quantifier.bone:5:15: error[BONE-PARSE-011]: expected an expression; found ..\n"
     },
     {
       "name": "return_inside",
-      "program": "return_inside.sol",
+      "program": "return_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/return_inside.sol:6:37: error[SOL-EFFECT-010]: return is not allowed in a contract predicate\n"
+      "stderr": "quantifier_rejected/return_inside.bone:6:37: error[BONE-EFFECT-010]: return is not allowed in a contract predicate\n"
     },
     {
       "name": "source_is_a_function",
-      "program": "source_is_a_function.sol",
+      "program": "source_is_a_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_function.sol:9:23: error[SOL-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type function\n"
+      "stderr": "quantifier_rejected/source_is_a_function.bone:9:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type function\n"
     },
     {
       "name": "source_is_a_tuple",
-      "program": "source_is_a_tuple.sol",
+      "program": "source_is_a_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_tuple.sol:5:23: error[SOL-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
+      "stderr": "quantifier_rejected/source_is_a_tuple.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
     },
     {
       "name": "source_is_an_integer",
-      "program": "source_is_an_integer.sol",
+      "program": "source_is_an_integer.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_an_integer.sol:5:23: error[SOL-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Int64\n"
+      "stderr": "quantifier_rejected/source_is_an_integer.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Int64\n"
     },
     {
       "name": "source_is_an_option",
-      "program": "source_is_an_option.sol",
+      "program": "source_is_an_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_an_option.sol:5:23: error[SOL-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Option<Int64>\n"
+      "stderr": "quantifier_rejected/source_is_an_option.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Option<Int64>\n"
     },
     {
       "name": "source_is_text",
-      "program": "source_is_text.sol",
+      "program": "source_is_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_text.sol:5:23: error[SOL-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Text\n"
+      "stderr": "quantifier_rejected/source_is_text.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Text\n"
     },
     {
       "name": "sum_body_not_int",
-      "program": "sum_body_not_int.sol",
+      "program": "sum_body_not_int.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/sum_body_not_int.sol:6:24: error[SOL-TYPE-037]: the body of 'sum' is the Int64 value to add for each element\n"
+      "stderr": "quantifier_rejected/sum_body_not_int.bone:6:24: error[BONE-TYPE-037]: the body of 'sum' is the Int64 value to add for each element\n"
     },
     {
       "name": "sum_body_text",
-      "program": "sum_body_text.sol",
+      "program": "sum_body_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/sum_body_text.sol:5:32: error[SOL-TYPE-037]: the body of 'sum' is the Int64 value to add for each element\n"
+      "stderr": "quantifier_rejected/sum_body_text.bone:5:32: error[BONE-TYPE-037]: the body of 'sum' is the Int64 value to add for each element\n"
     },
     {
       "name": "var_binding",
-      "program": "var_binding.sol",
+      "program": "var_binding.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/var_binding.sol:7:9: error[SOL-EFFECT-010]: mutable bindings are not allowed in contract or refinement predicates\n"
+      "stderr": "quantifier_rejected/var_binding.bone:7:9: error[BONE-EFFECT-010]: mutable bindings are not allowed in contract or refinement predicates\n"
     },
     {
       "name": "while_inside",
-      "program": "while_inside.sol",
+      "program": "while_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/while_inside.sol:7:9: error[SOL-PARSE-022]: this statement is not allowed in the body of a quantifier; found while\n"
+      "stderr": "quantifier_rejected/while_inside.bone:7:9: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found while\n"
     }
   ]
 }

@@ -1,19 +1,19 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "both_fail_left_reported",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_binary_left_before_right/main.sol:5:12: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_binary_left_before_right/main.bone:5:12: integer division by zero\n"
     },
     {
       "name": "right_fails",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_binary_left_before_right/main.sol:5:22: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_binary_left_before_right/main.bone:5:22: integer division by zero\n"
     },
     {
       "name": "fine",

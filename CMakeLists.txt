@@ -1,23 +1,23 @@
 cmake_minimum_required(VERSION 3.17)
 
-project(sol VERSION 0.1.0 LANGUAGES C)
+project(bone VERSION 0.1.0 LANGUAGES C)
 
 set(CMAKE_C_EXTENSIONS OFF)
 
-option(SOL_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
-option(SOL_ENABLE_WERROR "Treat compiler warnings as errors" OFF)
-option(SOL_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
-option(SOL_ENABLE_WASM_BACKEND "Enable the opt-in Binaryen/Wasmtime Wasm backend bootstrap" OFF)
-set(SOL_BINARYEN_ROOT "" CACHE PATH
+option(BONE_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
+option(BONE_ENABLE_WERROR "Treat compiler warnings as errors" OFF)
+option(BONE_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
+option(BONE_ENABLE_WASM_BACKEND "Enable the opt-in Binaryen/Wasmtime Wasm backend bootstrap" OFF)
+set(BONE_BINARYEN_ROOT "" CACHE PATH
     "Absolute root of the exact Binaryen 129 installation (Wasm backend only)")
-set(SOL_WASMTIME_ROOT "" CACHE PATH
+set(BONE_WASMTIME_ROOT "" CACHE PATH
     "Absolute root of the exact Wasmtime 49.0.1 installation (Wasm backend only)")
 
-if(SOL_ENABLE_WASM_BACKEND)
-    include(cmake/SolWasmDependencies.cmake)
+if(BONE_ENABLE_WASM_BACKEND)
+    include(cmake/BoneWasmDependencies.cmake)
 endif()
 
-if(SOL_ENABLE_WERROR)
+if(BONE_ENABLE_WERROR)
     if(MSVC)
         add_compile_options(/WX)
     elseif(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
@@ -25,21 +25,21 @@ if(SOL_ENABLE_WERROR)
     endif()
 endif()
 
-if(SOL_BUILD_FUZZERS)
+if(BONE_BUILD_FUZZERS)
     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND UNIX)
         include(CheckCSourceCompiles)
-        set(SOL_SAVED_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS}")
+        set(BONE_SAVED_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS}")
         set(CMAKE_REQUIRED_FLAGS
             "${CMAKE_REQUIRED_FLAGS} -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer")
         check_c_source_compiles(
             "#include <stddef.h>\n#include <stdint.h>\nint LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) { (void)data; (void)size; return 0; }"
-            SOL_HAS_LIBFUZZER
+            BONE_HAS_LIBFUZZER
         )
-        set(CMAKE_REQUIRED_FLAGS "${SOL_SAVED_REQUIRED_FLAGS}")
+        set(CMAKE_REQUIRED_FLAGS "${BONE_SAVED_REQUIRED_FLAGS}")
     endif()
-    if(NOT SOL_HAS_LIBFUZZER)
-        message(WARNING "SOL_BUILD_FUZZERS requires a usable Clang libFuzzer runtime; fuzz targets are disabled")
-        set(SOL_BUILD_FUZZERS OFF)
+    if(NOT BONE_HAS_LIBFUZZER)
+        message(WARNING "BONE_BUILD_FUZZERS requires a usable Clang libFuzzer runtime; fuzz targets are disabled")
+        set(BONE_BUILD_FUZZERS OFF)
     endif()
 endif()
 
@@ -48,15 +48,15 @@ if(TYPST_EXECUTABLE)
     add_custom_target(manual
         COMMAND ${TYPST_EXECUTABLE} compile
             ${CMAKE_CURRENT_SOURCE_DIR}/docs/specification.typ
-            ${CMAKE_CURRENT_SOURCE_DIR}/Sol_Programming_Language_Design_Specification_v0.3.pdf
+            ${CMAKE_CURRENT_SOURCE_DIR}/Bone_Programming_Language_Design_Specification_v0.3.pdf
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/specification.typ
-        COMMENT "Building Sol Design Specification v0.3"
+        COMMENT "Building Bone Design Specification v0.3"
         VERBATIM
     )
 else()
     add_custom_target(manual
         COMMAND ${CMAKE_COMMAND} -E echo
-            "Typst was not found. Install Typst 0.15.1, reconfigure CMake, or run: typst compile docs/specification.typ Sol_Programming_Language_Design_Specification_v0.3.pdf"
+            "Typst was not found. Install Typst 0.15.1, reconfigure CMake, or run: typst compile docs/specification.typ Bone_Programming_Language_Design_Specification_v0.3.pdf"
         COMMAND ${CMAKE_COMMAND} -E false
         VERBATIM
     )
@@ -64,7 +64,7 @@ endif()
 
 # Language standard, warnings, and optional sanitizers for one target.
 # STRICT adds -Wshadow -Wconversion (the compiler library and newer tests).
-function(sol_configure_target target)
+function(bone_configure_target target)
     cmake_parse_arguments(PARSE_ARGV 1 arg "STRICT" "" "")
     if(MSVC)
         target_compile_options(${target} PRIVATE /std:c17 /W4)
@@ -73,7 +73,7 @@ function(sol_configure_target target)
         if(arg_STRICT)
             target_compile_options(${target} PRIVATE -Wshadow -Wconversion)
         endif()
-        if(SOL_ENABLE_SANITIZERS)
+        if(BONE_ENABLE_SANITIZERS)
             target_compile_options(${target} PRIVATE
                 -fsanitize=address,undefined -fno-omit-frame-pointer)
             target_link_options(${target} PRIVATE -fsanitize=address,undefined)
@@ -87,7 +87,7 @@ function(sol_configure_target target)
     endif()
 endfunction()
 
-set(SOL_COMPILER_SOURCES
+set(BONE_COMPILER_SOURCES
     src/behavior.c
     src/compilation.c
     src/entry_arguments.c
@@ -121,73 +121,73 @@ set(SOL_COMPILER_SOURCES
     src/typecheck.c
 )
 
-# The standard prelude is Sol source embedded in the compiler library.
-set(SOL_PRELUDE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.sol)
-set(SOL_PRELUDE_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated/sol_prelude_source.c)
+# The standard prelude is Bone source embedded in the compiler library.
+set(BONE_PRELUDE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.bone)
+set(BONE_PRELUDE_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated/bone_prelude_source.c)
 add_custom_command(
-    OUTPUT ${SOL_PRELUDE_GENERATED}
+    OUTPUT ${BONE_PRELUDE_GENERATED}
     COMMAND ${CMAKE_COMMAND}
-        -DINPUT=${SOL_PRELUDE_SOURCE}
-        -DOUTPUT=${SOL_PRELUDE_GENERATED}
-        -DSYMBOL=sol_prelude_source
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/SolEmbedText.cmake
-    DEPENDS ${SOL_PRELUDE_SOURCE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/SolEmbedText.cmake
+        -DINPUT=${BONE_PRELUDE_SOURCE}
+        -DOUTPUT=${BONE_PRELUDE_GENERATED}
+        -DSYMBOL=bone_prelude_source
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneEmbedText.cmake
+    DEPENDS ${BONE_PRELUDE_SOURCE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneEmbedText.cmake
     COMMENT "Embedding the standard prelude"
     VERBATIM
 )
-list(APPEND SOL_COMPILER_SOURCES ${SOL_PRELUDE_GENERATED})
+list(APPEND BONE_COMPILER_SOURCES ${BONE_PRELUDE_GENERATED})
 
-# The compiler library, linked by the `sol` binary and by the C tests.
-add_library(sol_compiler STATIC ${SOL_COMPILER_SOURCES})
-target_include_directories(sol_compiler PUBLIC include)
-if(SOL_ENABLE_WASM_BACKEND)
+# The compiler library, linked by the `bone` binary and by the C tests.
+add_library(bone_compiler STATIC ${BONE_COMPILER_SOURCES})
+target_include_directories(bone_compiler PUBLIC include)
+if(BONE_ENABLE_WASM_BACKEND)
     # Also linked into the emitter module below.
-    set_target_properties(sol_compiler PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    set_target_properties(bone_compiler PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
-if(SOL_BUILD_FUZZERS)
-    target_compile_options(sol_compiler PRIVATE
+if(BONE_BUILD_FUZZERS)
+    target_compile_options(bone_compiler PRIVATE
         -fsanitize=fuzzer-no-link,address,undefined
         -fno-omit-frame-pointer
     )
 endif()
-sol_configure_target(sol_compiler STRICT)
+bone_configure_target(bone_compiler STRICT)
 
-# `sol run` executes the interpreter on its own thread.
+# `bone run` executes the interpreter on its own thread.
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
-add_executable(sol src/main.c src/wasm_cli.c)
-target_link_libraries(sol PRIVATE sol_compiler Threads::Threads)
-if(SOL_ENABLE_WASM_BACKEND)
-    # The emitter, which links Binaryen, is a module `sol` loads only when it
+add_executable(bone src/main.c src/wasm_cli.c)
+target_link_libraries(bone PRIVATE bone_compiler Threads::Threads)
+if(BONE_ENABLE_WASM_BACKEND)
+    # The emitter, which links Binaryen, is a module `bone` loads only when it
     # emits Wasm: loading Binaryen costs about 150 ms, which every other
     # command (check, run without --wasm, running a built module) then skips.
-    # Running a module needs only Wasmtime, linked into `sol` itself.
-    add_library(sol_wasm_emit MODULE
+    # Running a module needs only Wasmtime, linked into `bone` itself.
+    add_library(bone_wasm_emit MODULE
         src/wasm_emit.c
         src/wasm_emit_body.c
         src/wasm_emit_data.c
         src/wasm_emit_runtime.c
         src/wasm_emit_types.c
     )
-    target_link_libraries(sol_wasm_emit PRIVATE sol_compiler sol_binaryen_dependency)
-    sol_configure_target(sol_wasm_emit STRICT)
-    target_sources(sol PRIVATE src/wasm_host.c src/wasm_emit_loader.c)
-    target_link_libraries(sol PRIVATE sol_wasmtime_dependency ${CMAKE_DL_LIBS})
-    target_compile_definitions(sol PRIVATE SOL_CLI_HAS_WASM=1
-        SOL_WASM_EMIT_MODULE="$<TARGET_FILE_NAME:sol_wasm_emit>")
-    add_dependencies(sol sol_wasm_emit)
+    target_link_libraries(bone_wasm_emit PRIVATE bone_compiler bone_binaryen_dependency)
+    bone_configure_target(bone_wasm_emit STRICT)
+    target_sources(bone PRIVATE src/wasm_host.c src/wasm_emit_loader.c)
+    target_link_libraries(bone PRIVATE bone_wasmtime_dependency ${CMAKE_DL_LIBS})
+    target_compile_definitions(bone PRIVATE BONE_CLI_HAS_WASM=1
+        BONE_WASM_EMIT_MODULE="$<TARGET_FILE_NAME:bone_wasm_emit>")
+    add_dependencies(bone bone_wasm_emit)
 endif()
-if(SOL_BUILD_FUZZERS)
-    target_link_options(sol PRIVATE -fsanitize=address,undefined)
+if(BONE_BUILD_FUZZERS)
+    target_link_options(bone PRIVATE -fsanitize=address,undefined)
 endif()
-sol_configure_target(sol)
+bone_configure_target(bone)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     set_source_files_properties(src/wasm_cli.c src/wasm_host.c src/wasm_emit_loader.c PROPERTIES
         COMPILE_OPTIONS "-Wshadow;-Wconversion")
 endif()
 
-if(SOL_BUILD_FUZZERS)
+if(BONE_BUILD_FUZZERS)
     add_subdirectory(fuzz)
 endif()
 
@@ -197,261 +197,261 @@ if(BUILD_TESTING)
     # The program corpus runner (tests/programs/run.py) needs Python.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-    # Labels: `unit` (C tests of the library), `cli` (scripts driving `sol`),
+    # Labels: `unit` (C tests of the library), `cli` (scripts driving `bone`),
     # `wasm` (needs the Wasm backend), plus `slow` for anything over about 10 s
     # in a Debug build. `ctest -LE slow` is the everyday run.
     # Timeouts are in seconds; sanitizer builds keep their historical allowance.
-    if(SOL_ENABLE_SANITIZERS)
-        set(SOL_TEST_TIMEOUT 180)
+    if(BONE_ENABLE_SANITIZERS)
+        set(BONE_TEST_TIMEOUT 180)
     else()
-        set(SOL_TEST_TIMEOUT 120)
+        set(BONE_TEST_TIMEOUT 120)
     endif()
-    set(SOL_SLOW_TEST_TIMEOUT 1800)
+    set(BONE_SLOW_TEST_TIMEOUT 1800)
 
-    # sol_add_test(<name> LABELS <label>... COMMAND <command> [<arg>...])
-    function(sol_add_test name)
+    # bone_add_test(<name> LABELS <label>... COMMAND <command> [<arg>...])
+    function(bone_add_test name)
         cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "LABELS;COMMAND")
         if(arg_UNPARSED_ARGUMENTS OR NOT arg_LABELS OR NOT arg_COMMAND)
-            message(FATAL_ERROR "sol_add_test(${name}) requires LABELS and COMMAND")
+            message(FATAL_ERROR "bone_add_test(${name}) requires LABELS and COMMAND")
         endif()
         add_test(NAME ${name} COMMAND ${arg_COMMAND})
         if("slow" IN_LIST arg_LABELS)
-            set(timeout ${SOL_SLOW_TEST_TIMEOUT})
+            set(timeout ${BONE_SLOW_TEST_TIMEOUT})
         else()
-            set(timeout ${SOL_TEST_TIMEOUT})
+            set(timeout ${BONE_TEST_TIMEOUT})
         endif()
         set_tests_properties(${name} PROPERTIES LABELS "${arg_LABELS}" TIMEOUT ${timeout})
     endfunction()
 
-    # sol_add_c_test(<name> LABELS <label>... [STEM <stem>] [STRICT])
+    # bone_add_c_test(<name> LABELS <label>... [STEM <stem>] [STRICT])
     # Builds tests/<stem>_tests.c (stem defaults to the test name) as
-    # sol_<stem>_tests against the compiler library and registers it.
-    function(sol_add_c_test name)
+    # bone_<stem>_tests against the compiler library and registers it.
+    function(bone_add_c_test name)
         cmake_parse_arguments(PARSE_ARGV 1 arg "STRICT" "STEM" "LABELS")
         if(arg_UNPARSED_ARGUMENTS)
-            message(FATAL_ERROR "sol_add_c_test(${name}): unexpected ${arg_UNPARSED_ARGUMENTS}")
+            message(FATAL_ERROR "bone_add_c_test(${name}): unexpected ${arg_UNPARSED_ARGUMENTS}")
         endif()
         if(NOT arg_STEM)
             set(arg_STEM ${name})
         endif()
-        set(target sol_${arg_STEM}_tests)
+        set(target bone_${arg_STEM}_tests)
         add_executable(${target} tests/${arg_STEM}_tests.c)
-        target_link_libraries(${target} PRIVATE sol_compiler)
+        target_link_libraries(${target} PRIVATE bone_compiler)
         target_compile_definitions(${target} PRIVATE
-            SOL_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+            BONE_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
         if(arg_STRICT)
-            sol_configure_target(${target} STRICT)
+            bone_configure_target(${target} STRICT)
         else()
-            sol_configure_target(${target})
+            bone_configure_target(${target})
         endif()
-        sol_add_test(${name} LABELS ${arg_LABELS} COMMAND ${target})
+        bone_add_test(${name} LABELS ${arg_LABELS} COMMAND ${target})
     endfunction()
 
     foreach(unit_test
         frontend compilation formatter sema typecheck effectcheck contract package
         ir interpreter inspection)
-        sol_add_c_test(${unit_test} LABELS unit)
+        bone_add_c_test(${unit_test} LABELS unit)
     endforeach()
-    sol_add_c_test(test_declarations STEM test_declaration LABELS unit)
-    sol_add_c_test(sha256 LABELS unit STRICT)
+    bone_add_c_test(test_declarations STEM test_declaration LABELS unit)
+    bone_add_c_test(sha256 LABELS unit STRICT)
 
-    if(SOL_ENABLE_WASM_BACKEND)
+    if(BONE_ENABLE_WASM_BACKEND)
         if(UNIX)
-            sol_add_test(wasm_backend_config_rejections LABELS wasm
+            bone_add_test(wasm_backend_config_rejections LABELS wasm
                 COMMAND ${CMAKE_COMMAND}
-                    -DSOL_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-                    -DSOL_CMAKE_GENERATOR=${CMAKE_GENERATOR}
-                    -DSOL_SHARED_LIBRARY_PREFIX=${CMAKE_SHARED_LIBRARY_PREFIX}
-                    -DSOL_SHARED_LIBRARY_SUFFIX=${CMAKE_SHARED_LIBRARY_SUFFIX}
+                    -DBONE_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+                    -DBONE_CMAKE_GENERATOR=${CMAKE_GENERATOR}
+                    -DBONE_SHARED_LIBRARY_PREFIX=${CMAKE_SHARED_LIBRARY_PREFIX}
+                    -DBONE_SHARED_LIBRARY_SUFFIX=${CMAKE_SHARED_LIBRARY_SUFFIX}
                     -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/wasm_backend_config_rejections
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_backend_config_rejections.cmake)
         endif()
-        # A Wasm-enabled `sol` loads the two Wasm libraries on every launch,
+        # A Wasm-enabled `bone` loads the two Wasm libraries on every launch,
         # which pushes run_cli (over a hundred launches) past 10 s.
-        set(SOL_RUN_CLI_LABELS cli slow)
+        set(BONE_RUN_CLI_LABELS cli slow)
     else()
-        set(SOL_RUN_CLI_LABELS cli)
+        set(BONE_RUN_CLI_LABELS cli)
     endif()
 
     if(UNIX)
-        add_executable(sol_cli_io_helper tests/cli_io_helper.c)
-        sol_configure_target(sol_cli_io_helper)
-        set(SOL_CLI_IO_HELPER $<TARGET_FILE:sol_cli_io_helper>)
+        add_executable(bone_cli_io_helper tests/cli_io_helper.c)
+        bone_configure_target(bone_cli_io_helper)
+        set(BONE_CLI_IO_HELPER $<TARGET_FILE:bone_cli_io_helper>)
     else()
-        set(SOL_CLI_IO_HELPER "")
+        set(BONE_CLI_IO_HELPER "")
     endif()
 
-    set(SOL_TESTS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    set(BONE_TESTS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
-    sol_add_test(cli_valid LABELS cli COMMAND sol check ${SOL_TESTS_DIR}/valid.sol)
-    sol_add_test(cli_mutable LABELS cli COMMAND sol check ${SOL_TESTS_DIR}/mutable.sol)
-    sol_add_test(cli_package_valid LABELS cli
-        COMMAND sol check ${SOL_TESTS_DIR}/packages/valid)
-    sol_add_test(cli_package_mutable LABELS cli
-        COMMAND sol check ${SOL_TESTS_DIR}/packages/mutable)
+    bone_add_test(cli_valid LABELS cli COMMAND bone check ${BONE_TESTS_DIR}/valid.bone)
+    bone_add_test(cli_mutable LABELS cli COMMAND bone check ${BONE_TESTS_DIR}/mutable.bone)
+    bone_add_test(cli_package_valid LABELS cli
+        COMMAND bone check ${BONE_TESTS_DIR}/packages/valid)
+    bone_add_test(cli_package_mutable LABELS cli
+        COMMAND bone check ${BONE_TESTS_DIR}/packages/mutable)
 
-    # sol_add_check_invalid_test(<name> <path under tests/> <expected diagnostic code>)
-    function(sol_add_check_invalid_test name source expected_code)
-        sol_add_test(${name} LABELS cli
+    # bone_add_check_invalid_test(<name> <path under tests/> <expected diagnostic code>)
+    function(bone_add_check_invalid_test name source expected_code)
+        bone_add_test(${name} LABELS cli
             COMMAND ${CMAKE_COMMAND}
-                -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-                -DSOL_SOURCE=${SOL_TESTS_DIR}/${source}
+                -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+                -DBONE_SOURCE=${BONE_TESTS_DIR}/${source}
                 -DEXPECTED_CODE=${expected_code}
-                -P ${SOL_TESTS_DIR}/check_invalid.cmake)
+                -P ${BONE_TESTS_DIR}/check_invalid.cmake)
     endfunction()
-    sol_add_check_invalid_test(cli_package_private_import packages/private_import SOL-RESOLVE-010)
-    sol_add_check_invalid_test(cli_package_missing_import packages/missing_import SOL-RESOLVE-008)
-    sol_add_check_invalid_test(cli_package_duplicate packages/duplicate SOL-RESOLVE-001)
+    bone_add_check_invalid_test(cli_package_private_import packages/private_import BONE-RESOLVE-010)
+    bone_add_check_invalid_test(cli_package_missing_import packages/missing_import BONE-RESOLVE-008)
+    bone_add_check_invalid_test(cli_package_duplicate packages/duplicate BONE-RESOLVE-001)
     # Path dependencies between packages: tests/packages/dependencies.
-    sol_add_test(cli_dependency_transitive_build LABELS cli
-        COMMAND sol check ${SOL_TESTS_DIR}/packages/dependencies/middle)
-    sol_add_check_invalid_test(cli_dependency_private
-        packages/dependencies/private SOL-RESOLVE-010)
-    sol_add_check_invalid_test(cli_dependency_unknown_name
-        packages/dependencies/unknown_name SOL-RESOLVE-008)
-    sol_add_check_invalid_test(cli_dependency_not_transitive
-        packages/dependencies/transitive SOL-RESOLVE-008)
-    sol_add_check_invalid_test(cli_dependency_module_collision
-        packages/dependencies/module_collision SOL-RESOLVE-015)
-    sol_add_check_invalid_test(cli_dependency_coherence
-        packages/dependencies/coherence SOL-TYPE-040)
-    # sol_add_load_error_test(<name> <package under tests/packages/dependencies> <message regex>)
-    function(sol_add_load_error_test name package expected_message)
-        sol_add_test(${name} LABELS cli
+    bone_add_test(cli_dependency_transitive_build LABELS cli
+        COMMAND bone check ${BONE_TESTS_DIR}/packages/dependencies/middle)
+    bone_add_check_invalid_test(cli_dependency_private
+        packages/dependencies/private BONE-RESOLVE-010)
+    bone_add_check_invalid_test(cli_dependency_unknown_name
+        packages/dependencies/unknown_name BONE-RESOLVE-008)
+    bone_add_check_invalid_test(cli_dependency_not_transitive
+        packages/dependencies/transitive BONE-RESOLVE-008)
+    bone_add_check_invalid_test(cli_dependency_module_collision
+        packages/dependencies/module_collision BONE-RESOLVE-015)
+    bone_add_check_invalid_test(cli_dependency_coherence
+        packages/dependencies/coherence BONE-TYPE-040)
+    # bone_add_load_error_test(<name> <package under tests/packages/dependencies> <message regex>)
+    function(bone_add_load_error_test name package expected_message)
+        bone_add_test(${name} LABELS cli
             COMMAND ${CMAKE_COMMAND}
-                -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-                -DSOL_SOURCE=${SOL_TESTS_DIR}/packages/dependencies/${package}
+                -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+                -DBONE_SOURCE=${BONE_TESTS_DIR}/packages/dependencies/${package}
                 "-DEXPECTED_MESSAGE=${expected_message}"
-                -P ${SOL_TESTS_DIR}/packages/check_load_error.cmake)
+                -P ${BONE_TESTS_DIR}/packages/check_load_error.cmake)
     endfunction()
-    sol_add_load_error_test(cli_dependency_missing missing
-        "[^\n]*/missing/sol.package:1: cannot find dependency 'lib' at '[^']*/nowhere'")
-    sol_add_load_error_test(cli_dependency_cycle cycle
-        "[^\n]*/cycle_back/sol.package:1: dependency 'start' at '[^']*/cycle' forms a cycle")
-    sol_add_load_error_test(cli_dependency_malformed malformed
-        "[^\n]*/malformed/sol.package:2: expected 'dependency NAME = \"PATH\"'")
-    sol_add_load_error_test(cli_dependency_duplicate_name duplicate_name
-        "[^\n]*/duplicate_name/sol.package:2: dependency 'lib' is declared twice")
-    sol_add_check_invalid_test(cli_invalid invalid.sol SOL-PARSE-004)
-    sol_add_check_invalid_test(cli_unresolved unresolved.sol SOL-RESOLVE-002)
-    sol_add_check_invalid_test(cli_type_error invalid_type.sol SOL-TYPE-002)
-    sol_add_check_invalid_test(cli_effect_error invalid_effect.sol SOL-EFFECT-002)
-    sol_add_check_invalid_test(cli_authority_error invalid_authority.sol SOL-EFFECT-010)
-    sol_add_check_invalid_test(cli_ownership_error invalid_ownership.sol SOL-OWNERSHIP-001)
-    sol_add_check_invalid_test(cli_borrow_error invalid_borrow.sol SOL-OWNERSHIP-002)
-    sol_add_test(cli_diagnostic_limit LABELS cli
+    bone_add_load_error_test(cli_dependency_missing missing
+        "[^\n]*/missing/bone.package:1: cannot find dependency 'lib' at '[^']*/nowhere'")
+    bone_add_load_error_test(cli_dependency_cycle cycle
+        "[^\n]*/cycle_back/bone.package:1: dependency 'start' at '[^']*/cycle' forms a cycle")
+    bone_add_load_error_test(cli_dependency_malformed malformed
+        "[^\n]*/malformed/bone.package:2: expected 'dependency NAME = \"PATH\"'")
+    bone_add_load_error_test(cli_dependency_duplicate_name duplicate_name
+        "[^\n]*/duplicate_name/bone.package:2: dependency 'lib' is declared twice")
+    bone_add_check_invalid_test(cli_invalid invalid.bone BONE-PARSE-004)
+    bone_add_check_invalid_test(cli_unresolved unresolved.bone BONE-RESOLVE-002)
+    bone_add_check_invalid_test(cli_type_error invalid_type.bone BONE-TYPE-002)
+    bone_add_check_invalid_test(cli_effect_error invalid_effect.bone BONE-EFFECT-002)
+    bone_add_check_invalid_test(cli_authority_error invalid_authority.bone BONE-EFFECT-010)
+    bone_add_check_invalid_test(cli_ownership_error invalid_ownership.bone BONE-OWNERSHIP-001)
+    bone_add_check_invalid_test(cli_borrow_error invalid_borrow.bone BONE-OWNERSHIP-002)
+    bone_add_test(cli_diagnostic_limit LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DWASM_ENABLED=${SOL_ENABLE_WASM_BACKEND}
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DWASM_ENABLED=${BONE_ENABLE_WASM_BACKEND}
             -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/diagnostic_limit_cli
-            -P ${SOL_TESTS_DIR}/diagnostic_limit_cli.cmake)
+            -P ${BONE_TESTS_DIR}/diagnostic_limit_cli.cmake)
 
     foreach(formatter_cli_case stdout check commas rewrite malformed_directory symlink exclusive_options)
-        sol_add_test(formatter_cli_${formatter_cli_case} LABELS cli
+        bone_add_test(formatter_cli_${formatter_cli_case} LABELS cli
             COMMAND ${CMAKE_COMMAND}
                 -DCASE=${formatter_cli_case}
-                -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-                -DFIXTURE_DIR=${SOL_TESTS_DIR}/formatter_cli
+                -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+                -DFIXTURE_DIR=${BONE_TESTS_DIR}/formatter_cli
                 -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/formatter_cli/${formatter_cli_case}
-                -P ${SOL_TESTS_DIR}/formatter_cli/test_formatter_cli.cmake)
+                -P ${BONE_TESTS_DIR}/formatter_cli/test_formatter_cli.cmake)
     endforeach()
-    sol_add_test(test_cli LABELS cli
+    bone_add_test(test_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/test_cli
-            -DRUN_FIXTURE=${SOL_TESTS_DIR}/run_cli/console.sol
-            -DRUN_NONZERO_FIXTURE=${SOL_TESTS_DIR}/run_cli/exit_42.sol
-            -DCLI_IO_HELPER=${SOL_CLI_IO_HELPER}
-            -P ${SOL_TESTS_DIR}/test_cli/test_test_cli.cmake)
-    if(SOL_ENABLE_WASM_BACKEND)
-        sol_add_test(run_module_cli LABELS cli wasm
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/test_cli
+            -DRUN_FIXTURE=${BONE_TESTS_DIR}/run_cli/console.bone
+            -DRUN_NONZERO_FIXTURE=${BONE_TESTS_DIR}/run_cli/exit_42.bone
+            -DCLI_IO_HELPER=${BONE_CLI_IO_HELPER}
+            -P ${BONE_TESTS_DIR}/test_cli/test_test_cli.cmake)
+    if(BONE_ENABLE_WASM_BACKEND)
+        bone_add_test(run_module_cli LABELS cli wasm
             COMMAND ${CMAKE_COMMAND}
-                -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-                -DFIXTURE_DIR=${SOL_TESTS_DIR}/run_cli
+                -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+                -DFIXTURE_DIR=${BONE_TESTS_DIR}/run_cli
                 -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/run_module_cli
-                -P ${SOL_TESTS_DIR}/run_cli/test_run_module.cmake)
+                -P ${BONE_TESTS_DIR}/run_cli/test_run_module.cmake)
     endif()
-    sol_add_test(run_cli LABELS ${SOL_RUN_CLI_LABELS}
+    bone_add_test(run_cli LABELS ${BONE_RUN_CLI_LABELS}
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/run_cli
-            -P ${SOL_TESTS_DIR}/run_cli/test_run_cli.cmake)
-    sol_add_test(contracts_cli LABELS cli
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/run_cli
+            -P ${BONE_TESTS_DIR}/run_cli/test_run_cli.cmake)
+    bone_add_test(contracts_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/contracts_cli
-            -P ${SOL_TESTS_DIR}/contracts_cli/test_contracts_cli.cmake)
-    sol_add_test(diff_cli LABELS cli
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/contracts_cli
+            -P ${BONE_TESTS_DIR}/contracts_cli/test_contracts_cli.cmake)
+    bone_add_test(diff_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/diff_cli
-            -P ${SOL_TESTS_DIR}/diff_cli/test_diff_cli.cmake)
-    sol_add_test(patch_cli LABELS cli
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/diff_cli
+            -P ${BONE_TESTS_DIR}/diff_cli/test_diff_cli.cmake)
+    bone_add_test(patch_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/patch_cli
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/patch_cli
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/patch_cli_work
-            -P ${SOL_TESTS_DIR}/patch_cli/test_patch_cli.cmake)
-    sol_add_test(merge_cli LABELS cli
+            -P ${BONE_TESTS_DIR}/patch_cli/test_patch_cli.cmake)
+    bone_add_test(merge_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/merge_cli
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/merge_cli
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/merge_cli_work
-            -P ${SOL_TESTS_DIR}/merge_cli/test_merge_cli.cmake)
-    sol_add_test(merge_git LABELS cli
+            -P ${BONE_TESTS_DIR}/merge_cli/test_merge_cli.cmake)
+    bone_add_test(merge_git LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/merge_cli
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/merge_cli
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/merge_git_work
-            -P ${SOL_TESTS_DIR}/merge_cli/test_merge_git.cmake)
-    sol_add_test(inspection_cli LABELS cli
+            -P ${BONE_TESTS_DIR}/merge_cli/test_merge_git.cmake)
+    bone_add_test(inspection_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DSOURCE_FILE=${SOL_TESTS_DIR}/valid.sol
-            -DINVALID_FILE=${SOL_TESTS_DIR}/invalid.sol
-            -P ${SOL_TESTS_DIR}/inspection_cli/test_inspection_cli.cmake)
-    sol_add_test(e6_conformance LABELS cli
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DSOURCE_FILE=${BONE_TESTS_DIR}/valid.bone
+            -DINVALID_FILE=${BONE_TESTS_DIR}/invalid.bone
+            -P ${BONE_TESTS_DIR}/inspection_cli/test_inspection_cli.cmake)
+    bone_add_test(e6_conformance LABELS cli
         COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DPACKAGE_DIR=${SOL_TESTS_DIR}/conformance/e6
-            -P ${SOL_TESTS_DIR}/conformance/test_e6_conformance.cmake)
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DPACKAGE_DIR=${BONE_TESTS_DIR}/conformance/e6
+            -P ${BONE_TESTS_DIR}/conformance/test_e6_conformance.cmake)
 
     # The program corpus: language behavior, checked on both back ends. Each
-    # corpus test runs `sol` in SOL_TEST_JOBS worker processes and tells CTest
+    # corpus test runs `bone` in BONE_TEST_JOBS worker processes and tells CTest
     # so, so `ctest -j N` does not run it alongside N other tests. In a Wasm
     # build programs_wasm checks every interpreter run against its expected
     # output before comparing the module with it, so it replaces
     # programs_interpreter there.
-    cmake_host_system_information(RESULT SOL_HOST_CORES QUERY NUMBER_OF_LOGICAL_CORES)
-    set(SOL_TEST_JOBS ${SOL_HOST_CORES} CACHE STRING
+    cmake_host_system_information(RESULT BONE_HOST_CORES QUERY NUMBER_OF_LOGICAL_CORES)
+    set(BONE_TEST_JOBS ${BONE_HOST_CORES} CACHE STRING
         "Worker processes the program corpus tests use")
-    if(SOL_ENABLE_WASM_BACKEND)
-        set(SOL_CORPUS_TESTS programs_wasm programs_wasm_optimized)
-        sol_add_test(programs_wasm LABELS cli wasm
-            COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
-                --sol $<TARGET_FILE:sol> --jobs ${SOL_TEST_JOBS} --wasm)
+    if(BONE_ENABLE_WASM_BACKEND)
+        set(BONE_CORPUS_TESTS programs_wasm programs_wasm_optimized)
+        bone_add_test(programs_wasm LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
+                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} --wasm)
         # The same comparison with Binaryen's optimizer (`-O`); slow, so the
         # everyday `ctest -LE slow` leaves it to the full Wasm suite.
-        sol_add_test(programs_wasm_optimized LABELS cli wasm slow
-            COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
-                --sol $<TARGET_FILE:sol> --jobs ${SOL_TEST_JOBS} --wasm-optimized)
+        bone_add_test(programs_wasm_optimized LABELS cli wasm slow
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
+                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} --wasm-optimized)
     else()
-        set(SOL_CORPUS_TESTS programs_interpreter)
-        sol_add_test(programs_interpreter LABELS cli
-            COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
-                --sol $<TARGET_FILE:sol> --jobs ${SOL_TEST_JOBS})
+        set(BONE_CORPUS_TESTS programs_interpreter)
+        bone_add_test(programs_interpreter LABELS cli
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
+                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS})
     endif()
-    # The JavaScript host (host/sol.mjs) runs some corpus programs' built modules
+    # The JavaScript host (host/bone.mjs) runs some corpus programs' built modules
     # under Node, when Node is installed.
-    find_program(SOL_NODE_EXECUTABLE node)
-    if(SOL_ENABLE_WASM_BACKEND AND SOL_NODE_EXECUTABLE)
-        sol_add_test(programs_js_host LABELS cli wasm
-            COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/js_host.py
-                --sol $<TARGET_FILE:sol> --node ${SOL_NODE_EXECUTABLE})
+    find_program(BONE_NODE_EXECUTABLE node)
+    if(BONE_ENABLE_WASM_BACKEND AND BONE_NODE_EXECUTABLE)
+        bone_add_test(programs_js_host LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/js_host.py
+                --bone $<TARGET_FILE:bone> --node ${BONE_NODE_EXECUTABLE})
     endif()
     # Its time grows with every new case; give it room beyond the unit-test limit.
-    set_tests_properties(${SOL_CORPUS_TESTS} PROPERTIES
-        PROCESSORS ${SOL_TEST_JOBS} TIMEOUT 900)
+    set_tests_properties(${BONE_CORPUS_TESTS} PROPERTIES
+        PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
 endif()

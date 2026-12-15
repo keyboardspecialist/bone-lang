@@ -90,9 +90,9 @@ Why there was no saving, in order of weight:
    Source arm's total, so the 60% threshold could not have been met on these
    packages by any view. I set that threshold without doing this sum; it was
    wrong for materials of this size.
-2. **The view given was not compact.** `sol contracts --all --targets` came to
+2. **The view given was not compact.** `bone contracts --all --targets` came to
    67–71% of the source bytes. The target and fingerprint lines that `show` and
-   `sol patch` need are 38% of that view. Without them the view is 42–44% of
+   `bone patch` need are 38% of that view. Without them the view is 42–44% of
    the source, and the public-only view is 35–39%.
 3. **Bodies were opened in every run**, which brought the bytes read to 92% of
    the source, and each `show` call costs a tool call on top of its output.
@@ -136,7 +136,7 @@ are the subjects' own statements, not measurements.
   (tests moved to another module, literals in place of a new function, logic
   written inline). Two wanted a query for every `match` or `recover` on an
   enum before adding a variant.
-- **`sol diff` summary.** One reviewer found "contracts: 1 compatible"
+- **`bone diff` summary.** One reviewer found "contracts: 1 compatible"
   misleading next to a failure line that said callers may break. The patch
   reports in `results/results.json` also show the known fault where the summary
   says "implementation: unchanged" for a declaration whose contract and body
@@ -178,13 +178,13 @@ the result:
 The pilot does not need repeating as it stands; another 54 runs on these
 materials would give the same two answers. What it shows should change first:
 
-1. **`sol diff` has to say something about bodies.** Show the old and new body
+1. **`bone diff` has to say something about bodies.** Show the old and new body
    of a declaration whose implementation changed, and run the two versions
    against each other on inputs generated from `requires` (already listed under
    C2 and C6). Until then every review needs the implementation.
 2. **Take the target lines out of the default view.** Fetch targets and
    fingerprints only for the declarations a patch touches.
-3. **Show imports and constant values in the view, and let `sol patch` add a
+3. **Show imports and constant values in the view, and let `bone patch` add a
    `use` line.**
 4. **A second experiment needs packages where reading everything is
    expensive** (thousands of lines, not hundreds), tasks hard enough that the
@@ -192,13 +192,13 @@ materials would give the same two answers. What it shows should change first:
    runs per cell, and a token measure taken net of overhead with a threshold
    worked out from the materials' sizes before the runs.
 
-## After the pilot: the review changes run through `sol diff`
+## After the pilot: the review changes run through `bone diff`
 
 Not part of the pilot and not a rerun of it: no subject saw this output. The
-first item above is done. `sol diff` now runs each changed function of the new
+first item above is done. `bone diff` now runs each changed function of the new
 version against its own contract on generated inputs, and runs the old and new
 version of every function against each other. This is what it reports for the
-eighteen review changes (`sol diff packages/<name>
+eighteen review changes (`bone diff packages/<name>
 tasks/<name>/reviews/<id>/after`), next to the verdict fixed before the runs.
 A count such as 26/200 means 26 of 200 generated inputs. "As before" means
 the old version broke the same contract on the same input, so the break is

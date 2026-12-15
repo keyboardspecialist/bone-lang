@@ -1,2 +1,2 @@
-failure_rejected_syntax/unreachable_arm.sol:17:9: error[SOL-MATCH-001]: recover arm is structurally unreachable
-failure_rejected_syntax/unreachable_arm.sol:25:9: error[SOL-MATCH-001]: recover arm is structurally unreachable
+failure_rejected_syntax/unreachable_arm.bone:17:9: error[BONE-MATCH-001]: recover arm is structurally unreachable
+failure_rejected_syntax/unreachable_arm.bone:25:9: error[BONE-MATCH-001]: recover arm is structurally unreachable

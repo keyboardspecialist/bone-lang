@@ -1,4 +1,4 @@
-$ sol run . -- ann 1 60
+$ bone run . -- ann 1 60
 exit status 2
 -- stdout
 error: no hourly rate for ann

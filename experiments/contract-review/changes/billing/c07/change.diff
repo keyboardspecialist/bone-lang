@@ -1,6 +1,6 @@
-diff -ruN before/payments.sol after/payments.sol
---- before/payments.sol
-+++ after/payments.sol
+diff -ruN before/payments.bone after/payments.bone
+--- before/payments.bone
++++ after/payments.bone
 @@ -6,6 +6,7 @@
  use billing.invoices.balance_due
  use billing.invoices.exposure

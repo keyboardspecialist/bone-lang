@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "own_console",
-      "program": "own_console.sol",
+      "program": "own_console.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-003] prelude_own_declarations_win/own_console.sol: the host supplies only the capabilities Console and Configuration\n"
+      "stderr": "bone: application error [BONE-RUN-003] prelude_own_declarations_win/own_console.bone: the host supplies only the capabilities Console and Configuration\n"
     },
     {
       "name": "own_generic_length",
-      "program": "own_generic_length.sol",
+      "program": "own_generic_length.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "1000\n",
@@ -18,7 +18,7 @@
     },
     {
       "name": "own_get",
-      "program": "own_get.sol",
+      "program": "own_get.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "3699\n",
@@ -26,7 +26,7 @@
     },
     {
       "name": "own_keys",
-      "program": "own_keys.sol",
+      "program": "own_keys.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "372\n",
@@ -34,7 +34,7 @@
     },
     {
       "name": "own_length",
-      "program": "own_length.sol",
+      "program": "own_length.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "2\n",
@@ -42,14 +42,14 @@
     },
     {
       "name": "own_length_hides_prelude_overloads",
-      "program": "own_length_hides_prelude_overloads.sol",
+      "program": "own_length_hides_prelude_overloads.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_own_declarations_win/own_length_hides_prelude_overloads.sol:10:19: error[SOL-TYPE-005]: function argument type does not match parameter type\n"
+      "stderr": "prelude_own_declarations_win/own_length_hides_prelude_overloads.bone:10:19: error[BONE-TYPE-005]: function argument type does not match parameter type\n"
     },
     {
       "name": "own_list_type",
-      "program": "own_list_type.sol",
+      "program": "own_list_type.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "373\n",
@@ -57,14 +57,14 @@
     },
     {
       "name": "own_list_type_in_annotation",
-      "program": "own_list_type_in_annotation.sol",
+      "program": "own_list_type_in_annotation.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_own_declarations_win/own_list_type_in_annotation.sol:7:5: error[SOL-TYPE-002]: initializer does not have the binding's declared type\n"
+      "stderr": "prelude_own_declarations_win/own_list_type_in_annotation.bone:7:5: error[BONE-TYPE-002]: initializer does not have the binding's declared type\n"
     },
     {
       "name": "own_map_type",
-      "program": "own_map_type.sol",
+      "program": "own_map_type.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "74\n",
@@ -72,7 +72,7 @@
     },
     {
       "name": "own_option_record",
-      "program": "own_option_record.sol",
+      "program": "own_option_record.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "74\n",
@@ -80,7 +80,7 @@
     },
     {
       "name": "own_remove",
-      "program": "own_remove.sol",
+      "program": "own_remove.bone",
       "args": ["37"],
       "status": 0,
       "stdout": "11\n",

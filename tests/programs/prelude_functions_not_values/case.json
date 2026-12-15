@@ -3,49 +3,49 @@
   "runs": [
     {
       "name": "length_assigned",
-      "program": "length_assigned.sol",
+      "program": "length_assigned.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_not_values/length_assigned.sol:14:9: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_not_values/length_assigned.bone:14:9: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "length_bound",
-      "program": "length_bound.sol",
+      "program": "length_bound.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_not_values/length_bound.sol:13:13: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_not_values/length_bound.bone:13:13: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "length_passed",
-      "program": "length_passed.sol",
+      "program": "length_passed.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_not_values/length_passed.sol:13:18: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_not_values/length_passed.bone:13:18: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "length_stored",
-      "program": "length_stored.sol",
+      "program": "length_stored.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_not_values/length_stored.sol:13:35: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_not_values/length_stored.bone:13:35: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "to_int_bound",
-      "program": "to_int_bound.sol",
+      "program": "to_int_bound.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_not_values/to_int_bound.sol:13:13: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_not_values/to_int_bound.bone:13:13: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "to_text_bound",
-      "program": "to_text_bound.sol",
+      "program": "to_text_bound.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_not_values/to_text_bound.sol:13:13: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_not_values/to_text_bound.bone:13:13: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "wrapped_is_a_value",
-      "program": "wrapped_is_a_value.sol",
+      "program": "wrapped_is_a_value.bone",
       "args": ["1"],
       "status": 0,
       "stdout": "53\n",

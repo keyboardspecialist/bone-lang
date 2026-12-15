@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "first_return_holds",
@@ -13,14 +13,14 @@
       "args": ["2", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.sol:4:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.bone:4:11: ensures contract was not satisfied\n"
     },
     {
       "name": "implicit_result_violates",
       "args": ["3", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.sol:4:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.bone:4:11: ensures contract was not satisfied\n"
     },
     {
       "name": "final_return_holds",

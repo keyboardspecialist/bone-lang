@@ -1,3 +1,3 @@
-failure_rejected_syntax/try_not_call.sol:13:12: error[SOL-PARSE-027]: 'try' must be written directly before a call or a record update
-failure_rejected_syntax/try_not_call.sol:17:12: error[SOL-PARSE-027]: 'try' must be written directly before a call or a record update
-failure_rejected_syntax/try_not_call.sol:21:12: error[SOL-PARSE-027]: 'try' must be written directly before a call or a record update
+failure_rejected_syntax/try_not_call.bone:13:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+failure_rejected_syntax/try_not_call.bone:17:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+failure_rejected_syntax/try_not_call.bone:21:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update

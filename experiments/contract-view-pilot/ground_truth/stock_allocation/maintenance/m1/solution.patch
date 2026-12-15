@@ -1,4 +1,4 @@
-sol-patch 1
+bone-patch 1
 
 replace allocation.plan::OrderError
 base fp:efa474cf6976f944

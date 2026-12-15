@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "sorts",
@@ -27,7 +27,7 @@
       "args": ["unsorted", "1", "3", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_sorted_insert/main.sol:9:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] quantifier_sorted_insert/main.bone:9:12: requires contract was not satisfied\n"
     },
     {
       "name": "buggy_with_descending_input_succeeds",
@@ -39,7 +39,7 @@
       "name": "buggy_violates_ensures",
       "args": ["buggy", "5", "2", "9"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] quantifier_sorted_insert/main.sol:35:5: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] quantifier_sorted_insert/main.bone:35:5: ensures contract was not satisfied\n"
     }
   ]
 }

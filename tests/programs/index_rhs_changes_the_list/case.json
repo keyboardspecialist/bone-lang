@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "compound_uses_old_element",
@@ -27,7 +27,7 @@
       "args": ["2", "7"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_rhs_changes_the_list/main.sol:29:9: index 2 is out of range for a list of length 1\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_rhs_changes_the_list/main.bone:29:9: index 2 is out of range for a list of length 1\n"
     },
     {
       "name": "value_grows_the_list",
@@ -41,7 +41,7 @@
       "args": ["4", "6"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_rhs_changes_the_list/main.sol:46:5: index 1 is out of range for a list of length 1\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_rhs_changes_the_list/main.bone:46:5: index 1 is out of range for a list of length 1\n"
     }
   ]
 }

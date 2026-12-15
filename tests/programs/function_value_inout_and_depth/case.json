@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "inout_through_values",
@@ -14,14 +14,14 @@
       "max_depth": 50,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] function_value_inout_and_depth/main.sol:17:16: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] function_value_inout_and_depth/main.bone:17:16: call depth limit exceeded\n"
     },
     {
       "name": "overflow_in_callback",
       "args": ["9223372036854775806", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] function_value_inout_and_depth/main.sol:4:5: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] function_value_inout_and_depth/main.bone:4:5: checked Int64 arithmetic overflow\n"
     }
   ]
 }

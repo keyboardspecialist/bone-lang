@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "value_both_succeed",
@@ -13,14 +13,14 @@
       "args": ["1", "60"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.sol:8:22: unhandled failure: QuotaError.exceeded(20)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.bone:8:22: unhandled failure: QuotaError.exceeded(20)\n"
     },
     {
       "name": "value_first_call_fails",
       "args": ["1", "101"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.sol:8:22: unhandled failure: QuotaError.exceeded(1)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.bone:8:22: unhandled failure: QuotaError.exceeded(1)\n"
     },
     {
       "name": "value_recovered_success",
@@ -48,7 +48,7 @@
       "args": ["3", "100"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.sol:8:22: unhandled failure: QuotaError.exceeded(1)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.bone:8:22: unhandled failure: QuotaError.exceeded(1)\n"
     },
     {
       "name": "row_parameter_recovered_success",

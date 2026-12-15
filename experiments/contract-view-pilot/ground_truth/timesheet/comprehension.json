@@ -43,7 +43,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q2/probe.sol",
+        "file": "probes/q2/probe.bone",
         "expect": {
           "D": "out of range"
         }
@@ -63,7 +63,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q3/probe.sol"
+        "file": "probes/q3/probe.bone"
       },
       "derivation": "There are no weekend minutes (those are the minutes on days 6 and 7), so `payslip` ensures regular + overtime == M, regular <= T, and overtime == 0 || regular == T. Overtime 0 would need regular == M > T, which is excluded, so regular == T and overtime == M - T.",
       "view_quotes": [
@@ -83,7 +83,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q4/probe.sol"
+        "file": "probes/q4/probe.bone"
       },
       "derivation": "Its `fails` block has the single pattern line `over_daily_limit(_, _, _)`, so any other error from the body would be a defect, not a failure; it does fail with `over_daily_limit` (its effects row is `fails<SheetError>` and its documentation describes the check).",
       "view_quotes": [
@@ -131,7 +131,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q6/probe.sol"
+        "file": "probes/q6/probe.bone"
       },
       "about": [
         "payroll.pay::pay_for"
@@ -144,7 +144,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q7/probe.sol"
+        "file": "probes/q7/probe.bone"
       },
       "about": [
         "payroll.pay::payslip",
@@ -158,7 +158,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q8/probe.sol"
+        "file": "probes/q8/probe.bone"
       },
       "about": [
         "payroll.sheet::check_daily_limit"
@@ -201,7 +201,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q10/probe.sol",
+        "file": "probes/q10/probe.bone",
         "expect": {
           "D": "requires contract was not satisfied"
         }

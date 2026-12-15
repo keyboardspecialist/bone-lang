@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       booking.calendar::utilization  (public)
     effects removed:     pure
     requires removed:    get(calendar.hours, room) != Option.none

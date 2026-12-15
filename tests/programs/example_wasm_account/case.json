@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "credit",
@@ -20,21 +20,21 @@
       "args": ["500", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] example_wasm_account/main.sol:5:15: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] example_wasm_account/main.bone:5:15: ensures contract was not satisfied\n"
     },
     {
       "name": "overflow",
       "args": ["9223372036854775807", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] example_wasm_account/main.sol:6:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] example_wasm_account/main.bone:6:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "debit_rejected_json",
       "args": ["500", "-1"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"example_wasm_account/main.sol\",\"offset\":152}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"example_wasm_account/main.bone\",\"offset\":152}}\n",
       "stderr": ""
     }
   ]

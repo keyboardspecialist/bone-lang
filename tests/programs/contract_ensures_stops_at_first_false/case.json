@@ -1,11 +1,11 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "default",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures_stops_at_first_false/main.sol:5:5: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_ensures_stops_at_first_false/main.bone:5:5: ensures contract was not satisfied\n"
     }
   ]
 }

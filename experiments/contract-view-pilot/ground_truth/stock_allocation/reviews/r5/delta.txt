@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       allocation.plan::allocate  (public)
     ensures removed:     valid_stock(stock)
     ensures removed:     total_units(stock) == total_units(old(stock)) - sum outcome in result { allocated_units(outcome) }

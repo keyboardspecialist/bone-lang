@@ -1,6 +1,6 @@
-# Merging Sol code by declaration
+# Merging Bone code by declaration
 
-`sol merge` and `sol merge-file` combine two changes by what they do to
+`bone merge` and `bone merge-file` combine two changes by what they do to
 declarations instead of by lines of text. A conflict is a statement about the
 program: "both sides changed `shop.catalog::discount`", "ours removed
 `unused_helper` and theirs changed it", or "the merged package does not check
@@ -10,7 +10,7 @@ text hunks.
 ## How a merge decides
 
 Both commands match top-level declarations of base, ours and theirs by
-identity, as `sol diff` does: the `@stable` token when one is declared, else
+identity, as `bone diff` does: the `@stable` token when one is declared, else
 kind, module and name. A declaration's text is its formatter-normalized
 source, including the `///` doc comments directly above it.
 
@@ -48,26 +48,26 @@ Placement:
   to the file header or the end of the file) and come from ours unless only
   theirs changed them.
 
-## Package mode: `sol merge`
+## Package mode: `bone merge`
 
 ```sh
-sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>
+bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory>
 ```
 
-Each input is a package directory or a single `.sol` file (all three of the
-same kind). All three are compiled like `sol check`; if one does not check, the
+Each input is a package directory or a single `.bone` file (all three of the
+same kind). All three are compiled like `bone check`; if one does not check, the
 command names it, shows its diagnostics and exits 1.
 
 When no declaration conflicts, the merged files are formatted and the merged
 package is compiled from memory. If it checks, it is written to the output
 directory and the command prints one line per declaration taken from theirs,
-added, removed or moved, the files written, and the `sol diff --no-source
+added, removed or moved, the files written, and the `bone diff --no-source
 --no-behavior` report from base to the merged package. The output directory must not exist yet, be empty, or be
 ours' own package directory; in the last case only the files that change are
 rewritten, all of them or none. `--dry-run` reports the same without writing
 (and `-o` may then be omitted).
 
-Only the package's `.sol` files are merged. Its manifest, `sol.package`, is
+Only the package's `.bone` files are merged. Its manifest, `bone.package`, is
 not: the merged package is checked with the dependencies that ours' manifest
 names, and a merge written to a new directory does not copy the manifest.
 
@@ -81,7 +81,7 @@ call that uses the old one.
 
 Conflicts are reported on standard output, one block per conflicting
 declaration: its kind and `module::name`, what each side did, and each side's
-contract delta against base in the wording of `sol diff` (for a declaration
+contract delta against base in the wording of `bone diff` (for a declaration
 both sides added, theirs is compared with ours). A summary count ends the
 report and nothing is written.
 
@@ -89,10 +89,10 @@ Exit status: 0 merged (and written unless `--dry-run`); 1 conflicts, a merged
 package that does not check, an input that does not check, or a write failure;
 2 invalid arguments.
 
-## Single-file mode and git: `sol merge-file`
+## Single-file mode and git: `bone merge-file`
 
 ```sh
-sol merge-file <base> <ours> <theirs> [<path-label>]
+bone merge-file <base> <ours> <theirs> [<path-label>]
 ```
 
 The same declaration-level merge for one file, but parse-only: during a git
@@ -124,26 +124,26 @@ declaration and an empty other side.
 Tell git which files use the driver, in `.gitattributes`:
 
 ```text
-*.sol merge=sol
+*.bone merge=bone
 ```
 
 and define the driver (per repository, or with `--global`):
 
 ```sh
-git config merge.sol.name "Sol declaration-level merge"
-git config merge.sol.driver "sol merge-file %O %A %B %P"
+git config merge.bone.name "Bone declaration-level merge"
+git config merge.bone.driver "bone merge-file %O %A %B %P"
 ```
 
 Git remains the transport and the history store: it still finds the merge
 base, stores the commits and moves them between repositories, and `git merge`
 and `git rebase` work as before. What changes is that git's line-based merge is
-no longer used for Sol files; git hands the three versions of each `.sol` file
-to `sol merge-file`, which writes the result into the working tree. Without the
+no longer used for Bone files; git hands the three versions of each `.bone` file
+to `bone merge-file`, which writes the result into the working tree. Without the
 driver definition git silently falls back to its line merge, so define it in
 every clone.
 
-Because single-file mode cannot see across files, **run `sol check` (or `sol
-test`) after every git merge or rebase**, or merge the packages with `sol merge`
+Because single-file mode cannot see across files, **run `bone check` (or `bone
+test`) after every git merge or rebase**, or merge the packages with `bone merge`
 instead. A change to a signature in one file and a new call of the old
 signature in another file both merge cleanly file by file and are only caught
 by checking the package.

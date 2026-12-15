@@ -43,7 +43,7 @@
     },
     {
       "id": "q5",
-      "question": "The program is run as `sol run <package> -- ann 1 60` with no `--config` settings at all. What exit status does it return?",
+      "question": "The program is run as `bone run <package> -- ann 1 60` with no `--config` settings at all. What exit status does it return?",
       "options": {
         "A": "0",
         "B": "1",
@@ -83,7 +83,7 @@
     },
     {
       "id": "q9",
-      "question": "The program is run as `sol run --config=rate=1000 <package> -- ann 3 400 ann 3 400`. What is the first line it prints?",
+      "question": "The program is run as `bone run --config=rate=1000 <package> -- ann 3 400 ann 3 400`. What is the first line it prints?",
       "options": {
         "A": "`error: ann logged 800 minutes on day 3`",
         "B": "`error: ann worked more than 720 minutes on day 3`",

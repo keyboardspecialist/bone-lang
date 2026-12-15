@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "metered_within_quota",
@@ -27,7 +27,7 @@
       "args": ["150", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_function_types/main.sol:13:9: unhandled failure: QuotaError.exceeded(50)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_function_types/main.bone:13:9: unhandled failure: QuotaError.exceeded(50)\n"
     }
   ]
 }

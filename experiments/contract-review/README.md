@@ -16,10 +16,10 @@ materials with the compiler at commit `0af7047`.
 | --- | --- | --- |
 | `PROTOCOL.md` | The protocol, committed before the materials were written, with what changed afterward recorded at its end. | No |
 | `cheatsheet.md` | The one-page language sheet, identical for both arms. | Yes, both arms |
-| `delta-guide.md` | How to read a `sol diff` report, with its limits. | Contract arm |
-| `packages/<name>/` | The packages, `billing` and `dispatch`: about 3,500 lines in twelve modules each, one of them the visible tests, `tests.sol`. | Source arm: as files. Contract arm: as `sol contracts --all` output and through `show` |
-| `changes/<name>/<id>/` | Ten changes per package: `intent.md` (what the author says the change is for), `change.diff`, `change_tests.sol` (tests the author of the change wrote to pin what it must do), and for a bad change `fixed.diff`, the same change without its defect. | Intent: yes. The change: as `changes.diff` (Source) or `delta.txt` and `show --after` (Contract). The rest: never |
-| `hidden/<name>/hidden_tests.sol` | Hidden tests of the package. | Never |
+| `delta-guide.md` | How to read a `bone diff` report, with its limits. | Contract arm |
+| `packages/<name>/` | The packages, `billing` and `dispatch`: about 3,500 lines in twelve modules each, one of them the visible tests, `tests.bone`. | Source arm: as files. Contract arm: as `bone contracts --all` output and through `show` |
+| `changes/<name>/<id>/` | Ten changes per package: `intent.md` (what the author says the change is for), `change.diff`, `change_tests.bone` (tests the author of the change wrote to pin what it must do), and for a bad change `fixed.diff`, the same change without its defect. | Intent: yes. The change: as `changes.diff` (Source) or `delta.txt` and `show --after` (Contract). The rest: never |
+| `hidden/<name>/hidden_tests.bone` | Hidden tests of the package. | Never |
 | `ground_truth/<name>/` | What is true about the package and each change, with the evidence (see below). | Never |
 | `authoring-changes.md` | The brief the authors of the changes worked from. | No |
 | `harness/` | `establish.py`, `prepare.py`, `recover.py`, `audit.py`, `score.py`, `mkchange.py` and the shared `review.py`. Python 3 standard library only. | No |
@@ -29,14 +29,14 @@ materials with the compiler at commit `0af7047`.
 
 - `package.json`: the domain, the modules, the public functions whose
   contracts are deliberately weak, fixed before any change was written;
-- `package_evidence.txt`: `sol check`, `sol fmt --check`, the visible and
-  hidden tests, `sol contracts --stats`, a sample run, and the same under
+- `package_evidence.txt`: `bone check`, `bone fmt --check`, the visible and
+  hidden tests, `bone contracts --stats`, a sample run, and the same under
   `--wasm`;
 - `changes/<id>/verdict.json`: the kind (K1 to K5 bad, G1 to G5 good), the
   verdict, why, the declarations at fault, and for K1 the lines of the
   contract delta that contradict the intent. Next to it `establish.py` writes
   `check.txt`, `visible.txt`, `hidden.txt`, `fixed.txt`, `delta-facets.txt`,
-  `delta.txt` (the full `sol diff` report subjects of the Contract arm get)
+  `delta.txt` (the full `bone diff` report subjects of the Contract arm get)
   and `result.json`.
 
 ## Establishing the ground truth
@@ -58,7 +58,7 @@ what does not.
 ## Running the experiment
 
 ```sh
-python3 harness/prepare.py --sol ../../build/sol --out RUNS
+python3 harness/prepare.py --bone ../../build/bone --out RUNS
 ```
 
 writes one directory per run, `RUNS/<arm>/<model>/<repetition>/<package>/<change>/`,

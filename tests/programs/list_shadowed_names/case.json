@@ -3,7 +3,7 @@
   "runs": [
     {
       "name": "own_length",
-      "program": "own_length.sol",
+      "program": "own_length.bone",
       "args": ["10"],
       "status": 0,
       "stdout": "28\n",
@@ -11,14 +11,14 @@
     },
     {
       "name": "own_length_on_list",
-      "program": "own_length_on_list.sol",
+      "program": "own_length_on_list.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "list_shadowed_names/own_length_on_list.sol:8:19: error[SOL-TYPE-005]: function argument type does not match parameter type\n"
+      "stderr": "list_shadowed_names/own_length_on_list.bone:8:19: error[BONE-TYPE-005]: function argument type does not match parameter type\n"
     },
     {
       "name": "own_list_type",
-      "program": "own_list_type.sol",
+      "program": "own_list_type.bone",
       "args": ["7"],
       "status": 0,
       "stdout": "419\n",
@@ -26,7 +26,7 @@
     },
     {
       "name": "keyword_like_locals",
-      "program": "keyword_like_locals.sol",
+      "program": "keyword_like_locals.bone",
       "args": ["7"],
       "status": 0,
       "stdout": "1722\n",
@@ -34,7 +34,7 @@
     },
     {
       "name": "keyword_like_locals_one",
-      "program": "keyword_like_locals.sol",
+      "program": "keyword_like_locals.bone",
       "args": ["1"],
       "status": 0,
       "stdout": "533\n",
@@ -42,7 +42,7 @@
     },
     {
       "name": "keyword_like_loop_names",
-      "program": "keyword_like_loop_names.sol",
+      "program": "keyword_like_loop_names.bone",
       "args": ["3"],
       "status": 0,
       "stdout": "33113\n",

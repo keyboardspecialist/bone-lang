@@ -1,6 +1,6 @@
-diff -ruN before/collections.sol after/collections.sol
---- before/collections.sol
-+++ after/collections.sol
+diff -ruN before/collections.bone after/collections.bone
+--- before/collections.bone
++++ after/collections.bone
 @@ -99,7 +99,13 @@
  public function bucket_for(days: Int64) -> Bucket
  effects { pure }

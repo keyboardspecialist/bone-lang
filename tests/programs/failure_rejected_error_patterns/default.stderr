@@ -1,6 +1,6 @@
-failure_rejected_error_patterns/main.sol:28:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with
-failure_rejected_error_patterns/main.sol:34:9: error[SOL-FAIL-007]: '_' is ambiguous because this call can fail with several error types; name each error type instead
-failure_rejected_error_patterns/main.sol:45:9: error[SOL-FAIL-007]: this pattern could match more than one of the error types this call can fail with; name the error type to handle all of its errors
-failure_rejected_error_patterns/main.sol:52:9: error[SOL-FAIL-007]: this function cannot fail: its effects declare no fails<...>
-failure_rejected_error_patterns/main.sol:60:5: error[SOL-FAIL-007]: this pattern matches none of the error types this function can fail with
-failure_rejected_error_patterns/main.sol:61:5: error[SOL-FAIL-007]: this pattern matches none of the error types this function can fail with
+failure_rejected_error_patterns/main.bone:28:9: error[BONE-FAIL-007]: this pattern matches none of the error types this call can fail with
+failure_rejected_error_patterns/main.bone:34:9: error[BONE-FAIL-007]: '_' is ambiguous because this call can fail with several error types; name each error type instead
+failure_rejected_error_patterns/main.bone:45:9: error[BONE-FAIL-007]: this pattern could match more than one of the error types this call can fail with; name the error type to handle all of its errors
+failure_rejected_error_patterns/main.bone:52:9: error[BONE-FAIL-007]: this function cannot fail: its effects declare no fails<...>
+failure_rejected_error_patterns/main.bone:60:5: error[BONE-FAIL-007]: this pattern matches none of the error types this function can fail with
+failure_rejected_error_patterns/main.bone:61:5: error[BONE-FAIL-007]: this pattern matches none of the error types this function can fail with

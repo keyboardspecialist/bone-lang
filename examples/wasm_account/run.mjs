@@ -1,6 +1,6 @@
 import assert from 'assert';
 import fs from 'fs';
-import { instantiate, SolFailure } from '../../host/sol.mjs';
+import { instantiate, BoneFailure } from '../../host/bone.mjs';
 
 assert.strictEqual(process.argv.length, 3, 'usage: node run.mjs <account.wasm>');
 
@@ -14,7 +14,7 @@ async function main() {
             account.balance = program.run([account.balance, credit]);
             return null;
         } catch (failure) {
-            assert.ok(failure instanceof SolFailure);
+            assert.ok(failure instanceof BoneFailure);
             return failure;
         }
     }
@@ -24,7 +24,7 @@ async function main() {
     const account = { balance: 500n };
     const debit = apply(account, -25n);
     assert.ok(debit !== null);
-    assert.strictEqual(debit.code, 'SOL-RUNTIME-ENSURE-VIOLATION');
+    assert.strictEqual(debit.code, 'BONE-RUNTIME-ENSURE-VIOLATION');
     assert.strictEqual(account.balance, 500n);
     console.log(`debit rejected: ${show(debit)}; balance=${account.balance}`);
 
@@ -39,7 +39,7 @@ async function main() {
     const maxAccount = { balance: 9223372036854775807n };
     const overflow = apply(maxAccount, 1n);
     assert.ok(overflow !== null);
-    assert.strictEqual(overflow.code, 'SOL-RUNTIME-INTEGER-OVERFLOW');
+    assert.strictEqual(overflow.code, 'BONE-RUNTIME-INTEGER-OVERFLOW');
     assert.strictEqual(maxAccount.balance, 9223372036854775807n);
     console.log(`overflow rejected: ${show(overflow)}; balance=${maxAccount.balance}`);
 

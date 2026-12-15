@@ -21,7 +21,7 @@ static bool wait_for(pid_t child, int *exit_code) {
     return true;
 }
 
-static bool run_closed(const char *sol, char *const arguments[], int expected) {
+static bool run_closed(const char *bone, char *const arguments[], int expected) {
     int descriptors[2];
     int gate[2];
     if (pipe(descriptors) != 0) return false;
@@ -46,7 +46,7 @@ static bool run_closed(const char *sol, char *const arguments[], int expected) {
         close(gate[0]);
         if (dup2(descriptors[1], STDOUT_FILENO) < 0) _exit(125);
         close(descriptors[1]);
-        execv(sol, arguments);
+        execv(bone, arguments);
         _exit(126);
     }
     close(descriptors[0]);
@@ -61,7 +61,7 @@ static bool run_closed(const char *sol, char *const arguments[], int expected) {
 }
 
 static bool run_capture(
-    const char *sol, char *const arguments[], char *output, size_t capacity
+    const char *bone, char *const arguments[], char *output, size_t capacity
 ) {
     int descriptors[2];
     if (capacity == 0 || pipe(descriptors) != 0) return false;
@@ -75,7 +75,7 @@ static bool run_capture(
         close(descriptors[0]);
         if (dup2(descriptors[1], STDOUT_FILENO) < 0) _exit(125);
         close(descriptors[1]);
-        execv(sol, arguments);
+        execv(bone, arguments);
         _exit(126);
     }
     close(descriptors[1]);
@@ -183,12 +183,12 @@ static bool decode_label(const char *json, char *label, size_t capacity) {
 }
 
 static bool write_invalid_source(char *path, size_t capacity) {
-    char directory[] = "/tmp/sol-cli-io-XXXXXX";
+    char directory[] = "/tmp/bone-cli-io-XXXXXX";
     int reservation = mkstemp(directory);
     if (reservation < 0) return false;
     if (close(reservation) != 0 || unlink(directory) != 0
         || mkdir(directory, 0700) != 0) return false;
-    int length = snprintf(path, capacity, "%s/invalid.sol", directory);
+    int length = snprintf(path, capacity, "%s/invalid.bone", directory);
     if (length < 0 || (size_t)length >= capacity) return false;
     int descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (descriptor < 0) return false;
@@ -211,50 +211,50 @@ static bool write_invalid_source(char *path, size_t capacity) {
 
 int main(int argc, char **argv) {
     if (argc != 6) return 2;
-    const char *sol = argv[1];
+    const char *bone = argv[1];
     const char *valid_source = argv[2];
     const char *unicode_source = argv[3];
     const char *run_source = argv[4];
     const char *run_nonzero_source = argv[5];
-    char *check_human[] = {(char *)sol, "check", (char *)valid_source, NULL};
-    char *check_json[] = {(char *)sol, "check", "--diagnostic-format=json",
+    char *check_human[] = {(char *)bone, "check", (char *)valid_source, NULL};
+    char *check_json[] = {(char *)bone, "check", "--diagnostic-format=json",
         (char *)valid_source, NULL};
-    char *test_human[] = {(char *)sol, "test", (char *)valid_source, NULL};
-    char *test_json[] = {(char *)sol, "test", "--diagnostic-format=json",
+    char *test_human[] = {(char *)bone, "test", (char *)valid_source, NULL};
+    char *test_json[] = {(char *)bone, "test", "--diagnostic-format=json",
         (char *)valid_source, NULL};
-    char *inspect[] = {(char *)sol, "inspect", (char *)valid_source, NULL};
-    char *run_human[] = {(char *)sol, "run", (char *)run_source, NULL};
-    char *run_json[] = {(char *)sol, "run", "--diagnostic-format=json",
+    char *inspect[] = {(char *)bone, "inspect", (char *)valid_source, NULL};
+    char *run_human[] = {(char *)bone, "run", (char *)run_source, NULL};
+    char *run_json[] = {(char *)bone, "run", "--diagnostic-format=json",
         (char *)run_source, NULL};
-    char *run_nonzero_json[] = {(char *)sol, "run", "--diagnostic-format=json",
+    char *run_nonzero_json[] = {(char *)bone, "run", "--diagnostic-format=json",
         (char *)run_nonzero_source, NULL};
-    if (!run_closed(sol, check_human, 1) || !run_closed(sol, check_json, 1)
-        || !run_closed(sol, test_human, 1) || !run_closed(sol, test_json, 1)
-        || !run_closed(sol, inspect, 1) || !run_closed(sol, run_human, 1)
-        || !run_closed(sol, run_json, 1) || !run_closed(sol, run_nonzero_json, 1)) return 1;
+    if (!run_closed(bone, check_human, 1) || !run_closed(bone, check_json, 1)
+        || !run_closed(bone, test_human, 1) || !run_closed(bone, test_json, 1)
+        || !run_closed(bone, inspect, 1) || !run_closed(bone, run_human, 1)
+        || !run_closed(bone, run_json, 1) || !run_closed(bone, run_nonzero_json, 1)) return 1;
 
     char output[8192];
-    char *unicode_json[] = {(char *)sol, "test", "--diagnostic-format=json",
+    char *unicode_json[] = {(char *)bone, "test", "--diagnostic-format=json",
         (char *)unicode_source, NULL};
     char decoded[128];
-    if (!run_capture(sol, unicode_json, output, sizeof(output))
+    if (!run_capture(bone, unicode_json, output, sizeof(output))
         || !valid_utf8((const unsigned char *)output)
         || !decode_label(output, decoded, sizeof(decoded))
         || strcmp(decoded, "café") != 0) return 1;
-    char *unicode_human[] = {(char *)sol, "test", (char *)unicode_source, NULL};
-    if (!run_capture(sol, unicode_human, output, sizeof(output))
+    char *unicode_human[] = {(char *)bone, "test", (char *)unicode_source, NULL};
+    if (!run_capture(bone, unicode_human, output, sizeof(output))
         || strstr(output, "café") == NULL) return 1;
 
     char invalid_path[512];
     if (!write_invalid_source(invalid_path, sizeof(invalid_path))) return 1;
-    char *invalid_json[] = {(char *)sol, "test", "--diagnostic-format=json",
+    char *invalid_json[] = {(char *)bone, "test", "--diagnostic-format=json",
         invalid_path, NULL};
-    bool captured = run_capture(sol, invalid_json, output, sizeof(output));
+    bool captured = run_capture(bone, invalid_json, output, sizeof(output));
     bool safe_json = captured && valid_utf8((const unsigned char *)output)
         && strstr(output, "\"label\":\"bad\\u00ff\"") != NULL
         && memchr(output, 0xff, strlen(output)) == NULL;
-    char *invalid_human[] = {(char *)sol, "test", invalid_path, NULL};
-    bool safe_human = run_capture(sol, invalid_human, output, sizeof(output))
+    char *invalid_human[] = {(char *)bone, "test", invalid_path, NULL};
+    bool safe_human = run_capture(bone, invalid_human, output, sizeof(output))
         && valid_utf8((const unsigned char *)output)
         && strstr(output, "bad\\u00ff") != NULL
         && memchr(output, 0xff, strlen(output)) == NULL;

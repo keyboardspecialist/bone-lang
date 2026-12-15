@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "success_arm_value",
@@ -97,14 +97,14 @@
       "args": ["3", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:18:5: unhandled failure: DiskError.full\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.bone:18:5: unhandled failure: DiskError.full\n"
     },
     {
       "name": "entry_disk_corrupt_unhandled",
       "args": ["3", "150"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:19:5: unhandled failure: DiskError.corrupt(150)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.bone:19:5: unhandled failure: DiskError.corrupt(150)\n"
     },
     {
       "name": "binding_success_arm",
@@ -125,14 +125,14 @@
       "args": ["4", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:16:5: unhandled failure: NetworkError.timeout\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.bone:16:5: unhandled failure: NetworkError.timeout\n"
     },
     {
       "name": "binding_reraised_unhandled",
       "args": ["4", "150"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:38:31: unhandled failure: DiskError.corrupt(150)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.bone:38:31: unhandled failure: DiskError.corrupt(150)\n"
     },
     {
       "name": "caller_text_success_arm",
@@ -160,7 +160,7 @@
       "args": ["5", "150"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:38:31: unhandled failure: DiskError.corrupt(150)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.bone:38:31: unhandled failure: DiskError.corrupt(150)\n"
     }
   ]
 }

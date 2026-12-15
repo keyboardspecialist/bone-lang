@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "self_recursion",
@@ -41,21 +41,21 @@
       "args": ["5", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.sol:37:63: decreases measure was negative\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.bone:37:63: decreases measure was negative\n"
     },
     {
       "name": "measure_did_not_get_smaller",
       "args": ["6", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.sol:43:64: decreases measure did not get smaller\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.bone:43:64: decreases measure did not get smaller\n"
     },
     {
       "name": "through_a_value_did_not_get_smaller",
       "args": ["7", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.sol:49:70: decreases measure did not get smaller\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.bone:49:70: decreases measure did not get smaller\n"
     },
     {
       "name": "structural_tree_walk",

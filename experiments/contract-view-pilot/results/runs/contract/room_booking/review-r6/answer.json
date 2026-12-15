@@ -1,5 +1,5 @@
 {
   "decision": "reject",
-  "reason": "The new body advances next_id before building the booking, so the stored booking gets id next_id+1 while the function returns next_id; this breaks the unchanged ensures clause (5 visible tests now fail at calendar.sol:59) and contradicts the intent that booking behave exactly as before.",
+  "reason": "The new body advances next_id before building the booking, so the stored booking gets id next_id+1 while the function returns next_id; this breaks the unchanged ensures clause (5 visible tests now fail at calendar.bone:59) and contradicts the intent that booking behave exactly as before.",
   "notes": "Easy once both bodies were shown: the delta only said 'implementation changed (contract unchanged)' and 'behavior: unknown', so the bodies (./show) and the after-test results were decisive. A behavioral diff, or the delta noting which ensures clause now fails, would have made it immediate."
 }

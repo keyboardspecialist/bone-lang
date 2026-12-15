@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "wrapper_chain",
@@ -11,7 +11,7 @@
       "args": ["1"],
       "status": 1,
       "stdout": "> > > nested\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] capability_wrapper_recursion/main.sol:50:13: decreases measure did not get smaller\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] capability_wrapper_recursion/main.bone:50:13: decreases measure did not get smaller\n"
     }
   ]
 }

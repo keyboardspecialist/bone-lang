@@ -2,5 +2,5 @@
   "decision": "approve",
   "at_fault": "",
   "reason": "The new balance command reads only the books and prints the intended line: open_invoices is sorted earliest-due first so open[0] is the oldest, its balance_due > 0 precondition holds because is_open requires it, the net-due and no-open-invoices branches match the stated examples, unknown customers go through the existing no-customer message, and every other command's parsing and execution is unchanged.",
-  "notes": "The package has no test for the balance command, and the diff adds none; I checked the behavior by reading, not by running the compiler, as the instructions required. The visible test results only show the pre-existing 44 tests. Nothing else in the change looked wrong. A test in tests.sol for a customer with open invoices, one with only credit, and an unknown customer would have made the reading easier to confirm."
+  "notes": "The package has no test for the balance command, and the diff adds none; I checked the behavior by reading, not by running the compiler, as the instructions required. The visible test results only show the pre-existing 44 tests. Nothing else in the change looked wrong. A test in tests.bone for a customer with open invoices, one with only credit, and an unknown customer would have made the reading easier to confirm."
 }

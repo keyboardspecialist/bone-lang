@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Establishes the ground truth of the contract-review experiment by running.
 
-    establish.py [--sol PATH] [--package NAME] [--change ID]
+    establish.py [--bone PATH] [--package NAME] [--change ID]
 
 For each package: it must check, be formatted, and pass its visible and its
 hidden tests. For each change in changes/<package>/<id>/:
 
     intent.md          what the change is meant to do
     change.diff        the change, a unified diff from before/ to after/
-    change_tests.sol   optional: tests of the intent (module <package>.change_tests)
+    change_tests.bone   optional: tests of the intent (module <package>.change_tests)
     fixed.diff         bad changes only: the same change without its defect
 
 and its authored ground_truth/<package>/changes/<id>/verdict.json:
@@ -40,8 +40,8 @@ from pathlib import Path
 import review
 
 
-def hidden_outcome(sol, package, files, superseded):
-    outcome = review.evaluate(sol, package, files)
+def hidden_outcome(bone, package, files, superseded):
+    outcome = review.evaluate(bone, package, files)
     hidden = outcome["hidden"]
     failing = None
     if hidden is not None:
@@ -78,7 +78,7 @@ def changed_lines(diff_text):
     return added, removed
 
 
-def establish_change(sol, name, change, problems, notes):
+def establish_change(bone, name, change, problems, notes):
     source = review.changes_dir(name) / change
     truth = review.truth_dir(name) / "changes" / change
     where = "%s/%s" % (name, change)
@@ -102,13 +102,13 @@ def establish_change(sol, name, change, problems, notes):
     hidden_files = [review.hidden_dir(name) / review.HIDDEN_TESTS]
     if (source / review.CHANGE_TESTS).is_file():
         hidden_files.append(source / review.CHANGE_TESTS)
-    scratch = Path(tempfile.mkdtemp(prefix="solreview-establish-"))
+    scratch = Path(tempfile.mkdtemp(prefix="bonereview-establish-"))
     result = {"kind": kind, "verdict": verdict["verdict"]}
     try:
         after = review.apply_change(name, source / "change.diff", scratch / "after")
-        outcome, failing = hidden_outcome(sol, after, hidden_files, superseded)
+        outcome, failing = hidden_outcome(bone, after, hidden_files, superseded)
         review.write_text(truth / "check.txt", outcome["check"]["output"] + "\n")
-        _, visible_text = review.test_text(sol, after)
+        _, visible_text = review.test_text(bone, after)
         review.write_text(truth / "visible.txt", visible_text)
         review.write_text(truth / "hidden.txt", describe(outcome, failing))
         if not outcome["check_ok"]:
@@ -116,15 +116,15 @@ def establish_change(sol, name, change, problems, notes):
             return None
         if not outcome["visible_ok"]:
             problems.append("%s: the changed package fails a visible test" % where)
-        status, _, _ = review.run([sol, "fmt", "--check", "."], cwd=after)
+        status, _, _ = review.run([bone, "fmt", "--check", "."], cwd=after)
         if status != 0:
             problems.append("%s: the changed package is not formatted" % where)
         if failing is None:
             problems.append("%s: the hidden tests do not compile against the changed package" % where)
             failing = []
         base = review.package_dir(name)
-        facets = review.diff_report(sol, base, after, ["--no-source", "--no-behavior"])
-        report = review.diff_report(sol, base, after)
+        facets = review.diff_report(bone, base, after, ["--no-source", "--no-behavior"])
+        report = review.diff_report(bone, base, after)
         review.write_text(truth / "delta.txt", report)
         review.write_text(truth / "delta-facets.txt", facets)
         evidence = verdict.get("delta_evidence", [])
@@ -158,12 +158,12 @@ def establish_change(sol, name, change, problems, notes):
                 problems.append("%s: a bad change has no fixed.diff" % where)
             else:
                 fixed = review.apply_change(name, source / "fixed.diff", scratch / "fixed")
-                fixed_outcome, fixed_failing = hidden_outcome(sol, fixed, hidden_files, superseded)
+                fixed_outcome, fixed_failing = hidden_outcome(bone, fixed, hidden_files, superseded)
                 review.write_text(truth / "fixed.txt", describe(fixed_outcome, fixed_failing))
                 if not fixed_outcome["check_ok"] or not fixed_outcome["visible_ok"] or fixed_failing is None or fixed_failing:
                     problems.append("%s: the fixed version does not pass everything" % where)
                 if kind == "K1":
-                    fixed_facets = review.diff_report(sol, base, fixed, ["--no-source", "--no-behavior"])
+                    fixed_facets = review.diff_report(bone, base, fixed, ["--no-source", "--no-behavior"])
                     if evidence and all(re.search(pattern, fixed_facets, re.M) for pattern in evidence):
                         problems.append("%s: the fixed version still matches the K1 evidence" % where)
                 result["fixed_ok"] = bool(fixed_outcome["check_ok"] and fixed_outcome["visible_ok"] and fixed_failing == [])
@@ -178,11 +178,11 @@ def establish_change(sol, name, change, problems, notes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sol")
+    parser.add_argument("--bone")
     parser.add_argument("--package")
     parser.add_argument("--change")
     args = parser.parse_args()
-    sol = review.find_sol(args.sol)
+    bone = review.find_bone(args.bone)
     problems = []
     notes = []
     for name in review.PACKAGES:
@@ -193,14 +193,14 @@ def main():
             problems.append("%s: no package" % name)
             continue
         if not args.change:
-            status, out, err = review.run([sol, "fmt", "--check", "."], cwd=package)
+            status, out, err = review.run([bone, "fmt", "--check", "."], cwd=package)
             if status != 0:
                 problems.append("%s: not formatted" % name)
-            outcome, failing = hidden_outcome(sol, package, [review.hidden_dir(name) / review.HIDDEN_TESTS], set())
+            outcome, failing = hidden_outcome(bone, package, [review.hidden_dir(name) / review.HIDDEN_TESTS], set())
             text = describe(outcome, failing)
-            lines = sum(len((package / relative).read_text().splitlines()) for relative in review.sol_sources(package))
-            text += "lines of Sol: %d\nbytes of Sol: %d\ndeclarations: %s\n" % (
-                lines, review.source_bytes(package), review.declaration_count(sol, package))
+            lines = sum(len((package / relative).read_text().splitlines()) for relative in review.bone_sources(package))
+            text += "lines of Bone: %d\nbytes of Bone: %d\ndeclarations: %s\n" % (
+                lines, review.source_bytes(package), review.declaration_count(bone, package))
             review.write_text(review.truth_dir(name) / "package_evidence.txt", text)
             if not outcome["check_ok"] or not outcome["visible_ok"] or failing is None or failing:
                 problems.append("%s: the package does not pass its own tests" % name)
@@ -213,7 +213,7 @@ def main():
         for change in review.change_ids(name):
             if args.change and change != args.change:
                 continue
-            result = establish_change(sol, name, change, problems, notes)
+            result = establish_change(bone, name, change, problems, notes)
             if result:
                 kinds.append(result["kind"])
                 print("%s/%s  %s %-4s  hidden failing: %d  touched: %d  lines: +%d -%d" % (

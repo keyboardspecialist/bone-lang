@@ -1,14 +1,14 @@
 #define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
-#include "sol/package.h"
+#include "bone/package.h"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
-static char directory[] = "/tmp/sol-package-fuzz-XXXXXX";
+static char directory[] = "/tmp/bone-package-fuzz-XXXXXX";
 static char source_path[sizeof(directory) + 12];
 
 static void cleanup(void) {
@@ -21,7 +21,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (size > 262144) return 0;
     if (!initialized) {
         if (mkdtemp(directory) == NULL) return 0;
-        (void)snprintf(source_path, sizeof(source_path), "%s/input.sol", directory);
+        (void)snprintf(source_path, sizeof(source_path), "%s/input.bone", directory);
         if (atexit(cleanup) != 0) {
             cleanup();
             return 0;
@@ -36,15 +36,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         (void)unlink(source_path);
         return 0;
     }
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char error[256];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    (void)sol_package_load_directory(
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    (void)bone_package_load_directory(
         &package, directory, &diagnostics, error, sizeof(error));
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
     (void)unlink(source_path);
     return 0;
 }

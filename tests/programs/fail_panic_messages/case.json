@@ -1,26 +1,26 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "empty",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:5:17: \n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic_messages/main.bone:5:17: \n"
     },
     {
       "name": "escapes",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:6:17: tab\tquote\"backslash\\\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic_messages/main.bone:6:17: tab\tquote\"backslash\\\n"
     },
     {
       "name": "escapes_json",
       "args": ["1", "0"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"tab\\tquote\\\"backslash\\\\\",\"path\":\"fail_panic_messages/main.sol\",\"offset\":191}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"tab\\tquote\\\"backslash\\\\\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":191}}\n",
       "stderr": ""
     },
     {
@@ -34,7 +34,7 @@
       "args": ["2", "0"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"line one\\nline two\",\"path\":\"fail_panic_messages/main.sol\",\"offset\":253}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"line one\\nline two\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":253}}\n",
       "stderr": ""
     },
     {
@@ -42,14 +42,14 @@
       "args": ["3", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:8:17: café ☃ 😀\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic_messages/main.bone:8:17: café ☃ 😀\n"
     },
     {
       "name": "unicode_json",
       "args": ["3", "0"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"café ☃ 😀\",\"path\":\"fail_panic_messages/main.sol\",\"offset\":310}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"café ☃ 😀\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":310}}\n",
       "stderr": ""
     },
     {
@@ -57,7 +57,7 @@
       "args": ["4", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:9:17: %s %d %% not a format\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic_messages/main.bone:9:17: %s %d %% not a format\n"
     },
     {
       "name": "none",

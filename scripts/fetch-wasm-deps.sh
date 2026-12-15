@@ -85,10 +85,10 @@ fetch "wasmtime-$WASMTIME_VERSION" \
 
 if [ "$(uname -s)" = Linux ]; then
     echo "fetch-wasm-deps: note: the Linux Binaryen archive ships only a static" >&2
-    echo "  C++ libbinaryen.a; the Sol Wasm build has only been verified on macOS." >&2
+    echo "  C++ libbinaryen.a; the Bone Wasm build has only been verified on macOS." >&2
 fi
 
 echo "Configure with:"
-echo "  -DSOL_ENABLE_WASM_BACKEND=ON"
-echo "  -DSOL_BINARYEN_ROOT=$dest/binaryen-$BINARYEN_VERSION"
-echo "  -DSOL_WASMTIME_ROOT=$dest/wasmtime-$WASMTIME_VERSION"
+echo "  -DBONE_ENABLE_WASM_BACKEND=ON"
+echo "  -DBONE_BINARYEN_ROOT=$dest/binaryen-$BINARYEN_VERSION"
+echo "  -DBONE_WASMTIME_ROOT=$dest/wasmtime-$WASMTIME_VERSION"

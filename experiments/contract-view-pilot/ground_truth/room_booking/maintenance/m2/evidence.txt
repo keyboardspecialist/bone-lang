@@ -1,6 +1,6 @@
-$ sol patch --dry-run <pristine copy> solution.patch
-added    function booking.calendar::reschedule  in calendar.sol  new fp:a1307b0e52595505
-dry run, would write ./calendar.sol
+$ bone patch --dry-run <pristine copy> solution.patch
+added    function booking.calendar::reschedule  in calendar.bone  new fp:a1307b0e52595505
+dry run, would write ./calendar.bone
 
 added    function       booking.calendar::reschedule  (public)
 
@@ -24,7 +24,7 @@ unchanged package with the task's hidden tests:
   "hidden_check": {
     "ok": false,
     "status": 1,
-    "output": "./maintenance_tests.sol:7:5: error[SOL-RESOLVE-009]: import refers to an unknown or ambiguous symbol\n./maintenance_tests.sol:40:20: error[SOL-RESOLVE-002]: unresolved name\n./maintenance_tests.sol:56:9: error[SOL-RESOLVE-002]: unresolved name\n./maintenance_tests.sol:84:9: error[SOL-RESOLVE-002]: unresolved name"
+    "output": "./maintenance_tests.bone:7:5: error[BONE-RESOLVE-009]: import refers to an unknown or ambiguous symbol\n./maintenance_tests.bone:40:20: error[BONE-RESOLVE-002]: unresolved name\n./maintenance_tests.bone:56:9: error[BONE-RESOLVE-002]: unresolved name\n./maintenance_tests.bone:84:9: error[BONE-RESOLVE-002]: unresolved name"
   }
 }
 
@@ -41,9 +41,9 @@ reference solution with the task's hidden tests:
 }
 
 diff -ruN package solution:
-diff -ruN before/calendar.sol after/calendar.sol
---- before/calendar.sol
-+++ after/calendar.sol
+diff -ruN before/calendar.bone after/calendar.bone
+--- before/calendar.bone
++++ after/calendar.bone
 @@ -98,6 +98,40 @@
      return removed
  }

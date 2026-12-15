@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "no_panic",
@@ -13,14 +13,14 @@
       "args": ["3", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic/main.sol:5:16: left operand is larger\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic/main.bone:5:16: left operand is larger\n"
     },
     {
       "name": "panics_json",
       "args": ["3", "2"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"left operand is larger\",\"path\":\"fail_panic/main.sol\",\"offset\":142}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"left operand is larger\",\"path\":\"fail_panic/main.bone\",\"offset\":142}}\n",
       "stderr": ""
     }
   ]

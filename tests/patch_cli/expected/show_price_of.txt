@@ -1,4 +1,4 @@
-// function shop.catalog::price_of  sem:1:8c23db6bfa2dd7bd3ae7b043f3ad500e  base fp:4ff29e43f39a5890
+// function shop.catalog::price_of  sem:1:5aa9780d527cd77b6c351808d565c4a6  base fp:4ff29e43f39a5890
 /// The price of one item.
 public function price_of(item: Item) -> Int64
 effects { pure }

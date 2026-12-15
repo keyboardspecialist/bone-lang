@@ -1,6 +1,6 @@
-diff -ruN before/collections.sol after/collections.sol
---- before/collections.sol
-+++ after/collections.sol
+diff -ruN before/collections.bone after/collections.bone
+--- before/collections.bone
++++ after/collections.bone
 @@ -70,6 +70,8 @@
      level: Level,
      days_overdue: Int64,
@@ -85,9 +85,9 @@ diff -ruN before/collections.sol after/collections.sol
              }
          }
      }
-diff -ruN before/statements.sol after/statements.sol
---- before/statements.sol
-+++ after/statements.sol
+diff -ruN before/statements.bone after/statements.bone
+--- before/statements.bone
++++ after/statements.bone
 @@ -205,14 +205,15 @@
      return lines
  }
@@ -106,9 +106,9 @@ diff -ruN before/statements.sol after/statements.sol
      }
      return line
  }
-diff -ruN before/tests.sol after/tests.sol
---- before/tests.sol
-+++ after/tests.sol
+diff -ruN before/tests.bone after/tests.bone
+--- before/tests.bone
++++ after/tests.bone
 @@ -228,7 +228,7 @@
  
  test "the first late fee is the minimum, within the cap" {

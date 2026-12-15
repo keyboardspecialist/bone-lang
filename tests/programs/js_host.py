@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Runs corpus programs' built modules through the JavaScript host shim.
 
-    js_host.py --sol build/sol --node node
+    js_host.py --bone build/bone --node node
 
-Each selected run's program is built with `sol build`, run under Node by
-js_host.mjs through host/sol.mjs, and must exit, print and fail as the run's
-expectation in case.json says `sol run` does. A rejected argument is compared
-without the argument text `sol run` quotes, since the shim is given JavaScript
+Each selected run's program is built with `bone build`, run under Node by
+js_host.mjs through host/bone.mjs, and must exit, print and fail as the run's
+expectation in case.json says `bone run` does. A rejected argument is compared
+without the argument text `bone run` quotes, since the shim is given JavaScript
 values rather than text. The account example's runner must also succeed.
 """
 
@@ -24,7 +24,7 @@ ROOT = run.ROOT
 REPOSITORY = os.path.dirname(os.path.dirname(ROOT))
 
 # Cases whose runs are all checked, and cases of which only the named runs are
-# (the others are written Sol values whose parsing the shim does not do).
+# (the others are written Bone values whose parsing the shim does not do).
 WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
          "capability_host_text_values", "cli_configuration", "cli_exit_negative"]
 SOME = {
@@ -38,7 +38,7 @@ SOME = {
         "representation_before_value", "map_value_rejected", "generic_field_predicate_fails",
         "generic_field_rejected", "rest_items_in_order"],
 }
-QUOTED_ARGUMENT = re.compile(r"^(sol: argument \d+) \('.*'\)( for ')", re.MULTILINE)
+QUOTED_ARGUMENT = re.compile(r"^(bone: argument \d+) \('.*'\)( for ')", re.MULTILINE)
 
 
 def node_command(node):
@@ -57,7 +57,7 @@ def selected(case, run_):
     return case["name"] in WHOLE or run_["name"] in SOME.get(case["name"], [])
 
 
-def check(node, sol, directory):
+def check(node, bone, directory):
     failures = []
     count = 0
     modules = {}
@@ -68,7 +68,7 @@ def check(node, sol, directory):
             count += 1
             path = run.program_path(case, run_)
             if path not in modules:
-                modules[path] = run.build(sol, path, "wasm", directory)
+                modules[path] = run.build(bone, path, "wasm", directory)
             module = modules[path]
             if module is None:
                 failures.append(f"{case['name']}/{run_['name']}: {path} does not build")
@@ -89,7 +89,7 @@ def check(node, sol, directory):
 
     example = os.path.join(REPOSITORY, "examples", "wasm_account")
     module = os.path.join(directory, "account.wasm")
-    built = subprocess.run([sol, "build", example, "-o", module], capture_output=True)
+    built = subprocess.run([bone, "build", example, "-o", module], capture_output=True)
     done = subprocess.run([*node, os.path.join(example, "run.mjs"), module],
                           capture_output=True) if built.returncode == 0 else built
     if done.returncode != 0:
@@ -99,11 +99,11 @@ def check(node, sol, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--sol", required=True, help="path to a Wasm-enabled sol executable")
+    parser.add_argument("--bone", required=True, help="path to a Wasm-enabled bone executable")
     parser.add_argument("--node", required=True, help="path to node")
     options = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="sol-js-host-") as directory:
-        count, failures = check(node_command(options.node), os.path.abspath(options.sol),
+    with tempfile.TemporaryDirectory(prefix="bone-js-host-") as directory:
+        count, failures = check(node_command(options.node), os.path.abspath(options.bone),
                                 directory)
     for failure in failures:
         print(failure)

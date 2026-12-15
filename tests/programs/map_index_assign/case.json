@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "fixed_updates",
@@ -28,7 +28,7 @@
       "name": "compound_on_absent_key_is_a_defect",
       "config": {"mode": "add", "key": "new"},
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_index_assign/main.sol:53:9: the map has no entry for this key\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-KEY-NOT-FOUND] map_index_assign/main.bone:53:9: the map has no entry for this key\n"
     },
     {
       "name": "field_of_present_key",
@@ -40,7 +40,7 @@
       "name": "field_of_absent_key_is_a_defect",
       "config": {"mode": "field", "key": "c"},
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_index_assign/main.sol:57:9: the map has no entry for this key\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-KEY-NOT-FOUND] map_index_assign/main.bone:57:9: the map has no entry for this key\n"
     },
     {
       "name": "element_of_present_key",
@@ -52,7 +52,7 @@
       "name": "element_of_absent_key_is_a_defect",
       "config": {"mode": "element", "key": "b"},
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_index_assign/main.sol:61:9: the map has no entry for this key\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-KEY-NOT-FOUND] map_index_assign/main.bone:61:9: the map has no entry for this key\n"
     },
     {
       "name": "element_index_in_range",
@@ -64,7 +64,7 @@
       "name": "element_index_out_of_range",
       "config": {"mode": "index", "key": "xyz"},
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] map_index_assign/main.sol:65:9: index 3 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] map_index_assign/main.bone:65:9: index 3 is out of range for a list of length 3\n"
     }
   ]
 }

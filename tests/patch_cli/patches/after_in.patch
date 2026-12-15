@@ -1,7 +1,7 @@
-sol-patch 1
+bone-patch 1
 
 add shop.catalog
-in catalog_extra.sol
+in catalog_extra.bone
 after function shop.catalog::bulk_price
 <<<
 function first_extra() -> Int64 effects { pure } { return 1 }

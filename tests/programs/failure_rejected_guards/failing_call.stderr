@@ -1,2 +1,2 @@
-failure_rejected_guards/failing_call.sol:14:37: error[SOL-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
-failure_rejected_guards/failing_call.sol:21:25: error[SOL-FAIL-008]: the error of a fails line cannot fail, but this call can fail with Problem
+failure_rejected_guards/failing_call.bone:14:37: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
+failure_rejected_guards/failing_call.bone:21:25: error[BONE-FAIL-008]: the error of a fails line cannot fail, but this call can fail with Problem

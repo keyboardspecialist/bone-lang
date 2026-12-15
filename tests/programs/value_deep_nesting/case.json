@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "deep",
@@ -14,7 +14,7 @@
       "args": ["3", "true"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] value_deep_nesting/main.sol:35:18: unhandled failure: Problem.deep(Chain.link(3, Chain.link(2, Chain.link(1, Chain.end))))\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] value_deep_nesting/main.bone:35:18: unhandled failure: Problem.deep(Chain.link(3, Chain.link(2, Chain.link(1, Chain.end))))\n"
     },
     {
       "name": "moderate_failure",

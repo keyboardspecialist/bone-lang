@@ -1,13 +1,13 @@
-#include "sol/sha256.h"
+#include "bone/sha256.h"
 
 #include <stdio.h>
 #include <string.h>
 
 static int check(const char *label, const void *bytes, size_t length, const char *expected) {
-    unsigned char digest[SOL_SHA256_DIGEST_SIZE];
-    char hex[SOL_SHA256_DIGEST_SIZE * 2 + 1];
-    sol_sha256(bytes, length, digest);
-    for (size_t index = 0; index < SOL_SHA256_DIGEST_SIZE; ++index) {
+    unsigned char digest[BONE_SHA256_DIGEST_SIZE];
+    char hex[BONE_SHA256_DIGEST_SIZE * 2 + 1];
+    bone_sha256(bytes, length, digest);
+    for (size_t index = 0; index < BONE_SHA256_DIGEST_SIZE; ++index) {
         snprintf(hex + index * 2, 3, "%02x", digest[index]);
     }
     if (strcmp(hex, expected) == 0) return 0;
@@ -30,16 +30,16 @@ int main(void) {
         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 
     /* Incremental updates across block boundaries match the one-shot digest. */
-    SolSha256 hash;
-    unsigned char incremental[SOL_SHA256_DIGEST_SIZE];
-    unsigned char whole[SOL_SHA256_DIGEST_SIZE];
-    sol_sha256_init(&hash);
+    BoneSha256 hash;
+    unsigned char incremental[BONE_SHA256_DIGEST_SIZE];
+    unsigned char whole[BONE_SHA256_DIGEST_SIZE];
+    bone_sha256_init(&hash);
     for (size_t offset = 0; offset < 1000; offset += 7) {
         size_t length = offset + 7 <= 1000 ? 7 : 1000 - offset;
-        sol_sha256_update(&hash, million + offset, length);
+        bone_sha256_update(&hash, million + offset, length);
     }
-    sol_sha256_final(&hash, incremental);
-    sol_sha256(million, 1000, whole);
+    bone_sha256_final(&hash, incremental);
+    bone_sha256(million, 1000, whole);
     if (memcmp(incremental, whole, sizeof(whole)) != 0) {
         fputs("incremental digest differs\n", stderr);
         ++failures;

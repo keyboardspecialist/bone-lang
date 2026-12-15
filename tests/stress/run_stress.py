@@ -32,7 +32,7 @@ def write_generic_chain(root: Path, count: int) -> tuple[Path, str]:
             body = f"return f{index + 1}(value)"
         lines.append(f"function f{index}<T>(value: T) -> T {{ {body} }}")
     data = ("\n".join(lines) + "\n").encode()
-    path = root / "generic-chain.sol"
+    path = root / "generic-chain.bone"
     path.write_bytes(data)
     return path, hashlib.sha256(data).hexdigest()
 
@@ -44,7 +44,7 @@ def write_validated_tests(root: Path, count: int) -> tuple[Path, str]:
     ]
     lines.extend(f'test "case {index}" {{ value() == 1 }}' for index in range(count))
     data = ("\n".join(lines) + "\n").encode()
-    path = root / "validated-tests.sol"
+    path = root / "validated-tests.bone"
     path.write_bytes(data)
     return path, hashlib.sha256(data).hexdigest()
 
@@ -54,7 +54,7 @@ def write_package(root: Path, count: int) -> tuple[Path, str]:
     package.mkdir()
     digest = hashlib.sha256()
     for index in range(count):
-        relative = f"{index:04d}.sol"
+        relative = f"{index:04d}.bone"
         data = (
             f"module stress.m{index}\n"
             f"function value_{index}() -> Int64 {{ return {index} }}\n"
@@ -98,7 +98,7 @@ def generate(root: Path, baseline: dict) -> dict[str, tuple[Path, str, list[str]
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--sol", type=Path)
+    parser.add_argument("--bone", type=Path)
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--print-hashes", action="store_true")
@@ -113,8 +113,8 @@ def main() -> int:
     if arguments.print_hashes:
         print(json.dumps({name: case[1] for name, case in cases.items()}, indent=2))
         return 0
-    if arguments.sol is None:
-        parser.error("--sol is required unless --print-hashes is used")
+    if arguments.bone is None:
+        parser.error("--bone is required unless --print-hashes is used")
     environment = dict(os.environ, LC_ALL="C", LANG="C")
     for name, (path, digest, command, expected) in cases.items():
         if arguments.case is not None and name != arguments.case:
@@ -128,7 +128,7 @@ def main() -> int:
         # stderr goes straight to ours. The baseline ceiling is a hard deadline.
         with tempfile.TemporaryFile() as captured:
             try:
-                result = subprocess.run([str(arguments.sol), *command, str(path)],
+                result = subprocess.run([str(arguments.bone), *command, str(path)],
                                         stdin=subprocess.DEVNULL, stdout=captured,
                                         env=environment, timeout=limit)
             except subprocess.TimeoutExpired:

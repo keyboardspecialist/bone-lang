@@ -1,4 +1,4 @@
-failure_rejected_undeclared_propagation/main.sol:26:12: error[SOL-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<ParseError> to its effects, or recover from it
-failure_rejected_undeclared_propagation/main.sol:30:12: error[SOL-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<ParseError> to its effects, or recover from it
-failure_rejected_undeclared_propagation/main.sol:34:12: error[SOL-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<RangeError> to its effects, or recover from it
-failure_rejected_undeclared_propagation/main.sol:38:12: error[SOL-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<RangeError> to its effects, or recover from it
+failure_rejected_undeclared_propagation/main.bone:26:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<ParseError> to its effects, or recover from it
+failure_rejected_undeclared_propagation/main.bone:30:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<ParseError> to its effects, or recover from it
+failure_rejected_undeclared_propagation/main.bone:34:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<RangeError> to its effects, or recover from it
+failure_rejected_undeclared_propagation/main.bone:38:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<RangeError> to its effects, or recover from it

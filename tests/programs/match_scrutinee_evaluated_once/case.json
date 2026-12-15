@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "first",
@@ -20,7 +20,7 @@
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] match_scrutinee_evaluated_once/main.sol:17:26: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] match_scrutinee_evaluated_once/main.bone:17:26: integer division by zero\n"
     }
   ]
 }

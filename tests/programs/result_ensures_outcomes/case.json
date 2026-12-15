@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "ensures_holds",
@@ -13,7 +13,7 @@
       "args": ["10", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.sol:8:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.bone:8:11: ensures contract was not satisfied\n"
     },
     {
       "name": "guard_fires",
@@ -27,7 +27,7 @@
       "args": ["500", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] result_ensures_outcomes/main.sol:14:5: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] result_ensures_outcomes/main.bone:14:5: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     }
   ]
 }

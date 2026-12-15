@@ -1,2 +1,2 @@
-module_unimported_names/declared/main.sol:4:12: error[SOL-TYPE-009]: unresolved declared type
-module_unimported_names/declared/main.sol:7:23: error[SOL-TYPE-009]: unresolved declared type
+module_unimported_names/declared/main.bone:4:12: error[BONE-TYPE-009]: unresolved declared type
+module_unimported_names/declared/main.bone:7:23: error[BONE-TYPE-009]: unresolved declared type

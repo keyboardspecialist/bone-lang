@@ -1,13 +1,13 @@
-set(SOL_FUZZ_TARGETS
-    sol_parser_fuzzer
-    sol_package_fuzzer
+set(BONE_FUZZ_TARGETS
+    bone_parser_fuzzer
+    bone_package_fuzzer
 )
 
-add_executable(sol_parser_fuzzer parser_fuzzer.c)
-add_executable(sol_package_fuzzer package_fuzzer.c)
+add_executable(bone_parser_fuzzer parser_fuzzer.c)
+add_executable(bone_package_fuzzer package_fuzzer.c)
 
-foreach(target IN LISTS SOL_FUZZ_TARGETS)
-    target_link_libraries(${target} PRIVATE sol_compiler)
+foreach(target IN LISTS BONE_FUZZ_TARGETS)
+    target_link_libraries(${target} PRIVATE bone_compiler)
     target_compile_options(${target} PRIVATE
         -std=c17
         -Wall

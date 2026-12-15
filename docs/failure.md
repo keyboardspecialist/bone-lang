@@ -14,7 +14,7 @@ failure propagate or recover from it. Contracts state when a function fails:
 a `fails` line with `when` is a guard that makes the function fail on entry,
 so the body does not repeat it.
 
-```sol
+```bone
 enum AccountError {
     overdrawn(short: Int64),
     frozen,
@@ -56,7 +56,7 @@ fails {
   `()`, tuples, and records, enums, distinct and refined types built from
   those, including instances of generic types such as `Option<Int64>`. It
   cannot hold a function or a capability and cannot mention a type parameter
-  (`SOL-FAIL-009`), so every error a program can raise has a type known when it
+  (`BONE-FAIL-009`), so every error a program can raise has a type known when it
   is compiled.
 - Two `fails` atoms are the same effect exactly when their error types are the
   same type.
@@ -68,26 +68,26 @@ fails {
   Pattern lines of a `fails` clause add nothing. Function bodies are checked callee first so this is known at each
   call. Functions that call each other in a cycle are inferred together; a
   `recover` block on a call into such a cycle cannot be checked until the cycle
-  is settled and is rejected with `SOL-FAIL-010`, which asks for an `effects`
+  is settled and is rejected with `BONE-FAIL-010`, which asks for an `effects`
   clause on the callee.
 - A capability operation may declare `fails<E>` like a function, with or
   without a body. An interface's operation that declares it lets each
-  implementation written in Sol fail with that error; an implementation may
-  declare fewer errors, not more (`SOL-EFFECT-011`). The host cannot raise an
-  error: the operations `sol run` provides declare none, and an embedding host
+  implementation written in Bone fail with that error; an implementation may
+  declare fewer errors, not more (`BONE-EFFECT-011`). The host cannot raise an
+  error: the operations `bone run` provides declare none, and an embedding host
   recognizes an operation it provides by its having exactly its one own
   effect.
 
 ## Raising: `fail`
 
 `fail <expression>` ends the current function with that error. Its type must be
-one of the function's declared error types (`SOL-FAIL-004`). It is a statement,
+one of the function's declared error types (`BONE-FAIL-004`). It is a statement,
 like `panic`, and may appear wherever `return` may, including a
 `require … else { … }` block. A guard line of a `fails` clause raises an error
 the same way, on entry (see Contracts).
 
 *Settled.* Like `panic`, `fail` is not allowed in a contract or refinement
-predicate (`SOL-PARSE-022`). In a test body `fail` may raise any
+predicate (`BONE-PARSE-022`). In a test body `fail` may raise any
 error type: a test has no effect row to declare it in.
 
 ## Calling: `try`
@@ -95,15 +95,15 @@ error type: a test has no effect row to declare it in.
 Every call to something whose effect row contains `fails<…>` is written with
 `try`:
 
-```sol
+```bone
 let balance = try withdraw(inout account, 50)
 ```
 
 - Without a `recover` block the failure propagates: the calling function ends
   with the same error and must itself declare `fails<E>` for it
-  (`SOL-FAIL-003`).
-- `try` covers exactly one call (`SOL-FAIL-001` when the marker is missing). A
-  call that cannot fail must not be marked (`SOL-FAIL-002`).
+  (`BONE-FAIL-003`).
+- `try` covers exactly one call (`BONE-FAIL-001` when the marker is missing). A
+  call that cannot fail must not be marked (`BONE-FAIL-002`).
 - The marker exists so the places a function can exit early are visible when
   reading its body.
 
@@ -112,27 +112,27 @@ let balance = try withdraw(inout account, 50)
 - `try` is written directly before the call and binds to it alone:
   `try f(x) == 5` compares the result of `try f(x)`. The call may be in
   parentheses; besides a call, only a record update may follow `try` (see
-  below), and anything else is a parse error (`SOL-PARSE-027`). The operands
+  below), and anything else is a parse error (`BONE-PARSE-027`). The operands
   of the call are evaluated first and are not covered: a failing call among
   them needs its own `try`, and its failure is never taken by the outer
   `recover` block.
 - `try` covers the outermost operation of its operand only. In
   `try load(id) with { balance = 0 }` it covers the update; if `load` can
   fail it needs its own `try`: `try (try load(id)) with { balance = 0 }`.
-  The `SOL-FAIL-001` for the unmarked inner call says so.
+  The `BONE-FAIL-001` for the unmarked inner call says so.
 - *Validating update* (owner's decision, 2026-12-14). `try p with { … }`,
   where the update's type is a refined type that names an error with
   `fails`, can fail exactly as `try Type(x)` construction can: when the
   predicate is false on the new record it fails with that error, declared,
   inferred or recovered as for any call. Without `try` a false predicate stays
-  a defect (`SOL-RUNTIME-REFINEMENT-VIOLATION`). `try` on an update of a plain
+  a defect (`BONE-RUNTIME-REFINEMENT-VIOLATION`). `try` on an update of a plain
   record, a distinct type or a refined type that names no error is
-  `SOL-FAIL-002`. Nested updates each need their own `try`. A contract cannot
+  `BONE-FAIL-002`. Nested updates each need their own `try`. A contract cannot
   use `try`, so an update in a contract that builds an invalid refined value
-  stops with `SOL-RUNTIME-REFINEMENT-VIOLATION` rather than making the clause
+  stops with `BONE-RUNTIME-REFINEMENT-VIOLATION` rather than making the clause
   false.
 
-  ```sol
+  ```bone
   type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn
 
   function withdraw(account: Account, amount: Int64) -> Account
@@ -142,7 +142,7 @@ let balance = try withdraw(inout account, 50)
   ```
 - A call in a context that must be pure (a contract or refinement predicate,
   a match or recover guard, a loop invariant or measure, the proof of
-  `unreachable`) cannot fail at all (`SOL-FAIL-008`).
+  `unreachable`) cannot fail at all (`BONE-FAIL-008`).
 - A call through a callback whose type has an open effect row
   (`function(Int64) -> Int64 effects R`) names no error type. Whatever `R`
   stands for is already in the calling function's own row, so such a call is
@@ -152,7 +152,7 @@ let balance = try withdraw(inout account, 50)
 
 ## Recovering: `recover`
 
-```sol
+```bone
 let balance = try withdraw(inout account, 50) recover {
     frozen => 0
     overdrawn(short) => {
@@ -163,12 +163,12 @@ let balance = try withdraw(inout account, 50) recover {
 ```
 
 - The arms are patterns over the call's error types, as in `match`, and must be
-  exhaustive for every error type they mention (`SOL-FAIL-005`). An error type
+  exhaustive for every error type they mention (`BONE-FAIL-005`). An error type
   no arm mentions propagates.
 - Without a success arm (below), each arm either produces a value of the
   call's result type, which becomes the value of the whole expression, or
   leaves the function (`return`, `fail`, `panic`, `break`, `continue`); any
-  other type is `SOL-FAIL-006`.
+  other type is `BONE-FAIL-006`.
 - To keep an outcome as data, recover into an ordinary enum of your own, with a
   success arm for the result; no compiler-known result type is involved.
 
@@ -176,7 +176,7 @@ let balance = try withdraw(inout account, 50) recover {
 
 An arm may bind the entire error value by naming its type:
 
-```sol
+```bone
 return try reserve(sku, count) recover {
     out_of_stock(_) => 0
     other: InventoryError => { fail other }
@@ -201,13 +201,13 @@ return try reserve(sku, count) recover {
 - `_: Type` is a binding named `_`, as in `let _ = …`.
 - A typed binding may have an `if` guard like any arm; a guarded arm does not
   count toward exhaustiveness. An unguarded typed binding completes its type,
-  and a later arm for that type is unreachable (`SOL-MATCH-001`).
+  and a later arm for that type is unreachable (`BONE-MATCH-001`).
 - The bound value must be bindable like any pattern binding: data, not a
-  capability or a function (`SOL-TYPE-028`). The binding may have the name of
+  capability or a function (`BONE-TYPE-028`). The binding may have the name of
   a variant of the enum: `low: Level => …` binds the error, it is not the
   variant.
 - A type that is neither one of the call's error types nor its result type is
-  `SOL-FAIL-007`.
+  `BONE-FAIL-007`.
 
 ### A success arm
 
@@ -216,7 +216,7 @@ way with the call's result type. When it is present, the arms no longer have
 to produce the call's result type: every arm, success and error, produces one
 common type, which is the type of the whole expression.
 
-```sol
+```bone
 let worked = try parse(text) recover {
     value: Int64 => true
     ParseError => false
@@ -229,7 +229,7 @@ let worked = try parse(text) recover {
   the value of the expression and every arm produces that type or leaves.
 - Error types that no arm mentions still propagate.
 - If the call's result type is also one of its error types, an arm naming that
-  type is ambiguous and is rejected (`SOL-FAIL-011`); give the error a type of
+  type is ambiguous and is rejected (`BONE-FAIL-011`); give the error a type of
   its own.
 
 *Settled.*
@@ -239,19 +239,19 @@ let worked = try parse(text) recover {
   parameter `T`), or `()` for a unit result. Destructuring patterns and `_`
   are always about errors.
 - It may appear anywhere among the arms. There is at most one: a second is
-  unreachable (`SOL-MATCH-001`). It cannot have an `if` guard (`SOL-FAIL-012`),
+  unreachable (`BONE-MATCH-001`). It cannot have an `if` guard (`BONE-FAIL-012`),
   since it takes every result.
 - The common type is decided as in `match`: the type the context expects,
-  else the type of the first arm that has one. A mismatch is `SOL-FAIL-006`.
+  else the type of the first arm that has one. A mismatch is `BONE-FAIL-006`.
   Arms that leave the function do not constrain it; if every arm leaves, the
   expression has no value, as a `match` whose arms all leave. The call itself
   is checked as without the arm.
 - The ambiguity rule also rejects what would otherwise be an error type test:
   `Int64 => …` on a call that returns `Int64` and declares `fails<Int64>` is
-  `SOL-FAIL-011`, with or without a binding. A bare name that names the result
+  `BONE-FAIL-011`, with or without a binding. A bare name that names the result
   type and also fits an error type another way (a variant of an error enum
   with that name, or another instance of the same generic type) is
-  `SOL-FAIL-007`; `name: Type` says which type is meant, and `variant()`
+  `BONE-FAIL-007`; `name: Type` says which type is meant, and `variant()`
   names the variant.
 - A result that cannot be bound (a capability or a function value) can only
   be taken by the bare type name, which is possible for named types only.
@@ -279,20 +279,20 @@ An arm that names the call's result type instead is the success arm:
 | `nothing: ()`, `()` | the result of a call that returns `()` |
 
 A pattern that fits none of the call's error types, or more than one, is
-`SOL-FAIL-007`: a variant name two of the error enums share, a name that is a
+`BONE-FAIL-007`: a variant name two of the error enums share, a name that is a
 variant of one error type and the name of another, or a bare type name with
 two instances of one generic type (`fails<Option<Int64>>,
 fails<Option<Text>>`), which `name: Type` tells apart. A name that is both a
 variant of an enum and that enum's own name is the variant. A bare name never
 binds the whole value; `name: Type` does. Arms may have guards, tried in order
 as in `match`; a guarded arm does not count toward exhaustiveness, and an arm
-no error can reach is `SOL-MATCH-001`. The block needs at least one arm
-(`SOL-PARSE-027`). Exhaustiveness is per error type: to recover from one
+no error can reach is `BONE-MATCH-001`. The block needs at least one arm
+(`BONE-PARSE-027`). Exhaustiveness is per error type: to recover from one
 variant of an enum and pass the others on, a typed binding re-raises the rest
 (`other: InventoryError => { fail other }`).
 
 Arms, and the lines of a `fails` clause, are separated by a new line or a
-comma; two on one line without a comma are `SOL-PARSE-001`. As in `match`, a line that begins with `(` continues the expression
+comma; two on one line without a comma are `BONE-PARSE-001`. As in `match`, a line that begins with `(` continues the expression
 before it, so a tuple pattern after an arm value needs the comma. A line that
 begins `() =>` or `-` starts a new arm. In a `fails` clause a new line that has a
 `when` starts the next guard even when it begins with `(` or `-`; a pattern
@@ -313,7 +313,7 @@ undone.
   qualifiers are removed.
 - `fails { … }` describes failure. It has two kinds of line:
 
-  ```sol
+  ```bone
   fails {
       AccountError.frozen when account.frozen
       AccountError.overdrawn(amount - account.balance) when account.balance < amount
@@ -365,26 +365,26 @@ occur and no longer exist.
   `Rejected { code = c }`, `(left, right)` and `_` are patterns;
   `AccountError.frozen when account.frozen`, `"negative" when code < 0`,
   `-1 when x < 0`, `(high, low) when low > high` and `code when code > 100`
-  are guards. A guard without `when` is `SOL-PARSE-001`. A block needs at
-  least one line (`SOL-PARSE-017`).
+  are guards. A guard without `when` is `BONE-PARSE-001`. A block needs at
+  least one line (`BONE-PARSE-017`).
 - A pattern line follows the table above, over the error types the function
   declares. A `fails` clause on a function that cannot fail, or a pattern line
-  about a type it does not declare, is `SOL-FAIL-007`.
+  about a type it does not declare, is `BONE-FAIL-007`.
 - A guard's error is typed like the operand of `fail`: with exactly one
   declared error type that type is the expected type, so the type arguments of
   a generic error may be left out. Its type must be one of the function's
-  declared error types (`SOL-FAIL-004`, also on a function with no `fails<…>`
-  at all) and a valid error type (`SOL-FAIL-009`). A type name alone is not a
-  value (`SOL-TYPE-033`): `AccountError when c` is rejected. A private
+  declared error types (`BONE-FAIL-004`, also on a function with no `fails<…>`
+  at all) and a valid error type (`BONE-FAIL-009`). A type name alone is not a
+  value (`BONE-TYPE-033`): `AccountError when c` is rejected. A private
   function without an `effects` clause gains the type of a guard's error as it
   gains the type of a `fail` in its body.
 - The first version's form, `frozen when account.frozen`, is a guard whose
   error is the unqualified name `frozen`, and is rejected as an unresolved
-  name (`SOL-RESOLVE-002`): an enum variant is written `AccountError.frozen`.
+  name (`BONE-RESOLVE-002`): an enum variant is written `AccountError.frozen`.
 - `old(…)` and `result` are rejected in both parts of a guard
-  (`SOL-PARSE-017`). A call that can fail is rejected (`SOL-FAIL-008`).
+  (`BONE-PARSE-017`). A call that can fail is rejected (`BONE-FAIL-008`).
   Otherwise both parts obey the rules of contract predicates
-  (`SOL-CONTRACT-002`), including that no contract expression may call a
+  (`BONE-CONTRACT-002`), including that no contract expression may call a
   function or operation that takes an `inout` argument.
 - Guards and pattern lines are independent. A guard's error type need not
   appear in a pattern line, and a guard's failure is never checked against the
@@ -399,7 +399,7 @@ occur and no longer exist.
   value) is that runtime error, on entry, located in the expression.
 - When the body fails, `ensures` is skipped, nothing is written back, and the
   error is checked against the pattern lines.
-- A violation is reported with code `SOL-RUNTIME-FAILS-VIOLATION` and the
+- A violation is reported with code `BONE-RUNTIME-FAILS-VIOLATION` and the
   message `fails contract was not satisfied: the function failed with an error
   that no line of its fails clause allows`, located where the error was
   raised: the `fail` statement, or, for an error that came in through a `try`,
@@ -414,7 +414,7 @@ occur and no longer exist.
   raised it: the `fail` statement or the guard line.
 - A test whose expression fails is a failed test.
 
-*Settled.* The runtime error has code `SOL-RUNTIME-UNHANDLED-FAILURE`, the
+*Settled.* The runtime error has code `BONE-RUNTIME-UNHANDLED-FAILURE`, the
 location of the `fail` statement that raised the error or of the guard line
 (the start of its error expression), and the message
 `unhandled failure: ` followed by the error value, rendered the same way by
@@ -431,7 +431,7 @@ both back ends:
 | distinct or refined value | `Cents(250)` |
 
 Type arguments are not shown (`Option.some(3)`). The message is printed
-whole, however long, as a `panic` message is. In `sol test` the failed test
+whole, however long, as a `panic` message is. In `bone test` the failed test
 is reported with the same location and message.
 - `panic`, contract violations, overflow and the other runtime errors are not
   failures in this sense: they cannot be recovered and are not declared with
@@ -447,17 +447,17 @@ copies like an `Int64`.
 
 *Settled.*
 
-- The prelude is a Sol source file (`src/prelude.sol`, module `sol.prelude`)
+- The prelude is a Bone source file (`src/prelude.bone`, module `bone.prelude`)
   compiled with every package. Its public declarations are visible in every
   module without `use`, after the module's own declarations and its imports,
   so a module that declares its own `Option` uses that one. The module name
-  `sol.prelude` is reserved (`SOL-RESOLVE-013`).
+  `bone.prelude` is reserved (`BONE-RESOLVE-013`).
 - A value of a generic enum or record may be written without type arguments
   (`Option.some(3)`, `Option.none`, `Box { value = 1 }`). Each type parameter
   is taken from the expected type when that is an instance of the same generic
   type; a parameter still unknown is fixed by the first field or payload
   argument, in source order, whose declared type mentions it; a parameter
-  still unknown after that is an error (`SOL-TYPE-016`). The expected type
+  still unknown after that is an error (`BONE-TYPE-016`). The expected type
   comes from a `return` or final body expression, a declared parameter, field
   or payload type, the target of an assignment, an annotated
   `let name: Type = value` (the annotation was added for this), the other
@@ -481,44 +481,44 @@ used as an identifier in existing test programs, which are renamed as part of
 the change.
 
 The diagnostics that only these constructs could raise are retired with them:
-`SOL-TYPE-026` (propagation) and `SOL-CONTRACT-005` (outcome qualifiers).
+`BONE-TYPE-026` (propagation) and `BONE-CONTRACT-005` (outcome qualifiers).
 `?` is no longer a token.
 
 ## Diagnostics
 
 | Code | Meaning |
 |---|---|
-| `SOL-FAIL-001` | a call that can fail is not marked with `try` |
-| `SOL-FAIL-002` | `try` on a call or record update that cannot fail |
-| `SOL-FAIL-003` | an error propagates out of a function that does not declare it |
-| `SOL-FAIL-004` | `fail`, or the error of a `fails` guard line, with a type the function does not declare |
-| `SOL-FAIL-005` | `recover` arms are not exhaustive for an error type they mention |
-| `SOL-FAIL-006` | a `recover` arm neither yields the call's result type nor leaves; with a success arm, the arms do not produce one common type |
-| `SOL-FAIL-007` | an error pattern fits none, or more than one, of the error types; a `name: Type` arm whose type is neither the result type nor an error type of the call; a bare name that names the result type and also fits an error type; a `fails` clause on something that cannot fail |
-| `SOL-FAIL-008` | a call that can fail where the code must be pure, including the error or the condition of a `fails` guard line |
-| `SOL-FAIL-009` | a type that cannot be an error type |
-| `SOL-FAIL-010` | `recover` on a call whose errors are still being inferred |
-| `SOL-FAIL-011` | a `recover` arm names a type that is both the result type and an error type of the call |
-| `SOL-FAIL-012` | a guard (`if`) on the success arm |
-| `SOL-TYPE-033` | a type name used as a value, such as the error of a guard |
-| `SOL-CONTRACT-002` | among other impurities, a contract expression that calls something taking an `inout` argument |
-| `SOL-PARSE-027` | `try` not directly before a call or record update; `recover` without arms |
-| `SOL-RESOLVE-013` | a module named `sol.prelude` |
-| `SOL-RUNTIME-FAILS-VIOLATION` | the body failed with an error no line of the `fails` clause allows |
-| `SOL-RUNTIME-UNHANDLED-FAILURE` | a failure reached the host |
+| `BONE-FAIL-001` | a call that can fail is not marked with `try` |
+| `BONE-FAIL-002` | `try` on a call or record update that cannot fail |
+| `BONE-FAIL-003` | an error propagates out of a function that does not declare it |
+| `BONE-FAIL-004` | `fail`, or the error of a `fails` guard line, with a type the function does not declare |
+| `BONE-FAIL-005` | `recover` arms are not exhaustive for an error type they mention |
+| `BONE-FAIL-006` | a `recover` arm neither yields the call's result type nor leaves; with a success arm, the arms do not produce one common type |
+| `BONE-FAIL-007` | an error pattern fits none, or more than one, of the error types; a `name: Type` arm whose type is neither the result type nor an error type of the call; a bare name that names the result type and also fits an error type; a `fails` clause on something that cannot fail |
+| `BONE-FAIL-008` | a call that can fail where the code must be pure, including the error or the condition of a `fails` guard line |
+| `BONE-FAIL-009` | a type that cannot be an error type |
+| `BONE-FAIL-010` | `recover` on a call whose errors are still being inferred |
+| `BONE-FAIL-011` | a `recover` arm names a type that is both the result type and an error type of the call |
+| `BONE-FAIL-012` | a guard (`if`) on the success arm |
+| `BONE-TYPE-033` | a type name used as a value, such as the error of a guard |
+| `BONE-CONTRACT-002` | among other impurities, a contract expression that calls something taking an `inout` argument |
+| `BONE-PARSE-027` | `try` not directly before a call or record update; `recover` without arms |
+| `BONE-RESOLVE-013` | a module named `bone.prelude` |
+| `BONE-RUNTIME-FAILS-VIOLATION` | the body failed with an error no line of the `fails` clause allows |
+| `BONE-RUNTIME-UNHANDLED-FAILURE` | a failure reached the host |
 
 A mistake is reported once: a function whose body misuses failure (an
 unmarked call, a rejected `recover` block) is not also reported at its
-callers. `SOL-FAIL-001`, `-002`, `-003` and `-008` are decided when every
+callers. `BONE-FAIL-001`, `-002`, `-003` and `-008` are decided when every
 function's errors are known, so they follow the other type errors of a file,
 in source order among themselves.
 
 ## Tools
 
-- `sol contracts` shows `fails<E>` atoms and the `fails` block, its lines
+- `bone contracts` shows `fails<E>` atoms and the `fails` block, its lines
   verbatim, with the rest of a signature; `--stats` counts public functions
   with a `fails` clause.
-- `sol diff` reports added and removed error types and `fails` lines, compared
+- `bone diff` reports added and removed error types and `fails` lines, compared
   as text, as a facet of their own, `failure:`. A change that only removes them
   is `fails less (compatible for callers)`, one that only adds them is
   `fails more (may break callers)`, and any other is `changed (unknown)`.
@@ -526,9 +526,9 @@ in source order among themselves.
   both versions have are in a different order (shown as
   `fails order: guards reordered`), or a guard was removed from before a guard
   that stays, whose cases it took.
-- `sol inspect` shows the error of a guard as `"error"` on its obligation and
+- `bone inspect` shows the error of a guard as `"error"` on its obligation and
   the written type of a typed pattern as `"type"`.
-- `sol fmt`, `sol show`, `sol patch` and `sol merge` handle the new syntax
+- `bone fmt`, `bone show`, `bone patch` and `bone merge` handle the new syntax
   like any other.
 
 ## Not in this version

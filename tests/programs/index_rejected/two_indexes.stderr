@@ -1,3 +1,3 @@
-index_rejected/two_indexes.sol:6:16: error[SOL-PARSE-001]: expected ']' after the index; found ,
-index_rejected/two_indexes.sol:6:16: error[SOL-PARSE-011]: expected an expression; found ,
-index_rejected/two_indexes.sol:6:19: error[SOL-PARSE-011]: expected an expression; found ]
+index_rejected/two_indexes.bone:6:16: error[BONE-PARSE-001]: expected ']' after the index; found ,
+index_rejected/two_indexes.bone:6:16: error[BONE-PARSE-011]: expected an expression; found ,
+index_rejected/two_indexes.bone:6:19: error[BONE-PARSE-011]: expected an expression; found ]

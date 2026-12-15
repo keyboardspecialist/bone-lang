@@ -1,10 +1,10 @@
-added    function       shop.catalog::ours_helper  (by ours, in catalog.sol)
-added    function       shop.catalog::shared_helper  (by both sides, in catalog.sol)
-added    function       shop.catalog::theirs_helper  (by theirs, in catalog.sol)
-added    test           shop.main::"total of nothing"  (by theirs, in main.sol)
-wrote <work>/additions/merged/catalog.sol
-wrote <work>/additions/merged/extra.sol
-wrote <work>/additions/merged/main.sol
+added    function       shop.catalog::ours_helper  (by ours, in catalog.bone)
+added    function       shop.catalog::shared_helper  (by both sides, in catalog.bone)
+added    function       shop.catalog::theirs_helper  (by theirs, in catalog.bone)
+added    test           shop.main::"total of nothing"  (by theirs, in main.bone)
+wrote <work>/additions/merged/catalog.bone
+wrote <work>/additions/merged/extra.bone
+wrote <work>/additions/merged/main.bone
 
 added    function       shop.catalog::ours_helper  (private)
 added    function       shop.catalog::shared_helper  (private)

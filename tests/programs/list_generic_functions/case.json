@@ -1,10 +1,10 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "default",
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] list_generic_functions/main.sol:34:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] list_generic_functions/main.bone:34:12: requires contract was not satisfied\n"
     }
   ]
 }

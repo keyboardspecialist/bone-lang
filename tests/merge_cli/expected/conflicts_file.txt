@@ -1,3 +1,3 @@
-sol: merge-file shop/catalog.sol: conflict: function shop.catalog::discount changed differently on both sides
-sol: merge-file shop/catalog.sol: conflict: function shop.catalog::helper added on both sides with different text
-sol: merge-file shop/catalog.sol: conflict: function shop.catalog::unused_helper removed on one side and changed on the other
+bone: merge-file shop/catalog.bone: conflict: function shop.catalog::discount changed differently on both sides
+bone: merge-file shop/catalog.bone: conflict: function shop.catalog::helper added on both sides with different text
+bone: merge-file shop/catalog.bone: conflict: function shop.catalog::unused_helper removed on one side and changed on the other

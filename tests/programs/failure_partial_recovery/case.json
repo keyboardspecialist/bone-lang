@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "network_recovered_success",
@@ -34,21 +34,21 @@
       "args": ["1", "4"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:18:22: unhandled failure: DiskError.full\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.bone:18:22: unhandled failure: DiskError.full\n"
     },
     {
       "name": "text_passes_through",
       "args": ["1", "6"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:20:22: unhandled failure: \"permission denied\"\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.bone:20:22: unhandled failure: \"permission denied\"\n"
     },
     {
       "name": "network_passes_disk_layer",
       "args": ["2", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:15:22: unhandled failure: NetworkError.timeout\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.bone:15:22: unhandled failure: NetworkError.timeout\n"
     },
     {
       "name": "disk_recovered_as_type",
@@ -69,7 +69,7 @@
       "args": ["2", "6"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:20:22: unhandled failure: \"permission denied\"\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.bone:20:22: unhandled failure: \"permission denied\"\n"
     },
     {
       "name": "text_recovered_two_layers_up",
@@ -83,7 +83,7 @@
       "args": ["3", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:19:22: unhandled failure: DiskError.corrupt(17)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.bone:19:22: unhandled failure: DiskError.corrupt(17)\n"
     },
     {
       "name": "network_recovered_inner_layer",
@@ -94,10 +94,10 @@
     },
     {
       "name": "guarded_arm_does_not_complete_enum",
-      "program": "missing_variant.sol",
+      "program": "missing_variant.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_partial_recovery/missing_variant.sol:20:12: error[SOL-FAIL-005]: recover arms are not exhaustive for the error type NetworkError\n"
+      "stderr": "failure_partial_recovery/missing_variant.bone:20:12: error[BONE-FAIL-005]: recover arms are not exhaustive for the error type NetworkError\n"
     }
   ]
 }

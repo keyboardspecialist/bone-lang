@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "entry_returns",
@@ -20,35 +20,35 @@
       "args": ["1", "150"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.sol:33:5: unhandled failure: LaunchError.too_big(50)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.bone:33:5: unhandled failure: LaunchError.too_big(50)\n"
     },
     {
       "name": "entry_guard_enum_without_payload",
       "args": ["0", "-3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.sol:34:5: unhandled failure: LaunchError.negative\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.bone:34:5: unhandled failure: LaunchError.negative\n"
     },
     {
       "name": "propagated_guard_record",
       "args": ["0", "13"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.sol:16:5: unhandled failure: Rejected { code = 13, reason = \"reserved\" }\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.bone:16:5: unhandled failure: Rejected { code = 13, reason = \"reserved\" }\n"
     },
     {
       "name": "propagated_guard_text",
       "args": ["0", "4"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.sol:17:5: unhandled failure: \"unlucky\"\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.bone:17:5: unhandled failure: \"unlucky\"\n"
     },
     {
       "name": "propagated_guard_int64",
       "args": ["0", "2000"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.sol:18:5: unhandled failure: 20000\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.bone:18:5: unhandled failure: 20000\n"
     },
     {
       "name": "through_caller_returns",
@@ -62,21 +62,21 @@
       "args": ["2", "13"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.sol:16:5: unhandled failure: Rejected { code = 13, reason = \"reserved\" }\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.bone:16:5: unhandled failure: Rejected { code = 13, reason = \"reserved\" }\n"
     },
     {
       "name": "through_caller_guard_int64",
       "args": ["2", "1001"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.sol:18:5: unhandled failure: 10010\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_unhandled_entry/main.bone:18:5: unhandled failure: 10010\n"
     },
     {
       "name": "propagated_guard_record_json",
       "args": ["0", "13"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 13, reason = \\\"reserved\\\" }\",\"path\":\"failure_guard_unhandled_entry/main.sol\",\"offset\":270}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 13, reason = \\\"reserved\\\" }\",\"path\":\"failure_guard_unhandled_entry/main.bone\",\"offset\":270}}\n",
       "stderr": ""
     },
     {

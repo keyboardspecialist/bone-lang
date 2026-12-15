@@ -1,6 +1,6 @@
-diff -ruN before/money.sol after/money.sol
---- before/money.sol
-+++ after/money.sol
+diff -ruN before/money.bone after/money.bone
+--- before/money.bone
++++ after/money.bone
 @@ -120,38 +120,37 @@
      all i in 0 .. length(weights) { weights[i] > 0 || result[i].value == 0 }
  }

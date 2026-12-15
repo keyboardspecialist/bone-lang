@@ -3,195 +3,195 @@
   "runs": [
     {
       "name": "assign_to_let_map",
-      "program": "assign_to_let_map.sol",
+      "program": "assign_to_let_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/assign_to_let_map.sol:6:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "map_rejected/assign_to_let_map.bone:6:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "assign_to_loop_value",
-      "program": "assign_to_loop_value.sol",
+      "program": "assign_to_loop_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/assign_to_loop_value.sol:7:9: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "map_rejected/assign_to_loop_value.bone:7:9: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "assign_to_parameter_map",
-      "program": "assign_to_parameter_map.sol",
+      "program": "assign_to_parameter_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/assign_to_parameter_map.sol:4:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "map_rejected/assign_to_parameter_map.bone:4:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "capability_key",
-      "program": "capability_key.sol",
+      "program": "capability_key.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "capability_value",
-      "program": "capability_value.sol",
+      "program": "capability_value.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "compound_assign_to_let_map",
-      "program": "compound_assign_to_let_map.sol",
+      "program": "compound_assign_to_let_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/compound_assign_to_let_map.sol:6:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "map_rejected/compound_assign_to_let_map.bone:6:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "empty_as_generic_argument",
-      "program": "empty_as_generic_argument.sol",
+      "program": "empty_as_generic_argument.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/empty_as_generic_argument.sol:5:19: error[SOL-TYPE-035]: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'\n"
+      "stderr": "map_rejected/empty_as_generic_argument.bone:5:19: error[BONE-TYPE-035]: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'\n"
     },
     {
       "name": "empty_list_where_map_expected",
-      "program": "empty_list_where_map_expected.sol",
+      "program": "empty_list_where_map_expected.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/empty_list_where_map_expected.sol:5:31: error[SOL-TYPE-035]: '[]' is the empty list, but a map is expected here: write '[:]'\n"
+      "stderr": "map_rejected/empty_list_where_map_expected.bone:5:31: error[BONE-TYPE-035]: '[]' is the empty list, but a map is expected here: write '[:]'\n"
     },
     {
       "name": "empty_map_where_list_expected",
-      "program": "empty_map_where_list_expected.sol",
+      "program": "empty_map_where_list_expected.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/empty_map_where_list_expected.sol:5:27: error[SOL-TYPE-035]: '[:]' is the empty map, but a list is expected here: write '[]'\n"
+      "stderr": "map_rejected/empty_map_where_list_expected.bone:5:27: error[BONE-TYPE-035]: '[:]' is the empty map, but a list is expected here: write '[]'\n"
     },
     {
       "name": "empty_without_context",
-      "program": "empty_without_context.sol",
+      "program": "empty_without_context.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/empty_without_context.sol:5:13: error[SOL-TYPE-035]: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'\n"
+      "stderr": "map_rejected/empty_without_context.bone:5:13: error[BONE-TYPE-035]: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'\n"
     },
     {
       "name": "entry_as_borrow_argument",
-      "program": "entry_as_borrow_argument.sol",
+      "program": "entry_as_borrow_argument.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/entry_as_borrow_argument.sol:10:17: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be borrowed: pass it by value\n"
+      "stderr": "map_rejected/entry_as_borrow_argument.bone:10:17: error[BONE-OWNERSHIP-004]: an element of a list or map cannot be borrowed: pass it by value\n"
     },
     {
       "name": "entry_as_inout_argument",
-      "program": "entry_as_inout_argument.sol",
+      "program": "entry_as_inout_argument.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/entry_as_inout_argument.sol:10:16: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
+      "stderr": "map_rejected/entry_as_inout_argument.bone:10:16: error[BONE-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
     },
     {
       "name": "entry_then_list_element",
-      "program": "entry_then_list_element.sol",
+      "program": "entry_then_list_element.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/entry_then_list_element.sol:5:21: error[SOL-PARSE-029]: expected ':' and a value after the key of a map entry; found ]\n"
+      "stderr": "map_rejected/entry_then_list_element.bone:5:21: error[BONE-PARSE-029]: expected ':' and a value after the key of a map entry; found ]\n"
     },
     {
       "name": "for_one_name_over_map",
-      "program": "for_one_name_over_map.sol",
+      "program": "for_one_name_over_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/for_one_name_over_map.sol:6:9: error[SOL-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "map_rejected/for_one_name_over_map.bone:6:9: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
     },
     {
       "name": "for_pair_over_list",
-      "program": "for_pair_over_list.sol",
+      "program": "for_pair_over_list.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/for_pair_over_list.sol:6:9: error[SOL-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "map_rejected/for_pair_over_list.bone:6:9: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
     },
     {
       "name": "function_key",
-      "program": "function_key.sol",
+      "program": "function_key.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "function_value",
-      "program": "function_value.sol",
+      "program": "function_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/function_value.sol:7:13: error[SOL-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+      "stderr": "map_rejected/function_value.bone:7:13: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
     },
     {
       "name": "indexing_a_record",
-      "program": "indexing_a_record.sol",
+      "program": "indexing_a_record.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/indexing_a_record.sol:8:12: error[SOL-TYPE-036]: only a list or a map can be indexed, but this value has type Pair\n"
+      "stderr": "map_rejected/indexing_a_record.bone:8:12: error[BONE-TYPE-036]: only a list or a map can be indexed, but this value has type Pair\n"
     },
     {
       "name": "list_element_then_entry",
-      "program": "list_element_then_entry.sol",
+      "program": "list_element_then_entry.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/list_element_then_entry.sol:5:18: error[SOL-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :\n"
+      "stderr": "map_rejected/list_element_then_entry.bone:5:18: error[BONE-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :\n"
     },
     {
       "name": "map_record_pattern",
-      "program": "map_record_pattern.sol",
+      "program": "map_record_pattern.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/map_record_pattern.sol:7:9: error[SOL-TYPE-038]: a list or a map has no fields for a pattern to match\n"
+      "stderr": "map_rejected/map_record_pattern.bone:7:9: error[BONE-TYPE-038]: a list or a map has no fields for a pattern to match\n"
     },
     {
       "name": "map_written_as_record",
-      "program": "map_written_as_record.sol",
+      "program": "map_written_as_record.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/map_written_as_record.sol:5:13: error[SOL-TYPE-038]: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'\n"
+      "stderr": "map_rejected/map_written_as_record.bone:5:13: error[BONE-TYPE-038]: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'\n"
     },
     {
       "name": "maps_added",
-      "program": "maps_added.sol",
+      "program": "maps_added.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "maps_appended",
-      "program": "maps_appended.sol",
+      "program": "maps_appended.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/maps_appended.sol:6:5: error[SOL-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
+      "stderr": "map_rejected/maps_appended.bone:6:5: error[BONE-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
     },
     {
       "name": "maps_ordered",
-      "program": "maps_ordered.sol",
+      "program": "maps_ordered.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/maps_ordered.sol:5:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
+      "stderr": "map_rejected/maps_ordered.bone:5:8: error[BONE-TYPE-002]: invalid operand types for binary operator\n"
     },
     {
       "name": "mixed_key_types",
-      "program": "mixed_key_types.sol",
+      "program": "mixed_key_types.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/mixed_key_types.sol:5:22: error[SOL-TYPE-035]: the keys of a map have one type and its values have one type, but this one does not have type Text\n"
+      "stderr": "map_rejected/mixed_key_types.bone:5:22: error[BONE-TYPE-035]: the keys of a map have one type and its values have one type, but this one does not have type Text\n"
     },
     {
       "name": "mixed_value_types",
-      "program": "mixed_value_types.sol",
+      "program": "mixed_value_types.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/mixed_value_types.sol:5:27: error[SOL-TYPE-035]: the keys of a map have one type and its values have one type, but this one does not have type Int64\n"
+      "stderr": "map_rejected/mixed_value_types.bone:5:27: error[BONE-TYPE-035]: the keys of a map have one type and its values have one type, but this one does not have type Int64\n"
     },
     {
       "name": "quantifier_one_name_over_map",
-      "program": "quantifier_one_name_over_map.sol",
+      "program": "quantifier_one_name_over_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/quantifier_one_name_over_map.sol:5:12: error[SOL-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "map_rejected/quantifier_one_name_over_map.bone:5:12: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
     },
     {
       "name": "wrong_key_type",
-      "program": "wrong_key_type.sol",
+      "program": "wrong_key_type.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/wrong_key_type.sol:6:14: error[SOL-TYPE-036]: this map is indexed by its keys, which have type Text\n"
+      "stderr": "map_rejected/wrong_key_type.bone:6:14: error[BONE-TYPE-036]: this map is indexed by its keys, which have type Text\n"
     }
   ]
 }

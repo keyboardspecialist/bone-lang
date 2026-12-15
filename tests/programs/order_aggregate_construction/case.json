@@ -1,40 +1,40 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "tuple_left_to_right",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_aggregate_construction/main.sol:11:22: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_aggregate_construction/main.bone:11:22: integer division by zero\n"
     },
     {
       "name": "tuple_second_element",
       "args": ["0", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.sol:11:31: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.bone:11:31: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "enum_fields_in_declaration_order",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.sol:15:45: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.bone:15:45: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "nested_constructors_inner_first",
       "args": ["2", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_aggregate_construction/main.sol:19:36: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] order_aggregate_construction/main.bone:19:36: integer division by zero\n"
     },
     {
       "name": "nested_constructor_overflow",
       "args": ["2", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.sol:19:57: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.bone:19:57: checked Int64 arithmetic overflow\n"
     }
   ]
 }

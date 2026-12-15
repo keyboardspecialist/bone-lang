@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "no_inputs",
@@ -44,7 +44,7 @@
       "args": ["alpha", "beta"],
       "config": {"mode": "loud"},
       "status": 2,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"QUxQSEEKc2Vjb25kIGlzIGJldGEKTE9VRAo=\"},\"exit_status\":2,\"diagnostic\":null}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"QUxQSEEKc2Vjb25kIGlzIGJldGEKTE9VRAo=\"},\"exit_status\":2,\"diagnostic\":null}\n",
       "stderr": ""
     }
   ]

@@ -1,12 +1,12 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "index_overflows",
       "args": ["0", "9223372036854775807"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.sol:10:31: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.bone:10:31: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "index_from_arithmetic",
@@ -20,7 +20,7 @@
       "args": ["1", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.sol:12:9: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.bone:12:9: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "element_down_from_largest",
@@ -34,7 +34,7 @@
       "args": ["2", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.sol:16:9: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.bone:16:9: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "element_up_from_least",
@@ -55,14 +55,14 @@
       "args": ["3", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_int64_arithmetic/main.sol:20:21: index 6 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_int64_arithmetic/main.bone:20:21: index 6 is out of range for a list of length 3\n"
     },
     {
       "name": "sum_overflows",
       "args": ["4", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.sol:24:19: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] index_int64_arithmetic/main.bone:24:19: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "sum_balanced",

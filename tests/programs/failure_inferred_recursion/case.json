@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "odd_through_cycle",
@@ -13,7 +13,7 @@
       "args": ["1", "4"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_inferred_recursion/main.sol:9:21: unhandled failure: ParityError.odd_bottom\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_inferred_recursion/main.bone:9:21: unhandled failure: ParityError.odd_bottom\n"
     },
     {
       "name": "zero_is_not_odd",
@@ -38,10 +38,10 @@
     },
     {
       "name": "recover_inside_cycle_rejected",
-      "program": "recover_in_cycle.sol",
+      "program": "recover_in_cycle.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_inferred_recursion/recover_in_cycle.sol:15:12: error[SOL-FAIL-010]: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it\n"
+      "stderr": "failure_inferred_recursion/recover_in_cycle.bone:15:12: error[BONE-FAIL-010]: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it\n"
     }
   ]
 }

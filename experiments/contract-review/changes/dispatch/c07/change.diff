@@ -1,6 +1,6 @@
-diff -ruN before/reports.sol after/reports.sol
---- before/reports.sol
-+++ after/reports.sol
+diff -ruN before/reports.bone after/reports.bone
+--- before/reports.bone
++++ after/reports.bone
 @@ -29,6 +29,20 @@
  use dispatch.tracking.History
  use dispatch.tracking.status_counts

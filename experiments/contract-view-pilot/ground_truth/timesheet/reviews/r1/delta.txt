@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 added    function       payroll.sheet::day_number  (private)
 changed  function       payroll.sheet::parse_entries  (public)
     documentation:       changed

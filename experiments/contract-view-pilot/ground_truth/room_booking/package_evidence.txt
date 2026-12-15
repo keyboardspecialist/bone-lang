@@ -1,7 +1,7 @@
-== sol check
+== bone check
 checked .: 4 files, 40 declarations
 
-== sol fmt --check (status 0)
+== bone fmt --check (status 0)
 (no output)
 
 == visible and hidden tests (run_hidden.py room_booking)
@@ -19,15 +19,15 @@ checked .: 4 files, 40 declarations
   "all_ok": true
 }
 
-== sol contracts --stats
+== bone contracts --stats
 contracts: source 16364 bytes, view 5883 bytes (36.0%)
 contracts: 16 public functions, 6 with requires, 11 with ensures, 4 with fails
 
-== sol contracts --all --targets --stats
+== bone contracts --all --targets --stats
 contracts: source 16364 bytes, view 11248 bytes (68.7%)
 contracts: 16 public functions, 6 with requires, 11 with ensures, 4 with fails
 
-== sol run  -- room alpha 900 1700 room beta 800 1200 book alpha 900 1000 ann book alpha 930 1030 bob book beta 800 805 cy book alpha 1300 1430 dee cancel 1 book alpha 930 1030 bob cancel 9 (status 0)
+== bone run  -- room alpha 900 1700 room beta 800 1200 book alpha 900 1000 ann book alpha 930 1030 bob book beta 800 805 cy book alpha 1300 1430 dee cancel 1 book alpha 930 1030 bob cancel 9 (status 0)
 booked #1 alpha 09:00-10:00 ann
 rejected alpha 09:30-10:30 bob: conflicts with #1
 rejected beta 08:00-08:05 cy: shorter than 15 minutes
@@ -38,7 +38,7 @@ rejected cancel #9: no such booking
 alpha 09:00-17:00: 31% booked, free 09:00-09:30 10:30-13:00 14:30-17:00
 beta 08:00-12:00: 0% booked, free 08:00-12:00
 
-== sol run --wasm, same as the interpreter: True
+== bone run --wasm, same as the interpreter: True
 booked #1 alpha 09:00-10:00 ann
 rejected alpha 09:30-10:30 bob: conflicts with #1
 rejected beta 08:00-08:05 cy: shorter than 15 minutes
@@ -49,15 +49,15 @@ rejected cancel #9: no such booking
 alpha 09:00-17:00: 31% booked, free 09:00-09:30 10:30-13:00 14:30-17:00
 beta 08:00-12:00: 0% booked, free 08:00-12:00
 
-== sol test --wasm (status 0)
+== bone test --wasm (status 0)
 10 tests, 10 passed, 0 failed
 
 == lines
 {
-  "calendar.sol": 165,
-  "cli.sol": 184,
-  "tests.sol": 99,
-  "time.sol": 97
+  "calendar.bone": 165,
+  "cli.bone": 184,
+  "tests.bone": 99,
+  "time.bone": 97
 }
 total 545, of which visible tests 99
 

@@ -1,5 +1,5 @@
-#include "sol/interpreter.h"
-#include "sol/lexer.h"
+#include "bone/interpreter.h"
+#include "bone/lexer.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -18,85 +18,85 @@ static int failures;
     } while (0)
 
 typedef struct {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree syntax;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
-    SolIr ir;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree syntax;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
+    BoneIr ir;
 } Compilation;
 
 /* The low-level front-end entry points see no standard prelude, so a test
    source that uses Option gets the prelude's declaration of it appended. */
-static bool test_source_from_text(SolSource *source, const char *path, const char *text) {
+static bool test_source_from_text(BoneSource *source, const char *path, const char *text) {
     static const char option[] = "\nenum Option<T> { none, some(value: T) }\n";
     if (strstr(text, "Option") == NULL || strstr(text, "enum Option") != NULL) {
-        return sol_source_from_text(source, path, text);
+        return bone_source_from_text(source, path, text);
     }
     size_t length = strlen(text);
     char *combined = malloc(length + sizeof(option));
     if (combined == NULL) return false;
     memcpy(combined, text, length);
     memcpy(combined + length, option, sizeof(option));
-    bool loaded = sol_source_from_text(source, path, combined);
+    bool loaded = bone_source_from_text(source, path, combined);
     free(combined);
     return loaded;
 }
 
 /* The Option enum a test source declares, located the way the prelude's is. */
-static bool find_option(const SolIr *ir, SolIrOption *option) {
-    *option = (SolIrOption){SOL_IR_NONE, SOL_IR_NONE, SOL_IR_NONE};
+static bool find_option(const BoneIr *ir, BoneIrOption *option) {
+    *option = (BoneIrOption){BONE_IR_NONE, BONE_IR_NONE, BONE_IR_NONE};
     for (size_t index = 0; index < ir->definition_count; ++index) {
-        const SolIrDefinition *definition = &ir->definitions[index];
-        if (definition->kind != SOL_IR_DEFINITION_ENUM
+        const BoneIrDefinition *definition = &ir->definitions[index];
+        if (definition->kind != BONE_IR_DEFINITION_ENUM
             || strcmp(definition->name, "Option") != 0) continue;
         option->definition = index;
         for (size_t variant = 0; variant < definition->variants.count; ++variant) {
-            SolIrVariantId id = definition->variants.offset + variant;
+            BoneIrVariantId id = definition->variants.offset + variant;
             if (strcmp(ir->variants[id].name, "none") == 0) option->none = id;
             if (strcmp(ir->variants[id].name, "some") == 0) option->some = id;
         }
     }
-    return option->definition != SOL_IR_NONE && option->none != SOL_IR_NONE
-        && option->some != SOL_IR_NONE;
+    return option->definition != BONE_IR_NONE && option->none != BONE_IR_NONE
+        && option->some != BONE_IR_NONE;
 }
 
-static bool make_option(SolInterpreterValue *value, const SolIrOption *option,
-    const SolInterpreterValue *payload) {
-    sol_interpreter_value_init(value);
-    value->kind = SOL_INTERPRETER_VALUE_ENUM;
+static bool make_option(BoneInterpreterValue *value, const BoneIrOption *option,
+    const BoneInterpreterValue *payload) {
+    bone_interpreter_value_init(value);
+    value->kind = BONE_INTERPRETER_VALUE_ENUM;
     value->as.aggregate.definition = option->definition;
     value->as.aggregate.variant = payload == NULL ? option->none : option->some;
     if (payload == NULL) return true;
     value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
     if (value->as.aggregate.fields == NULL) return false;
     value->as.aggregate.field_count = 1;
-    return sol_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
+    return bone_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
 }
 
 /* A value of the enum variant with this name, with at most one payload. */
-static bool make_variant(SolInterpreterValue *value, const SolIr *ir, const char *name,
-    const SolInterpreterValue *payload) {
-    sol_interpreter_value_init(value);
+static bool make_variant(BoneInterpreterValue *value, const BoneIr *ir, const char *name,
+    const BoneInterpreterValue *payload) {
+    bone_interpreter_value_init(value);
     for (size_t index = 0; index < ir->variant_count; ++index) {
         if (strcmp(ir->variants[index].name, name) != 0) continue;
-        value->kind = SOL_INTERPRETER_VALUE_ENUM;
+        value->kind = BONE_INTERPRETER_VALUE_ENUM;
         value->as.aggregate.definition = ir->variants[index].owner;
         value->as.aggregate.variant = index;
         if (payload == NULL) return true;
         value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
         if (value->as.aggregate.fields == NULL) return false;
         value->as.aggregate.field_count = 1;
-        return sol_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
+        return bone_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
     }
     return false;
 }
 
 /* The span of the first `needle` after the first `anchor` in the IR's source. */
-static SolSpan span_after(const SolIr *ir, const char *anchor, const char *needle) {
+static BoneSpan span_after(const BoneIr *ir, const char *anchor, const char *needle) {
     size_t anchor_length = strlen(anchor);
     size_t needle_length = strlen(needle);
     size_t start = 0;
@@ -105,13 +105,13 @@ static SolSpan span_after(const SolIr *ir, const char *anchor, const char *needl
     while (start + needle_length <= ir->source_length
         && memcmp(ir->source_bytes + start, needle, needle_length) != 0) ++start;
     CHECK(start + needle_length <= ir->source_length);
-    return (SolSpan){start, start + needle_length};
+    return (BoneSpan){start, start + needle_length};
 }
 
 
 /* The run ended with exactly this diagnostic. */
-static void check_diagnostic(const SolInterpreterResult *result, SolInterpreterCode code,
-    SolSpan span, const char *message) {
+static void check_diagnostic(const BoneInterpreterResult *result, BoneInterpreterCode code,
+    BoneSpan span, const char *message) {
     CHECK(result->diagnostic.code == code);
     CHECK(result->diagnostic.span.start == span.start
         && result->diagnostic.span.end == span.end);
@@ -120,58 +120,58 @@ static void check_diagnostic(const SolInterpreterResult *result, SolInterpreterC
 
 static bool compile(Compilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
-    sol_tokens_init(&compilation->tokens);
-    sol_diagnostics_init(&compilation->diagnostics);
-    sol_syntax_tree_init(&compilation->syntax);
-    sol_hir_module_init(&compilation->hir);
-    sol_type_table_init(&compilation->types);
-    sol_effect_table_init(&compilation->effects);
-    sol_contract_table_init(&compilation->contracts);
-    sol_ir_init(&compilation->ir);
-    return test_source_from_text(&compilation->source, "interpreter.sol", text)
-        && sol_lex(&compilation->source, &compilation->tokens,
+    bone_tokens_init(&compilation->tokens);
+    bone_diagnostics_init(&compilation->diagnostics);
+    bone_syntax_tree_init(&compilation->syntax);
+    bone_hir_module_init(&compilation->hir);
+    bone_type_table_init(&compilation->types);
+    bone_effect_table_init(&compilation->effects);
+    bone_contract_table_init(&compilation->contracts);
+    bone_ir_init(&compilation->ir);
+    return test_source_from_text(&compilation->source, "interpreter.bone", text)
+        && bone_lex(&compilation->source, &compilation->tokens,
             &compilation->diagnostics)
-        && sol_parse(&compilation->source, &compilation->tokens,
+        && bone_parse(&compilation->source, &compilation->tokens,
             &compilation->syntax, &compilation->diagnostics)
-        && sol_hir_lower(&compilation->source, &compilation->syntax,
+        && bone_hir_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->diagnostics)
-        && sol_type_check(&compilation->source, &compilation->syntax,
+        && bone_type_check(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->diagnostics)
-        && sol_effect_check(&compilation->source, &compilation->syntax,
+        && bone_effect_check(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->diagnostics)
-        && sol_contract_lower(&compilation->source, &compilation->syntax,
+        && bone_contract_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->contracts, &compilation->diagnostics)
-        && sol_ir_lower(&compilation->source, &compilation->syntax,
+        && bone_ir_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->contracts, &compilation->ir,
             &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics);
+        && !bone_diagnostics_has_errors(&compilation->diagnostics);
 }
 
 static void free_frontend(Compilation *compilation) {
-    sol_contract_table_free(&compilation->contracts);
-    sol_effect_table_free(&compilation->effects);
-    sol_type_table_free(&compilation->types);
-    sol_hir_module_free(&compilation->hir);
-    sol_syntax_tree_free(&compilation->syntax);
-    sol_tokens_free(&compilation->tokens);
-    sol_source_free(&compilation->source);
+    bone_contract_table_free(&compilation->contracts);
+    bone_effect_table_free(&compilation->effects);
+    bone_type_table_free(&compilation->types);
+    bone_hir_module_free(&compilation->hir);
+    bone_syntax_tree_free(&compilation->syntax);
+    bone_tokens_free(&compilation->tokens);
+    bone_source_free(&compilation->source);
 }
 
 static void free_compilation(Compilation *compilation) {
-    sol_ir_free(&compilation->ir);
+    bone_ir_free(&compilation->ir);
     free_frontend(compilation);
-    sol_diagnostics_free(&compilation->diagnostics);
+    bone_diagnostics_free(&compilation->diagnostics);
 }
 
-static SolIrCallableId callable(const SolIr *ir, const char *name) {
+static BoneIrCallableId callable(const BoneIr *ir, const char *name) {
     for (size_t index = 0; index < ir->callable_count; ++index) {
-        if (ir->callables[index].kind == SOL_IR_CALLABLE_FUNCTION
+        if (ir->callables[index].kind == BONE_IR_CALLABLE_FUNCTION
             && strcmp(ir->callables[index].name, name) == 0) return index;
     }
-    return SOL_IR_NONE;
+    return BONE_IR_NONE;
 }
 
 static bool has_code(const Compilation *compilation, const char *code) {
@@ -181,22 +181,22 @@ static bool has_code(const Compilation *compilation, const char *code) {
     return false;
 }
 
-static bool run(const SolIr *ir, const char *name,
-    const SolInterpreterValue *arguments, size_t argument_count,
-    SolInterpreterLimits limits,
-    SolInterpreterHostOperation host, void *context,
-    SolInterpreterResult *result) {
-    SolInterpreterRequest request;
+static bool run(const BoneIr *ir, const char *name,
+    const BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterLimits limits,
+    BoneInterpreterHostOperation host, void *context,
+    BoneInterpreterResult *result) {
+    BoneInterpreterRequest request;
     memset(&request, 0, sizeof(request));
     request.ir = ir;
     request.callable = callable(ir, name);
-    request.definition = SOL_IR_NONE;
+    request.definition = BONE_IR_NONE;
     request.arguments = arguments;
     request.argument_count = argument_count;
     request.limits = limits;
     request.host_operation = host;
     request.host_context = context;
-    return sol_interpret(&request, result);
+    return bone_interpret(&request, result);
 }
 
 static void test_primitives_control_and_lifetime(void) {
@@ -220,75 +220,75 @@ static void test_primitives_control_and_lifetime(void) {
         "function text() -> Text { return \"abcd\" }\n"));
     free_frontend(&compilation);
 
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "arithmetic", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64);
     CHECK(result.value.as.integer == 20);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     CHECK(run(&compilation.ir, "compare", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL && result.value.as.boolean);
-    sol_interpreter_result_free(&result);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL && result.value.as.boolean);
+    bone_interpreter_result_free(&result);
 
-    SolInterpreterValue argument;
-    sol_interpreter_value_bool(&argument, false);
+    BoneInterpreterValue argument;
+    bone_interpreter_value_bool(&argument, false);
     CHECK(run(&compilation.ir, "short", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL && !result.value.as.boolean);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL && !result.value.as.boolean);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
 
     CHECK(run(&compilation.ir, "nested", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.value.as.integer == 12);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     CHECK(!run(&compilation.ir, "overflow", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INTEGER_OVERFLOW);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INTEGER_OVERFLOW);
+    bone_interpreter_result_free(&result);
     static const char *overflow_names[] = {
         "sub_overflow", "mul_overflow", "neg_overflow", "min_div", "min_rem",
     };
     for (size_t index = 0; index < 5; ++index) {
         CHECK(!run(&compilation.ir, overflow_names[index], NULL, 0,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INTEGER_OVERFLOW);
-        sol_interpreter_result_free(&result);
+        CHECK(result.diagnostic.code == BONE_INTERPRETER_INTEGER_OVERFLOW);
+        bone_interpreter_result_free(&result);
     }
     CHECK(!run(&compilation.ir, "zero", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
     CHECK(result.diagnostic.line == 15 && result.diagnostic.column == 35);
     CHECK(result.diagnostic.file_offset
         == (size_t)(strstr(compilation.ir.source_bytes, "1 / 0 }")
             - compilation.ir.source_bytes));
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     /* A native stack budget ends runaway recursion with a diagnostic even when
        the nominal call depth limit is far beyond what the C stack can hold. */
-    sol_interpreter_value_int64(&argument, 100000000);
-    SolInterpreterRequest budgeted;
+    bone_interpreter_value_int64(&argument, 100000000);
+    BoneInterpreterRequest budgeted;
     memset(&budgeted, 0, sizeof(budgeted));
     budgeted.ir = &compilation.ir;
     budgeted.callable = callable(&compilation.ir, "recurse");
-    budgeted.definition = SOL_IR_NONE;
+    budgeted.definition = BONE_IR_NONE;
     budgeted.arguments = &argument;
     budgeted.argument_count = 1;
-    budgeted.limits = (SolInterpreterLimits){
+    budgeted.limits = (BoneInterpreterLimits){
         1000000000, 100000000, 1000000000, 1000, 10};
     budgeted.stack_bytes = 256 * 1024;
-    CHECK(!sol_interpret(&budgeted, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);
+    CHECK(!bone_interpret(&budgeted, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_CALL_DEPTH_LIMIT);
     CHECK(strcmp(result.diagnostic.message, "call stack budget exceeded") == 0);
     CHECK(result.used.call_depth > 1 && result.used.call_depth < 100000000);
     /* Frame sizes depend on the build (sanitizers make them several times
@@ -296,40 +296,40 @@ static void test_primitives_control_and_lifetime(void) {
        reached: room for twice the eight levels needed, on top of it. */
     size_t level_bytes = budgeted.stack_bytes
         / (result.used.call_depth > 1 ? result.used.call_depth : 1);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     budgeted.stack_bytes += 16 * level_bytes;
     budgeted.limits.call_depth = 8;
-    CHECK(!sol_interpret(&budgeted, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);
+    CHECK(!bone_interpret(&budgeted, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_CALL_DEPTH_LIMIT);
     CHECK(strcmp(result.diagnostic.message, "call depth limit exceeded") == 0);
     CHECK(result.used.call_depth == 8);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
 
-    sol_interpreter_value_int64(&argument, 20);
+    bone_interpreter_value_int64(&argument, 20);
     CHECK(!run(&compilation.ir, "recurse", &argument, 1,
-        (SolInterpreterLimits){1000, 3, 1000, 1000, 10},
+        (BoneInterpreterLimits){1000, 3, 1000, 1000, 10},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_CALL_DEPTH_LIMIT);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "recurse", &argument, 1,
-        (SolInterpreterLimits){3, 100, 1000, 1000, 10},
+        (BoneInterpreterLimits){3, 100, 1000, 1000, 10},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
     CHECK(!run(&compilation.ir, "arithmetic", NULL, 0,
-        (SolInterpreterLimits){100, 100, 1, 100, 10},
+        (BoneInterpreterLimits){100, 100, 1, 100, 10},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_VALUE_LIMIT);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_VALUE_LIMIT);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "text", NULL, 0,
-        (SolInterpreterLimits){100, 100, 100, 3, 10},
+        (BoneInterpreterLimits){100, 100, 100, 3, 10},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_TEXT_LIMIT);
-    sol_interpreter_result_free(&result);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_TEXT_LIMIT);
+    bone_interpreter_result_free(&result);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_place_projection_execution(void) {
@@ -346,34 +346,34 @@ static void test_place_projection_execution(void) {
         "record CopyOuter { inner: Inner }\n"
         "function repeated() -> Int64 { let value = CopyOuter { inner = Inner { value = 8 } }\n"
         "let first = value.inner.value\nreturn first + value.inner.value }\n"));
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "computed", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 17);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "local", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 17);
     size_t local_steps = result.used.steps;
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "repeated", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 16);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(local_steps > 2);
-    SolSpan expected_limit_span = {0};
+    BoneSpan expected_limit_span = {0};
     for (size_t index = 0; index < compilation.ir.place_count; ++index) {
-        const SolIrPlace *place = &compilation.ir.places[index];
-        if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL
+        const BoneIrPlace *place = &compilation.ir.places[index];
+        if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL
             || place->local >= compilation.ir.local_count
             || place->projections.count != 2) continue;
-        SolIrDefinitionId owner = compilation.ir.locals[place->local].owner;
+        BoneIrDefinitionId owner = compilation.ir.locals[place->local].owner;
         if (owner < compilation.ir.definition_count
             && strcmp(compilation.ir.definitions[owner].name, "local") == 0) {
             expected_limit_span
@@ -382,13 +382,13 @@ static void test_place_projection_execution(void) {
     }
     CHECK(expected_limit_span.end > expected_limit_span.start);
     CHECK(!run(&compilation.ir, "local", NULL, 0,
-        (SolInterpreterLimits){local_steps - 2, SIZE_MAX, SIZE_MAX, SIZE_MAX,
+        (BoneInterpreterLimits){local_steps - 2, SIZE_MAX, SIZE_MAX, SIZE_MAX,
             SIZE_MAX}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
     CHECK(result.diagnostic.span.start == expected_limit_span.start
         && result.diagnostic.span.end == expected_limit_span.end);
     CHECK(result.used.steps == local_steps - 2);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     free_compilation(&compilation);
 }
 
@@ -400,20 +400,20 @@ static void test_assignment_replacement_and_failure(void) {
         "function failed() -> Int64 { var value = 1\nvalue = 2\nvalue = 1 / 0\n"
         "return value }\n"));
     free_frontend(&compilation);
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "replaced", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_OK);
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_OK);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 2);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     CHECK(!run(&compilation.ir, "failed", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_compound_runtime(void) {
@@ -434,44 +434,44 @@ static void test_compound_runtime(void) {
         "function overflow() -> Int64 { var value = 9223372036854775807\n"
         "value += 1\nreturn value }\n"
         "function zero() -> Int64 { var value = 8\nvalue /= 0\nreturn value }\n");
-    if (!compiled) sol_diagnostics_render_human(
+    if (!compiled) bone_diagnostics_render_human(
         stderr, &compilation.source, &compilation.diagnostics);
     CHECK(compiled);
     free_frontend(&compilation);
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     const struct { const char *name; int64_t expected; } values[] = {
         {"direct", 2}, {"projected", 2},
         {"modified_call", 9}, {"returned", 7},
     };
     for (size_t index = 0; index < sizeof(values) / sizeof(values[0]); ++index) {
         CHECK(run(&compilation.ir, values[index].name, NULL, 0,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
             && result.value.as.integer == values[index].expected);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
     CHECK(!run(&compilation.ir, "overflow", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INTEGER_OVERFLOW);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INTEGER_OVERFLOW);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "zero", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "projected_only", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
     size_t projected_steps = result.used.steps;
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "projected_only", NULL, 0,
-        (SolInterpreterLimits){projected_steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
+        (BoneInterpreterLimits){projected_steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
             SIZE_MAX}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
-    sol_interpreter_result_free(&result);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
+    bone_interpreter_result_free(&result);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_projected_moves_assignments_and_inout(void) {
@@ -539,12 +539,12 @@ static void test_projected_moves_assignments_and_inout(void) {
         "function atomic_writeback() -> () { var pair = Pair { left = 1, right = 2 }\n"
         "set_both(inout pair.left, inout pair.right) }\n");
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
     }
     CHECK(compiled);
     free_frontend(&compilation);
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     const struct { const char *name; int64_t expected; } values[] = {
         {"hole", 9}, {"reinit", 5}, {"replaced", 5}, {"scalar", 7},
         {"early_return", 10}, {"nested", 9}, {"recursive", 7}, {"callback", 7},
@@ -556,57 +556,57 @@ static void test_projected_moves_assignments_and_inout(void) {
     };
     for (size_t index = 0; index < sizeof(values) / sizeof(values[0]); ++index) {
         CHECK(run(&compilation.ir, values[index].name, NULL, 0,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
             && result.value.as.integer == values[index].expected);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
     CHECK(run(&compilation.ir, "reinit", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    bone_interpreter_result_free(&result);
     /* The failure passes through `propagation` and ends the run. */
     CHECK(!run(&compilation.ir, "propagation", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function changed", "fail \"stop\""),
         "unhandled failure: \"stop\"");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "replaced", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "failed", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "failed_writeback", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
     const char *metered[] = {"projected_only", "atomic_writeback"};
     for (size_t index = 0; index < sizeof(metered) / sizeof(metered[0]); ++index) {
         CHECK(run(&compilation.ir, metered[index], NULL, 0,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
         size_t steps = result.used.steps;
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
         CHECK(!run(&compilation.ir, metered[index], NULL, 0,
-            (SolInterpreterLimits){steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
+            (BoneInterpreterLimits){steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
                 SIZE_MAX}, NULL, NULL, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
+        CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
         CHECK(result.used.steps == steps - 1);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
-static void check_invalid_request(const SolInterpreterRequest *request) {
-    SolInterpreterResult result;
-    CHECK(!sol_interpret(request, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
+static void check_invalid_request(const BoneInterpreterRequest *request) {
+    BoneInterpreterResult result;
+    CHECK(!bone_interpret(request, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
     CHECK(result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 }
 
 static void test_malformed_top_level_requests(void) {
@@ -616,37 +616,37 @@ static void test_malformed_top_level_requests(void) {
         "function value() -> Int64 { return 1 }\n"
         "function mutate(value: inout Int64) -> () { value = 2 }\n"
         "test \"truth\" true\n"));
-    SolIrCallableId function = callable(&compilation.ir, "value");
-    SolIrCallableId test = SOL_IR_NONE;
-    SolIrDefinitionId function_definition = SOL_IR_NONE;
-    SolIrDefinitionId test_definition = SOL_IR_NONE;
+    BoneIrCallableId function = callable(&compilation.ir, "value");
+    BoneIrCallableId test = BONE_IR_NONE;
+    BoneIrDefinitionId function_definition = BONE_IR_NONE;
+    BoneIrDefinitionId test_definition = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
-        if (compilation.ir.callables[index].kind == SOL_IR_CALLABLE_TEST) test = index;
+        if (compilation.ir.callables[index].kind == BONE_IR_CALLABLE_TEST) test = index;
     }
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
-        if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_FUNCTION) {
+        if (compilation.ir.definitions[index].kind == BONE_IR_DEFINITION_FUNCTION) {
             function_definition = index;
-        } else if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_TEST) {
+        } else if (compilation.ir.definitions[index].kind == BONE_IR_DEFINITION_TEST) {
             test_definition = index;
         }
     }
-    CHECK(function != SOL_IR_NONE && test != SOL_IR_NONE);
-    CHECK(function_definition != SOL_IR_NONE && test_definition != SOL_IR_NONE);
+    CHECK(function != BONE_IR_NONE && test != BONE_IR_NONE);
+    CHECK(function_definition != BONE_IR_NONE && test_definition != BONE_IR_NONE);
 
-    SolInterpreterResult result;
-    CHECK(!sol_interpret(NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
-    SolInterpreterRequest request;
+    BoneInterpreterResult result;
+    CHECK(!bone_interpret(NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
+    BoneInterpreterRequest request;
     memset(&request, 0, sizeof(request));
-    request.callable = SOL_IR_NONE;
-    request.definition = SOL_IR_NONE;
+    request.callable = BONE_IR_NONE;
+    request.definition = BONE_IR_NONE;
     check_invalid_request(&request);
     request.ir = &compilation.ir;
     check_invalid_request(&request);
 
     request.callable = compilation.ir.callable_count;
-    request.definition = SOL_IR_NONE;
+    request.definition = BONE_IR_NONE;
     check_invalid_request(&request);
     request.callable = function;
     request.argument_count = 1;
@@ -664,23 +664,23 @@ static void test_malformed_top_level_requests(void) {
     request.callable = function;
     request.test_entry = true;
     check_invalid_request(&request);
-    request.callable = SOL_IR_NONE;
+    request.callable = BONE_IR_NONE;
     request.definition = function_definition;
     check_invalid_request(&request);
     request.test_entry = false;
     request.definition = test_definition;
     check_invalid_request(&request);
-    CHECK(!sol_interpret(&request, NULL));
+    CHECK(!bone_interpret(&request, NULL));
 
-    SolInterpreterValue input;
-    sol_interpreter_value_int64(&input, 1);
+    BoneInterpreterValue input;
+    bone_interpreter_value_int64(&input, 1);
     CHECK(!run(&compilation.ir, "mutate", &input, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    CHECK(input.kind == SOL_INTERPRETER_VALUE_INT64 && input.as.integer == 1);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&input);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    CHECK(input.kind == BONE_INTERPRETER_VALUE_INT64 && input.as.integer == 1);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&input);
 
     free_compilation(&compilation);
 }
@@ -738,15 +738,15 @@ static void test_data_callbacks_generics_and_traits(void) {
         "{ return bounded(value) }\n"
         "function meter() -> Meter { return Meter(4) }\n"));
 
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "pair", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.as.integer == 11);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolIrDefinitionId box_definition = SOL_IR_NONE;
-    SolIrDefinitionId single_definition = SOL_IR_NONE;
-    SolIrVariantId single_variant = SOL_IR_NONE;
+    BoneIrDefinitionId box_definition = BONE_IR_NONE;
+    BoneIrDefinitionId single_definition = BONE_IR_NONE;
+    BoneIrVariantId single_variant = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "Box") == 0) {
             box_definition = index;
@@ -759,170 +759,170 @@ static void test_data_callbacks_generics_and_traits(void) {
             single_variant = index;
         }
     }
-    SolInterpreterValue malformed_aggregate;
-    sol_interpreter_value_init(&malformed_aggregate);
-    malformed_aggregate.kind = SOL_INTERPRETER_VALUE_RECORD;
+    BoneInterpreterValue malformed_aggregate;
+    bone_interpreter_value_init(&malformed_aggregate);
+    malformed_aggregate.kind = BONE_INTERPRETER_VALUE_RECORD;
     malformed_aggregate.as.aggregate.definition = box_definition;
-    malformed_aggregate.as.aggregate.variant = SOL_IR_NONE;
+    malformed_aggregate.as.aggregate.variant = BONE_IR_NONE;
     malformed_aggregate.as.aggregate.field_count = 1;
     CHECK(!run(&compilation.ir, "box_value", &malformed_aggregate, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_aggregate);
-    sol_interpreter_value_init(&malformed_aggregate);
-    malformed_aggregate.kind = SOL_INTERPRETER_VALUE_RECORD;
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&malformed_aggregate);
+    bone_interpreter_value_init(&malformed_aggregate);
+    malformed_aggregate.kind = BONE_INTERPRETER_VALUE_RECORD;
     malformed_aggregate.as.aggregate.definition = box_definition;
-    malformed_aggregate.as.aggregate.variant = SOL_IR_NONE;
+    malformed_aggregate.as.aggregate.variant = BONE_IR_NONE;
     malformed_aggregate.as.aggregate.fields = &malformed_aggregate;
     malformed_aggregate.as.aggregate.field_count = 1;
     CHECK(!run(&compilation.ir, "box_value", &malformed_aggregate, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     /* It owns nothing, and a value that contains itself cannot be freed. */
-    sol_interpreter_value_init(&malformed_aggregate);
-    malformed_aggregate.kind = SOL_INTERPRETER_VALUE_ENUM;
+    bone_interpreter_value_init(&malformed_aggregate);
+    malformed_aggregate.kind = BONE_INTERPRETER_VALUE_ENUM;
     malformed_aggregate.as.aggregate.definition = single_definition;
     malformed_aggregate.as.aggregate.variant = single_variant;
     malformed_aggregate.as.aggregate.field_count = 1;
     CHECK(!run(&compilation.ir, "single_value", &malformed_aggregate, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_aggregate);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&malformed_aggregate);
     CHECK(run(&compilation.ir, "callback", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.value.as.integer == 11);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "generic_int", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.value.as.integer == 17);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolInterpreterValue boolean;
-    sol_interpreter_value_bool(&boolean, true);
+    BoneInterpreterValue boolean;
+    bone_interpreter_value_bool(&boolean, true);
     CHECK(run(&compilation.ir, "choice", &boolean, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.value.as.integer == 5);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&boolean);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&boolean);
     CHECK(run(&compilation.ir, "enum_pair", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 34);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolInterpreterValue payload;
-    SolInterpreterValue sum;
-    sol_interpreter_value_int64(&payload, 6);
-    SolIrOption option;
+    BoneInterpreterValue payload;
+    BoneInterpreterValue sum;
+    bone_interpreter_value_int64(&payload, 6);
+    BoneIrOption option;
     /* The test source declares Option itself, as the prelude does. */
     CHECK(find_option(&compilation.ir, &option));
     CHECK(make_option(&sum, &option, &payload));
     CHECK(run(&compilation.ir, "unwrap", &sum, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_ENUM
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_ENUM
         && result.value.as.aggregate.variant == option.some
         && result.value.as.aggregate.field_count == 1
         && result.value.as.aggregate.fields[0].as.integer == 7);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&sum);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&sum);
     CHECK(make_option(&sum, &option, NULL));
     CHECK(run(&compilation.ir, "unwrap", &sum, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_ENUM
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_ENUM
         && result.value.as.aggregate.variant == option.none
         && result.value.as.aggregate.field_count == 0);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&sum);
-    sol_interpreter_value_free(&payload);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&sum);
+    bone_interpreter_value_free(&payload);
 
     /* A call that returns: its value, through one frame, two, and a `try`
        with arms that are not needed. */
-    sol_interpreter_value_int64(&payload, 3);
+    bone_interpreter_value_int64(&payload, 3);
     CHECK(make_variant(&sum, &compilation.ir, "ok", &payload));
     const struct { const char *name; int64_t returned; } returning[] = {
         {"unwrap_outcome", 4}, {"relay", 104}, {"recovered", 104}, {"operand", 5},
     };
     for (size_t index = 0; index < sizeof(returning) / sizeof(returning[0]); ++index) {
         CHECK(run(&compilation.ir, returning[index].name, &sum, 1,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
             && result.value.as.integer == returning[index].returned);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
-    sol_interpreter_value_free(&sum);
-    sol_interpreter_value_free(&payload);
+    bone_interpreter_value_free(&sum);
+    bone_interpreter_value_free(&payload);
 
     /* One that fails: nothing recovers it in the first two, so the run ends
        with the error and the `fail` site; `recovered` takes it in its arm. */
     CHECK(make_variant(&payload, &compilation.ir, "bad", NULL));
     CHECK(make_variant(&sum, &compilation.ir, "err", &payload));
-    SolSpan raised = span_after(&compilation.ir, "function unwrap_outcome", "fail error");
+    BoneSpan raised = span_after(&compilation.ir, "function unwrap_outcome", "fail error");
     const char *const escaping[] = {"unwrap_outcome", "relay", "operand"};
     for (size_t index = 0; index < sizeof(escaping) / sizeof(escaping[0]); ++index) {
         /* In `operand` the failing call is an operand of the call the
            `try ... recover` covers, so those arms do not apply to it. */
         CHECK(!run(&compilation.ir, escaping[index], &sum, 1,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE, raised,
+        check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE, raised,
             "unhandled failure: Failure.bad");
         /* The result holds the error the run failed with. */
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_ENUM
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_ENUM
             && result.value.as.aggregate.field_count == 0);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
     CHECK(run(&compilation.ir, "recovered", &sum, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == -1);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&sum);
-    sol_interpreter_value_free(&payload);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&sum);
+    bone_interpreter_value_free(&payload);
 
     CHECK(run(&compilation.ir, "structural", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL && result.value.as.boolean);
-    SolInterpreterLimits first_used = result.used;
-    sol_interpreter_result_free(&result);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL && result.value.as.boolean);
+    BoneInterpreterLimits first_used = result.used;
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "structural", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(memcmp(&first_used, &result.used, sizeof(first_used)) == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolInterpreterValue argument;
-    sol_interpreter_value_int64(&argument, 9);
+    BoneInterpreterValue argument;
+    bone_interpreter_value_int64(&argument, 9);
     CHECK(run(&compilation.ir, "trait_value", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.value.as.integer == 10);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
 
     CHECK(run(&compilation.ir, "meter", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_DISTINCT);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_DISTINCT);
     CHECK(result.value.as.distinct.value->as.integer == 4);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     free_compilation(&compilation);
 }
 
@@ -952,50 +952,50 @@ static void test_exact_generic_evidence_bindings(void) {
         "function forwarded() -> Int64 effects { pure } { return outer(1, true) }\n"
         "function callback_forwarded() -> Int64 effects { pure } "
         "{ return callback_middle(1, true, bool_callback) }\n"));
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "direct", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 22);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "forwarded", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.value.as.integer == 22);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "callback_forwarded", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.value.as.integer == 111);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolIrCallableId second_callable = callable(&compilation.ir, "second");
-    const SolIrExpression *concrete_call = NULL;
+    BoneIrCallableId second_callable = callable(&compilation.ir, "second");
+    const BoneIrExpression *concrete_call = NULL;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind == SOL_IR_EXPR_CALL
-            && expression->as.call.kind == SOL_IR_CALL_FUNCTION
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        if (expression->kind == BONE_IR_EXPR_CALL
+            && expression->as.call.kind == BONE_IR_CALL_FUNCTION
             && expression->as.call.callable == second_callable
             && expression->as.call.type_arguments.count == 2
             && compilation.ir.types[compilation.ir.type_ids[
-                expression->as.call.type_arguments.offset]].kind == SOL_IR_TYPE_INT64
+                expression->as.call.type_arguments.offset]].kind == BONE_IR_TYPE_INT64
             && compilation.ir.types[compilation.ir.type_ids[
-                expression->as.call.type_arguments.offset + 1]].kind == SOL_IR_TYPE_BOOL) {
+                expression->as.call.type_arguments.offset + 1]].kind == BONE_IR_TYPE_BOOL) {
             concrete_call = expression;
             break;
         }
     }
     CHECK(concrete_call != NULL);
     if (concrete_call != NULL) {
-        SolInterpreterValue arguments[2];
-        sol_interpreter_value_int64(&arguments[0], 1);
-        sol_interpreter_value_bool(&arguments[1], true);
-        SolInterpreterRequest request;
+        BoneInterpreterValue arguments[2];
+        bone_interpreter_value_int64(&arguments[0], 1);
+        bone_interpreter_value_bool(&arguments[1], true);
+        BoneInterpreterRequest request;
         memset(&request, 0, sizeof(request));
         request.ir = &compilation.ir;
         request.callable = second_callable;
-        request.definition = SOL_IR_NONE;
+        request.definition = BONE_IR_NONE;
         request.arguments = arguments;
         request.argument_count = 2;
         request.type_arguments = compilation.ir.type_ids
@@ -1004,38 +1004,38 @@ static void test_exact_generic_evidence_bindings(void) {
         request.evidence.items = compilation.ir.evidence
             + concrete_call->as.call.evidence.offset;
         request.evidence.count = concrete_call->as.call.evidence.count;
-        CHECK(sol_interpret(&request, &result));
+        CHECK(bone_interpret(&request, &result));
         CHECK(result.value.as.integer == 22);
-        sol_interpreter_result_free(&result);
-        SolInterpreterEvidence saved_evidence = request.evidence;
+        bone_interpreter_result_free(&result);
+        BoneInterpreterEvidence saved_evidence = request.evidence;
         request.evidence.count = saved_evidence.count - 1;
-        CHECK(!sol_interpret(&request, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-        sol_interpreter_result_free(&result);
+        CHECK(!bone_interpret(&request, &result));
+        CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+        bone_interpreter_result_free(&result);
         request.evidence = saved_evidence;
         size_t malformed_count = request.evidence.count + 1;
-        SolIrDispatchEvidence *malformed = malloc(
+        BoneIrDispatchEvidence *malformed = malloc(
             malformed_count * sizeof(*malformed));
         CHECK(malformed != NULL);
         if (malformed != NULL) {
             memcpy(malformed, request.evidence.items,
                 request.evidence.count * sizeof(*malformed));
-            malformed[0].binding = SOL_IR_NONE;
+            malformed[0].binding = BONE_IR_NONE;
             request.evidence.items = malformed;
-            CHECK(!sol_interpret(&request, &result));
-            CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-            sol_interpreter_result_free(&result);
+            CHECK(!bone_interpret(&request, &result));
+            CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+            bone_interpreter_result_free(&result);
             memcpy(malformed, saved_evidence.items,
                 saved_evidence.count * sizeof(*malformed));
             malformed[malformed_count - 1] = malformed[0];
             request.evidence.count = malformed_count;
-            CHECK(!sol_interpret(&request, &result));
-            CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-            sol_interpreter_result_free(&result);
+            CHECK(!bone_interpret(&request, &result));
+            CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+            bone_interpreter_result_free(&result);
             free(malformed);
         }
-        sol_interpreter_value_free(&arguments[0]);
-        sol_interpreter_value_free(&arguments[1]);
+        bone_interpreter_value_free(&arguments[0]);
+        bone_interpreter_value_free(&arguments[1]);
     }
     free_compilation(&compilation);
 
@@ -1045,7 +1045,7 @@ static void test_exact_generic_evidence_bindings(void) {
         "function apply(callback: function(Int64) -> Int64 effects { pure }) -> Int64 "
         "effects { pure } { return callback(1) }\n"
         "function invalid() -> Int64 effects { pure } { return apply(identity) }\n"));
-    CHECK(has_code(&compilation, "SOL-TYPE-020"));
+    CHECK(has_code(&compilation, "BONE-TYPE-020"));
     free_compilation(&compilation);
 }
 
@@ -1060,11 +1060,11 @@ typedef struct {
     int64_t special_value;
 } Host;
 
-static bool host_read(void *context, const SolIr *ir,
-    SolIrCallableId operation, void *root,
-    const SolInterpreterValue *private_source,
-    const SolInterpreterValue *arguments, size_t argument_count,
-    SolInterpreterValue *result, SolInterpreterHostFailure *failure) {
+static bool host_read(void *context, const BoneIr *ir,
+    BoneIrCallableId operation, void *root,
+    const BoneInterpreterValue *private_source,
+    const BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterValue *result, BoneInterpreterHostFailure *failure) {
     Host *host = context;
     (void)root;
     (void)private_source;
@@ -1090,8 +1090,8 @@ static bool host_read(void *context, const SolIr *ir,
         return false;
     }
     if (host->malformed_cycle) {
-        sol_interpreter_value_init(result);
-        result->kind = SOL_INTERPRETER_VALUE_DISTINCT;
+        bone_interpreter_value_init(result);
+        result->kind = BONE_INTERPRETER_VALUE_DISTINCT;
         result->as.distinct.definition = 0;
         result->as.distinct.value = result;
         return true;
@@ -1099,14 +1099,14 @@ static bool host_read(void *context, const SolIr *ir,
     const char *owner = ir->definitions[ir->callables[operation].owner].name;
     int64_t value = strcmp(owner, "Mock") == 0 ? 99 : 41;
     if (root == host->special_root) value = host->special_value;
-    return sol_interpreter_value_int64(result, value);
+    return bone_interpreter_value_int64(result, value);
 }
 
-static bool host_borrow_argument(void *context, const SolIr *ir,
-    SolIrCallableId operation, void *root,
-    const SolInterpreterValue *private_source,
-    const SolInterpreterValue *arguments, size_t argument_count,
-    SolInterpreterValue *result, SolInterpreterHostFailure *failure) {
+static bool host_borrow_argument(void *context, const BoneIr *ir,
+    BoneIrCallableId operation, void *root,
+    const BoneInterpreterValue *private_source,
+    const BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterValue *result, BoneInterpreterHostFailure *failure) {
     int *calls = context;
     (void)ir;
     (void)operation;
@@ -1132,41 +1132,41 @@ static void test_borrowed_host_results(void) {
         "{ return host.text(value) }\n"
         "function echo_nested(host: capability Echo, value: Text) -> Outer effects { pure } "
         "{ return host.nested(Outer { inner = Inner { value = value } }) }\n"));
-    SolIrDefinitionId echo = SOL_IR_NONE;
+    BoneIrDefinitionId echo = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "Echo") == 0) echo = index;
     }
-    CHECK(echo != SOL_IR_NONE);
+    CHECK(echo != BONE_IR_NONE);
     int root;
-    SolInterpreterValue arguments[2];
-    CHECK(sol_interpreter_value_capability(&arguments[0], echo, &root, NULL));
-    CHECK(sol_interpreter_value_text(&arguments[1], "borrowed text", 13));
+    BoneInterpreterValue arguments[2];
+    CHECK(bone_interpreter_value_capability(&arguments[0], echo, &root, NULL));
+    CHECK(bone_interpreter_value_text(&arguments[1], "borrowed text", 13));
     int calls = 0;
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "echo_text", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_borrow_argument, &calls, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_TEXT
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_TEXT
         && result.value.as.text.length == 13
         && memcmp(result.value.as.text.bytes, "borrowed text", 13) == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     CHECK(run(&compilation.ir, "echo_nested", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_borrow_argument, &calls, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RECORD
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_RECORD
         && result.value.as.aggregate.field_count == 1
-        && result.value.as.aggregate.fields[0].kind == SOL_INTERPRETER_VALUE_RECORD
+        && result.value.as.aggregate.fields[0].kind == BONE_INTERPRETER_VALUE_RECORD
         && result.value.as.aggregate.fields[0].as.aggregate.field_count == 1
         && result.value.as.aggregate.fields[0].as.aggregate.fields[0].kind
-            == SOL_INTERPRETER_VALUE_TEXT
+            == BONE_INTERPRETER_VALUE_TEXT
         && result.value.as.aggregate.fields[0].as.aggregate.fields[0].as.text.length == 13
         && memcmp(result.value.as.aggregate.fields[0].as.aggregate.fields[0].as.text.bytes,
             "borrowed text", 13) == 0);
     CHECK(calls == 2);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&arguments[0]);
-    sol_interpreter_value_free(&arguments[1]);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&arguments[0]);
+    bone_interpreter_value_free(&arguments[1]);
     free_compilation(&compilation);
 }
 
@@ -1196,87 +1196,87 @@ static void test_computed_bound_operations(void) {
         "{ return other.flag(1) }\n"));
     size_t exact_joins = 0;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        if ((expression->kind == SOL_IR_EXPR_IF
-                || expression->kind == SOL_IR_EXPR_MATCH)
+        const BoneIrExpression *expression = &compilation.ir.expressions[index];
+        if ((expression->kind == BONE_IR_EXPR_IF
+                || expression->kind == BONE_IR_EXPR_MATCH)
             && expression->type < compilation.ir.type_count
-            && compilation.ir.types[expression->type].kind == SOL_IR_TYPE_FUNCTION) {
+            && compilation.ir.types[expression->type].kind == BONE_IR_TYPE_FUNCTION) {
             ++exact_joins;
         }
     }
     CHECK(exact_joins == 4);
-    SolIrDefinitionId clock = SOL_IR_NONE;
-    SolIrDefinitionId other = SOL_IR_NONE;
+    BoneIrDefinitionId clock = BONE_IR_NONE;
+    BoneIrDefinitionId other = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "Clock") == 0) clock = index;
         if (strcmp(compilation.ir.definitions[index].name, "Other") == 0) other = index;
     }
     int first_root;
     int second_root;
-    SolInterpreterValue arguments[3];
-    sol_interpreter_value_bool(&arguments[0], false);
-    CHECK(sol_interpreter_value_capability(&arguments[1], clock, &first_root, NULL));
-    CHECK(sol_interpreter_value_capability(&arguments[2], clock, &second_root, NULL));
+    BoneInterpreterValue arguments[3];
+    bone_interpreter_value_bool(&arguments[0], false);
+    CHECK(bone_interpreter_value_capability(&arguments[1], clock, &first_root, NULL));
+    CHECK(bone_interpreter_value_capability(&arguments[2], clock, &second_root, NULL));
     Host host = {.special_root = &second_root, .special_value = 77};
     static const char *names[] = {
         "direct_if", "direct_match", "callback_if", "callback_match",
     };
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     for (size_t index = 0; index < 4; ++index) {
         CHECK(run(&compilation.ir, names[index], arguments, 3,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             host_read, &host, &result));
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
             && result.value.as.integer == 77);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
-    SolIrCallableId other_offset = SOL_IR_NONE;
+    BoneIrCallableId other_offset = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
         if (compilation.ir.callables[index].owner == other
             && strcmp(compilation.ir.callables[index].name, "offset") == 0) {
             other_offset = index;
         }
     }
-    CHECK(other_offset != SOL_IR_NONE);
-    if (other_offset != SOL_IR_NONE) {
-        SolInterpreterValue bypass[2];
-        sol_interpreter_value_init(&bypass[0]);
-        bypass[0].kind = SOL_INTERPRETER_VALUE_FUNCTION;
+    CHECK(other_offset != BONE_IR_NONE);
+    if (other_offset != BONE_IR_NONE) {
+        BoneInterpreterValue bypass[2];
+        bone_interpreter_value_init(&bypass[0]);
+        bypass[0].kind = BONE_INTERPRETER_VALUE_FUNCTION;
         bypass[0].as.callable.callable = other_offset;
-        sol_interpreter_value_int64(&bypass[1], 1);
+        bone_interpreter_value_int64(&bypass[1], 1);
         int forged_calls = host.calls;
         CHECK(!run(&compilation.ir, "invoke", bypass, 2,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             host_read, &host, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+        CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
             && result.diagnostic.message[0] != '\0');
         CHECK(host.calls == forged_calls);
-        sol_interpreter_result_free(&result);
-        sol_interpreter_value_free(&bypass[0]);
-        sol_interpreter_value_free(&bypass[1]);
-        sol_interpreter_value_init(&bypass[0]);
-        bypass[0].kind = SOL_INTERPRETER_VALUE_BOUND_OPERATION;
+        bone_interpreter_result_free(&result);
+        bone_interpreter_value_free(&bypass[0]);
+        bone_interpreter_value_free(&bypass[1]);
+        bone_interpreter_value_init(&bypass[0]);
+        bypass[0].kind = BONE_INTERPRETER_VALUE_BOUND_OPERATION;
         bypass[0].as.callable.callable = other_offset;
         bypass[0].as.callable.receiver = malloc(
             sizeof(*bypass[0].as.callable.receiver));
         CHECK(bypass[0].as.callable.receiver != NULL);
         if (bypass[0].as.callable.receiver != NULL) {
-            CHECK(sol_interpreter_value_clone(bypass[0].as.callable.receiver,
+            CHECK(bone_interpreter_value_clone(bypass[0].as.callable.receiver,
                 &arguments[1]));
-            sol_interpreter_value_int64(&bypass[1], 1);
+            bone_interpreter_value_int64(&bypass[1], 1);
             int calls = host.calls;
             CHECK(!run(&compilation.ir, "invoke", bypass, 2,
-                (SolInterpreterLimits){0},
+                (BoneInterpreterLimits){0},
                 host_read, &host, &result));
-            CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
+            CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
             CHECK(host.calls == calls);
-            sol_interpreter_result_free(&result);
-            sol_interpreter_value_free(&bypass[1]);
+            bone_interpreter_result_free(&result);
+            bone_interpreter_value_free(&bypass[1]);
         }
-        sol_interpreter_value_free(&bypass[0]);
+        bone_interpreter_value_free(&bypass[0]);
     }
     for (size_t index = 0; index < 3; ++index) {
-        sol_interpreter_value_free(&arguments[index]);
+        bone_interpreter_value_free(&arguments[index]);
     }
     free_compilation(&compilation);
 }
@@ -1305,55 +1305,55 @@ static void test_capability_policy_and_malformed(void) {
         "return value }\n");
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
         free_compilation(&compilation);
         return;
     }
-    SolIrDefinitionId capability_definition = SOL_IR_NONE;
-    SolIrDefinitionId write_definition = SOL_IR_NONE;
+    BoneIrDefinitionId capability_definition = BONE_IR_NONE;
+    BoneIrDefinitionId write_definition = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
-        if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_CAPABILITY
+        if (compilation.ir.definitions[index].kind == BONE_IR_DEFINITION_CAPABILITY
             && strcmp(compilation.ir.definitions[index].name, "Read") == 0) {
             capability_definition = index;
-        } else if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_CAPABILITY
+        } else if (compilation.ir.definitions[index].kind == BONE_IR_DEFINITION_CAPABILITY
             && strcmp(compilation.ir.definitions[index].name, "Write") == 0) {
             write_definition = index;
         }
     }
     int root;
-    SolInterpreterValue argument;
-    CHECK(sol_interpreter_value_capability(&argument, capability_definition,
+    BoneInterpreterValue argument;
+    CHECK(bone_interpreter_value_capability(&argument, capability_definition,
         &root, NULL));
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     Host host = {0};
     CHECK(run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
     CHECK(result.value.as.integer == 41 && host.calls == 1);
-    sol_interpreter_result_free(&result);
-    SolInterpreterValue write_argument;
-    CHECK(sol_interpreter_value_capability(&write_argument, write_definition,
+    bone_interpreter_result_free(&result);
+    BoneInterpreterValue write_argument;
+    CHECK(bone_interpreter_value_capability(&write_argument, write_definition,
         &root, NULL));
     CHECK(!run(&compilation.ir, "invoke_write", &write_argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNBOUND_OPERATION);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNBOUND_OPERATION);
     CHECK(host.calls == 1);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&write_argument);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&write_argument);
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){100, 100, 100, 100, 0},
+        (BoneInterpreterLimits){100, 100, 100, 100, 0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_HOST_CALL_LIMIT);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_CALL_LIMIT);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "invoke_wrapped", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
     CHECK(result.value.as.integer == 41 && host.calls == 2);
-    sol_interpreter_result_free(&result);
-    SolIrDefinitionId wrapped_definition = SOL_IR_NONE;
-    SolIrDefinitionId wrong_definition = SOL_IR_NONE;
+    bone_interpreter_result_free(&result);
+    BoneIrDefinitionId wrapped_definition = BONE_IR_NONE;
+    BoneIrDefinitionId wrong_definition = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "Wrapped") == 0) {
             wrapped_definition = index;
@@ -1361,144 +1361,144 @@ static void test_capability_policy_and_malformed(void) {
             wrong_definition = index;
         }
     }
-    SolInterpreterValue malformed_argument;
-    CHECK(sol_interpreter_value_capability(&malformed_argument,
+    BoneInterpreterValue malformed_argument;
+    CHECK(bone_interpreter_value_capability(&malformed_argument,
         wrapped_definition, &root, &argument));
     CHECK(run(&compilation.ir, "invoke_wrapped_value", &malformed_argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
     CHECK(result.value.as.integer == 41);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "invoke_read", &malformed_argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_argument);
-    CHECK(sol_interpreter_value_capability(&malformed_argument,
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&malformed_argument);
+    CHECK(bone_interpreter_value_capability(&malformed_argument,
         wrapped_definition, &root, NULL));
     CHECK(!run(&compilation.ir, "invoke_wrapped_value", &malformed_argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_argument);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&malformed_argument);
     int wrong_root;
-    CHECK(sol_interpreter_value_capability(&malformed_argument,
+    CHECK(bone_interpreter_value_capability(&malformed_argument,
         wrapped_definition, &wrong_root, &argument));
     CHECK(!run(&compilation.ir, "invoke_wrapped_value", &malformed_argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_argument);
-    SolInterpreterValue wrong_source;
-    CHECK(sol_interpreter_value_capability(&wrong_source,
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&malformed_argument);
+    BoneInterpreterValue wrong_source;
+    CHECK(bone_interpreter_value_capability(&wrong_source,
         wrong_definition, &root, NULL));
-    CHECK(sol_interpreter_value_capability(&malformed_argument,
+    CHECK(bone_interpreter_value_capability(&malformed_argument,
         wrapped_definition, &root, &wrong_source));
     CHECK(!run(&compilation.ir, "invoke_wrapped_value", &malformed_argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_argument);
-    sol_interpreter_value_free(&wrong_source);
-    sol_interpreter_value_init(&malformed_argument);
-    malformed_argument.kind = SOL_INTERPRETER_VALUE_CAPABILITY;
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&malformed_argument);
+    bone_interpreter_value_free(&wrong_source);
+    bone_interpreter_value_init(&malformed_argument);
+    malformed_argument.kind = BONE_INTERPRETER_VALUE_CAPABILITY;
     malformed_argument.as.capability.definition = wrapped_definition;
     malformed_argument.as.capability.root = &root;
     malformed_argument.as.capability.source = &malformed_argument;
     CHECK(!run(&compilation.ir, "invoke_wrapped_value", &malformed_argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_init(&malformed_argument);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_init(&malformed_argument);
     host.malformed_cycle = true;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_TYPE_INVARIANT
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_TYPE_INVARIANT
         && result.diagnostic.message[0] != '\0');
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     host.malformed_cycle = false;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNBOUND_OPERATION);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNBOUND_OPERATION);
+    bone_interpreter_result_free(&result);
     host.fail = true;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_HOST_ERROR
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_ERROR
         && strcmp(result.diagnostic.message, "fixture host failure") == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     host.empty_failure = true;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_HOST_ERROR
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_ERROR
         && strcmp(result.diagnostic.message, "host operation failed") == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     host.empty_failure = false;
     host.embedded_failure = true;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_HOST_ERROR
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_ERROR
         && strcmp(result.diagnostic.message,
             "host operation returned invalid failure text") == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     host.embedded_failure = false;
     host.long_failure = true;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
     /* A host's failure text is reported whole. */
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_HOST_ERROR
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_ERROR
         && strlen(result.diagnostic.message) == 1000);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     host.long_failure = false;
     host.fail = false;
     CHECK(run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_OK);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_OK);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
     free_compilation(&compilation);
 }
 
 static void test_package_diagnostic_mapping(void) {
-    SolPackage package;
-    SolDiagnostics diagnostics;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
-    SolIr ir;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
+    BoneIr ir;
     char error[256];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    sol_hir_module_init(&hir);
-    sol_type_table_init(&types);
-    sol_effect_table_init(&effects);
-    sol_contract_table_init(&contracts);
-    sol_ir_init(&ir);
-    CHECK(sol_package_load_directory(&package,
-        SOL_TEST_SOURCE_DIR "/tests/packages/valid", &diagnostics,
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    bone_hir_module_init(&hir);
+    bone_type_table_init(&types);
+    bone_effect_table_init(&effects);
+    bone_contract_table_init(&contracts);
+    bone_ir_init(&ir);
+    CHECK(bone_package_load_directory(&package,
+        BONE_TEST_SOURCE_DIR "/tests/packages/valid", &diagnostics,
         error, sizeof(error)));
-    SolHirFileScope *scopes = package.file_count == 0 ? NULL
+    BoneHirFileScope *scopes = package.file_count == 0 ? NULL
         : malloc(package.file_count * sizeof(*scopes));
     CHECK(package.file_count == 0 || scopes != NULL);
     for (size_t index = 0; index < package.file_count; ++index) {
-        scopes[index] = (SolHirFileScope){
+        scopes[index] = (BoneHirFileScope){
             package.files[index].module_name,
             package.files[index].import_start,
             package.files[index].import_count,
@@ -1507,36 +1507,36 @@ static void test_package_diagnostic_mapping(void) {
             package.files[index].package,
         };
     }
-    CHECK(sol_hir_lower_scoped(&package.source, &package.syntax, scopes,
+    CHECK(bone_hir_lower_scoped(&package.source, &package.syntax, scopes,
         package.file_count, &hir, &diagnostics));
-    CHECK(sol_type_check(&package.source, &package.syntax, &hir, &types,
+    CHECK(bone_type_check(&package.source, &package.syntax, &hir, &types,
         &diagnostics));
-    CHECK(sol_effect_check(&package.source, &package.syntax, &hir, &types,
+    CHECK(bone_effect_check(&package.source, &package.syntax, &hir, &types,
         &effects, &diagnostics));
-    CHECK(sol_contract_lower(&package.source, &package.syntax, &hir, &types,
+    CHECK(bone_contract_lower(&package.source, &package.syntax, &hir, &types,
         &effects, &contracts, &diagnostics));
-    CHECK(sol_ir_lower_scoped(&package.source, &package.syntax, &hir, &types,
+    CHECK(bone_ir_lower_scoped(&package.source, &package.syntax, &hir, &types,
         &effects, &contracts, package.files, package.file_count, &ir,
         &diagnostics));
     free(scopes);
-    sol_contract_table_free(&contracts);
-    sol_effect_table_free(&effects);
-    sol_type_table_free(&types);
-    sol_hir_module_free(&hir);
-    sol_package_free(&package);
-    SolInterpreterValue argument;
-    sol_interpreter_value_int64(&argument, 1);
-    SolInterpreterResult result;
+    bone_contract_table_free(&contracts);
+    bone_effect_table_free(&effects);
+    bone_type_table_free(&types);
+    bone_hir_module_free(&hir);
+    bone_package_free(&package);
+    BoneInterpreterValue argument;
+    bone_interpreter_value_int64(&argument, 1);
+    BoneInterpreterResult result;
     CHECK(!run(&ir, "nonnegative", &argument, 1,
-        (SolInterpreterLimits){100, 0, 100, 100, 10},
+        (BoneInterpreterLimits){100, 0, 100, 100, 10},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);
-    sol_interpreter_value_free(&argument);
-    sol_ir_free(&ir);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_CALL_DEPTH_LIMIT);
+    bone_interpreter_value_free(&argument);
+    bone_ir_free(&ir);
     CHECK(result.diagnostic.file[0] != '\0'
-        && strstr(result.diagnostic.file, "rules/numbers.sol") != NULL);
-    sol_interpreter_result_free(&result);
-    sol_diagnostics_free(&diagnostics);
+        && strstr(result.diagnostic.file, "rules/numbers.bone") != NULL);
+    bone_interpreter_result_free(&result);
+    bone_diagnostics_free(&diagnostics);
 }
 
 static void test_copy_and_move_reads(void) {
@@ -1547,7 +1547,7 @@ static void test_copy_and_move_reads(void) {
         "function transfer(value: capability Token) -> capability Token "
         "authority { result derives_from value } { return value }\n"
         "function copied(value: Text) -> Text { let first = value\nreturn value }\n"));
-    SolIrDefinitionId token = SOL_IR_NONE;
+    BoneIrDefinitionId token = BONE_IR_NONE;
     bool saw_copy = false;
     bool saw_move = false;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
@@ -1555,37 +1555,37 @@ static void test_copy_and_move_reads(void) {
     }
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         saw_copy = saw_copy
-            || compilation.ir.expressions[index].local_use == SOL_IR_LOCAL_USE_COPY;
+            || compilation.ir.expressions[index].local_use == BONE_IR_LOCAL_USE_COPY;
         saw_move = saw_move
-            || compilation.ir.expressions[index].local_use == SOL_IR_LOCAL_USE_MOVE;
+            || compilation.ir.expressions[index].local_use == BONE_IR_LOCAL_USE_MOVE;
     }
-    CHECK(token != SOL_IR_NONE);
+    CHECK(token != BONE_IR_NONE);
     CHECK(saw_copy && saw_move);
     free_frontend(&compilation);
 
     int root;
-    SolInterpreterValue argument;
-    CHECK(sol_interpreter_value_capability(&argument, token, &root, NULL));
-    SolInterpreterResult result;
+    BoneInterpreterValue argument;
+    CHECK(bone_interpreter_value_capability(&argument, token, &root, NULL));
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "transfer", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_CAPABILITY
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_CAPABILITY
         && result.value.as.capability.root == &root);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
 
-    CHECK(sol_interpreter_value_text(&argument, "copy", 4));
+    CHECK(bone_interpreter_value_text(&argument, "copy", 4));
     CHECK(run(&compilation.ir, "copied", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_TEXT
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_TEXT
         && result.value.as.text.length == 4
         && memcmp(result.value.as.text.bytes, "copy", 4) == 0);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_callable_borrow_execution(void) {
@@ -1599,38 +1599,38 @@ static void test_callable_borrow_execution(void) {
     bool saw_shared = false;
     for (size_t index = 0; index < compilation.ir.local_count; ++index) {
         saw_shared = saw_shared
-            || compilation.ir.locals[index].access == SOL_ACCESS_SHARED;
+            || compilation.ir.locals[index].access == BONE_ACCESS_SHARED;
     }
     CHECK(saw_shared);
-    SolInterpreterValue argument;
-    CHECK(sol_interpreter_value_text(&argument, "borrowed", 8));
-    SolInterpreterResult result;
+    BoneInterpreterValue argument;
+    CHECK(bone_interpreter_value_text(&argument, "borrowed", 8));
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "identity", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_TEXT
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_TEXT
         && result.value.as.text.length == 8
         && memcmp(result.value.as.text.bytes, "borrowed", 8) == 0);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
 
-    SolIrCallableId owned = SOL_IR_NONE;
+    BoneIrCallableId owned = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
         if (strcmp(compilation.ir.callables[index].name, "owned") == 0) owned = index;
     }
-    CHECK(owned != SOL_IR_NONE);
-    SolInterpreterValue mismatch[2];
-    sol_interpreter_value_init(&mismatch[0]);
-    mismatch[0].kind = SOL_INTERPRETER_VALUE_FUNCTION;
+    CHECK(owned != BONE_IR_NONE);
+    BoneInterpreterValue mismatch[2];
+    bone_interpreter_value_init(&mismatch[0]);
+    mismatch[0].kind = BONE_INTERPRETER_VALUE_FUNCTION;
     mismatch[0].as.callable.callable = owned;
-    CHECK(sol_interpreter_value_text(&mismatch[1], "borrowed", 8));
+    CHECK(bone_interpreter_value_text(&mismatch[1], "borrowed", 8));
     CHECK(!run(&compilation.ir, "apply", mismatch, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&mismatch[0]);
-    sol_interpreter_value_free(&mismatch[1]);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&mismatch[0]);
+    bone_interpreter_value_free(&mismatch[1]);
     free_compilation(&compilation);
 }
 
@@ -1661,104 +1661,104 @@ static void test_regions_and_deterministic_cleanup(void) {
             "return match value { item(text) => text } }\n");
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
         free_compilation(&compilation);
         return;
     }
     free_frontend(&compilation);
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "normal", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    bone_interpreter_result_free(&result);
 
     CHECK(run(&compilation.ir, "returned", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     /* A failure leaving a block releases what the block holds, whether it
        passes through from a call or is raised there. */
     CHECK(!run(&compilation.ir, "propagated", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function refuse", "fail false"),
         "unhandled failure: false");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     CHECK(!run(&compilation.ir, "raised", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function raised", "fail true"),
         "unhandled failure: true");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     /* A recovered one leaves the block running. */
     CHECK(run(&compilation.ir, "kept", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 3);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     CHECK(!run(&compilation.ir, "failed", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
 
-    SolIrDefinitionId token = SOL_IR_NONE;
-    SolIrDefinitionId payload = SOL_IR_NONE;
-    SolIrVariantId item = SOL_IR_NONE;
+    BoneIrDefinitionId token = BONE_IR_NONE;
+    BoneIrDefinitionId payload = BONE_IR_NONE;
+    BoneIrVariantId item = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "Token") == 0) token = index;
         if (strcmp(compilation.ir.definitions[index].name, "Payload") == 0) payload = index;
     }
-    CHECK(payload != SOL_IR_NONE);
-    if (payload != SOL_IR_NONE) item = compilation.ir.definitions[payload].variants.offset;
+    CHECK(payload != BONE_IR_NONE);
+    if (payload != BONE_IR_NONE) item = compilation.ir.definitions[payload].variants.offset;
     int root;
-    SolInterpreterValue argument;
-    CHECK(sol_interpreter_value_capability(&argument, token, &root, NULL));
+    BoneInterpreterValue argument;
+    CHECK(bone_interpreter_value_capability(&argument, token, &root, NULL));
     CHECK(run(&compilation.ir, "moved", &argument, 1,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
 
-    SolInterpreterValue arguments[2];
-    CHECK(sol_interpreter_value_text(&arguments[0], "x", 1));
-    sol_interpreter_value_init(&arguments[1]);
+    BoneInterpreterValue arguments[2];
+    CHECK(bone_interpreter_value_text(&arguments[0], "x", 1));
+    bone_interpreter_value_init(&arguments[1]);
     CHECK(!run(&compilation.ir, "parameters", arguments, 2,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
-    CHECK(sol_interpreter_value_text(&arguments[1], "y", 1));
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
+    CHECK(bone_interpreter_value_text(&arguments[1], "y", 1));
     CHECK(run(&compilation.ir, "parameters", arguments, 2,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&arguments[0]);
-    sol_interpreter_value_free(&arguments[1]);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&arguments[0]);
+    bone_interpreter_value_free(&arguments[1]);
 
-    CHECK(sol_interpreter_value_text(&argument, "borrow", 6));
+    CHECK(bone_interpreter_value_text(&argument, "borrow", 6));
     CHECK(run(&compilation.ir, "borrowed", &argument, 1,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&argument);
 
-    sol_interpreter_value_init(&argument);
-    argument.kind = SOL_INTERPRETER_VALUE_ENUM;
+    bone_interpreter_value_init(&argument);
+    argument.kind = BONE_INTERPRETER_VALUE_ENUM;
     argument.as.aggregate.definition = payload;
     argument.as.aggregate.variant = item;
     argument.as.aggregate.field_count = 1;
     argument.as.aggregate.fields = calloc(1, sizeof(*argument.as.aggregate.fields));
     CHECK(argument.as.aggregate.fields != NULL);
     if (argument.as.aggregate.fields != NULL) {
-        CHECK(sol_interpreter_value_text(argument.as.aggregate.fields, "match", 5));
+        CHECK(bone_interpreter_value_text(argument.as.aggregate.fields, "match", 5));
         CHECK(run(&compilation.ir, "matched", &argument, 1,
-            (SolInterpreterLimits){0}, NULL, NULL, &result));
-        sol_interpreter_result_free(&result);
+            (BoneInterpreterLimits){0}, NULL, NULL, &result));
+        bone_interpreter_result_free(&result);
     }
-    sol_interpreter_value_free(&argument);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_interpreter_value_free(&argument);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_loop_execution_and_cleanup(void) {
@@ -1798,80 +1798,80 @@ static void test_loop_execution_and_cleanup(void) {
         "function endless() -> () effects { diverge } { loop {} }\n");
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
         free_compilation(&compilation);
         return;
     }
     free_frontend(&compilation);
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     const struct { const char *name; int64_t expected; } values[] = {
         {"count", 4}, {"continued", 8}, {"nested", 1}, {"declarations", 3},
         {"direct_condition_break", 6},
     };
     for (size_t index = 0; index < sizeof(values) / sizeof(values[0]); ++index) {
         CHECK(run(&compilation.ir, values[index].name, NULL, 0,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
             && result.value.as.integer == values[index].expected);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
-    SolInterpreterValue flag;
-    sol_interpreter_value_bool(&flag, true);
+    BoneInterpreterValue flag;
+    bone_interpreter_value_bool(&flag, true);
     CHECK(run(&compilation.ir, "condition_exit", &flag, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 1);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "condition_break", &flag, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 1);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     flag.as.boolean = false;
     CHECK(run(&compilation.ir, "condition_exit", &flag, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 1);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&flag);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&flag);
     const struct { const char *name; int64_t expected; } cleanup[] = {
         {"fallthrough_cleanup", 3}, {"continue_cleanup", 3},
         {"break_cleanup", 1}, {"return_cleanup", 2},
     };
     for (size_t index = 0; index < sizeof(cleanup) / sizeof(cleanup[0]); ++index) {
         CHECK(run(&compilation.ir, cleanup[index].name, NULL, 0,
-            (SolInterpreterLimits){0}, NULL, NULL, &result));
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+            (BoneInterpreterLimits){0}, NULL, NULL, &result));
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
             && result.value.as.integer == cleanup[index].expected);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
     CHECK(!run(&compilation.ir, "error_cleanup", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
 
-    const struct { const char *name; SolInterpreterCode code; } clauses[] = {
-        {"broken_invariant", SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION},
-        {"stalled_measure", SOL_INTERPRETER_LOOP_MEASURE_VIOLATION},
-        {"clause_error", SOL_INTERPRETER_DIVISION_BY_ZERO},
+    const struct { const char *name; BoneInterpreterCode code; } clauses[] = {
+        {"broken_invariant", BONE_INTERPRETER_LOOP_INVARIANT_VIOLATION},
+        {"stalled_measure", BONE_INTERPRETER_LOOP_MEASURE_VIOLATION},
+        {"clause_error", BONE_INTERPRETER_DIVISION_BY_ZERO},
     };
     for (size_t index = 0; index < sizeof(clauses) / sizeof(clauses[0]); ++index) {
         CHECK(!run(&compilation.ir, clauses[index].name, NULL, 0,
-            (SolInterpreterLimits){0}, NULL, NULL, &result));
+            (BoneInterpreterLimits){0}, NULL, NULL, &result));
         CHECK(result.diagnostic.code == clauses[index].code);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
 
     CHECK(!run(&compilation.ir, "endless", NULL, 0,
-        (SolInterpreterLimits){12, 100, 1000, 1000, 100}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
+        (BoneInterpreterLimits){12, 100, 1000, 1000, 100}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
     CHECK(result.used.steps == 12);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     free_compilation(&compilation);
 }
 
@@ -1901,85 +1901,85 @@ static void test_terminating_statements_runtime(void) {
             "{ continue }\nreturn value }\nreturn 0 }\n");
     CHECK(compiled);
     if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
         free_compilation(&compilation);
         return;
     }
     free_frontend(&compilation);
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(!run(&compilation.ir, "panic_now", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_PANIC);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_PANIC);
     CHECK(strcmp(result.diagnostic.message, "boom") == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolInterpreterValue flag;
-    sol_interpreter_value_bool(&flag, false);
+    BoneInterpreterValue flag;
+    bone_interpreter_value_bool(&flag, false);
     CHECK(!run(&compilation.ir, "unreachable_short", &flag, 1,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_REACHED_UNREACHABLE);
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_REACHED_UNREACHABLE);
+    bone_interpreter_result_free(&result);
 
     CHECK(!run(&compilation.ir, "required", &flag, 1,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_PANIC);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_PANIC);
     CHECK(strcmp(result.diagnostic.message, "required") == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     flag.as.boolean = true;
     CHECK(run(&compilation.ir, "required", &flag, 1,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     flag.as.boolean = false;
     CHECK(run(&compilation.ir, "required_return", &flag, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 9);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     flag.as.boolean = true;
     CHECK(run(&compilation.ir, "required_return", &flag, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolIrDefinitionId token = SOL_IR_NONE;
+    BoneIrDefinitionId token = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "Token") == 0) token = index;
     }
     int root;
-    SolInterpreterValue arguments[2];
-    sol_interpreter_value_bool(&arguments[0], true);
-    CHECK(sol_interpreter_value_capability(&arguments[1], token, &root, NULL));
+    BoneInterpreterValue arguments[2];
+    bone_interpreter_value_bool(&arguments[0], true);
+    CHECK(bone_interpreter_value_capability(&arguments[1], token, &root, NULL));
     CHECK(run(&compilation.ir, "keep", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_CAPABILITY
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_CAPABILITY
         && result.value.as.capability.root == &root);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&arguments[0]);
-    sol_interpreter_value_free(&arguments[1]);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&arguments[0]);
+    bone_interpreter_value_free(&arguments[1]);
 
     CHECK(run(&compilation.ir, "required_break", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "required_continue", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 2);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&flag);
-    sol_ir_free(&compilation.ir);
-    sol_diagnostics_free(&compilation.diagnostics);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&flag);
+    bone_ir_free(&compilation.ir);
+    bone_diagnostics_free(&compilation.diagnostics);
 }
 
 static void test_value_semantics_runtime(void) {
@@ -1997,21 +1997,21 @@ static void test_value_semantics_runtime(void) {
         "let saved = left\nleft = right\nright = saved }\n"
         "function swapped() -> Int64 { var pair = (1, 2)\nswap(inout pair.0, inout pair.1)\n"
         "return pair.0 * 10 + pair.1 }\n"));
-    SolInterpreterResult result;
-    CHECK(run(&compilation.ir, "reuse", NULL, 0, (SolInterpreterLimits){0},
+    BoneInterpreterResult result;
+    CHECK(run(&compilation.ir, "reuse", NULL, 0, (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 155);
-    sol_interpreter_result_free(&result);
-    CHECK(run(&compilation.ir, "generic", NULL, 0, (SolInterpreterLimits){0},
+    bone_interpreter_result_free(&result);
+    CHECK(run(&compilation.ir, "generic", NULL, 0, (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL && result.value.as.boolean);
-    sol_interpreter_result_free(&result);
-    CHECK(run(&compilation.ir, "swapped", NULL, 0, (SolInterpreterLimits){0},
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL && result.value.as.boolean);
+    bone_interpreter_result_free(&result);
+    CHECK(run(&compilation.ir, "swapped", NULL, 0, (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 21);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     free_compilation(&compilation);
 }
 
@@ -2032,92 +2032,92 @@ static void test_tuple_runtime_and_host_values(void) {
         "function partial(value: (capability Token, Int64)) -> Int64 "
         "{ let data = value.1\nlet moved = value.0\nreturn data }\n"));
 
-    SolInterpreterValue inner_fields[2];
-    SolInterpreterValue outer_fields[2];
-    sol_interpreter_value_int64(&inner_fields[0], 9);
-    sol_interpreter_value_bool(&inner_fields[1], true);
-    inner_fields[0].kind = SOL_INTERPRETER_VALUE_INT64;
-    SolInterpreterValue argument = {
-        .kind = SOL_INTERPRETER_VALUE_TUPLE,
+    BoneInterpreterValue inner_fields[2];
+    BoneInterpreterValue outer_fields[2];
+    bone_interpreter_value_int64(&inner_fields[0], 9);
+    bone_interpreter_value_bool(&inner_fields[1], true);
+    inner_fields[0].kind = BONE_INTERPRETER_VALUE_INT64;
+    BoneInterpreterValue argument = {
+        .kind = BONE_INTERPRETER_VALUE_TUPLE,
         .as.aggregate = {
-            .definition = SOL_IR_NONE,
-            .variant = SOL_IR_NONE,
+            .definition = BONE_IR_NONE,
+            .variant = BONE_IR_NONE,
             .fields = outer_fields,
             .field_count = 2,
         },
     };
-    outer_fields[0] = (SolInterpreterValue){
-        .kind = SOL_INTERPRETER_VALUE_TUPLE,
+    outer_fields[0] = (BoneInterpreterValue){
+        .kind = BONE_INTERPRETER_VALUE_TUPLE,
         .as.aggregate = {
-            .definition = SOL_IR_NONE,
-            .variant = SOL_IR_NONE,
+            .definition = BONE_IR_NONE,
+            .variant = BONE_IR_NONE,
             .fields = inner_fields,
             .field_count = 2,
         },
     };
-    CHECK(sol_interpreter_value_text(&outer_fields[1], "text", 4));
-    SolInterpreterResult result;
+    CHECK(bone_interpreter_value_text(&outer_fields[1], "text", 4));
+    BoneInterpreterResult result;
     CHECK(run(&compilation.ir, "project", &argument, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL
         && result.value.as.boolean);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolIrDefinitionId token = SOL_IR_NONE;
+    BoneIrDefinitionId token = BONE_IR_NONE;
     for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
         if (strcmp(compilation.ir.definitions[index].name, "Token") == 0) token = index;
     }
     int root;
-    SolInterpreterValue affine_fields[2];
-    CHECK(sol_interpreter_value_capability(&affine_fields[0], token, &root, NULL));
-    sol_interpreter_value_int64(&affine_fields[1], 8);
-    SolInterpreterValue affine_tuple = {
-        .kind = SOL_INTERPRETER_VALUE_TUPLE,
-        .as.aggregate = {SOL_IR_NONE, SOL_IR_NONE, affine_fields, 2},
+    BoneInterpreterValue affine_fields[2];
+    CHECK(bone_interpreter_value_capability(&affine_fields[0], token, &root, NULL));
+    bone_interpreter_value_int64(&affine_fields[1], 8);
+    BoneInterpreterValue affine_tuple = {
+        .kind = BONE_INTERPRETER_VALUE_TUPLE,
+        .as.aggregate = {BONE_IR_NONE, BONE_IR_NONE, affine_fields, 2},
     };
     CHECK(run(&compilation.ir, "partial", &affine_tuple, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 8);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     CHECK(run(&compilation.ir, "update", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 12);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "ordered", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 12);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    SolInterpreterValue host_fields[2];
-    sol_interpreter_value_int64(&host_fields[0], 3);
-    sol_interpreter_value_bool(&host_fields[1], false);
-    SolInterpreterValue host_tuple = {
-        .kind = SOL_INTERPRETER_VALUE_TUPLE,
-        .as.aggregate = {SOL_IR_NONE, SOL_IR_NONE, host_fields, 2},
+    BoneInterpreterValue host_fields[2];
+    bone_interpreter_value_int64(&host_fields[0], 3);
+    bone_interpreter_value_bool(&host_fields[1], false);
+    BoneInterpreterValue host_tuple = {
+        .kind = BONE_INTERPRETER_VALUE_TUPLE,
+        .as.aggregate = {BONE_IR_NONE, BONE_IR_NONE, host_fields, 2},
     };
     CHECK(run(&compilation.ir, "identity", &host_tuple, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_TUPLE
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_TUPLE
         && result.value.as.aggregate.field_count == 2
         && result.value.as.aggregate.fields[0].as.integer == 3
         && !result.value.as.aggregate.fields[1].as.boolean);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     host_tuple.as.aggregate.definition = 0;
     CHECK(!run(&compilation.ir, "identity", &host_tuple, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&outer_fields[1]);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&outer_fields[1]);
     free_compilation(&compilation);
 }
 
@@ -2139,46 +2139,46 @@ static void test_recursive_patterns_guards_and_cleanup(void) {
         "ignored = false, data = (7, true) })\n"
         "return match value { wrapped(Packet { data = (number, true) }) "
         "if 1 / 0 == 0 => number, _ => 0 } }\n");
-    if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
+    if (!compiled) bone_diagnostics_render_human(stderr, &compilation.source,
         &compilation.diagnostics);
     CHECK(compiled);
     if (!compiled) {
         free_compilation(&compilation);
         return;
     }
-    SolInterpreterValue arguments[2];
-    SolInterpreterResult result;
+    BoneInterpreterValue arguments[2];
+    BoneInterpreterResult result;
 
-    sol_interpreter_value_bool(&arguments[0], true);
-    sol_interpreter_value_bool(&arguments[1], true);
+    bone_interpreter_value_bool(&arguments[0], true);
+    bone_interpreter_value_bool(&arguments[1], true);
     CHECK(run(&compilation.ir, "choose", arguments, 2,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    sol_interpreter_value_free(&arguments[0]);
-    sol_interpreter_value_bool(&arguments[0], false);
+    bone_interpreter_value_free(&arguments[0]);
+    bone_interpreter_value_bool(&arguments[0], false);
     CHECK(run(&compilation.ir, "choose", arguments, 2,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.as.integer == 17);
     /* The envelope is copyable, so the match reads a copy of `value` and the
        local itself is released with the function's other locals. */
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
-    sol_interpreter_value_free(&arguments[1]);
-    sol_interpreter_value_bool(&arguments[1], false);
+    bone_interpreter_value_free(&arguments[1]);
+    bone_interpreter_value_bool(&arguments[1], false);
     CHECK(run(&compilation.ir, "choose", arguments, 2,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.as.integer == 0);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&arguments[0]);
-    sol_interpreter_value_free(&arguments[1]);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&arguments[0]);
+    bone_interpreter_value_free(&arguments[1]);
 
     CHECK(!run(&compilation.ir, "guard_error", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
     free_compilation(&compilation);
 
     CHECK(!compile(&compilation,
@@ -2238,188 +2238,188 @@ static void test_runtime_callable_contracts(void) {
         "ensures { result == value && old(value) == 1 } "
         "{ value = 2\nreturn value }\n"
         "function invoke_update() -> Int64 { var value = 1\nreturn update(inout value) }\n"));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
 
-    SolInterpreterValue arguments[2];
-    SolInterpreterResult result;
-    sol_interpreter_value_int64(&arguments[0], 4);
+    BoneInterpreterValue arguments[2];
+    BoneInterpreterResult result;
+    bone_interpreter_value_int64(&arguments[0], 4);
     CHECK(run(&compilation.ir, "exact", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 4);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     arguments[0].as.integer = 0;
     CHECK(!run(&compilation.ir, "call_exact", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_REQUIRE_VIOLATION);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_REQUIRE_VIOLATION);
+    bone_interpreter_result_free(&result);
 
     arguments[0].as.integer = 4;
     CHECK(!run(&compilation.ir, "changed", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_ENSURE_VIOLATION);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_ENSURE_VIOLATION);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "changed", arguments, 1,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_ENSURE_VIOLATION);
-    sol_interpreter_result_free(&result);
+        (BoneInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_ENSURE_VIOLATION);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "panicking_check", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
 
     /* `ensures` speaks of a normal return and `fails` of a failure; a call
        that keeps both is a value or an error as it would be unchecked. */
-    sol_interpreter_value_bool(&arguments[1], false);
+    bone_interpreter_value_bool(&arguments[1], false);
     const char *const kept[] = {"outcome", "settled"};
     for (size_t index = 0; index < 2; ++index) {
         CHECK(run(&compilation.ir, kept[index], arguments, 2,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
             && result.value.as.integer == 4);
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
     /* A guard that holds fails the call on entry; the failure that reaches
        the host is located at the guard line. */
     arguments[1].as.boolean = true;
     CHECK(!run(&compilation.ir, "outcome", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function outcome", "Failure.bad when failing"),
         "unhandled failure: Failure.bad");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "settled", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == -4);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "bad_success", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_ENSURE_VIOLATION);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_ENSURE_VIOLATION);
+    bone_interpreter_result_free(&result);
 
     /* The guard fires before the body runs: the body of silent would
        divide by zero. */
     CHECK(!run(&compilation.ir, "silent", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function silent", "Failure.bad when failing"),
         "unhandled failure: Failure.bad");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     arguments[1].as.boolean = false;
     CHECK(!run(&compilation.ir, "silent", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
 
     /* Nor is `ensures` checked after a guard held: eager's could not be
        evaluated. */
     CHECK(!run(&compilation.ir, "eager", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_DIVISION_BY_ZERO);
+    bone_interpreter_result_free(&result);
     arguments[1].as.boolean = true;
     CHECK(!run(&compilation.ir, "eager", arguments, 2,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function eager", "Failure.bad when failing"),
         "unhandled failure: Failure.bad");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     /* Failing with an error no line allows: a contract failure where it was
        raised, which the caller's arm for that error does not get to see. */
-    SolSpan unlisted_site
+    BoneSpan unlisted_site
         = span_after(&compilation.ir, "function unlisted", "fail Other.odd(value)");
     const char *const unlisted[] = {"unlisted", "call_unlisted"};
     for (size_t index = 0; index < 2; ++index) {
         CHECK(!run(&compilation.ir, unlisted[index], arguments, 1,
-            (SolInterpreterLimits){0},
+            (BoneInterpreterLimits){0},
             NULL, NULL, &result));
-        check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION, unlisted_site,
+        check_diagnostic(&result, BONE_INTERPRETER_FAILS_VIOLATION, unlisted_site,
             "fails contract was not satisfied: the function failed with an error "
             "that no line of its fails clause allows");
-        sol_interpreter_result_free(&result);
+        bone_interpreter_result_free(&result);
     }
     arguments[0].as.integer = 1;
     CHECK(run(&compilation.ir, "positive", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_DISTINCT);
-    sol_interpreter_result_free(&result);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_DISTINCT);
+    bone_interpreter_result_free(&result);
     arguments[0].as.integer = 0;
     CHECK(!run(&compilation.ir, "positive", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_REFINEMENT_VIOLATION);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_REFINEMENT_VIOLATION);
+    bone_interpreter_result_free(&result);
     arguments[0].as.integer = 3;
     CHECK(run(&compilation.ir, "identity", arguments, 1,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_DISTINCT);
-    sol_interpreter_result_free(&result);
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_DISTINCT);
+    bone_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "invoke_update", NULL, 0,
-        (SolInterpreterLimits){0},
+        (BoneInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 2);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&arguments[0]);
-    sol_interpreter_value_free(&arguments[1]);
+    bone_interpreter_result_free(&result);
+    bone_interpreter_value_free(&arguments[0]);
+    bone_interpreter_value_free(&arguments[1]);
     free_compilation(&compilation);
 }
 
 /* Runs `name` with one Int64 argument. */
-static bool run_int64(const SolIr *ir, const char *name, int64_t value,
-    SolInterpreterResult *result) {
-    SolInterpreterValue argument;
-    sol_interpreter_value_int64(&argument, value);
-    bool ran = run(ir, name, &argument, 1, (SolInterpreterLimits){0}, NULL, NULL, result);
-    sol_interpreter_value_free(&argument);
+static bool run_int64(const BoneIr *ir, const char *name, int64_t value,
+    BoneInterpreterResult *result) {
+    BoneInterpreterValue argument;
+    bone_interpreter_value_int64(&argument, value);
+    bool ran = run(ir, name, &argument, 1, (BoneInterpreterLimits){0}, NULL, NULL, result);
+    bone_interpreter_value_free(&argument);
     return ran;
 }
 
 /* `name(value)` returned the Int64 `expected`. */
-static void check_int64_call(const SolIr *ir, const char *name, int64_t value,
+static void check_int64_call(const BoneIr *ir, const char *name, int64_t value,
     int64_t expected) {
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     bool ran = run_int64(ir, name, value, &result);
     CHECK(ran);
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64
         && result.value.as.integer == expected);
     if (!ran || result.value.as.integer != expected) {
         fprintf(stderr, "%s(%lld): %s\n", name, (long long)value,
             ran ? "unexpected value" : result.diagnostic.message);
     }
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 }
 
 /* `name(value)` returned the Text `expected`. */
-static void check_text_call(const SolIr *ir, const char *name, int64_t value,
+static void check_text_call(const BoneIr *ir, const char *name, int64_t value,
     const char *expected) {
-    SolInterpreterResult result;
+    BoneInterpreterResult result;
     CHECK(run_int64(ir, name, value, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_TEXT
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_TEXT
         && result.value.as.text.length == strlen(expected)
         && memcmp(result.value.as.text.bytes, expected, strlen(expected)) == 0);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 }
 
 static void test_runtime_fails_guards(void) {
@@ -2480,13 +2480,13 @@ static void test_runtime_fails_guards(void) {
         /* With a success arm, an error type no arm mentions propagates. */
         "function partial(value: Int64) -> Text effects { fails<Other> } "
         "{ return try body_fail(value) recover { Int64 => \"value\", bad => \"bad\" } }\n"));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source,
+    if (bone_diagnostics_has_errors(&compilation.diagnostics)) {
+        bone_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
     }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    const SolIr *ir = &compilation.ir;
-    SolInterpreterResult result;
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    const BoneIr *ir = &compilation.ir;
+    BoneInterpreterResult result;
 
     /* The first guard that holds wins, and no later condition is
        evaluated: for 0 the second would divide by zero. */
@@ -2494,37 +2494,37 @@ static void test_runtime_fails_guards(void) {
     check_int64_call(ir, "order_of", 5, 10);
     check_int64_call(ir, "order_of", 200, 200);
     CHECK(!run_int64(ir, "ordered", 0, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(ir, "function ordered", "Failure.bad when value == 0"),
         "unhandled failure: Failure.bad");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(!run_int64(ir, "ordered", 5, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNHANDLED_FAILURE);
     {
-        SolSpan line = span_after(ir, "function ordered",
+        BoneSpan line = span_after(ir, "function ordered",
             "Other.odd(value * 2) when 100 / value > 1");
         CHECK(result.diagnostic.span.start == line.start
             && result.diagnostic.span.end == line.end);
     }
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     /* requires comes first: 0 is a precondition violation, not a division
        by zero in the guard's condition. */
     CHECK(!run_int64(ir, "gated", 0, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_REQUIRE_VIOLATION);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_REQUIRE_VIOLATION);
+    bone_interpreter_result_free(&result);
     CHECK(!run_int64(ir, "gated", 4, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNHANDLED_FAILURE);
+    bone_interpreter_result_free(&result);
     check_int64_call(ir, "gated", 200, 200);
 
     /* No snapshot is taken when a guard holds: old(100 / value) would
        divide by zero. */
     CHECK(!run_int64(ir, "snapshot", 0, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+    check_diagnostic(&result, BONE_INTERPRETER_UNHANDLED_FAILURE,
         span_after(ir, "function snapshot", "Failure.bad when value == 0"),
         "unhandled failure: Failure.bad");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     check_int64_call(ir, "snapshot", 4, 25);
 
     /* The inout argument keeps its value when the guard holds. */
@@ -2538,28 +2538,28 @@ static void test_runtime_fails_guards(void) {
 
     /* A body failure no line allows is a contract violation at the fail. */
     CHECK(!run_int64(ir, "guards_only", 1, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION,
+    check_diagnostic(&result, BONE_INTERPRETER_FAILS_VIOLATION,
         span_after(ir, "function guards_only", "fail Failure.bad"),
         "fails contract was not satisfied: the function failed with an error "
         "that no line of its fails clause allows");
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     CHECK(!run_int64(ir, "guards_only", -1, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
-    sol_interpreter_result_free(&result);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNHANDLED_FAILURE);
+    bone_interpreter_result_free(&result);
     check_int64_call(ir, "guards_only", 2, 2);
 
     /* A whole error bound by type and raised again keeps its value. */
     check_int64_call(ir, "rethrow", -1, 0);
     check_int64_call(ir, "rethrow", 3, 3);
     CHECK(!run_int64(ir, "rethrow", 7, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNHANDLED_FAILURE);
     CHECK(strcmp(result.diagnostic.message, "unhandled failure: Other.odd(7)") == 0);
     {
-        SolSpan site = span_after(ir, "function rethrow", "fail other");
+        BoneSpan site = span_after(ir, "function rethrow", "fail other");
         CHECK(result.diagnostic.span.start == site.start
             && result.diagnostic.span.end == site.end);
     }
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
 
     /* The success arm produces another type than the call's. */
     check_text_call(ir, "classify", 9, "large");
@@ -2569,14 +2569,14 @@ static void test_runtime_fails_guards(void) {
     check_text_call(ir, "partial", 3, "value");
     check_text_call(ir, "partial", -3, "bad");
     CHECK(!run_int64(ir, "partial", 7, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNHANDLED_FAILURE);
     CHECK(strcmp(result.diagnostic.message, "unhandled failure: Other.odd(7)") == 0);
     {
-        SolSpan site = span_after(ir, "function body_fail", "fail Other.odd(value)");
+        BoneSpan site = span_after(ir, "function body_fail", "fail Other.odd(value)");
         CHECK(result.diagnostic.span.start == site.start
             && result.diagnostic.span.end == site.end);
     }
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     free_compilation(&compilation);
 }
 

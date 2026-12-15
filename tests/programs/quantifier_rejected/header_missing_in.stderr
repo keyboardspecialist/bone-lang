@@ -1,3 +1,3 @@
-quantifier_rejected/header_missing_in.sol:6:18: error[SOL-PARSE-001]: expected a newline between statements; found identifier
-quantifier_rejected/header_missing_in.sol:6:28: error[SOL-PARSE-001]: expected a record field name; found true
-quantifier_rejected/header_missing_in.sol:7:1: error[SOL-PARSE-003]: expected a declaration; found }
+quantifier_rejected/header_missing_in.bone:6:18: error[BONE-PARSE-001]: expected a newline between statements; found identifier
+quantifier_rejected/header_missing_in.bone:6:28: error[BONE-PARSE-001]: expected a record field name; found true
+quantifier_rejected/header_missing_in.bone:7:1: error[BONE-PARSE-003]: expected a declaration; found }

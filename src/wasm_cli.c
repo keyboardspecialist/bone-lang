@@ -5,24 +5,24 @@
 #include <stdio.h>
 #include <string.h>
 
-#ifndef SOL_CLI_HAS_WASM
+#ifndef BONE_CLI_HAS_WASM
 
-bool sol_wasm_cli_enabled(const char *command) {
-    fprintf(stderr, "sol: %s: Wasm backend is disabled (SOL_ENABLE_WASM_BACKEND=OFF)\n",
+bool bone_wasm_cli_enabled(const char *command) {
+    fprintf(stderr, "bone: %s: Wasm backend is disabled (BONE_ENABLE_WASM_BACKEND=OFF)\n",
         command);
     return false;
 }
 
-int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
+int bone_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
     (void)argc;
     (void)argv;
     (void)call_depth_limit;
-    (void)sol_wasm_cli_enabled("build");
+    (void)bone_wasm_cli_enabled("build");
     return 1;
 }
 
-bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
+bool bone_wasm_cli_compile(const BoneValidatedIr *validated, bool json,
+    size_t call_depth_limit, bool optimize, BoneWasmCliProgram **program) {
     (void)validated;
     (void)json;
     (void)call_depth_limit;
@@ -31,8 +31,8 @@ bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
     return false;
 }
 
-bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
+bool bone_wasm_cli_compile_tests(const BoneValidatedIr *validated, bool json,
+    size_t call_depth_limit, bool optimize, BoneWasmCliProgram **program) {
     (void)validated;
     (void)json;
     (void)call_depth_limit;
@@ -41,13 +41,13 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
     return false;
 }
 
-void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
+void bone_wasm_cli_program_free(BoneWasmCliProgram *program) {
     (void)program;
 }
 
-bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
-    const SolValidatedIr *validated, size_t callable,
-    const SolInterpreterRequest *request, SolInterpreterResult *result) {
+bool bone_wasm_cli_run_test(BoneWasmCliProgram *program,
+    const BoneValidatedIr *validated, size_t callable,
+    const BoneInterpreterRequest *request, BoneInterpreterResult *result) {
     (void)program;
     (void)validated;
     (void)callable;
@@ -56,32 +56,32 @@ bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     return false;
 }
 
-bool sol_wasm_cli_is_module(const char *path) {
+bool bone_wasm_cli_is_module(const char *path) {
     size_t length = strlen(path);
     return length > 5 && strcmp(path + length - 5, ".wasm") == 0;
 }
 
-bool sol_wasm_cli_open_module(const char *path, SolWasmCliProgram **program,
+bool bone_wasm_cli_open_module(const char *path, BoneWasmCliProgram **program,
     const char **reason) {
     (void)path;
     (void)program;
-    *reason = "running a built module needs the Wasm backend (SOL_ENABLE_WASM_BACKEND=OFF)";
+    *reason = "running a built module needs the Wasm backend (BONE_ENABLE_WASM_BACKEND=OFF)";
     return false;
 }
 
-const char *sol_wasm_cli_program_path(const SolWasmCliProgram *program) {
+const char *bone_wasm_cli_program_path(const BoneWasmCliProgram *program) {
     (void)program;
     return "";
 }
 
-bool sol_wasm_cli_returns_status(const SolWasmCliProgram *program) {
+bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program) {
     (void)program;
     return false;
 }
 
-SolArgumentsOutcome sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
-    const SolWasmCliHost *host, const char *const *arguments, size_t argument_count,
-    const SolInterpreterLimits *limits, SolInterpreterResult *result, bool *returned,
+BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *program,
+    const BoneWasmCliHost *host, const char *const *arguments, size_t argument_count,
+    const BoneInterpreterLimits *limits, BoneInterpreterResult *result, bool *returned,
     char *error, size_t capacity) {
     (void)program;
     (void)host;
@@ -92,14 +92,14 @@ SolArgumentsOutcome sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program
     (void)returned;
     (void)error;
     (void)capacity;
-    return SOL_ARGUMENTS_EXHAUSTED;
+    return BONE_ARGUMENTS_EXHAUSTED;
 }
 
 #else
 
-#include "sol/package.h"
-#include "sol/wasm_emit.h"
-#include "sol/wasm_host.h"
+#include "bone/package.h"
+#include "bone/wasm_emit.h"
+#include "bone/wasm_host.h"
 
 #include "wasm_emit_loader.h"
 
@@ -110,36 +110,36 @@ SolArgumentsOutcome sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program
 #include <limits.h>
 #include <stdlib.h>
 
-#define SECTION_NAME "sol"
+#define SECTION_NAME "bone"
 
-struct SolWasmCliProgram {
+struct BoneWasmCliProgram {
     uint8_t *bytes;
     size_t length;
-    SolProgramDescription description;
+    BoneProgramDescription description;
     /* A module of tests: the callables it exports and their export names. */
-    SolIrCallableId *entries;
+    BoneIrCallableId *entries;
     char **exports;
     size_t entry_count;
     /* The limit compiled into a module of tests, used when a request sets none. */
     size_t call_depth_limit;
     /* Opened by the first test run and reused by the others. */
-    SolWasmHostInstance *instance;
+    BoneWasmHostInstance *instance;
 };
 
-bool sol_wasm_cli_enabled(const char *command) {
+bool bone_wasm_cli_enabled(const char *command) {
     (void)command;
     return true;
 }
 
-void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
+void bone_wasm_cli_program_free(BoneWasmCliProgram *program) {
     if (program == NULL) return;
-    sol_wasm_host_close(program->instance);
+    bone_wasm_host_close(program->instance);
     for (size_t index = 0; index < program->entry_count; ++index) {
         free(program->exports[index]);
     }
     free(program->exports);
     free(program->entries);
-    sol_program_description_free(&program->description);
+    bone_program_description_free(&program->description);
     free(program->bytes);
     free(program);
 }
@@ -151,40 +151,40 @@ void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
  * session (and its package) is gone by the time the backend runs, so a
  * package view is rebuilt over the source text the IR retains.
  */
-static void render_diagnostics(const SolIr *ir, const SolDiagnostics *diagnostics,
+static void render_diagnostics(const BoneIr *ir, const BoneDiagnostics *diagnostics,
     bool json) {
-    SolPackage package;
+    BonePackage package;
     memset(&package, 0, sizeof(package));
     char *text = malloc(ir->source_length + 1);
-    SolPackageFile *files = ir->file_count == 0 ? NULL
+    BonePackageFile *files = ir->file_count == 0 ? NULL
         : calloc(ir->file_count, sizeof(*files));
     bool ready = text != NULL && (ir->file_count == 0 || files != NULL);
     if (ready) {
         memcpy(text, ir->source_bytes, ir->source_length);
         text[ir->source_length] = '\0';
-        ready = sol_source_from_text(&package.source, ir->source_path, text);
+        ready = bone_source_from_text(&package.source, ir->source_path, text);
     }
     size_t loaded = 0;
     for (; ready && loaded < ir->file_count; ++loaded) {
-        const SolIrSourceFile *file = &ir->files[loaded];
+        const BoneIrSourceFile *file = &ir->files[loaded];
         size_t length = file->aggregate_end - file->aggregate_start;
         memcpy(text, ir->source_bytes + file->aggregate_start, length);
         text[length] = '\0';
         files[loaded].path = file->path;
         files[loaded].aggregate_start = file->aggregate_start;
         files[loaded].aggregate_end = file->aggregate_end;
-        ready = sol_source_from_text(&files[loaded].source, file->path, text);
+        ready = bone_source_from_text(&files[loaded].source, file->path, text);
     }
     if (ready) {
         package.files = files;
         package.file_count = ir->file_count;
-        if (json) sol_package_diagnostics_render_json(stdout, &package, diagnostics);
-        else sol_package_diagnostics_render_human(stderr, &package, diagnostics);
+        if (json) bone_package_diagnostics_render_json(stdout, &package, diagnostics);
+        else bone_package_diagnostics_render_human(stderr, &package, diagnostics);
     } else {
-        fputs("sol: out of memory while rendering Wasm backend diagnostics\n", stderr);
+        fputs("bone: out of memory while rendering Wasm backend diagnostics\n", stderr);
     }
-    for (size_t index = 0; index < loaded; ++index) sol_source_free(&files[index].source);
-    sol_source_free(&package.source);
+    for (size_t index = 0; index < loaded; ++index) bone_source_free(&files[index].source);
+    bone_source_free(&package.source);
     free(files);
     free(text);
 }
@@ -192,7 +192,7 @@ static void render_diagnostics(const SolIr *ir, const SolDiagnostics *diagnostic
 /* Compilation */
 
 /* An emitted module is plain allocated memory. */
-static void module_free(SolWasmModule *module) {
+static void module_free(BoneWasmModule *module) {
     for (size_t index = 0; index < module->export_count; ++index) {
         free(module->exports[index]);
     }
@@ -201,17 +201,17 @@ static void module_free(SolWasmModule *module) {
     memset(module, 0, sizeof(*module));
 }
 
-static bool emit(const SolValidatedIr *validated, bool json, const SolWasmEmitRequest *request,
-    SolWasmModule *module) {
-    if (!sol_wasm_emitter_load()) return false;
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
-    bool emitted = sol_wasm_emitter_emit(request, module, &diagnostics);
+static bool emit(const BoneValidatedIr *validated, bool json, const BoneWasmEmitRequest *request,
+    BoneWasmModule *module) {
+    if (!bone_wasm_emitter_load()) return false;
+    BoneDiagnostics diagnostics;
+    bone_diagnostics_init(&diagnostics);
+    bool emitted = bone_wasm_emitter_emit(request, module, &diagnostics);
     if (!emitted) {
         if (diagnostics.count != 0) render_diagnostics(&validated->ir, &diagnostics, json);
-        else fputs("sol: the Wasm backend ran out of memory\n", stderr);
+        else fputs("bone: the Wasm backend ran out of memory\n", stderr);
     }
-    sol_diagnostics_free(&diagnostics);
+    bone_diagnostics_free(&diagnostics);
     return emitted;
 }
 
@@ -226,11 +226,11 @@ static size_t put_leb(uint8_t *out, size_t value) {
     return length;
 }
 
-/* The module's code followed by the custom section "sol" holding the description. */
-static uint8_t *module_with_description(const SolWasmModule *module,
-    const SolProgramDescription *description, size_t *length) {
+/* The module's code followed by the custom section "bone" holding the description. */
+static uint8_t *module_with_description(const BoneWasmModule *module,
+    const BoneProgramDescription *description, size_t *length) {
     size_t payload_length = 0;
-    uint8_t *payload = sol_program_description_encode(description, &payload_length);
+    uint8_t *payload = bone_program_description_encode(description, &payload_length);
     if (payload == NULL) return NULL;
     size_t name_length = strlen(SECTION_NAME);
     uint8_t name_size[10];
@@ -259,46 +259,46 @@ static uint8_t *module_with_description(const SolWasmModule *module,
 }
 
 /* Whether every capability the entry takes is one the host supplies. */
-static bool host_supplies(const SolIr *ir, const SolProgramDescription *description) {
-    SolIrDefinitionId console = sol_ir_prelude_definition(ir, "Console");
-    SolIrDefinitionId configuration = sol_ir_prelude_definition(ir, "Configuration");
+static bool host_supplies(const BoneIr *ir, const BoneProgramDescription *description) {
+    BoneIrDefinitionId console = bone_ir_prelude_definition(ir, "Console");
+    BoneIrDefinitionId configuration = bone_ir_prelude_definition(ir, "Configuration");
     for (size_t index = 0; index < description->parameter_count; ++index) {
-        const SolDescribedType *type = &description->types[description->parameters[index].type];
-        if (type->kind == SOL_DESCRIBED_CAPABILITY && type->definition != console
+        const BoneDescribedType *type = &description->types[description->parameters[index].type];
+        if (type->kind == BONE_DESCRIBED_CAPABILITY && type->definition != console
             && type->definition != configuration) return false;
     }
     return true;
 }
 
 /*
- * The module `sol build` writes for the program's entry point. A failure has
+ * The module `bone build` writes for the program's entry point. A failure has
  * been reported; *reported is false when the reason is still to be said.
  */
-static uint8_t *build_module(const SolValidatedIr *validated, bool json,
+static uint8_t *build_module(const BoneValidatedIr *validated, bool json,
     size_t call_depth_limit, bool optimize, size_t *length, const char **reason) {
-    const SolIr *ir = &validated->ir;
-    SolEntrypointView entry;
+    const BoneIr *ir = &validated->ir;
+    BoneEntrypointView entry;
     *reason = NULL;
-    if (!sol_validated_ir_entrypoint(validated, &entry)) {
+    if (!bone_validated_ir_entrypoint(validated, &entry)) {
         *reason = "package declares no @entry function";
         return NULL;
     }
-    SolProgramDescription description;
-    if (!sol_program_description_build(ir, entry.callable, &description, reason)) return NULL;
+    BoneProgramDescription description;
+    if (!bone_program_description_build(ir, entry.callable, &description, reason)) return NULL;
     if (!host_supplies(ir, &description)) {
-        sol_program_description_free(&description);
+        bone_program_description_free(&description);
         *reason = "the host supplies only the capabilities Console and Configuration";
         return NULL;
     }
-    SolIrCallableId entries[1] = {entry.callable};
-    SolWasmEmitRequest request = {
+    BoneIrCallableId entries[1] = {entry.callable};
+    BoneWasmEmitRequest request = {
         .ir = ir,
         .entries = entries,
         .entry_count = 1,
         .call_depth_limit = call_depth_limit,
         .optimize = optimize,
     };
-    SolWasmModule module = {0};
+    BoneWasmModule module = {0};
     uint8_t *bytes = NULL;
     if (emit(validated, json, &request, &module)) {
         description.frame_bytes = module.frame_bytes;
@@ -306,12 +306,12 @@ static uint8_t *build_module(const SolValidatedIr *validated, bool json,
         if (bytes == NULL) *reason = "out of memory";
     }
     module_free(&module);
-    sol_program_description_free(&description);
+    bone_program_description_free(&description);
     return bytes;
 }
 
-/* Walks the module's sections for the last "sol" custom section and reads it. */
-static const char *open_bytes(uint8_t *bytes, size_t length, SolWasmCliProgram **program) {
+/* Walks the module's sections for the last "bone" custom section and reads it. */
+static const char *open_bytes(uint8_t *bytes, size_t length, BoneWasmCliProgram **program) {
     static const uint8_t header[8] = {0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00};
     if (length < sizeof(header) || memcmp(bytes, header, sizeof(header)) != 0) {
         return "the file is not a WebAssembly module";
@@ -350,16 +350,16 @@ static const char *open_bytes(uint8_t *bytes, size_t length, SolWasmCliProgram *
             section_length = size - at - name_length;
         }
     }
-    if (section == NULL) return "the module was not built by sol build";
-    SolWasmCliProgram *opened = calloc(1, sizeof(*opened));
+    if (section == NULL) return "the module was not built by bone build";
+    BoneWasmCliProgram *opened = calloc(1, sizeof(*opened));
     if (opened == NULL) return "out of memory";
-    const char *failure = sol_program_description_decode(section, section_length,
+    const char *failure = bone_program_description_decode(section, section_length,
         &opened->description);
     if (failure == NULL && opened->description.entry == NULL) {
-        failure = "the module was not built by sol build";
+        failure = "the module was not built by bone build";
     }
     if (failure != NULL) {
-        sol_wasm_cli_program_free(opened);
+        bone_wasm_cli_program_free(opened);
         return failure;
     }
     opened->bytes = bytes;
@@ -368,8 +368,8 @@ static const char *open_bytes(uint8_t *bytes, size_t length, SolWasmCliProgram *
     return NULL;
 }
 
-bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
+bool bone_wasm_cli_compile(const BoneValidatedIr *validated, bool json,
+    size_t call_depth_limit, bool optimize, BoneWasmCliProgram **program) {
     if (validated == NULL || program == NULL) return false;
     *program = NULL;
     size_t length = 0;
@@ -379,34 +379,34 @@ bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
     if (bytes != NULL) reason = open_bytes(bytes, length, program);
     if (reason != NULL) {
         free(bytes);
-        fprintf(stderr, "sol: the Wasm backend cannot run the program: %s\n", reason);
+        fprintf(stderr, "bone: the Wasm backend cannot run the program: %s\n", reason);
     }
     return *program != NULL;
 }
 
-bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
+bool bone_wasm_cli_compile_tests(const BoneValidatedIr *validated, bool json,
+    size_t call_depth_limit, bool optimize, BoneWasmCliProgram **program) {
     if (validated == NULL || program == NULL) return false;
     *program = NULL;
-    const SolIr *ir = &validated->ir;
-    SolWasmCliProgram *tests = calloc(1, sizeof(*tests));
+    const BoneIr *ir = &validated->ir;
+    BoneWasmCliProgram *tests = calloc(1, sizeof(*tests));
     size_t count = 0;
     for (size_t index = 0; index < ir->definition_count; ++index) {
-        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST
+        if (ir->definitions[index].kind == BONE_IR_DEFINITION_TEST
             && !ir->definitions[index].in_dependency) ++count;
     }
     /* One spare slot so a program without tests still has an array. */
-    SolIrCallableId *entries = malloc((count + 1) * sizeof(*entries));
+    BoneIrCallableId *entries = malloc((count + 1) * sizeof(*entries));
     const char *reason = NULL;
     if (tests == NULL || entries == NULL
-        || !sol_program_description_build(ir, SOL_IR_NONE, &tests->description, &reason)) {
-        fputs("sol: cannot prepare the Wasm backend\n", stderr);
+        || !bone_program_description_build(ir, BONE_IR_NONE, &tests->description, &reason)) {
+        fputs("bone: cannot prepare the Wasm backend\n", stderr);
         free(entries);
-        sol_wasm_cli_program_free(tests);
+        bone_wasm_cli_program_free(tests);
         return false;
     }
     for (size_t index = 0, used = 0; index < ir->definition_count; ++index) {
-        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST
+        if (ir->definitions[index].kind == BONE_IR_DEFINITION_TEST
             && !ir->definitions[index].in_dependency) {
             entries[used++] = ir->definitions[index].callable;
         }
@@ -414,16 +414,16 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
     tests->entries = entries;
     tests->entry_count = 0;
     tests->call_depth_limit = call_depth_limit;
-    SolWasmEmitRequest request = {
+    BoneWasmEmitRequest request = {
         .ir = ir,
         .entries = entries,
         .entry_count = count,
         .call_depth_limit = call_depth_limit,
         .optimize = optimize,
     };
-    SolWasmModule module = {0};
+    BoneWasmModule module = {0};
     if (!emit(validated, json, &request, &module)) {
-        sol_wasm_cli_program_free(tests);
+        bone_wasm_cli_program_free(tests);
         return false;
     }
     tests->bytes = module.bytes;
@@ -443,26 +443,26 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
 
 /*
  * The module's imports. A capability operation is served by the callback
- * `sol run` gives the interpreter for it; values cross in the module's
+ * `bone run` gives the interpreter for it; values cross in the module's
  * representation (docs/wasm-backend.md). The program arguments, read before
- * the call, are served through `sol:argument`.
+ * the call, are served through `bone:argument`.
  */
 typedef struct {
-    const SolProgramDescription *description;
-    const SolWasmCliHost *host;
-    const SolInterpreterValue *arguments;
-    /* Shared by all imports of one run; mirrors SolInterpreterLimits.host_calls. */
+    const BoneProgramDescription *description;
+    const BoneWasmCliHost *host;
+    const BoneInterpreterValue *arguments;
+    /* Shared by all imports of one run; mirrors BoneInterpreterLimits.host_calls. */
     size_t host_calls;
     size_t host_call_limit;
 } HostState;
 
-static bool host_fail(SolWasmHostCall *call, SolInterpreterCode code, const char *message) {
-    sol_wasm_host_fail(call, (int32_t)code, message, strlen(message));
+static bool host_fail(BoneWasmHostCall *call, BoneInterpreterCode code, const char *message) {
+    bone_wasm_host_fail(call, (int32_t)code, message, strlen(message));
     return false;
 }
 
-static bool host_invalid_value(SolWasmHostCall *call) {
-    return host_fail(call, SOL_INTERPRETER_INTERNAL_INVARIANT,
+static bool host_invalid_value(BoneWasmHostCall *call) {
+    return host_fail(call, BONE_INTERPRETER_INTERNAL_INVARIANT,
         "the Wasm module passed an invalid value to a host operation");
 }
 
@@ -478,12 +478,12 @@ static bool guest_slot(const uint8_t *memory, size_t size, int64_t object, size_
     return true;
 }
 
-static bool guest_object(SolWasmHostCall *call, const int64_t *slots, size_t count,
+static bool guest_object(BoneWasmHostCall *call, const int64_t *slots, size_t count,
     int64_t *object) {
     uint8_t *memory;
     size_t size;
-    if (!sol_wasm_host_alloc(call, 8 * count, object)
-        || !sol_wasm_host_memory(call, &memory, &size)
+    if (!bone_wasm_host_alloc(call, 8 * count, object)
+        || !bone_wasm_host_memory(call, &memory, &size)
         || (uint64_t)*object > size || size - (uint64_t)*object < 8 * count) return false;
     for (size_t slot = 0; slot < count; ++slot) {
         for (size_t byte = 0; byte < 8; ++byte) {
@@ -494,7 +494,7 @@ static bool guest_object(SolWasmHostCall *call, const int64_t *slots, size_t cou
     return true;
 }
 
-static bool guest_text(const char *bytes, size_t length, SolWasmHostCall *call,
+static bool guest_text(const char *bytes, size_t length, BoneWasmHostCall *call,
     int64_t *output) {
     /* The bytes may live in guest memory, which allocation can move. */
     char *copy = malloc(length == 0 ? 1 : length);
@@ -503,8 +503,8 @@ static bool guest_text(const char *bytes, size_t length, SolWasmHostCall *call,
     uint8_t *memory;
     size_t size;
     int64_t header = (int64_t)length;
-    bool built = sol_wasm_host_alloc(call, 8 + length, output)
-        && sol_wasm_host_memory(call, &memory, &size)
+    bool built = bone_wasm_host_alloc(call, 8 + length, output)
+        && bone_wasm_host_memory(call, &memory, &size)
         && (uint64_t)*output <= size && size - (uint64_t)*output >= 8 + length;
     if (built) {
         for (size_t byte = 0; byte < 8; ++byte) {
@@ -517,15 +517,15 @@ static bool guest_text(const char *bytes, size_t length, SolWasmHostCall *call,
 }
 
 /* A borrowed view of the guest Text at value; false when it is not one. */
-static bool host_text(SolWasmHostCall *call, int64_t value, SolHostValue *output) {
+static bool host_text(BoneWasmHostCall *call, int64_t value, BoneHostValue *output) {
     uint8_t *memory;
     size_t size;
     int64_t length;
-    if (!sol_wasm_host_memory(call, &memory, &size)
+    if (!bone_wasm_host_memory(call, &memory, &size)
         || !guest_slot(memory, size, value, 0, &length)
         || (uint64_t)length > size - (uint64_t)value - 8) return false;
     memset(output, 0, sizeof(*output));
-    output->kind = SOL_HOST_VALUE_TEXT;
+    output->kind = BONE_HOST_VALUE_TEXT;
     output->as.text.bytes = (const char *)memory + value + 8;
     output->as.text.length = (size_t)length;
     return true;
@@ -535,64 +535,64 @@ static bool host_text(SolWasmHostCall *call, int64_t value, SolHostValue *output
  * The capability handle a host operation was called on must be the entry's
  * parameter of that capability: handles are parameter positions, from 1.
  */
-static bool host_operation(HostState *state, SolWasmHostCall *call, const int64_t *arguments,
-    size_t argument_count, bool console, SolHostValue *result) {
-    const SolProgramDescription *description = state->description;
+static bool host_operation(HostState *state, BoneWasmHostCall *call, const int64_t *arguments,
+    size_t argument_count, bool console, BoneHostValue *result) {
+    const BoneProgramDescription *description = state->description;
     const char *capability = console ? "Console" : "Configuration";
     const char *operation = console ? "write" : "read";
-    SolHostOperation callback = state->host == NULL ? NULL
+    BoneHostOperation callback = state->host == NULL ? NULL
         : console ? state->host->console_write : state->host->configuration_read;
     int64_t handle = argument_count == 2 ? arguments[0] : 0;
-    const SolDescribedType *type = handle < 1 || (uint64_t)handle > description->parameter_count
+    const BoneDescribedType *type = handle < 1 || (uint64_t)handle > description->parameter_count
         ? NULL : &description->types[description->parameters[handle - 1].type];
-    if (type == NULL || type->kind != SOL_DESCRIBED_CAPABILITY
+    if (type == NULL || type->kind != BONE_DESCRIBED_CAPABILITY
         || strcmp(type->name, capability) != 0 || callback == NULL) {
         char message[160];
         (void)snprintf(message, sizeof(message),
             "capability operation '%s' is not allowed for this root", operation);
-        return host_fail(call, SOL_INTERPRETER_UNBOUND_OPERATION, message);
+        return host_fail(call, BONE_INTERPRETER_UNBOUND_OPERATION, message);
     }
     if (state->host_calls >= state->host_call_limit) {
-        return host_fail(call, SOL_INTERPRETER_HOST_CALL_LIMIT, "host call limit exceeded");
+        return host_fail(call, BONE_INTERPRETER_HOST_CALL_LIMIT, "host call limit exceeded");
     }
     ++state->host_calls;
-    SolHostValue text;
+    BoneHostValue text;
     if (!host_text(call, arguments[1], &text)) return host_invalid_value(call);
-    SolInterpreterHostFailure failure = {0};
+    BoneInterpreterHostFailure failure = {0};
     memset(result, 0, sizeof(*result));
     if (!callback(state->host->context, &text, 1, result, &failure)) {
         size_t length = 0;
-        const char *message = sol_interpreter_host_failure_message(&failure, &length);
-        sol_wasm_host_fail(call, (int32_t)SOL_INTERPRETER_HOST_ERROR, message, length);
+        const char *message = bone_interpreter_host_failure_message(&failure, &length);
+        bone_wasm_host_fail(call, (int32_t)BONE_INTERPRETER_HOST_ERROR, message, length);
         return false;
     }
     return true;
 }
 
-static bool host_result_mismatch(SolWasmHostCall *call) {
-    return host_fail(call, SOL_INTERPRETER_TYPE_INVARIANT,
+static bool host_result_mismatch(BoneWasmHostCall *call) {
+    return host_fail(call, BONE_INTERPRETER_TYPE_INVARIANT,
         "host operation result does not match its IR type");
 }
 
 /* Console.write(console, text) -> () */
-static bool console_write(void *context, SolWasmHostCall *call, const int64_t *arguments,
+static bool console_write(void *context, BoneWasmHostCall *call, const int64_t *arguments,
     size_t argument_count, int64_t *result) {
     HostState *state = context;
-    SolHostValue written;
+    BoneHostValue written;
     if (!host_operation(state, call, arguments, argument_count, true, &written)) return false;
     *result = 0;
-    return written.kind == SOL_HOST_VALUE_UNIT || host_result_mismatch(call);
+    return written.kind == BONE_HOST_VALUE_UNIT || host_result_mismatch(call);
 }
 
 /* Configuration.read(configuration, key) -> Option<Text> */
-static bool configuration_read(void *context, SolWasmHostCall *call,
+static bool configuration_read(void *context, BoneWasmHostCall *call,
     const int64_t *arguments, size_t argument_count, int64_t *result) {
     HostState *state = context;
-    SolHostValue read;
+    BoneHostValue read;
     if (!host_operation(state, call, arguments, argument_count, false, &read)) return false;
-    const SolHostValue *value = read.as.option.value;
-    if (read.kind != SOL_HOST_VALUE_OPTION
-        || (value != NULL && (value->kind != SOL_HOST_VALUE_TEXT
+    const BoneHostValue *value = read.as.option.value;
+    if (read.kind != BONE_HOST_VALUE_OPTION
+        || (value != NULL && (value->kind != BONE_HOST_VALUE_TEXT
             || (value->as.text.length != 0 && value->as.text.bytes == NULL)))) {
         return host_result_mismatch(call);
     }
@@ -600,7 +600,7 @@ static bool configuration_read(void *context, SolWasmHostCall *call,
     int64_t slots[2] = {value == NULL ? 0 : 1, 0};
     if ((value != NULL && !guest_text(value->as.text.bytes, value->as.text.length, call,
             &slots[1])) || !guest_object(call, slots, value == NULL ? 1 : 2, result)) {
-        return host_fail(call, SOL_INTERPRETER_VALUE_LIMIT,
+        return host_fail(call, BONE_INTERPRETER_VALUE_LIMIT,
             "cannot place the host operation's result in the module's memory");
     }
     return true;
@@ -610,32 +610,32 @@ static bool configuration_read(void *context, SolWasmHostCall *call,
  * Builds the guest value of a value read from the arguments, as the module
  * lays values out: a fresh list or map has no owner.
  */
-static bool value_to_guest(const SolProgramDescription *description, size_t type_index,
-    const SolInterpreterValue *value, SolWasmHostCall *call, int64_t *output) {
-    const SolDescribedType *type = &description->types[type_index];
+static bool value_to_guest(const BoneProgramDescription *description, size_t type_index,
+    const BoneInterpreterValue *value, BoneWasmHostCall *call, int64_t *output) {
+    const BoneDescribedType *type = &description->types[type_index];
     switch (value->kind) {
-        case SOL_INTERPRETER_VALUE_INT64:
+        case BONE_INTERPRETER_VALUE_INT64:
             *output = value->as.integer;
             return true;
-        case SOL_INTERPRETER_VALUE_BOOL:
+        case BONE_INTERPRETER_VALUE_BOOL:
             *output = value->as.boolean ? 1 : 0;
             return true;
-        case SOL_INTERPRETER_VALUE_UNIT:
+        case BONE_INTERPRETER_VALUE_UNIT:
             *output = 0;
             return true;
-        case SOL_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_TEXT:
             return guest_text(value->as.text.bytes, value->as.text.length, call, output);
-        case SOL_INTERPRETER_VALUE_DISTINCT:
+        case BONE_INTERPRETER_VALUE_DISTINCT:
             return value_to_guest(description, description->members[type->first].type,
                 value->as.distinct.value, call, output);
-        case SOL_INTERPRETER_VALUE_TUPLE:
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM:
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP: {
-            bool enumeration = value->kind == SOL_INTERPRETER_VALUE_ENUM;
-            bool map = value->kind == SOL_INTERPRETER_VALUE_MAP;
-            bool collection = map || value->kind == SOL_INTERPRETER_VALUE_LIST;
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM:
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP: {
+            bool enumeration = value->kind == BONE_INTERPRETER_VALUE_ENUM;
+            bool map = value->kind == BONE_INTERPRETER_VALUE_MAP;
+            bool collection = map || value->kind == BONE_INTERPRETER_VALUE_LIST;
             size_t items = !collection ? value->as.aggregate.field_count
                 : map ? 2 * value->as.collection->count : value->as.collection->count;
             size_t header = enumeration ? 1 : collection ? 3 : 0;
@@ -653,7 +653,7 @@ static bool value_to_guest(const SolProgramDescription *description, size_t type
                 slots[1] = (int64_t)value->as.collection->count;
                 slots[2] = (int64_t)value->as.collection->count;
             }
-            const SolInterpreterValue *children = collection ? value->as.collection->items
+            const BoneInterpreterValue *children = collection ? value->as.collection->items
                 : value->as.aggregate.fields;
             bool built = true;
             for (size_t index = 0; built && index < items; ++index) {
@@ -671,19 +671,19 @@ static bool value_to_guest(const SolProgramDescription *description, size_t type
     }
 }
 
-/* sol:argument(position): the value of the entry's data parameter there. */
-static bool argument_import(void *context, SolWasmHostCall *call, const int64_t *arguments,
+/* bone:argument(position): the value of the entry's data parameter there. */
+static bool argument_import(void *context, BoneWasmHostCall *call, const int64_t *arguments,
     size_t argument_count, int64_t *result) {
     const HostState *state = context;
-    const SolProgramDescription *description = state->description;
+    const BoneProgramDescription *description = state->description;
     if (argument_count != 1 || state->arguments == NULL || arguments[0] < 0
         || (uint64_t)arguments[0] >= description->parameter_count
-        || state->arguments[arguments[0]].kind == SOL_INTERPRETER_VALUE_INVALID) {
+        || state->arguments[arguments[0]].kind == BONE_INTERPRETER_VALUE_INVALID) {
         return host_invalid_value(call);
     }
     if (!value_to_guest(description, description->parameters[arguments[0]].type,
             &state->arguments[arguments[0]], call, result)) {
-        return host_fail(call, SOL_INTERPRETER_VALUE_LIMIT,
+        return host_fail(call, BONE_INTERPRETER_VALUE_LIMIT,
             "cannot place the entry point's argument in the module's memory");
     }
     return true;
@@ -693,7 +693,7 @@ static bool argument_import(void *context, SolWasmHostCall *call, const int64_t 
 
 /*
  * Engine fuel granted per interpreter step. Fuel counts Wasm instructions, and
- * compiled Sol runs about five to eleven of them per interpreter step, so this
+ * compiled Bone runs about five to eleven of them per interpreter step, so this
  * rate lets a program that fits a step budget in the interpreter fit it here
  * too while still stopping a runaway loop.
  */
@@ -702,17 +702,17 @@ static bool argument_import(void *context, SolWasmHostCall *call, const int64_t 
 /* The three imports a module can have; a module imports only those it uses. */
 #define IMPORT_COUNT 3
 
-static void host_imports(HostState *state, SolWasmHostImport imports[IMPORT_COUNT]) {
-    imports[0] = (SolWasmHostImport){
-        .name = SOL_WASM_IMPORT_ARGUMENT, .parameter_count = 1,
+static void host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COUNT]) {
+    imports[0] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_ARGUMENT, .parameter_count = 1,
         .function = argument_import, .context = state,
     };
-    imports[1] = (SolWasmHostImport){
-        .name = SOL_WASM_IMPORT_CONSOLE_WRITE, .parameter_count = 2,
+    imports[1] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_CONSOLE_WRITE, .parameter_count = 2,
         .function = console_write, .context = state,
     };
-    imports[2] = (SolWasmHostImport){
-        .name = SOL_WASM_IMPORT_CONFIGURATION_READ, .parameter_count = 2,
+    imports[2] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_CONFIGURATION_READ, .parameter_count = 2,
         .function = configuration_read, .context = state,
     };
 }
@@ -722,17 +722,17 @@ static void host_imports(HostState *state, SolWasmHostImport imports[IMPORT_COUN
  * the module and the step count by engine fuel; all-zero limits leave both to
  * the module's own limit.
  */
-static SolWasmHostRequest host_request(const SolWasmCliProgram *program,
-    const SolInterpreterLimits *limits, const SolWasmHostImport *imports) {
-    static const SolInterpreterLimits unset;
+static BoneWasmHostRequest host_request(const BoneWasmCliProgram *program,
+    const BoneInterpreterLimits *limits, const BoneWasmHostImport *imports) {
+    static const BoneInterpreterLimits unset;
     bool limited = limits != NULL && memcmp(limits, &unset, sizeof(unset)) != 0;
     size_t call_depth = limited ? limits->call_depth : program->call_depth_limit;
-    /* One frame per level of Sol call depth, plus the entry wrapper and the
+    /* One frame per level of Bone call depth, plus the entry wrapper and the
        runtime routines the innermost function may be inside. */
     size_t frames = call_depth > SIZE_MAX - 8 ? SIZE_MAX : call_depth + 8;
     size_t frame_bytes = program->description.frame_bytes == 0
         ? 1 : program->description.frame_bytes;
-    return (SolWasmHostRequest){
+    return (BoneWasmHostRequest){
         .bytes = program->bytes,
         .length = program->length,
         .imports = imports,
@@ -750,63 +750,63 @@ static SolWasmHostRequest host_request(const SolWasmCliProgram *program,
  * value, or a diagnostic with the failure's code, location and message. A
  * failure without a location of its own is reported at the entry.
  */
-static bool translate(const SolProgramDescription *description, SolWasmHostOutcome *outcome,
-    SolIrTypeKind result_kind, size_t entry_offset, SolInterpreterResult *result) {
-    bool returned = outcome->status == SOL_WASM_HOST_RETURNED;
-    if (returned && result_kind == SOL_IR_TYPE_UNIT) {
-        (void)sol_interpreter_value_unit(&result->value);
-    } else if (returned && result_kind == SOL_IR_TYPE_BOOL) {
-        (void)sol_interpreter_value_bool(&result->value, outcome->value != 0);
+static bool translate(const BoneProgramDescription *description, BoneWasmHostOutcome *outcome,
+    BoneIrTypeKind result_kind, size_t entry_offset, BoneInterpreterResult *result) {
+    bool returned = outcome->status == BONE_WASM_HOST_RETURNED;
+    if (returned && result_kind == BONE_IR_TYPE_UNIT) {
+        (void)bone_interpreter_value_unit(&result->value);
+    } else if (returned && result_kind == BONE_IR_TYPE_BOOL) {
+        (void)bone_interpreter_value_bool(&result->value, outcome->value != 0);
     } else if (returned) {
-        (void)sol_interpreter_value_int64(&result->value, outcome->value);
-    } else if (outcome->status == SOL_WASM_HOST_FAILED) {
-        result->diagnostic.code = (SolInterpreterCode)outcome->failure_code;
-        sol_program_description_locate(description, outcome->failure_span_start,
+        (void)bone_interpreter_value_int64(&result->value, outcome->value);
+    } else if (outcome->status == BONE_WASM_HOST_FAILED) {
+        result->diagnostic.code = (BoneInterpreterCode)outcome->failure_code;
+        bone_program_description_locate(description, outcome->failure_span_start,
             &result->diagnostic);
         result->diagnostic.span.end = outcome->failure_span_end;
-        sol_interpreter_diagnostic_message(&result->diagnostic, "%.*s",
+        bone_interpreter_diagnostic_message(&result->diagnostic, "%.*s",
             outcome->failure_message_length > INT_MAX
                 ? INT_MAX : (int)outcome->failure_message_length,
             outcome->failure_message == NULL ? "" : outcome->failure_message);
-    } else if (outcome->status == SOL_WASM_HOST_OUT_OF_FUEL) {
+    } else if (outcome->status == BONE_WASM_HOST_OUT_OF_FUEL) {
         /* Fuel counts Wasm instructions, not interpreter steps, and the engine
            does not say where it ran out; the entry stands in for the location. */
-        result->diagnostic.code = SOL_INTERPRETER_STEP_LIMIT;
-        sol_program_description_locate(description, entry_offset, &result->diagnostic);
-        sol_interpreter_diagnostic_message(&result->diagnostic, "step limit exceeded");
+        result->diagnostic.code = BONE_INTERPRETER_STEP_LIMIT;
+        bone_program_description_locate(description, entry_offset, &result->diagnostic);
+        bone_interpreter_diagnostic_message(&result->diagnostic, "step limit exceeded");
     } else {
-        result->diagnostic.code = SOL_INTERPRETER_INTERNAL_INVARIANT;
-        sol_program_description_locate(description, entry_offset, &result->diagnostic);
-        sol_interpreter_diagnostic_message(&result->diagnostic, "Wasm backend: %s",
+        result->diagnostic.code = BONE_INTERPRETER_INTERNAL_INVARIANT;
+        bone_program_description_locate(description, entry_offset, &result->diagnostic);
+        bone_interpreter_diagnostic_message(&result->diagnostic, "Wasm backend: %s",
             outcome->error);
     }
-    sol_wasm_host_outcome_free(outcome);
+    bone_wasm_host_outcome_free(outcome);
     return returned;
 }
 
-SolArgumentsOutcome sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
-    const SolWasmCliHost *host, const char *const *arguments, size_t argument_count,
-    const SolInterpreterLimits *limits, SolInterpreterResult *result, bool *returned,
+BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *program,
+    const BoneWasmCliHost *host, const char *const *arguments, size_t argument_count,
+    const BoneInterpreterLimits *limits, BoneInterpreterResult *result, bool *returned,
     char *error, size_t capacity) {
     if (program == NULL || host == NULL || result == NULL || returned == NULL) {
-        return SOL_ARGUMENTS_EXHAUSTED;
+        return BONE_ARGUMENTS_EXHAUSTED;
     }
-    sol_interpreter_result_init(result);
+    bone_interpreter_result_init(result);
     *returned = false;
-    const SolProgramDescription *description = &program->description;
+    const BoneProgramDescription *description = &program->description;
     size_t count = description->parameter_count;
-    SolInterpreterValue *values = calloc(count + 1, sizeof(*values));
-    if (values == NULL) return SOL_ARGUMENTS_EXHAUSTED;
-    for (size_t index = 0; index < count; ++index) sol_interpreter_value_init(&values[index]);
+    BoneInterpreterValue *values = calloc(count + 1, sizeof(*values));
+    if (values == NULL) return BONE_ARGUMENTS_EXHAUSTED;
+    for (size_t index = 0; index < count; ++index) bone_interpreter_value_init(&values[index]);
     HostState state = {
         .description = description,
         .host = host,
         .arguments = values,
         .host_call_limit = limits == NULL ? SIZE_MAX : limits->host_calls,
     };
-    SolWasmHostImport imports[IMPORT_COUNT];
+    BoneWasmHostImport imports[IMPORT_COUNT];
     host_imports(&state, imports);
-    SolWasmHostRequest request = host_request(program, limits, imports);
+    BoneWasmHostRequest request = host_request(program, limits, imports);
     request.entry = description->entry;
 
     /* Each capability parameter receives its handle: its position, from 1. */
@@ -814,60 +814,60 @@ SolArgumentsOutcome sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program
     size_t handle_count = 0;
     for (size_t index = 0; handles != NULL && index < count; ++index) {
         if (description->types[description->parameters[index].type].kind
-            == SOL_DESCRIBED_CAPABILITY) handles[handle_count++] = (int64_t)index + 1;
+            == BONE_DESCRIBED_CAPABILITY) handles[handle_count++] = (int64_t)index + 1;
     }
     request.arguments = handles;
     request.argument_count = handle_count;
 
-    SolArgumentsOutcome outcome = handles == NULL ? SOL_ARGUMENTS_EXHAUSTED
-        : SOL_ARGUMENTS_BOUND;
-    SolWasmHostInstance *instance = NULL;
-    SolWasmHostOutcome ran;
-    if (outcome == SOL_ARGUMENTS_BOUND && !sol_wasm_host_open(&request, &instance, &ran)) {
-        (void)translate(description, &ran, SOL_IR_TYPE_UNIT, description->entry_offset,
+    BoneArgumentsOutcome outcome = handles == NULL ? BONE_ARGUMENTS_EXHAUSTED
+        : BONE_ARGUMENTS_BOUND;
+    BoneWasmHostInstance *instance = NULL;
+    BoneWasmHostOutcome ran;
+    if (outcome == BONE_ARGUMENTS_BOUND && !bone_wasm_host_open(&request, &instance, &ran)) {
+        (void)translate(description, &ran, BONE_IR_TYPE_UNIT, description->entry_offset,
             result);
-    } else if (outcome == SOL_ARGUMENTS_BOUND) {
-        outcome = sol_program_read_arguments(description, arguments, argument_count,
+    } else if (outcome == BONE_ARGUMENTS_BOUND) {
+        outcome = bone_program_read_arguments(description, arguments, argument_count,
             values, error, capacity);
-        if (outcome == SOL_ARGUMENTS_BOUND) {
-            (void)sol_wasm_host_call(instance, &request, &ran);
+        if (outcome == BONE_ARGUMENTS_BOUND) {
+            (void)bone_wasm_host_call(instance, &request, &ran);
             *returned = translate(description, &ran,
-                description->result == SOL_ENTRYPOINT_RESULT_UNIT
-                    ? SOL_IR_TYPE_UNIT : SOL_IR_TYPE_INT64,
+                description->result == BONE_ENTRYPOINT_RESULT_UNIT
+                    ? BONE_IR_TYPE_UNIT : BONE_IR_TYPE_INT64,
                 description->entry_offset, result);
         }
     }
-    sol_wasm_host_close(instance);
-    for (size_t index = 0; index < count; ++index) sol_interpreter_value_free(&values[index]);
+    bone_wasm_host_close(instance);
+    for (size_t index = 0; index < count; ++index) bone_interpreter_value_free(&values[index]);
     free(values);
     free(handles);
     return outcome;
 }
 
-bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
-    const SolValidatedIr *validated, size_t callable,
-    const SolInterpreterRequest *request, SolInterpreterResult *result) {
+bool bone_wasm_cli_run_test(BoneWasmCliProgram *program,
+    const BoneValidatedIr *validated, size_t callable,
+    const BoneInterpreterRequest *request, BoneInterpreterResult *result) {
     if (result == NULL) return false;
-    sol_interpreter_result_init(result);
+    bone_interpreter_result_init(result);
     for (size_t index = 0; program != NULL && validated != NULL && request != NULL
         && index < program->entry_count; ++index) {
         if (program->entries[index] != callable) continue;
-        const SolIrCallable *test = &validated->ir.callables[callable];
+        const BoneIrCallable *test = &validated->ir.callables[callable];
         HostState state = {.description = &program->description, .host_call_limit = 0};
-        SolWasmHostImport imports[IMPORT_COUNT];
+        BoneWasmHostImport imports[IMPORT_COUNT];
         host_imports(&state, imports);
-        SolWasmHostRequest call = host_request(program, &request->limits, imports);
+        BoneWasmHostRequest call = host_request(program, &request->limits, imports);
         call.entry = program->exports[index];
-        SolWasmHostOutcome outcome;
+        BoneWasmHostOutcome outcome;
         if (program->instance != NULL
-            || sol_wasm_host_open(&call, &program->instance, &outcome)) {
-            (void)sol_wasm_host_call(program->instance, &call, &outcome);
+            || bone_wasm_host_open(&call, &program->instance, &outcome)) {
+            (void)bone_wasm_host_call(program->instance, &call, &outcome);
         }
         return translate(&program->description, &outcome,
             validated->ir.types[test->result].kind, test->span.start, result);
     }
-    result->diagnostic.code = SOL_INTERPRETER_INVALID_REQUEST;
-    sol_interpreter_diagnostic_message(&result->diagnostic, "%s",
+    result->diagnostic.code = BONE_INTERPRETER_INVALID_REQUEST;
+    bone_interpreter_diagnostic_message(&result->diagnostic, "%s",
         "test request must select a test callable");
     return false;
 }
@@ -907,12 +907,12 @@ static bool read_file(const char *path, uint8_t **bytes, size_t *length) {
     return true;
 }
 
-bool sol_wasm_cli_is_module(const char *path) {
+bool bone_wasm_cli_is_module(const char *path) {
     size_t length = strlen(path);
     return length > 5 && strcmp(path + length - 5, ".wasm") == 0;
 }
 
-bool sol_wasm_cli_open_module(const char *path, SolWasmCliProgram **program,
+bool bone_wasm_cli_open_module(const char *path, BoneWasmCliProgram **program,
     const char **reason) {
     *program = NULL;
     uint8_t *bytes = NULL;
@@ -926,15 +926,15 @@ bool sol_wasm_cli_open_module(const char *path, SolWasmCliProgram **program,
     return *reason == NULL;
 }
 
-const char *sol_wasm_cli_program_path(const SolWasmCliProgram *program) {
+const char *bone_wasm_cli_program_path(const BoneWasmCliProgram *program) {
     return program->description.program;
 }
 
-bool sol_wasm_cli_returns_status(const SolWasmCliProgram *program) {
-    return program->description.result == SOL_ENTRYPOINT_RESULT_INT64;
+bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program) {
+    return program->description.result == BONE_ENTRYPOINT_RESULT_INT64;
 }
 
-/* sol build */
+/* bone build */
 
 static bool write_file(const char *path, const uint8_t *bytes, size_t length) {
     FILE *file = fopen(path, "wb");
@@ -950,7 +950,7 @@ static bool write_file(const char *path, const uint8_t *bytes, size_t length) {
     return written;
 }
 
-int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
+int bone_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
     /* `-O` may appear anywhere; the rest is `<path> -o <out.wasm>`. */
     bool optimize = false;
     const char *operands[3] = {NULL, NULL, NULL};
@@ -963,54 +963,54 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
     }
     if (!usable || operand_count != 3 || operands[0][0] == '\0' || operands[0][0] == '-'
         || strcmp(operands[1], "-o") != 0 || operands[2][0] == '\0') {
-        fputs("usage: sol build [-O] <file.sol|package-directory> -o <out.wasm>\n", stderr);
+        fputs("usage: bone build [-O] <file.bone|package-directory> -o <out.wasm>\n", stderr);
         return 2;
     }
     const char *path = operands[0];
     const char *output = operands[2];
-    SolCompilationSession *session = sol_compilation_create();
+    BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
-        fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
         return 1;
     }
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolValidatedIr *validated = NULL;
+    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneValidatedIr *validated = NULL;
     int status = 1;
-    if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-        fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
-    } else if (outcome != SOL_COMPILATION_SUCCEEDED
-        || sol_compilation_diagnostic_count(session) != 0) {
-        (void)sol_compilation_diagnostics_render_human(stderr, session);
-        const char *limit = sol_compilation_resource_limit(session);
+    if (outcome == BONE_COMPILATION_LOAD_FAILED) {
+        fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
+    } else if (outcome != BONE_COMPILATION_SUCCEEDED
+        || bone_compilation_diagnostic_count(session) != 0) {
+        (void)bone_compilation_diagnostics_render_human(stderr, session);
+        const char *limit = bone_compilation_resource_limit(session);
         if (limit != NULL) {
-            fprintf(stderr, "sol: compilation stopped at a compiler resource limit: %s\n",
+            fprintf(stderr, "bone: compilation stopped at a compiler resource limit: %s\n",
                 limit);
-        } else if (outcome != SOL_COMPILATION_SUCCEEDED
-            && sol_compilation_diagnostic_count(session) == 0) {
-            fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        } else if (outcome != BONE_COMPILATION_SUCCEEDED
+            && bone_compilation_diagnostic_count(session) == 0) {
+            fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
         }
     }
-    if (outcome != SOL_COMPILATION_SUCCEEDED) {
+    if (outcome != BONE_COMPILATION_SUCCEEDED) {
         /* Reported above. */
-    } else if (sol_compilation_take_ir(session, &validated) != SOL_COMPILATION_SUCCEEDED
+    } else if (bone_compilation_take_ir(session, &validated) != BONE_COMPILATION_SUCCEEDED
         || validated == NULL) {
-        fputs("sol: validated compilation result is unavailable\n", stderr);
+        fputs("bone: validated compilation result is unavailable\n", stderr);
     } else {
         size_t length = 0;
         const char *reason = NULL;
         uint8_t *bytes = build_module(validated, false, call_depth_limit, optimize, &length,
             &reason);
         if (bytes == NULL && reason != NULL) {
-            fprintf(stderr, "sol: build: %s: %s\n", path, reason);
+            fprintf(stderr, "bone: build: %s: %s\n", path, reason);
         } else if (bytes != NULL && !write_file(output, bytes, length)) {
-            fprintf(stderr, "sol: build: cannot write '%s': %s\n", output, strerror(errno));
+            fprintf(stderr, "bone: build: cannot write '%s': %s\n", output, strerror(errno));
         } else if (bytes != NULL) {
             status = 0;
         }
         free(bytes);
     }
-    sol_validated_ir_free(validated);
-    sol_compilation_free(session);
+    bone_validated_ir_free(validated);
+    bone_compilation_free(session);
     return status;
 }
 

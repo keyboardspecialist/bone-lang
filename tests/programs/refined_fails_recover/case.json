@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "valid_amount",
@@ -76,7 +76,7 @@
       "args": ["3", "-3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_fails_recover/main.sol:9:34: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] refined_fails_recover/main.bone:9:34: refined type predicate was not satisfied\n"
     },
     {
       "name": "no_fails_valid",
@@ -90,7 +90,7 @@
       "args": ["4", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_fails_recover/main.sol:12:33: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] refined_fails_recover/main.bone:12:33: refined type predicate was not satisfied\n"
     }
   ]
 }

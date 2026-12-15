@@ -1,7 +1,7 @@
-sol-patch 1
+bone-patch 1
 
 add booking.calendar
-in calendar.sol
+in calendar.bone
 after booking.calendar::cancel
 <<<
 /// Moves the booking with id to span in the same room, keeping its id, its

@@ -43,7 +43,7 @@
     },
     {
       "id": "q5",
-      "question": "The program is run as `sol run <package> -- w 5 order a 1 any w 2 w 1`, so order `a` names item `w` twice. What exit status does it return?",
+      "question": "The program is run as `bone run <package> -- w 5 order a 1 any w 2 w 1`, so order `a` names item `w` twice. What exit status does it return?",
       "options": {
         "A": "0",
         "B": "1",
@@ -93,7 +93,7 @@
     },
     {
       "id": "q10",
-      "question": "The program is run as `sol run <package> -- w 1 order a 1 any ghost 2`, where `ghost` is not stocked. What is the last line it prints?",
+      "question": "The program is run as `bone run <package> -- w 1 order a 1 any ghost 2`, where `ghost` is not stocked. What is the last line it prints?",
       "options": {
         "A": "`left: w 1`",
         "B": "`left: w 1 ghost 0`",

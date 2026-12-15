@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "propagates_from_last_depth_that_fits",
@@ -15,7 +15,7 @@
       "max_depth": 129,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:9:20: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.bone:9:20: call depth limit exceeded\n"
     },
     {
       "name": "recovered_one_level_up_at_last_depth",
@@ -31,7 +31,7 @@
       "max_depth": 129,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:14:16: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.bone:14:16: call depth limit exceeded\n"
     },
     {
       "name": "default_limit_last_depth_that_fits",
@@ -45,7 +45,7 @@
       "args": ["1", "9998"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:9:20: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.bone:9:20: call depth limit exceeded\n"
     },
     {
       "name": "tiny_limit_exceeded",
@@ -53,7 +53,7 @@
       "max_depth": 4,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:9:20: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.bone:9:20: call depth limit exceeded\n"
     },
     {
       "name": "tiny_limit_fits",
@@ -69,7 +69,7 @@
       "max_depth": 4,
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:14:16: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.bone:14:16: call depth limit exceeded\n"
     }
   ]
 }

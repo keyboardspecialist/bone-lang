@@ -45,7 +45,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q2/probe.sol",
+        "file": "probes/q2/probe.bone",
         "expect": {
           "D": "no entry"
         }
@@ -66,7 +66,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q3/probe.sol",
+        "file": "probes/q3/probe.bone",
         "expect": {
           "D": "requires contract was not satisfied"
         }
@@ -88,7 +88,7 @@
       "kind": "contract",
       "probe": {
         "kind": "tests",
-        "file": "probes/q4/probe.sol",
+        "file": "probes/q4/probe.bone",
         "expect": {
           "B": "out of range",
           "D": "ensures contract was not satisfied"
@@ -143,7 +143,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q6/probe.sol"
+        "file": "probes/q6/probe.bone"
       },
       "about": [
         "booking.calendar::book"
@@ -156,7 +156,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q7/probe.sol"
+        "file": "probes/q7/probe.bone"
       },
       "about": [
         "booking.calendar::book"
@@ -169,7 +169,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q8/probe.sol"
+        "file": "probes/q8/probe.bone"
       },
       "about": [
         "booking.calendar::utilization"
@@ -182,7 +182,7 @@
       "kind": "implementation",
       "probe": {
         "kind": "tests",
-        "file": "probes/q9/probe.sol"
+        "file": "probes/q9/probe.bone"
       },
       "about": [
         "booking.time::parse_clock"

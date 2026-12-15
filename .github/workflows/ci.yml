@@ -13,7 +13,7 @@ concurrency:
 
 # The default, macOS and sanitizer jobs run the fast suite (`ctest -LE slow`).
 # The Wasm job runs every test in the Wasm build, including `run_cli`, which is
-# `slow` there only because each Wasm-enabled `sol` launch loads the Wasm
+# `slow` there only because each Wasm-enabled `bone` launch loads the Wasm
 # libraries.
 jobs:
   test:
@@ -22,10 +22,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DSOL_ENABLE_WERROR=ON
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build -LE slow --output-on-failure -j 2
-      - run: python3 tests/stress/run_stress.py --sol build/sol --baseline tests/stress/baselines.json --work-dir build/stress
+      - run: python3 tests/stress/run_stress.py --bone build/bone --baseline tests/stress/baselines.json --work-dir build/stress
 
   macos:
     runs-on: macos-latest
@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install ninja
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DSOL_ENABLE_WERROR=ON
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON
       - run: cmake --build build --parallel 3
       - run: ctest --test-dir build -LE slow --output-on-failure -j 3
 
@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang ninja-build
-      - run: CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DSOL_ENABLE_WERROR=ON -DSOL_ENABLE_SANITIZERS=ON
+      - run: CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_SANITIZERS=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build -LE slow --output-on-failure -j 2
 
@@ -62,9 +62,9 @@ jobs:
       - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
       - run: >
           cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug
-          -DBUILD_TESTING=ON -DSOL_ENABLE_WERROR=ON -DSOL_ENABLE_WASM_BACKEND=ON
-          "-DSOL_BINARYEN_ROOT=$RUNNER_TEMP/wasm-deps/binaryen-129"
-          "-DSOL_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
+          -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_WASM_BACKEND=ON
+          "-DBONE_BINARYEN_ROOT=$RUNNER_TEMP/wasm-deps/binaryen-129"
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build-wasm --parallel 3
       - run: ctest --test-dir build-wasm --output-on-failure -j 3
 
@@ -74,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang ninja-build
-      - run: CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DSOL_ENABLE_WERROR=ON -DSOL_BUILD_FUZZERS=ON
-      - run: cmake --build build --parallel 2 --target sol_parser_fuzzer sol_package_fuzzer
-      - run: timeout 180 build/fuzz/sol_parser_fuzzer fuzz/corpus/parser -dict=fuzz/sol.dict -seed=1 -runs=1000 -max_len=262144 -timeout=5
-      - run: timeout 180 build/fuzz/sol_package_fuzzer fuzz/corpus/package -seed=1 -runs=500 -max_len=262144 -timeout=10
+      - run: CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON -DBONE_BUILD_FUZZERS=ON
+      - run: cmake --build build --parallel 2 --target bone_parser_fuzzer bone_package_fuzzer
+      - run: timeout 180 build/fuzz/bone_parser_fuzzer fuzz/corpus/parser -dict=fuzz/bone.dict -seed=1 -runs=1000 -max_len=262144 -timeout=5
+      - run: timeout 180 build/fuzz/bone_package_fuzzer fuzz/corpus/package -seed=1 -runs=500 -max_len=262144 -timeout=10

@@ -1,4 +1,4 @@
-sol-patch 1
+bone-patch 1
 
 replace stable:shop.discount.v1
 base fp:@DISCOUNT_FP@

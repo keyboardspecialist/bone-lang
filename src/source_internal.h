@@ -1,25 +1,25 @@
-#ifndef SOL_SOURCE_INTERNAL_H
-#define SOL_SOURCE_INTERNAL_H
+#ifndef BONE_SOURCE_INTERNAL_H
+#define BONE_SOURCE_INTERNAL_H
 
-#include "sol/source.h"
+#include "bone/source.h"
 
 #include <stdint.h>
 
 typedef enum {
-    SOL_SOURCE_LOAD_SUCCEEDED,
-    SOL_SOURCE_LOAD_IO_FAILED,
-    SOL_SOURCE_LOAD_RESOURCE_FAILED,
-} SolSourceLoadOutcome;
+    BONE_SOURCE_LOAD_SUCCEEDED,
+    BONE_SOURCE_LOAD_IO_FAILED,
+    BONE_SOURCE_LOAD_RESOURCE_FAILED,
+} BoneSourceLoadOutcome;
 
 typedef struct {
     uintmax_t device;
     uintmax_t inode;
-} SolSourceIdentity;
+} BoneSourceIdentity;
 
-SolSourceLoadOutcome sol_source_load_expected(
-    SolSource *source,
+BoneSourceLoadOutcome bone_source_load_expected(
+    BoneSource *source,
     const char *path,
-    const SolSourceIdentity *expected,
+    const BoneSourceIdentity *expected,
     char *error,
     size_t error_size
 );

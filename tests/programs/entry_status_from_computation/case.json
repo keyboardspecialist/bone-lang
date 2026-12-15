@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "status",
@@ -11,7 +11,7 @@
       "name": "json",
       "json": true,
       "status": 21,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":21,\"diagnostic\":null}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":21,\"diagnostic\":null}\n",
       "stderr": ""
     }
   ]

@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _XOPEN_SOURCE 700
 
-#include "sol/package.h"
+#include "bone/package.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -21,11 +21,11 @@ static int failures = 0;
         } \
     } while (0)
 
-#define VALID_DIRECTORY SOL_TEST_SOURCE_DIR "/tests/packages/valid"
-#define RELOCATION_DIRECTORY SOL_TEST_SOURCE_DIR "/tests/packages/relocation"
-#define RELOCATION_SEED SOL_TEST_SOURCE_DIR "/tests/packages/relocation/a.sol"
-#define SINGLE_FILE SOL_TEST_SOURCE_DIR "/tests/valid.sol"
-#define DEPENDENCIES_DIRECTORY SOL_TEST_SOURCE_DIR "/tests/programs/package_dependencies"
+#define VALID_DIRECTORY BONE_TEST_SOURCE_DIR "/tests/packages/valid"
+#define RELOCATION_DIRECTORY BONE_TEST_SOURCE_DIR "/tests/packages/relocation"
+#define RELOCATION_SEED BONE_TEST_SOURCE_DIR "/tests/packages/relocation/a.bone"
+#define SINGLE_FILE BONE_TEST_SOURCE_DIR "/tests/valid.bone"
+#define DEPENDENCIES_DIRECTORY BONE_TEST_SOURCE_DIR "/tests/programs/package_dependencies"
 
 typedef struct {
     const char *relative_path;
@@ -37,23 +37,23 @@ typedef struct {
 } ExpectedFile;
 
 static const ExpectedFile expected_files[] = {
-    {"/interfaces/display.sol", "example.interfaces", 0, 0, 0, 1},
-    {"/main.sol", "example.main", 0, 8, 1, 1},
-    {"/models/core.sol", "example.models", 8, 1, 2, 4},
-    {"/models/create.sol", "example.models", 9, 0, 6, 1},
-    {"/models/display.sol", "example.models", 9, 1, 7, 2},
-    {"/rules/numbers.sol", "example.rules", 10, 0, 9, 1},
-    {"/services/read.sol", "example.services", 10, 2, 10, 4},
+    {"/interfaces/display.bone", "example.interfaces", 0, 0, 0, 1},
+    {"/main.bone", "example.main", 0, 8, 1, 1},
+    {"/models/core.bone", "example.models", 8, 1, 2, 4},
+    {"/models/create.bone", "example.models", 9, 0, 6, 1},
+    {"/models/display.bone", "example.models", 9, 1, 7, 2},
+    {"/rules/numbers.bone", "example.rules", 10, 0, 9, 1},
+    {"/services/read.bone", "example.services", 10, 2, 10, 4},
 };
 
-static bool span_text_equal(const SolSource *source, SolSpan span, const char *text) {
+static bool span_text_equal(const BoneSource *source, BoneSpan span, const char *text) {
     size_t length = span.end - span.start;
     return span.end <= source->length
         && strlen(text) == length
         && memcmp(source->text + span.start, text, length) == 0;
 }
 
-static void check_valid_package(const SolPackage *package) {
+static void check_valid_package(const BonePackage *package) {
     CHECK(package->is_directory);
     CHECK(strcmp(package->path, VALID_DIRECTORY) == 0);
     CHECK(package->file_count == sizeof(expected_files) / sizeof(expected_files[0]));
@@ -90,7 +90,7 @@ static void check_valid_package(const SolPackage *package) {
     if (package->file_count != sizeof(expected_files) / sizeof(expected_files[0])) return;
     size_t aggregate_offset = 0;
     for (size_t index = 0; index < package->file_count; ++index) {
-        const SolPackageFile *file = &package->files[index];
+        const BonePackageFile *file = &package->files[index];
         const ExpectedFile *expected = &expected_files[index];
         char path[sizeof(VALID_DIRECTORY) + 32];
         int written = snprintf(path, sizeof(path), "%s%s", VALID_DIRECTORY, expected->relative_path);
@@ -111,8 +111,8 @@ static void check_valid_package(const SolPackage *package) {
     CHECK(package->prelude.aggregate_end == package->source.length);
     CHECK(package->prelude.item_start == 14);
     CHECK(package->prelude.item_count == package->syntax.prelude_item_count);
-    CHECK(span_text_equal(&package->source, package->prelude.module_name, "sol.prelude"));
-    CHECK(sol_package_file_at(package, package->source.length) == &package->prelude);
+    CHECK(span_text_equal(&package->source, package->prelude.module_name, "bone.prelude"));
+    CHECK(bone_package_file_at(package, package->source.length) == &package->prelude);
 
     CHECK(span_text_equal(&package->source, package->syntax.module_name, "example.interfaces"));
     CHECK(expected_files[2].item_start + expected_files[2].item_count
@@ -122,43 +122,43 @@ static void check_valid_package(const SolPackage *package) {
 }
 
 static void test_directory_load_and_boundaries(void) {
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char error[256];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
 
-    CHECK(sol_package_file_at(&package, 0) == NULL);
-    CHECK(sol_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
+    CHECK(bone_package_file_at(&package, 0) == NULL);
+    CHECK(bone_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
     CHECK(error[0] == '\0');
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_valid_package(&package);
 
     for (size_t index = 0; index < package.file_count; ++index) {
-        const SolPackageFile *file = &package.files[index];
-        CHECK(sol_package_file_at(&package, file->aggregate_start) == file);
-        CHECK(sol_package_file_at(&package, file->aggregate_end) == file);
+        const BonePackageFile *file = &package.files[index];
+        CHECK(bone_package_file_at(&package, file->aggregate_start) == file);
+        CHECK(bone_package_file_at(&package, file->aggregate_end) == file);
         if (index + 1 < package.file_count) {
-            CHECK(sol_package_file_at(&package, file->aggregate_end + 1)
+            CHECK(bone_package_file_at(&package, file->aggregate_end + 1)
                 == &package.files[index + 1]);
         }
     }
-    CHECK(sol_package_file_at(&package, package.source.length + 1) == NULL);
-    CHECK(sol_package_file_at(&package, SIZE_MAX) == NULL);
+    CHECK(bone_package_file_at(&package, package.source.length + 1) == NULL);
+    CHECK(bone_package_file_at(&package, SIZE_MAX) == NULL);
 
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
 }
 
 static void test_package_reuse(void) {
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char error[256];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
 
-    CHECK(sol_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
-    CHECK(sol_package_load(&package, SINGLE_FILE, &diagnostics, error, sizeof(error)));
+    CHECK(bone_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
+    CHECK(bone_package_load(&package, SINGLE_FILE, &diagnostics, error, sizeof(error)));
     CHECK(!package.is_directory);
     CHECK(package.file_count == 1);
     CHECK(package.source.length
@@ -169,16 +169,16 @@ static void test_package_reuse(void) {
     CHECK(strcmp(package.files[0].path, SINGLE_FILE) == 0);
     CHECK(package.files[0].aggregate_start == 0);
     CHECK(package.files[0].aggregate_end == package.files[0].source.length);
-    CHECK(sol_package_file_at(&package, package.files[0].aggregate_end)
+    CHECK(bone_package_file_at(&package, package.files[0].aggregate_end)
         == &package.files[0]);
-    CHECK(sol_package_file_at(&package, package.source.length) == &package.prelude);
+    CHECK(bone_package_file_at(&package, package.source.length) == &package.prelude);
 
-    CHECK(sol_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(bone_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     check_valid_package(&package);
 
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
 }
 
 static bool write_text_file(const char *path, const char *text) {
@@ -190,48 +190,48 @@ static bool write_text_file(const char *path, const char *text) {
 }
 
 static void test_source_identity_boundaries(void) {
-    char directory[] = "/tmp/sol-package-identity-XXXXXX";
+    char directory[] = "/tmp/bone-package-identity-XXXXXX";
     CHECK(mkdtemp(directory) != NULL);
     char source_path[sizeof(directory) + 8];
     char alias_path[sizeof(directory) + 12];
-    snprintf(source_path, sizeof(source_path), "%s/a.sol", directory);
-    snprintf(alias_path, sizeof(alias_path), "%s/alias.sol", directory);
+    snprintf(source_path, sizeof(source_path), "%s/a.bone", directory);
+    snprintf(alias_path, sizeof(alias_path), "%s/alias.bone", directory);
     CHECK(write_text_file(source_path, "module identity\n"));
     CHECK(symlink(source_path, alias_path) == 0);
 
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char error[256];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_package_load(&package, alias_path, &diagnostics, error, sizeof(error)));
-    CHECK(strstr(error, "not a directory or regular .sol file") != NULL);
-    sol_package_free(&package);
-    sol_diagnostics_free(&diagnostics);
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(!bone_package_load(&package, alias_path, &diagnostics, error, sizeof(error)));
+    CHECK(strstr(error, "not a directory or regular .bone file") != NULL);
+    bone_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
 
     CHECK(unlink(alias_path) == 0);
     CHECK(link(source_path, alias_path) == 0);
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_package_load(&package, directory, &diagnostics, error, sizeof(error)));
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(!bone_package_load(&package, directory, &diagnostics, error, sizeof(error)));
     CHECK(strstr(error, "duplicate source file identity") != NULL);
-    sol_package_free(&package);
-    sol_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
 
     CHECK(unlink(alias_path) == 0);
     CHECK(unlink(source_path) == 0);
     CHECK(rmdir(directory) == 0);
 }
 
-static bool load_prelude_only(SolPackage *package);
+static bool load_prelude_only(BonePackage *package);
 
 static void test_type_declaration_relocation(void) {
-    char directory[] = "/tmp/sol-package-types-XXXXXX";
+    char directory[] = "/tmp/bone-package-types-XXXXXX";
     CHECK(mkdtemp(directory) != NULL);
     char first_path[sizeof(directory) + 8];
     char second_path[sizeof(directory) + 8];
-    snprintf(first_path, sizeof(first_path), "%s/a.sol", directory);
-    snprintf(second_path, sizeof(second_path), "%s/z.sol", directory);
+    snprintf(first_path, sizeof(first_path), "%s/a.bone", directory);
+    snprintf(second_path, sizeof(second_path), "%s/z.bone", directory);
     CHECK(write_text_file(first_path,
         "module first\ntype Positive = refined Int64 where self > 0\n"
         "function prior() -> () { loop invariant { true } decreases { 1 } { break } }\n"));
@@ -242,28 +242,28 @@ static void test_type_declaration_relocation(void) {
         "{ copy += 1\ncontinue }\nloop invariant { copy >= 0 } { break }\n"
         "{ let observed = copy }\nreturn copy }\n"));
 
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char error[256];
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(sol_package_load(&package, directory, &diagnostics, error, sizeof(error)));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(bone_package_load(&package, directory, &diagnostics, error, sizeof(error)));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(package.file_count == 2);
     CHECK(package.syntax.item_count == 3 + package.syntax.prelude_item_count);
     if (package.syntax.item_count == 3) {
-        const SolSyntaxItem *type = &package.syntax.items[0];
-        CHECK(type->kind == SOL_ITEM_TYPE);
-        CHECK(type->representation_type != SOL_AST_NONE);
+        const BoneSyntaxItem *type = &package.syntax.items[0];
+        CHECK(type->kind == BONE_ITEM_TYPE);
+        CHECK(type->representation_type != BONE_AST_NONE);
         CHECK(type->representation_type < package.syntax.type_count);
         CHECK(package.syntax.types[type->representation_type].owner_item == 0);
         CHECK(span_text_equal(&package.source,
             package.syntax.types[type->representation_type].name, "Int64"));
-        CHECK(type->first_contract != SOL_AST_NONE);
-        if (type->first_contract != SOL_AST_NONE) {
-            const SolContractClause *clause
+        CHECK(type->first_contract != BONE_AST_NONE);
+        if (type->first_contract != BONE_AST_NONE) {
+            const BoneContractClause *clause
                 = &package.syntax.contract_clauses[type->first_contract];
-            CHECK(clause->owner_kind == SOL_CONTRACT_OWNER_TYPE);
+            CHECK(clause->owner_kind == BONE_CONTRACT_OWNER_TYPE);
             CHECK(clause->owner == 0);
         }
     }
@@ -273,51 +273,51 @@ static void test_type_declaration_relocation(void) {
     size_t whiles = 0;
     size_t exits = 0;
     /* The files' statements precede the appended prelude's; count only theirs. */
-    SolPackage prelude;
-    sol_package_init(&prelude);
+    BonePackage prelude;
+    bone_package_init(&prelude);
     CHECK(load_prelude_only(&prelude));
     CHECK(prelude.syntax.statement_count < package.syntax.statement_count);
     size_t own_statements = package.syntax.statement_count - prelude.syntax.statement_count;
-    sol_package_free(&prelude);
+    bone_package_free(&prelude);
     for (size_t index = 0; index < own_statements; ++index) {
-        const SolStatement *statement = &package.syntax.statements[index];
+        const BoneStatement *statement = &package.syntax.statements[index];
         CHECK(statement->span.end <= package.files[1].aggregate_end);
-        if (statement->kind == SOL_STATEMENT_VAR
-            && statement->as.let_statement.type_id != SOL_AST_NONE) {
+        if (statement->kind == BONE_STATEMENT_VAR
+            && statement->as.let_statement.type_id != BONE_AST_NONE) {
             ++typed_vars;
             CHECK(statement->as.let_statement.value < package.syntax.expression_count);
             CHECK(statement->as.let_statement.type_id < package.syntax.type_count);
             CHECK(span_text_equal(&package.source,
                 statement->as.let_statement.name, "pending"));
-        } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT
-            && statement->as.assignment.operator_kind == SOL_TOKEN_PLUS_EQUAL) {
+        } else if (statement->kind == BONE_STATEMENT_ASSIGNMENT
+            && statement->as.assignment.operator_kind == BONE_TOKEN_PLUS_EQUAL) {
             ++compound_assignments;
-        } else if (statement->kind == SOL_STATEMENT_LOOP
-            || statement->kind == SOL_STATEMENT_WHILE) {
-            loops += statement->kind == SOL_STATEMENT_LOOP;
-            whiles += statement->kind == SOL_STATEMENT_WHILE;
+        } else if (statement->kind == BONE_STATEMENT_LOOP
+            || statement->kind == BONE_STATEMENT_WHILE) {
+            loops += statement->kind == BONE_STATEMENT_LOOP;
+            whiles += statement->kind == BONE_STATEMENT_WHILE;
             CHECK(statement->as.loop_statement.body < package.syntax.expression_count);
-            CHECK(statement->as.loop_statement.body != SOL_AST_NONE);
-            CHECK(statement->as.loop_statement.first_invariant != SOL_AST_NONE);
+            CHECK(statement->as.loop_statement.body != BONE_AST_NONE);
+            CHECK(statement->as.loop_statement.first_invariant != BONE_AST_NONE);
             if (statement->span.start >= package.files[1].aggregate_start) {
                 CHECK(statement->as.loop_statement.first_invariant >= 1);
                 CHECK(statement->as.loop_statement.invariant_span.start
                     >= package.files[1].aggregate_start);
-                if (statement->as.loop_statement.decreases != SOL_AST_NONE) {
+                if (statement->as.loop_statement.decreases != BONE_AST_NONE) {
                     CHECK(statement->as.loop_statement.decreases_span.start
                         >= package.files[1].aggregate_start);
                 }
             }
-            if (statement->kind == SOL_STATEMENT_LOOP) {
-                CHECK(statement->as.loop_statement.condition == SOL_AST_NONE);
+            if (statement->kind == BONE_STATEMENT_LOOP) {
+                CHECK(statement->as.loop_statement.condition == BONE_AST_NONE);
             } else {
                 CHECK(statement->as.loop_statement.condition
                     < package.syntax.expression_count);
             }
-        } else if (statement->kind == SOL_STATEMENT_BREAK
-            || statement->kind == SOL_STATEMENT_CONTINUE) {
+        } else if (statement->kind == BONE_STATEMENT_BREAK
+            || statement->kind == BONE_STATEMENT_CONTINUE) {
             ++exits;
-            CHECK(statement->as.expression == SOL_AST_NONE);
+            CHECK(statement->as.expression == BONE_AST_NONE);
         }
     }
     CHECK(typed_vars == 1);
@@ -327,7 +327,7 @@ static void test_type_declaration_relocation(void) {
     CHECK(exits == 3);
     CHECK(package.syntax.loop_invariant_count == 4);
     for (size_t index = 0; index < package.syntax.loop_invariant_count; ++index) {
-        const SolLoopInvariant *invariant = &package.syntax.loop_invariants[index];
+        const BoneLoopInvariant *invariant = &package.syntax.loop_invariants[index];
         CHECK(invariant->expression < package.syntax.expression_count);
         if (index == 0) {
             CHECK(invariant->span.end <= package.files[0].aggregate_end);
@@ -335,12 +335,12 @@ static void test_type_declaration_relocation(void) {
             CHECK(invariant->expression > package.syntax.loop_invariants[0].expression);
             CHECK(invariant->span.start >= package.files[1].aggregate_start);
         }
-        CHECK(invariant->next == SOL_AST_NONE
+        CHECK(invariant->next == BONE_AST_NONE
             || invariant->next < package.syntax.loop_invariant_count);
     }
 
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
     CHECK(unlink(first_path) == 0);
     CHECK(unlink(second_path) == 0);
     CHECK(rmdir(directory) == 0);
@@ -360,7 +360,7 @@ typedef struct {
     size_t contract_conditions;
 } ArenaCounts;
 
-static ArenaCounts arena_counts(const SolSyntaxTree *tree) {
+static ArenaCounts arena_counts(const BoneSyntaxTree *tree) {
     return (ArenaCounts){
         .expressions = tree->expression_count,
         .arguments = tree->argument_count,
@@ -377,20 +377,20 @@ static ArenaCounts arena_counts(const SolSyntaxTree *tree) {
 }
 
 static ArenaCounts arena_counts_combine(ArenaCounts left, ArenaCounts right, bool add) {
-#define SOL_COMBINE(field) \
+#define BONE_COMBINE(field) \
     left.field = add ? left.field + right.field : left.field - right.field
-    SOL_COMBINE(expressions);
-    SOL_COMBINE(arguments);
-    SOL_COMBINE(statements);
-    SOL_COMBINE(types);
-    SOL_COMBINE(type_arguments);
-    SOL_COMBINE(match_arms);
-    SOL_COMBINE(patterns);
-    SOL_COMBINE(pattern_bindings);
-    SOL_COMBINE(effects);
-    SOL_COMBINE(contract_clauses);
-    SOL_COMBINE(contract_conditions);
-#undef SOL_COMBINE
+    BONE_COMBINE(expressions);
+    BONE_COMBINE(arguments);
+    BONE_COMBINE(statements);
+    BONE_COMBINE(types);
+    BONE_COMBINE(type_arguments);
+    BONE_COMBINE(match_arms);
+    BONE_COMBINE(patterns);
+    BONE_COMBINE(pattern_bindings);
+    BONE_COMBINE(effects);
+    BONE_COMBINE(contract_clauses);
+    BONE_COMBINE(contract_conditions);
+#undef BONE_COMBINE
     return left;
 }
 
@@ -403,56 +403,56 @@ static ArenaCounts arena_counts_minus(ArenaCounts left, ArenaCounts right) {
 }
 
 /* Loads a package of one empty module: its syntax is the prelude's alone. */
-static bool load_prelude_only(SolPackage *package) {
-    char directory[] = "/tmp/sol-package-prelude-XXXXXX";
+static bool load_prelude_only(BonePackage *package) {
+    char directory[] = "/tmp/bone-package-prelude-XXXXXX";
     if (mkdtemp(directory) == NULL) return false;
     char path[sizeof(directory) + 8];
-    snprintf(path, sizeof(path), "%s/m.sol", directory);
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
+    snprintf(path, sizeof(path), "%s/m.bone", directory);
+    BoneDiagnostics diagnostics;
+    bone_diagnostics_init(&diagnostics);
     char error[256];
     bool loaded = write_text_file(path, "module m\n")
-        && sol_package_load(package, directory, &diagnostics, error, sizeof(error))
-        && !sol_diagnostics_has_errors(&diagnostics);
-    sol_diagnostics_free(&diagnostics);
+        && bone_package_load(package, directory, &diagnostics, error, sizeof(error))
+        && !bone_diagnostics_has_errors(&diagnostics);
+    bone_diagnostics_free(&diagnostics);
     (void)unlink(path);
     (void)rmdir(directory);
     return loaded;
 }
 
 static void test_composite_relocation(void) {
-    SolPackage package;
-    SolPackage seed;
-    SolDiagnostics diagnostics;
-    SolDiagnostics seed_diagnostics;
+    BonePackage package;
+    BonePackage seed;
+    BoneDiagnostics diagnostics;
+    BoneDiagnostics seed_diagnostics;
     char error[256];
-    sol_package_init(&package);
-    sol_package_init(&seed);
-    sol_diagnostics_init(&diagnostics);
-    sol_diagnostics_init(&seed_diagnostics);
+    bone_package_init(&package);
+    bone_package_init(&seed);
+    bone_diagnostics_init(&diagnostics);
+    bone_diagnostics_init(&seed_diagnostics);
 
-    bool seed_loaded = sol_package_load(&seed, RELOCATION_SEED,
+    bool seed_loaded = bone_package_load(&seed, RELOCATION_SEED,
         &seed_diagnostics, error, sizeof(error));
     CHECK(seed_loaded);
-    CHECK(!sol_diagnostics_has_errors(&seed_diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&seed_diagnostics));
     if (!seed_loaded) {
-        sol_diagnostics_free(&seed_diagnostics);
-        sol_diagnostics_free(&diagnostics);
-        sol_package_free(&seed);
-        sol_package_free(&package);
+        bone_diagnostics_free(&seed_diagnostics);
+        bone_diagnostics_free(&diagnostics);
+        bone_package_free(&seed);
+        bone_package_free(&package);
         return;
     }
 
-    bool loaded = sol_package_load(&package, RELOCATION_DIRECTORY,
+    bool loaded = bone_package_load(&package, RELOCATION_DIRECTORY,
         &diagnostics, error, sizeof(error));
     CHECK(loaded);
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(package.file_count == 2);
     if (!loaded || package.file_count != 2) {
-        sol_diagnostics_free(&seed_diagnostics);
-        sol_diagnostics_free(&diagnostics);
-        sol_package_free(&seed);
-        sol_package_free(&package);
+        bone_diagnostics_free(&seed_diagnostics);
+        bone_diagnostics_free(&diagnostics);
+        bone_package_free(&seed);
+        bone_package_free(&package);
         return;
     }
     CHECK(package.files[1].aggregate_start != 0);
@@ -461,73 +461,73 @@ static void test_composite_relocation(void) {
        so the seed is the first file followed by the prelude, and a package
        of one empty module is the prelude alone. The second file's entries
        follow the first file's and precede the prelude's. */
-    SolPackage prelude;
-    sol_package_init(&prelude);
+    BonePackage prelude;
+    bone_package_init(&prelude);
     CHECK(load_prelude_only(&prelude));
     CHECK(prelude.syntax.item_count == prelude.syntax.prelude_item_count);
     ArenaCounts first = arena_counts_minus(
         arena_counts(&seed.syntax), arena_counts(&prelude.syntax));
     ArenaCounts through = arena_counts_plus(first, arena_counts_minus(
         arena_counts(&package.syntax), arena_counts(&seed.syntax)));
-    sol_package_free(&prelude);
+    bone_package_free(&prelude);
 
-    bool kinds[SOL_EXPR_TYPE_APPLICATION + 1] = {false};
+    bool kinds[BONE_EXPR_TYPE_APPLICATION + 1] = {false};
     size_t second_file_expressions = 0;
     CHECK(through.expressions > first.expressions);
     for (size_t index = first.expressions;
         index < through.expressions; ++index) {
-        const SolExpr *expression = &package.syntax.expressions[index];
+        const BoneExpr *expression = &package.syntax.expressions[index];
         CHECK(expression->span.start >= package.files[1].aggregate_start);
         CHECK(expression->span.end <= package.files[1].aggregate_end);
-        CHECK((size_t)expression->kind <= SOL_EXPR_TYPE_APPLICATION);
-        if ((size_t)expression->kind <= SOL_EXPR_TYPE_APPLICATION) {
+        CHECK((size_t)expression->kind <= BONE_EXPR_TYPE_APPLICATION);
+        if ((size_t)expression->kind <= BONE_EXPR_TYPE_APPLICATION) {
             kinds[expression->kind] = true;
         }
-        SolExprId children[3] = {SOL_AST_NONE, SOL_AST_NONE, SOL_AST_NONE};
-        if (expression->kind == SOL_EXPR_UNARY) {
+        BoneExprId children[3] = {BONE_AST_NONE, BONE_AST_NONE, BONE_AST_NONE};
+        if (expression->kind == BONE_EXPR_UNARY) {
             children[0] = expression->as.unary.operand;
-        } else if (expression->kind == SOL_EXPR_BINARY) {
+        } else if (expression->kind == BONE_EXPR_BINARY) {
             children[0] = expression->as.binary.left;
             children[1] = expression->as.binary.right;
-        } else if (expression->kind == SOL_EXPR_CALL) {
+        } else if (expression->kind == BONE_EXPR_CALL) {
             children[0] = expression->as.call.callee;
-            if (expression->as.call.first_argument != SOL_AST_NONE) {
+            if (expression->as.call.first_argument != BONE_AST_NONE) {
                 CHECK(expression->as.call.first_argument != 0);
             }
-        } else if (expression->kind == SOL_EXPR_TYPE_APPLICATION) {
+        } else if (expression->kind == BONE_EXPR_TYPE_APPLICATION) {
             children[0] = expression->as.type_application.base;
-            CHECK(expression->as.type_application.first_argument != SOL_AST_NONE
+            CHECK(expression->as.type_application.first_argument != BONE_AST_NONE
                 && expression->as.type_application.first_argument != 0);
-        } else if (expression->kind == SOL_EXPR_FIELD) {
+        } else if (expression->kind == BONE_EXPR_FIELD) {
             children[0] = expression->as.field.base;
-        } else if (expression->kind == SOL_EXPR_TUPLE) {
-            CHECK(expression->as.tuple.first_element != SOL_AST_NONE
+        } else if (expression->kind == BONE_EXPR_TUPLE) {
+            CHECK(expression->as.tuple.first_element != BONE_AST_NONE
                 && expression->as.tuple.first_element >= first.arguments);
-        } else if (expression->kind == SOL_EXPR_RECORD) {
+        } else if (expression->kind == BONE_EXPR_RECORD) {
             children[0] = expression->as.record.type;
-            CHECK(expression->as.record.first_field != SOL_AST_NONE
+            CHECK(expression->as.record.first_field != BONE_AST_NONE
                 && expression->as.record.first_field != 0);
-        } else if (expression->kind == SOL_EXPR_IF) {
+        } else if (expression->kind == BONE_EXPR_IF) {
             children[0] = expression->as.if_expr.condition;
             children[1] = expression->as.if_expr.then_branch;
             children[2] = expression->as.if_expr.else_branch;
-        } else if (expression->kind == SOL_EXPR_MATCH) {
+        } else if (expression->kind == BONE_EXPR_MATCH) {
             children[0] = expression->as.match_expr.scrutinee;
-            CHECK(expression->as.match_expr.first_arm != SOL_AST_NONE
+            CHECK(expression->as.match_expr.first_arm != BONE_AST_NONE
                 && expression->as.match_expr.first_arm != 0);
-        } else if (expression->kind == SOL_EXPR_BLOCK) {
-            if (expression->as.block.first_statement != SOL_AST_NONE) {
+        } else if (expression->kind == BONE_EXPR_BLOCK) {
+            if (expression->as.block.first_statement != BONE_AST_NONE) {
                 CHECK(expression->as.block.first_statement != 0);
             }
-        } else if (expression->kind == SOL_EXPR_TRY) {
+        } else if (expression->kind == BONE_EXPR_TRY) {
             children[0] = expression->as.try_expr.call;
-            CHECK(expression->as.try_expr.first_arm != SOL_AST_NONE
+            CHECK(expression->as.try_expr.first_arm != BONE_AST_NONE
                 && expression->as.try_expr.first_arm != 0);
-        } else if (expression->kind == SOL_EXPR_OLD) {
+        } else if (expression->kind == BONE_EXPR_OLD) {
             children[0] = expression->as.old_expression;
         }
         for (size_t child = 0; child < 3; ++child) {
-            if (children[child] == SOL_AST_NONE) continue;
+            if (children[child] == BONE_AST_NONE) continue;
             CHECK(children[child] < package.syntax.expression_count);
             if (children[child] < package.syntax.expression_count) {
                 CHECK(children[child] >= first.expressions);
@@ -536,26 +536,26 @@ static void test_composite_relocation(void) {
         ++second_file_expressions;
     }
     CHECK(second_file_expressions != 0);
-    CHECK(kinds[SOL_EXPR_UNARY]);
-    CHECK(kinds[SOL_EXPR_BINARY]);
-    CHECK(kinds[SOL_EXPR_CALL]);
-    CHECK(kinds[SOL_EXPR_TYPE_APPLICATION]);
-    CHECK(kinds[SOL_EXPR_FIELD]);
-    CHECK(kinds[SOL_EXPR_TUPLE]);
-    CHECK(kinds[SOL_EXPR_RECORD]);
-    CHECK(kinds[SOL_EXPR_IF]);
-    CHECK(kinds[SOL_EXPR_MATCH]);
-    CHECK(kinds[SOL_EXPR_BLOCK]);
-    CHECK(kinds[SOL_EXPR_TRY]);
-    CHECK(kinds[SOL_EXPR_RESULT]);
-    CHECK(kinds[SOL_EXPR_OLD]);
+    CHECK(kinds[BONE_EXPR_UNARY]);
+    CHECK(kinds[BONE_EXPR_BINARY]);
+    CHECK(kinds[BONE_EXPR_CALL]);
+    CHECK(kinds[BONE_EXPR_TYPE_APPLICATION]);
+    CHECK(kinds[BONE_EXPR_FIELD]);
+    CHECK(kinds[BONE_EXPR_TUPLE]);
+    CHECK(kinds[BONE_EXPR_RECORD]);
+    CHECK(kinds[BONE_EXPR_IF]);
+    CHECK(kinds[BONE_EXPR_MATCH]);
+    CHECK(kinds[BONE_EXPR_BLOCK]);
+    CHECK(kinds[BONE_EXPR_TRY]);
+    CHECK(kinds[BONE_EXPR_RESULT]);
+    CHECK(kinds[BONE_EXPR_OLD]);
 
     CHECK(through.arguments > first.arguments);
     for (size_t index = first.arguments;
         index < through.arguments; ++index) {
-        const SolArgument *argument = &package.syntax.arguments[index];
+        const BoneArgument *argument = &package.syntax.arguments[index];
         CHECK(argument->value >= first.expressions);
-        CHECK(argument->next == SOL_AST_NONE || argument->next >= first.arguments);
+        CHECK(argument->next == BONE_AST_NONE || argument->next >= first.arguments);
     }
     CHECK(through.statements > first.statements);
     size_t relocated_panics = 0;
@@ -563,18 +563,18 @@ static void test_composite_relocation(void) {
     size_t relocated_requires = 0;
     for (size_t index = first.statements;
         index < through.statements; ++index) {
-        const SolStatement *statement = &package.syntax.statements[index];
+        const BoneStatement *statement = &package.syntax.statements[index];
         CHECK(statement->span.start >= package.files[1].aggregate_start);
         CHECK(statement->span.end <= package.files[1].aggregate_end);
-        CHECK(statement->next == SOL_AST_NONE || statement->next >= first.statements);
-        if (statement->kind == SOL_STATEMENT_PANIC) {
+        CHECK(statement->next == BONE_AST_NONE || statement->next >= first.statements);
+        if (statement->kind == BONE_STATEMENT_PANIC) {
             ++relocated_panics;
             CHECK(statement->as.panic_statement.message >= first.expressions);
             CHECK(statement->as.panic_statement.message < package.syntax.expression_count);
-        } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
+        } else if (statement->kind == BONE_STATEMENT_UNREACHABLE) {
             ++relocated_unreachable;
             CHECK(span_text_equal(&package.source, statement->span, "unreachable"));
-        } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
+        } else if (statement->kind == BONE_STATEMENT_REQUIRE) {
             ++relocated_requires;
             CHECK(statement->as.require_statement.condition
                 >= first.expressions);
@@ -586,7 +586,7 @@ static void test_composite_relocation(void) {
                 < package.syntax.expression_count) {
                 CHECK(package.syntax.expressions[
                     statement->as.require_statement.fallback_block].kind
-                    == SOL_EXPR_BLOCK);
+                    == BONE_EXPR_BLOCK);
             }
         }
     }
@@ -596,15 +596,15 @@ static void test_composite_relocation(void) {
     CHECK(through.type_arguments > first.type_arguments);
     for (size_t index = first.type_arguments;
         index < through.type_arguments; ++index) {
-        const SolTypeArgument *argument = &package.syntax.type_arguments[index];
+        const BoneTypeArgument *argument = &package.syntax.type_arguments[index];
         CHECK(argument->type >= first.types);
-        CHECK(argument->next == SOL_AST_NONE
+        CHECK(argument->next == BONE_AST_NONE
             || argument->next >= first.type_arguments);
     }
     bool relocated_tuple_type = false;
     for (size_t index = first.types; index < through.types; ++index) {
-        const SolSyntaxType *type = &package.syntax.types[index];
-        if (type->kind != SOL_SYNTAX_TYPE_TUPLE) continue;
+        const BoneSyntaxType *type = &package.syntax.types[index];
+        if (type->kind != BONE_SYNTAX_TYPE_TUPLE) continue;
         relocated_tuple_type = true;
         CHECK(type->first_argument >= first.type_arguments);
         CHECK(type->span.start >= package.files[1].aggregate_start);
@@ -613,20 +613,20 @@ static void test_composite_relocation(void) {
     CHECK(through.match_arms > first.match_arms);
     for (size_t index = first.match_arms;
         index < through.match_arms; ++index) {
-        const SolMatchArm *arm = &package.syntax.match_arms[index];
+        const BoneMatchArm *arm = &package.syntax.match_arms[index];
         CHECK(arm->span.start >= package.files[1].aggregate_start);
         CHECK(arm->pattern >= first.patterns);
-        CHECK(arm->guard == SOL_AST_NONE || arm->guard >= first.expressions);
+        CHECK(arm->guard == BONE_AST_NONE || arm->guard >= first.expressions);
         CHECK(arm->value >= first.expressions);
-        CHECK(arm->next == SOL_AST_NONE || arm->next >= first.match_arms);
+        CHECK(arm->next == BONE_AST_NONE || arm->next >= first.match_arms);
     }
     CHECK(through.patterns > first.patterns);
     size_t relocated_typed_patterns = 0;
     for (size_t index = first.patterns;
         index < through.patterns; ++index) {
-        const SolPattern *pattern = &package.syntax.patterns[index];
+        const BonePattern *pattern = &package.syntax.patterns[index];
         CHECK(pattern->span.start >= package.files[1].aggregate_start);
-        CHECK(pattern->first_binding == SOL_AST_NONE
+        CHECK(pattern->first_binding == BONE_AST_NONE
             || pattern->first_binding >= first.pattern_bindings);
         if (pattern->has_type) {
             ++relocated_typed_patterns;
@@ -641,18 +641,18 @@ static void test_composite_relocation(void) {
     size_t relocated_pattern_lines = 0;
     for (size_t index = first.contract_conditions;
         index < through.contract_conditions; ++index) {
-        const SolContractCondition *condition = &package.syntax.contract_conditions[index];
+        const BoneContractCondition *condition = &package.syntax.contract_conditions[index];
         CHECK(condition->span.start >= package.files[1].aggregate_start);
         CHECK(condition->owner_clause >= first.contract_clauses);
-        if (condition->error != SOL_AST_NONE) {
+        if (condition->error != BONE_AST_NONE) {
             ++relocated_guards;
             CHECK(condition->error >= first.expressions);
             CHECK(condition->expression >= first.expressions);
-            CHECK(condition->pattern == SOL_AST_NONE);
-        } else if (condition->pattern != SOL_AST_NONE) {
+            CHECK(condition->pattern == BONE_AST_NONE);
+        } else if (condition->pattern != BONE_AST_NONE) {
             ++relocated_pattern_lines;
             CHECK(condition->pattern >= first.patterns);
-            CHECK(condition->expression == SOL_AST_NONE);
+            CHECK(condition->expression == BONE_AST_NONE);
         }
     }
     CHECK(relocated_guards == 1);
@@ -661,9 +661,9 @@ static void test_composite_relocation(void) {
     bool relocated_record_pattern_field = false;
     for (size_t index = first.pattern_bindings;
         index < through.pattern_bindings; ++index) {
-        const SolPatternBinding *child = &package.syntax.pattern_bindings[index];
+        const BonePatternBinding *child = &package.syntax.pattern_bindings[index];
         CHECK(child->pattern >= first.patterns);
-        CHECK(child->next == SOL_AST_NONE
+        CHECK(child->next == BONE_AST_NONE
             || child->next >= first.pattern_bindings);
         if (child->field.start != child->field.end) {
             relocated_record_pattern_field = true;
@@ -674,14 +674,14 @@ static void test_composite_relocation(void) {
     CHECK(through.effects > first.effects);
     for (size_t index = first.effects;
         index < through.effects; ++index) {
-        const SolEffect *effect = &package.syntax.effects[index];
+        const BoneEffect *effect = &package.syntax.effects[index];
         CHECK(effect->span.start >= package.files[1].aggregate_start);
-        CHECK(effect->next == SOL_AST_NONE || effect->next >= first.effects);
+        CHECK(effect->next == BONE_AST_NONE || effect->next >= first.effects);
     }
     CHECK(through.contract_conditions > first.contract_conditions);
     for (size_t index = first.contract_conditions;
         index < through.contract_conditions; ++index) {
-        const SolContractCondition *condition = &package.syntax.contract_conditions[index];
+        const BoneContractCondition *condition = &package.syntax.contract_conditions[index];
         CHECK(condition->span.start >= package.files[1].aggregate_start);
         CHECK(condition->expression >= first.expressions);
         CHECK(condition->owner_clause >= first.contract_clauses);
@@ -695,24 +695,24 @@ static void test_composite_relocation(void) {
             >= package.files[1].aggregate_start);
     }
 
-    sol_diagnostics_free(&seed_diagnostics);
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&seed);
-    sol_package_free(&package);
+    bone_diagnostics_free(&seed_diagnostics);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&seed);
+    bone_package_free(&package);
 }
 
 /* A package with path dependencies: the root's files come first and are the
    only ones counted as its own; a package reached by two paths, under two
    names, is loaded once; a subdirectory with a manifest is not root source. */
 static void test_path_dependencies(void) {
-    SolPackage package;
-    SolDiagnostics diagnostics;
+    BonePackage package;
+    BoneDiagnostics diagnostics;
     char error[512] = {0};
-    sol_package_init(&package);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(sol_package_load(&package, DEPENDENCIES_DIRECTORY, &diagnostics,
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(bone_package_load(&package, DEPENDENCIES_DIRECTORY, &diagnostics,
         error, sizeof(error)));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
     CHECK(package.file_count == 2);
     CHECK(package.dependency_file_count == 2);
     CHECK(package.package_count == 3);
@@ -722,7 +722,7 @@ static void test_path_dependencies(void) {
     CHECK(package.package_count == 3 && package.packages[0].qualifier == NULL
         && package.packages[0].dependency_count == 2);
     if (package.package_count == 3 && package.packages[0].dependency_count == 2) {
-        const SolPackageUnit *root = &package.packages[0];
+        const BonePackageUnit *root = &package.packages[0];
         size_t ledger = root->dependencies[0].package;
         size_t money = root->dependencies[1].package;
         CHECK(strcmp(root->dependencies[0].name, "ledger") == 0);
@@ -732,12 +732,12 @@ static void test_path_dependencies(void) {
         CHECK(package.packages[ledger].dependency_count == 1
             && strcmp(package.packages[ledger].dependencies[0].name, "cash") == 0
             && package.packages[ledger].dependencies[0].package == money);
-        CHECK(sol_package_file_at(&package,
+        CHECK(bone_package_file_at(&package,
             package.files[package.file_count].aggregate_start)
             == &package.files[package.file_count]);
     }
-    sol_diagnostics_free(&diagnostics);
-    sol_package_free(&package);
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
 }
 
 int main(void) {

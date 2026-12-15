@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "fine",
@@ -13,14 +13,14 @@
       "args": ["-5", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_in_callee/main.sol:4:20: negative value\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic_in_callee/main.bone:4:20: negative value\n"
     },
     {
       "name": "outer_call_panics",
       "args": ["5", "9"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_in_callee/main.sol:4:20: negative value\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic_in_callee/main.bone:4:20: negative value\n"
     }
   ]
 }

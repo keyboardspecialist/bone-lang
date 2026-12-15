@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "text_valid",
@@ -97,7 +97,7 @@
       "args": ["4", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] refined_fails_error_expressions/main.sol:15:65: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] refined_fails_error_expressions/main.bone:15:65: integer division by zero\n"
     }
   ]
 }

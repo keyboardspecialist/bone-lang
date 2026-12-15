@@ -1,5 +1,5 @@
 {
-  "program": "configuration.sol",
+  "program": "configuration.bone",
   "runs": [
     {
       "name": "present",

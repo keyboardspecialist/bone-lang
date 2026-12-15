@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       booking.calendar::cancel  (public)
     ensures added:       all booking in calendar.bookings { booking.id != id }
     ensures added:       all booking in old(calendar.bookings) { booking.id == id || any kept in calendar.bookings { kept == booking } }

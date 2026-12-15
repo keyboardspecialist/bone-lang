@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "one_field",
@@ -33,7 +33,7 @@
       "args": ["4", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] record_update/main.sol:37:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] record_update/main.bone:37:11: ensures contract was not satisfied\n"
     },
     {
       "name": "ensures_held_already_zero",
@@ -54,7 +54,7 @@
       "args": ["5", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] record_update/main.sol:26:33: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] record_update/main.bone:26:33: refined type predicate was not satisfied\n"
     },
     {
       "name": "independent_values",

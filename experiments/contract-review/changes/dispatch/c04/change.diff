@@ -1,6 +1,6 @@
-diff -ruN before/time.sol after/time.sol
---- before/time.sol
-+++ after/time.sol
+diff -ruN before/time.bone after/time.bone
+--- before/time.bone
++++ after/time.bone
 @@ -132,12 +132,13 @@
      return minute - w.value.end + 1
  }

@@ -18,24 +18,24 @@
 #define NONE BinaryenTypeNone()
 #define UNREACHABLE BinaryenTypeUnreachable()
 
-static const char *const names[SOL_WASM_RUNTIME_COUNT] = {
-    [SOL_WASM_RUNTIME_COPY_BYTES] = "sol:copy_bytes",
-    [SOL_WASM_RUNTIME_TEXT_CONCAT] = "sol:text_concat",
-    [SOL_WASM_RUNTIME_TEXT_COMPARE] = "sol:text_compare",
-    [SOL_WASM_RUNTIME_TEXT_LENGTH] = "sol:text_length",
-    [SOL_WASM_RUNTIME_INT_TO_TEXT] = "sol:int_to_text",
-    [SOL_WASM_RUNTIME_TEXT_TO_INT] = "sol:text_to_int",
-    [SOL_WASM_RUNTIME_TEXT_APPEND] = "sol:text_append",
-    [SOL_WASM_RUNTIME_INDEX_FAILURE] = "sol:index_failure",
-    [SOL_WASM_RUNTIME_LIST_SLOT] = "sol:list_slot",
-    [SOL_WASM_RUNTIME_LIST_OWN] = "sol:list_own",
-    [SOL_WASM_RUNTIME_LIST_APPEND] = "sol:list_append",
-    [SOL_WASM_RUNTIME_LIST_CONCAT] = "sol:list_concat",
-    [SOL_WASM_RUNTIME_MAP_OWN] = "sol:map_own",
+static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
+    [BONE_WASM_RUNTIME_COPY_BYTES] = "bone:copy_bytes",
+    [BONE_WASM_RUNTIME_TEXT_CONCAT] = "bone:text_concat",
+    [BONE_WASM_RUNTIME_TEXT_COMPARE] = "bone:text_compare",
+    [BONE_WASM_RUNTIME_TEXT_LENGTH] = "bone:text_length",
+    [BONE_WASM_RUNTIME_INT_TO_TEXT] = "bone:int_to_text",
+    [BONE_WASM_RUNTIME_TEXT_TO_INT] = "bone:text_to_int",
+    [BONE_WASM_RUNTIME_TEXT_APPEND] = "bone:text_append",
+    [BONE_WASM_RUNTIME_INDEX_FAILURE] = "bone:index_failure",
+    [BONE_WASM_RUNTIME_LIST_SLOT] = "bone:list_slot",
+    [BONE_WASM_RUNTIME_LIST_OWN] = "bone:list_own",
+    [BONE_WASM_RUNTIME_LIST_APPEND] = "bone:list_append",
+    [BONE_WASM_RUNTIME_LIST_CONCAT] = "bone:list_concat",
+    [BONE_WASM_RUNTIME_MAP_OWN] = "bone:map_own",
 };
 
-const char *sol_wasm_data_runtime_name(SolWasmRuntime routine) {
-    return names[routine] != NULL ? names[routine] : "sol:missing";
+const char *bone_wasm_data_runtime_name(BoneWasmRuntime routine) {
+    return names[routine] != NULL ? names[routine] : "bone:missing";
 }
 
 /*
@@ -43,8 +43,8 @@ const char *sol_wasm_data_runtime_name(SolWasmRuntime routine) {
  * i64 and is named by its index.
  */
 
-typedef SolWasmEmitter *E;
-typedef SolWasmExpr X;
+typedef BoneWasmEmitter *E;
+typedef BoneWasmExpr X;
 
 static X local(E e, BinaryenIndex index) {
     return BinaryenLocalGet(e->module, index, I64);
@@ -55,7 +55,7 @@ static X set(E e, BinaryenIndex index, X value) {
 }
 
 static X k(E e, int64_t value) {
-    return sol_wasm_i64(e, value);
+    return bone_wasm_i64(e, value);
 }
 
 static X op(E e, BinaryenOp operation, X left, X right) {
@@ -83,18 +83,18 @@ static X address(E e, X pointer) {
 
 /* The byte at `pointer`, zero-extended. */
 static X load8(E e, X pointer) {
-    return BinaryenLoad(e->module, 1, false, 0, 0, I64, address(e, pointer), SOL_WASM_MEMORY);
+    return BinaryenLoad(e->module, 1, false, 0, 0, I64, address(e, pointer), BONE_WASM_MEMORY);
 }
 
 static X store8(E e, X pointer, X value) {
     return BinaryenStore(e->module, 1, 0, 0, address(e, pointer), value, I64,
-        SOL_WASM_MEMORY);
+        BONE_WASM_MEMORY);
 }
 
-static X load(E e, X object, size_t slot) { return sol_wasm_load(e, object, slot); }
+static X load(E e, X object, size_t slot) { return bone_wasm_load(e, object, slot); }
 
 static X store(E e, X object, size_t slot, X value) {
-    return sol_wasm_store(e, object, slot, value);
+    return bone_wasm_store(e, object, slot, value);
 }
 
 static X when(E e, X condition, X then) {
@@ -103,13 +103,13 @@ static X when(E e, X condition, X then) {
 
 static X give(E e, X value) { return BinaryenReturn(e->module, value); }
 
-static X call(E e, SolWasmRuntime routine, X *operands, BinaryenIndex count,
+static X call(E e, BoneWasmRuntime routine, X *operands, BinaryenIndex count,
     BinaryenType result) {
-    return BinaryenCall(e->module, sol_wasm_runtime(e, routine), operands, count, result);
+    return BinaryenCall(e->module, bone_wasm_runtime(e, routine), operands, count, result);
 }
 
 static X alloc(E e, X bytes) {
-    return call(e, SOL_WASM_RUNTIME_ALLOC, &bytes, 1, I64);
+    return call(e, BONE_WASM_RUNTIME_ALLOC, &bytes, 1, I64);
 }
 
 static X block(E e, const char *name, X *items, size_t count, BinaryenType type) {
@@ -134,7 +134,7 @@ static X repeat_while(E e, const char *name, X condition, X *steps, size_t count
 }
 
 /* Adds a routine taking `parameters` i64 values and using `locals` more. */
-static void define(E e, SolWasmRuntime routine, BinaryenIndex parameters,
+static void define(E e, BoneWasmRuntime routine, BinaryenIndex parameters,
     BinaryenIndex locals, BinaryenType result, X body) {
     BinaryenType types[12];
     for (BinaryenIndex index = 0; index < 12; ++index) types[index] = I64;
@@ -164,12 +164,12 @@ static void define_copy_bytes(E e) {
             words, 2),
         repeat_while(e, "bytes", lt_u(e, local(e, INDEX), local(e, COUNT)), bytes, 2),
     };
-    define(e, SOL_WASM_RUNTIME_COPY_BYTES, 3, 1, NONE, block(e, NULL, body, 2, NONE));
+    define(e, BONE_WASM_RUNTIME_COPY_BYTES, 3, 1, NONE, block(e, NULL, body, 2, NONE));
 }
 
 static X copy_bytes(E e, X destination, X source, X count) {
     X operands[3] = {destination, source, count};
-    return call(e, SOL_WASM_RUNTIME_COPY_BYTES, operands, 3, NONE);
+    return call(e, BONE_WASM_RUNTIME_COPY_BYTES, operands, 3, NONE);
 }
 
 /* (left, right) -> the text holding left's bytes followed by right's. An
@@ -191,7 +191,7 @@ static void define_text_concat(E e) {
             add(e, local(e, RIGHT), k(e, 8)), local(e, RIGHT_LENGTH)),
     };
     X all[2] = {block(e, NULL, body, 8, NONE), local(e, RESULT)};
-    define(e, SOL_WASM_RUNTIME_TEXT_CONCAT, 2, 3, I64, block(e, NULL, all, 2, I64));
+    define(e, BONE_WASM_RUNTIME_TEXT_CONCAT, 2, 3, I64, block(e, NULL, all, 2, I64));
 }
 
 /*
@@ -202,7 +202,7 @@ static void define_text_concat(E e) {
  * length is updated where it is. Otherwise the result is a new text with as
  * much room again as it holds, so that appending piece by piece copies each
  * byte a bounded number of times. The address the result may grow to is left
- * in `sol.text.spare`.
+ * in `bone.text.spare`.
  */
 static void define_text_append(E e) {
     enum { TEXT, MORE, SPARE, LENGTH, ADDED, TOTAL, ROOM, RESULT };
@@ -210,7 +210,7 @@ static void define_text_append(E e) {
         copy_bytes(e, add(e, add(e, local(e, TEXT), k(e, 8)), local(e, LENGTH)),
             add(e, local(e, MORE), k(e, 8)), local(e, ADDED)),
         store(e, local(e, TEXT), 0, local(e, TOTAL)),
-        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_SPARE, local(e, SPARE)),
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_SPARE, local(e, SPARE)),
         give(e, local(e, TEXT)),
     };
     X body[11] = {
@@ -228,12 +228,12 @@ static void define_text_append(E e) {
             local(e, LENGTH)),
         copy_bytes(e, add(e, add(e, local(e, RESULT), k(e, 8)), local(e, LENGTH)),
             add(e, local(e, MORE), k(e, 8)), local(e, ADDED)),
-        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_SPARE,
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_SPARE,
             add(e, add(e, local(e, RESULT), k(e, 8)), local(e, ROOM))),
         local(e, RESULT),
     };
     e->spare_used = true;
-    define(e, SOL_WASM_RUNTIME_TEXT_APPEND, 3, 5, I64, block(e, NULL, body, 11, I64));
+    define(e, BONE_WASM_RUNTIME_TEXT_APPEND, 3, 5, I64, block(e, NULL, body, 11, I64));
 }
 
 /* The byte `index` of the text `text`. */
@@ -264,7 +264,7 @@ static void define_text_compare(E e) {
                 local(e, RIGHT_LENGTH))),
             to_i64(e, lt_u(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH)))),
     };
-    define(e, SOL_WASM_RUNTIME_TEXT_COMPARE, 2, 6, I64, block(e, NULL, body, 5, I64));
+    define(e, BONE_WASM_RUNTIME_TEXT_COMPARE, 2, 6, I64, block(e, NULL, body, 5, I64));
 }
 
 /* (text) -> the number of bytes that do not continue a character. */
@@ -281,7 +281,7 @@ static void define_text_length(E e) {
         repeat_while(e, "scan", lt_u(e, local(e, INDEX), local(e, LENGTH)), scan, 2),
         local(e, COUNT),
     };
-    define(e, SOL_WASM_RUNTIME_TEXT_LENGTH, 1, 3, I64, block(e, NULL, body, 3, I64));
+    define(e, BONE_WASM_RUNTIME_TEXT_LENGTH, 1, 3, I64, block(e, NULL, body, 3, I64));
 }
 
 /* (value) -> its decimal spelling. The magnitude of a negative value is
@@ -320,18 +320,18 @@ static void define_int_to_text(E e) {
             store8(e, add(e, local(e, RESULT), k(e, 8)), k(e, '-'))),
     };
     X all[2] = {block(e, NULL, body, 11, NONE), local(e, RESULT)};
-    define(e, SOL_WASM_RUNTIME_INT_TO_TEXT, 1, 6, I64, block(e, NULL, all, 2, I64));
+    define(e, BONE_WASM_RUNTIME_INT_TO_TEXT, 1, 6, I64, block(e, NULL, all, 2, I64));
 }
 
 /* The prelude's `Option.none` and the tag of `Option.some`. */
 static bool option_shape(E e, X *none, int64_t *some_tag) {
-    SolIrOption option;
-    if (!sol_ir_prelude_option(e->ir, &option)) {
-        (void)sol_wasm_internal_error(e, "the standard prelude has no Option");
+    BoneIrOption option;
+    if (!bone_ir_prelude_option(e->ir, &option)) {
+        (void)bone_wasm_internal_error(e, "the standard prelude has no Option");
         return false;
     }
     size_t first = e->ir->definitions[option.definition].variants.offset;
-    *none = k(e, (int64_t)sol_wasm_static_tag(e, option.none - first));
+    *none = k(e, (int64_t)bone_wasm_static_tag(e, option.none - first));
     *some_tag = (int64_t)(option.some - first);
     return true;
 }
@@ -377,7 +377,7 @@ static void define_text_to_int(E e) {
             sub(e, k(e, 0), local(e, VALUE)))),
     };
     X all[2] = {block(e, NULL, body, 9, NONE), local(e, RESULT)};
-    define(e, SOL_WASM_RUNTIME_TEXT_TO_INT, 1, 6, I64, block(e, NULL, all, 2, I64));
+    define(e, BONE_WASM_RUNTIME_TEXT_TO_INT, 1, 6, I64, block(e, NULL, all, 2, I64));
 }
 
 /*
@@ -390,15 +390,15 @@ static void define_text_to_int(E e) {
  * in docs/wasm-backend.md for why that is never observable.
  */
 
-enum { OWNER = SOL_WASM_COLLECTION_OWNER, COUNT = SOL_WASM_COLLECTION_COUNT,
-    CAPACITY = SOL_WASM_COLLECTION_CAPACITY, HEADER = SOL_WASM_COLLECTION_HEADER };
+enum { OWNER = BONE_WASM_COLLECTION_OWNER, COUNT = BONE_WASM_COLLECTION_COUNT,
+    CAPACITY = BONE_WASM_COLLECTION_CAPACITY, HEADER = BONE_WASM_COLLECTION_HEADER };
 
-SolWasmExpr sol_wasm_fresh_token(SolWasmEmitter *emitter) {
+BoneWasmExpr bone_wasm_fresh_token(BoneWasmEmitter *emitter) {
     E e = emitter;
     X items[2] = {
-        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_OWNER,
-            add(e, BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_OWNER, I64), k(e, 1))),
-        BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_OWNER, I64),
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_OWNER,
+            add(e, BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_OWNER, I64), k(e, 1))),
+        BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_OWNER, I64),
     };
     e->owner_used = true;
     return block(e, NULL, items, 2, I64);
@@ -423,24 +423,24 @@ static void define_index_failure(E e) {
     };
     X text[2];
     for (size_t part = 0; part < 2; ++part) {
-        text[part] = k(e, (int64_t)sol_wasm_static_text(e, parts[part], strlen(parts[part])));
+        text[part] = k(e, (int64_t)bone_wasm_static_text(e, parts[part], strlen(parts[part])));
     }
     X index = local(e, INDEX);
     X length = local(e, LENGTH);
-    X buffer = BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_RENDER, I64);
+    X buffer = BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64);
     X body[7] = {
-        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
         store(e, buffer, 0, k(e, 0)),
-        call(e, SOL_WASM_RUNTIME_RENDER_TEXT, &text[0], 1, NONE),
-        call(e, SOL_WASM_RUNTIME_RENDER_INT, &index, 1, NONE),
-        call(e, SOL_WASM_RUNTIME_RENDER_TEXT, &text[1], 1, NONE),
-        call(e, SOL_WASM_RUNTIME_RENDER_INT, &length, 1, NONE),
-        sol_wasm_fail_at_text(e, SOL_INTERPRETER_INDEX_OUT_OF_RANGE,
+        call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text[0], 1, NONE),
+        call(e, BONE_WASM_RUNTIME_RENDER_INT, &index, 1, NONE),
+        call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text[1], 1, NONE),
+        call(e, BONE_WASM_RUNTIME_RENDER_INT, &length, 1, NONE),
+        bone_wasm_fail_at_text(e, BONE_INTERPRETER_INDEX_OUT_OF_RANGE,
             address(e, local(e, START)), address(e, local(e, END)),
-            BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_RENDER, I64)),
+            BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64)),
     };
     e->render_used = true;
-    define(e, SOL_WASM_RUNTIME_INDEX_FAILURE, 4, 0, NONE,
+    define(e, BONE_WASM_RUNTIME_INDEX_FAILURE, 4, 0, NONE,
         block(e, NULL, body, 7, UNREACHABLE));
 }
 
@@ -454,10 +454,10 @@ static void define_list_slot(E e) {
     X body[2] = {
         /* Unsigned, so a negative index is out of range as well. */
         when(e, ge_u(e, local(e, INDEX), load(e, local(e, LIST), COUNT)),
-            call(e, SOL_WASM_RUNTIME_INDEX_FAILURE, failure, 4, NONE)),
+            call(e, BONE_WASM_RUNTIME_INDEX_FAILURE, failure, 4, NONE)),
         slot_address(e, local(e, LIST), local(e, INDEX)),
     };
-    define(e, SOL_WASM_RUNTIME_LIST_SLOT, 4, 0, I64, block(e, NULL, body, 2, I64));
+    define(e, BONE_WASM_RUNTIME_LIST_SLOT, 4, 0, I64, block(e, NULL, body, 2, I64));
 }
 
 /* (list, token) -> the list itself when the token owns it, else a copy that
@@ -476,7 +476,7 @@ static void define_list_own(E e) {
             add(e, local(e, LIST), k(e, 8 * HEADER)), words(e, local(e, LENGTH))),
         local(e, COPY),
     };
-    define(e, SOL_WASM_RUNTIME_LIST_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
+    define(e, BONE_WASM_RUNTIME_LIST_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
 }
 
 /*
@@ -514,7 +514,7 @@ static void define_list_append(E e) {
             add(e, local(e, MORE), k(e, 8 * HEADER)), words(e, local(e, ADDED))),
         local(e, RESULT),
     };
-    define(e, SOL_WASM_RUNTIME_LIST_APPEND, 3, 5, I64, block(e, NULL, body, 12, I64));
+    define(e, BONE_WASM_RUNTIME_LIST_APPEND, 3, 5, I64, block(e, NULL, body, 12, I64));
 }
 
 /* (left, right) -> a new list, which no variable owns yet, holding the
@@ -537,7 +537,7 @@ static void define_list_concat(E e) {
             add(e, local(e, RIGHT), k(e, 8 * HEADER)), words(e, local(e, RIGHT_LENGTH))),
         local(e, RESULT),
     };
-    define(e, SOL_WASM_RUNTIME_LIST_CONCAT, 2, 3, I64, block(e, NULL, body, 9, I64));
+    define(e, BONE_WASM_RUNTIME_LIST_CONCAT, 2, 3, I64, block(e, NULL, body, 9, I64));
 }
 
 /*
@@ -571,24 +571,24 @@ static void define_map_own(E e) {
             op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))),
         local(e, COPY),
     };
-    define(e, SOL_WASM_RUNTIME_MAP_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
+    define(e, BONE_WASM_RUNTIME_MAP_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
 }
 
-static void map_helper_name(SolWasmTypeId map, SolWasmMapHelper helper, char *name,
+static void map_helper_name(BoneWasmTypeId map, BoneWasmMapHelper helper, char *name,
     size_t capacity) {
     static const char *const helpers[] = {"find", "slot", "insert", "remove"};
-    (void)snprintf(name, capacity, "sol:map_%s:%zu", helpers[helper], map);
+    (void)snprintf(name, capacity, "bone:map_%s:%zu", helpers[helper], map);
 }
 
-SolWasmExpr sol_wasm_map_call(SolWasmEmitter *emitter, SolWasmTypeId map,
-    SolWasmMapHelper helper, SolWasmExpr *operands, size_t count) {
+BoneWasmExpr bone_wasm_map_call(BoneWasmEmitter *emitter, BoneWasmTypeId map,
+    BoneWasmMapHelper helper, BoneWasmExpr *operands, size_t count) {
     char name[48];
     map_helper_name(map, helper, name, sizeof(name));
     emitter->types[map].map_requested = true;
     return BinaryenCall(emitter->module, name, operands, (BinaryenIndex)count, I64);
 }
 
-static void define_map_helper(E e, SolWasmTypeId map, SolWasmMapHelper helper,
+static void define_map_helper(E e, BoneWasmTypeId map, BoneWasmMapHelper helper,
     BinaryenIndex parameters, BinaryenIndex locals, X body) {
     char name[48];
     BinaryenType types[12];
@@ -598,16 +598,16 @@ static void define_map_helper(E e, SolWasmTypeId map, SolWasmMapHelper helper,
         I64, types, locals, body);
 }
 
-static X map_find(E e, SolWasmTypeId map, X target, X key) {
+static X map_find(E e, BoneWasmTypeId map, X target, X key) {
     X operands[2] = {target, key};
-    return sol_wasm_map_call(e, map, SOL_WASM_MAP_FIND, operands, 2);
+    return bone_wasm_map_call(e, map, BONE_WASM_MAP_FIND, operands, 2);
 }
 
-static void define_map_find(E e, SolWasmTypeId map, SolWasmTypeId key_type) {
+static void define_map_find(E e, BoneWasmTypeId map, BoneWasmTypeId key_type) {
     enum { MAP, KEY, ENTRIES, INDEX };
-    SolSpan nowhere = {0, 0};
+    BoneSpan nowhere = {0, 0};
     X scan[2] = {
-        when(e, sol_wasm_equal(e, key_type,
+        when(e, bone_wasm_equal(e, key_type,
                 load(e, entry_address(e, local(e, MAP), local(e, INDEX)), 0),
                 local(e, KEY), nowhere),
             give(e, local(e, INDEX))),
@@ -618,23 +618,23 @@ static void define_map_find(E e, SolWasmTypeId map, SolWasmTypeId key_type) {
         repeat_while(e, "entries", lt_u(e, local(e, INDEX), local(e, ENTRIES)), scan, 2),
         k(e, -1),
     };
-    define_map_helper(e, map, SOL_WASM_MAP_FIND, 2, 2, block(e, NULL, body, 3, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_FIND, 2, 2, block(e, NULL, body, 3, I64));
 }
 
-static void define_map_slot(E e, SolWasmTypeId map) {
+static void define_map_slot(E e, BoneWasmTypeId map) {
     enum { MAP, KEY, START, END, INDEX };
     static const char message[] = "the map has no entry for this key";
     X body[3] = {
         set(e, INDEX, map_find(e, map, local(e, MAP), local(e, KEY))),
         when(e, lt_s(e, local(e, INDEX), k(e, 0)),
-            sol_wasm_fail_at(e, SOL_INTERPRETER_KEY_NOT_FOUND,
+            bone_wasm_fail_at(e, BONE_INTERPRETER_KEY_NOT_FOUND,
                 address(e, local(e, START)), address(e, local(e, END)), message)),
         add(e, entry_address(e, local(e, MAP), local(e, INDEX)), k(e, 8)),
     };
-    define_map_helper(e, map, SOL_WASM_MAP_SLOT, 4, 1, block(e, NULL, body, 3, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_SLOT, 4, 1, block(e, NULL, body, 3, I64));
 }
 
-static void define_map_insert(E e, SolWasmTypeId map) {
+static void define_map_insert(E e, BoneWasmTypeId map) {
     enum { MAP, TOKEN, KEY, ENTRIES, ROOM, COPY };
     X grow[7] = {
         set(e, ROOM, BinaryenSelect(e->module, lt_u(e, local(e, ENTRIES), k(e, 2)),
@@ -661,10 +661,10 @@ static void define_map_insert(E e, SolWasmTypeId map) {
         store(e, local(e, MAP), COUNT, add(e, local(e, ENTRIES), k(e, 1))),
         local(e, MAP),
     };
-    define_map_helper(e, map, SOL_WASM_MAP_INSERT, 3, 3, block(e, NULL, body, 7, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_INSERT, 3, 3, block(e, NULL, body, 7, I64));
 }
 
-static void define_map_remove(E e, SolWasmTypeId map) {
+static void define_map_remove(E e, BoneWasmTypeId map) {
     enum { MAP, KEY, INDEX, REST, RESULT };
     X sixteen_index = op(e, BinaryenShlInt64(), local(e, INDEX), k(e, 4));
     X body[10] = {
@@ -683,16 +683,16 @@ static void define_map_remove(E e, SolWasmTypeId map) {
             op(e, BinaryenShlInt64(), sub(e, local(e, REST), local(e, INDEX)), k(e, 4))),
         local(e, RESULT),
     };
-    define_map_helper(e, map, SOL_WASM_MAP_REMOVE, 2, 3, block(e, NULL, body, 10, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_REMOVE, 2, 3, block(e, NULL, body, 10, I64));
 }
 
-bool sol_wasm_define_map_helpers(SolWasmEmitter *emitter) {
+bool bone_wasm_define_map_helpers(BoneWasmEmitter *emitter) {
     bool defined = false;
     /* Defining a helper can intern types, which extends the table. */
     for (size_t id = 0; id < emitter->type_count; ++id) {
         if (!emitter->types[id].map_requested || emitter->types[id].map_defined) continue;
         emitter->types[id].map_defined = true;
-        SolWasmTypeId key_type = emitter->types[id].arguments[0];
+        BoneWasmTypeId key_type = emitter->types[id].arguments[0];
         define_map_find(emitter, id, key_type);
         define_map_slot(emitter, id);
         define_map_insert(emitter, id);
@@ -702,80 +702,80 @@ bool sol_wasm_define_map_helpers(SolWasmEmitter *emitter) {
     return defined;
 }
 
-SolWasmExpr sol_wasm_data_call(SolWasmEmitter *emitter, SolWasmRuntime routine,
-    SolWasmExpr *operands, size_t count) {
+BoneWasmExpr bone_wasm_data_call(BoneWasmEmitter *emitter, BoneWasmRuntime routine,
+    BoneWasmExpr *operands, size_t count) {
     return call(emitter, routine, operands, (BinaryenIndex)count, I64);
 }
 
-void sol_wasm_define_data_runtime(SolWasmEmitter *emitter, SolWasmRuntime routine) {
+void bone_wasm_define_data_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime routine) {
     switch (routine) {
-        case SOL_WASM_RUNTIME_INDEX_FAILURE: define_index_failure(emitter); break;
-        case SOL_WASM_RUNTIME_LIST_SLOT: define_list_slot(emitter); break;
-        case SOL_WASM_RUNTIME_LIST_OWN: define_list_own(emitter); break;
-        case SOL_WASM_RUNTIME_LIST_APPEND: define_list_append(emitter); break;
-        case SOL_WASM_RUNTIME_LIST_CONCAT: define_list_concat(emitter); break;
-        case SOL_WASM_RUNTIME_MAP_OWN: define_map_own(emitter); break;
-        case SOL_WASM_RUNTIME_COPY_BYTES: define_copy_bytes(emitter); break;
-        case SOL_WASM_RUNTIME_TEXT_CONCAT: define_text_concat(emitter); break;
-        case SOL_WASM_RUNTIME_TEXT_COMPARE: define_text_compare(emitter); break;
-        case SOL_WASM_RUNTIME_TEXT_LENGTH: define_text_length(emitter); break;
-        case SOL_WASM_RUNTIME_INT_TO_TEXT: define_int_to_text(emitter); break;
-        case SOL_WASM_RUNTIME_TEXT_TO_INT: define_text_to_int(emitter); break;
-        case SOL_WASM_RUNTIME_TEXT_APPEND: define_text_append(emitter); break;
+        case BONE_WASM_RUNTIME_INDEX_FAILURE: define_index_failure(emitter); break;
+        case BONE_WASM_RUNTIME_LIST_SLOT: define_list_slot(emitter); break;
+        case BONE_WASM_RUNTIME_LIST_OWN: define_list_own(emitter); break;
+        case BONE_WASM_RUNTIME_LIST_APPEND: define_list_append(emitter); break;
+        case BONE_WASM_RUNTIME_LIST_CONCAT: define_list_concat(emitter); break;
+        case BONE_WASM_RUNTIME_MAP_OWN: define_map_own(emitter); break;
+        case BONE_WASM_RUNTIME_COPY_BYTES: define_copy_bytes(emitter); break;
+        case BONE_WASM_RUNTIME_TEXT_CONCAT: define_text_concat(emitter); break;
+        case BONE_WASM_RUNTIME_TEXT_COMPARE: define_text_compare(emitter); break;
+        case BONE_WASM_RUNTIME_TEXT_LENGTH: define_text_length(emitter); break;
+        case BONE_WASM_RUNTIME_INT_TO_TEXT: define_int_to_text(emitter); break;
+        case BONE_WASM_RUNTIME_TEXT_TO_INT: define_text_to_int(emitter); break;
+        case BONE_WASM_RUNTIME_TEXT_APPEND: define_text_append(emitter); break;
         default:
-            (void)sol_wasm_internal_error(emitter, "an undefined runtime routine is used");
+            (void)bone_wasm_internal_error(emitter, "an undefined runtime routine is used");
             break;
     }
 }
 
-SolWasmExpr sol_wasm_text_binary(SolWasmEmitter *emitter, SolTokenKind operator_kind,
-    SolWasmExpr left, SolWasmExpr right) {
+BoneWasmExpr bone_wasm_text_binary(BoneWasmEmitter *emitter, BoneTokenKind operator_kind,
+    BoneWasmExpr left, BoneWasmExpr right) {
     E e = emitter;
     X operands[2] = {left, right};
-    if (operator_kind == SOL_TOKEN_PLUS || operator_kind == SOL_TOKEN_PLUS_EQUAL) {
-        return call(e, SOL_WASM_RUNTIME_TEXT_CONCAT, operands, 2, I64);
+    if (operator_kind == BONE_TOKEN_PLUS || operator_kind == BONE_TOKEN_PLUS_EQUAL) {
+        return call(e, BONE_WASM_RUNTIME_TEXT_CONCAT, operands, 2, I64);
     }
-    X order = call(e, SOL_WASM_RUNTIME_TEXT_COMPARE, operands, 2, I64);
+    X order = call(e, BONE_WASM_RUNTIME_TEXT_COMPARE, operands, 2, I64);
     switch (operator_kind) {
-        case SOL_TOKEN_LESS: return to_i64(e, lt_s(e, order, k(e, 0)));
-        case SOL_TOKEN_LESS_EQUAL:
+        case BONE_TOKEN_LESS: return to_i64(e, lt_s(e, order, k(e, 0)));
+        case BONE_TOKEN_LESS_EQUAL:
             return to_i64(e, op(e, BinaryenLeSInt64(), order, k(e, 0)));
-        case SOL_TOKEN_GREATER:
+        case BONE_TOKEN_GREATER:
             return to_i64(e, op(e, BinaryenGtSInt64(), order, k(e, 0)));
-        case SOL_TOKEN_GREATER_EQUAL:
+        case BONE_TOKEN_GREATER_EQUAL:
             return to_i64(e, op(e, BinaryenGeSInt64(), order, k(e, 0)));
         default:
-            return sol_wasm_internal_error(e, "an operator that does not apply to text");
+            return bone_wasm_internal_error(e, "an operator that does not apply to text");
     }
 }
 
 /* Intrinsics */
 
-SolWasmExpr sol_wasm_lower_intrinsic(SolWasmFunction *function) {
+BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
     E e = function->emitter;
-    const SolIrCallable *callable = function->callable;
+    const BoneIrCallable *callable = function->callable;
     X parameters[4];
     for (size_t index = 0; index < callable->parameters.count; ++index) {
         parameters[index] = local(e, function->first_parameter + (BinaryenIndex)index);
     }
     switch (e->ir->definitions[callable->owner].intrinsic) {
-        case SOL_INTRINSIC_TEXT_LENGTH:
-            return call(e, SOL_WASM_RUNTIME_TEXT_LENGTH, parameters, 1, I64);
-        case SOL_INTRINSIC_INT_TO_TEXT:
-            return call(e, SOL_WASM_RUNTIME_INT_TO_TEXT, parameters, 1, I64);
-        case SOL_INTRINSIC_TEXT_TO_INT:
-            return call(e, SOL_WASM_RUNTIME_TEXT_TO_INT, parameters, 1, I64);
-        case SOL_INTRINSIC_LIST_LENGTH:
-        case SOL_INTRINSIC_MAP_LENGTH:
+        case BONE_INTRINSIC_TEXT_LENGTH:
+            return call(e, BONE_WASM_RUNTIME_TEXT_LENGTH, parameters, 1, I64);
+        case BONE_INTRINSIC_INT_TO_TEXT:
+            return call(e, BONE_WASM_RUNTIME_INT_TO_TEXT, parameters, 1, I64);
+        case BONE_INTRINSIC_TEXT_TO_INT:
+            return call(e, BONE_WASM_RUNTIME_TEXT_TO_INT, parameters, 1, I64);
+        case BONE_INTRINSIC_LIST_LENGTH:
+        case BONE_INTRINSIC_MAP_LENGTH:
             return load(e, parameters[0], COUNT);
-        case SOL_INTRINSIC_MAP_GET:
-        case SOL_INTRINSIC_MAP_REMOVE: {
+        case BONE_INTRINSIC_MAP_GET:
+        case BONE_INTRINSIC_MAP_REMOVE: {
             /* The map type of this instance: its first parameter's. */
-            SolWasmTypeId map = sol_wasm_type(e, &function->env,
+            BoneWasmTypeId map = bone_wasm_type(e, &function->env,
                 e->ir->locals[e->ir->roots[callable->parameters.offset]].type,
                 callable->span);
-            if (e->ir->definitions[callable->owner].intrinsic == SOL_INTRINSIC_MAP_REMOVE) {
-                return sol_wasm_map_call(e, map, SOL_WASM_MAP_REMOVE, parameters, 2);
+            if (e->ir->definitions[callable->owner].intrinsic == BONE_INTRINSIC_MAP_REMOVE) {
+                return bone_wasm_map_call(e, map, BONE_WASM_MAP_REMOVE, parameters, 2);
             }
             X none;
             int64_t some_tag;
@@ -798,6 +798,6 @@ SolWasmExpr sol_wasm_lower_intrinsic(SolWasmFunction *function) {
             return block(e, NULL, items, 2, I64);
         }
         default:
-            return sol_wasm_unsupported(e, callable->span, "this intrinsic");
+            return bone_wasm_unsupported(e, callable->span, "this intrinsic");
     }
 }

@@ -1,9 +1,9 @@
-PASS "parses" (failure_test_declarations/main.sol)
-FAIL "failure is a failed test" (failure_test_declarations/main.sol): runtime at failure_test_declarations/main.sol:15:19: unhandled failure: ParseError.bad_digit(12)
-PASS "recovered failure" (failure_test_declarations/main.sol)
-FAIL "recovered into false" (failure_test_declarations/main.sol): evaluated to false
-PASS "block body recovers" (failure_test_declarations/main.sol)
-FAIL "fail in a test body" (failure_test_declarations/main.sol): runtime at failure_test_declarations/main.sol:47:22: unhandled failure: Mismatch { expected = 36, actual = 35 }
-FAIL "fail with text in a test body" (failure_test_declarations/main.sol): runtime at failure_test_declarations/main.sol:52:5: unhandled failure: "not written yet"
-PASS "fail not reached" (failure_test_declarations/main.sol)
+PASS "parses" (failure_test_declarations/main.bone)
+FAIL "failure is a failed test" (failure_test_declarations/main.bone): runtime at failure_test_declarations/main.bone:15:19: unhandled failure: ParseError.bad_digit(12)
+PASS "recovered failure" (failure_test_declarations/main.bone)
+FAIL "recovered into false" (failure_test_declarations/main.bone): evaluated to false
+PASS "block body recovers" (failure_test_declarations/main.bone)
+FAIL "fail in a test body" (failure_test_declarations/main.bone): runtime at failure_test_declarations/main.bone:47:22: unhandled failure: Mismatch { expected = 36, actual = 35 }
+FAIL "fail with text in a test body" (failure_test_declarations/main.bone): runtime at failure_test_declarations/main.bone:52:5: unhandled failure: "not written yet"
+PASS "fail not reached" (failure_test_declarations/main.bone)
 8 tests, 4 passed, 4 failed

@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "holds",
@@ -13,14 +13,14 @@
       "args": ["50", "60"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] inout_contracts/main.sol:4:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] inout_contracts/main.bone:4:12: requires contract was not satisfied\n"
     },
     {
       "name": "ensures_sees_final_value",
       "args": ["500", "20"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] inout_contracts/main.sol:12:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] inout_contracts/main.bone:12:11: ensures contract was not satisfied\n"
     }
   ]
 }

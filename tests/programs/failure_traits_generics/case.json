@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "bounded_generic_succeeds",
@@ -13,7 +13,7 @@
       "args": ["1", "-300"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:23:25: unhandled failure: ConvertError.below_zero(-27)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.bone:23:25: unhandled failure: ConvertError.below_zero(-27)\n"
     },
     {
       "name": "trait_method_failure_recovered",
@@ -55,14 +55,14 @@
       "args": ["4", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:23:25: unhandled failure: ConvertError.below_zero(-27)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.bone:23:25: unhandled failure: ConvertError.below_zero(-27)\n"
     },
     {
       "name": "generic_function_fails",
       "args": ["4", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:49:5: unhandled failure: RangeError.out_of_range(2)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.bone:49:5: unhandled failure: RangeError.out_of_range(2)\n"
     },
     {
       "name": "int64_choice_succeeds",
@@ -76,7 +76,7 @@
       "args": ["5", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:30:27: unhandled failure: ConvertError.too_large\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.bone:30:27: unhandled failure: ConvertError.too_large\n"
     },
     {
       "name": "range_recovered",

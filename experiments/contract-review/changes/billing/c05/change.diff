@@ -1,6 +1,6 @@
-diff -ruN before/invoices.sol after/invoices.sol
---- before/invoices.sol
-+++ after/invoices.sol
+diff -ruN before/invoices.bone after/invoices.bone
+--- before/invoices.bone
++++ after/invoices.bone
 @@ -343,14 +343,7 @@
      InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
  }

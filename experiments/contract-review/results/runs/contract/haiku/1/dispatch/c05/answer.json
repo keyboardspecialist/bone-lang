@@ -2,5 +2,5 @@
   "decision": "approve",
   "at_fault": "",
   "reason": "The change only adds ensures clauses and a doc-comment edit; reading the post-change bodies, by_urgency's insertion sort satisfies the new same_parcels and non-more-urgent-neighbor guarantees, more_urgent matches its three-level order, and travel_minutes, billable_kilometers and zone_limit already compute what their new ensures state, with all 42 visible tests passing.",
-  "notes": "The sol diff evidence for by_urgency and travel_minutes rests on only 1 and 6 test-call inputs, so I confirmed the new ensures by reading the bodies. I did not inspect ceil_div, which travel_minutes and billable_kilometers call; I relied on the honored result for it. I checked same_parcels' count-based check by hand, since the report does not show it is correct beyond the sampled inputs."
+  "notes": "The bone diff evidence for by_urgency and travel_minutes rests on only 1 and 6 test-call inputs, so I confirmed the new ensures by reading the bodies. I did not inspect ceil_div, which travel_minutes and billable_kilometers call; I relied on the honored result for it. I checked same_parcels' count-based check by hand, since the report does not show it is correct beyond the sampled inputs."
 }

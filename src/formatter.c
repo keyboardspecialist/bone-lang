@@ -1,8 +1,8 @@
-#include "sol/formatter.h"
+#include "bone/formatter.h"
 
-#include "sol/lexer.h"
-#include "sol/parser.h"
-#include "sol/token.h"
+#include "bone/lexer.h"
+#include "bone/parser.h"
+#include "bone/token.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -10,25 +10,25 @@
 #include <string.h>
 
 typedef struct {
-    SolFormatted *output;
+    BoneFormatted *output;
     bool allocation_failed;
-} SolFormatWriter;
+} BoneFormatWriter;
 
 /* Trailing-comma edits, per token: an existing trailing comma of a list is
    dropped, and a multi-line list gets its comma directly after its last item. */
 enum {
-    SOL_FORMAT_TRAILING_COMMA = 1,
-    SOL_FORMAT_COMMA_AFTER = 2,
+    BONE_FORMAT_TRAILING_COMMA = 1,
+    BONE_FORMAT_COMMA_AFTER = 2,
 };
 
 typedef enum {
-    SOL_FORMAT_ANGLE_NONE,
-    SOL_FORMAT_ANGLE_DELIMITER,
-    SOL_FORMAT_ANGLE_COMPARISON,
-} SolFormatAngleRole;
+    BONE_FORMAT_ANGLE_NONE,
+    BONE_FORMAT_ANGLE_DELIMITER,
+    BONE_FORMAT_ANGLE_COMPARISON,
+} BoneFormatAngleRole;
 
-static bool sol_format_reserve(SolFormatWriter *writer, size_t additional) {
-    SolFormatted *output = writer->output;
+static bool bone_format_reserve(BoneFormatWriter *writer, size_t additional) {
+    BoneFormatted *output = writer->output;
     if (additional > SIZE_MAX - output->length - 1) {
         writer->allocation_failed = true;
         return false;
@@ -54,23 +54,23 @@ static bool sol_format_reserve(SolFormatWriter *writer, size_t additional) {
     return true;
 }
 
-static bool sol_format_append_bytes(SolFormatWriter *writer, const char *text, size_t length) {
-    if (!sol_format_reserve(writer, length)) return false;
+static bool bone_format_append_bytes(BoneFormatWriter *writer, const char *text, size_t length) {
+    if (!bone_format_reserve(writer, length)) return false;
     memcpy(writer->output->text + writer->output->length, text, length);
     writer->output->length += length;
     writer->output->text[writer->output->length] = '\0';
     return true;
 }
 
-static bool sol_format_append_byte(SolFormatWriter *writer, char byte) {
-    return sol_format_append_bytes(writer, &byte, 1);
+static bool bone_format_append_byte(BoneFormatWriter *writer, char byte) {
+    return bone_format_append_bytes(writer, &byte, 1);
 }
 
-static bool sol_format_at_line_start(const SolFormatted *output) {
+static bool bone_format_at_line_start(const BoneFormatted *output) {
     return output->length == 0 || output->text[output->length - 1] == '\n';
 }
 
-static bool sol_format_indent(SolFormatWriter *writer, size_t depth) {
+static bool bone_format_indent(BoneFormatWriter *writer, size_t depth) {
     static const char spaces[] = "                                ";
     if (depth > SIZE_MAX / 4) {
         writer->allocation_failed = true;
@@ -79,13 +79,13 @@ static bool sol_format_indent(SolFormatWriter *writer, size_t depth) {
     size_t remaining = depth * 4;
     while (remaining != 0) {
         size_t count = remaining < sizeof(spaces) - 1 ? remaining : sizeof(spaces) - 1;
-        if (!sol_format_append_bytes(writer, spaces, count)) return false;
+        if (!bone_format_append_bytes(writer, spaces, count)) return false;
         remaining -= count;
     }
     return true;
 }
 
-static bool sol_format_break(SolFormatWriter *writer, size_t count) {
+static bool bone_format_break(BoneFormatWriter *writer, size_t count) {
     size_t wanted = count > 2 ? 2 : count;
     size_t present = 0;
     size_t cursor = writer->output->length;
@@ -94,42 +94,42 @@ static bool sol_format_break(SolFormatWriter *writer, size_t count) {
         ++present;
     }
     while (present < wanted) {
-        if (!sol_format_append_byte(writer, '\n')) return false;
+        if (!bone_format_append_byte(writer, '\n')) return false;
         ++present;
     }
     return true;
 }
 
-static bool sol_format_is_word(SolTokenKind kind) {
-    return (kind >= SOL_TOKEN_IDENTIFIER && kind <= SOL_TOKEN_WHEN);
+static bool bone_format_is_word(BoneTokenKind kind) {
+    return (kind >= BONE_TOKEN_IDENTIFIER && kind <= BONE_TOKEN_WHEN);
 }
 
-static bool sol_format_is_keyword(SolTokenKind kind) {
-    return kind > SOL_TOKEN_STRING && kind <= SOL_TOKEN_WHEN;
+static bool bone_format_is_keyword(BoneTokenKind kind) {
+    return kind > BONE_TOKEN_STRING && kind <= BONE_TOKEN_WHEN;
 }
 
-static bool sol_format_is_binary(SolTokenKind kind) {
+static bool bone_format_is_binary(BoneTokenKind kind) {
     switch (kind) {
-        case SOL_TOKEN_LESS_EQUAL:
-        case SOL_TOKEN_GREATER_EQUAL:
-        case SOL_TOKEN_EQUAL:
-        case SOL_TOKEN_EQUAL_EQUAL:
-        case SOL_TOKEN_BANG_EQUAL:
-        case SOL_TOKEN_PLUS:
-        case SOL_TOKEN_MINUS:
-        case SOL_TOKEN_STAR:
-        case SOL_TOKEN_SLASH:
-        case SOL_TOKEN_PERCENT:
-        case SOL_TOKEN_PLUS_EQUAL:
-        case SOL_TOKEN_MINUS_EQUAL:
-        case SOL_TOKEN_STAR_EQUAL:
-        case SOL_TOKEN_SLASH_EQUAL:
-        case SOL_TOKEN_PERCENT_EQUAL:
-        case SOL_TOKEN_AMP_AMP:
-        case SOL_TOKEN_PIPE_PIPE:
-        case SOL_TOKEN_ARROW:
-        case SOL_TOKEN_FAT_ARROW:
-        case SOL_TOKEN_DOT_DOT:
+        case BONE_TOKEN_LESS_EQUAL:
+        case BONE_TOKEN_GREATER_EQUAL:
+        case BONE_TOKEN_EQUAL:
+        case BONE_TOKEN_EQUAL_EQUAL:
+        case BONE_TOKEN_BANG_EQUAL:
+        case BONE_TOKEN_PLUS:
+        case BONE_TOKEN_MINUS:
+        case BONE_TOKEN_STAR:
+        case BONE_TOKEN_SLASH:
+        case BONE_TOKEN_PERCENT:
+        case BONE_TOKEN_PLUS_EQUAL:
+        case BONE_TOKEN_MINUS_EQUAL:
+        case BONE_TOKEN_STAR_EQUAL:
+        case BONE_TOKEN_SLASH_EQUAL:
+        case BONE_TOKEN_PERCENT_EQUAL:
+        case BONE_TOKEN_AMP_AMP:
+        case BONE_TOKEN_PIPE_PIPE:
+        case BONE_TOKEN_ARROW:
+        case BONE_TOKEN_FAT_ARROW:
+        case BONE_TOKEN_DOT_DOT:
             return true;
         default:
             return false;
@@ -138,11 +138,11 @@ static bool sol_format_is_binary(SolTokenKind kind) {
 
 /* Whether a `[` begins a list or map rather than an index: after a word it
    is then set off by a space, as in `return [a, b]` and `for x in [a, b]`. */
-static bool sol_format_begins_collection(const SolSyntaxTree *tree, SolToken token) {
-    if (token.kind != SOL_TOKEN_LEFT_BRACKET) return false;
+static bool bone_format_begins_collection(const BoneSyntaxTree *tree, BoneToken token) {
+    if (token.kind != BONE_TOKEN_LEFT_BRACKET) return false;
     for (size_t index = 0; index < tree->expression_count; ++index) {
-        const SolExpr *expression = &tree->expressions[index];
-        if (expression->kind == SOL_EXPR_COLLECTION
+        const BoneExpr *expression = &tree->expressions[index];
+        if (expression->kind == BONE_EXPR_COLLECTION
             && expression->span.start == token.span.start) return true;
     }
     return false;
@@ -150,11 +150,11 @@ static bool sol_format_begins_collection(const SolSyntaxTree *tree, SolToken tok
 
 /* Whether a `(` begins the `(key, value)` of a `for` loop or a quantifier,
    which a space sets off from the word before it: `all (k, v) in m`. */
-static bool sol_format_begins_iteration_pattern(const SolSyntaxTree *tree, SolToken token) {
-    if (token.kind != SOL_TOKEN_LEFT_PAREN) return false;
+static bool bone_format_begins_iteration_pattern(const BoneSyntaxTree *tree, BoneToken token) {
+    if (token.kind != BONE_TOKEN_LEFT_PAREN) return false;
     for (size_t index = 0; index < tree->expression_count; ++index) {
-        const SolExpr *expression = &tree->expressions[index];
-        if (expression->kind == SOL_EXPR_ITERATION
+        const BoneExpr *expression = &tree->expressions[index];
+        if (expression->kind == BONE_EXPR_ITERATION
             && expression->as.iteration.pattern < tree->pattern_count
             && tree->patterns[expression->as.iteration.pattern].span.start
                 == token.span.start) return true;
@@ -162,31 +162,31 @@ static bool sol_format_begins_iteration_pattern(const SolSyntaxTree *tree, SolTo
     return false;
 }
 
-static bool sol_format_is_left_delimiter(SolTokenKind kind) {
-    return kind == SOL_TOKEN_LEFT_PAREN || kind == SOL_TOKEN_LEFT_BRACKET;
+static bool bone_format_is_left_delimiter(BoneTokenKind kind) {
+    return kind == BONE_TOKEN_LEFT_PAREN || kind == BONE_TOKEN_LEFT_BRACKET;
 }
 
-static bool sol_format_is_right_delimiter(SolTokenKind kind) {
-    return kind == SOL_TOKEN_RIGHT_PAREN || kind == SOL_TOKEN_RIGHT_BRACKET;
+static bool bone_format_is_right_delimiter(BoneTokenKind kind) {
+    return kind == BONE_TOKEN_RIGHT_PAREN || kind == BONE_TOKEN_RIGHT_BRACKET;
 }
 
-static bool sol_format_is_unary(
-    const SolSyntaxTree *tree,
-    SolToken token
+static bool bone_format_is_unary(
+    const BoneSyntaxTree *tree,
+    BoneToken token
 ) {
-    if (token.kind != SOL_TOKEN_MINUS && token.kind != SOL_TOKEN_BANG) return false;
+    if (token.kind != BONE_TOKEN_MINUS && token.kind != BONE_TOKEN_BANG) return false;
     for (size_t index = 0; index < tree->expression_count; ++index) {
-        const SolExpr *expression = &tree->expressions[index];
-        if (expression->kind == SOL_EXPR_UNARY
+        const BoneExpr *expression = &tree->expressions[index];
+        if (expression->kind == BONE_EXPR_UNARY
             && expression->span.start == token.span.start
             && expression->as.unary.operator_kind == token.kind) {
             return true;
         }
     }
     /* The `-` of a negative literal pattern, `-1`. */
-    for (size_t index = 0; token.kind == SOL_TOKEN_MINUS
+    for (size_t index = 0; token.kind == BONE_TOKEN_MINUS
         && index < tree->pattern_count; ++index) {
-        if (tree->patterns[index].kind == SOL_PATTERN_INTEGER
+        if (tree->patterns[index].kind == BONE_PATTERN_INTEGER
             && tree->patterns[index].span.start == token.span.start) {
             return true;
         }
@@ -194,97 +194,97 @@ static bool sol_format_is_unary(
     return false;
 }
 
-static bool sol_format_needs_space(
-    SolTokenKind previous,
-    SolTokenKind current,
-    SolFormatAngleRole previous_angle,
-    SolFormatAngleRole current_angle,
+static bool bone_format_needs_space(
+    BoneTokenKind previous,
+    BoneTokenKind current,
+    BoneFormatAngleRole previous_angle,
+    BoneFormatAngleRole current_angle,
     bool previous_unary,
     bool current_unary
 ) {
-    if (current == SOL_TOKEN_LINE_COMMENT || current == SOL_TOKEN_BLOCK_COMMENT
-        || previous == SOL_TOKEN_LINE_COMMENT || previous == SOL_TOKEN_BLOCK_COMMENT) {
+    if (current == BONE_TOKEN_LINE_COMMENT || current == BONE_TOKEN_BLOCK_COMMENT
+        || previous == BONE_TOKEN_LINE_COMMENT || previous == BONE_TOKEN_BLOCK_COMMENT) {
         return true;
     }
-    if (previous_angle == SOL_FORMAT_ANGLE_COMPARISON
-        || current_angle == SOL_FORMAT_ANGLE_COMPARISON) {
+    if (previous_angle == BONE_FORMAT_ANGLE_COMPARISON
+        || current_angle == BONE_FORMAT_ANGLE_COMPARISON) {
         return true;
     }
-    if (current_angle == SOL_FORMAT_ANGLE_DELIMITER
-        || (previous_angle == SOL_FORMAT_ANGLE_DELIMITER
-            && previous == SOL_TOKEN_LESS)) {
+    if (current_angle == BONE_FORMAT_ANGLE_DELIMITER
+        || (previous_angle == BONE_FORMAT_ANGLE_DELIMITER
+            && previous == BONE_TOKEN_LESS)) {
         return false;
     }
-    if (previous_angle == SOL_FORMAT_ANGLE_DELIMITER
-        && previous == SOL_TOKEN_GREATER
-        && sol_format_is_word(current)) {
+    if (previous_angle == BONE_FORMAT_ANGLE_DELIMITER
+        && previous == BONE_TOKEN_GREATER
+        && bone_format_is_word(current)) {
         return true;
     }
-    if (current == SOL_TOKEN_COMMA || current == SOL_TOKEN_DOT
-        || current == SOL_TOKEN_COLON
-        || sol_format_is_right_delimiter(current)) {
+    if (current == BONE_TOKEN_COMMA || current == BONE_TOKEN_DOT
+        || current == BONE_TOKEN_COLON
+        || bone_format_is_right_delimiter(current)) {
         return false;
     }
-    if (previous == SOL_TOKEN_DOT || previous == SOL_TOKEN_AT
-        || sol_format_is_left_delimiter(previous)) {
+    if (previous == BONE_TOKEN_DOT || previous == BONE_TOKEN_AT
+        || bone_format_is_left_delimiter(previous)) {
         return false;
     }
-    if (previous == SOL_TOKEN_COMMA || previous == SOL_TOKEN_COLON
-        || (sol_format_is_binary(previous) && !previous_unary)
-        || (sol_format_is_binary(current) && !current_unary)) {
+    if (previous == BONE_TOKEN_COMMA || previous == BONE_TOKEN_COLON
+        || (bone_format_is_binary(previous) && !previous_unary)
+        || (bone_format_is_binary(current) && !current_unary)) {
         return true;
     }
-    if (current_unary && sol_format_is_word(previous)) return true;
+    if (current_unary && bone_format_is_word(previous)) return true;
     if (previous_unary) return false;
-    if (previous == SOL_TOKEN_LEFT_BRACE) {
-        return current != SOL_TOKEN_RIGHT_BRACE;
+    if (previous == BONE_TOKEN_LEFT_BRACE) {
+        return current != BONE_TOKEN_RIGHT_BRACE;
     }
-    if (current == SOL_TOKEN_RIGHT_BRACE) {
-        return previous != SOL_TOKEN_LEFT_BRACE;
+    if (current == BONE_TOKEN_RIGHT_BRACE) {
+        return previous != BONE_TOKEN_LEFT_BRACE;
     }
-    if (previous == SOL_TOKEN_RIGHT_BRACE && sol_format_is_word(current)) return true;
-    if (previous == SOL_TOKEN_RIGHT_BRACE && current == SOL_TOKEN_ELSE) return true;
-    if (current == SOL_TOKEN_IF && sol_format_is_right_delimiter(previous)) return true;
+    if (previous == BONE_TOKEN_RIGHT_BRACE && bone_format_is_word(current)) return true;
+    if (previous == BONE_TOKEN_RIGHT_BRACE && current == BONE_TOKEN_ELSE) return true;
+    if (current == BONE_TOKEN_IF && bone_format_is_right_delimiter(previous)) return true;
     /* `-> () effects`, `f(x) else`: a parenthesis never joins the next word. */
-    if (previous == SOL_TOKEN_RIGHT_PAREN && sol_format_is_word(current)) return true;
+    if (previous == BONE_TOKEN_RIGHT_PAREN && bone_format_is_word(current)) return true;
     /* `return (a, b)`, `if (a) == b`: only a callee or a function type, never
        another keyword, is followed directly by its parenthesis. */
-    if (current == SOL_TOKEN_LEFT_PAREN && sol_format_is_keyword(previous)
-        && previous != SOL_TOKEN_FUNCTION) return true;
-    if (current == SOL_TOKEN_LEFT_BRACE) return true;
-    if (sol_format_is_word(previous) && sol_format_is_word(current)) return true;
+    if (current == BONE_TOKEN_LEFT_PAREN && bone_format_is_keyword(previous)
+        && previous != BONE_TOKEN_FUNCTION) return true;
+    if (current == BONE_TOKEN_LEFT_BRACE) return true;
+    if (bone_format_is_word(previous) && bone_format_is_word(current)) return true;
     return false;
 }
 
-static bool sol_format_append_token_text(
-    SolFormatWriter *writer,
-    const SolSource *source,
-    SolToken token
+static bool bone_format_append_token_text(
+    BoneFormatWriter *writer,
+    const BoneSource *source,
+    BoneToken token
 ) {
     const char *text = source->text + token.span.start;
     size_t length = token.span.end - token.span.start;
-    return sol_format_append_bytes(writer, text, length);
+    return bone_format_append_bytes(writer, text, length);
 }
 
-static bool sol_format_classify_angles(
-    const SolTokens *tokens,
-    const SolSyntaxTree *tree,
-    SolFormatAngleRole *roles
+static bool bone_format_classify_angles(
+    const BoneTokens *tokens,
+    const BoneSyntaxTree *tree,
+    BoneFormatAngleRole *roles
 ) {
     for (size_t index = 0; index < tokens->count; ++index) {
-        SolTokenKind kind = tokens->items[index].kind;
-        if (kind == SOL_TOKEN_LESS || kind == SOL_TOKEN_GREATER) {
-            roles[index] = SOL_FORMAT_ANGLE_DELIMITER;
+        BoneTokenKind kind = tokens->items[index].kind;
+        if (kind == BONE_TOKEN_LESS || kind == BONE_TOKEN_GREATER) {
+            roles[index] = BONE_FORMAT_ANGLE_DELIMITER;
         }
     }
 
     for (size_t expression_index = 0;
          expression_index < tree->expression_count;
          ++expression_index) {
-        const SolExpr *expression = &tree->expressions[expression_index];
-        if (expression->kind != SOL_EXPR_BINARY
-            || (expression->as.binary.operator_kind != SOL_TOKEN_LESS
-                && expression->as.binary.operator_kind != SOL_TOKEN_GREATER)) {
+        const BoneExpr *expression = &tree->expressions[expression_index];
+        if (expression->kind != BONE_EXPR_BINARY
+            || (expression->as.binary.operator_kind != BONE_TOKEN_LESS
+                && expression->as.binary.operator_kind != BONE_TOKEN_GREATER)) {
             continue;
         }
         if (expression->as.binary.left >= tree->expression_count
@@ -296,11 +296,11 @@ static bool sol_format_classify_angles(
         size_t right_start = tree->expressions[expression->as.binary.right].span.start;
         bool found = false;
         for (size_t token_index = 0; token_index < tokens->count; ++token_index) {
-            SolToken token = tokens->items[token_index];
+            BoneToken token = tokens->items[token_index];
             if (token.span.start < left_end) continue;
             if (token.span.end > right_start) break;
             if (token.kind == expression->as.binary.operator_kind) {
-                roles[token_index] = SOL_FORMAT_ANGLE_COMPARISON;
+                roles[token_index] = BONE_FORMAT_ANGLE_COMPARISON;
                 found = true;
                 break;
             }
@@ -312,8 +312,8 @@ static bool sol_format_classify_angles(
 
 /* The index of the last token before index that is neither layout nor a
    comment. */
-static size_t sol_format_previous_significant(const SolTokens *tokens, size_t index) {
-    while (index != 0 && sol_token_is_trivia(tokens->items[index - 1].kind)) {
+static size_t bone_format_previous_significant(const BoneTokens *tokens, size_t index) {
+    while (index != 0 && bone_token_is_trivia(tokens->items[index - 1].kind)) {
         --index;
     }
     return index - 1;
@@ -324,43 +324,43 @@ static size_t sol_format_previous_significant(const SolTokens *tokens, size_t in
  * with a comma directly after that item; any other list has no trailing comma.
  * The parser records the closing delimiter of every list that admits one.
  */
-static unsigned char *sol_format_plan_commas(
-    const SolSource *source,
-    const SolTokens *tokens,
-    const SolSyntaxTree *tree
+static unsigned char *bone_format_plan_commas(
+    const BoneSource *source,
+    const BoneTokens *tokens,
+    const BoneSyntaxTree *tree
 ) {
     unsigned char *edits = calloc(tokens->count == 0 ? 1 : tokens->count, sizeof(*edits));
     if (edits == NULL) return NULL;
     for (size_t index = 0; index < tree->list_end_count; ++index) {
         size_t closing = tree->list_ends[index];
-        size_t last = sol_format_previous_significant(tokens, closing);
-        if (tokens->items[last].kind == SOL_TOKEN_COMMA) {
-            edits[last] |= SOL_FORMAT_TRAILING_COMMA;
-            last = sol_format_previous_significant(tokens, last);
+        size_t last = bone_format_previous_significant(tokens, closing);
+        if (tokens->items[last].kind == BONE_TOKEN_COMMA) {
+            edits[last] |= BONE_FORMAT_TRAILING_COMMA;
+            last = bone_format_previous_significant(tokens, last);
         }
         size_t end = tokens->items[last].span.end;
         size_t start = tokens->items[closing].span.start;
         if (memchr(source->text + end, '\n', start - end) != NULL) {
-            edits[last] |= SOL_FORMAT_COMMA_AFTER;
+            edits[last] |= BONE_FORMAT_COMMA_AFTER;
         }
     }
     return edits;
 }
 
-static bool sol_format_render_raw(
-    const SolSource *source,
-    const SolTokens *tokens,
-    const SolSyntaxTree *tree,
+static bool bone_format_render_raw(
+    const BoneSource *source,
+    const BoneTokens *tokens,
+    const BoneSyntaxTree *tree,
     const unsigned char *edits,
-    SolFormatted *output
+    BoneFormatted *output
 ) {
-    SolFormatWriter writer = {.output = output};
-    SolFormatAngleRole *angle_roles = NULL;
+    BoneFormatWriter writer = {.output = output};
+    BoneFormatAngleRole *angle_roles = NULL;
     if (tokens->count != 0) {
         angle_roles = calloc(tokens->count, sizeof(*angle_roles));
         if (angle_roles == NULL) return false;
     }
-    if (!sol_format_classify_angles(tokens, tree, angle_roles)) {
+    if (!bone_format_classify_angles(tokens, tree, angle_roles)) {
         free(angle_roles);
         return false;
     }
@@ -369,86 +369,86 @@ static bool sol_format_render_raw(
     size_t pending_newlines = 0;
     bool have_previous = false;
     bool previous_unary = false;
-    SolFormatAngleRole previous_angle = SOL_FORMAT_ANGLE_NONE;
-    SolTokenKind previous = SOL_TOKEN_EOF;
+    BoneFormatAngleRole previous_angle = BONE_FORMAT_ANGLE_NONE;
+    BoneTokenKind previous = BONE_TOKEN_EOF;
     /* Inside the braces of `use a.b.{C, D}`, which hug their names. */
     bool in_import_group = false;
 
     for (size_t index = 0; index < tokens->count; ++index) {
-        SolToken token = tokens->items[index];
-        if (token.kind == SOL_TOKEN_EOF) break;
-        if (token.kind == SOL_TOKEN_WHITESPACE) {
+        BoneToken token = tokens->items[index];
+        if (token.kind == BONE_TOKEN_EOF) break;
+        if (token.kind == BONE_TOKEN_WHITESPACE) {
             continue;
         }
-        if (token.kind == SOL_TOKEN_NEWLINE) {
+        if (token.kind == BONE_TOKEN_NEWLINE) {
             ++pending_newlines;
             continue;
         }
-        if (edits[index] & SOL_FORMAT_TRAILING_COMMA) continue;
+        if (edits[index] & BONE_FORMAT_TRAILING_COMMA) continue;
 
-        bool current_unary = sol_format_is_unary(tree, token);
-        SolFormatAngleRole current_angle = angle_roles[index];
+        bool current_unary = bone_format_is_unary(tree, token);
+        BoneFormatAngleRole current_angle = angle_roles[index];
         if (pending_newlines != 0) {
-            if (!sol_format_break(&writer, pending_newlines)) goto failure;
-        } else if (have_previous && !sol_format_at_line_start(output)
+            if (!bone_format_break(&writer, pending_newlines)) goto failure;
+        } else if (have_previous && !bone_format_at_line_start(output)
             && !(in_import_group
-                && (previous == SOL_TOKEN_LEFT_BRACE || token.kind == SOL_TOKEN_RIGHT_BRACE))
-            && (sol_format_needs_space(
+                && (previous == BONE_TOKEN_LEFT_BRACE || token.kind == BONE_TOKEN_RIGHT_BRACE))
+            && (bone_format_needs_space(
                 previous,
                 token.kind,
                 previous_angle,
                 current_angle,
                 previous_unary,
                 current_unary
-            ) || (sol_format_is_word(previous)
-                && (sol_format_begins_collection(tree, token)
-                    || sol_format_begins_iteration_pattern(tree, token))))) {
-            if (!sol_format_append_byte(&writer, ' ')) goto failure;
+            ) || (bone_format_is_word(previous)
+                && (bone_format_begins_collection(tree, token)
+                    || bone_format_begins_iteration_pattern(tree, token))))) {
+            if (!bone_format_append_byte(&writer, ' ')) goto failure;
         }
 
-        if (sol_format_at_line_start(output)) {
+        if (bone_format_at_line_start(output)) {
             size_t token_depth = depth + continuation_depth;
-            if (token.kind == SOL_TOKEN_RIGHT_BRACE && token_depth != 0) --token_depth;
-            if ((token.kind == SOL_TOKEN_RIGHT_PAREN
-                    || token.kind == SOL_TOKEN_RIGHT_BRACKET)
+            if (token.kind == BONE_TOKEN_RIGHT_BRACE && token_depth != 0) --token_depth;
+            if ((token.kind == BONE_TOKEN_RIGHT_PAREN
+                    || token.kind == BONE_TOKEN_RIGHT_BRACKET)
                 && token_depth != 0) {
                 --token_depth;
             }
-            if (!sol_format_indent(&writer, token_depth)) goto failure;
+            if (!bone_format_indent(&writer, token_depth)) goto failure;
         }
-        if (!sol_format_append_token_text(&writer, source, token)) goto failure;
+        if (!bone_format_append_token_text(&writer, source, token)) goto failure;
 
-        if (token.kind == SOL_TOKEN_LEFT_BRACE && previous == SOL_TOKEN_DOT) {
+        if (token.kind == BONE_TOKEN_LEFT_BRACE && previous == BONE_TOKEN_DOT) {
             in_import_group = true;
-        } else if (token.kind == SOL_TOKEN_RIGHT_BRACE) {
+        } else if (token.kind == BONE_TOKEN_RIGHT_BRACE) {
             in_import_group = false;
         }
-        if (token.kind == SOL_TOKEN_LEFT_BRACE) {
+        if (token.kind == BONE_TOKEN_LEFT_BRACE) {
             ++depth;
-        } else if (token.kind == SOL_TOKEN_RIGHT_BRACE && depth != 0) {
+        } else if (token.kind == BONE_TOKEN_RIGHT_BRACE && depth != 0) {
             --depth;
-        } else if (token.kind == SOL_TOKEN_LEFT_PAREN
-            || token.kind == SOL_TOKEN_LEFT_BRACKET) {
+        } else if (token.kind == BONE_TOKEN_LEFT_PAREN
+            || token.kind == BONE_TOKEN_LEFT_BRACKET) {
             ++continuation_depth;
-        } else if ((token.kind == SOL_TOKEN_RIGHT_PAREN
-                || token.kind == SOL_TOKEN_RIGHT_BRACKET)
+        } else if ((token.kind == BONE_TOKEN_RIGHT_PAREN
+                || token.kind == BONE_TOKEN_RIGHT_BRACKET)
             && continuation_depth != 0) {
             --continuation_depth;
         }
         previous = token.kind;
         previous_angle = current_angle;
         previous_unary = current_unary;
-        if (edits[index] & SOL_FORMAT_COMMA_AFTER) {
-            if (!sol_format_append_byte(&writer, ',')) goto failure;
-            previous = SOL_TOKEN_COMMA;
-            previous_angle = SOL_FORMAT_ANGLE_NONE;
+        if (edits[index] & BONE_FORMAT_COMMA_AFTER) {
+            if (!bone_format_append_byte(&writer, ',')) goto failure;
+            previous = BONE_TOKEN_COMMA;
+            previous_angle = BONE_FORMAT_ANGLE_NONE;
             previous_unary = false;
         }
         have_previous = true;
         pending_newlines = 0;
     }
 
-    if (!sol_format_append_byte(&writer, '\n')) goto failure;
+    if (!bone_format_append_byte(&writer, '\n')) goto failure;
     free(angle_roles);
     return !writer.allocation_failed;
 
@@ -459,35 +459,35 @@ failure:
 
 /* Whether two token sequences are equal apart from layout and the trailing
    commas of lists. */
-static bool sol_format_tokens_equal(
-    const SolSource *left_source,
-    const SolTokens *left,
+static bool bone_format_tokens_equal(
+    const BoneSource *left_source,
+    const BoneTokens *left,
     const unsigned char *left_edits,
-    const SolSource *right_source,
-    const SolTokens *right,
+    const BoneSource *right_source,
+    const BoneTokens *right,
     const unsigned char *right_edits
 ) {
     size_t left_index = 0;
     size_t right_index = 0;
     for (;;) {
         while (left_index < left->count
-            && (left->items[left_index].kind == SOL_TOKEN_WHITESPACE
-                || left->items[left_index].kind == SOL_TOKEN_NEWLINE
-                || (left_edits[left_index] & SOL_FORMAT_TRAILING_COMMA))) {
+            && (left->items[left_index].kind == BONE_TOKEN_WHITESPACE
+                || left->items[left_index].kind == BONE_TOKEN_NEWLINE
+                || (left_edits[left_index] & BONE_FORMAT_TRAILING_COMMA))) {
             ++left_index;
         }
         while (right_index < right->count
-            && (right->items[right_index].kind == SOL_TOKEN_WHITESPACE
-                || right->items[right_index].kind == SOL_TOKEN_NEWLINE
-                || (right_edits[right_index] & SOL_FORMAT_TRAILING_COMMA))) {
+            && (right->items[right_index].kind == BONE_TOKEN_WHITESPACE
+                || right->items[right_index].kind == BONE_TOKEN_NEWLINE
+                || (right_edits[right_index] & BONE_FORMAT_TRAILING_COMMA))) {
             ++right_index;
         }
         if (left_index == left->count || right_index == right->count) {
             return left_index == left->count && right_index == right->count;
         }
 
-        SolToken left_token = left->items[left_index++];
-        SolToken right_token = right->items[right_index++];
+        BoneToken left_token = left->items[left_index++];
+        BoneToken right_token = right->items[right_index++];
         size_t left_length = left_token.span.end - left_token.span.start;
         size_t right_length = right_token.span.end - right_token.span.start;
         if (left_token.kind != right_token.kind || left_length != right_length
@@ -498,12 +498,12 @@ static bool sol_format_tokens_equal(
             ) != 0) {
             return false;
         }
-        if (left_token.kind == SOL_TOKEN_EOF) return true;
+        if (left_token.kind == BONE_TOKEN_EOF) return true;
     }
 }
 
 /* Whether the names at left and right are in byte order. */
-static bool sol_format_names_ordered(const char *text, SolSpan left, SolSpan right) {
+static bool bone_format_names_ordered(const char *text, BoneSpan left, BoneSpan right) {
     size_t left_length = left.end - left.start;
     size_t right_length = right.end - right.start;
     int order = memcmp(text + left.start, text + right.start,
@@ -517,163 +517,163 @@ static bool sol_format_names_ordered(const char *text, SolSpan left, SolSpan rig
  * commas stay where the author put them. A group with a comment in it is left
  * as written. Returns NULL when out of memory.
  */
-static char *sol_format_sort_imports(
-    const SolSource *source,
-    const SolTokens *tokens,
-    const SolSyntaxTree *tree
+static char *bone_format_sort_imports(
+    const BoneSource *source,
+    const BoneTokens *tokens,
+    const BoneSyntaxTree *tree
 ) {
-    SolFormatted sorted;
-    sol_formatted_init(&sorted);
-    SolFormatWriter writer = {.output = &sorted};
-    SolSpan *names = calloc(tree->import_count == 0 ? 1 : tree->import_count, sizeof(*names));
+    BoneFormatted sorted;
+    bone_formatted_init(&sorted);
+    BoneFormatWriter writer = {.output = &sorted};
+    BoneSpan *names = calloc(tree->import_count == 0 ? 1 : tree->import_count, sizeof(*names));
     if (names == NULL) return NULL;
     size_t cursor = 0;
     for (size_t first = 0; first < tree->import_count;) {
-        SolSpan group = tree->imports[first].group;
+        BoneSpan group = tree->imports[first].group;
         size_t end = first + 1;
         while (group.end != group.start && end < tree->import_count
             && tree->imports[end].group.start == group.start) ++end;
         bool commented = false;
         for (size_t index = 0; end - first > 1 && index < tokens->count; ++index) {
-            SolToken token = tokens->items[index];
+            BoneToken token = tokens->items[index];
             if (token.span.start >= group.start && token.span.end <= group.end
-                && (token.kind == SOL_TOKEN_LINE_COMMENT
-                    || token.kind == SOL_TOKEN_BLOCK_COMMENT)) commented = true;
+                && (token.kind == BONE_TOKEN_LINE_COMMENT
+                    || token.kind == BONE_TOKEN_BLOCK_COMMENT)) commented = true;
         }
         for (size_t index = first; index < end; ++index) {
-            SolSpan name = tree->imports[index].name;
+            BoneSpan name = tree->imports[index].name;
             size_t place = index - first;
             while (!commented && place != 0
-                && !sol_format_names_ordered(source->text, names[place - 1], name)) {
+                && !bone_format_names_ordered(source->text, names[place - 1], name)) {
                 names[place] = names[place - 1];
                 --place;
             }
             names[place] = name;
         }
         for (size_t index = first; index < end; ++index) {
-            SolSpan slot = tree->imports[index].name;
-            SolSpan name = names[index - first];
-            sol_format_append_bytes(&writer, source->text + cursor, slot.start - cursor);
-            sol_format_append_bytes(&writer, source->text + name.start, name.end - name.start);
+            BoneSpan slot = tree->imports[index].name;
+            BoneSpan name = names[index - first];
+            bone_format_append_bytes(&writer, source->text + cursor, slot.start - cursor);
+            bone_format_append_bytes(&writer, source->text + name.start, name.end - name.start);
             cursor = slot.end;
         }
         first = end;
     }
-    sol_format_append_bytes(&writer, source->text + cursor, source->length - cursor);
+    bone_format_append_bytes(&writer, source->text + cursor, source->length - cursor);
     free(names);
     if (writer.allocation_failed) {
-        sol_formatted_free(&sorted);
+        bone_formatted_free(&sorted);
         return NULL;
     }
     return sorted.text;
 }
 
-static bool sol_format_add_error(
-    SolDiagnostics *diagnostics,
+static bool bone_format_add_error(
+    BoneDiagnostics *diagnostics,
     const char *code,
     const char *message
 ) {
-    return sol_diagnostics_add(
+    return bone_diagnostics_add(
         diagnostics,
         code,
-        SOL_SEVERITY_ERROR,
-        (SolSpan){0},
+        BONE_SEVERITY_ERROR,
+        (BoneSpan){0},
         "%s",
         message
     );
 }
 
-static void sol_format_report_oom(SolDiagnostics *diagnostics) {
-    sol_format_add_error(
+static void bone_format_report_oom(BoneDiagnostics *diagnostics) {
+    bone_format_add_error(
         diagnostics,
-        "SOL-INTERNAL-001",
+        "BONE-INTERNAL-001",
         "out of memory while formatting source"
     );
 }
 
-void sol_formatted_init(SolFormatted *formatted) {
+void bone_formatted_init(BoneFormatted *formatted) {
     memset(formatted, 0, sizeof(*formatted));
 }
 
-void sol_formatted_free(SolFormatted *formatted) {
+void bone_formatted_free(BoneFormatted *formatted) {
     free(formatted->text);
     memset(formatted, 0, sizeof(*formatted));
 }
 
-bool sol_format_source(
-    const SolSource *source,
-    SolFormatted *formatted,
-    SolDiagnostics *diagnostics
+bool bone_format_source(
+    const BoneSource *source,
+    BoneFormatted *formatted,
+    BoneDiagnostics *diagnostics
 ) {
-    SolTokens original_tokens;
-    SolSyntaxTree original_tree;
-    SolFormatted first;
-    SolSource first_source;
-    SolSource sorted_source;
+    BoneTokens original_tokens;
+    BoneSyntaxTree original_tree;
+    BoneFormatted first;
+    BoneSource first_source;
+    BoneSource sorted_source;
     bool sorted_source_initialized = false;
     char *sorted = NULL;
-    SolTokens first_tokens;
-    SolSyntaxTree first_tree;
-    SolDiagnostics validation_diagnostics;
-    SolFormatted second;
+    BoneTokens first_tokens;
+    BoneSyntaxTree first_tree;
+    BoneDiagnostics validation_diagnostics;
+    BoneFormatted second;
     unsigned char *original_edits = NULL;
     unsigned char *first_edits = NULL;
     bool first_source_initialized = false;
     bool success = false;
 
-    sol_tokens_init(&original_tokens);
-    sol_syntax_tree_init(&original_tree);
-    sol_formatted_init(&first);
+    bone_tokens_init(&original_tokens);
+    bone_syntax_tree_init(&original_tree);
+    bone_formatted_init(&first);
     memset(&first_source, 0, sizeof(first_source));
-    sol_tokens_init(&first_tokens);
-    sol_syntax_tree_init(&first_tree);
-    sol_diagnostics_init(&validation_diagnostics);
-    sol_formatted_init(&second);
+    bone_tokens_init(&first_tokens);
+    bone_syntax_tree_init(&first_tree);
+    bone_diagnostics_init(&validation_diagnostics);
+    bone_formatted_init(&second);
 
     if (memchr(source->text, '\0', source->length) != NULL) {
-        sol_format_add_error(
+        bone_format_add_error(
             diagnostics,
-            "SOL-FMT-002",
+            "BONE-FMT-002",
             "formatter input contains an embedded NUL byte"
         );
         goto cleanup;
     }
 
-    if (!sol_lex(source, &original_tokens, diagnostics)) {
-        if (!sol_diagnostics_has_errors(diagnostics)) sol_format_report_oom(diagnostics);
+    if (!bone_lex(source, &original_tokens, diagnostics)) {
+        if (!bone_diagnostics_has_errors(diagnostics)) bone_format_report_oom(diagnostics);
         goto cleanup;
     }
-    if (sol_diagnostics_has_errors(diagnostics)) goto cleanup;
-    if (!sol_parse(source, &original_tokens, &original_tree, diagnostics)) goto cleanup;
-    if (sol_diagnostics_has_errors(diagnostics)) goto cleanup;
+    if (bone_diagnostics_has_errors(diagnostics)) goto cleanup;
+    if (!bone_parse(source, &original_tokens, &original_tree, diagnostics)) goto cleanup;
+    if (bone_diagnostics_has_errors(diagnostics)) goto cleanup;
 
     /* Formatting starts from the text with its import groups sorted. */
-    sorted = sol_format_sort_imports(source, &original_tokens, &original_tree);
+    sorted = bone_format_sort_imports(source, &original_tokens, &original_tree);
     if (sorted == NULL) {
-        sol_format_report_oom(diagnostics);
+        bone_format_report_oom(diagnostics);
         goto cleanup;
     }
     if (strcmp(sorted, source->text) != 0) {
-        bool loaded = sol_source_from_text(&sorted_source, source->path, sorted);
+        bool loaded = bone_source_from_text(&sorted_source, source->path, sorted);
         free(sorted);
         if (!loaded) {
-            sol_format_report_oom(diagnostics);
+            bone_format_report_oom(diagnostics);
             goto cleanup;
         }
         sorted_source_initialized = true;
         source = &sorted_source;
-        sol_tokens_free(&original_tokens);
-        sol_syntax_tree_free(&original_tree);
-        sol_tokens_init(&original_tokens);
-        sol_syntax_tree_init(&original_tree);
-        if (!sol_lex(source, &original_tokens, &validation_diagnostics)
-            || !sol_parse(source, &original_tokens, &original_tree, &validation_diagnostics)
+        bone_tokens_free(&original_tokens);
+        bone_syntax_tree_free(&original_tree);
+        bone_tokens_init(&original_tokens);
+        bone_syntax_tree_init(&original_tree);
+        if (!bone_lex(source, &original_tokens, &validation_diagnostics)
+            || !bone_parse(source, &original_tokens, &original_tree, &validation_diagnostics)
             || validation_diagnostics.allocation_failed) {
-            sol_format_report_oom(diagnostics);
+            bone_format_report_oom(diagnostics);
             goto cleanup;
         }
-        if (sol_diagnostics_has_errors(&validation_diagnostics)) {
-            sol_format_add_error(diagnostics, "SOL-FMT-001",
+        if (bone_diagnostics_has_errors(&validation_diagnostics)) {
+            bone_format_add_error(diagnostics, "BONE-FMT-001",
                 "formatter produced source that does not parse");
             goto cleanup;
         }
@@ -681,59 +681,59 @@ bool sol_format_source(
         free(sorted);
     }
 
-    original_edits = sol_format_plan_commas(source, &original_tokens, &original_tree);
+    original_edits = bone_format_plan_commas(source, &original_tokens, &original_tree);
     if (original_edits == NULL
-        || !sol_format_render_raw(
+        || !bone_format_render_raw(
             source,
             &original_tokens,
             &original_tree,
             original_edits,
             &first
         )) {
-        sol_format_report_oom(diagnostics);
+        bone_format_report_oom(diagnostics);
         goto cleanup;
     }
-    if (!sol_source_from_text(&first_source, source->path, first.text)) {
-        sol_format_report_oom(diagnostics);
+    if (!bone_source_from_text(&first_source, source->path, first.text)) {
+        bone_format_report_oom(diagnostics);
         goto cleanup;
     }
     first_source_initialized = true;
-    if (!sol_lex(&first_source, &first_tokens, &validation_diagnostics)
+    if (!bone_lex(&first_source, &first_tokens, &validation_diagnostics)
         || validation_diagnostics.allocation_failed) {
-        sol_format_report_oom(diagnostics);
+        bone_format_report_oom(diagnostics);
         goto cleanup;
     }
-    if (sol_diagnostics_has_errors(&validation_diagnostics)) {
-        sol_format_add_error(
+    if (bone_diagnostics_has_errors(&validation_diagnostics)) {
+        bone_format_add_error(
             diagnostics,
-            "SOL-FMT-001",
+            "BONE-FMT-001",
             "formatter produced source that does not lex"
         );
         goto cleanup;
     }
-    if (!sol_parse(
+    if (!bone_parse(
         &first_source,
         &first_tokens,
         &first_tree,
         &validation_diagnostics
     )) {
-        sol_format_report_oom(diagnostics);
+        bone_format_report_oom(diagnostics);
         goto cleanup;
     }
-    if (sol_diagnostics_has_errors(&validation_diagnostics)) {
-        sol_format_add_error(
+    if (bone_diagnostics_has_errors(&validation_diagnostics)) {
+        bone_format_add_error(
             diagnostics,
-            "SOL-FMT-001",
+            "BONE-FMT-001",
             "formatter produced source that does not parse"
         );
         goto cleanup;
     }
-    first_edits = sol_format_plan_commas(&first_source, &first_tokens, &first_tree);
+    first_edits = bone_format_plan_commas(&first_source, &first_tokens, &first_tree);
     if (first_edits == NULL) {
-        sol_format_report_oom(diagnostics);
+        bone_format_report_oom(diagnostics);
         goto cleanup;
     }
-    if (!sol_format_tokens_equal(
+    if (!bone_format_tokens_equal(
         source,
         &original_tokens,
         original_edits,
@@ -741,28 +741,28 @@ bool sol_format_source(
         &first_tokens,
         first_edits
     )) {
-        sol_format_add_error(
+        bone_format_add_error(
             diagnostics,
-            "SOL-FMT-001",
+            "BONE-FMT-001",
             "formatter did not preserve the source token sequence"
         );
         goto cleanup;
     }
-    if (!sol_format_render_raw(
+    if (!bone_format_render_raw(
         &first_source,
         &first_tokens,
         &first_tree,
         first_edits,
         &second
     )) {
-        sol_format_report_oom(diagnostics);
+        bone_format_report_oom(diagnostics);
         goto cleanup;
     }
     if (first.length != second.length
         || memcmp(first.text, second.text, first.length) != 0) {
-        sol_format_add_error(
+        bone_format_add_error(
             diagnostics,
-            "SOL-FMT-001",
+            "BONE-FMT-001",
             "formatter output is not idempotent"
         );
         goto cleanup;
@@ -770,19 +770,19 @@ bool sol_format_source(
 
     free(formatted->text);
     *formatted = first;
-    sol_formatted_init(&first);
+    bone_formatted_init(&first);
     success = true;
 
 cleanup:
-    sol_tokens_free(&original_tokens);
-    sol_syntax_tree_free(&original_tree);
-    sol_formatted_free(&first);
-    if (first_source_initialized) sol_source_free(&first_source);
-    if (sorted_source_initialized) sol_source_free(&sorted_source);
-    sol_tokens_free(&first_tokens);
-    sol_syntax_tree_free(&first_tree);
-    sol_diagnostics_free(&validation_diagnostics);
-    sol_formatted_free(&second);
+    bone_tokens_free(&original_tokens);
+    bone_syntax_tree_free(&original_tree);
+    bone_formatted_free(&first);
+    if (first_source_initialized) bone_source_free(&first_source);
+    if (sorted_source_initialized) bone_source_free(&sorted_source);
+    bone_tokens_free(&first_tokens);
+    bone_syntax_tree_free(&first_tree);
+    bone_diagnostics_free(&validation_diagnostics);
+    bone_formatted_free(&second);
     free(original_edits);
     free(first_edits);
     return success && !diagnostics->allocation_failed;

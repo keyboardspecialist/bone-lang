@@ -1,8 +1,8 @@
-failure_rejected_impure_contexts/main.sol:17:40: error[SOL-FAIL-008]: a refinement predicate cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:20:16: error[SOL-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:26:15: error[SOL-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:32:30: error[SOL-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:39:21: error[SOL-FAIL-008]: a guard cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:46:20: error[SOL-FAIL-008]: a guard cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:53:41: error[SOL-FAIL-008]: a loop invariant cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:53:72: error[SOL-FAIL-008]: a loop measure cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:17:40: error[BONE-FAIL-008]: a refinement predicate cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:20:16: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:26:15: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:32:30: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:39:21: error[BONE-FAIL-008]: a guard cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:46:20: error[BONE-FAIL-008]: a guard cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:53:41: error[BONE-FAIL-008]: a loop invariant cannot fail, but this call can fail with Problem
+failure_rejected_impure_contexts/main.bone:53:72: error[BONE-FAIL-008]: a loop measure cannot fail, but this call can fail with Problem

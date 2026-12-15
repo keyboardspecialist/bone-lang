@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "divides",
@@ -13,7 +13,7 @@
       "args": ["100", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_message_from_variable/main.sol:7:9: units must be positive\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_panic_message_from_variable/main.bone:7:9: units must be positive\n"
     },
     {
       "name": "zero_total",

@@ -1,17 +1,17 @@
 {
-  "program": "exit_256.sol",
+  "program": "exit_256.bone",
   "runs": [
     {
       "name": "out_of_range",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-002] cli_exit_256/exit_256.sol: entrypoint Int64 result is outside 0 through 255\n"
+      "stderr": "bone: application error [BONE-RUN-002] cli_exit_256/exit_256.bone: entrypoint Int64 result is outside 0 through 255\n"
     },
     {
       "name": "json",
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"application_boundary_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUN-002\",\"message\":\"entrypoint Int64 result is outside 0 through 255\",\"path\":\"cli_exit_256/exit_256.sol\",\"offset\":0}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"application_boundary_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUN-002\",\"message\":\"entrypoint Int64 result is outside 0 through 255\",\"path\":\"cli_exit_256/exit_256.bone\",\"offset\":0}}\n",
       "stderr": ""
     }
   ]

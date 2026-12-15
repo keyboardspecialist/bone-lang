@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "small",
@@ -34,14 +34,14 @@
       "args": ["-1", "-9223372036854775808"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:5:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "min_times_minus_one",
       "args": ["-9223372036854775808", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:5:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "min_times_one",
@@ -62,7 +62,7 @@
       "args": ["4611686018427387904", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:5:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "exact_min",
@@ -76,14 +76,14 @@
       "args": ["-4611686018427387905", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:5:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "overflow_square",
       "args": ["3037000500", "3037000500"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:5:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "largest_square",

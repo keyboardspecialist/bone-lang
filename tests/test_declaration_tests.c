@@ -1,11 +1,11 @@
-#include "sol/contract.h"
-#include "sol/effectcheck.h"
-#include "sol/hir.h"
-#include "sol/interpreter.h"
-#include "sol/ir.h"
-#include "sol/lexer.h"
-#include "sol/parser.h"
-#include "sol/typecheck.h"
+#include "bone/contract.h"
+#include "bone/effectcheck.h"
+#include "bone/hir.h"
+#include "bone/interpreter.h"
+#include "bone/ir.h"
+#include "bone/lexer.h"
+#include "bone/parser.h"
+#include "bone/typecheck.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -22,68 +22,68 @@ static int failures;
     } while (0)
 
 typedef struct {
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree syntax;
-    SolHirModule hir;
-    SolTypeTable types;
-    SolEffectTable effects;
-    SolContractTable contracts;
-    SolIr ir;
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree syntax;
+    BoneHirModule hir;
+    BoneTypeTable types;
+    BoneEffectTable effects;
+    BoneContractTable contracts;
+    BoneIr ir;
 } Compilation;
 
 static void compilation_init(Compilation *compilation) {
     memset(compilation, 0, sizeof(*compilation));
-    sol_tokens_init(&compilation->tokens);
-    sol_diagnostics_init(&compilation->diagnostics);
-    sol_syntax_tree_init(&compilation->syntax);
-    sol_hir_module_init(&compilation->hir);
-    sol_type_table_init(&compilation->types);
-    sol_effect_table_init(&compilation->effects);
-    sol_contract_table_init(&compilation->contracts);
-    sol_ir_init(&compilation->ir);
+    bone_tokens_init(&compilation->tokens);
+    bone_diagnostics_init(&compilation->diagnostics);
+    bone_syntax_tree_init(&compilation->syntax);
+    bone_hir_module_init(&compilation->hir);
+    bone_type_table_init(&compilation->types);
+    bone_effect_table_init(&compilation->effects);
+    bone_contract_table_init(&compilation->contracts);
+    bone_ir_init(&compilation->ir);
 }
 
 static bool compile(Compilation *compilation, const char *text) {
     compilation_init(compilation);
-    return sol_source_from_text(&compilation->source, "test.sol", text)
-        && sol_lex(&compilation->source, &compilation->tokens,
+    return bone_source_from_text(&compilation->source, "test.bone", text)
+        && bone_lex(&compilation->source, &compilation->tokens,
             &compilation->diagnostics)
-        && sol_parse(&compilation->source, &compilation->tokens,
+        && bone_parse(&compilation->source, &compilation->tokens,
             &compilation->syntax, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_hir_lower(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_hir_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_type_check(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_type_check(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_effect_check(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_effect_check(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->diagnostics)
-        && !sol_diagnostics_has_errors(&compilation->diagnostics)
-        && sol_contract_lower(&compilation->source, &compilation->syntax,
+        && !bone_diagnostics_has_errors(&compilation->diagnostics)
+        && bone_contract_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->contracts, &compilation->diagnostics)
-        && sol_ir_lower(&compilation->source, &compilation->syntax,
+        && bone_ir_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->contracts, &compilation->ir, &compilation->diagnostics);
 }
 
 static void frontend_free(Compilation *compilation) {
-    sol_contract_table_free(&compilation->contracts);
-    sol_effect_table_free(&compilation->effects);
-    sol_type_table_free(&compilation->types);
-    sol_hir_module_free(&compilation->hir);
-    sol_syntax_tree_free(&compilation->syntax);
-    sol_tokens_free(&compilation->tokens);
-    sol_source_free(&compilation->source);
-    sol_diagnostics_free(&compilation->diagnostics);
+    bone_contract_table_free(&compilation->contracts);
+    bone_effect_table_free(&compilation->effects);
+    bone_type_table_free(&compilation->types);
+    bone_hir_module_free(&compilation->hir);
+    bone_syntax_tree_free(&compilation->syntax);
+    bone_tokens_free(&compilation->tokens);
+    bone_source_free(&compilation->source);
+    bone_diagnostics_free(&compilation->diagnostics);
 }
 
 static void compilation_free(Compilation *compilation) {
-    sol_ir_free(&compilation->ir);
+    bone_ir_free(&compilation->ir);
     frontend_free(compilation);
 }
 
@@ -94,52 +94,52 @@ static void test_pipeline_and_entry(void) {
         "private function helper() -> Bool { true }\n"
         "test \"decoded\\nlabel\" { helper() }\n"));
     CHECK(compilation.syntax.item_count == 2);
-    CHECK(compilation.syntax.items[1].kind == SOL_ITEM_TEST);
-    CHECK(compilation.types.definitions[1].kind == SOL_TYPE_BOOL);
+    CHECK(compilation.syntax.items[1].kind == BONE_ITEM_TEST);
+    CHECK(compilation.types.definitions[1].kind == BONE_TYPE_BOOL);
     CHECK(compilation.effects.functions[1].inferred);
     CHECK(compilation.contracts.obligation_count == 0);
-    CHECK(compilation.ir.definitions[1].kind == SOL_IR_DEFINITION_TEST);
+    CHECK(compilation.ir.definitions[1].kind == BONE_IR_DEFINITION_TEST);
     CHECK(compilation.ir.callables[
-        compilation.ir.definitions[1].callable].kind == SOL_IR_CALLABLE_TEST);
+        compilation.ir.definitions[1].callable].kind == BONE_IR_CALLABLE_TEST);
     CHECK(strcmp(compilation.ir.definitions[1].name, "decoded\nlabel") == 0);
 
-    SolIr ir = compilation.ir;
-    sol_ir_init(&compilation.ir);
+    BoneIr ir = compilation.ir;
+    bone_ir_init(&compilation.ir);
     frontend_free(&compilation);
-    SolInterpreterRequest request = {
+    BoneInterpreterRequest request = {
         .ir = &ir,
         .callable = ir.definitions[1].callable,
-        .definition = SOL_IR_NONE,
+        .definition = BONE_IR_NONE,
         .test_entry = true,
     };
-    SolInterpreterResult result;
-    CHECK(sol_interpret(&request, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL);
+    BoneInterpreterResult result;
+    CHECK(bone_interpret(&request, &result));
+    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL);
     CHECK(result.value.as.boolean);
-    sol_interpreter_result_free(&result);
+    bone_interpreter_result_free(&result);
     request.test_entry = false;
-    CHECK(!sol_interpret(&request, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
+    CHECK(!bone_interpret(&request, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
 
-    request.callable = SOL_IR_NONE;
+    request.callable = BONE_IR_NONE;
     request.definition = 1;
     request.test_entry = true;
-    CHECK(sol_interpret(&request, &result));
-    sol_interpreter_result_free(&result);
+    CHECK(bone_interpret(&request, &result));
+    bone_interpreter_result_free(&result);
     request.definition = 0;
-    CHECK(!sol_interpret(&request, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
+    CHECK(!bone_interpret(&request, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
     request.test_entry = false;
-    CHECK(sol_interpret(&request, &result));
-    sol_interpreter_result_free(&result);
+    CHECK(bone_interpret(&request, &result));
+    bone_interpreter_result_free(&result);
     request.definition = 1;
-    CHECK(!sol_interpret(&request, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    sol_interpreter_result_free(&result);
+    CHECK(!bone_interpret(&request, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
+    bone_interpreter_result_free(&result);
 
-    sol_ir_free(&ir);
+    bone_ir_free(&ir);
 }
 
 static void test_ordinary_function_value(void) {
@@ -153,16 +153,16 @@ static void test_ordinary_function_value(void) {
     bool found = false;
     for (size_t expression = 0; expression < compilation.ir.expression_count;
         ++expression) {
-        const SolIrExpression *entry = &compilation.ir.expressions[expression];
-        if (entry->kind != SOL_IR_EXPR_DEFINITION) continue;
-        SolIrDefinitionId definition = entry->as.definition;
+        const BoneIrExpression *entry = &compilation.ir.expressions[expression];
+        if (entry->kind != BONE_IR_EXPR_DEFINITION) continue;
+        BoneIrDefinitionId definition = entry->as.definition;
         if (definition < compilation.ir.definition_count
             && strcmp(compilation.ir.definitions[definition].name, "identity") == 0) {
             found = true;
             CHECK(compilation.ir.definitions[definition].kind
-                == SOL_IR_DEFINITION_FUNCTION);
+                == BONE_IR_DEFINITION_FUNCTION);
             CHECK(entry->type < compilation.ir.type_count);
-            CHECK(compilation.ir.types[entry->type].kind == SOL_IR_TYPE_FUNCTION);
+            CHECK(compilation.ir.types[entry->type].kind == BONE_IR_TYPE_FUNCTION);
         }
     }
     CHECK(found);
@@ -177,19 +177,19 @@ static void test_non_addressable_and_duplicates(void) {
         "test \"same\" true\n"
         "test \"same\" true\n"
         "private function bad() -> Bool { same() }\n";
-    CHECK(sol_source_from_text(&compilation.source, "duplicate.sol", text));
-    CHECK(sol_lex(&compilation.source, &compilation.tokens, &compilation.diagnostics));
-    CHECK(sol_parse(&compilation.source, &compilation.tokens,
+    CHECK(bone_source_from_text(&compilation.source, "duplicate.bone", text));
+    CHECK(bone_lex(&compilation.source, &compilation.tokens, &compilation.diagnostics));
+    CHECK(bone_parse(&compilation.source, &compilation.tokens,
         &compilation.syntax, &compilation.diagnostics));
-    CHECK(sol_hir_lower(&compilation.source, &compilation.syntax,
+    CHECK(bone_hir_lower(&compilation.source, &compilation.syntax,
         &compilation.hir, &compilation.diagnostics));
     bool duplicate = false;
     bool unresolved = false;
     for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
         duplicate = duplicate
-            || strcmp(compilation.diagnostics.items[index].code, "SOL-RESOLVE-001") == 0;
+            || strcmp(compilation.diagnostics.items[index].code, "BONE-RESOLVE-001") == 0;
         unresolved = unresolved
-            || strcmp(compilation.diagnostics.items[index].code, "SOL-RESOLVE-002") == 0;
+            || strcmp(compilation.diagnostics.items[index].code, "BONE-RESOLVE-002") == 0;
     }
     CHECK(duplicate);
     CHECK(unresolved);
@@ -204,14 +204,14 @@ static void test_parser_recovery_and_restrictions(void) {
         "public test \"modified\" true\n"
         "test 12\n"
         "test \"recovered\" true\n";
-    CHECK(sol_source_from_text(&compilation.source, "recovery.sol", text));
-    CHECK(sol_lex(&compilation.source, &compilation.tokens, &compilation.diagnostics));
-    CHECK(sol_parse(&compilation.source, &compilation.tokens,
+    CHECK(bone_source_from_text(&compilation.source, "recovery.bone", text));
+    CHECK(bone_lex(&compilation.source, &compilation.tokens, &compilation.diagnostics));
+    CHECK(bone_parse(&compilation.source, &compilation.tokens,
         &compilation.syntax, &compilation.diagnostics));
     CHECK(compilation.syntax.item_count == 2);
-    CHECK(compilation.syntax.items[0].kind == SOL_ITEM_TEST);
-    CHECK(compilation.syntax.items[1].kind == SOL_ITEM_TEST);
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+    CHECK(compilation.syntax.items[0].kind == BONE_ITEM_TEST);
+    CHECK(compilation.syntax.items[1].kind == BONE_ITEM_TEST);
+    CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     compilation_free(&compilation);
 }
 

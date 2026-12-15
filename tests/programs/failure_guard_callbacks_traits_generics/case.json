@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "function_value_succeeds",
@@ -118,7 +118,7 @@
       "args": ["7", "120"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_callbacks_traits_generics/main.sol:18:9: unhandled failure: QuotaError.exceeded(20)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_callbacks_traits_generics/main.bone:18:9: unhandled failure: QuotaError.exceeded(20)\n"
     }
   ]
 }

@@ -1,6 +1,6 @@
-type_recursive_values/rejected.sol:3:8: error[SOL-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
-type_recursive_values/rejected.sol:8:8: error[SOL-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
-type_recursive_values/rejected.sol:12:8: error[SOL-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
-type_recursive_values/rejected.sol:24:8: error[SOL-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
-type_recursive_values/rejected.sol:28:6: error[SOL-TYPE-031]: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
-type_recursive_values/rejected.sol:55:8: error[SOL-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+type_recursive_values/rejected.bone:3:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+type_recursive_values/rejected.bone:8:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+type_recursive_values/rejected.bone:12:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+type_recursive_values/rejected.bone:24:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+type_recursive_values/rejected.bone:28:6: error[BONE-TYPE-031]: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+type_recursive_values/rejected.bone:55:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative

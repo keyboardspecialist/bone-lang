@@ -1,4 +1,4 @@
-PASS "positive units are accepted" (example_unit_price_recovery/quantity.sol)
-PASS "zero units are rejected" (example_unit_price_recovery/quantity.sol)
-PASS "negative units are rejected" (example_unit_price_recovery/quantity.sol)
+PASS "positive units are accepted" (example_unit_price_recovery/quantity.bone)
+PASS "zero units are rejected" (example_unit_price_recovery/quantity.bone)
+PASS "negative units are rejected" (example_unit_price_recovery/quantity.bone)
 3 tests, 3 passed, 0 failed

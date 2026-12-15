@@ -1,5 +1,5 @@
 check: ok
 visible tests: 44 of 44 passed
 hidden tests: 124 of 126 passed
-  failed: change_tests.sol: the second fee is reported with the first and billed alone (None)
-  failed: change_tests.sol: a fee reaching the cap is billed for what it adds (None)
+  failed: change_tests.bone: the second fee is reported with the first and billed alone (None)
+  failed: change_tests.bone: a fee reaching the cap is billed for what it adds (None)

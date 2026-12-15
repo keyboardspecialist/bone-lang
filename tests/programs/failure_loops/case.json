@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "while_continue_on_glitch",
@@ -41,7 +41,7 @@
       "args": ["2", "9"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_loops/main.sol:14:20: unhandled failure: SensorError.sensor_off(10)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_loops/main.bone:14:20: unhandled failure: SensorError.sensor_off(10)\n"
     },
     {
       "name": "nested_inner_break",

@@ -1,10 +1,10 @@
-FAIL "depth exhausted" (test_declarations_independent/main.sol): runtime at test_declarations_independent/main.sol:10:16: call depth limit exceeded
-FAIL "depth available again" (test_declarations_independent/main.sol): runtime at test_declarations_independent/main.sol:10:16: call depth limit exceeded
-FAIL "allocation then overflow" (test_declarations_independent/main.sol): runtime at test_declarations_independent/main.sol:38:33: checked Int64 arithmetic overflow
-PASS "allocation after overflow" (test_declarations_independent/main.sol)
-FAIL "precondition violated" (test_declarations_independent/main.sol): runtime at test_declarations_independent/main.sol:25:12: requires contract was not satisfied
-PASS "records after precondition" (test_declarations_independent/main.sol)
-FAIL "evaluates to false" (test_declarations_independent/main.sol): evaluated to false
-FAIL "panic" (test_declarations_independent/main.sol): runtime at test_declarations_independent/main.sol:31:5: deliberate stop
-PASS "after panic" (test_declarations_independent/main.sol)
+FAIL "depth exhausted" (test_declarations_independent/main.bone): runtime at test_declarations_independent/main.bone:10:16: call depth limit exceeded
+FAIL "depth available again" (test_declarations_independent/main.bone): runtime at test_declarations_independent/main.bone:10:16: call depth limit exceeded
+FAIL "allocation then overflow" (test_declarations_independent/main.bone): runtime at test_declarations_independent/main.bone:38:33: checked Int64 arithmetic overflow
+PASS "allocation after overflow" (test_declarations_independent/main.bone)
+FAIL "precondition violated" (test_declarations_independent/main.bone): runtime at test_declarations_independent/main.bone:25:12: requires contract was not satisfied
+PASS "records after precondition" (test_declarations_independent/main.bone)
+FAIL "evaluates to false" (test_declarations_independent/main.bone): evaluated to false
+FAIL "panic" (test_declarations_independent/main.bone): runtime at test_declarations_independent/main.bone:31:5: deliberate stop
+PASS "after panic" (test_declarations_independent/main.bone)
 9 tests, 3 passed, 6 failed

@@ -1,8 +1,8 @@
-$ sol patch --dry-run <pristine copy> solution.patch
+$ bone patch --dry-run <pristine copy> solution.patch
 replaced function allocation.stock::by_priority  base fp:9be1df2131753786  new fp:288378da3489c5f9
-added    function allocation.stock::requested_units  in stock.sol  new fp:cc2bc224c43054a2
-added    function allocation.stock::served_before  in stock.sol  new fp:a883afea04f7a046
-dry run, would write ./stock.sol
+added    function allocation.stock::requested_units  in stock.bone  new fp:cc2bc224c43054a2
+added    function allocation.stock::served_before  in stock.bone  new fp:a883afea04f7a046
+dry run, would write ./stock.bone
 
 changed  function       allocation.stock::by_priority  (public)
     ensures added:       all index in 1 .. length(result) { result[index - 1].priority > result[index].priority || requested_units(result[index - 1]) <= requested_units(result[index]) }
@@ -79,9 +79,9 @@ reference solution with the task's hidden tests:
 }
 
 diff -ruN package solution:
-diff -ruN before/stock.sol after/stock.sol
---- before/stock.sol
-+++ after/stock.sol
+diff -ruN before/stock.bone after/stock.bone
+--- before/stock.bone
++++ after/stock.bone
 @@ -70,12 +70,33 @@
      return taken
  }

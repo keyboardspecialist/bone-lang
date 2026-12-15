@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "method_clauses_hold",
@@ -27,7 +27,7 @@
       "args": ["3", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] method_contracts/main.sol:38:15: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] method_contracts/main.bone:38:15: ensures contract was not satisfied\n"
     },
     {
       "name": "method_measure_holds",
@@ -48,7 +48,7 @@
       "args": ["5", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] method_contracts/main.sol:74:17: decreases measure did not get smaller\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] method_contracts/main.bone:74:17: decreases measure did not get smaller\n"
     }
   ]
 }

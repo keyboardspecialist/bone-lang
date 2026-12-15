@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "read_first",
@@ -20,42 +20,42 @@
       "args": ["0", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index 3 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:14:28: index 3 is out of range for a list of length 3\n"
     },
     {
       "name": "read_negative",
       "args": ["0", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index -1 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:14:28: index -1 is out of range for a list of length 3\n"
     },
     {
       "name": "read_largest_index",
       "args": ["0", "9223372036854775807"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index 9223372036854775807 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:14:28: index 9223372036854775807 is out of range for a list of length 3\n"
     },
     {
       "name": "read_least_index",
       "args": ["0", "-9223372036854775808"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index -9223372036854775808 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:14:28: index -9223372036854775808 is out of range for a list of length 3\n"
     },
     {
       "name": "read_empty",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:15:28: index 0 is out of range for a list of length 0\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:15:28: index 0 is out of range for a list of length 0\n"
     },
     {
       "name": "read_empty_negative",
       "args": ["1", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:15:28: index -1 is out of range for a list of length 0\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:15:28: index -1 is out of range for a list of length 0\n"
     },
     {
       "name": "write_last",
@@ -69,21 +69,21 @@
       "args": ["2", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:17:9: index 3 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:17:9: index 3 is out of range for a list of length 3\n"
     },
     {
       "name": "write_negative",
       "args": ["2", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:17:9: index -1 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:17:9: index -1 is out of range for a list of length 3\n"
     },
     {
       "name": "write_largest_index",
       "args": ["2", "9223372036854775807"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:17:9: index 9223372036854775807 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:17:9: index 9223372036854775807 is out of range for a list of length 3\n"
     },
     {
       "name": "compound_first",
@@ -97,14 +97,14 @@
       "args": ["3", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:21:9: index 3 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:21:9: index 3 is out of range for a list of length 3\n"
     },
     {
       "name": "compound_least_index",
       "args": ["3", "-9223372036854775808"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:21:9: index -9223372036854775808 is out of range for a list of length 3\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:21:9: index -9223372036854775808 is out of range for a list of length 3\n"
     },
     {
       "name": "inner_read",
@@ -118,21 +118,21 @@
       "args": ["4", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:24:28: index 1 is out of range for a list of length 1\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:24:28: index 1 is out of range for a list of length 1\n"
     },
     {
       "name": "outer_write_past_the_end",
       "args": ["5", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:26:9: index 2 is out of range for a list of length 2\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:26:9: index 2 is out of range for a list of length 2\n"
     },
     {
       "name": "outer_write_negative",
       "args": ["5", "-2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:26:9: index -2 is out of range for a list of length 2\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:26:9: index -2 is out of range for a list of length 2\n"
     },
     {
       "name": "field_compound",
@@ -146,21 +146,21 @@
       "args": ["6", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:30:9: index 1 is out of range for a list of length 1\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:30:9: index 1 is out of range for a list of length 1\n"
     },
     {
       "name": "nested_read_outer_fails",
       "args": ["7", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:34:12: index 2 is out of range for a list of length 2\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:34:12: index 2 is out of range for a list of length 2\n"
     },
     {
       "name": "nested_read_inner_fails",
       "args": ["7", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:34:12: index 1 is out of range for a list of length 1\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.bone:34:12: index 1 is out of range for a list of length 1\n"
     }
   ]
 }

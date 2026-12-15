@@ -1,12 +1,12 @@
-$ sol test .
-PASS "spans that only touch do not overlap" (./tests.sol)
-PASS "clock times are read and written" (./tests.sol)
-PASS "a clock time with too many minutes is out of range" (./tests.sol)
-FAIL "bookings get increasing ids" (./tests.sol): runtime at ./calendar.sol:59:5: ensures contract was not satisfied
-FAIL "an overlapping booking is refused" (./tests.sol): runtime at ./calendar.sol:59:5: ensures contract was not satisfied
-PASS "cancelling an unknown booking fails" (./tests.sol)
-FAIL "the schedule is in time order" (./tests.sol): runtime at ./calendar.sol:59:5: ensures contract was not satisfied
-FAIL "free spans fill the gaps" (./tests.sol): runtime at ./calendar.sol:59:5: ensures contract was not satisfied
-FAIL "commands produce a report" (./tests.sol): runtime at ./calendar.sol:59:5: ensures contract was not satisfied
-PASS "an unknown command is reported" (./tests.sol)
+$ bone test .
+PASS "spans that only touch do not overlap" (./tests.bone)
+PASS "clock times are read and written" (./tests.bone)
+PASS "a clock time with too many minutes is out of range" (./tests.bone)
+FAIL "bookings get increasing ids" (./tests.bone): runtime at ./calendar.bone:59:5: ensures contract was not satisfied
+FAIL "an overlapping booking is refused" (./tests.bone): runtime at ./calendar.bone:59:5: ensures contract was not satisfied
+PASS "cancelling an unknown booking fails" (./tests.bone)
+FAIL "the schedule is in time order" (./tests.bone): runtime at ./calendar.bone:59:5: ensures contract was not satisfied
+FAIL "free spans fill the gaps" (./tests.bone): runtime at ./calendar.bone:59:5: ensures contract was not satisfied
+FAIL "commands produce a report" (./tests.bone): runtime at ./calendar.bone:59:5: ensures contract was not satisfied
+PASS "an unknown command is reported" (./tests.bone)
 10 tests, 5 passed, 5 failed

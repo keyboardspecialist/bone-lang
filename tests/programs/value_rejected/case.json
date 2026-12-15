@@ -3,87 +3,87 @@
   "runs": [
     {
       "name": "assign_distinct",
-      "program": "assign_distinct.sol",
+      "program": "assign_distinct.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/assign_distinct.sol:18:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "value_rejected/assign_distinct.bone:18:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "assign_field_through_value",
-      "program": "assign_field_through_value.sol",
+      "program": "assign_field_through_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/assign_field_through_value.sol:18:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "value_rejected/assign_field_through_value.bone:18:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "assign_refined",
-      "program": "assign_refined.sol",
+      "program": "assign_refined.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/assign_refined.sol:18:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "value_rejected/assign_refined.bone:18:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "called",
-      "program": "called.sol",
+      "program": "called.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/called.sol:17:12: error[SOL-TYPE-010]: expression is not callable\n"
+      "stderr": "value_rejected/called.bone:17:12: error[BONE-TYPE-010]: expression is not callable\n"
     },
     {
       "name": "compound_assign_inout",
-      "program": "compound_assign_inout.sol",
+      "program": "compound_assign_inout.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/compound_assign_inout.sol:17:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "value_rejected/compound_assign_inout.bone:17:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "on_enum",
-      "program": "on_enum.sol",
+      "program": "on_enum.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/on_enum.sol:17:18: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
+      "stderr": "value_rejected/on_enum.bone:17:18: error[BONE-TYPE-021]: no trait method candidate for receiver type\n"
     },
     {
       "name": "on_int64",
-      "program": "on_int64.sol",
+      "program": "on_int64.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/on_int64.sol:17:12: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
+      "stderr": "value_rejected/on_int64.bone:17:12: error[BONE-TYPE-021]: no trait method candidate for receiver type\n"
     },
     {
       "name": "on_option",
-      "program": "on_option.sol",
+      "program": "on_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/on_option.sol:17:18: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
+      "stderr": "value_rejected/on_option.bone:17:18: error[BONE-TYPE-021]: no trait method candidate for receiver type\n"
     },
     {
       "name": "on_record",
-      "program": "on_record.sol",
+      "program": "on_record.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/on_record.sol:17:18: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
+      "stderr": "value_rejected/on_record.bone:17:18: error[BONE-TYPE-021]: no trait method candidate for receiver type\n"
     },
     {
       "name": "on_text_literal",
-      "program": "on_text_literal.sol",
+      "program": "on_text_literal.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/on_text_literal.sol:17:19: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
+      "stderr": "value_rejected/on_text_literal.bone:17:19: error[BONE-TYPE-021]: no trait method candidate for receiver type\n"
     },
     {
       "name": "text_append_through_value",
-      "program": "text_append_through_value.sol",
+      "program": "text_append_through_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/text_append_through_value.sol:20:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+      "stderr": "value_rejected/text_append_through_value.bone:20:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
     },
     {
       "name": "wrong_type_used",
-      "program": "wrong_type_used.sol",
+      "program": "wrong_type_used.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_rejected/wrong_type_used.sol:17:5: error[SOL-TYPE-004]: return type mismatch: expected Text, found Int64\n"
+      "stderr": "value_rejected/wrong_type_used.bone:17:5: error[BONE-TYPE-004]: return type mismatch: expected Text, found Int64\n"
     }
   ]
 }

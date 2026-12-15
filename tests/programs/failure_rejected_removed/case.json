@@ -3,34 +3,34 @@
   "runs": [
     {
       "name": "ok_err",
-      "program": "ok_err.sol",
+      "program": "ok_err.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "outcome_qualifiers",
-      "program": "outcome_qualifiers.sol",
+      "program": "outcome_qualifiers.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "question_operator",
-      "program": "question_operator.sol",
+      "program": "question_operator.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "reserved_words",
-      "program": "reserved_words.sol",
+      "program": "reserved_words.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "result_type",
-      "program": "result_type.sol",
+      "program": "result_type.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_removed/result_type.sol:7:34: error[SOL-TYPE-009]: generic type application has incorrect arity or constructor\n"
+      "stderr": "failure_rejected_removed/result_type.bone:7:34: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor\n"
     }
   ]
 }

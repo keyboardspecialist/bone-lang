@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "none",
@@ -41,7 +41,7 @@
       "args": ["-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_many_entries/main.sol:7:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] map_many_entries/main.bone:7:12: requires contract was not satisfied\n"
     }
   ]
 }

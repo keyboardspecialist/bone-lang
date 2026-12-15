@@ -2,7 +2,7 @@
 
 All 160 runs of the [protocol](PROTOCOL.md): twenty changes to two packages of
 about 3,500 lines each, reviewed by Claude Opus and Claude Haiku, twice each,
-once from the source and a text diff (Source arm) and once from the `sol diff`
+once from the source and a text diff (Source arm) and once from the `bone diff`
 report, the contract view and a `show` tool (Contract arm). Reports come from
 compiler commit `ee1f0e9`. Every answer, every `show` call, the token counts
 and the audit are in [`results/`](results/).
@@ -29,7 +29,7 @@ A negative gap means the Contract arm did better.
 
 Neither arm read the package. A reviewer with a text diff reads the diff and
 searches the source for what it touches; that is already a small surface,
-about the size of the `sol diff` report. On review of a change, the report did
+about the size of the `bone diff` report. On review of a change, the report did
 not replace reading code with something cheaper; it replaced one small
 reading with another of the same size.
 
@@ -140,7 +140,7 @@ a few percent of the package.
   [`results/recovered.json`](results/recovered.json). Every other run wrote
   its own answer.
 - All 160 runs are scored. None was repeated for any reason.
-- Subjects could tell they were part of an experiment on `sol diff` (item 7):
+- Subjects could tell they were part of an experiment on `bone diff` (item 7):
   the session context names the branch and recent commits.
 
 ## Limits

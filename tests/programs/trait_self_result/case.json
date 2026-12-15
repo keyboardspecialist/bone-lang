@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "positive",
@@ -20,7 +20,7 @@
       "args": ["9223372036854775807"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] trait_self_result/main.sol:23:34: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] trait_self_result/main.bone:23:34: checked Int64 arithmetic overflow\n"
     }
   ]
 }

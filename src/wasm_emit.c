@@ -8,22 +8,22 @@
 #include <string.h>
 
 /*
- * Module-level part of the Sol -> Wasm emitter: the instance worklist, static
+ * Module-level part of the Bone -> Wasm emitter: the instance worklist, static
  * data, entry wrappers, and serialization. The runtime routines every module
  * carries live in wasm_emit_runtime.c, concrete types and structural equality
- * in wasm_emit_types.c, and the lowering of Sol constructs in wasm_emit_body.c.
+ * in wasm_emit_types.c, and the lowering of Bone constructs in wasm_emit_body.c.
  */
 
-#define GLOBAL_DEPTH SOL_WASM_GLOBAL_DEPTH
-#define GLOBAL_HEAP SOL_WASM_GLOBAL_HEAP
+#define GLOBAL_DEPTH BONE_WASM_GLOBAL_DEPTH
+#define GLOBAL_HEAP BONE_WASM_GLOBAL_HEAP
 #define WASM_PAGE_BYTES 65536u
 #define DEFAULT_MEMORY_PAGE_LIMIT 16384u
 
-static void sol_wasm_module_init(SolWasmModule *module) {
+static void bone_wasm_module_init(BoneWasmModule *module) {
     if (module != NULL) memset(module, 0, sizeof(*module));
 }
 
-void sol_wasm_module_free(SolWasmModule *module) {
+void bone_wasm_module_free(BoneWasmModule *module) {
     if (module == NULL) return;
     for (size_t index = 0; index < module->export_count; ++index) {
         free(module->exports[index]);
@@ -35,18 +35,18 @@ void sol_wasm_module_free(SolWasmModule *module) {
 
 /* Diagnostics */
 
-SolWasmExpr sol_wasm_unsupported(SolWasmEmitter *emitter, SolSpan span, const char *what) {
+BoneWasmExpr bone_wasm_unsupported(BoneWasmEmitter *emitter, BoneSpan span, const char *what) {
     emitter->failed = true;
-    (void)sol_diagnostics_add(emitter->diagnostics, SOL_WASM_UNSUPPORTED_CODE,
-        SOL_SEVERITY_ERROR, span, "%s is not yet supported by the Wasm backend", what);
+    (void)bone_diagnostics_add(emitter->diagnostics, BONE_WASM_UNSUPPORTED_CODE,
+        BONE_SEVERITY_ERROR, span, "%s is not yet supported by the Wasm backend", what);
     return BinaryenUnreachable(emitter->module);
 }
 
-SolWasmExpr sol_wasm_internal_error(SolWasmEmitter *emitter, const char *message) {
+BoneWasmExpr bone_wasm_internal_error(BoneWasmEmitter *emitter, const char *message) {
     /* One internal error is enough; later ones are usually consequences. */
     if (!emitter->failed) {
-        (void)sol_diagnostics_add(emitter->diagnostics, SOL_WASM_INTERNAL_CODE,
-            SOL_SEVERITY_ERROR, (SolSpan){0, 0},
+        (void)bone_diagnostics_add(emitter->diagnostics, BONE_WASM_INTERNAL_CODE,
+            BONE_SEVERITY_ERROR, (BoneSpan){0, 0},
             "internal Wasm backend error: %s", message);
     }
     emitter->failed = true;
@@ -55,40 +55,40 @@ SolWasmExpr sol_wasm_internal_error(SolWasmEmitter *emitter, const char *message
 
 /* Small builders */
 
-SolWasmExpr sol_wasm_i32(SolWasmEmitter *emitter, int32_t value) {
+BoneWasmExpr bone_wasm_i32(BoneWasmEmitter *emitter, int32_t value) {
     return BinaryenConst(emitter->module, BinaryenLiteralInt32(value));
 }
 
-SolWasmExpr sol_wasm_i64(SolWasmEmitter *emitter, int64_t value) {
+BoneWasmExpr bone_wasm_i64(BoneWasmEmitter *emitter, int64_t value) {
     return BinaryenConst(emitter->module, BinaryenLiteralInt64(value));
 }
 
-SolWasmExpr sol_wasm_offset(SolWasmEmitter *emitter, size_t offset) {
-    return sol_wasm_i32(emitter, offset > INT32_MAX ? INT32_MAX : (int32_t)offset);
+BoneWasmExpr bone_wasm_offset(BoneWasmEmitter *emitter, size_t offset) {
+    return bone_wasm_i32(emitter, offset > INT32_MAX ? INT32_MAX : (int32_t)offset);
 }
 
-static SolWasmExpr address_of(SolWasmEmitter *emitter, SolWasmExpr object) {
+static BoneWasmExpr address_of(BoneWasmEmitter *emitter, BoneWasmExpr object) {
     return BinaryenUnary(emitter->module, BinaryenWrapInt64(), object);
 }
 
-SolWasmExpr sol_wasm_load(SolWasmEmitter *emitter, SolWasmExpr object, size_t slot) {
+BoneWasmExpr bone_wasm_load(BoneWasmEmitter *emitter, BoneWasmExpr object, size_t slot) {
     return BinaryenLoad(emitter->module, 8, false, (uint32_t)(8 * slot), 0,
-        BinaryenTypeInt64(), address_of(emitter, object), SOL_WASM_MEMORY);
+        BinaryenTypeInt64(), address_of(emitter, object), BONE_WASM_MEMORY);
 }
 
-SolWasmExpr sol_wasm_store(SolWasmEmitter *emitter, SolWasmExpr object, size_t slot,
-    SolWasmExpr value) {
+BoneWasmExpr bone_wasm_store(BoneWasmEmitter *emitter, BoneWasmExpr object, size_t slot,
+    BoneWasmExpr value) {
     return BinaryenStore(emitter->module, 8, (uint32_t)(8 * slot), 0,
-        address_of(emitter, object), value, BinaryenTypeInt64(), SOL_WASM_MEMORY);
+        address_of(emitter, object), value, BinaryenTypeInt64(), BONE_WASM_MEMORY);
 }
 
-bool sol_wasm_list_push(SolWasmEmitter *emitter, SolWasmExprList *list, SolWasmExpr item) {
+bool bone_wasm_list_push(BoneWasmEmitter *emitter, BoneWasmExprList *list, BoneWasmExpr item) {
     if (list->count == list->capacity) {
         size_t capacity = list->capacity == 0 ? 8 : list->capacity * 2;
-        SolWasmExpr *items = capacity > SIZE_MAX / sizeof(*items) ? NULL
+        BoneWasmExpr *items = capacity > SIZE_MAX / sizeof(*items) ? NULL
             : realloc(list->items, capacity * sizeof(*items));
         if (items == NULL) {
-            (void)sol_wasm_internal_error(emitter, "out of memory");
+            (void)bone_wasm_internal_error(emitter, "out of memory");
             return false;
         }
         list->items = items;
@@ -98,16 +98,16 @@ bool sol_wasm_list_push(SolWasmEmitter *emitter, SolWasmExprList *list, SolWasmE
     return true;
 }
 
-void sol_wasm_list_free(SolWasmExprList *list) {
+void bone_wasm_list_free(BoneWasmExprList *list) {
     free(list->items);
     memset(list, 0, sizeof(*list));
 }
 
 /* Static data */
 
-static bool data_reserve(SolWasmEmitter *emitter, size_t bytes) {
-    if (bytes > UINT32_MAX - SOL_WASM_STATIC_BASE - emitter->data_length) {
-        (void)sol_wasm_internal_error(emitter, "static data exceeds the 32-bit address space");
+static bool data_reserve(BoneWasmEmitter *emitter, size_t bytes) {
+    if (bytes > UINT32_MAX - BONE_WASM_STATIC_BASE - emitter->data_length) {
+        (void)bone_wasm_internal_error(emitter, "static data exceeds the 32-bit address space");
         return false;
     }
     size_t required = emitter->data_length + bytes;
@@ -116,7 +116,7 @@ static bool data_reserve(SolWasmEmitter *emitter, size_t bytes) {
     while (capacity < required) capacity *= 2;
     uint8_t *data = realloc(emitter->data, capacity);
     if (data == NULL) {
-        (void)sol_wasm_internal_error(emitter, "out of memory");
+        (void)bone_wasm_internal_error(emitter, "out of memory");
         return false;
     }
     emitter->data = data;
@@ -124,16 +124,16 @@ static bool data_reserve(SolWasmEmitter *emitter, size_t bytes) {
     return true;
 }
 
-static void data_put_i64(SolWasmEmitter *emitter, uint64_t value) {
+static void data_put_i64(BoneWasmEmitter *emitter, uint64_t value) {
     for (size_t byte = 0; byte < 8; ++byte) {
         emitter->data[emitter->data_length++] = (uint8_t)(value >> (8 * byte));
     }
 }
 
-size_t sol_wasm_static_text(SolWasmEmitter *emitter, const char *bytes, size_t length) {
+size_t bone_wasm_static_text(BoneWasmEmitter *emitter, const char *bytes, size_t length) {
     for (size_t index = 0; index < emitter->text_count; ++index) {
-        const SolWasmStaticText *text = &emitter->texts[index];
-        size_t start = text->address - SOL_WASM_STATIC_BASE + 8;
+        const BoneWasmStaticText *text = &emitter->texts[index];
+        size_t start = text->address - BONE_WASM_STATIC_BASE + 8;
         if (text->length == length
             && (length == 0 || memcmp(emitter->data + start, bytes, length) == 0)) {
             return text->address;
@@ -141,10 +141,10 @@ size_t sol_wasm_static_text(SolWasmEmitter *emitter, const char *bytes, size_t l
     }
     if (emitter->text_count == emitter->text_capacity) {
         size_t capacity = emitter->text_capacity == 0 ? 16 : emitter->text_capacity * 2;
-        SolWasmStaticText *texts = capacity > SIZE_MAX / sizeof(*texts) ? NULL
+        BoneWasmStaticText *texts = capacity > SIZE_MAX / sizeof(*texts) ? NULL
             : realloc(emitter->texts, capacity * sizeof(*texts));
         if (texts == NULL) {
-            (void)sol_wasm_internal_error(emitter, "out of memory");
+            (void)bone_wasm_internal_error(emitter, "out of memory");
             return 0;
         }
         emitter->texts = texts;
@@ -153,22 +153,22 @@ size_t sol_wasm_static_text(SolWasmEmitter *emitter, const char *bytes, size_t l
     /* [length: i64][bytes...], padded so every object starts 8-aligned. */
     size_t padded = length > SIZE_MAX - 7 ? SIZE_MAX : (length + 7) & ~(size_t)7;
     if (padded > UINT32_MAX || !data_reserve(emitter, 8 + padded)) return 0;
-    size_t address = SOL_WASM_STATIC_BASE + emitter->data_length;
+    size_t address = BONE_WASM_STATIC_BASE + emitter->data_length;
     data_put_i64(emitter, (uint64_t)length);
     if (length != 0) memcpy(emitter->data + emitter->data_length, bytes, length);
     memset(emitter->data + emitter->data_length + length, 0, padded - length);
     emitter->data_length += padded;
-    emitter->texts[emitter->text_count++] = (SolWasmStaticText){address, length};
+    emitter->texts[emitter->text_count++] = (BoneWasmStaticText){address, length};
     return address;
 }
 
-size_t sol_wasm_static_tag(SolWasmEmitter *emitter, size_t tag) {
+size_t bone_wasm_static_tag(BoneWasmEmitter *emitter, size_t tag) {
     if (tag >= emitter->tag_object_count) {
         size_t count = tag + 1;
         size_t *objects = count > SIZE_MAX / sizeof(*objects) ? NULL
             : realloc(emitter->tag_objects, count * sizeof(*objects));
         if (objects == NULL) {
-            (void)sol_wasm_internal_error(emitter, "out of memory");
+            (void)bone_wasm_internal_error(emitter, "out of memory");
             return 0;
         }
         for (size_t index = emitter->tag_object_count; index < count; ++index) {
@@ -178,7 +178,7 @@ size_t sol_wasm_static_tag(SolWasmEmitter *emitter, size_t tag) {
         emitter->tag_object_count = count;
     }
     if (emitter->tag_objects[tag] == 0 && data_reserve(emitter, 8)) {
-        emitter->tag_objects[tag] = SOL_WASM_STATIC_BASE + emitter->data_length;
+        emitter->tag_objects[tag] = BONE_WASM_STATIC_BASE + emitter->data_length;
         data_put_i64(emitter, (uint64_t)tag);
     }
     return emitter->tag_objects[tag];
@@ -192,15 +192,15 @@ static void *copy_items(const void *items, size_t count, size_t size) {
     return copy;
 }
 
-static const char *unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
-    SolIrCallableId callable, const SolWasmTypeId *type_arguments,
-    size_t type_argument_count, const SolWasmEvidence *evidence, size_t evidence_count) {
+static const char *unit(BoneWasmEmitter *emitter, BoneWasmUnitKind kind,
+    BoneIrCallableId callable, const BoneWasmTypeId *type_arguments,
+    size_t type_argument_count, const BoneWasmEvidence *evidence, size_t evidence_count) {
     static const char *const prefixes[] = {
-        [SOL_WASM_UNIT_BODY] = "", [SOL_WASM_UNIT_OPERATION] = "op.",
-        [SOL_WASM_UNIT_VALUE] = "fn.", [SOL_WASM_UNIT_REFINEMENT] = "check.",
+        [BONE_WASM_UNIT_BODY] = "", [BONE_WASM_UNIT_OPERATION] = "op.",
+        [BONE_WASM_UNIT_VALUE] = "fn.", [BONE_WASM_UNIT_REFINEMENT] = "check.",
     };
     for (size_t index = 0; index < emitter->instance_count; ++index) {
-        const SolWasmInstance *instance = &emitter->instances[index];
+        const BoneWasmInstance *instance = &emitter->instances[index];
         if (instance->kind == kind && instance->callable == callable
             && instance->type_argument_count == type_argument_count
             && instance->evidence_count == evidence_count
@@ -214,16 +214,16 @@ static const char *unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
     if (emitter->instance_count == emitter->instance_capacity) {
         size_t capacity = emitter->instance_capacity == 0
             ? 16 : emitter->instance_capacity * 2;
-        SolWasmInstance *instances = capacity > SIZE_MAX / sizeof(*instances) ? NULL
+        BoneWasmInstance *instances = capacity > SIZE_MAX / sizeof(*instances) ? NULL
             : realloc(emitter->instances, capacity * sizeof(*instances));
         if (instances == NULL) {
-            (void)sol_wasm_internal_error(emitter, "out of memory");
-            return "sol:missing";
+            (void)bone_wasm_internal_error(emitter, "out of memory");
+            return "bone:missing";
         }
         emitter->instances = instances;
         emitter->instance_capacity = capacity;
     }
-    SolWasmInstance *instance = &emitter->instances[emitter->instance_count];
+    BoneWasmInstance *instance = &emitter->instances[emitter->instance_count];
     memset(instance, 0, sizeof(*instance));
     instance->kind = kind;
     instance->callable = callable;
@@ -238,32 +238,32 @@ static const char *unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
         || (evidence_count != 0 && instance->evidence == NULL)) {
         free(instance->type_arguments);
         free(instance->evidence);
-        (void)sol_wasm_internal_error(emitter, "out of memory");
-        return "sol:missing";
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+        return "bone:missing";
     }
     instance->type_argument_count = type_argument_count;
     instance->evidence_count = evidence_count;
     (void)snprintf(instance->name, sizeof(instance->name), "%s%.26s#%zu", prefixes[kind],
-        kind == SOL_WASM_UNIT_REFINEMENT ? emitter->ir->definitions[callable].name
+        kind == BONE_WASM_UNIT_REFINEMENT ? emitter->ir->definitions[callable].name
             : emitter->ir->callables[callable].name, emitter->instance_count);
     ++emitter->instance_count;
     /* Binaryen interns names, so the caller may use this before any regrowth. */
     return instance->name;
 }
 
-const char *sol_wasm_unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
-    SolIrCallableId callable) {
+const char *bone_wasm_unit(BoneWasmEmitter *emitter, BoneWasmUnitKind kind,
+    BoneIrCallableId callable) {
     return unit(emitter, kind, callable, NULL, 0, NULL, 0);
 }
 
-const char *sol_wasm_generic_unit(SolWasmEmitter *emitter, SolIrCallableId callable,
-    const SolWasmTypeId *type_arguments, size_t type_argument_count,
-    const SolWasmEvidence *evidence, size_t evidence_count) {
-    return unit(emitter, SOL_WASM_UNIT_BODY, callable, type_arguments,
+const char *bone_wasm_generic_unit(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    const BoneWasmTypeId *type_arguments, size_t type_argument_count,
+    const BoneWasmEvidence *evidence, size_t evidence_count) {
+    return unit(emitter, BONE_WASM_UNIT_BODY, callable, type_arguments,
         type_argument_count, evidence, evidence_count);
 }
 
-size_t sol_wasm_table_index(SolWasmEmitter *emitter, const char *function) {
+size_t bone_wasm_table_index(BoneWasmEmitter *emitter, const char *function) {
     for (size_t index = 0; index < emitter->table_count; ++index) {
         if (strcmp(emitter->table[index], function) == 0) return index;
     }
@@ -276,7 +276,7 @@ size_t sol_wasm_table_index(SolWasmEmitter *emitter, const char *function) {
         if (table != NULL) emitter->table = table;
         if (values != NULL) emitter->table_values = values;
         if (table == NULL || values == NULL) {
-            (void)sol_wasm_internal_error(emitter, "out of memory");
+            (void)bone_wasm_internal_error(emitter, "out of memory");
             return 0;
         }
         emitter->table_capacity = capacity;
@@ -287,20 +287,20 @@ size_t sol_wasm_table_index(SolWasmEmitter *emitter, const char *function) {
     return emitter->table_count++;
 }
 
-size_t sol_wasm_static_function(SolWasmEmitter *emitter, size_t table_index) {
+size_t bone_wasm_static_function(BoneWasmEmitter *emitter, size_t table_index) {
     if (table_index >= emitter->table_count) return 0;
     if (emitter->table_values[table_index] == 0 && data_reserve(emitter, 16)) {
-        emitter->table_values[table_index] = SOL_WASM_STATIC_BASE + emitter->data_length;
+        emitter->table_values[table_index] = BONE_WASM_STATIC_BASE + emitter->data_length;
         data_put_i64(emitter, (uint64_t)table_index);
         data_put_i64(emitter, 0);
     }
     return emitter->table_values[table_index];
 }
 
-const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation,
-    SolSpan span) {
-    const SolIr *ir = emitter->ir;
-    const SolIrCallable *callable = &ir->callables[operation];
+const char *bone_wasm_import(BoneWasmEmitter *emitter, BoneIrCallableId operation,
+    BoneSpan span) {
+    const BoneIr *ir = emitter->ir;
+    const BoneIrCallable *callable = &ir->callables[operation];
     for (size_t index = 0; index < emitter->import_count; ++index) {
         if (emitter->imports[index].operation == operation) {
             return emitter->imports[index].name;
@@ -311,7 +311,7 @@ const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation,
     char *name = malloc(length);
     if (emitter->import_count == emitter->import_capacity && name != NULL) {
         size_t capacity = emitter->import_capacity == 0 ? 8 : emitter->import_capacity * 2;
-        SolWasmImport *imports = capacity > SIZE_MAX / sizeof(*imports) ? NULL
+        BoneWasmImport *imports = capacity > SIZE_MAX / sizeof(*imports) ? NULL
             : realloc(emitter->imports, capacity * sizeof(*imports));
         if (imports != NULL) {
             emitter->imports = imports;
@@ -320,14 +320,14 @@ const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation,
     }
     if (name == NULL || emitter->import_count == emitter->import_capacity) {
         free(name);
-        (void)sol_wasm_internal_error(emitter, "out of memory");
-        return "sol:missing";
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+        return "bone:missing";
     }
     (void)snprintf(name, length, "%s.%s", capability, callable->name);
     for (size_t index = 0; index < emitter->import_count; ++index) {
         if (strcmp(emitter->imports[index].name, name) == 0) {
             /* Imports are named <Capability>.<operation>, which must be unique. */
-            (void)sol_wasm_unsupported(emitter, span,
+            (void)bone_wasm_unsupported(emitter, span,
                 "two host capabilities with the same name and operation");
         }
     }
@@ -335,29 +335,29 @@ const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation,
     BinaryenType *types = malloc(parameter_count * sizeof(*types));
     if (types == NULL) {
         free(name);
-        (void)sol_wasm_internal_error(emitter, "out of memory");
-        return "sol:missing";
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+        return "bone:missing";
     }
     for (size_t index = 0; index < parameter_count; ++index) types[index] = BinaryenTypeInt64();
     /* The import's internal name is its external one. */
-    BinaryenAddFunctionImport(emitter->module, name, SOL_WASM_IMPORT_MODULE, name,
+    BinaryenAddFunctionImport(emitter->module, name, BONE_WASM_IMPORT_MODULE, name,
         BinaryenTypeCreate(types, (BinaryenIndex)parameter_count), BinaryenTypeInt64());
     free(types);
-    emitter->imports[emitter->import_count] = (SolWasmImport){
+    emitter->imports[emitter->import_count] = (BoneWasmImport){
         .operation = operation, .name = name,
     };
     return emitter->imports[emitter->import_count++].name;
 }
 
 /* The import the entry calls for each of its data parameters. */
-static const char *argument_import(SolWasmEmitter *emitter) {
+static const char *argument_import(BoneWasmEmitter *emitter) {
     for (size_t index = 0; index < emitter->import_count; ++index) {
-        if (emitter->imports[index].operation == SOL_IR_NONE) return emitter->imports[index].name;
+        if (emitter->imports[index].operation == BONE_IR_NONE) return emitter->imports[index].name;
     }
-    char *name = malloc(sizeof(SOL_WASM_IMPORT_ARGUMENT));
+    char *name = malloc(sizeof(BONE_WASM_IMPORT_ARGUMENT));
     if (emitter->import_count == emitter->import_capacity && name != NULL) {
         size_t capacity = emitter->import_capacity == 0 ? 8 : emitter->import_capacity * 2;
-        SolWasmImport *imports = realloc(emitter->imports, capacity * sizeof(*imports));
+        BoneWasmImport *imports = realloc(emitter->imports, capacity * sizeof(*imports));
         if (imports != NULL) {
             emitter->imports = imports;
             emitter->import_capacity = capacity;
@@ -365,36 +365,36 @@ static const char *argument_import(SolWasmEmitter *emitter) {
     }
     if (name == NULL || emitter->import_count == emitter->import_capacity) {
         free(name);
-        (void)sol_wasm_internal_error(emitter, "out of memory");
-        return "sol:missing";
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+        return "bone:missing";
     }
-    memcpy(name, SOL_WASM_IMPORT_ARGUMENT, sizeof(SOL_WASM_IMPORT_ARGUMENT));
+    memcpy(name, BONE_WASM_IMPORT_ARGUMENT, sizeof(BONE_WASM_IMPORT_ARGUMENT));
     BinaryenType position = BinaryenTypeInt64();
-    BinaryenAddFunctionImport(emitter->module, name, SOL_WASM_IMPORT_MODULE, name,
+    BinaryenAddFunctionImport(emitter->module, name, BONE_WASM_IMPORT_MODULE, name,
         BinaryenTypeCreate(&position, 1), BinaryenTypeInt64());
-    emitter->imports[emitter->import_count] = (SolWasmImport){
-        .operation = SOL_IR_NONE, .name = name,
+    emitter->imports[emitter->import_count] = (BoneWasmImport){
+        .operation = BONE_IR_NONE, .name = name,
     };
     return emitter->imports[emitter->import_count++].name;
 }
 
-static void emit_unit(SolWasmEmitter *emitter, size_t index) {
+static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
     /* The unit array may move while this function's callees are queued. */
-    SolWasmInstance instance = emitter->instances[index];
-    const SolIr *ir = emitter->ir;
+    BoneWasmInstance instance = emitter->instances[index];
+    const BoneIr *ir = emitter->ir;
     /* A predicate check belongs to no callable; it takes one value. */
-    bool refinement = instance.kind == SOL_WASM_UNIT_REFINEMENT;
-    static const SolIrCallable checked = {
-        .receiver = SOL_IR_NONE, .body = SOL_IR_NONE, .requirement = SOL_IR_NONE,
-        .owner = SOL_IR_NONE, .capability_source = SOL_IR_NONE,
+    bool refinement = instance.kind == BONE_WASM_UNIT_REFINEMENT;
+    static const BoneIrCallable checked = {
+        .receiver = BONE_IR_NONE, .body = BONE_IR_NONE, .requirement = BONE_IR_NONE,
+        .owner = BONE_IR_NONE, .capability_source = BONE_IR_NONE,
     };
-    const SolIrCallable *callable = refinement ? &checked : &ir->callables[instance.callable];
-    bool dispatch = instance.kind == SOL_WASM_UNIT_OPERATION
-        || instance.kind == SOL_WASM_UNIT_VALUE;
+    const BoneIrCallable *callable = refinement ? &checked : &ir->callables[instance.callable];
+    bool dispatch = instance.kind == BONE_WASM_UNIT_OPERATION
+        || instance.kind == BONE_WASM_UNIT_VALUE;
     /* Dispatch units always have a leading receiver slot and a trailing span. */
-    BinaryenIndex first = dispatch || callable->receiver != SOL_IR_NONE ? 1 : 0;
+    BinaryenIndex first = dispatch || callable->receiver != BONE_IR_NONE ? 1 : 0;
     BinaryenIndex values = refinement ? 1 : first + (BinaryenIndex)callable->parameters.count;
-    SolWasmFunction function = {
+    BoneWasmFunction function = {
         .emitter = emitter,
         .instance = &instance,
         .callable = callable,
@@ -405,10 +405,10 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
             .count = instance.type_argument_count,
         },
         .first_parameter = first,
-        .span_parameter = dispatch ? values : SOL_WASM_NO_LOCAL,
-        .contract_result = SOL_WASM_NO_LOCAL,
-        .refinement_self = SOL_WASM_NO_LOCAL,
-        .cells = SOL_WASM_NO_LOCAL,
+        .span_parameter = dispatch ? values : BONE_WASM_NO_LOCAL,
+        .contract_result = BONE_WASM_NO_LOCAL,
+        .refinement_self = BONE_WASM_NO_LOCAL,
+        .cells = BONE_WASM_NO_LOCAL,
     };
     function.local_slots = ir->local_count == 0 ? NULL
         : malloc(ir->local_count * sizeof(*function.local_slots));
@@ -424,44 +424,44 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
                 || function.token_slots == NULL || function.spare_slots == NULL))
         || (ir->snapshot_count != 0 && function.snapshot_slots == NULL)
         || parameter_types == NULL) {
-        (void)sol_wasm_internal_error(emitter, "out of memory");
+        (void)bone_wasm_internal_error(emitter, "out of memory");
         goto done;
     }
-    if (callable->kind == SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
+    if (callable->kind == BONE_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
         function.env.has_self = true;
-        function.env.self = sol_wasm_type(emitter, NULL,
+        function.env.self = bone_wasm_type(emitter, NULL,
             ir->definitions[callable->owner].implementation_target, callable->span);
     }
     for (size_t local = 0; local < ir->local_count; ++local) {
-        function.local_slots[local] = SOL_WASM_NO_LOCAL;
-        function.token_slots[local] = SOL_WASM_NO_LOCAL;
-        function.spare_slots[local] = SOL_WASM_NO_LOCAL;
+        function.local_slots[local] = BONE_WASM_NO_LOCAL;
+        function.token_slots[local] = BONE_WASM_NO_LOCAL;
+        function.spare_slots[local] = BONE_WASM_NO_LOCAL;
     }
     for (size_t snapshot = 0; snapshot < ir->snapshot_count; ++snapshot) {
-        function.snapshot_slots[snapshot] = SOL_WASM_NO_LOCAL;
+        function.snapshot_slots[snapshot] = BONE_WASM_NO_LOCAL;
     }
     for (BinaryenIndex parameter = 0; parameter < function.parameter_count; ++parameter) {
         parameter_types[parameter] = parameter < values
             ? BinaryenTypeInt64() : BinaryenTypeInt32();
     }
-    if (callable->receiver != SOL_IR_NONE) function.local_slots[callable->receiver] = 0;
+    if (callable->receiver != BONE_IR_NONE) function.local_slots[callable->receiver] = 0;
     for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
         function.local_slots[ir->roots[callable->parameters.offset + parameter]]
             = first + (BinaryenIndex)parameter;
     }
 
-    SolWasmExpr body = instance.kind == SOL_WASM_UNIT_BODY
-        ? sol_wasm_lower_function(&function)
-        : instance.kind == SOL_WASM_UNIT_OPERATION
-            ? sol_wasm_lower_operation(&function)
-            : instance.kind == SOL_WASM_UNIT_VALUE
-                ? sol_wasm_lower_function_value(&function)
-                : sol_wasm_lower_refinement(&function, instance.callable);
+    BoneWasmExpr body = instance.kind == BONE_WASM_UNIT_BODY
+        ? bone_wasm_lower_function(&function)
+        : instance.kind == BONE_WASM_UNIT_OPERATION
+            ? bone_wasm_lower_operation(&function)
+            : instance.kind == BONE_WASM_UNIT_VALUE
+                ? bone_wasm_lower_function_value(&function)
+                : bone_wasm_lower_refinement(&function, instance.callable);
 
     BinaryenType *local_types = function.local_count == 0 ? NULL
         : malloc(function.local_count * sizeof(*local_types));
     if (function.local_count != 0 && local_types == NULL) {
-        (void)sol_wasm_internal_error(emitter, "out of memory");
+        (void)bone_wasm_internal_error(emitter, "out of memory");
         goto done;
     }
     for (BinaryenIndex local = 0; local < function.local_count; ++local) {
@@ -474,7 +474,7 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
 
     /*
      * Everything live in a frame is a parameter, a local, or an operand-stack
-     * temporary of the expression being evaluated; lowering one Sol expression
+     * temporary of the expression being evaluated; lowering one Bone expression
      * never keeps more than four temporaries of its own alive.
      */
     size_t slots = function.parameter_count + function.local_count
@@ -490,22 +490,22 @@ done:
 
 /* Entry points */
 
-static bool entry_supported(SolWasmEmitter *emitter, const SolIrCallable *callable) {
-    if ((callable->kind != SOL_IR_CALLABLE_FUNCTION && callable->kind != SOL_IR_CALLABLE_TEST)
-        || callable->body == SOL_IR_NONE || callable->generic_parameters.count != 0) {
-        (void)sol_wasm_unsupported(emitter, callable->span, "this kind of entry point");
+static bool entry_supported(BoneWasmEmitter *emitter, const BoneIrCallable *callable) {
+    if ((callable->kind != BONE_IR_CALLABLE_FUNCTION && callable->kind != BONE_IR_CALLABLE_TEST)
+        || callable->body == BONE_IR_NONE || callable->generic_parameters.count != 0) {
+        (void)bone_wasm_unsupported(emitter, callable->span, "this kind of entry point");
         return false;
     }
     return true;
 }
 
-static bool is_capability(const SolIr *ir, SolIrTypeId type_id) {
-    const SolIrType *type = &ir->types[type_id];
-    return type->kind == SOL_IR_TYPE_NOMINAL && type->definition < ir->definition_count
-        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY;
+static bool is_capability(const BoneIr *ir, BoneIrTypeId type_id) {
+    const BoneIrType *type = &ir->types[type_id];
+    return type->kind == BONE_IR_TYPE_NOMINAL && type->definition < ir->definition_count
+        && ir->definitions[type->definition].kind == BONE_IR_DEFINITION_CAPABILITY;
 }
 
-static SolIrTypeId parameter_type(const SolIr *ir, const SolIrCallable *callable,
+static BoneIrTypeId parameter_type(const BoneIr *ir, const BoneIrCallable *callable,
     size_t parameter) {
     return ir->locals[ir->roots[callable->parameters.offset + parameter]].type;
 }
@@ -515,42 +515,42 @@ static SolIrTypeId parameter_type(const SolIr *ir, const SolIrCallable *callable
  * the texts that name each argument in a failure, while static data and
  * runtime routines can still be added.
  */
-static void prepare_argument_checks(SolWasmEmitter *emitter, SolIrCallableId callable_id) {
-    const SolIr *ir = emitter->ir;
-    const SolIrCallable *callable = &ir->callables[callable_id];
-    SolProgramDescription description;
+static void prepare_argument_checks(BoneWasmEmitter *emitter, BoneIrCallableId callable_id) {
+    const BoneIr *ir = emitter->ir;
+    const BoneIrCallable *callable = &ir->callables[callable_id];
+    BoneProgramDescription description;
     bool described = false;
     for (size_t index = 0; !emitter->failed && index < callable->parameters.count; ++index) {
-        SolIrTypeId type = parameter_type(ir, callable, index);
+        BoneIrTypeId type = parameter_type(ir, callable, index);
         char name[48];
-        if (is_capability(ir, type) || !sol_wasm_refinements_check(emitter,
-                sol_wasm_type(emitter, NULL, type, callable->span), name, sizeof(name))) {
+        if (is_capability(ir, type) || !bone_wasm_refinements_check(emitter,
+                bone_wasm_type(emitter, NULL, type, callable->span), name, sizeof(name))) {
             continue;
         }
         const char *reason = NULL;
-        if (!described && !sol_program_description_build(ir, callable_id, &description,
+        if (!described && !bone_program_description_build(ir, callable_id, &description,
                 &reason)) {
-            (void)sol_wasm_internal_error(emitter, reason);
+            (void)bone_wasm_internal_error(emitter, reason);
             return;
         }
         described = true;
-        char *prefix = sol_program_argument_violation_prefix(&description, index);
-        SolWasmArgumentPrefix *prefixes = realloc(emitter->argument_prefixes,
+        char *prefix = bone_program_argument_violation_prefix(&description, index);
+        BoneWasmArgumentPrefix *prefixes = realloc(emitter->argument_prefixes,
             (emitter->argument_prefix_count + 1) * sizeof(*prefixes));
         if (prefix == NULL || prefixes == NULL) {
             free(prefix);
-            (void)sol_wasm_internal_error(emitter, "out of memory");
+            (void)bone_wasm_internal_error(emitter, "out of memory");
             break;
         }
         emitter->argument_prefixes = prefixes;
-        prefixes[emitter->argument_prefix_count++] = (SolWasmArgumentPrefix){
+        prefixes[emitter->argument_prefix_count++] = (BoneWasmArgumentPrefix){
             .entry = callable_id, .parameter = index,
-            .prefix = sol_wasm_static_text(emitter, prefix, strlen(prefix)),
+            .prefix = bone_wasm_static_text(emitter, prefix, strlen(prefix)),
         };
         free(prefix);
-        (void)sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_TEXT_CONCAT);
+        (void)bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_TEXT_CONCAT);
     }
-    if (described) sol_program_description_free(&description);
+    if (described) bone_program_description_free(&description);
 }
 
 /*
@@ -558,17 +558,17 @@ static void prepare_argument_checks(SolWasmEmitter *emitter, SolIrCallableId cal
  * the data arguments from the host and check the refined values among them,
  * then call the entry instance exactly as any other caller would.
  */
-static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
+static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
     size_t heap_base, char **export_name) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
-    const SolIr *ir = emitter->ir;
-    const SolIrCallable *callable = &ir->callables[callable_id];
+    const BoneIr *ir = emitter->ir;
+    const BoneIrCallable *callable = &ir->callables[callable_id];
     size_t count = callable->parameters.count;
     BinaryenType *types = count == 0 ? NULL : malloc(count * sizeof(*types));
-    SolWasmExpr *arguments = count == 0 ? NULL : malloc(count * sizeof(*arguments));
+    BoneWasmExpr *arguments = count == 0 ? NULL : malloc(count * sizeof(*arguments));
     if (count != 0 && (types == NULL || arguments == NULL)) {
-        (void)sol_wasm_internal_error(emitter, "out of memory");
+        (void)bone_wasm_internal_error(emitter, "out of memory");
         free(types);
         free(arguments);
         return;
@@ -584,96 +584,96 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     BinaryenIndex boxed = result + 1;
     BinaryenIndex found = result + 2;
     BinaryenIndex first = result + 3;
-    SolWasmExprList body = {0};
-    SolWasmExpr resets[7] = {
-        BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
-        BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, sol_wasm_i64(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_CODE, sol_wasm_i32(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END, sol_wasm_i32(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, sol_wasm_i64(emitter, 0)),
+    BoneWasmExprList body = {0};
+    BoneWasmExpr resets[7] = {
+        BinaryenGlobalSet(module, GLOBAL_HEAP, bone_wasm_i64(emitter, (int64_t)heap_base)),
+        BinaryenGlobalSet(module, GLOBAL_DEPTH, bone_wasm_i64(emitter, 0)),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_MEASURE_CYCLE, bone_wasm_i64(emitter, 0)),
+        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_CODE, bone_wasm_i32(emitter, 0)),
+        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_START, bone_wasm_i32(emitter, 0)),
+        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_END, bone_wasm_i32(emitter, 0)),
+        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_MESSAGE, bone_wasm_i64(emitter, 0)),
     };
     for (size_t index = 0; index < 7; ++index) {
-        (void)sol_wasm_list_push(emitter, &body, resets[index]);
+        (void)bone_wasm_list_push(emitter, &body, resets[index]);
     }
     /* A data parameter's value comes from the host once the heap is reset. */
     size_t handle = 0;
     for (size_t index = 0; index < count; ++index) {
-        SolIrTypeId type = parameter_type(ir, callable, index);
+        BoneIrTypeId type = parameter_type(ir, callable, index);
         BinaryenIndex local = first + (BinaryenIndex)index;
         if (is_capability(ir, type)) {
             /* The value is `[definition][handle]`, as for any capability. */
             types[handle] = i64;
-            SolWasmExpr size = sol_wasm_i64(emitter, 16);
-            SolWasmExpr box[4] = {
+            BoneWasmExpr size = bone_wasm_i64(emitter, 16);
+            BoneWasmExpr box[4] = {
                 BinaryenLocalSet(module, boxed, BinaryenCall(module,
-                    sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, i64)),
-                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 0,
-                    sol_wasm_i64(emitter, (int64_t)ir->types[type].definition)),
-                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 1,
+                    bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, i64)),
+                bone_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 0,
+                    bone_wasm_i64(emitter, (int64_t)ir->types[type].definition)),
+                bone_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 1,
                     BinaryenLocalGet(module, (BinaryenIndex)handle++, i64)),
                 BinaryenLocalGet(module, boxed, i64),
             };
-            (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, local,
+            (void)bone_wasm_list_push(emitter, &body, BinaryenLocalSet(module, local,
                 BinaryenBlock(module, NULL, box, 4, i64)));
         } else {
-            SolWasmExpr position = sol_wasm_i64(emitter, (int64_t)index);
-            (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, local,
+            BoneWasmExpr position = bone_wasm_i64(emitter, (int64_t)index);
+            (void)bone_wasm_list_push(emitter, &body, BinaryenLocalSet(module, local,
                 BinaryenCall(module, argument_import(emitter), &position, 1, i64)));
         }
         arguments[index] = BinaryenLocalGet(module, local, i64);
     }
     /* In parameter order, a refined value that does not hold stops the call. */
     for (size_t index = 0; index < emitter->argument_prefix_count; ++index) {
-        const SolWasmArgumentPrefix *prefix = &emitter->argument_prefixes[index];
+        const BoneWasmArgumentPrefix *prefix = &emitter->argument_prefixes[index];
         if (prefix->entry != callable_id) continue;
         char name[48];
-        (void)sol_wasm_refinements_check(emitter, sol_wasm_type(emitter, NULL,
+        (void)bone_wasm_refinements_check(emitter, bone_wasm_type(emitter, NULL,
             parameter_type(ir, callable, prefix->parameter), callable->span), name,
             sizeof(name));
-        SolWasmExpr value = BinaryenLocalGet(module,
+        BoneWasmExpr value = BinaryenLocalGet(module,
             first + (BinaryenIndex)prefix->parameter, i64);
-        SolWasmExpr message[2] = {
-            sol_wasm_i64(emitter, (int64_t)prefix->prefix), BinaryenLocalGet(module, found, i64),
+        BoneWasmExpr message[2] = {
+            bone_wasm_i64(emitter, (int64_t)prefix->prefix), BinaryenLocalGet(module, found, i64),
         };
-        (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, found,
+        (void)bone_wasm_list_push(emitter, &body, BinaryenLocalSet(module, found,
             BinaryenCall(module, name, &value, 1, i64)));
-        (void)sol_wasm_list_push(emitter, &body, BinaryenIf(module,
+        (void)bone_wasm_list_push(emitter, &body, BinaryenIf(module,
             BinaryenBinary(module, BinaryenNeInt64(), BinaryenLocalGet(module, found, i64),
-                sol_wasm_i64(emitter, 0)),
-            sol_wasm_fail_text(emitter, SOL_INTERPRETER_REFINEMENT_VIOLATION, callable->span,
-                sol_wasm_data_call(emitter, SOL_WASM_RUNTIME_TEXT_CONCAT, message, 2)),
+                bone_wasm_i64(emitter, 0)),
+            bone_wasm_fail_text(emitter, BONE_INTERPRETER_REFINEMENT_VIOLATION, callable->span,
+                bone_wasm_data_call(emitter, BONE_WASM_RUNTIME_TEXT_CONCAT, message, 2)),
             NULL));
     }
-    SolWasmExpr span[2] = {
-        sol_wasm_offset(emitter, callable->span.start), sol_wasm_offset(emitter, callable->span.end),
+    BoneWasmExpr span[2] = {
+        bone_wasm_offset(emitter, callable->span.start), bone_wasm_offset(emitter, callable->span.end),
     };
-    (void)sol_wasm_list_push(emitter, &body, BinaryenCall(module,
-        sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ENTER), span, 2, BinaryenTypeNone()));
+    (void)bone_wasm_list_push(emitter, &body, BinaryenCall(module,
+        bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_ENTER), span, 2, BinaryenTypeNone()));
     /* A failure nothing recovered from is still pending when the entry returns. */
     if (emitter->failure_used) {
-        (void)sol_wasm_list_push(emitter, &body,
-            BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING, sol_wasm_i64(emitter, 0)));
+        (void)bone_wasm_list_push(emitter, &body,
+            BinaryenGlobalSet(module, BONE_WASM_GLOBAL_PENDING, bone_wasm_i64(emitter, 0)));
     }
-    (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, result,
-        BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_BODY, callable_id),
+    (void)bone_wasm_list_push(emitter, &body, BinaryenLocalSet(module, result,
+        BinaryenCall(module, bone_wasm_unit(emitter, BONE_WASM_UNIT_BODY, callable_id),
             arguments, (BinaryenIndex)count, i64)));
     if (emitter->failure_used) {
-        (void)sol_wasm_list_push(emitter, &body, BinaryenIf(module,
+        (void)bone_wasm_list_push(emitter, &body, BinaryenIf(module,
             BinaryenBinary(module, BinaryenNeInt64(),
-                BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING, i64),
-                sol_wasm_i64(emitter, 0)),
-            BinaryenCall(module, SOL_WASM_UNHANDLED, NULL, 0, BinaryenTypeNone()), NULL));
+                BinaryenGlobalGet(module, BONE_WASM_GLOBAL_PENDING, i64),
+                bone_wasm_i64(emitter, 0)),
+            BinaryenCall(module, BONE_WASM_UNHANDLED, NULL, 0, BinaryenTypeNone()), NULL));
     }
-    (void)sol_wasm_list_push(emitter, &body, BinaryenLocalGet(module, result, i64));
+    (void)bone_wasm_list_push(emitter, &body, BinaryenLocalGet(module, result, i64));
     char name[48];
     (void)snprintf(name, sizeof(name), "entry:%zu", callable_id);
     size_t export_capacity = strlen(callable->name) + 32;
     *export_name = malloc(export_capacity);
     if (*export_name == NULL) {
-        (void)sol_wasm_internal_error(emitter, "out of memory");
-    } else if (callable->kind == SOL_IR_CALLABLE_TEST) {
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+    } else if (callable->kind == BONE_IR_CALLABLE_TEST) {
         (void)snprintf(*export_name, export_capacity, "test:%zu", callable_id);
     } else {
         (void)snprintf(*export_name, export_capacity, "%s", callable->name);
@@ -681,7 +681,7 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     size_t local_count = 3 + count;
     BinaryenType *locals = malloc(local_count * sizeof(*locals));
     if (locals == NULL) {
-        (void)sol_wasm_internal_error(emitter, "out of memory");
+        (void)bone_wasm_internal_error(emitter, "out of memory");
     } else {
         for (size_t index = 0; index < local_count; ++index) locals[index] = i64;
         (void)BinaryenAddFunction(module, name,
@@ -691,88 +691,88 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
     }
     free(locals);
-    sol_wasm_list_free(&body);
+    bone_wasm_list_free(&body);
     free(types);
     free(arguments);
 }
 
 /* Module assembly */
 
-static void define_globals(SolWasmEmitter *emitter, size_t heap_base) {
+static void define_globals(BoneWasmEmitter *emitter, size_t heap_base) {
     BinaryenModuleRef module = emitter->module;
     static const char *const failure_i32[3] = {
-        SOL_WASM_EXPORT_FAILURE_CODE, SOL_WASM_EXPORT_FAILURE_SPAN_START,
-        SOL_WASM_EXPORT_FAILURE_SPAN_END,
+        BONE_WASM_EXPORT_FAILURE_CODE, BONE_WASM_EXPORT_FAILURE_SPAN_START,
+        BONE_WASM_EXPORT_FAILURE_SPAN_END,
     };
     for (size_t index = 0; index < 3; ++index) {
         (void)BinaryenAddGlobal(module, failure_i32[index], BinaryenTypeInt32(), true,
-            sol_wasm_i32(emitter, 0));
+            bone_wasm_i32(emitter, 0));
         (void)BinaryenAddGlobalExport(module, failure_i32[index], failure_i32[index]);
     }
-    (void)BinaryenAddGlobal(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, BinaryenTypeInt64(),
-        true, sol_wasm_i64(emitter, 0));
-    (void)BinaryenAddGlobalExport(module, SOL_WASM_EXPORT_FAILURE_MESSAGE,
-        SOL_WASM_EXPORT_FAILURE_MESSAGE);
+    (void)BinaryenAddGlobal(module, BONE_WASM_EXPORT_FAILURE_MESSAGE, BinaryenTypeInt64(),
+        true, bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobalExport(module, BONE_WASM_EXPORT_FAILURE_MESSAGE,
+        BONE_WASM_EXPORT_FAILURE_MESSAGE);
     size_t limit = emitter->request->call_depth_limit;
-    (void)BinaryenAddGlobal(module, SOL_WASM_EXPORT_CALL_DEPTH_LIMIT, BinaryenTypeInt64(),
-        true, sol_wasm_i64(emitter, limit > INT64_MAX ? INT64_MAX : (int64_t)limit));
-    (void)BinaryenAddGlobalExport(module, SOL_WASM_EXPORT_CALL_DEPTH_LIMIT,
-        SOL_WASM_EXPORT_CALL_DEPTH_LIMIT);
+    (void)BinaryenAddGlobal(module, BONE_WASM_EXPORT_CALL_DEPTH_LIMIT, BinaryenTypeInt64(),
+        true, bone_wasm_i64(emitter, limit > INT64_MAX ? INT64_MAX : (int64_t)limit));
+    (void)BinaryenAddGlobalExport(module, BONE_WASM_EXPORT_CALL_DEPTH_LIMIT,
+        BONE_WASM_EXPORT_CALL_DEPTH_LIMIT);
     (void)BinaryenAddGlobal(module, GLOBAL_DEPTH, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, 0));
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, 0));
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_MEASURE, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, 0));
+        bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_MEASURE_CYCLE, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_MEASURE, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, (int64_t)heap_base));
+        bone_wasm_i64(emitter, (int64_t)heap_base));
     if (emitter->owner_used) {
-        (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_OWNER, BinaryenTypeInt64(), true,
-            sol_wasm_i64(emitter, 0));
+        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_OWNER, BinaryenTypeInt64(), true,
+            bone_wasm_i64(emitter, 0));
     }
     if (emitter->spare_used) {
-        (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_SPARE, BinaryenTypeInt64(), true,
-            sol_wasm_i64(emitter, 0));
+        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_SPARE, BinaryenTypeInt64(), true,
+            bone_wasm_i64(emitter, 0));
     }
     if (emitter->failure_used || emitter->render_used) {
-        (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
-            sol_wasm_i64(emitter, 0));
+        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
+            bone_wasm_i64(emitter, 0));
     }
     if (!emitter->failure_used) return;
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, 0));
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING_VALUE, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, 0));
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING_START, BinaryenTypeInt32(), true,
-        sol_wasm_i32(emitter, 0));
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING_END, BinaryenTypeInt32(), true,
-        sol_wasm_i32(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_PENDING, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_PENDING_VALUE, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_PENDING_START, BinaryenTypeInt32(), true,
+        bone_wasm_i32(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_PENDING_END, BinaryenTypeInt32(), true,
+        bone_wasm_i32(emitter, 0));
 }
 
-static void define_memory(SolWasmEmitter *emitter, size_t heap_base) {
+static void define_memory(BoneWasmEmitter *emitter, size_t heap_base) {
     uint32_t limit = emitter->request->memory_page_limit == 0
         ? DEFAULT_MEMORY_PAGE_LIMIT : emitter->request->memory_page_limit;
     size_t initial = (heap_base + WASM_PAGE_BYTES - 1) / WASM_PAGE_BYTES;
     if (initial == 0) initial = 1;
     if (initial > limit) {
-        (void)sol_wasm_internal_error(emitter, "static data exceeds the memory limit");
+        (void)bone_wasm_internal_error(emitter, "static data exceeds the memory limit");
         return;
     }
     const char *names[1] = {"static"};
     const char *datas[1] = {(const char *)emitter->data};
     bool passive[1] = {false};
-    SolWasmExpr offsets[1] = {sol_wasm_i32(emitter, (int32_t)SOL_WASM_STATIC_BASE)};
+    BoneWasmExpr offsets[1] = {bone_wasm_i32(emitter, (int32_t)BONE_WASM_STATIC_BASE)};
     BinaryenIndex sizes[1] = {(BinaryenIndex)emitter->data_length};
     BinaryenIndex segments = emitter->data_length == 0 ? 0 : 1;
     BinaryenSetMemory(emitter->module, (BinaryenIndex)initial, limit,
-        SOL_WASM_EXPORT_MEMORY, names, datas, passive, offsets, sizes, segments,
-        false, false, SOL_WASM_MEMORY);
+        BONE_WASM_EXPORT_MEMORY, names, datas, passive, offsets, sizes, segments,
+        false, false, BONE_WASM_MEMORY);
 }
 
 /* Whether any unit is reached through dispatch rather than a direct call. */
-static bool has_dispatch_units(const SolWasmEmitter *emitter) {
+static bool has_dispatch_units(const BoneWasmEmitter *emitter) {
     for (size_t index = 0; index < emitter->instance_count; ++index) {
-        if (emitter->instances[index].kind != SOL_WASM_UNIT_BODY) return true;
+        if (emitter->instances[index].kind != BONE_WASM_UNIT_BODY) return true;
     }
     return false;
 }
@@ -781,24 +781,24 @@ static bool has_dispatch_units(const SolWasmEmitter *emitter) {
  * The function table, holding every function reachable through a value. It
  * exists (possibly empty) whenever a dispatch unit could call through it.
  */
-static void define_table(SolWasmEmitter *emitter) {
+static void define_table(BoneWasmEmitter *emitter) {
     size_t count = emitter->table_count;
     if (!has_dispatch_units(emitter)) return;
-    (void)BinaryenAddTable(emitter->module, SOL_WASM_TABLE, (BinaryenIndex)count,
+    (void)BinaryenAddTable(emitter->module, BONE_WASM_TABLE, (BinaryenIndex)count,
         (BinaryenIndex)count, BinaryenTypeFuncref(), NULL);
     if (count == 0) return;
     const char **names = malloc(count * sizeof(*names));
     if (names == NULL) {
-        (void)sol_wasm_internal_error(emitter, "out of memory");
+        (void)bone_wasm_internal_error(emitter, "out of memory");
         return;
     }
     for (size_t index = 0; index < count; ++index) names[index] = emitter->table[index];
-    (void)BinaryenAddActiveElementSegment(emitter->module, SOL_WASM_TABLE, "functions",
-        names, (BinaryenIndex)count, sol_wasm_i32(emitter, 0));
+    (void)BinaryenAddActiveElementSegment(emitter->module, BONE_WASM_TABLE, "functions",
+        names, (BinaryenIndex)count, bone_wasm_i32(emitter, 0));
     free(names);
 }
 
-static void emitter_free(SolWasmEmitter *emitter) {
+static void emitter_free(BoneWasmEmitter *emitter) {
     for (size_t index = 0; index < emitter->instance_count; ++index) {
         free(emitter->instances[index].type_arguments);
         free(emitter->instances[index].evidence);
@@ -811,7 +811,7 @@ static void emitter_free(SolWasmEmitter *emitter) {
     free(emitter->table);
     free(emitter->table_values);
     free(emitter->argument_prefixes);
-    sol_wasm_types_free(emitter);
+    bone_wasm_types_free(emitter);
     free(emitter->tag_objects);
     free(emitter->texts);
     free(emitter->data);
@@ -834,7 +834,7 @@ static void emitter_free(SolWasmEmitter *emitter) {
  * (trapsNeverHappen off), so the stores of a failure to the exported globals
  * are neither removed nor moved past its `unreachable`.
  */
-static void optimize_module(SolWasmEmitter *emitter) {
+static void optimize_module(BoneWasmEmitter *emitter) {
     BinaryenModuleRef module = emitter->module;
     BinaryenSetOptimizeLevel(3);
     BinaryenSetShrinkLevel(0);
@@ -843,7 +843,7 @@ static void optimize_module(SolWasmEmitter *emitter) {
     BinaryenSetDebugInfo(false);
     BinaryenModuleOptimize(module);
     if (!BinaryenModuleValidate(module)) {
-        (void)sol_wasm_internal_error(emitter, "the optimized module failed validation");
+        (void)bone_wasm_internal_error(emitter, "the optimized module failed validation");
         return;
     }
     /*
@@ -861,15 +861,15 @@ static void optimize_module(SolWasmEmitter *emitter) {
     emitter->frame_slots += largest;
 }
 
-bool sol_wasm_emit(
-    const SolWasmEmitRequest *request,
-    SolWasmModule *output,
-    SolDiagnostics *diagnostics
+bool bone_wasm_emit(
+    const BoneWasmEmitRequest *request,
+    BoneWasmModule *output,
+    BoneDiagnostics *diagnostics
 ) {
     if (request == NULL || request->ir == NULL || output == NULL || diagnostics == NULL
         || (request->entry_count != 0 && request->entries == NULL)) return false;
-    sol_wasm_module_init(output);
-    SolWasmEmitter emitter = {
+    bone_wasm_module_init(output);
+    BoneWasmEmitter emitter = {
         .ir = request->ir,
         .request = request,
         .diagnostics = diagnostics,
@@ -881,7 +881,7 @@ bool sol_wasm_emit(
     for (size_t index = 0; index < request->entry_count; ++index) {
         if (entry_supported(&emitter,
                 &request->ir->callables[request->entries[index]])) {
-            (void)sol_wasm_unit(&emitter, SOL_WASM_UNIT_BODY, request->entries[index]);
+            (void)bone_wasm_unit(&emitter, BONE_WASM_UNIT_BODY, request->entries[index]);
             prepare_argument_checks(&emitter, request->entries[index]);
         }
     }
@@ -890,25 +890,25 @@ bool sol_wasm_emit(
         while (emitter.next_instance < emitter.instance_count) {
             emit_unit(&emitter, emitter.next_instance++);
         }
-        defined = sol_wasm_define_equalities(&emitter);
-        defined = sol_wasm_define_refinements_checks(&emitter) || defined;
+        defined = bone_wasm_define_equalities(&emitter);
+        defined = bone_wasm_define_refinements_checks(&emitter) || defined;
     } while (defined);
     /* Every error type is known now; rendering them requests no more units. */
     if (emitter.failure_used) {
-        sol_wasm_define_unhandled(&emitter);
-        while (sol_wasm_define_renderers(&emitter)) {}
+        bone_wasm_define_unhandled(&emitter);
+        while (bone_wasm_define_renderers(&emitter)) {}
     }
-    sol_wasm_define_runtime(&emitter);
+    bone_wasm_define_runtime(&emitter);
 
     /* All static data is known now; the heap starts right after it. */
-    size_t heap_base = (SOL_WASM_STATIC_BASE + emitter.data_length + 7) & ~(size_t)7;
+    size_t heap_base = (BONE_WASM_STATIC_BASE + emitter.data_length + 7) & ~(size_t)7;
     define_globals(&emitter, heap_base);
     define_memory(&emitter, heap_base);
     define_table(&emitter);
     output->exports = request->entry_count == 0 ? NULL
         : calloc(request->entry_count, sizeof(*output->exports));
     if (request->entry_count != 0 && output->exports == NULL) {
-        (void)sol_wasm_internal_error(&emitter, "out of memory");
+        (void)bone_wasm_internal_error(&emitter, "out of memory");
     }
     for (size_t index = 0; !emitter.failed && index < request->entry_count; ++index) {
         define_entry(&emitter, request->entries[index], heap_base, &output->exports[index]);
@@ -916,7 +916,7 @@ bool sol_wasm_emit(
     }
 
     if (!emitter.failed && !BinaryenModuleValidate(emitter.module)) {
-        (void)sol_wasm_internal_error(&emitter, "the generated module failed validation");
+        (void)bone_wasm_internal_error(&emitter, "the generated module failed validation");
     }
     if (!emitter.failed && request->optimize) optimize_module(&emitter);
     if (!emitter.failed) {
@@ -925,11 +925,11 @@ bool sol_wasm_emit(
         free(written.sourceMap);
         if (written.binary == NULL || written.binaryBytes == 0) {
             free(written.binary);
-            (void)sol_wasm_internal_error(&emitter,
+            (void)bone_wasm_internal_error(&emitter,
                 "the generated module could not be serialized");
         } else {
             /*
-             * One level of Sol call depth is one body frame, plus, where the
+             * One level of Bone call depth is one body frame, plus, where the
              * program uses capabilities or function values, the dispatch
              * frames a call passes through: the operation's own and, through an
              * interface, the implementing operation's.
@@ -942,6 +942,6 @@ bool sol_wasm_emit(
     }
     bool succeeded = !emitter.failed;
     emitter_free(&emitter);
-    if (!succeeded) sol_wasm_module_free(output);
+    if (!succeeded) bone_wasm_module_free(output);
     return succeeded;
 }

@@ -1,6 +1,6 @@
-diff -ruN before/schedule.sol after/schedule.sol
---- before/schedule.sol
-+++ after/schedule.sol
+diff -ruN before/schedule.bone after/schedule.bone
+--- before/schedule.bone
++++ after/schedule.bone
 @@ -20,6 +20,7 @@
  use dispatch.time.larger
  use dispatch.time.length_of

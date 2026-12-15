@@ -1,2 +1,2 @@
-list_rejected/none_first.sol:5:15: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-list_rejected/none_first.sol:5:28: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+list_rejected/none_first.bone:5:15: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+list_rejected/none_first.bone:5:28: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected

@@ -1,15 +1,15 @@
-$ sol test . (in a scratch copy of packages/stock_allocation with probes/q8/probe.sol added as probe_q8.sol)
-FAIL "option A" (./probe_q8.sol): evaluated to false
-FAIL "option B" (./probe_q8.sol): evaluated to false
-FAIL "option C" (./probe_q8.sol): evaluated to false
-PASS "option D" (./probe_q8.sol)
-PASS "take never takes more than is on hand" (./tests.sol)
-PASS "higher priority is served first" (./tests.sol)
-PASS "an order takes what there is" (./tests.sol)
-PASS "an all-or-nothing order that cannot be filled takes nothing" (./tests.sol)
-PASS "a repeated order id is rejected" (./tests.sol)
-PASS "backorders add up the shortfall per item" (./tests.sol)
-PASS "arguments become stock and orders" (./tests.sol)
-PASS "an unknown mode is reported" (./tests.sol)
-PASS "the report has a line per order and three more" (./tests.sol)
+$ bone test . (in a scratch copy of packages/stock_allocation with probes/q8/probe.bone added as probe_q8.bone)
+FAIL "option A" (./probe_q8.bone): evaluated to false
+FAIL "option B" (./probe_q8.bone): evaluated to false
+FAIL "option C" (./probe_q8.bone): evaluated to false
+PASS "option D" (./probe_q8.bone)
+PASS "take never takes more than is on hand" (./tests.bone)
+PASS "higher priority is served first" (./tests.bone)
+PASS "an order takes what there is" (./tests.bone)
+PASS "an all-or-nothing order that cannot be filled takes nothing" (./tests.bone)
+PASS "a repeated order id is rejected" (./tests.bone)
+PASS "backorders add up the shortfall per item" (./tests.bone)
+PASS "arguments become stock and orders" (./tests.bone)
+PASS "an unknown mode is reported" (./tests.bone)
+PASS "the report has a line per order and three more" (./tests.bone)
 13 tests, 10 passed, 3 failed

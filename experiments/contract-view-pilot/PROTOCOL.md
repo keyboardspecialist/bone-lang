@@ -5,25 +5,25 @@ recorded at the end of this file with the reason, never made silently.
 
 ## Question
 
-Can an agent do maintenance work on a Sol program from its contract view — the
-output of `sol contracts`, plus `sol diff` for changes — as well as an agent
+Can an agent do maintenance work on a Bone program from its contract view — the
+output of `bone contracts`, plus `bone diff` for changes — as well as an agent
 that reads the full source, while using less context? And how often does it
 have to open an implementation anyway?
 
 ## Arms
 
 - **Source.** The agent is given every source file of the package.
-- **Contract.** The agent is given the `sol contracts` view of the package. It
+- **Contract.** The agent is given the `bone contracts` view of the package. It
   may open the full source of any single declaration with a `show` tool (a
-  wrapper around `sol show`), and every such call is logged. It is not given
+  wrapper around `bone show`), and every such call is logged. It is not given
   the source files.
 
-Both arms get the same language cheat sheet (Sol has no training data), the
+Both arms get the same language cheat sheet (Bone has no training data), the
 same task statement, and the same results of the package's visible tests.
 
 ## Materials
 
-Three packages written for the pilot, each 250–450 lines of Sol in two to four
+Three packages written for the pilot, each 250–450 lines of Bone in two to four
 modules, using the language as it is now (records, enums, lists, maps, `for`,
 failure as an effect, contracts with quantifiers, capabilities for I/O).
 
@@ -51,13 +51,13 @@ Per package:
      visible tests, and one that is a pure behavior regression that neither the
      contracts nor the visible tests reveal.
    - The Source arm sees the full pre-change source and a text diff. The
-     Contract arm sees the pre-change contract view and the `sol diff` report,
+     Contract arm sees the pre-change contract view and the `bone diff` report,
      and may `show` declarations in either version.
    - Ground truth: a change is bad if it violates its stated intent or fails
      the hidden tests.
 3. **Maintenance (2 tasks, one run per task per arm).** A small specified
    change to implement. The Source arm edits the files. The Contract arm
-   submits a `sol patch` file. Success means the package checks, the visible
+   submits a `bone patch` file. Success means the package checks, the visible
    tests pass and the hidden tests pass.
 
 That is 9 runs per package per arm, 54 runs in all, each by a fresh agent with

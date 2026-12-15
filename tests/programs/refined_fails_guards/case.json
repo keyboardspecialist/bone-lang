@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "within_budget",
@@ -62,14 +62,14 @@
       "args": ["100", "10001"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] refined_fails_guards/main.sol:9:37: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] refined_fails_guards/main.bone:9:37: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "strict_body_error_violates_fails_clause",
       "args": ["5", "10250"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] refined_fails_guards/main.sol:41:24: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] refined_fails_guards/main.bone:41:24: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     }
   ]
 }

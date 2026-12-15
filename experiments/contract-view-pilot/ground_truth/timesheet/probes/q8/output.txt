@@ -1,18 +1,18 @@
-$ sol test . (in a scratch copy of packages/timesheet with probes/q8/probe.sol added as probe_q8.sol)
-FAIL "option A" (./probe_q8.sol): evaluated to false
-FAIL "option B" (./probe_q8.sol): evaluated to false
-FAIL "option C" (./probe_q8.sol): evaluated to false
-PASS "option D" (./probe_q8.sol)
-PASS "triples become entries" (./tests.sol)
-PASS "a day outside the week is reported" (./tests.sol)
-PASS "workers keep first-seen order" (./tests.sol)
-PASS "minutes add up per day" (./tests.sol)
-PASS "too many minutes on one day is refused" (./tests.sol)
-PASS "an hour at the plain rate" (./tests.sol)
-PASS "a short week has no overtime" (./tests.sol)
-PASS "weekend minutes are paid at a premium" (./tests.sol)
-PASS "a worker without a rate stops the payroll" (./tests.sol)
-PASS "a worker's own rate comes before the default" (./tests.sol)
-PASS "the report ends with the total" (./tests.sol)
-PASS "money and hours are formatted" (./tests.sol)
+$ bone test . (in a scratch copy of packages/timesheet with probes/q8/probe.bone added as probe_q8.bone)
+FAIL "option A" (./probe_q8.bone): evaluated to false
+FAIL "option B" (./probe_q8.bone): evaluated to false
+FAIL "option C" (./probe_q8.bone): evaluated to false
+PASS "option D" (./probe_q8.bone)
+PASS "triples become entries" (./tests.bone)
+PASS "a day outside the week is reported" (./tests.bone)
+PASS "workers keep first-seen order" (./tests.bone)
+PASS "minutes add up per day" (./tests.bone)
+PASS "too many minutes on one day is refused" (./tests.bone)
+PASS "an hour at the plain rate" (./tests.bone)
+PASS "a short week has no overtime" (./tests.bone)
+PASS "weekend minutes are paid at a premium" (./tests.bone)
+PASS "a worker without a rate stops the payroll" (./tests.bone)
+PASS "a worker's own rate comes before the default" (./tests.bone)
+PASS "the report ends with the total" (./tests.bone)
+PASS "money and hours are formatted" (./tests.bone)
 16 tests, 13 passed, 3 failed

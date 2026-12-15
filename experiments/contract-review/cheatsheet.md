@@ -1,8 +1,8 @@
-# Sol cheat sheet
+# Bone cheat sheet
 
-A file starts with `module a.b`, then `use a.b.Name` lines (one public name each), then declarations; a directory of `.sol` files is a package. Declarations are private unless `public`; `///` above one is its documentation. Newlines end statements (no semicolons). `Int64` is the only number type (overflow and division by zero stop the program). A refined type states an invariant of its values, and may wrap a record (`type Order = refined RawOrder where self.total >= 0`): `Order(raw)` stops the program when the predicate is false, `order.value.total` reads a field, and the invariant holds for every value of the type. Commands: `sol check DIR`, `sol test DIR`, `sol run DIR -- ARGS...`, `sol fmt DIR`.
+A file starts with `module a.b`, then `use a.b.Name` lines (one public name each), then declarations; a directory of `.bone` files is a package. Declarations are private unless `public`; `///` above one is its documentation. Newlines end statements (no semicolons). `Int64` is the only number type (overflow and division by zero stop the program). A refined type states an invariant of its values, and may wrap a record (`type Order = refined RawOrder where self.total >= 0`): `Order(raw)` stops the program when the predicate is false, `order.value.total` reads a field, and the invariant holds for every value of the type. Commands: `bone check DIR`, `bone test DIR`, `bone run DIR -- ARGS...`, `bone fmt DIR`.
 
-```sol
+```bone
 module demo.basics
 
 public record Item { name: Text, cents: Int64 }
@@ -59,7 +59,7 @@ test "totals add up" {
 
 Failure is an effect, `fails<E>`. Every call that can fail is written `try f(...)`: without `recover` the error propagates (the caller must declare it too). A `fails` block states failure: a guard line `ERROR when CONDITION` is checked on entry, in order, before the body (first true guard wins, the body does not run); a pattern line without `when` allows the body to fail with matching errors, and the body may fail with no others. When a call fails, its `inout` arguments are left unchanged. Defects (violated contracts, index out of range, missing map key, overflow, `panic`) are not failures: they stop the program and cannot be recovered.
 
-```sol
+```bone
 module demo.bank
 
 public enum BankError { frozen, short(missing: Int64) }
@@ -98,9 +98,9 @@ function outcome(balance: Int64) -> Text effects { pure } {
 test "recover" outcome(100) == "ok 40" && outcome(40) == "short 20"
 ```
 
-Authority comes only from capabilities passed to the `@entry` function; a function's effect row must list each operation it may perform on which capability. `pure` means no effects. The host provides exactly these (declare them with these signatures): `Console.write(value: Text) -> ()` with effect `console.write`, `Arguments.count() -> Int64` and `Arguments.get(index: Int64) -> Option<Text>` with `process.arguments.count` / `process.arguments.get`, and `Configuration.read(key: Text) -> Option<Text>` with `configuration.read` (values come from `sol run --config=KEY=VALUE`). An `Int64` result of the entry point is the exit status.
+Authority comes only from capabilities passed to the `@entry` function; a function's effect row must list each operation it may perform on which capability. `pure` means no effects. The host provides exactly these (declare them with these signatures): `Console.write(value: Text) -> ()` with effect `console.write`, `Arguments.count() -> Int64` and `Arguments.get(index: Int64) -> Option<Text>` with `process.arguments.count` / `process.arguments.get`, and `Configuration.read(key: Text) -> Option<Text>` with `configuration.read` (values come from `bone run --config=KEY=VALUE`). An `Int64` result of the entry point is the exit status.
 
-```sol
+```bone
 module demo.main
 
 capability Console {

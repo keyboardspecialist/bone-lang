@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       payroll.cli::choose_rate  (public)
     implementation:      changed (contract unchanged)
 

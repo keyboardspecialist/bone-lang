@@ -1,2 +1,2 @@
-prelude_functions_rejected_arguments/keys_of_list.sol:5:18: error[SOL-TYPE-017]: generic argument inference produced conflicting exact types
-prelude_functions_rejected_arguments/keys_of_list.sol:5:13: error[SOL-TYPE-018]: generic call has an uninferred type argument
+prelude_functions_rejected_arguments/keys_of_list.bone:5:18: error[BONE-TYPE-017]: generic argument inference produced conflicting exact types
+prelude_functions_rejected_arguments/keys_of_list.bone:5:13: error[BONE-TYPE-018]: generic call has an uninferred type argument

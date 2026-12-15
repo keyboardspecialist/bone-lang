@@ -1,11 +1,11 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "default",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_recursive_recover/main.sol:15:12: error[SOL-FAIL-010]: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it\n"
+      "stderr": "failure_rejected_recursive_recover/main.bone:15:12: error[BONE-FAIL-010]: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it\n"
     }
   ]
 }

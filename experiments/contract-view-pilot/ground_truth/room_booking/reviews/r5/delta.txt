@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 added    function       booking.calendar::bookings_of  (public)
 added    test           booking.tests::"a holder's bookings in the order they were made"
 

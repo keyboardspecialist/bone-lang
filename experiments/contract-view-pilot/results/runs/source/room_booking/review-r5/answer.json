@@ -1,5 +1,5 @@
 {
   "decision": "approve",
   "reason": "The change only adds a pure public bookings_of that filters calendar.bookings in list order (which book appends to and cancel preserves, so it is the order made), with sound ensures clauses and a passing test, and it leaves every existing function and test unchanged.",
-  "notes": "Hard part was confirming that calendar.bookings really is in creation order, which meant reading book and cancel, and checking the test's spans fit office() hours without conflict. The ensures does not state order itself, so I relied on the code. A spec of the hidden tests or a way to run sol locally would have helped me double-check."
+  "notes": "Hard part was confirming that calendar.bookings really is in creation order, which meant reading book and cancel, and checking the test's spans fit office() hours without conflict. The ensures does not state order itself, so I relied on the code. A spec of the hidden tests or a way to run bone locally would have helped me double-check."
 }

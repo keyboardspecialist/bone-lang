@@ -1,6 +1,6 @@
-diff -ruN before/cli.sol after/cli.sol
---- before/cli.sol
-+++ after/cli.sol
+diff -ruN before/cli.bone after/cli.bone
+--- before/cli.bone
++++ after/cli.bone
 @@ -118,6 +118,43 @@
      }
  }

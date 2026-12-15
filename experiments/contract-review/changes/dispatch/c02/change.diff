@@ -1,6 +1,6 @@
-diff -ruN before/pricing.sol after/pricing.sol
---- before/pricing.sol
-+++ after/pricing.sol
+diff -ruN before/pricing.bone after/pricing.bone
+--- before/pricing.bone
++++ after/pricing.bone
 @@ -192,20 +192,20 @@
      return round_div(cents, 5) * 5
  }

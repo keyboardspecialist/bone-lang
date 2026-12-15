@@ -27,13 +27,13 @@
       "args": ["1000", "4"],
       "json": true,
       "status": 0,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"MjUwCg==\"},\"exit_status\":0,\"diagnostic\":null}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"MjUwCg==\"},\"exit_status\":0,\"diagnostic\":null}\n",
       "stderr": ""
     },
     {
       "name": "tests",
       "command": "test",
-      "program": "quantity.sol",
+      "program": "quantity.bone",
       "status": 0,
       "stderr": ""
     }

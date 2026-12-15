@@ -1,9 +1,9 @@
-$ sol patch --dry-run <pristine copy> solution.patch
+$ bone patch --dry-run <pristine copy> solution.patch
 replaced enum payroll.sheet::SheetError  base fp:c8f359704d05787c  new fp:8ec97ddc8ed94019
 replaced function payroll.sheet::parse_entries  base fp:39fa5a6e50e79ecb  new fp:770f72d6004316b5
 replaced function payroll.cli::explain  base fp:a27221cddd981ca4  new fp:a2645f69dca33d97
-dry run, would write ./cli.sol
-dry run, would write ./sheet.sol
+dry run, would write ./cli.bone
+dry run, would write ./sheet.bone
 
 changed  function       payroll.cli::explain  (private)
     implementation:      changed (contract unchanged)
@@ -35,7 +35,7 @@ unchanged package with the task's hidden tests:
   "hidden_check": {
     "ok": false,
     "status": 1,
-    "output": "./maintenance_tests.sol:12:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with"
+    "output": "./maintenance_tests.bone:12:9: error[BONE-FAIL-007]: this pattern matches none of the error types this call can fail with"
   }
 }
 
@@ -52,9 +52,9 @@ reference solution with the task's hidden tests:
 }
 
 diff -ruN package solution:
-diff -ruN before/cli.sol after/cli.sol
---- before/cli.sol
-+++ after/cli.sol
+diff -ruN before/cli.bone after/cli.bone
+--- before/cli.bone
++++ after/cli.bone
 @@ -86,6 +86,7 @@
  {
      return match error {
@@ -63,9 +63,9 @@ diff -ruN before/cli.sol after/cli.sol
          bad_day(position, text) => "argument " + to_text(position) + " should be a day from 1 to 7, not " + text
          bad_minutes(position, text) => "argument " + to_text(position) + " should be a number of minutes, not " + text
          over_daily_limit(worker, day, minutes) => worker + " logged " + to_text(minutes) + " minutes on day " + to_text(day)
-diff -ruN before/sheet.sol after/sheet.sol
---- before/sheet.sol
-+++ after/sheet.sol
+diff -ruN before/sheet.bone after/sheet.bone
+--- before/sheet.bone
++++ after/sheet.bone
 @@ -12,6 +12,7 @@
  /// from 1.
  public enum SheetError {

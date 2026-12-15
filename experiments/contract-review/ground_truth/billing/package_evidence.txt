@@ -1,6 +1,6 @@
 check: ok
 visible tests: 44 of 44 passed
 hidden tests: 122 of 122 passed
-lines of Sol: 3485
-bytes of Sol: 129620
+lines of Bone: 3485
+bytes of Bone: 129620
 declarations: 236

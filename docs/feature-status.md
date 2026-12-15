@@ -1,8 +1,8 @@
 # Language feature status
 
-Sol has two ways to execute a checked program: the reference interpreter
-(`sol run`, `sol test`) and the Wasm backend (`sol build`, `sol run --wasm`,
-`sol test --wasm`; only in a build with `SOL_ENABLE_WASM_BACKEND=ON`). Both
+Bone has two ways to execute a checked program: the reference interpreter
+(`bone run`, `bone test`) and the Wasm backend (`bone build`, `bone run --wasm`,
+`bone test --wasm`; only in a build with `BONE_ENABLE_WASM_BACKEND=ON`). Both
 execute the same typed IR and support the same language; the program corpus in
 `tests/programs/` checks that they give identical stdout, stderr and exit
 status. The specification
@@ -26,13 +26,13 @@ order of work.
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters with the `inout` call-site marker, move-only capabilities and bound operations (no partial moves) | yes | yes |
 | Generics over data, traits, copyable function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
-| Capability interfaces: implementations in Sol, dispatch on the capability a value was built as, contracts binding every implementation | yes | yes |
+| Capability interfaces: implementations in Bone, dispatch on the capability a value was built as, contracts binding every implementation | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
-| Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host from the module's description, passed through the `sol:argument` import; refined values checked by the module itself, in the interpreter's order) |
-| Authored tests | `sol test` | `sol test --wasm` |
-| Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
-| Optimization | none | `-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's optimizer; same behavior |
+| Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host from the module's description, passed through the `bone:argument` import; refined values checked by the module itself, in the interpreter's order) |
+| Authored tests | `bone test` | `bone test --wasm` |
+| Build artifact | none | `bone build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
+| Optimization | none | `-O` on `bone build`, `bone run --wasm` and `bone test --wasm` runs Binaryen's optimizer; same behavior |
 
 Not implemented, and left out of the data layer
 ([data-layer.md](data-layer.md), "Not in this step"): text slicing,
@@ -57,7 +57,7 @@ algorithms, closures, methods called with a dot, floating point.
   element or map value is grown in place by `+=` only in the interpreter, and
   reading a long text out of a variable copies it only in the interpreter.
 - **A refinement predicate that constructs its own type** is rejected by the
-  Wasm backend (`SOL-WASM-001`); the interpreter runs it and reports the
+  Wasm backend (`BONE-WASM-001`); the interpreter runs it and reports the
   call-depth limit.
 - **`--max-depth`** behaves the same in both back ends.
 - **Deeply nested values.** The interpreter copies, compares and renders a
@@ -67,7 +67,7 @@ algorithms, closures, methods called with a dot, floating point.
   an internal error ([wasm-backend.md](wasm-backend.md), "Limits").
 
 Built modules run in Node.js and browsers through the JavaScript host
-`host/sol.mjs` ([wasm-backend.md](wasm-backend.md), "JavaScript host"), which
+`host/bone.mjs` ([wasm-backend.md](wasm-backend.md), "JavaScript host"), which
 has no step or host-call budget. See also the
 [account example](../examples/wasm_account/README.md), which calls a built
 module from Node through it, and [Wasm toolchain setup](wasm-toolchain.md).

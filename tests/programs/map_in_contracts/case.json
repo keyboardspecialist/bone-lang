@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "transfer_satisfies_contracts",
@@ -20,35 +20,35 @@
       "args": ["0", "101"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:10:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.bone:10:5: requires contract was not satisfied\n"
     },
     {
       "name": "transfer_to_absent_account",
       "args": ["1", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:9:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.bone:9:5: requires contract was not satisfied\n"
     },
     {
       "name": "transfer_zero",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:7:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.bone:7:5: requires contract was not satisfied\n"
     },
     {
       "name": "leaky_transfer_to_itself_breaks_ensures",
       "args": ["2", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] map_in_contracts/main.sol:25:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] map_in_contracts/main.bone:25:11: ensures contract was not satisfied\n"
     },
     {
       "name": "opening_an_existing_account",
       "args": ["3", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:34:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.bone:34:12: requires contract was not satisfied\n"
     }
   ]
 }

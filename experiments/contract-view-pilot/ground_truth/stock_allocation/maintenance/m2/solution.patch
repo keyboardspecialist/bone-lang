@@ -1,4 +1,4 @@
-sol-patch 1
+bone-patch 1
 
 replace allocation.stock::by_priority
 base fp:9be1df2131753786
@@ -34,7 +34,7 @@ ensures {
 >>>
 
 add allocation.stock
-in stock.sol
+in stock.bone
 after allocation.stock::take
 <<<
 /// The units order asks for over all its lines.

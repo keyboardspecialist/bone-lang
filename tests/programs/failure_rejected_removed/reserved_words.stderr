@@ -1,5 +1,5 @@
-failure_rejected_removed/reserved_words.sol:3:20: error[SOL-PARSE-001]: expected a parameter name; found fail
-failure_rejected_removed/reserved_words.sol:7:19: error[SOL-PARSE-001]: expected a parameter name; found try
-failure_rejected_removed/reserved_words.sol:11:23: error[SOL-PARSE-001]: expected a parameter name; found recover
-failure_rejected_removed/reserved_words.sol:15:21: error[SOL-PARSE-001]: expected a parameter name; found fails
-failure_rejected_removed/reserved_words.sol:19:20: error[SOL-PARSE-001]: expected a parameter name; found when
+failure_rejected_removed/reserved_words.bone:3:20: error[BONE-PARSE-001]: expected a parameter name; found fail
+failure_rejected_removed/reserved_words.bone:7:19: error[BONE-PARSE-001]: expected a parameter name; found try
+failure_rejected_removed/reserved_words.bone:11:23: error[BONE-PARSE-001]: expected a parameter name; found recover
+failure_rejected_removed/reserved_words.bone:15:21: error[BONE-PARSE-001]: expected a parameter name; found fails
+failure_rejected_removed/reserved_words.bone:19:20: error[BONE-PARSE-001]: expected a parameter name; found when

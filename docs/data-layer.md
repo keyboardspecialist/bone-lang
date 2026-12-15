@@ -1,7 +1,7 @@
 # Data layer
 
 **Status: implemented**, in the interpreter and the WebAssembly back end
-(`sol run`, `sol run --wasm`, `sol run --wasm -O` give the same output on the
+(`bone run`, `bone run --wasm`, `bone run --wasm -O` give the same output on the
 whole program corpus). The design below was agreed with the owner before
 implementation; paragraphs marked *Settled* record the rules the
 implementation fixed where the design was silent, or the detail in which it
@@ -18,9 +18,9 @@ Wasm back end represents and updates the new values.
 - No new kind of thing in the type system. `List` and `Map` are generic types
   in the standard prelude, visible without `use`, like `Option`. The compiler
   knows them only where syntax needs it (literals, indexing, `for`).
-- Operations that cannot be written in Sol are a small set of intrinsics
+- Operations that cannot be written in Bone are a small set of intrinsics
   implemented once in the interpreter and once in the Wasm backend. Everything
-  else in the library is ordinary Sol on top of them.
+  else in the library is ordinary Bone on top of them.
 - A loop over a collection or a range terminates by construction, so it needs
   no `decreases`.
 - Out-of-range indexing is a defect, like integer overflow: it stops the
@@ -32,34 +32,34 @@ the machine does: both back ends update a list, map or text in place when no
 other holder can see the change, so element assignment and appending to a
 `var` cost amortized constant time (see "Implementation notes" below).
 
-*Settled.* The prelude (`src/prelude.sol`, compiled into every program)
-declares the built-in types and functions as ordinary Sol declarations marked
+*Settled.* The prelude (`src/prelude.bone`, compiled into every program)
+declares the built-in types and functions as ordinary Bone declarations marked
 `@intrinsic("name")`, without a body. `List<T>`, `Map<K, V>`, `length` (text,
 list, map), `to_text`, `to_int`, `get` on a map and `remove` are intrinsics;
-`get` on a list and `keys` are written in Sol. `@intrinsic` is placed before a
-type or function declaration (`SOL-PARSE-028` otherwise) and is allowed only
-in the prelude (`SOL-RESOLVE-014`). Intrinsic functions are otherwise ordinary
+`get` on a list and `keys` are written in Bone. `@intrinsic` is placed before a
+type or function declaration (`BONE-PARSE-028` otherwise) and is allowed only
+in the prelude (`BONE-RESOLVE-014`). Intrinsic functions are otherwise ordinary
 calls: their contracts are checked, and a call counts toward the call depth.
 Operators and syntax (`+`, `+=`, text ordering, literals, indexing, `for`,
 quantifiers) are handled by the compiler directly.
 
 *Settled.* The prelude declares `length` three times (text, list, map) and
 `get` twice (list, map); a call chooses the declaration by the type of its
-first argument (`SOL-TYPE-034` when none applies). Only the prelude may
+first argument (`BONE-TYPE-034` when none applies). Only the prelude may
 declare a name more than once. A module's own declaration of the same name, a
 function or a local variable, shadows all of them. A prelude function that is
 an intrinsic or is declared more than once cannot be used as a value
-(`SOL-TYPE-034`: it can only be called), and a generic function, in the
-prelude or not, cannot either (`SOL-TYPE-020`: call it, or wrap the call in a
+(`BONE-TYPE-034`: it can only be called), and a generic function, in the
+prelude or not, cannot either (`BONE-TYPE-020`: call it, or wrap the call in a
 function with concrete types).
 
-*Settled.* `sol contracts` shows nothing of the prelude: it lists the
+*Settled.* `bone contracts` shows nothing of the prelude: it lists the
 package's own declarations only. The prelude is the same for every program
 and is documented in the specification instead.
 
 ## Text
 
-```sol
+```bone
 let greeting = "hello, " + name            // concatenation
 let size = length(greeting)                // number of characters
 let label = to_text(count)                 // Int64 to Text
@@ -93,7 +93,7 @@ digits and nothing else: no `+`, no spaces, no `_`. `to_int("-")` and
 
 ## `List<T>`
 
-```sol
+```bone
 let empty: List<Int64> = []
 var scores = [70, 85, 90]
 scores += [100]                            // append; also scores + other
@@ -116,23 +116,23 @@ let count = length(scores)
 *Settled: literal typing.* `[]` (and `[:]` for maps) needs an expected type: a
 declared variable type (`let xs: List<Int64> = []`), a parameter, a return
 type, the other operand of `+` or `==`, or an assignment target; otherwise it
-is `SOL-TYPE-035`. A non-empty literal takes its element type from the
+is `BONE-TYPE-035`. A non-empty literal takes its element type from the
 expected type, or else from the first element whose type can be told on its
 own, so `[[], [1]]`, `[Option.none, Option.some(a)]` and `[[:], ["q": 1]]`
 work, while `[[], []]` and `[Option.none, Option.none]` need an expected type.
-Every element must have that type (`SOL-TYPE-035`). A literal that mixes
-elements and `key: value` entries is `SOL-PARSE-029`, and a list or map type
-used as a record (`List<Int64> {}`, or in a record pattern) is `SOL-TYPE-038`.
-`sol fmt` gives a literal that spans several lines a trailing comma.
+Every element must have that type (`BONE-TYPE-035`). A literal that mixes
+elements and `key: value` entries is `BONE-PARSE-029`, and a list or map type
+used as a record (`List<Int64> {}`, or in a record pattern) is `BONE-TYPE-038`.
+`bone fmt` gives a literal that spans several lines a trailing comma.
 
 *Settled.* `T` cannot be a function type either: a list, like every type
-argument, holds data only (`SOL-TYPE-032`). Lists are compared with `==` and
+argument, holds data only (`BONE-TYPE-032`). Lists are compared with `==` and
 `!=`: equal when they have the same length and equal elements in order. There
 are no ordering operators on lists.
 
 *Settled: places.* Places nest: `grid[r][c] = v`, `record.items[i].count += 1`
 and `xs[i].field = v` work when the root of the place is a `var` or an `inout`
-parameter; otherwise the assignment is `SOL-TYPE-025`. The `[` of an index
+parameter; otherwise the assignment is `BONE-TYPE-025`. The `[` of an index
 must be on the same line as what it indexes; at the start of a line `[`
 begins a list literal.
 
@@ -145,18 +145,18 @@ before `e` runs: if `e` itself changes `p`, the result is still the old `p`
 combined with `e`.
 
 *Settled.* An element of a list or map cannot be passed as an `inout` or a
-`borrow` argument (`SOL-OWNERSHIP-004`); pass the whole collection, or assign
+`borrow` argument (`BONE-OWNERSHIP-004`); pass the whole collection, or assign
 the element afterwards.
 
 *Settled: runtime failure.* Reading or writing an index outside
 `0 .. length(xs) - 1`, negative indexes included, stops the program with
-`SOL-RUNTIME-INDEX-OUT-OF-RANGE` and the message
+`BONE-RUNTIME-INDEX-OUT-OF-RANGE` and the message
 `index N is out of range for a list of length M`, located at the `xs[i]`
 expression. It cannot be recovered.
 
 ## `Map<K, V>`
 
-```sol
+```bone
 let empty: Map<Text, Int64> = [:]
 var stock = ["apple": 3, "pear": 0]
 stock["plum"] = 7                          // insert or replace
@@ -193,12 +193,12 @@ linear in the number of entries; there is no hashing.
 a `var` or `inout` parameter. A compound assignment or a deeper place
 (`m[k] += 1`, `m[k].field = v`, `m[k][i] = v`) needs the key to be present.
 Reading or updating an absent key stops the program with
-`SOL-RUNTIME-KEY-NOT-FOUND` and the message `the map has no entry for this
+`BONE-RUNTIME-KEY-NOT-FOUND` and the message `the map has no entry for this
 key`, located at the `m[k]` expression.
 
 ## Iteration
 
-```sol
+```bone
 for score in scores {
     total += score
 }
@@ -223,26 +223,26 @@ for index in 0 .. length(scores) {
   value.
 
 *Settled: patterns.* A list or a range is gone through with one name, a map
-with `(key, value)`; anything else is `SOL-TYPE-037`. `_` stands for a name
+with `(key, value)`; anything else is `BONE-TYPE-037`. `_` stands for a name
 that is not needed: `for _ in 0 .. 3`, `for (key, _) in m`. There is no tuple
 destructuring of list elements: for a list of tuples, write
 `for pair in pairs` and `match pair { (a, b) => … }`. Assigning to the loop
-variable is `SOL-TYPE-025`. A malformed header is `SOL-PARSE-030`.
+variable is `BONE-TYPE-025`. A malformed header is `BONE-PARSE-030`.
 
 *Settled.* What follows `in` must be a list, a map or a range: a `for` loop
 over text, a tuple, an `Option`, a function or a capability is
-`SOL-TYPE-037`. Both bounds of a range are evaluated once, before the first
+`BONE-TYPE-037`. Both bounds of a range are evaluated once, before the first
 iteration, and a range with `a >= b` is empty.
 
 *Settled.* `break` and `continue` must each be the last statement of their
 block, as in `while`; `return`, `fail` and `try` work inside the body. The body
-is a block of type `()`: a body that ends in a value is `SOL-TYPE-002`. `for`
+is a block of type `()`: a body that ends in a value is `BONE-TYPE-002`. `for`
 is a statement, so it cannot appear in a contract or a refinement predicate
-(written directly in a clause it is `SOL-PARSE-011`, inside a block in a
-predicate `SOL-PARSE-022` or `SOL-CONTRACT-002`).
+(written directly in a clause it is `BONE-PARSE-011`, inside a block in a
+predicate `BONE-PARSE-022` or `BONE-CONTRACT-002`).
 
 *Settled: `..`.* `a .. b` is accepted only in a `for` header and a quantifier
-header; anywhere else (`let r = 0 .. 3`) it is `SOL-PARSE-011`. `..` binds
+header; anywhere else (`let r = 0 .. 3`) it is `BONE-PARSE-011`. `..` binds
 more loosely than every other operator, so both bounds are full expressions:
 `0 .. length(xs) - 1`.
 
@@ -283,7 +283,7 @@ layer.
 
 ## Contracts over data
 
-```sol
+```bone
 function sorted(xs: List<Int64>) -> Bool effects { pure } {
     return all i in 1 .. length(xs) { xs[i - 1] <= xs[i] }
 }
@@ -311,23 +311,23 @@ ensures {
 the first element that decides them, which is visible through defects: in
 `any x in xs { x == 1 || 10 / x > 0 }` an element 0 after a 1 is never divided
 by. `count` and `sum` visit every element, in order. `sum` overflow is
-`SOL-RUNTIME-INTEGER-OVERFLOW`.
+`BONE-RUNTIME-INTEGER-OVERFLOW`.
 
 *Settled: the body is pure.* The body of a quantifier is one expression held
 to the rules of a contract predicate: no effects, no assignment, no `var`, no
 `return`, `fail`, `panic`, loops or `break`, no call that takes an `inout`
-argument and no call that can fail (`SOL-PARSE-022`, `SOL-EFFECT-010`,
-`SOL-CONTRACT-002`, `SOL-FAIL-008`). It may read the enclosing variables.
+argument and no call that can fail (`BONE-PARSE-022`, `BONE-EFFECT-010`,
+`BONE-CONTRACT-002`, `BONE-FAIL-008`). It may read the enclosing variables.
 Quantifiers may be used in ordinary code and in `requires`, `ensures`,
 `fails … when` and refinement predicates.
 
 *Settled: `old(...)`.* `old(...)` is taken once, on entry, so inside a
 quantifier in `ensures` it cannot read a name the quantifier binds
-(`SOL-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
+(`BONE-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
 
 ## Distinct and refined values
 
-```sol
+```bone
 type Cents = refined Int64 where self >= 0 fails MoneyError.negative
 
 let price = Cents(250)                     // a defect if the predicate fails
@@ -344,19 +344,19 @@ let raw = price.value                      // the underlying Int64
   refined type that names no error, a failed predicate stays a defect.
 
 *Settled: `.value`.* `.value` is read-only: it is not a place, so
-`copy.value = 5` and `copy.value.x = 3` are `SOL-TYPE-025` (build a new value
+`copy.value = 5` and `copy.value.x = 3` are `BONE-TYPE-025` (build a new value
 with the constructor instead). On a type that is neither distinct nor refined
-it is `SOL-TYPE-021`. It works in generic code (`Tagged<T>`), and a distinct
+it is `BONE-TYPE-021`. It works in generic code (`Tagged<T>`), and a distinct
 type over a distinct type needs `.value.value` to reach the innermost value.
 
 *Settled: `fails`.* The error after `fails` is an expression of any concrete
 data type that may use `self` (`fails OrderError.bad_quantity(self)`,
 `fails "bad code: " + self`); its type is the error type `E`. It must be pure
-(`SOL-CONTRACT-002`), cannot fail (`SOL-FAIL-008`), cannot hold a function or
-capability (`SOL-FAIL-009`), and cannot be a bare type name (`SOL-TYPE-033`);
+(`BONE-CONTRACT-002`), cannot fail (`BONE-FAIL-008`), cannot hold a function or
+capability (`BONE-FAIL-009`), and cannot be a bare type name (`BONE-TYPE-033`);
 `old` and `result` are not available in it. A type has at most one `fails`, and
 only a refined type has one: `fails` on a distinct type is a parse error.
-`try Type(x)` on a type without `fails` is `SOL-FAIL-002`, like `try` on any
+`try Type(x)` on a type without `fails` is `BONE-FAIL-002`, like `try` on any
 call that cannot fail.
 
 ## Function values
@@ -369,8 +369,8 @@ authority.
 *Settled: what is still excluded.* A function value may be stored in records,
 tuples and enum payloads, but a function type is not data for the generics
 rule, so it cannot be a type argument: no `List<function(…) -> …>`, no
-`Option` of a function, no generic record holding one (`SOL-TYPE-032`).
-Function values cannot be compared (`SOL-TYPE-027`). Prelude intrinsics,
+`Option` of a function, no generic record holding one (`BONE-TYPE-032`).
+Function values cannot be compared (`BONE-TYPE-027`). Prelude intrinsics,
 overloaded prelude functions and generic functions are not values (see
 Principles). Closures, lambda expressions and partial application are not
 part of this step.
@@ -390,20 +390,20 @@ unchanged: it has the call-depth limit and the memory limit
 
 ## Diagnostics
 
-*Settled.* New compile-time codes: `SOL-PARSE-028` (`@intrinsic` placement),
-`SOL-PARSE-029` (a literal mixing elements and `key: value` entries),
-`SOL-PARSE-030` (a malformed `for` or quantifier header), `SOL-RESOLVE-014`
-(`@intrinsic` outside the prelude), `SOL-TYPE-034` (a prelude function used as
-a value, or no prelude overload for the first argument's type), `SOL-TYPE-035`
-(collection literal typing), `SOL-TYPE-036` (indexing), `SOL-TYPE-037` (`for`
-and quantifier typing), `SOL-TYPE-038` (a list or map used as a record). New
-runtime codes: `SOL-RUNTIME-INDEX-OUT-OF-RANGE` and
-`SOL-RUNTIME-KEY-NOT-FOUND`.
+*Settled.* New compile-time codes: `BONE-PARSE-028` (`@intrinsic` placement),
+`BONE-PARSE-029` (a literal mixing elements and `key: value` entries),
+`BONE-PARSE-030` (a malformed `for` or quantifier header), `BONE-RESOLVE-014`
+(`@intrinsic` outside the prelude), `BONE-TYPE-034` (a prelude function used as
+a value, or no prelude overload for the first argument's type), `BONE-TYPE-035`
+(collection literal typing), `BONE-TYPE-036` (indexing), `BONE-TYPE-037` (`for`
+and quantifier typing), `BONE-TYPE-038` (a list or map used as a record). New
+runtime codes: `BONE-RUNTIME-INDEX-OUT-OF-RANGE` and
+`BONE-RUNTIME-KEY-NOT-FOUND`.
 
 ## Not in this step
 
 Slices and substrings, text search and splitting, interpolation, bytes, sets,
-sorting and other library algorithms (they can be written in Sol once this is
+sorting and other library algorithms (they can be written in Bone once this is
 in), closures, methods called with a dot, floating point.
 
 ## Implementation notes and known gaps
@@ -448,12 +448,12 @@ corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
 - Interpreter: texts are not shared, so reading a long text out of a variable
   copies it, and a loop that both appends to a long text and reads it is slow.
 - A refinement predicate that constructs a value of its own type is rejected
-  by the Wasm back end (`SOL-WASM-001`); the interpreter reports the call-depth
+  by the Wasm back end (`BONE-WASM-001`); the interpreter reports the call-depth
   limit at run time.
 - Nesting `for`, `while` and quantifiers about 20 deep makes compilation very
   slow (already so for `while`).
 - A chain of more than about 250 `+` terms exceeds the compiler's semantic
-  traversal limit (`SOL-RESOLVE-004`), as for other operators.
+  traversal limit (`BONE-RESOLVE-004`), as for other operators.
 - A `(` at the start of a line continues the previous expression as a call
   (pre-existing), and the `[` of an index must be on the same line as what it
   indexes.

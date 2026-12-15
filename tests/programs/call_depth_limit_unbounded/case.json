@@ -1,19 +1,19 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "self_recursion",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.sol:4:27: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.bone:4:27: call depth limit exceeded\n"
     },
     {
       "name": "mutual_recursion",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.sol:8:12: call depth limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.bone:8:12: call depth limit exceeded\n"
     }
   ]
 }

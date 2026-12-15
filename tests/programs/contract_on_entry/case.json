@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "holds",
@@ -13,21 +13,21 @@
       "args": ["-10", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_on_entry/main.sol:5:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_on_entry/main.bone:5:12: requires contract was not satisfied\n"
     },
     {
       "name": "ensures_violated",
       "args": ["3", "10"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:6:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.bone:6:11: ensures contract was not satisfied\n"
     },
     {
       "name": "ensures_violated_above",
       "args": ["3", "-10"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:6:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.bone:6:11: ensures contract was not satisfied\n"
     }
   ]
 }

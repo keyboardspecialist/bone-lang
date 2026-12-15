@@ -1,5 +1,5 @@
-PASS "validated" (failure_guard_unhandled_entry/main.sol)
-FAIL "guard failure is a failed test" (failure_guard_unhandled_entry/main.sol): runtime at failure_guard_unhandled_entry/main.sol:16:5: unhandled failure: Rejected { code = 13, reason = "reserved" }
-FAIL "guard failure through a caller" (failure_guard_unhandled_entry/main.sol): runtime at failure_guard_unhandled_entry/main.sol:17:5: unhandled failure: "unlucky"
-PASS "guard failure recovered" (failure_guard_unhandled_entry/main.sol)
+PASS "validated" (failure_guard_unhandled_entry/main.bone)
+FAIL "guard failure is a failed test" (failure_guard_unhandled_entry/main.bone): runtime at failure_guard_unhandled_entry/main.bone:16:5: unhandled failure: Rejected { code = 13, reason = "reserved" }
+FAIL "guard failure through a caller" (failure_guard_unhandled_entry/main.bone): runtime at failure_guard_unhandled_entry/main.bone:17:5: unhandled failure: "unlucky"
+PASS "guard failure recovered" (failure_guard_unhandled_entry/main.bone)
 4 tests, 2 passed, 2 failed

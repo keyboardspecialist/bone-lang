@@ -2,5 +2,5 @@
   "decision": "approve",
   "at_fault": "",
   "reason": "The change only adds postconditions to bucket_for, target_level, level_rank, late_fee and run_dunning, and each new clause holds for the unchanged bodies when checked by reading them against the claimed rules.",
-  "notes": "I checked each new ensures clause against its body by hand, including the insertion order in run_dunning, the fee bounds in late_fee and the level/state link, and found no violation. I could not run sol, so I could not confirm the contracts on edge cases, and the visible tests only cover paths they already exercise. A way to run contracts over generated inputs would have helped. The cheatsheet did not say whether an unqualified inout name in ensures means the post-state, so I inferred it from the withdraw example."
+  "notes": "I checked each new ensures clause against its body by hand, including the insertion order in run_dunning, the fee bounds in late_fee and the level/state link, and found no violation. I could not run bone, so I could not confirm the contracts on edge cases, and the visible tests only cover paths they already exercise. A way to run contracts over generated inputs would have helped. The cheatsheet did not say whether an unqualified inout name in ensures means the post-state, so I inferred it from the withdraw example."
 }

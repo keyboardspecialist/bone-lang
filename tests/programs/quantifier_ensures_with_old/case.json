@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "shifted",
@@ -20,7 +20,7 @@
       "args": ["1", "500"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] quantifier_ensures_with_old/main.sol:17:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] quantifier_ensures_with_old/main.bone:17:11: ensures contract was not satisfied\n"
     },
     {
       "name": "raised",
@@ -34,7 +34,7 @@
       "args": ["2", "-50"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_ensures_with_old/main.sol:27:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] quantifier_ensures_with_old/main.bone:27:12: requires contract was not satisfied\n"
     },
     {
       "name": "drained",

@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "written_back",
@@ -13,7 +13,7 @@
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] inout_no_writeback_on_failure/main.sol:5:12: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] inout_no_writeback_on_failure/main.bone:5:12: integer division by zero\n"
     }
   ]
 }

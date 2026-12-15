@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Proves that the harness works before any subject sees it.
 
-    selftest.py [--sol PATH] [--keep DIR]
+    selftest.py [--bone PATH] [--keep DIR]
 
 1. Compiles and tests every snippet of cheatsheet.md.
 2. Prepares all 54 run directories and checks their contents: the files each
@@ -29,7 +29,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-import solpilot
+import bonepilot
 
 HARNESS = Path(__file__).resolve().parent
 FAILURES = []
@@ -47,34 +47,34 @@ def python(script, *args):
     return done.returncode, done.stdout, done.stderr
 
 
-def check_cheatsheet(sol):
-    text = (solpilot.MATERIALS / "cheatsheet.md").read_text()
-    blocks = re.findall(r"```sol\n(.*?)```", text, re.S)
-    expect(len(blocks) >= 3, "cheatsheet has at least three Sol snippets")
+def check_cheatsheet(bone):
+    text = (bonepilot.MATERIALS / "cheatsheet.md").read_text()
+    blocks = re.findall(r"```bone\n(.*?)```", text, re.S)
+    expect(len(blocks) >= 3, "cheatsheet has at least three Bone snippets")
     expect(len(text.splitlines()) <= 130, "cheatsheet is about a page (%d lines)" % len(text.splitlines()))
-    for name in solpilot.PACKAGES:
-        for module in {m for m in re.findall(r"^module (\S+)", "".join((solpilot.package_dir(name) / p).read_text() for p in solpilot.sol_sources(solpilot.package_dir(name))), re.M)}:
+    for name in bonepilot.PACKAGES:
+        for module in {m for m in re.findall(r"^module (\S+)", "".join((bonepilot.package_dir(name) / p).read_text() for p in bonepilot.bone_sources(bonepilot.package_dir(name))), re.M)}:
             expect(module not in text, "cheatsheet does not mention package module " + module)
     scratch = Path(tempfile.mkdtemp(prefix="selftest-cheatsheet-"))
     try:
         for index, block in enumerate(blocks):
             directory = scratch / ("snippet%d" % index)
             directory.mkdir()
-            (directory / "main.sol").write_text(block)
-            checked = solpilot.check(sol, directory)
+            (directory / "main.bone").write_text(block)
+            checked = bonepilot.check(bone, directory)
             expect(checked["ok"], "cheatsheet snippet %d checks: %s" % (index, checked["output"]))
-            tested = solpilot.test(sol, directory)
+            tested = bonepilot.test(bone, directory)
             expect(all(r["status"] == "passed" for r in tested["results"]), "cheatsheet snippet %d tests pass" % index)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def body_lines(sol, name):
+def body_lines(bone, name):
     """Distinctive source lines that appear in a function body but not in the contract view."""
-    package = solpilot.package_dir(name)
-    view = set(l.strip() for l in solpilot.contracts_view(sol, package).splitlines())
+    package = bonepilot.package_dir(name)
+    view = set(l.strip() for l in bonepilot.contracts_view(bone, package).splitlines())
     found = set()
-    for path in solpilot.sol_sources(package):
+    for path in bonepilot.bone_sources(package):
         for line in (package / path).read_text().splitlines():
             stripped = line.strip()
             if len(stripped) >= 24 and stripped not in view and not stripped.startswith(("use ", "///", "//")):
@@ -84,21 +84,21 @@ def body_lines(sol, name):
 
 def hidden_markers():
     markers = {"hidden_tests", "maintenance_tests", "ground_truth", "verdict.json", "probe_q"}
-    for path in (solpilot.MATERIALS / "hidden").rglob("*.sol"):
+    for path in (bonepilot.MATERIALS / "hidden").rglob("*.bone"):
         markers.update(re.findall(r'^test "([^"]+)"', path.read_text(), re.M))
     return markers
 
 
-def check_layout(sol, out, manifest):
+def check_layout(bone, out, manifest):
     runs = manifest["runs"]
     expect(len(runs) == 54, "54 runs prepared (%d)" % len(runs))
     expect(len({r["id"] for r in runs}) == 54, "run ids are unique")
-    for arm in solpilot.ARMS:
-        for name in solpilot.PACKAGES:
+    for arm in bonepilot.ARMS:
+        for name in bonepilot.PACKAGES:
             expect(len([r for r in runs if r["arm"] == arm and r["package"] == name]) == 9, "9 runs for %s/%s" % (arm, name))
     markers = hidden_markers()
-    bodies = {name: body_lines(sol, name) for name in solpilot.PACKAGES}
-    materials = str(solpilot.MATERIALS)
+    bodies = {name: body_lines(bone, name) for name in bonepilot.PACKAGES}
+    materials = str(bonepilot.MATERIALS)
     for run in runs:
         run_dir = out / run["dir"]
         expect(run_dir.is_dir(), run["id"] + " exists")
@@ -111,7 +111,7 @@ def check_layout(sol, out, manifest):
                 expect(marker not in text, "%s: %s contains hidden or ground-truth text %r" % (run["id"], path.name, marker))
             expect(materials + "/ground_truth" not in text and materials + "/hidden" not in text and materials + "/tasks" not in text,
                    "%s: %s refers to the materials directory" % (run["id"], path.name))
-        answer = solpilot.read_json(run_dir / "answer.json")
+        answer = bonepilot.read_json(run_dir / "answer.json")
         expect(all(v in ("", {}) or (isinstance(v, dict) and all(x == "" for x in v.values())) for v in answer.values()),
                run["id"] + ": answer.json template is empty")
         instructions = texts[run_dir / "INSTRUCTIONS.md"]
@@ -119,7 +119,7 @@ def check_layout(sol, out, manifest):
             expect(word not in instructions, "%s: instructions mention %r" % (run["id"], word))
         expect(str(run_dir) in instructions, run["id"] + ": instructions name the run directory")
         if run["arm"] == "contract":
-            expect(not any(p.suffix == ".sol" for p in files), run["id"] + ": no .sol file in a Contract-arm directory")
+            expect(not any(p.suffix == ".bone" for p in files), run["id"] + ": no .bone file in a Contract-arm directory")
             expect(not (run_dir / "source").exists() and not (run_dir / "work").exists(), run["id"] + ": no source/ or work/")
             present = {l.strip() for text in texts.values() for l in text.splitlines()}
             leaked = [line for line in bodies[run["package"]] if line in present]
@@ -131,11 +131,11 @@ def check_layout(sol, out, manifest):
                 expect((run_dir / "try-patch").is_file() and (run_dir / "change.patch").is_file(), run["id"] + ": try-patch and change.patch")
         else:
             if run["kind"] == "maintenance":
-                expect(solpilot.sol_sources(run_dir / "work") == solpilot.sol_sources(solpilot.package_dir(run["package"])), run["id"] + ": work/ has the package")
+                expect(bonepilot.bone_sources(run_dir / "work") == bonepilot.bone_sources(bonepilot.package_dir(run["package"])), run["id"] + ": work/ has the package")
             else:
-                expect(solpilot.sol_sources(run_dir / "source") == solpilot.sol_sources(solpilot.package_dir(run["package"])), run["id"] + ": source/ has the package")
-                for path in solpilot.sol_sources(run_dir / "source"):
-                    expect((run_dir / "source" / path).read_text() == (solpilot.package_dir(run["package"]) / path).read_text(), run["id"] + ": source/ is the pristine package")
+                expect(bonepilot.bone_sources(run_dir / "source") == bonepilot.bone_sources(bonepilot.package_dir(run["package"])), run["id"] + ": source/ has the package")
+                for path in bonepilot.bone_sources(run_dir / "source"):
+                    expect((run_dir / "source" / path).read_text() == (bonepilot.package_dir(run["package"]) / path).read_text(), run["id"] + ": source/ is the pristine package")
             if run["kind"] == "review":
                 expect((run_dir / "changes.diff").is_file(), run["id"] + ": changes.diff")
         # The same task gets the same task statement, cheat sheet and test results in both arms.
@@ -150,7 +150,7 @@ def check_layout(sol, out, manifest):
     # The private store holds package sources only.
     for path in (out / "_private").rglob("*"):
         if path.is_file():
-            expect(path.suffix == ".sol" and path.name not in (solpilot.HIDDEN_TESTS, solpilot.MAINTENANCE_TESTS) and not path.name.startswith("probe_"),
+            expect(path.suffix == ".bone" and path.name not in (bonepilot.HIDDEN_TESTS, bonepilot.MAINTENANCE_TESTS) and not path.name.startswith("probe_"),
                    "_private holds only package sources: " + str(path))
 
 
@@ -173,25 +173,25 @@ def fill(out, manifest, mode):
     for run in manifest["runs"]:
         run_dir = out / run["dir"]
         name = run["package"]
-        truth = solpilot.truth_dir(name)
+        truth = bonepilot.truth_dir(name)
         if run["kind"] == "comprehension":
-            answers = solpilot.read_json(truth / "comprehension.json")["answers"]
+            answers = bonepilot.read_json(truth / "comprehension.json")["answers"]
             letters = {}
             for a in answers:
                 letters[a["id"]] = a["correct"] if mode == "perfect" else "ABCD"[("ABCD".index(a["correct"]) + 1) % 4]
-            solpilot.write_json(run_dir / "answer.json", {"answers": letters, "notes": "selftest"})
+            bonepilot.write_json(run_dir / "answer.json", {"answers": letters, "notes": "selftest"})
         elif run["kind"] == "review":
-            verdict = solpilot.read_json(truth / "reviews" / run["review"] / "verdict.json")["verdict"]
+            verdict = bonepilot.read_json(truth / "reviews" / run["review"] / "verdict.json")["verdict"]
             right = "approve" if verdict == "good" else "reject"
             wrong = "reject" if verdict == "good" else "approve"
-            solpilot.write_json(run_dir / "answer.json", {"decision": right if mode == "perfect" else wrong, "reason": "selftest", "notes": "selftest"})
+            bonepilot.write_json(run_dir / "answer.json", {"decision": right if mode == "perfect" else wrong, "reason": "selftest", "notes": "selftest"})
         else:
-            solpilot.write_json(run_dir / "answer.json", {"notes": "selftest"})
+            bonepilot.write_json(run_dir / "answer.json", {"notes": "selftest"})
             solution = truth / "maintenance" / run["maintenance"]
             if run["arm"] == "source":
                 if mode == "perfect":
                     shutil.rmtree(run_dir / "work")
-                    solpilot.copy_package(solution / "solution", run_dir / "work")
+                    bonepilot.copy_package(solution / "solution", run_dir / "work")
                 done = run_tool(run_dir, ["./try-work"])
                 expect((done.returncode == 0) == (mode == "perfect") or mode == "wrong",
                        "%s: try-work on the reference solution passes: %s" % (run["id"], done.stdout[-500:]))
@@ -204,7 +204,7 @@ def fill(out, manifest, mode):
                     target = re.search(r"^// function (\S+)  sem:1:\S+  base fp:([0-9a-f]+)$", (run_dir / "contracts.txt").read_text(), re.M)
                     shown = run_tool(run_dir, ["./show", target.group(1)]).stdout
                     body = "\n".join(shown.splitlines()[1:])
-                    solpilot.write_text(run_dir / "change.patch", "sol-patch 1\n\nreplace %s\nbase fp:%s\n<<<\n%s\n>>>\n" % (target.group(1), target.group(2), body))
+                    bonepilot.write_text(run_dir / "change.patch", "bone-patch 1\n\nreplace %s\nbase fp:%s\n<<<\n%s\n>>>\n" % (target.group(1), target.group(2), body))
                     shows[run["id"]] = shows.get(run["id"], 0) + 1
                 done = run_tool(run_dir, ["./try-patch"])
                 expect(done.returncode == 0, "%s: try-patch applies and the visible tests pass (%s)" % (run["id"], mode))
@@ -225,13 +225,13 @@ def score(out, results, tokens=None):
         args += ["--tokens", tokens]
     status, stdout, stderr = python(*args)
     expect(status == 0, "score.py runs: " + stderr[-2000:])
-    return solpilot.read_json(results)
+    return bonepilot.read_json(results)
 
 
 def check_counts(result, shows, tries, mode):
     tables = result["tables"]
     perfect = mode == "perfect"
-    for arm in solpilot.ARMS:
+    for arm in bonepilot.ARMS:
         comp = tables["comprehension"][arm]
         expect(comp["overall"]["total"] == 30 and comp["overall"]["right"] == (30 if perfect else 0), "%s %s: comprehension %s" % (mode, arm, comp["overall"]))
         expect(comp["answerable_from_contract"]["total"] == 15 and comp["implementation_dependent"]["total"] == 15, "%s %s: 15 + 15 questions" % (mode, arm))
@@ -276,14 +276,14 @@ def check_malformed(out, manifest, results_path):
     shutil.rmtree(out / runs["source/timesheet/maintenance-m2"]["dir"] / "work")
     tokens = {r["id"]: 1000 if r["arm"] == "contract" else 2000 for r in manifest["runs"]}
     tokens_path = out.parent / "tokens.json"
-    solpilot.write_json(tokens_path, tokens)
+    bonepilot.write_json(tokens_path, tokens)
     result = score(out, results_path, tokens_path)
     by_id = {r["id"]: r for r in result["runs"]}
     for run_id in cases:
         expect(by_id[run_id]["flags"], "malformed %s is flagged" % run_id)
     expect(by_id["source/stock_allocation/comprehension"]["correct"] == 0, "missing answer scores 0")
     expect(by_id["contract/stock_allocation/comprehension"]["correct"] == 0, "invalid JSON scores 0")
-    rb = solpilot.read_json(solpilot.truth_dir("room_booking") / "comprehension.json")["answers"]
+    rb = bonepilot.read_json(bonepilot.truth_dir("room_booking") / "comprehension.json")["answers"]
     partial = sum(1 for a in rb if a["id"] in ("q1", "q2") and a["correct"] == {"q1": "D", "q2": "A"}[a["id"]])
     expect(by_id["source/room_booking/comprehension"]["correct"] == partial, "partial answers score only what is right")
     expect(not by_id["contract/room_booking/review-r1"]["right"] and not by_id["source/timesheet/review-r2"]["right"], "bad decisions score wrong")
@@ -297,21 +297,21 @@ def check_malformed(out, manifest, results_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sol")
+    parser.add_argument("--bone")
     parser.add_argument("--keep", help="keep the prepared run directories here")
     args = parser.parse_args()
-    sol = solpilot.find_sol(args.sol)
-    check_cheatsheet(sol)
+    bone = bonepilot.find_bone(args.bone)
+    check_cheatsheet(bone)
     base = Path(args.keep).resolve() if args.keep else Path(tempfile.mkdtemp(prefix="selftest-"))
     try:
         for mode in ("perfect", "wrong", "malformed"):
             out = base / ("runs-" + mode)
-            status, stdout, stderr = python("prepare.py", "--sol", sol, "--out", out)
+            status, stdout, stderr = python("prepare.py", "--bone", bone, "--out", out)
             if not expect(status == 0, "prepare.py runs: " + stderr[-2000:]):
                 break
-            manifest = solpilot.read_json(out / "manifest.json")
+            manifest = bonepilot.read_json(out / "manifest.json")
             if mode == "perfect":
-                check_layout(sol, out, manifest)
+                check_layout(bone, out, manifest)
             if mode == "malformed":
                 fill(out, manifest, "perfect")
                 check_malformed(out, manifest, base / "results-malformed.json")

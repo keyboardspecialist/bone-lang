@@ -9,10 +9,10 @@
 #let rule = rgb("c8d0d8")
 
 #set document(
-  title: "Sol Programming Language - Design Specification v0.3",
-  author: "The Sol Project",
+  title: "Bone Programming Language - Design Specification v0.3",
+  author: "The Bone Project",
   date: datetime(year: 2026, month: 12, day: 13, hour: 12, minute: 0, second: 0),
-  keywords: ("Sol", "programming language", "design specification", "effects", "contracts", "capabilities"),
+  keywords: ("Bone", "programming language", "design specification", "effects", "contracts", "capabilities"),
 )
 #set page(
   paper: "us-letter",
@@ -22,7 +22,7 @@
       set text(size: 7.5pt, weight: "semibold", fill: navy)
       grid(
         columns: (1fr, auto),
-        [SOL PROGRAMMING LANGUAGE],
+        [BONE PROGRAMMING LANGUAGE],
         [DESIGN SPECIFICATION v0.3],
       )
       v(-3pt)
@@ -116,7 +116,7 @@
   #v(0.55in)
   #block(width: 1.1in, height: 0.11in, fill: gold, radius: 5pt)
   #v(0.24in)
-  #text(size: 43pt, weight: "bold", fill: navy)[SOL]
+  #text(size: 43pt, weight: "bold", fill: navy)[BONE]
   #v(0.12in)
   #text(size: 22pt, weight: "semibold", fill: blue)[Programming Language]
   #v(0.25in)
@@ -147,11 +147,11 @@
 
 = Purpose
 
-Sol (a working name) is a language for contract-based programs. A declaration's contract --- its types, effects, capabilities, `requires`, `ensures` and refinement predicates --- should say what the code means compactly enough that an agent or a reviewer can work from the contract instead of reading the implementation. A contract uses far less of an agent's context window than source text, and it makes the consequences of a change reviewable as a _contract delta_ rather than a line diff.
+Bone (a working name) is a language for contract-based programs. A declaration's contract --- its types, effects, capabilities, `requires`, `ensures` and refinement predicates --- should say what the code means compactly enough that an agent or a reviewer can work from the contract instead of reading the implementation. A contract uses far less of an agent's context window than source text, and it makes the consequences of a change reviewable as a _contract delta_ rather than a line diff.
 
 Three properties make that work, and every feature in this document is judged by them:
 
-+ *Contracts are compact.* Tooling shows the contract surface of a package in a fraction of the size of its source (`sol contracts`, Chapter 11).
++ *Contracts are compact.* Tooling shows the contract surface of a package in a fraction of the size of its source (`bone contracts`, Chapter 11).
 + *Contracts are trustworthy.* Every accepted clause is checked, and each clause carries an honest evidence status. An unchecked claim is never presented as checked.
 + *Contracts are strong enough to carry meaning.* The language can state real postconditions over real data, not only sign checks on integers.
 
@@ -185,13 +185,13 @@ Code listings are complete source files that the current compiler accepts, unles
 
 == Influences
 
-Sol borrows deliberately: effect rows from Koka; `requires`, `ensures` and `old` from Eiffel and Dafny; refined types from Ada/SPARK subtype predicates and Liquid Haskell; algebraic data types and exhaustive matching from ML and Rust; `borrow` and `inout` parameter modes from Swift; capabilities from the object-capability tradition (E, Pony); declaration identity from Unison; one canonical format from Go. Appendix B records what was considered and left out, and why.
+Bone borrows deliberately: effect rows from Koka; `requires`, `ensures` and `old` from Eiffel and Dafny; refined types from Ada/SPARK subtype predicates and Liquid Haskell; algebraic data types and exhaustive matching from ML and Rust; `borrow` and `inout` parameter modes from Swift; capabilities from the object-capability tradition (E, Pony); declaration identity from Unison; one canonical format from Go. Appendix B records what was considered and left out, and why.
 
 = The language at a glance
 
 A small package with two files: a domain module with a contract, and an entry point that receives console authority.
 
-#listing([`bank/account.sol`: data, a pure predicate, a contracted mutation, and a test.], ```sol
+#listing([`bank/account.bone`: data, a pure predicate, a contracted mutation, and a test.], ```bone
 module bank.account
 
 public enum State {
@@ -233,7 +233,7 @@ test "a withdrawal lowers the balance" {
 }
 ```)
 
-#listing([`bank/main.sol`: the entry point. Console output needs the `Console` capability, which the standard prelude declares (@prelude).], ```sol
+#listing([`bank/main.bone`: the entry point. Console output needs the `Console` capability, which the standard prelude declares (@prelude).], ```bone
 module bank.main
 
 use bank.account.{Account, State, can_withdraw, withdraw}
@@ -255,11 +255,11 @@ What the declarations say:
 - `withdraw` is `pure`: it performs no effects. It changes only its `inout` argument, and the caller sees the new value when it returns.
 - Its `requires` clause is the caller's obligation; its `ensures` clause is the implementation's. Both are checked every time it runs. `old(account.balance)` is the balance on entry.
 - `launch` can write to the console only because the host passed it a `Console` capability, and its effect row says exactly that: `console.write<console>`.
-- `sol test bank` runs the test; `sol run bank` prints `paid` and exits with status 0. Calling `withdraw(inout account, 300)` instead stops the program with `requires contract was not satisfied` at the failing clause.
+- `bone test bank` runs the test; `bone run bank` prints `paid` and exits with status 0. Calling `withdraw(inout account, 300)` instead stops the program with `requires contract was not satisfied` at the failing clause.
 
-`sol contracts bank` prints the contract surface: the same declarations with their bodies removed (@contracts-view shows the `bank.account` module). For these two files the view is 795 bytes against 1,342 bytes of source (59%); the view of `examples/expense_policy` is 32% of its source, that of `examples/ledger` 35%, and that of `examples/game_of_life`, which is mostly function bodies, 7%.
+`bone contracts bank` prints the contract surface: the same declarations with their bodies removed (@contracts-view shows the `bank.account` module). For these two files the view is 795 bytes against 1,342 bytes of source (59%); the view of `examples/expense_policy` is 32% of its source, that of `examples/ledger` 35%, and that of `examples/game_of_life`, which is mostly function bodies, 7%.
 
-#listing([`sol contracts bank`, first module.], ```text
+#listing([`bone contracts bank`, first module.], ```text
 module bank.account
 
 public enum State {
@@ -289,9 +289,9 @@ ensures {
 }
 ```) <contracts-view>
 
-If a later version adds the precondition `amount <= 1_000` to `withdraw`, `sol diff` reports the change as a contract delta, not as changed lines, says that the body honors the new contract on the inputs it tried, and shows a call that the old version accepted and the new one refuses:
+If a later version adds the precondition `amount <= 1_000` to `withdraw`, `bone diff` reports the change as a contract delta, not as changed lines, says that the body honors the new contract on the inputs it tried, and shows a call that the old version accepted and the new one refuses:
 
-#listing([`sol diff bank bank-new`.], ```text
+#listing([`bone diff bank bank-new`.], ```text
 changed  function       bank.account::withdraw  (public)
     requires added:      amount <= 1_000
     contract:            guarantees less / demands more (may break callers)
@@ -319,7 +319,7 @@ summary
 
 == Files
 
-A source file is UTF-8 text with the extension `.sol`. It begins with a `module` line, followed by `use` lines, followed by declarations in any order. The order of declarations has no meaning; the formatter keeps the author's order. @main-file is a typical file.
+A source file is UTF-8 text with the extension `.bone`. It begins with a `module` line, followed by `use` lines, followed by declarations in any order. The order of declarations has no meaning; the formatter keeps the author's order. @main-file is a typical file.
 
 == Lexical rules
 
@@ -329,11 +329,11 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
 - *Comments* are `// …` to the end of the line and `/* … */`, which nests. A `///` comment directly above a declaration is its documentation; it travels with the declaration in the contract view, in patches and in merges.
-- Statements are separated by newlines: a statement that begins on the line where the one before it ends is `SOL-PARSE-001`, so `{ let x = 1 return x }` is rejected and `{ return x }` is not. There are no semicolons, and a comma does not separate statements. The `[` of an index MUST be on the same line as what it indexes; a `[` at the start of a line begins a list literal. Likewise a `(` at the start of a line continues the previous expression as a call.
+- Statements are separated by newlines: a statement that begins on the line where the one before it ends is `BONE-PARSE-001`, so `{ let x = 1 return x }` is rejected and `{ return x }` is not. There are no semicolons, and a comma does not separate statements. The `[` of an index MUST be on the same line as what it indexes; a `[` at the start of a line begins a list literal. Likewise a `(` at the start of a line continues the previous expression as a call.
 
 == Canonical form <canonical>
 
-`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, except that it sorts the names of a grouped import (@imports), and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
+`bone fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, except that it sorts the names of a grouped import (@imports), and it never rewrites a file that does not parse. `bone fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `bone fmt` adds and removes commas by this rule; it never moves line breaks.
 
 == Declarations
 
@@ -350,7 +350,7 @@ A file declares any of the following, each optionally preceded by `public` or `p
     ([`trait`, `implementation`], [Operations on data, with static dispatch (@traits).]),
     ([`capability`], [A source of authority and its operations, an interface or an implementation of one, with dynamic dispatch (@capabilities).]),
     ([`function`], [A function with its signature, effects and contract.]),
-    ([`test`], [A named Boolean check run by `sol test` (@tests).]),
+    ([`test`], [A named Boolean check run by `bone test` (@tests).]),
   ),
 )
 
@@ -360,7 +360,7 @@ Two annotations are available to programs: `@entry` marks the application entry 
 
 A function declaration gives its name, optional type parameters, parameters with their types and modes, a result type, and then its clauses in this order, each at most once: `authority`, `effects`, `requires`, `ensures`, `fails` (Chapter 7). The body follows. A function whose result type is `()` may omit `return`; otherwise the body's last expression or a `return` gives the result.
 
-#listing([Positional and named arguments.], ```sol
+#listing([Positional and named arguments.], ```bone
 module shapes
 
 public record Size {
@@ -384,7 +384,7 @@ public function size_area(size: Size) -> Int64 effects { pure } {
 }
 ```)
 
-Arguments are positional or named. Named arguments MUST be written in declaration order, so that the written order is the evaluation order (`SOL-TYPE-030` otherwise). The rule applies to calls of functions, capability operations and trait methods and to enum variant payloads.
+Arguments are positional or named. Named arguments MUST be written in declaration order, so that the written order is the evaluation order (`BONE-TYPE-030` otherwise). The rule applies to calls of functions, capability operations and trait methods and to enum variant payloads.
 
 *Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits); a method whose receiver is `inout` is called as `inout value.name(arguments)` (@mutation). A function's name is one identifier; there are no declarations of the form `function Type.name`.
 
@@ -413,7 +413,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   ),
 )
 
-Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `SOL-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `SOL-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `SOL-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
+Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
 == `for` loops <for>
 
@@ -423,15 +423,15 @@ A `for` loop visits the elements of a finite source, one per iteration:
 - `for (k, v) in m { … }` visits the entries of a map in insertion order (@maps).
 - `for i in a .. b { … }` visits the `Int64` values from `a` up to but not including `b`; it visits nothing when `a >= b`.
 
-A list or a range is named by one name and a map entry by `(key, value)` (`SOL-TYPE-037` otherwise); `_` may stand for a name that is not needed, as in `for _ in 0 .. 3` or `for (k, _) in m`. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `SOL-TYPE-037`; a malformed header is `SOL-PARSE-030`. A list of tuples is not destructured in the header: write `for pair in pairs` and `match` on `pair`.
+A list or a range is named by one name and a map entry by `(key, value)` (`BONE-TYPE-037` otherwise); `_` may stand for a name that is not needed, as in `for _ in 0 .. 3` or `for (k, _) in m`. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `BONE-TYPE-037`; a malformed header is `BONE-PARSE-030`. A list of tuples is not destructured in the header: write `for pair in pairs` and `match` on `pair`.
 
 - The source, and both bounds of a range, are evaluated exactly once, before the first iteration. Changing the variable the source came from inside the body does not change what the loop visits.
-- The loop variables are fresh immutable bindings in each iteration; assigning to one is `SOL-TYPE-025`. They are not visible after the loop.
+- The loop variables are fresh immutable bindings in each iteration; assigning to one is `BONE-TYPE-025`. They are not visible after the loop.
 - `break` and `continue` apply to the innermost loop, as in `while`, and each MUST be the last statement of its block. `return`, `fail` and `try` work inside the body as anywhere else.
-- `for` is a statement. Its body is a block of type `()` (a body that ends in a value is `SOL-TYPE-002`), and a `for` cannot appear where an expression is expected, including in a contract or refinement predicate (`SOL-PARSE-011`, or `SOL-PARSE-022` inside a block there). Quantifiers (@quantifiers) are the expression form.
-- `a .. b` exists only in the header of a `for` loop and of a quantifier. It is not a value: it cannot be bound, passed or returned (`SOL-PARSE-011`).
+- `for` is a statement. Its body is a block of type `()` (a body that ends in a value is `BONE-TYPE-002`), and a `for` cannot appear where an expression is expected, including in a contract or refinement predicate (`BONE-PARSE-011`, or `BONE-PARSE-022` inside a block there). Quantifiers (@quantifiers) are the expression form.
+- `a .. b` exists only in the header of a `for` loop and of a quantifier. It is not a value: it cannot be bound, passed or returned (`BONE-PARSE-011`).
 
-#listing([`for` over a list, a map and a range; `continue`; the source is evaluated once.], ```sol
+#listing([`for` over a list, a map and a range; `continue`; the source is evaluated once.], ```bone
 module tally
 
 function first_negative(values: List<Int64>) -> Option<Int64> effects { pure } {
@@ -478,12 +478,12 @@ A `for` loop needs no `decreases` clause and does not make its function `diverge
 - The loop variable is an immutable binding. The body cannot assign to it, so it cannot move a range backward or revisit an element.
 - The number of iterations is therefore fixed on entry: the length of the list or map, or `b - a` for a range when `a < b`, otherwise zero.
 
-What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`SOL-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. A recursive function needs a measure or `diverge` in the same way (@recursion). A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
+What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`BONE-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. A recursive function needs a measure or `diverge` in the same way (@recursion). A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
 
 #status-table((
   ([Files, modules, lexical rules, keywords, comments, doc comments, digit separators], [Implemented]),
   ([ASCII-only identifiers], [Implemented (the lexer rejects non-ASCII bytes outside literals and comments)]),
-  ([`sol fmt` canonical spacing, indentation and line endings], [Implemented]),
+  ([`bone fmt` canonical spacing, indentation and line endings], [Implemented]),
   ([Trailing-comma rule], [Implemented]),
   ([Expressions, statements and operators above], [Implemented]),
   ([Contextual `in`, `all`, `any`, `count`, `sum`], [Implemented]),
@@ -520,7 +520,7 @@ Text from the host is not validated. Every text operation is defined on the byte
 
 Building a text piece by piece with `+=` takes time in proportion to the bytes added; writing `text = text + more` builds a new text each time.
 
-#listing([Text operations.], ```sol
+#listing([Text operations.], ```bone
 module greetings
 
 function label(name: Text, count: Int64) -> Text effects { pure } {
@@ -553,22 +553,22 @@ A record is a nominal product type with named fields. It is constructed with eve
 
 `order with { status = Status.settled, total = 0 }` is a new record equal to `order` except in the fields it names. It is an expression and may appear wherever one may, including contracts: `ensures { result == old(order) with { status = Status.settled } }` says that a function changes the status and nothing else. Decided by the owner on 2026-12-14, including that `with` applies directly to a distinct or refined type over a record.
 
-- The left side is a value of a record type, or of a distinct or refined type whose representation is a record type (@distinct, @refined), and it holds no capability and no function (`SOL-TYPE-011` otherwise). A wrapper over a wrapper, such as a refined type over a distinct type over a record, is updated through its `.value`.
-- On a distinct or refined value the update changes the record it wraps, and the result has the same distinct or refined type: for `pair: OrderedPair`, `pair with { right = 9 }` is an `OrderedPair`. A refined type's predicate is checked on the new record, exactly as at its construction: if it does not hold, the program stops with `SOL-RUNTIME-REFINEMENT-VIOLATION`.
-- *Validating update.* When the type names an error with `fails` (@refined), `try p with { … }` is an operation that can fail, exactly as `try` construction is: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`. With `account: Account` and `type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn`, `return try account with { balance = account.value.balance - amount }` fails with `BankError.overdrawn` instead of building a negative balance. Without `try` a false predicate remains a defect. `try` on an update of a plain record, a distinct type, or a refined type that names no error is `SOL-FAIL-002`. Decided by the owner on 2026-12-14.
-- `try` covers the outermost operation of its operand only (@calling-try): in `try load(id) with { … }` it covers the update, so if `load` can fail it needs its own `try`, `try (try load(id)) with { … }` (`SOL-FAIL-001` otherwise). An update nested in another's braces is an operand of the outer one and needs its own `try` as well.
-- A contract cannot use `try` (@purity). An update in a contract that builds an invalid refined value stops the program with `SOL-RUNTIME-REFINEMENT-VIOLATION`; it does not make the clause false.
-- The braces name at least one field (`SOL-PARSE-001`), each a field of the record, at most once, with a value of the field's type (`SOL-TYPE-013`). `{ total }` is shorthand for `{ total = total }`, as in a record literal. The result has the type of the left side, including its type arguments.
+- The left side is a value of a record type, or of a distinct or refined type whose representation is a record type (@distinct, @refined), and it holds no capability and no function (`BONE-TYPE-011` otherwise). A wrapper over a wrapper, such as a refined type over a distinct type over a record, is updated through its `.value`.
+- On a distinct or refined value the update changes the record it wraps, and the result has the same distinct or refined type: for `pair: OrderedPair`, `pair with { right = 9 }` is an `OrderedPair`. A refined type's predicate is checked on the new record, exactly as at its construction: if it does not hold, the program stops with `BONE-RUNTIME-REFINEMENT-VIOLATION`.
+- *Validating update.* When the type names an error with `fails` (@refined), `try p with { … }` is an operation that can fail, exactly as `try` construction is: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`. With `account: Account` and `type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn`, `return try account with { balance = account.value.balance - amount }` fails with `BankError.overdrawn` instead of building a negative balance. Without `try` a false predicate remains a defect. `try` on an update of a plain record, a distinct type, or a refined type that names no error is `BONE-FAIL-002`. Decided by the owner on 2026-12-14.
+- `try` covers the outermost operation of its operand only (@calling-try): in `try load(id) with { … }` it covers the update, so if `load` can fail it needs its own `try`, `try (try load(id)) with { … }` (`BONE-FAIL-001` otherwise). An update nested in another's braces is an operand of the outer one and needs its own `try` as well.
+- A contract cannot use `try` (@purity). An update in a contract that builds an invalid refined value stops the program with `BONE-RUNTIME-REFINEMENT-VIOLATION`; it does not make the clause false.
+- The braces name at least one field (`BONE-PARSE-001`), each a field of the record, at most once, with a value of the field's type (`BONE-TYPE-013`). `{ total }` is shorthand for `{ total = total }`, as in a record literal. The result has the type of the left side, including its type arguments.
 - The left side is evaluated first, then the new values, in the order the record declares its fields, as in a record literal, then a refined type's predicate. The left side is used by value, like any operand.
 - `with` is postfix and binds like a call or field access, tighter than every binary and unary operator: `a with { x = 1 } == b` compares the updated record with `b`, and `a.inner with { x = 1 }` updates `a.inner`. Since `with` is a keyword, its braces are read as the update even where a record literal needs parentheses, such as an `if` condition. Updates nest: `a with { inner = a.inner with { x = 1 } }`.
 
-A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`SOL-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum Chain { end, link(head: Int64, tail: Chain) }`, or a field `next: Option<Node>`. A field `children: List<Node>` is allowed as well, since the empty list is a finite value. Such values may nest as deep as the program builds them: the run's budgets bound their size, and the interpreter bounds their depth no further, so a value a hundred thousand levels deep is copied, compared, passed, returned, failed with and rendered like any other. The WebAssembly back end compares and renders values on a stack sized from the call-depth limit, which bounds the depth it handles (@wasm).
+A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`BONE-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum Chain { end, link(head: Int64, tail: Chain) }`, or a field `next: Option<Node>`. A field `children: List<Node>` is allowed as well, since the empty list is a finite value. Such values may nest as deep as the program builds them: the run's budgets bound their size, and the interpreter bounds their depth no further, so a value a hundred thousand levels deep is copied, compared, passed, returned, failed with and rendered like any other. The WebAssembly back end compares and renders values on a stack sized from the call-depth limit, which bounds the depth it handles (@wasm).
 
 == Enums <enums>
 
 An enum is a nominal sum type: a closed list of variants, each with zero or more named payload fields. A variant is constructed as `Shape.circle(radius = 2)` or positionally as `Shape.circle(2)`; a payloadless variant is written `State.active`. Matching an enum must cover every variant (@patterns).
 
-#listing([Records, enums and matching.], ```sol
+#listing([Records, enums and matching.], ```bone
 module geometry
 
 public enum Shape {
@@ -602,7 +602,7 @@ public function origin_circle(radius: Int64) -> Placed effects { pure } {
 
 A tuple is a structural product of 2 to 16 elements: `(a, b)`, with type `(A, B)`. Elements are read with `.0`, `.1`, … up to `.15`. `()` is the unit value and `(e)` is grouping. Tuples have structural equality and may appear anywhere a type may, including public signatures.
 
-#listing([Tuples.], ```sol
+#listing([Tuples.], ```bone
 module pairs
 
 public function split(value: Int64) -> (Int64, Bool) effects { pure } {
@@ -618,17 +618,17 @@ public function first(pair: (Int64, Bool)) -> Int64 effects { pure } {
 
 `type UserId = distinct Int64` declares a new nominal type with the representation of `Int64`. A `UserId` is constructed explicitly, `UserId(7)`, and is never implicitly converted to or from `Int64`. Distinct types may be generic: `type Id<T> = distinct Int64`.
 
-`id.value` reads the underlying value of a distinct or refined value: for a `UserId` it is the `Int64`. It is read-only. Assigning to it (`id.value = 8`) is `SOL-TYPE-025` and passing it as an `inout` argument is `SOL-OWNERSHIP-004`; to change the value, construct a new one. `UserId.value`, on the type name, is `SOL-TYPE-033`.
+`id.value` reads the underlying value of a distinct or refined value: for a `UserId` it is the `Int64`. It is read-only. Assigning to it (`id.value = 8`) is `BONE-TYPE-025` and passing it as an `inout` argument is `BONE-OWNERSHIP-004`; to change the value, construct a new one. `UserId.value`, on the type name, is `BONE-TYPE-033`.
 
 == Refined types <refined>
 
 `type Percent = refined Int64 where self >= 0 && self <= 100` declares a type whose values are exactly the values of the representation that satisfy the predicate. `self` names the value. The predicate is pure (@purity) and MUST have type `Bool`.
 
-Every construction `Percent(x)` evaluates the predicate; if it is false, the program stops with a refinement violation (`SOL-RUNTIME-REFINEMENT-VIOLATION`). Because the check happens at every construction, any `Percent` a function receives is known to satisfy it: a refined type is the most compact contract there is, stated once and checked everywhere.
+Every construction `Percent(x)` evaluates the predicate; if it is false, the program stops with a refinement violation (`BONE-RUNTIME-REFINEMENT-VIOLATION`). Because the check happens at every construction, any `Percent` a function receives is known to satisfy it: a refined type is the most compact contract there is, stated once and checked everywhere.
 
-*Validating construction.* A refined type may name an error after its predicate: `type Cents = refined Int64 where self >= 0 fails MoneyError.negative`. The error is an expression of an error type (Chapter 7) and may use `self`, as in `fails MoneyError.too_large(self)`; it is evaluated only when the predicate is false. Constructing such a type with `try`, `try Cents(input)`, is then a call that can fail: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`, exactly as for any other call that can fail. Without `try`, a false predicate is still a defect, so code that knows its input is valid is not forced to handle an error. `try` on the construction of a distinct type or of a refined type that names no error is `SOL-FAIL-002`. A record update of such a type, `try p with { … }`, fails the same way (@record-update).
+*Validating construction.* A refined type may name an error after its predicate: `type Cents = refined Int64 where self >= 0 fails MoneyError.negative`. The error is an expression of an error type (Chapter 7) and may use `self`, as in `fails MoneyError.too_large(self)`; it is evaluated only when the predicate is false. Constructing such a type with `try`, `try Cents(input)`, is then a call that can fail: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`, exactly as for any other call that can fail. Without `try`, a false predicate is still a defect, so code that knows its input is valid is not forced to handle an error. `try` on the construction of a distinct type or of a refined type that names no error is `BONE-FAIL-002`. A record update of such a type, `try p with { … }`, fails the same way (@record-update).
 
-#listing([Distinct and refined types.], ```sol
+#listing([Distinct and refined types.], ```bone
 module identity
 
 public type UserId = distinct Int64
@@ -648,7 +648,7 @@ public function next(id: UserId) -> UserId effects { pure } {
 }
 ```)
 
-#listing([A refined type that fails with an error when constructed with `try`.], ```sol
+#listing([A refined type that fails with an error when constructed with `try`.], ```bone
 module money
 
 public enum MoneyError {
@@ -676,13 +676,13 @@ test "construction with try can fail" {
 
 Records, enums, distinct and refined types, and functions may have type parameters. In a type position every parameter is given explicitly (`Box<Int64>`). At a call, type arguments are inferred from the arguments, or all are given explicitly.
 
-A value of a generic record or enum may be written without type arguments: `Option.some(3)`, `Option.none`, `Box { value = 1 }`. Each type parameter is taken from the expected type when that is an instance of the same generic type; a parameter still unknown is fixed by the first field or payload argument, in source order, whose declared type mentions it; a parameter still unknown after that is an error (`SOL-TYPE-016`). The expected type comes from a `return` or a body's final expression, a declared parameter, field or payload type, the target of an assignment, an annotated `let name: Type = value`, the other operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a `match` or `recover`. So `let empty = Option.none` is an error and `let empty: Option<Int64> = Option.none` is not.
+A value of a generic record or enum may be written without type arguments: `Option.some(3)`, `Option.none`, `Box { value = 1 }`. Each type parameter is taken from the expected type when that is an instance of the same generic type; a parameter still unknown is fixed by the first field or payload argument, in source order, whose declared type mentions it; a parameter still unknown after that is an error (`BONE-TYPE-016`). The expected type comes from a `return` or a body's final expression, a declared parameter, field or payload type, the target of an assignment, an annotated `let name: Type = value`, the other operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a `match` or `recover`. So `let empty = Option.none` is an error and `let empty: Option<Int64> = Option.none` is not.
 
-*Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a list, a map, a distinct or refined type, or another type parameter. A capability type, or a type that holds one, is not a type argument, whether written or inferred (`SOL-TYPE-032`). Neither is a function type, or a type that holds one: there is no `List<function(Int64) -> Int64 effects { pure }>`, although function values are copyable (@value-semantics). `List` and `Map` follow the same rule, so a list or a map holds only data. Generic code may therefore copy, compare with `==` and `!=`, use more than once and discard a value of type `T` like any other data.
+*Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a list, a map, a distinct or refined type, or another type parameter. A capability type, or a type that holds one, is not a type argument, whether written or inferred (`BONE-TYPE-032`). Neither is a function type, or a type that holds one: there is no `List<function(Int64) -> Int64 effects { pure }>`, although function values are copyable (@value-semantics). `List` and `Map` follow the same rule, so a list or a map holds only data. Generic code may therefore copy, compare with `==` and `!=`, use more than once and discard a value of type `T` like any other data.
 
 Capabilities obey different laws --- each is a unique token of authority, tracked by the name that holds it --- so code that is generic over both could only carry a capability around, and doing so would hide the authority from the signature. A capability is held where its type says so: in a parameter, or in a field declared with a capability type. Abstraction over _which_ capability is the job of capability interfaces (@capabilities), and abstraction over what a callback may do is the job of the effect-row parameter.
 
-#listing([A generic record and function.], ```sol
+#listing([A generic record and function.], ```bone
 module boxes
 
 public record Box<T> {
@@ -702,7 +702,7 @@ public function three() -> Int64 effects { pure } {
 
 A trait names operations on data: equality-like comparisons, ordering, display. An `implementation` provides every operation of a trait for one concrete type. A type parameter may carry one trait bound, `<T: Display>`, and a call on a bounded value is resolved statically. Trait methods take `self: Self` first and declare their effects. Traits are for operations on data; abstraction over providers of authority uses capabilities (Chapter 6).
 
-#listing([A trait-bounded generic function.], ```sol
+#listing([A trait-bounded generic function.], ```bone
 module display
 
 public trait Display {
@@ -722,9 +722,9 @@ public function render<T: Display>(value: T) -> Text effects { pure } {
 
 Traits are not generic, have no default methods, and each bound names one trait.
 
-*Coherence.* An implementation is declared in the package that declares the trait or in the package that declares the type (`SOL-TYPE-040`); a builtin type, a tuple and a type of the prelude belong to no package, so their implementations go with the trait. Two packages therefore never implement one trait for one type, and a program can always tell which implementation a call reaches (@packages). (Agreed with the owner on December 14, 2026.)
+*Coherence.* An implementation is declared in the package that declares the trait or in the package that declares the type (`BONE-TYPE-040`); a builtin type, a tuple and a type of the prelude belong to no package, so their implementations go with the trait. Two packages therefore never implement one trait for one type, and a program can always tell which implementation a call reaches (@packages). (Agreed with the owner on December 14, 2026.)
 
-An implementation method may declare fewer effects than the trait's method, never more (`SOL-EFFECT-009`). A call through a bound is charged the trait's effects, whichever implementation it reaches; a call on a value of the concrete type is charged the implementation's own effects. Capability operations follow the same rule against their interface (@interfaces).
+An implementation method may declare fewer effects than the trait's method, never more (`BONE-EFFECT-009`). A call through a bound is charged the trait's effects, whichever implementation it reaches; a call on a value of the concrete type is charged the implementation's own effects. Capability operations follow the same rule against their interface (@interfaces).
 
 == Pattern matching <patterns>
 
@@ -737,15 +737,15 @@ An implementation method may declare fewer effects than the trait's method, neve
 - a tuple of patterns, `(left, true)`;
 - a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined.
 
-Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `SOL-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma. A line that begins with `-` starts the next arm.
+Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `BONE-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma. A line that begins with `-` starts the next arm.
 
 An arm may have a guard, `pattern if condition => value`. Guards are pure (@purity) and do not count toward exhaustiveness. A `match` MUST be exhaustive; an arm that can never be reached is an error. A `match` with no arms is allowed on an enum with no variants and has the never type.
 
-*Literal patterns.* A literal pattern matches only a value of exactly `Int64` or `Text`, like `true` and `false` only a `Bool`; a literal of the other type, or against a distinct or refined type, is `SOL-MATCH-001`. A distinct or refined value is matched through its representation: `match id.value { 7 => … }`. A literal out of the range of `Int64` is `SOL-TYPE-029`, as in an expression. Two texts are the same literal when their bytes are equal after escapes, so `"\t"` and a tab written literally are one pattern. Literals cover only the values they name, so a `match` over an `Int64` or a `Text`, or over a position holding one, is exhaustive only with a `_` or a binding there (`SOL-MATCH-001`, whose message says so); and an arm that repeats a literal of an earlier guardless arm in the same position, with nothing else to match, is unreachable (`SOL-MATCH-001`). A line that begins with `-` outside any bracket of the arm value before it starts the next arm, so a negative literal pattern needs no comma; to continue an arm value with a subtraction on the next line, put the value in parentheses, so that the line beginning `- 1)` is inside them. Literal patterns may appear wherever patterns do: in `match`, after `is` (`command is "add"`, `found is some(0)`), in the arms of `recover`, and inside the patterns of a `fails` line. Decided with the owner on 2026-12-14. If a binding inside a pattern has the same name as a variant of the enum it would match, the compiler reports the collision instead of silently binding. The arms of a `recover` block use the same patterns, a bare type name, and `name: Type`, which binds a whole value of the type written (Chapter 7).
+*Literal patterns.* A literal pattern matches only a value of exactly `Int64` or `Text`, like `true` and `false` only a `Bool`; a literal of the other type, or against a distinct or refined type, is `BONE-MATCH-001`. A distinct or refined value is matched through its representation: `match id.value { 7 => … }`. A literal out of the range of `Int64` is `BONE-TYPE-029`, as in an expression. Two texts are the same literal when their bytes are equal after escapes, so `"\t"` and a tab written literally are one pattern. Literals cover only the values they name, so a `match` over an `Int64` or a `Text`, or over a position holding one, is exhaustive only with a `_` or a binding there (`BONE-MATCH-001`, whose message says so); and an arm that repeats a literal of an earlier guardless arm in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). A line that begins with `-` outside any bracket of the arm value before it starts the next arm, so a negative literal pattern needs no comma; to continue an arm value with a subtraction on the next line, put the value in parentheses, so that the line beginning `- 1)` is inside them. Literal patterns may appear wherever patterns do: in `match`, after `is` (`command is "add"`, `found is some(0)`), in the arms of `recover`, and inside the patterns of a `fails` line. Decided with the owner on 2026-12-14. If a binding inside a pattern has the same name as a variant of the enum it would match, the compiler reports the collision instead of silently binding. The arms of a `recover` block use the same patterns, a bare type name, and `name: Type`, which binds a whole value of the type written (Chapter 7).
 
-*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records, `Bool`, `Int64` and `Text`. The pattern binds no names: `_`, `true`, `false`, literals and nested patterns are allowed, as in `shape is circle(_)`, `command is "add"`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `SOL-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `SOL-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
+*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records, `Bool`, `Int64` and `Text`. The pattern binds no names: `_`, `true`, `false`, literals and nested patterns are allowed, as in `shape is circle(_)`, `command is "add"`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `BONE-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `BONE-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
 
-#listing([Nested patterns and a guard.], ```sol
+#listing([Nested patterns and a guard.], ```bone
 module packets
 
 public record Packet {
@@ -777,14 +777,14 @@ public function extract(value: Envelope) -> Int64 effects { pure } {
 
 - `[a, b, c]` is a list literal and `[]` the empty list (@literals).
 - `xs + ys` is a new list with the elements of `xs` followed by those of `ys`; both have the same list type. `xs += ys` appends to a list held in a place (@mutation). There is no `+` of a list and a single element: write `xs += [x]`.
-- `xs[i]` is the element at position `i`, counting from 0; the index is an `Int64`. An index outside `0 .. length(xs) - 1`, including a negative one, is a defect: the program stops with `SOL-RUNTIME-INDEX-OUT-OF-RANGE` and the message `index N is out of range for a list of length M`, located at the `xs[i]` expression. Like overflow, it cannot be recovered.
+- `xs[i]` is the element at position `i`, counting from 0; the index is an `Int64`. An index outside `0 .. length(xs) - 1`, including a negative one, is a defect: the program stops with `BONE-RUNTIME-INDEX-OUT-OF-RANGE` and the message `index N is out of range for a list of length M`, located at the `xs[i]` expression. Like overflow, it cannot be recovered.
 - `xs[i]` is also a place, so `xs[i] = v` and `xs[i] += 1` replace one element of a list in a `var` local or an `inout` parameter, and places nest: `grid[r][c] = v`, `order.items[i].count += 1`, `xs[i].name = n` (@mutation).
 - `get(xs, i)` is `Option.some` of the element, or `Option.none` when `i` is not a position in `xs`. `length(xs)` is the number of elements.
 - `==` and `!=` compare length and elements (@equality). Lists have no ordering.
 
-Indexing anything other than a list or a map, or a list by something other than an `Int64`, is `SOL-TYPE-036`. A list cannot hold a capability or a function (`SOL-TYPE-032`), cannot be written with record syntax (`List<Int64> {}`) or matched by a record pattern (`SOL-TYPE-038`), and cannot be matched by a list pattern: there are no list patterns.
+Indexing anything other than a list or a map, or a list by something other than an `Int64`, is `BONE-TYPE-036`. A list cannot hold a capability or a function (`BONE-TYPE-032`), cannot be written with record syntax (`List<Int64> {}`) or matched by a record pattern (`BONE-TYPE-038`), and cannot be matched by a list pattern: there are no list patterns.
 
-#listing([Lists: literals, appending, indexing and assigning by position, `get`, and a loop over the positions.], ```sol
+#listing([Lists: literals, appending, indexing and assigning by position, `get`, and a loop over the positions.], ```bone
 module scores
 
 function total(scores: List<Int64>) -> Int64 effects { pure } {
@@ -814,7 +814,7 @@ test "a list is a value" {
 }
 ```)
 
-#listing([`bounds.sol`: an index taken from outside.], ```sol
+#listing([`bounds.bone`: an index taken from outside.], ```bone
 module bounds
 
 @entry
@@ -824,8 +824,8 @@ public function launch(index: Int64) -> Int64 effects { pure } {
 }
 ```)
 
-#listing([`sol run bounds.sol -- 3`, and the same with `--wasm`: an index out of range is a defect, and the run exits with status 1.], ```text
-sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] bounds.sol:6:12: index 3 is out of range for a list of length 3
+#listing([`bone run bounds.bone -- 3`, and the same with `--wasm`: an index out of range is a defect, and the run exits with status 1.], ```text
+bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] bounds.bone:6:12: index 3 is out of range for a list of length 3
 ```)
 
 == Maps <maps>
@@ -835,14 +835,14 @@ sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] bounds.sol:6:12: index 3 is 
 - `[k1: v1, k2: v2]` is a map literal and `[:]` the empty map (@literals). A key written twice in a literal keeps the position of its first occurrence and the value of its last.
 - A map remembers insertion order, and iteration (`for (k, v) in m`, quantifiers) and `keys(m)` follow it, so a program visits entries in the same order in every run and in both back ends. Replacing the value of a key keeps its position; removing a key keeps the order of the others; inserting a removed key again puts it at the end.
 - Keys are compared with `==`, so a key may be of any data type: `Int64`, `Text`, a record, an enum, a tuple, even a list. Looking up a key compares it with the keys in turn: lookup takes time linear in the number of entries.
-- `m[k]` is the value for key `k`. Reading a key the map does not hold is a defect: the program stops with `SOL-RUNTIME-KEY-NOT-FOUND` and the message `the map has no entry for this key`, located at the `m[k]` expression.
+- `m[k]` is the value for key `k`. Reading a key the map does not hold is a defect: the program stops with `BONE-RUNTIME-KEY-NOT-FOUND` and the message `the map has no entry for this key`, located at the `m[k]` expression.
 - `m[k] = v` inserts the entry, or replaces its value, in a map held in a `var` local or an `inout` parameter. `m[k] += 1`, `m[k].field = v` and `m[k][i] = v` read the entry first, so they need the key to be present (a defect otherwise).
 - `get(m, k)` returns `Option<V>`; `remove(m, k)` returns the map without the key's entry (the same map when it has none); `length(m)` is the number of entries; `keys(m)` is a `List<K>` of the keys in insertion order.
 - `m1 == m2` holds when both maps have the same keys and equal values for each; insertion order does not matter for equality. Maps have no ordering and no `+`.
 
-A map indexed by a value that is not of its key type is `SOL-TYPE-036`; the restrictions on capabilities, functions and record syntax are those of lists.
+A map indexed by a value that is not of its key type is `BONE-TYPE-036`; the restrictions on capabilities, functions and record syntax are those of lists.
 
-#listing([Maps: literals, insert or replace through an `inout` parameter, `get`, `remove`, `keys`, and equality that ignores insertion order.], ```sol
+#listing([Maps: literals, insert or replace through an `inout` parameter, `get`, `remove`, `keys`, and equality that ignores insertion order.], ```bone
 module stock
 
 function restock(stock: inout Map<Text, Int64>, item: Text, amount: Int64) -> ()
@@ -867,9 +867,9 @@ test "a map keeps insertion order" {
 
 == Collection literals and their types <literals>
 
-A literal's element type (or key and value types) comes from the type the context expects, when there is one: the declared type of a `let` or `var`, a parameter, a return type, a field, the target of an assignment, or the other operand of `+`, `==` or `!=`, as for generic constructors (@generics). Otherwise it is the type of the first element (or entry) whose type can be told on its own, and every other element MUST have that type (`SOL-TYPE-035`). So `[[], [1]]`, `[Option.none, Option.some(a)]` and `[[:], ["q": 1]]` need no annotation, but `[[], []]` and `[Option.none, Option.none]` do.
+A literal's element type (or key and value types) comes from the type the context expects, when there is one: the declared type of a `let` or `var`, a parameter, a return type, a field, the target of an assignment, or the other operand of `+`, `==` or `!=`, as for generic constructors (@generics). Otherwise it is the type of the first element (or entry) whose type can be told on its own, and every other element MUST have that type (`BONE-TYPE-035`). So `[[], [1]]`, `[Option.none, Option.some(a)]` and `[[:], ["q": 1]]` need no annotation, but `[[], []]` and `[Option.none, Option.none]` do.
 
-`[]` and `[:]` need an expected type: `let empty: List<Int64> = []` and `var stock: Map<Text, Int64> = [:]` are valid, `let empty = []` is `SOL-TYPE-035`, and so is `[:]` where a list is expected or `[]` where a map is expected. A literal that mixes elements and `key: value` entries is `SOL-PARSE-029`. The elements of a literal are evaluated from left to right. `sol fmt` gives a multi-line literal a trailing comma (@canonical).
+`[]` and `[:]` need an expected type: `let empty: List<Int64> = []` and `var stock: Map<Text, Int64> = [:]` are valid, `let empty = []` is `BONE-TYPE-035`, and so is `[:]` where a list is expected or `[]` where a map is expected. A literal that mixes elements and `key: value` entries is `BONE-PARSE-029`. The elements of a literal are evaluated from left to right. `bone fmt` gives a multi-line literal a trailing comma (@canonical).
 
 == Collections are values <collection-values>
 
@@ -909,11 +909,11 @@ This is the language's rule for data:
 - *Data is copied.* Assigning a value, passing it, returning it or storing it in a record produces an independent copy. No two variables ever observe each other's changes.
 - *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
-- *Only capabilities are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`SOL-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability.
-- *Function values are data.* A function value that is not bound to a capability --- a named function, a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`SOL-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`SOL-TYPE-034`, @prelude).
+- *Only capabilities are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability.
+- *Function values are data.* A function value that is not bound to a capability --- a named function, a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
-#listing([A copy is independent of the original.], ```sol
+#listing([A copy is independent of the original.], ```bone
 module copies
 
 record Point {
@@ -931,7 +931,7 @@ function independent() -> Bool effects { pure } {
 test "copies are independent" independent()
 ```)
 
-#listing([Function values are copied and called more than once.], ```sol
+#listing([Function values are copied and called more than once.], ```bone
 module functions
 
 record Steps {
@@ -969,11 +969,11 @@ test "a function value is data" {
 
 == Mutation <mutation>
 
-Assignment targets a _place_: a `var` local or an `inout` parameter, or a path of record fields, tuple elements, list indexes and map keys rooted in one (`order.total = 0`, `pair.0 += 1`, `grid[r][c] = true`, `stock["plum"] = 7`, `order.items[i].count += 1`). Assigning to a place rebuilds the aggregates along the path, as far as the program can observe, and stores the new value in the local. A place rooted in a `let` binding, a by-value or `borrow` parameter, a loop variable, a call result or a literal is `SOL-TYPE-025`; so is a place that ends in `.value` (@distinct).
+Assignment targets a _place_: a `var` local or an `inout` parameter, or a path of record fields, tuple elements, list indexes and map keys rooted in one (`order.total = 0`, `pair.0 += 1`, `grid[r][c] = true`, `stock["plum"] = 7`, `order.items[i].count += 1`). Assigning to a place rebuilds the aggregates along the path, as far as the program can observe, and stores the new value in the local. A place rooted in a `let` binding, a by-value or `borrow` parameter, a loop variable, a call result or a literal is `BONE-TYPE-025`; so is a place that ends in `.value` (@distinct).
 
 *Evaluation order.* In `p = e`, the index expressions of `p` are evaluated first, from left to right, then `e`; then the place is checked (list bounds; map keys on the path) and written. In `p op= e`, the index expressions are evaluated, the place is read (bounds checked), then `e` is evaluated, and the place is written (bounds checked again). `p op= e` therefore means `p = p op e` with `p` read before `e` runs: if `e` itself changes `p`, the result is still the old `p` combined with `e`. A map place written with `=` inserts a missing key; every other step through a map needs the key to be present.
 
-An element of a list or map cannot be passed as an `inout` or `borrow` argument (`SOL-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. The underlying value of a distinct or refined value cannot be passed as `inout` either.
+An element of a list or map cannot be passed as an `inout` or `borrow` argument (`BONE-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. The underlying value of a distinct or refined value cannot be passed as `inout` either.
 
 Record update --- a new record equal to an existing one except for the named fields --- is planned. It is the compact way for an `ensures` clause to say "everything else is unchanged". Its syntax is not settled.
 
@@ -989,9 +989,9 @@ Record update --- a new record equal to an existing one except for the named fie
   ),
 )
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-004`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
 
-#listing([`inout` and disjoint places.], ```sol
+#listing([`inout` and disjoint places.], ```bone
 module swapping
 
 record Pair {
@@ -1016,9 +1016,9 @@ function swapped() -> Pair effects { pure } {
 test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
 ```)
 
-*The `inout` marker.* An argument passed to an `inout` parameter is written with `inout` before it, at the call: `withdraw(inout account, 50)`, or with a name, `withdraw(account = inout savings, amount = 50)`. The marker is required exactly when the parameter is `inout`: a missing marker is `SOL-TYPE-039`, naming the parameter, and so is a marker before an argument to a by-value or `borrow` parameter. A `borrow` argument has no marker. The rule is the same for every call that can pass `inout`: functions, capability operations, trait methods, and calls through function values, whose type says which parameters are `inout` (`function(inout Account, Int64) -> () effects { pure }`). The marker shows, where the call is written, every place the call can change, as `try` shows every place a function can end early.
+*The `inout` marker.* An argument passed to an `inout` parameter is written with `inout` before it, at the call: `withdraw(inout account, 50)`, or with a name, `withdraw(account = inout savings, amount = 50)`. The marker is required exactly when the parameter is `inout`: a missing marker is `BONE-TYPE-039`, naming the parameter, and so is a marker before an argument to a by-value or `borrow` parameter. A `borrow` argument has no marker. The rule is the same for every call that can pass `inout`: functions, capability operations, trait methods, and calls through function values, whose type says which parameters are `inout` (`function(inout Account, Int64) -> () effects { pure }`). The marker shows, where the call is written, every place the call can change, as `try` shows every place a function can end early.
 
-*The receiver of a method.* A trait method whose receiver is `self: inout Self` is called with the marker before the call: `inout counter.bump()`, `let next = inout board.left.advance()`. Before a method call, `inout` marks the call's receiver, the value before the last dot; it is required exactly when the receiver is `inout` (`SOL-TYPE-039`). A call's result is never a place, so the two uses cannot be confused: `show(inout counter.bump())` passes the result of `bump` to `show` and marks `counter`. With `try`, `try` comes first: `try inout account.take(5)`. `inout` anywhere else, or before part of an argument (`f(inout x + 1)`), is `SOL-PARSE-031`.
+*The receiver of a method.* A trait method whose receiver is `self: inout Self` is called with the marker before the call: `inout counter.bump()`, `let next = inout board.left.advance()`. Before a method call, `inout` marks the call's receiver, the value before the last dot; it is required exactly when the receiver is `inout` (`BONE-TYPE-039`). A call's result is never a place, so the two uses cannot be confused: `show(inout counter.bump())` passes the result of `bump` to `show` and marks `counter`. With `try`, `try` comes first: `try inout account.take(5)`. `inout` anywhere else, or before part of an argument (`f(inout x + 1)`), is `BONE-PARSE-031`.
 
 #status-table((
   ([Copying, immutable aggregates, local mutation], [Implemented]),
@@ -1035,7 +1035,7 @@ test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
 
 == Effect rows
 
-Every function type carries an effect row: the set of things the function may do besides computing its result. It is written `effects { … }`; `effects { pure }` and `effects { }` both mean the empty row. Entries are separated by a newline or a comma (`effects { panic diverge }` is `SOL-PARSE-001`). The order of entries in a row has no meaning.
+Every function type carries an effect row: the set of things the function may do besides computing its result. It is written `effects { … }`; `effects { pure }` and `effects { }` both mean the empty row. Entries are separated by a newline or a comma (`effects { panic diverge }` is `BONE-PARSE-001`). The order of entries in a row has no meaning.
 
 #spec-table(
   (1fr, 2.4fr),
@@ -1058,14 +1058,14 @@ A public function MUST declare its row. A private function's row is inferred fro
 
 == Capabilities <capabilities>
 
-An effect row says what may happen; a capability value says which authority enables it. A capability declaration lists operations. Either none of them has a body or all of them have one (`SOL-PARSE-019`):
+An effect row says what may happen; a capability value says which authority enables it. A capability declaration lists operations. Either none of them has a body or all of them have one (`BONE-PARSE-019`):
 
-- A capability whose operations have no bodies is an _interface_. The host provides the operations of an interface it knows: `sol run` provides the prelude's `Console` and `Configuration` (@host); an embedding host may provide others. Any capability may also implement an interface in Sol (@interfaces).
-- A capability whose operations have bodies is ordinary Sol code. It may use the capabilities it holds: its source, when it is a wrapper (@wrappers).
+- A capability whose operations have no bodies is an _interface_. The host provides the operations of an interface it knows: `bone run` provides the prelude's `Console` and `Configuration` (@host); an embedding host may provide others. Any capability may also implement an interface in Bone (@interfaces).
+- A capability whose operations have bodies is ordinary Bone code. It may use the capabilities it holds: its source, when it is a wrapper (@wrappers).
 
-A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Authority comes into a program only through the entry point: the host supplies a capability for each of its capability parameters. A capability whose operations are Sol code and that has no source holds no authority and is built from nothing, `FixedClock {}`; its operations can reach no host operation. An interface cannot be built (`SOL-TYPE-015`). Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
+A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Authority comes into a program only through the entry point: the host supplies a capability for each of its capability parameters. A capability whose operations are Bone code and that has no source holds no authority and is built from nothing, `FixedClock {}`; its operations can reach no host operation. An interface cannot be built (`BONE-TYPE-015`). Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
 
-#listing([An interface, a function written against it, and an implementation of it in Sol.], ```sol
+#listing([An interface, a function written against it, and an implementation of it in Bone.], ```bone
 module clocks
 
 capability Clock {
@@ -1095,15 +1095,15 @@ function fixed_elapsed(start: Int64) -> Int64 effects { pure } {
 
 `capability FixedClock: Clock { … }` declares that `FixedClock` implements the interface `Clock`. Decided with the owner on 2026-12-14; there is no new keyword, and the handler mechanism this replaces is removed (Appendix B).
 
-- *Conformance.* The implementation provides every operation of the interface, by name, with the same parameter types, modes and result type, and with a body (`SOL-TYPE-023`). Parameters bind by position, so their names may differ. It may have further operations, which only a caller that knows the implementation can call. The name after the colon must be an interface: a capability whose operations have no bodies (`SOL-RESOLVE-007` when it names no capability, `SOL-TYPE-023` when it names one with bodies).
+- *Conformance.* The implementation provides every operation of the interface, by name, with the same parameter types, modes and result type, and with a body (`BONE-TYPE-023`). Parameters bind by position, so their names may differ. It may have further operations, which only a caller that knows the implementation can call. The name after the colon must be an interface: a capability whose operations have no bodies (`BONE-RESOLVE-007` when it names no capability, `BONE-TYPE-023` when it names one with bodies).
 - *Substitution.* A parameter, field or result of type `capability Clock` accepts a `Clock` the host supplies or any capability that implements `Clock`. Nothing else converts: one implementation does not stand in for another.
-- *Effects.* An implementation's operation may declare fewer effects than the interface's, never more (`SOL-EFFECT-011`). Both rows are compared with `Self` standing for the implementing capability and the parameters matched by position. A call through the interface is charged the interface's row: `elapsed` above performs `clock.read<clock>` whichever implementation it is given.
-- *Contracts.* The interface's `requires`, `ensures` and `fails` bind every implementation, as a trait's clauses bind its implementations (@abstraction-contracts). They are checked at whichever implementation a call reaches, before the implementation's own. An implementation may add `ensures` and `fails` lines, which a caller that knows the implementation can rely on, but not `requires` (`SOL-PARSE-019`).
+- *Effects.* An implementation's operation may declare fewer effects than the interface's, never more (`BONE-EFFECT-011`). Both rows are compared with `Self` standing for the implementing capability and the parameters matched by position. A call through the interface is charged the interface's row: `elapsed` above performs `clock.read<clock>` whichever implementation it is given.
+- *Contracts.* The interface's `requires`, `ensures` and `fails` bind every implementation, as a trait's clauses bind its implementations (@abstraction-contracts). They are checked at whichever implementation a call reaches, before the implementation's own. An implementation may add `ensures` and `fails` lines, which a caller that knows the implementation can rely on, but not `requires` (`BONE-PARSE-019`).
 - *Dispatch.* A capability value carries the capability it was built as, and a call through an interface runs that capability's operation, decided at run time. A capability the host supplied runs the host's operation. Both back ends do this the same way (@wasm).
 
-The host recognizes its capabilities by type (@host). A Sol implementation of `Console` is an ordinary capability of the program: it can be passed wherever a `Console` is expected, and `sol run` never supplies one.
+The host recognizes its capabilities by type (@host). A Bone implementation of `Console` is an ordinary capability of the program: it can be passed wherever a `Console` is expected, and `bone run` never supplies one.
 
-#listing([Substituting behavior by passing a different capability. `chatter` is written once, against `Console`.], ```sol
+#listing([Substituting behavior by passing a different capability. `chatter` is written once, against `Console`.], ```bone
 module quiet
 
 capability QuietConsole: Console {
@@ -1128,11 +1128,11 @@ public function launch(console: capability Console) -> () effects { console.writ
 
 == Restricting and returning capabilities <wrappers>
 
-A capability wrapper is built from exactly one source capability, named after `from`; its operations are Sol code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the source it was built from. A wrapper may implement an interface, `capability ReadOnlyFiles: ReadFiles from source: capability Files { … }`, or none, `capability Logged from source: capability Files { … }`. The source may be given as the interface's type, in which case any implementation of it may be passed.
+A capability wrapper is built from exactly one source capability, named after `from`; its operations are Bone code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the source it was built from. A wrapper may implement an interface, `capability ReadOnlyFiles: ReadFiles from source: capability Files { … }`, or none, `capability Logged from source: capability Files { … }`. The source may be given as the interface's type, in which case any implementation of it may be passed.
 
 A function that returns a capability states where it comes from with `authority { result derives_from p }`, and the checker verifies that the returned value derives from exactly that parameter.
 
-#listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```sol
+#listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```bone
 module files
 
 capability Files {
@@ -1162,7 +1162,7 @@ effects { pure }
 
 A function type is written `function(A, B) -> R effects { … }`. A function may take one effect-row parameter, `<effects E>`, use it in the rows of its callback parameters, and include it in its own row; a call infers `E` from the callbacks it passes.
 
-#listing([An effect-polymorphic higher-order function.], ```sol
+#listing([An effect-polymorphic higher-order function.], ```bone
 module callbacks
 
 function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64
@@ -1191,8 +1191,8 @@ The row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a 
   ([Effect rows, `pure`, `panic`, `diverge`, capability-parameterized effects], [Implemented]),
   ([`fails<E>`], [Implemented]),
   ([Declared public rows, inferred private rows], [Implemented]),
-  ([Capabilities, host and Sol operations, contracts on operations], [Implemented]),
-  ([Capability interfaces, implementations in Sol, dynamic dispatch], [Implemented]),
+  ([Capabilities, host and Bone operations, contracts on operations], [Implemented]),
+  ([Capability interfaces, implementations in Bone, dynamic dispatch], [Implemented]),
   ([Wrappers (`from`), with or without an interface; `authority { result derives_from p }`], [Implemented]),
   ([Exact `handle … with` handlers], [Removed (Appendix B)]),
   ([One effect-row parameter (`panic`, `diverge`, `fails<E>`)], [Implemented]),
@@ -1201,7 +1201,7 @@ The row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a 
 
 = Failure <failure>
 
-A program can stop doing what it was doing in three different ways, and Sol keeps them apart:
+A program can stop doing what it was doing in three different ways, and Bone keeps them apart:
 
 - *Failure* is an expected outcome that the caller can handle: an overdrawn account, a missing key, a rejected request. It is an effect, declared as `fails<E>`.
 - *Defects* are bugs: a `panic`, a violated contract or refinement, overflow, division by zero, a list index out of range, a missing map key, an exhausted limit. They cannot be handled; the program reports and stops.
@@ -1211,30 +1211,30 @@ A program can stop doing what it was doing in three different ways, and Sol keep
 
 A function that can fail lists `fails<E>` in its row and returns its real result type. A function may list several error types, `effects { fails<ParseError>, fails<Rejected> }`; there is no wrapper type to unify them. Like `panic` and `diverge`, `fails<E>` needs no capability. A function that can fail is not `pure`.
 
-- *Error types.* `E` is concrete data that can be copied: `Int64`, `Bool`, `Text`, `()`, tuples, lists, maps, and records, enums, distinct and refined types built from those, including instances of generic types such as `Option<Int64>`. It MUST NOT hold a function or a capability or mention a type parameter (`SOL-FAIL-009`), so every error a program can raise has a type known when it is compiled. In practice it is an enum. Two `fails` atoms are the same effect exactly when their error types are the same type.
+- *Error types.* `E` is concrete data that can be copied: `Int64`, `Bool`, `Text`, `()`, tuples, lists, maps, and records, enums, distinct and refined types built from those, including instances of generic types such as `Option<Int64>`. It MUST NOT hold a function or a capability or mention a type parameter (`BONE-FAIL-009`), so every error a program can raise has a type known when it is compiled. In practice it is an enum. Two `fails` atoms are the same effect exactly when their error types are the same type.
 - *The declared row is the contract.* A function may declare `fails<E>` and never fail; its callers still write `try`.
-- *Inference.* The errors of a private function without an `effects` clause are inferred from its body and its guards: the types it `fail`s with, the types of the errors of its `fails` guard lines (@failure-contracts), and those its `try` calls let propagate. Functions that call each other in a cycle are inferred together; a `recover` block inside such a group on a call into it is rejected (`SOL-FAIL-010`) until the callee declares its effects.
+- *Inference.* The errors of a private function without an `effects` clause are inferred from its body and its guards: the types it `fail`s with, the types of the errors of its `fails` guard lines (@failure-contracts), and those its `try` calls let propagate. Functions that call each other in a cycle are inferred together; a `recover` block inside such a group on a call into it is rejected (`BONE-FAIL-010`) until the callee declares its effects.
 - *Where it appears.* Function types (`function(Text) -> Int64 effects { fails<ParseError> }`), capability operations with a body, and trait and implementation methods may declare `fails<E>`, and so may an entry point, whatever its parameters (@unhandled). A generic function's effect-row parameter carries it through callbacks.
 
 == Raising: `fail`
 
-`fail e` ends the current function with the error `e`, whose type MUST be one of the function's declared error types (`SOL-FAIL-004`). It is a statement, like `return` and `panic`, and may appear wherever `return` may, including a `require … else` block. It is not allowed in a contract or refinement predicate (`SOL-PARSE-022`). A guard line of a `fails` block raises an error the same way, on entry (@failure-contracts). A test has no row, so `fail` in a test may raise any error type.
+`fail e` ends the current function with the error `e`, whose type MUST be one of the function's declared error types (`BONE-FAIL-004`). It is a statement, like `return` and `panic`, and may appear wherever `return` may, including a `require … else` block. It is not allowed in a contract or refinement predicate (`BONE-PARSE-022`). A guard line of a `fails` block raises an error the same way, on entry (@failure-contracts). A test has no row, so `fail` in a test may raise any error type.
 
 == Calling: `try` <calling-try>
 
-Every call to something whose row contains `fails<…>` is written `try f(…)` (`SOL-FAIL-001` when the marker is missing); a call that cannot fail MUST NOT be marked (`SOL-FAIL-002`). The marker makes every place a function can end early visible when reading its body. Without a `recover` block the failure propagates: the caller ends with the same error and MUST itself declare `fails<E>` for it (`SOL-FAIL-003`).
+Every call to something whose row contains `fails<…>` is written `try f(…)` (`BONE-FAIL-001` when the marker is missing); a call that cannot fail MUST NOT be marked (`BONE-FAIL-002`). The marker makes every place a function can end early visible when reading its body. Without a `recover` block the failure propagates: the caller ends with the same error and MUST itself declare `fails<E>` for it (`BONE-FAIL-003`).
 
-- `try` is written directly before the call, which may be in parentheses, and binds to it alone: `try f(x) == 5` compares the result of `try f(x)`. Besides a call, the operand may be a record update of a refined type that names an error (@record-update). Anything else after `try` is `SOL-PARSE-027`.
+- `try` is written directly before the call, which may be in parentheses, and binds to it alone: `try f(x) == 5` compares the result of `try f(x)`. Besides a call, the operand may be a record update of a refined type that names an error (@record-update). Anything else after `try` is `BONE-PARSE-027`.
 - `try` covers the outermost operation of its operand only, the call or update written last: in `try load(id) with { balance = 0 }` it covers the update, and `load(id)`, if it can fail, needs its own `try`, as in `try (try load(id)) with { balance = 0 }`. Decided by the owner on 2026-12-14.
 - The operands of the call are evaluated first and are not covered: a call that can fail among them needs its own `try`, and its failure is never taken by the outer call's `recover` block.
-- A call in a context that must be pure --- a contract or refinement predicate, a `match` or `recover` guard, a loop clause, the body of a quantifier --- cannot fail at all (`SOL-FAIL-008`).
+- A call in a context that must be pure --- a contract or refinement predicate, a `match` or `recover` guard, a loop clause, the body of a quantifier --- cannot fail at all (`BONE-FAIL-008`).
 - Constructing a refined type that names an error, `try Cents(x)`, is a call that can fail (@refined), and so is updating one, `try account with { … }` (@record-update).
 - A call through a callback whose type has an open effect row (`function(Int64) -> Int64 effects R`) names no error type. Whatever `R` stands for is already in the calling function's row, so the call is written without `try` and a failure passes through it. This is the one place a function can end early without a marker; the call that supplies the failing callback, `try apply(risky, 2)`, is marked as usual.
 - When a call fails, its `inout` arguments are left as they were before the call: a failed call has no effect on the caller's values. Effects already performed through capabilities are not undone.
 
 == Recovering: `recover`
 
-`try f(…) recover { arms }` handles the failure. Without a success arm (below), each arm either produces a value of the call's result type, which becomes the value of the whole expression, or leaves the function with `return`, `fail`, `panic`, `break` or `continue` (`SOL-FAIL-006` otherwise). A block needs at least one arm (`SOL-PARSE-027`). To keep an outcome as data, recover into an ordinary enum of your own with a success arm; no compiler-known result type is involved.
+`try f(…) recover { arms }` handles the failure. Without a success arm (below), each arm either produces a value of the call's result type, which becomes the value of the whole expression, or leaves the function with `return`, `fail`, `panic`, `break` or `continue` (`BONE-FAIL-006` otherwise). A block needs at least one arm (`BONE-PARSE-027`). To keep an outcome as data, recover into an ordinary enum of your own with a success arm; no compiler-known result type is involved.
 
 A call can fail with several unrelated types, so each error arm's pattern concerns exactly one of them, chosen by its shape:
 
@@ -1253,15 +1253,15 @@ A call can fail with several unrelated types, so each error arm's pattern concer
   ),
 )
 
-- A pattern that fits none of the call's error types, or more than one (a variant name two error enums share, a name that is a variant of one error type and the name of another, or a bare type name with two instances of one generic type such as `fails<Option<Int64>>, fails<Option<Text>>`), is `SOL-FAIL-007`. A name that is both a variant of an enum and that enum's own name is the variant.
-- *Whole-error bindings.* `name: Type => …` matches every error of that type not matched by an earlier arm and binds it, so re-raising the rest of an enum is one arm (`other: InventoryError => { fail other }`) and an `Int64` or `Text` error can be read (`message: Text => …`). The type is written in full and compared exactly, so tuples, `()` and instances of generic types can be named, and two instances of one generic type are told apart. A bare name never binds. `_: Type` binds the name `_`, as in `let _ = …`. The bound value MUST be data (`SOL-TYPE-028`); the binding may have the name of a variant of the enum and is still a binding. A type that is neither one of the call's error types nor its result type is `SOL-FAIL-007`.
-- *The success arm.* An arm that names the call's result type --- `name: Type` with the exact type, the bare type name, or `()` for a unit result --- takes the value of a call that returned: `value: Int64 => …` binds it, `Int64 => …` ignores it. Destructuring patterns and `_` are always about errors. When a success arm is present, every arm, success and error, produces one common type, decided as in `match` (the type the context expects, else the type of the first arm that has one), and that is the type of the whole expression (`SOL-FAIL-006` on a mismatch). Arms that leave the function do not constrain it; if every arm leaves, the expression has the never type. The success arm may appear anywhere among the arms; there is at most one (a second is `SOL-MATCH-001`), and it MUST NOT have a guard (`SOL-FAIL-012`). A result that cannot be bound (a capability) can only be taken by its bare type name.
-- *Ambiguity.* If the call's result type is also one of its error types, an arm naming that type, with or without a binding, is `SOL-FAIL-011`: give the error a type of its own. A bare name that names the result type and also fits an error type another way (a variant of an error enum with that name, another instance of the same generic type) is `SOL-FAIL-007`; `name: Type` says which type is meant, and `variant()` names the variant.
-- Arms are tried in order and may have guards; a guarded arm does not count toward exhaustiveness, and an arm no error can reach is `SOL-MATCH-001`. An unguarded whole-error binding completes its type.
-- The arms MUST be exhaustive for every error type they mention (`SOL-FAIL-005`); an error type no arm mentions propagates, with or without a success arm. To recover from one variant of an enum and pass the others on, a whole-error binding re-raises the rest with `fail`.
-- Arms, like the lines of a `fails` block, are separated by a newline or a comma (`SOL-PARSE-001` otherwise). As in `match`, a line that begins with `(` continues the expression before it, so a tuple pattern after an arm value needs the comma; a line that begins `() =>` or `-` starts a new arm.
+- A pattern that fits none of the call's error types, or more than one (a variant name two error enums share, a name that is a variant of one error type and the name of another, or a bare type name with two instances of one generic type such as `fails<Option<Int64>>, fails<Option<Text>>`), is `BONE-FAIL-007`. A name that is both a variant of an enum and that enum's own name is the variant.
+- *Whole-error bindings.* `name: Type => …` matches every error of that type not matched by an earlier arm and binds it, so re-raising the rest of an enum is one arm (`other: InventoryError => { fail other }`) and an `Int64` or `Text` error can be read (`message: Text => …`). The type is written in full and compared exactly, so tuples, `()` and instances of generic types can be named, and two instances of one generic type are told apart. A bare name never binds. `_: Type` binds the name `_`, as in `let _ = …`. The bound value MUST be data (`BONE-TYPE-028`); the binding may have the name of a variant of the enum and is still a binding. A type that is neither one of the call's error types nor its result type is `BONE-FAIL-007`.
+- *The success arm.* An arm that names the call's result type --- `name: Type` with the exact type, the bare type name, or `()` for a unit result --- takes the value of a call that returned: `value: Int64 => …` binds it, `Int64 => …` ignores it. Destructuring patterns and `_` are always about errors. When a success arm is present, every arm, success and error, produces one common type, decided as in `match` (the type the context expects, else the type of the first arm that has one), and that is the type of the whole expression (`BONE-FAIL-006` on a mismatch). Arms that leave the function do not constrain it; if every arm leaves, the expression has the never type. The success arm may appear anywhere among the arms; there is at most one (a second is `BONE-MATCH-001`), and it MUST NOT have a guard (`BONE-FAIL-012`). A result that cannot be bound (a capability) can only be taken by its bare type name.
+- *Ambiguity.* If the call's result type is also one of its error types, an arm naming that type, with or without a binding, is `BONE-FAIL-011`: give the error a type of its own. A bare name that names the result type and also fits an error type another way (a variant of an error enum with that name, another instance of the same generic type) is `BONE-FAIL-007`; `name: Type` says which type is meant, and `variant()` names the variant.
+- Arms are tried in order and may have guards; a guarded arm does not count toward exhaustiveness, and an arm no error can reach is `BONE-MATCH-001`. An unguarded whole-error binding completes its type.
+- The arms MUST be exhaustive for every error type they mention (`BONE-FAIL-005`); an error type no arm mentions propagates, with or without a success arm. To recover from one variant of an enum and pass the others on, a whole-error binding re-raises the rest with `fail`.
+- Arms, like the lines of a `fails` block, are separated by a newline or a comma (`BONE-PARSE-001` otherwise). As in `match`, a line that begins with `(` continues the expression before it, so a tuple pattern after an arm value needs the comma; a line that begins `() =>` or `-` starts a new arm.
 
-#listing([`bank/accounts.sol`: declaring, raising, stating and propagating failure.], ```sol
+#listing([`bank/accounts.bone`: declaring, raising, stating and propagating failure.], ```bone
 module bank.accounts
 
 public enum AccountError {
@@ -1312,7 +1312,7 @@ test "a failed call leaves its inout argument unchanged" {
 }
 ```) <failure-listing>
 
-#listing([`bank/main.sol`: recovering. `sol run bank` prints `short` and exits with status 3.], ```sol
+#listing([`bank/main.bone`: recovering. `bone run bank` prints `short` and exits with status 3.], ```bone
 module bank.main
 
 use bank.accounts.Account
@@ -1335,7 +1335,7 @@ effects { console.write<console> }
 }
 ```)
 
-#listing([Several error types: guards and a pattern line, variant patterns, type tests, re-raising the rest of an enum, and a success arm.], ```sol
+#listing([Several error types: guards and a pattern line, variant patterns, type tests, re-raising the rest of an enum, and a success arm.], ```bone
 module inventory
 
 public enum InventoryError {
@@ -1398,19 +1398,19 @@ test "an unknown item is passed on" {
 
 `ensures` describes normal return only. A `fails { … }` block, after `ensures`, describes failure. It has two kinds of line:
 
-- A *guard*, `error when condition`, says when the function fails and with what. The error is an expression written as after `fail`: a value of one of the function's declared error types (`SOL-FAIL-004` otherwise; `SOL-FAIL-009` for a type that cannot be an error type). With exactly one declared error type that type is expected, so the type arguments of a generic error may be left out. A type name alone is not a value (`SOL-TYPE-033`). A private function without an `effects` clause gains the type of a guard's error as it gains the type of a `fail` in its body.
-- An *error pattern*, a line without `when`, as in the table above over the error types the function declares, says that the body may fail with an error that matches it. It is for failures whose cause is not a fact about the arguments, such as an error passed on from a call. A pattern line about a type the function does not declare, or a block on a function that cannot fail, is `SOL-FAIL-007`.
-- A line is a pattern when it is exactly pattern-shaped (`true`, `false`, a parenthesized list, or a name optionally followed by one parenthesized or braced list) and has no `when`; every other line is a guard, and a guard without `when` is `SOL-PARSE-001`. The first version's form `frozen when account.frozen` is therefore a guard whose error is the unresolved name `frozen` (`SOL-RESOLVE-002`); the variant is written `AccountError.frozen`.
-- A guard's condition and error are pure (@purity), read the state `requires` sees, and MUST NOT use `old(…)` or `result` (`SOL-PARSE-017`) or call anything that can fail (`SOL-FAIL-008`). The condition MUST have type `Bool`.
+- A *guard*, `error when condition`, says when the function fails and with what. The error is an expression written as after `fail`: a value of one of the function's declared error types (`BONE-FAIL-004` otherwise; `BONE-FAIL-009` for a type that cannot be an error type). With exactly one declared error type that type is expected, so the type arguments of a generic error may be left out. A type name alone is not a value (`BONE-TYPE-033`). A private function without an `effects` clause gains the type of a guard's error as it gains the type of a `fail` in its body.
+- An *error pattern*, a line without `when`, as in the table above over the error types the function declares, says that the body may fail with an error that matches it. It is for failures whose cause is not a fact about the arguments, such as an error passed on from a call. A pattern line about a type the function does not declare, or a block on a function that cannot fail, is `BONE-FAIL-007`.
+- A line is a pattern when it is exactly pattern-shaped (`true`, `false`, a parenthesized list, or a name optionally followed by one parenthesized or braced list) and has no `when`; every other line is a guard, and a guard without `when` is `BONE-PARSE-001`. The first version's form `frozen when account.frozen` is therefore a guard whose error is the unresolved name `frozen` (`BONE-RESOLVE-002`); the variant is written `AccountError.frozen`.
+- A guard's condition and error are pure (@purity), read the state `requires` sees, and MUST NOT use `old(…)` or `result` (`BONE-PARSE-017`) or call anything that can fail (`BONE-FAIL-008`). The condition MUST have type `Bool`.
 - When a `fails` block is present, every error the body raises, by `fail` or by a propagating `try`, MUST match one of its pattern lines. A guard's own error needs no pattern line and is never checked against them, so a block with only guards forbids the body to fail.
-- A block needs at least one line (`SOL-PARSE-017`). Lines are separated by a newline or a comma; a new line that has a `when` starts the next guard even when it begins with `(` or `-`.
+- A block needs at least one line (`BONE-PARSE-017`). Lines are separated by a newline or a comma; a new line that has a `when` starts the next guard even when it begins with `(` or `-`.
 - Every declaration with a body may have a `fails` block: a function, a capability operation with a body, and an implementation method; so may a trait's method declaration, binding every implementation (@abstraction-contracts).
 
-*Checking.* On every call the order is: `requires`; then the guards in written order, each condition and, if it holds, that guard's error; then the `old(…)` snapshots; then the body; then `ensures`. The first guard whose condition holds makes the function fail with its error: later guards are not evaluated, so a condition may rely on every earlier one being false, and no snapshot is taken, the body does not run, `ensures` is not checked and nothing is written back to `inout` arguments. A runtime error while evaluating a guard (a division by zero, overflow, a violated refinement while building the error) is that runtime error, on entry. When the body fails, `ensures` is skipped, nothing is written back, and the error is checked against the pattern lines. An error no line allows is a defect, not a failure: it cannot be recovered. It is reported with code `SOL-RUNTIME-FAILS-VIOLATION` and the message `fails contract was not satisfied: the function failed with an error that no line of its fails clause allows`, at the place the error was raised: the `fail` statement, or, for an error that came in through a `try`, the `fail` statement or guard line in the callee that raised it.
+*Checking.* On every call the order is: `requires`; then the guards in written order, each condition and, if it holds, that guard's error; then the `old(…)` snapshots; then the body; then `ensures`. The first guard whose condition holds makes the function fail with its error: later guards are not evaluated, so a condition may rely on every earlier one being false, and no snapshot is taken, the body does not run, `ensures` is not checked and nothing is written back to `inout` arguments. A runtime error while evaluating a guard (a division by zero, overflow, a violated refinement while building the error) is that runtime error, on entry. When the body fails, `ensures` is skipped, nothing is written back, and the error is checked against the pattern lines. An error no line allows is a defect, not a failure: it cannot be recovered. It is reported with code `BONE-RUNTIME-FAILS-VIOLATION` and the message `fails contract was not satisfied: the function failed with an error that no line of its fails clause allows`, at the place the error was raised: the `fail` statement, or, for an error that came in through a `try`, the `fail` statement or guard line in the callee that raised it.
 
 The first version checked a conditioned line against what the body did, so the body had to repeat each condition and every condition was evaluated on every call. A guard is the check itself, so the two violations about conditions ("returned although the condition held", "failed although it did not hold") cannot occur and no longer exist.
 
-#listing([Guards are tried in order: the second condition divides by `units` only when the first is false.], ```sol
+#listing([Guards are tried in order: the second condition divides by `units` only when the first is false.], ```bone
 module pricing
 
 public enum PriceError {
@@ -1442,7 +1442,7 @@ The contract view shows the `fails` atoms and the `fails` block, so a reader lea
 
 == Unhandled failure <unhandled>
 
-An entry point may declare `fails<E>`. A failure that reaches the host ends the run with the runtime error `SOL-RUNTIME-UNHANDLED-FAILURE` at the `fail` statement or guard line that raised it (for a guard, the start of its error), with the message `unhandled failure: ` followed by the error value. A test whose expression fails is a failed test, reported with the same location and message. Both back ends render the value identically:
+An entry point may declare `fails<E>`. A failure that reaches the host ends the run with the runtime error `BONE-RUNTIME-UNHANDLED-FAILURE` at the `fail` statement or guard line that raised it (for a guard, the start of its error), with the message `unhandled failure: ` followed by the error value. A test whose expression fails is a failed test, reported with the same location and message. Both back ends render the value identically:
 
 #spec-table(
   (1fr, 2.6fr),
@@ -1463,7 +1463,7 @@ The message is printed whole, however long the value's text (@runtime-errors).
 
 `Option<T>` is an ordinary generic enum in the standard prelude (@prelude), `enum Option<T> { none, some(value: T) }`, constructed as `Option.some(3)` and `Option.none` and matched like any other enum. Its type arguments are inferred like those of any generic constructor (@generics), and an `Option<Int64>` copies like an `Int64`. The host profile's `Arguments.get` and `Configuration.read` return `Option<Text>`.
 
-#listing([`Option` is an ordinary enum.], ```sol
+#listing([`Option` is an ordinary enum.], ```bone
 module lookup
 
 function first_positive(a: Int64, b: Int64) -> Option<Int64> effects { pure } {
@@ -1492,7 +1492,7 @@ A defect stops the program with a structured runtime error that names its cause 
 - `require condition else { … }` continues when the condition holds; otherwise it runs the block, which MUST NOT complete normally (it ends with `return`, `fail`, `panic`, `break` or `continue`).
 - `unreachable` marks a point the author believes cannot be reached. It has the never type and adds nothing to the function's row; reaching it is a runtime error.
 
-#listing([`require … else` and `panic`.], ```sol
+#listing([`require … else` and `panic`.], ```bone
 module defects
 
 function positive(value: Int64) -> Int64 effects { panic } {
@@ -1508,7 +1508,7 @@ function sign(value: Int64) -> Int64 effects { pure } {
 
 == Known gaps
 
-- The host cannot raise an error. The operations `sol run` provides declare no `fails<E>`, and an embedding host recognizes an operation it provides by its having exactly its one own effect. An interface's operation may declare `fails<E>`; the implementations written in Sol raise those errors.
+- The host cannot raise an error. The operations `bone run` provides declare no `fails<E>`, and an embedding host recognizes an operation it provides by its having exactly its one own effect. An interface's operation may declare `fails<E>`; the implementations written in Bone raise those errors.
 
 == Not in this version
 
@@ -1535,7 +1535,7 @@ In `ensures`, `result` is the returned value, an `inout` parameter has its final
 
 == Contract purity <purity>
 
-A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument (`SOL-CONTRACT-002`), and MUST NOT assign, loop, `return`, `panic`, `fail` or `try`. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
+A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument (`BONE-CONTRACT-002`), and MUST NOT assign, loop, `return`, `panic`, `fail` or `try`. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
 
 == Checking
 
@@ -1548,21 +1548,21 @@ Contracts are always checked at run time, in the interpreter and in WebAssembly,
 + On every normal return, the `ensures` conditions are evaluated in order, before `inout` arguments are written back. A false one stops the program with a postcondition violation.
 + When the body fails, `ensures` is skipped and the error is checked against the pattern lines of the `fails` block.
 + A refined type's predicate is evaluated at every construction.
-+ The same applies around every capability operation, whether its body is Sol code or the host serves it.
++ The same applies around every capability operation, whether its body is Bone code or the host serves it.
 
 There is no mode in which accepted clauses are skipped. Loop clauses are checked as @loops describes, and recursion measures as @recursion does.
 
 == Contracts on abstractions <abstraction-contracts>
 
-Every declaration with a body takes the clauses a top-level function takes, `requires`, `ensures`, `fails` and `decreases`, and they are checked the same way, in both back ends: a capability operation with a body, and a method of an `implementation`. The one exception is `requires` on an implementation method (below). A method's clauses are checked whichever way it is called, directly or through a generic call such as `item.price()` that reaches it. An operation the host provides has no body: it takes `requires`, `ensures` and `fails`, and no `decreases` (`SOL-PARSE-019`).
+Every declaration with a body takes the clauses a top-level function takes, `requires`, `ensures`, `fails` and `decreases`, and they are checked the same way, in both back ends: a capability operation with a body, and a method of an `implementation`. The one exception is `requires` on an implementation method (below). A method's clauses are checked whichever way it is called, directly or through a generic call such as `item.price()` that reaches it. An operation the host provides has no body: it takes `requires`, `ensures` and `fails`, and no `decreases` (`BONE-PARSE-019`).
 
-*Trait methods.* A trait's method declaration takes `requires`, `ensures` and `fails`. They are the contract of every implementation of that method: a reader of the trait knows what any implementation does without opening one. A declaration has no body, so it takes no `decreases` (`SOL-PARSE-019`); a measure belongs to an implementation.
+*Trait methods.* A trait's method declaration takes `requires`, `ensures` and `fails`. They are the contract of every implementation of that method: a reader of the trait knows what any implementation does without opening one. A declaration has no body, so it takes no `decreases` (`BONE-PARSE-019`); a measure belongs to an implementation.
 
-- *Typing.* A trait's clauses are typed once, against the trait's declaration: its parameters, its result for `result`, and `Self` kept abstract. `Self` is bounded by the trait, so a clause may call the trait's methods on a value of type `Self`, as in `self.count()`; it cannot use what only some implementing types have, such as a field. A `Self` value cannot yet be passed to a generic function (`SOL-TYPE-022`).
+- *Typing.* A trait's clauses are typed once, against the trait's declaration: its parameters, its result for `result`, and `Self` kept abstract. `Self` is bounded by the trait, so a clause may call the trait's methods on a value of type `Self`, as in `self.count()`; it cannot use what only some implementing types have, such as a field. A `Self` value cannot yet be passed to a generic function (`BONE-TYPE-022`).
 - *Checking.* The clauses are checked at whichever implementation a call reaches, directly or through a generic call: on entry the trait's `requires`, then its `fails` guards, then the implementation's guards; on a normal return the trait's `ensures`, then the implementation's; on a failure the error must match a pattern line of the trait or of the implementation, when either has one. The trait's parameters stand for the implementation's by position, whatever the implementation names them, and a call on `Self` in a clause reaches the same implementation's method.
-- *Implementations.* An implementation method may add `ensures`, `fails` lines and `decreases`, which a caller that knows the concrete type can rely on. It may not declare `requires` (`SOL-PARSE-019`): a caller that sees only the trait cannot know about an extra requirement, so the trait's `requires` is the whole precondition of every implementation.
+- *Implementations.* An implementation method may add `ensures`, `fails` lines and `decreases`, which a caller that knows the concrete type can rely on. It may not declare `requires` (`BONE-PARSE-019`): a caller that sees only the trait cannot know about an extra requirement, so the trait's `requires` is the whole precondition of every implementation.
 
-#listing([A trait's contract, checked at every implementation; the implementation names its parameter differently and adds a postcondition.], ```sol
+#listing([A trait's contract, checked at every implementation; the implementation names its parameter differently and adds a postcondition.], ```bone
 module stock
 
 enum Problem {
@@ -1614,19 +1614,19 @@ Quantifiers let a contract, and ordinary code, speak about every element of a li
     ([`all x in s { condition }`], [`Bool`], [Whether the condition holds for every element; `true` over an empty source.]),
     ([`any x in s { condition }`], [`Bool`], [Whether it holds for at least one; `false` over an empty source.]),
     ([`count x in s { condition }`], [`Int64`], [The number of elements for which it holds; 0 over an empty source.]),
-    ([`sum x in s { expression }`], [`Int64`], [The sum of the `Int64` expression over the elements; 0 over an empty source. Overflow is the usual `SOL-RUNTIME-INTEGER-OVERFLOW` defect.]),
+    ([`sum x in s { expression }`], [`Int64`], [The sum of the `Int64` expression over the elements; 0 over an empty source. Overflow is the usual `BONE-RUNTIME-INTEGER-OVERFLOW` defect.]),
   ),
 )
 
-- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, with the same naming rules as `for` (@for, `SOL-TYPE-037`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`SOL-TYPE-037`).
+- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, with the same naming rules as `for` (@for, `BONE-TYPE-037`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
 - *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
-- *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`SOL-EFFECT-010`), no `var` (`SOL-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`SOL-PARSE-022`), no call that takes an `inout` argument (`SOL-EFFECT-010`), and no call that can fail (`SOL-FAIL-008`). It may read the enclosing function's variables and parameters.
+- *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`BONE-EFFECT-010`), no `var` (`BONE-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`BONE-PARSE-022`), no call that takes an `inout` argument (`BONE-EFFECT-010`), and no call that can fail (`BONE-FAIL-008`). It may read the enclosing function's variables and parameters.
 - Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
-- *`old` and bound names.* In `ensures`, `old(…)` is evaluated once on entry, so it cannot mention a name a quantifier binds (`SOL-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
+- *`old` and bound names.* In `ensures`, `old(…)` is evaluated once on entry, so it cannot mention a name a quantifier binds (`BONE-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
 
 Like every contract, a quantifier in a contract is evaluated at run time on every call; its cost is proportional to the size of its source.
 
-#listing([Quantifiers in a postcondition, a precondition, and ordinary code.], ```sol
+#listing([Quantifiers in a postcondition, a precondition, and ordinary code.], ```bone
 module journal
 
 public record Entry {
@@ -1669,7 +1669,7 @@ test "quantifiers in code and contracts" {
 }
 ```)
 
-#listing([A precondition and a postcondition over a list: `insert` keeps a sorted list sorted.], ```sol
+#listing([A precondition and a postcondition over a list: `insert` keeps a sorted list sorted.], ```bone
 module sorting
 
 function sorted(xs: List<Int64>) -> Bool effects { pure } {
@@ -1707,12 +1707,12 @@ A `for` loop always ends and takes no clauses (@for). A `while` or `loop` may ca
 
 Both clauses are checked at run time, in both back ends:
 
-- The invariant's conditions are evaluated in order at the head of the loop: on entry, before a `while` condition is first evaluated, and each time an iteration ends and the loop goes round again. A false one stops the program with `SOL-RUNTIME-INVARIANT-VIOLATION` and the message `loop invariant was not satisfied`, located at that condition. A loop that ends by `break`, `return` or a failure is not checked again on the way out.
-- The measure is evaluated each time the body is about to run, after a `while` condition that holds. When the body runs again, the measure must have been non-negative when the body last began, and must be smaller now. Otherwise the program stops with `SOL-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the measure. A run of the body that ends the loop is not held to the bound: `loop decreases { limit - index } { if index >= limit { break } … }` may begin its last run with a negative measure, because no run follows it.
+- The invariant's conditions are evaluated in order at the head of the loop: on entry, before a `while` condition is first evaluated, and each time an iteration ends and the loop goes round again. A false one stops the program with `BONE-RUNTIME-INVARIANT-VIOLATION` and the message `loop invariant was not satisfied`, located at that condition. A loop that ends by `break`, `return` or a failure is not checked again on the way out.
+- The measure is evaluated each time the body is about to run, after a `while` condition that holds. When the body runs again, the measure must have been non-negative when the body last began, and must be smaller now. Otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the measure. A run of the body that ends the loop is not held to the bound: `loop decreases { limit - index } { if index >= limit { break } … }` may begin its last run with a negative measure, because no run follows it.
 
 Together the two rules make a loop that passes its checks terminate: the measures at the start of every run but the last form a strictly decreasing sequence of non-negative integers. A runtime error while evaluating a clause, such as a division by zero, is that runtime error.
 
-#listing([A loop with an invariant and a measure.], ```sol
+#listing([A loop with an invariant and a measure.], ```bone
 module sums
 
 function sum_to(limit: Int64) -> Int64 effects { pure }
@@ -1743,9 +1743,9 @@ A function is _recursive_ when it lies on a cycle of calls. The compiler finds t
 
 So a function that passes itself, or anything that calls it, as a value is recursive even when no call names it directly.
 
-Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`SOL-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. A method of an `implementation` and a capability operation with a body declare one in the same place, and the same rules apply to them (@abstraction-contracts).
+Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`BONE-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. A method of an `implementation` and a capability operation with a body declare one in the same place, and the same rules apply to them (@abstraction-contracts).
 
-#listing([A measure for recursion.], ```sol
+#listing([A measure for recursion.], ```bone
 module sums
 
 function sum_to(n: Int64) -> Int64
@@ -1758,11 +1758,11 @@ decreases { n }
 }
 ```)
 
-The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `SOL-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared.
+The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared.
 
 *Recursion on parts of a parameter needs no measure.* A cycle needs none when one parameter of each function on it can be chosen so that every call along the cycle passes, for the callee's chosen parameter, a strict part of the caller's: a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those. The chosen parameter must not be `inout` or assigned to. Values are finite (@records), so such a cycle ends. A call through a function value, or a function named as a value, never satisfies the rule. A capability operation's parameters include the capability it is called on, `Self`; a wrapper's source (@wrappers) is a strict part of it. So a wrapper's operation that calls an operation on its source, directly or through an interface, recurses on a part of `Self`: a chain of wrappers that each call through to their source needs no measure, since the chain is finite.
 
-```sol
+```bone
 enum Chain { end, link(value: Int64, rest: Chain) }
 
 function sum(chain: Chain) -> Int64 effects { pure } {
@@ -1773,13 +1773,13 @@ function sum(chain: Chain) -> Int64 effects { pure } {
 }
 ```
 
-*A cycle through a contract.* A measure does not bound a call that a contract makes, since measures are compared only for calls from bodies. So when a contract calls back into a cycle its function is on, the cycle must recurse only on parts of a parameter (`SOL-CONTRACT-006`). A contract cannot call a function that may `diverge`.
+*A cycle through a contract.* A measure does not bound a call that a contract makes, since measures are compared only for calls from bodies. So when a contract calls back into a cycle its function is on, the cycle must recurse only on parts of a parameter (`BONE-CONTRACT-006`). A contract cannot call a function that may `diverge`.
 
 Together with the rules for loops and `for` (@for), a function without `diverge` therefore ends, or stops with a runtime error, on every input.
 
 == Tests <tests>
 
-`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `sol test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
+`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `bone test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
 
 == Evidence status <evidence-status>
 
@@ -1793,7 +1793,7 @@ Every clause the compiler accepts is checked as the program runs, in both back e
 
 A violation stops the run with the code for its kind of clause (@runtime-errors).
 
-`sol contracts --evidence` (@sol-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (the inputs `sol diff` uses, @sol-diff). Methods of implementations are not run yet and get no line:
+`bone contracts --evidence` (@bone-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (the inputs `bone diff` uses, @bone-diff). Methods of implementations are not run yet and get no line:
 
 ```text
 // evidence: runtime-checked; held on 1 test call and 200 generated inputs
@@ -1801,7 +1801,7 @@ A violation stops the run with the code for its kind of clause (@runtime-errors)
 // evidence: runtime-checked; stopped on a defect on 2 inputs, tried on 200 generated inputs; no test calls it; with point = Point { x = -2, y = 0 }, dx = -9223372036854775807: stopped: checked Int64 arithmetic overflow
 ```
 
-_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. _stopped on a defect_ means some input stopped it on a fault no contract describes, such as an overflow. Either line shows one such input and what happened. _not run_ gives the reason, for example that no generated input satisfied its `requires`. _no test calls it_ marks a function whose evidence comes from generated inputs alone. Inputs are generated as for `sol diff` (@diff-inputs): boundary values first, among them those at the bounds a refinement states, then random ones, and the input shown is shrunk to a smallest one that fails in the same way. `--seed N` draws other inputs; the view then starts with `// evidence: generated inputs from seed N`. Like `sol diff`, this is evidence, not proof: a contract broken only on inputs that neither the tests nor the generator reach is not found. Proof is not planned.
+_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. _stopped on a defect_ means some input stopped it on a fault no contract describes, such as an overflow. Either line shows one such input and what happened. _not run_ gives the reason, for example that no generated input satisfied its `requires`. _no test calls it_ marks a function whose evidence comes from generated inputs alone. Inputs are generated as for `bone diff` (@diff-inputs): boundary values first, among them those at the bounds a refinement states, then random ones, and the input shown is shrunk to a smallest one that fails in the same way. `--seed N` draws other inputs; the view then starts with `// evidence: generated inputs from seed N`. Like `bone diff`, this is evidence, not proof: a contract broken only on inputs that neither the tests nor the generator reach is not found. Proof is not planned.
 
 == Status of contract features
 
@@ -1814,10 +1814,10 @@ _held_ means that no input tried broke a contract or stopped the function; when 
   ([Contracts on capability-interface operations, binding every implementation], [Implemented]),
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
   ([Measures for recursion, checked at run time in both back ends], [Implemented]),
-  ([`test` declarations, `sol test`], [Implemented]),
+  ([`test` declarations, `bone test`], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
-  ([Evidence per function (`sol contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
-  ([Reports of contracts that say nothing and of public functions with no postcondition (`sol contracts --stats`)], [Implemented]),
+  ([Evidence per function (`bone contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
+  ([Reports of contracts that say nothing and of public functions with no postcondition (`bone contracts --stats`)], [Implemented]),
   ([Boundary values from refinements, shrinking of failing inputs, `--seed`], [Implemented]),
 ))
 
@@ -1827,7 +1827,7 @@ _held_ means that no input tried broke a contract or stopped the function; when 
 
 Every file names its module with `module a.b.c`. A module may span several files of a package; its private declarations are visible in all of them. `use a.b.Name` makes one public declaration of another module visible in the importing file. Imports between modules may be cyclic. There are no wildcard imports, aliases, relative paths or re-exports.
 
-A grouped import names several public declarations of one module: `use bank.account.{Account, State, withdraw}` means exactly what one `use` line per name means, with the same diagnostics. The group names at least one declaration (`SOL-PARSE-001`); a name that is imported twice (`SOL-RESOLVE-011`), does not exist (`SOL-RESOLVE-009`) or is private (`SOL-RESOLVE-010`) is reported at that name, and an unknown module once, at its path. A group may span lines and may end with a comma. `sol fmt` sorts the names of a group in byte order, so `UpperCamelCase` names come before `snake_case` ones; each name takes the place of the one it replaces, so the author's line breaks stay, and a multi-line group ends with a comma like any multi-line list (@canonical). A group with a comment in it is left in the author's order. The formatter neither merges `use` lines into a group nor splits a group into lines: both forms are canonical. (Agreed with the owner on December 14, 2026.)
+A grouped import names several public declarations of one module: `use bank.account.{Account, State, withdraw}` means exactly what one `use` line per name means, with the same diagnostics. The group names at least one declaration (`BONE-PARSE-001`); a name that is imported twice (`BONE-RESOLVE-011`), does not exist (`BONE-RESOLVE-009`) or is private (`BONE-RESOLVE-010`) is reported at that name, and an unknown module once, at its path. A group may span lines and may end with a comma. `bone fmt` sorts the names of a group in byte order, so `UpperCamelCase` names come before `snake_case` ones; each name takes the place of the one it replaces, so the author's line breaks stay, and a multi-line group ends with a comma like any multi-line list (@canonical). A group with a comment in it is left in the author's order. The formatter neither merges `use` lines into a group nor splits a group into lines: both forms are canonical. (Agreed with the owner on December 14, 2026.)
 
 == Visibility
 
@@ -1835,30 +1835,30 @@ A declaration is `private` (the default), visible in its own module, or `public`
 
 == Packages <packages>
 
-A directory is a package: every `.sol` file under it, recursively, is compiled together, except a subdirectory that has a manifest of its own, which is another package. A single file is also a package, with no manifest.
+A directory is a package: every `.bone` file under it, recursively, is compiled together, except a subdirectory that has a manifest of its own, which is another package. A single file is also a package, with no manifest.
 
-*Manifest.* A file `sol.package` at the root of a package's directory declares the packages it depends on, one per line:
+*Manifest.* A file `bone.package` at the root of a package's directory declares the packages it depends on, one per line:
 
 ```
 dependency ledger = "../ledger"
 dependency money = "vendor/money"
 ```
 
-The name is an identifier; the path, in double quotes, is the dependency's directory relative to the manifest (an absolute path is allowed). Blank lines are allowed; nothing else is, not even a comment. The manifest is not Sol source. A package with no manifest has no dependencies, which is how single files and plain directories work. A manifest that cannot be read, a malformed line, a name declared twice, a path that is not a directory or holds no `.sol` file, and a cycle of dependencies stop the load with a message naming the manifest and line, like any other package that cannot be loaded (a `sol.cli-error` of kind `load` in JSON).
+The name is an identifier; the path, in double quotes, is the dependency's directory relative to the manifest (an absolute path is allowed). Blank lines are allowed; nothing else is, not even a comment. The manifest is not Bone source. A package with no manifest has no dependencies, which is how single files and plain directories work. A manifest that cannot be read, a malformed line, a name declared twice, a path that is not a directory or holds no `.bone` file, and a cycle of dependencies stop the load with a message naming the manifest and line, like any other package that cannot be loaded (a `bone.cli-error` of kind `load` in JSON).
 
-*Naming.* A module of a dependency is reached with the dependency's name as the first segment of a `use` path: `use ledger.book.Account`, or grouped, `use ledger.book.{Account, Entry}`. As within a package, only `public` declarations can be imported (`SOL-RESOLVE-010`). Each package's module paths are its own, so a dependency may have a module of the same name as one of the root's. A path whose first segment names no dependency is a path within the importing package; when it names no module there either, it is `SOL-RESOLVE-008`. A module path that begins with the name of one of its package's dependencies would make such imports ambiguous and is `SOL-RESOLVE-015`.
+*Naming.* A module of a dependency is reached with the dependency's name as the first segment of a `use` path: `use ledger.book.Account`, or grouped, `use ledger.book.{Account, Entry}`. As within a package, only `public` declarations can be imported (`BONE-RESOLVE-010`). Each package's module paths are its own, so a dependency may have a module of the same name as one of the root's. A path whose first segment names no dependency is a path within the importing package; when it names no module there either, it is `BONE-RESOLVE-008`. A module path that begins with the name of one of its package's dependencies would make such imports ambiguous and is `BONE-RESOLVE-015`.
 
 *Transitive dependencies.* A package names only its direct dependencies: if `app` depends on `ledger` and `ledger` on `money`, all three are compiled into the program, but `app` cannot write `use money.coin.Money` until its own manifest names `money`. Dependencies may not form a cycle.
 
 *One package, reached twice.* A package is the directory its path resolves to, after symbolic links. When it is reached by several paths --- `app` and `ledger` both depend on `money`, perhaps under different names --- it is loaded and compiled once, so its types are the same type everywhere and its declarations have one identity.
 
-*What belongs to the root.* The package a command is given is the root; the others are compiled in. Only the root's `@entry` is the program's entry point: a dependency's entry point is checked but is an ordinary public function. `sol test` runs only the root's tests, `sol fmt` formats only the root's files, `sol contracts`, `sol show`, `sol diff` and `sol patch` show and change only the root's declarations, and `sol inspect` lists every compiled file. `sol merge` merges the root's source files only: the manifest is not merged, the merged package is checked with the dependencies `ours` names, and a merge written to a new directory does not copy the manifest. A module built by `sol build` carries no source and reads none when it is run, the root's or a dependency's; failures in a dependency are located in the dependency's files. (Agreed with the owner on December 14, 2026.)
+*What belongs to the root.* The package a command is given is the root; the others are compiled in. Only the root's `@entry` is the program's entry point: a dependency's entry point is checked but is an ordinary public function. `bone test` runs only the root's tests, `bone fmt` formats only the root's files, `bone contracts`, `bone show`, `bone diff` and `bone patch` show and change only the root's declarations, and `bone inspect` lists every compiled file. `bone merge` merges the root's source files only: the manifest is not merged, the merged package is checked with the dependencies `ours` names, and a merge written to a new directory does not copy the manifest. A module built by `bone build` carries no source and reads none when it is run, the root's or a dependency's; failures in a dependency are located in the dependency's files. (Agreed with the owner on December 14, 2026.)
 
 == Declaration identity <identity>
 
 Every top-level declaration has a semantic identity, printed as `sem:1:` followed by 32 hexadecimal digits. By default it is derived from the module path, the declaration kind and the name, so moving a declaration to another file or reordering a file does not change it. A public named declaration may instead carry `@stable("token")`; its identity is then derived from the token, so it survives renaming and moving to another module. Tokens are unique within a package.
 
-#listing([A stable identity.], ```sol
+#listing([A stable identity.], ```bone
 module billing
 
 @stable("billing.discount.v1")
@@ -1876,16 +1876,16 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Sol source file (module `sol.prelude`, `src/prelude.sol` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `sol.prelude` is reserved (`SOL-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
 
-*Intrinsics.* What cannot be written in Sol is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`SOL-PARSE-028`) and only in the prelude (`SOL-RESOLVE-014`). Everything else in the prelude is ordinary Sol: `get` on a list and `keys` are written in Sol on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
+*Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
-*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `List<T>` and `Map<K, V>`, and `get` for `List<T>` and `Map<K, V>`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `SOL-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`SOL-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`SOL-TYPE-020`).
+*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `List<T>` and `Map<K, V>`, and `get` for `List<T>` and `Map<K, V>`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
 
-`sol contracts` does not list the prelude: it is the same for every program, and this section documents it. The prelude, in full:
+`bone contracts` does not list the prelude: it is the same for every program, and this section documents it. The prelude, in full:
 
-#listing([`src/prelude.sol`, the standard prelude. It is compiled with every package; as a user package it would be rejected, since `sol.prelude` and `@intrinsic` are reserved.], ```sol
-module sol.prelude
+#listing([`src/prelude.bone`, the standard prelude. It is compiled with every package; as a user package it would be rejected, since `bone.prelude` and `@intrinsic` are reserved.], ```bone
+module bone.prelude
 
 public enum Option<T> {
     none,
@@ -1905,7 +1905,7 @@ public capability Configuration {
 }
 
 /// The number of characters in text.
-@stable("sol.prelude.length.text")
+@stable("bone.prelude.length.text")
 @intrinsic("text.length")
 public function length(text: Text) -> Int64
 effects { pure }
@@ -1928,14 +1928,14 @@ effects { pure }
 public type List<T>
 
 /// The number of elements in list.
-@stable("sol.prelude.length.list")
+@stable("bone.prelude.length.list")
 @intrinsic("list.length")
 public function length<T>(list: List<T>) -> Int64
 effects { pure }
 ensures { result >= 0 }
 
 /// The element at index, or none when index is not a position in list.
-@stable("sol.prelude.get.list")
+@stable("bone.prelude.get.list")
 public function get<T>(list: List<T>, index: Int64) -> Option<T>
 effects { pure }
 {
@@ -1952,14 +1952,14 @@ effects { pure }
 public type Map<K, V>
 
 /// The number of entries in map.
-@stable("sol.prelude.length.map")
+@stable("bone.prelude.length.map")
 @intrinsic("map.length")
 public function length<K, V>(map: Map<K, V>) -> Int64
 effects { pure }
 ensures { result >= 0 }
 
 /// The value map holds for key, or none when it holds none.
-@stable("sol.prelude.get.map")
+@stable("bone.prelude.get.map")
 @intrinsic("map.get")
 public function get<K, V>(map: Map<K, V>, key: K) -> Option<V>
 effects { pure }
@@ -1987,9 +1987,9 @@ ensures { length(result) == length(map) }
   ([`module`, multi-file modules, `use` of one declaration or a group, import cycles], [Implemented]),
   ([`public` and `private`], [Implemented]),
   ([Directory packages], [Implemented]),
-  ([Path dependencies between packages: `sol.package` manifest, `use dependency.module.Name`, coherence of implementations], [Implemented]),
+  ([Path dependencies between packages: `bone.package` manifest, `use dependency.module.Name`, coherence of implementations], [Implemented]),
   ([Semantic identities, `@stable`], [Implemented]),
-  ([Prelude written in Sol, providing `Option`], [Implemented]),
+  ([Prelude written in Bone, providing `Option`], [Implemented]),
   ([Text functions, `List` and `Map` in the prelude; `@intrinsic`; several declarations of `length` and `get`], [Implemented]),
   ([Host capability declarations in the prelude], [Implemented]),
 ))
@@ -2000,7 +2000,7 @@ ensures { length(result) == length(map) }
 
 The checked program is lowered to one typed intermediate representation. The reference interpreter executes it and defines the meaning of every program: where this document and the interpreter disagree, one of them has a bug, and the program corpus is the arbiter. The intermediate representation, the compilation API, the compiler's resource limits, and the analyses behind the checks (such as tracking which capability parameter a value may derive from, and the table of contract obligations) are internal to the compiler and documented with its code.
 
-Execution is bounded. The interpreter limits steps, call depth, the number of live values, text bytes and host calls; `sol run` and `sol test` accept `--max-steps=N` and `--max-depth=N`. Exceeding a limit is a runtime error.
+Execution is bounded. The interpreter limits steps, call depth, the number of live values, text bytes and host calls; `bone run` and `bone test` accept `--max-steps=N` and `--max-depth=N`. Exceeding a limit is a runtime error.
 
 The data layer is charged against the same budgets. The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body. For texts, `a + b` counts the bytes of its result against the text budget, `+=` counts the bytes it adds (the whole result when the right-hand side itself assigns to the target), and reading a text out of a variable counts its bytes. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
 
@@ -2010,12 +2010,12 @@ An application has exactly one entry point, a public function marked `@entry`, w
 
 The entry point's parameters are the program's inputs, and every one is owned. A parameter whose type is a root capability is supplied by the host (@host). Every other parameter has a data type, any data type, and is bound to a program argument: the arguments given after `--`, in order, go to the data parameters in declaration order. Capability and data parameters may be mixed. No type is special, so an entry point is declared like any other function and can be called by tests like one.
 
-- *How an argument is written.* An `Int64` is written in decimal, by the rules of the prelude's `to_int`. A `Bool` is `true` or `false`. A `Text` is the argument exactly as given. A value of any other type is written in Sol literal syntax and read as a value of the parameter's type: `Point { x = 1, y = 2 }` (fields in any order, each once), `Shape.circle(2)`, `Option.some(4)`, `[1, 2]`, `[]`, `["a": 1]`, `[:]`, `(1, true)`, `Count(3)` for a distinct or refined type. Inside such a value a text is quoted, with the escapes `\"`, `\\`, `\n`, `\r` and `\t`. This is the form in which values appear in diagnostics, so a value a diagnostic showed can be passed back as it was shown. Only literals and constructors are read: no function is called and no effect is performed.
-- *Refinements* are checked by the program when it starts, before the entry point's body runs: an argument for a refined type, or holding one, must satisfy its predicate. The refined values are checked in parameter order, and within an argument depth first in the order the value holds them (a record's fields and a variant's payload in declaration order, a list's items and a map's entries in order, a map entry's key before its value), each one's representation before the refined value itself. The first that does not hold is a runtime error, `SOL-RUNTIME-REFINEMENT-VIOLATION`, reported at the entry point's declaration with the message `argument N for 'name: Type': the predicate of R does not hold`, where N is the argument's position among the data parameters, counted from 1, and R is the refined type. A predicate that fails while it is evaluated is that runtime error instead. A value of a generic refined type cannot be given as an argument.
+- *How an argument is written.* An `Int64` is written in decimal, by the rules of the prelude's `to_int`. A `Bool` is `true` or `false`. A `Text` is the argument exactly as given. A value of any other type is written in Bone literal syntax and read as a value of the parameter's type: `Point { x = 1, y = 2 }` (fields in any order, each once), `Shape.circle(2)`, `Option.some(4)`, `[1, 2]`, `[]`, `["a": 1]`, `[:]`, `(1, true)`, `Count(3)` for a distinct or refined type. Inside such a value a text is quoted, with the escapes `\"`, `\\`, `\n`, `\r` and `\t`. This is the form in which values appear in diagnostics, so a value a diagnostic showed can be passed back as it was shown. Only literals and constructors are read: no function is called and no effect is performed.
+- *Refinements* are checked by the program when it starts, before the entry point's body runs: an argument for a refined type, or holding one, must satisfy its predicate. The refined values are checked in parameter order, and within an argument depth first in the order the value holds them (a record's fields and a variant's payload in declaration order, a list's items and a map's entries in order, a map entry's key before its value), each one's representation before the refined value itself. The first that does not hold is a runtime error, `BONE-RUNTIME-REFINEMENT-VIOLATION`, reported at the entry point's declaration with the message `argument N for 'name: Type': the predicate of R does not hold`, where N is the argument's position among the data parameters, counted from 1, and R is the refined type. A predicate that fails while it is evaluated is that runtime error instead. A value of a generic refined type cannot be given as an argument.
 - *Arity.* The number of arguments must equal the number of data parameters, except that a final `List<T>` parameter takes all remaining arguments, none or many, each read as a `T`. A program that wants its arguments as plain text declares `arguments: List<Text>`.
-- *Bad arguments.* A wrong number of arguments, or an argument that does not parse or has the wrong type, is a usage error: `sol run` exits with status 2 and a message naming the parameter, and the program does not start. With `--diagnostic-format=json` the message is a `sol.cli-error` object of kind `usage`.
+- *Bad arguments.* A wrong number of arguments, or an argument that does not parse or has the wrong type, is a usage error: `bone run` exits with status 2 and a message naming the parameter, and the program does not start. With `--diagnostic-format=json` the message is a `bone.cli-error` object of kind `usage`.
 
-#listing([An entry point with data parameters. `sol run invoice.sol -- 7200 500 "Customer { name = \"Ada\", vip = true }"` prints `6700`; with `x` as the second argument it exits with status 2 and `sol: argument 2 ('x') for 'discount: Int64': expected an Int64 at offset 0`.], ```sol
+#listing([An entry point with data parameters. `bone run invoice.bone -- 7200 500 "Customer { name = \"Ada\", vip = true }"` prints `6700`; with `x` as the second argument it exits with status 2 and `bone: argument 2 ('x') for 'discount: Int64': expected an Int64 at offset 0`.], ```bone
 module invoice
 
 record Customer {
@@ -2032,7 +2032,7 @@ effects { console.write<console> } {
 
 == Host profile <host>
 
-`sol run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `sol run` does not supply, whatever its operations. An entry point that takes a capability parameter of any other type does not start (`SOL-RUN-003`): the program builds the capabilities it implements itself (@interfaces). The host checks every grant and reads every argument before any Sol code runs; the program then checks the refined values among the arguments (@entry).
+`bone run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `bone run` does not supply, whatever its operations. An entry point that takes a capability parameter of any other type does not start (`BONE-RUN-003`): the program builds the capabilities it implements itself (@interfaces). The host checks every grant and reads every argument before any Bone code runs; the program then checks the refined values among the arguments (@entry).
 
 #spec-table(
   (1.5fr, 2fr),
@@ -2046,32 +2046,32 @@ effects { console.write<console> } {
 There is no console input, file system, network, clock or randomness in the host profile. A program whose entry point needs other capabilities is hosted by embedding: through the compiler's C interface, or by a WebAssembly host that provides the imports.
 
 ```text
-sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
-        [--config=KEY=VALUE ...] <file.sol|package|module.wasm> [-- arguments...]
+bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
+        [--config=KEY=VALUE ...] <file.bone|package|module.wasm> [-- arguments...]
 ```
 
-Given a module that `sol build` wrote, `sol run` runs it as built, with the same arguments, limits, output, exit status and diagnostics as `sol run --wasm` on the program it was built from. Diagnostics name that program, whose source the module carries.
+Given a module that `bone build` wrote, `bone run` runs it as built, with the same arguments, limits, output, exit status and diagnostics as `bone run --wasm` on the program it was built from. Diagnostics name that program, whose source the module carries.
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`SOL-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`SOL-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `bone run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`BONE-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`BONE-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
 
 == WebAssembly <wasm>
 
-The WebAssembly backend compiles the same typed representation the interpreter executes and mirrors the interpreter construct by construct. It is correct when `sol run --wasm` produces the same standard output, standard error and exit status as `sol run` for every program; the program corpus, the examples and the conformance program check this. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
+The WebAssembly backend compiles the same typed representation the interpreter executes and mirrors the interpreter construct by construct. It is correct when `bone run --wasm` produces the same standard output, standard error and exit status as `bone run` for every program; the program corpus, the examples and the conformance program check this. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
 
 - *Instances.* Generic functions are monomorphized from the entry point; trait calls are resolved statically.
-- *Values.* Every Sol value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, records, tuples, enums, function values, lists, maps). Copying a value copies the `i64`. Records, tuples, enum values and function values are immutable objects; texts, lists and maps may be extended or written in place under the rules of @runtime-representation.
+- *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, records, tuples, enums, function values, lists, maps). Copying a value copies the `i64`. Records, tuples, enum values and function values are immutable objects; texts, lists and maps may be extended or written in place under the rules of @runtime-representation.
 - *Mutation.* `var` locals are Wasm locals; assigning through a place rebuilds the records and tuples along the path and writes lists and maps in place when the local owns them; an `inout` argument is passed through a cell that is written back when the call returns.
 - *Memory.* One exported linear memory with a bump allocator. Nothing is freed during an entry call and the heap is reset at the start of each one. Exhausting memory is a runtime error.
 - *Contracts* are checked exactly where the interpreter checks them.
 - *Capabilities.* A capability value is a two-word object: the capability it was built as, and its payload, which is the host's handle, the wrapper's source or nothing. A call through an interface compares the first word with each implementation's and calls that implementation's operation, or the host import when the program's entry point takes a parameter of that interface (@interfaces).
 - *Failure as an effect.* `fail`, and a guard whose condition holds, record the error in internal globals and return; after every call that can fail the caller tests them before reading the result or writing back `inout` arguments, and branches to the `recover` arms or to its own failure exit. No Wasm exception handling is used.
 - *Runtime errors.* A runtime error stores its code, source span and message in exported globals and traps; the host reads them and reports the same error the interpreter would.
-- *Host.* A host-provided capability operation is an import in module `sol` named `Capability.operation`; only reachable operations are imported. `sol run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters and boxes each into a capability value; it gets each data parameter from the import `sol:argument`, which the host serves with the value in the module's representation; `sol run` reads it from the program arguments with the reader the interpreter uses. The module then checks the refined values among the arguments itself, in the order and with the failure the interpreter uses (@entry), so a host only places values.
+- *Host.* A host-provided capability operation is an import in module `bone` named `Capability.operation`; only reachable operations are imported. `bone run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters and boxes each into a capability value; it gets each data parameter from the import `bone:argument`, which the host serves with the value in the module's representation; `bone run` reads it from the program arguments with the reader the interpreter uses. The module then checks the refined values among the arguments itself, in the order and with the failure the interpreter uses (@entry), so a host only places values.
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit. Equality and the rendering of an unhandled failure make one call per level of a value's nesting on a stack sized from the call-depth limit, so a value that a loop nests several hundred thousand levels deep can exhaust it, which is reported as an internal error.
 
-`sol build [-O] <package> -o out.wasm` writes a module; `sol run --wasm` and `sol test --wasm` compile in memory and execute, and `sol run out.wasm` runs a module that `sol build` wrote. Besides its code, such a module has a custom section named `sol` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `sol run` runs a built module from that description alone, and `sol run --wasm` builds the same module in memory and runs it the same way. `sol build` refuses an entry point that takes a capability other than `Console` and `Configuration`. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `SOL_ENABLE_WASM_BACKEND=ON`. The module interface is stable (version 1): the entry export under its Sol name, its memory and allocator, the failure globals and the numbered failure codes, the imports `sol:argument`, `Console.write` and `Configuration.read`, and the description's format are specified in `docs/wasm-backend.md` (Module interface). A host needs no WASI.
+`bone build [-O] <package> -o out.wasm` writes a module; `bone run --wasm` and `bone test --wasm` compile in memory and execute, and `bone run out.wasm` runs a module that `bone build` wrote. Besides its code, such a module has a custom section named `bone` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `bone run` runs a built module from that description alone, and `bone run --wasm` builds the same module in memory and runs it the same way. `bone build` refuses an entry point that takes a capability other than `Console` and `Configuration`. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `BONE_ENABLE_WASM_BACKEND=ON`. The module interface is stable (version 1): the entry export under its Bone name, its memory and allocator, the failure globals and the numbered failure codes, the imports `bone:argument`, `Console.write` and `Configuration.read`, and the description's format are specified in `docs/wasm-backend.md` (Module interface). A host needs no WASI.
 
 == Representation and in-place update <runtime-representation>
 
@@ -2086,8 +2086,8 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
 - In WebAssembly a text held in a record field, a list element or a map value is rebuilt by `+=` instead of being extended in place (the interpreter extends it), and memory is never freed during an entry call, so a loop that produces texts or lists it does not keep still grows memory.
 - In the interpreter, reading a long text out of a variable copies it, so a loop that both appends to a long text and reads it is slow.
 - In the interpreter, reading a record, tuple or enum value out of a variable copies it whole, so a loop that wraps a value in itself one level at a time (`chain = Chain.link(i, chain)`) takes time quadratic in the depth it reaches; building the value by recursion takes linear time.
-- A refinement predicate that constructs a value of its own type is rejected by the WebAssembly back end (`SOL-WASM-001`); the interpreter stops at the call-depth limit when it runs.
-- Nesting `for` loops, `while` loops and quantifiers about 20 deep makes compilation very slow, as it already did for `while`. A chain of more than about 250 `+` terms, or of any other binary operator, field access or call, exceeds the compiler's semantic traversal limit (`SOL-RESOLVE-004`).
+- A refinement predicate that constructs a value of its own type is rejected by the WebAssembly back end (`BONE-WASM-001`); the interpreter stops at the call-depth limit when it runs.
+- Nesting `for` loops, `while` loops and quantifiers about 20 deep makes compilation very slow, as it already did for `while`. A chain of more than about 250 `+` terms, or of any other binary operator, field access or call, exceeds the compiler's semantic traversal limit (`BONE-RESOLVE-004`).
 
 == Commands
 
@@ -2095,13 +2095,13 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
   (1.2fr, 2.6fr),
   ([Command], [Purpose]),
   (
-    ([`sol check`], [Parse and check a file or package; report diagnostics.]),
-    ([`sol run`], [Run the entry point in the interpreter or, with `--wasm`, in WebAssembly.]),
-    ([`sol test`], [Run every `test` of the package, not of its dependencies (`--wasm` for WebAssembly); JSON results with `--diagnostic-format=json`.]),
-    ([`sol build`], [Write a WebAssembly module.]),
-    ([`sol fmt`], [Format to the canonical form (@canonical).]),
-    ([`sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file`], [Contract tooling (Chapter 11).]),
-    ([`sol inspect`], [Print the checked program as JSON, as a debugging aid (@inspection).]),
+    ([`bone check`], [Parse and check a file or package; report diagnostics.]),
+    ([`bone run`], [Run the entry point in the interpreter or, with `--wasm`, in WebAssembly.]),
+    ([`bone test`], [Run every `test` of the package, not of its dependencies (`--wasm` for WebAssembly); JSON results with `--diagnostic-format=json`.]),
+    ([`bone build`], [Write a WebAssembly module.]),
+    ([`bone fmt`], [Format to the canonical form (@canonical).]),
+    ([`bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file`], [Contract tooling (Chapter 11).]),
+    ([`bone inspect`], [Print the checked program as JSON, as a debugging aid (@inspection).]),
   ),
 )
 
@@ -2109,7 +2109,7 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
   ([Reference interpreter, limits], [Implemented]),
   ([`@entry`, capability and typed data parameters bound to program arguments, exit status], [Implemented]),
   ([Host profile: console, arguments, configuration], [Implemented]),
-  ([WebAssembly backend, `sol build`, `--wasm`, `-O`], [Implemented (optional build)]),
+  ([WebAssembly backend, `bone build`, `--wasm`, `-O`], [Implemented (optional build)]),
   ([Budgets for texts, lists, maps, `for` and quantifiers], [Implemented]),
   ([In-place update of lists, maps and texts in both back ends], [Implemented]),
   ([Map lookup faster than linear; no copy for `inout` collections], [Not supported (known gap, @data-gaps)]),
@@ -2130,9 +2130,9 @@ A _target_ names one top-level declaration in one of these forms:
 
 A declaration's text is its canonical source including the `///` comments directly above it. Its _fingerprint_ is the first 16 hexadecimal digits of the SHA-256 of that text, printed as `fp:…`. Formatting never changes a fingerprint; any other edit does.
 
-== `sol contracts` <sol-contracts>
+== `bone contracts` <bone-contracts>
 
-`sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block, and names the contracts that say nothing (@empty-contracts). `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
+`bone contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block, and names the contracts that say nothing (@empty-contracts). `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
 ```text
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
@@ -2158,9 +2158,9 @@ Nothing is run to find these; whether a contract that held on every input says m
 
 Showing one declaration together with what it depends on is planned. Doc comments in the contract view are the package's documentation; there is no separate documentation generator.
 
-== `sol diff` <sol-diff>
+== `bone diff` <bone-diff>
 
-`sol diff [--source|--no-source] [--no-behavior] [--seed N] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), the interface a capability implements, added and removed, documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
+`bone diff [--source|--no-source] [--no-behavior] [--seed N] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), the interface a capability implements, added and removed, documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
@@ -2189,7 +2189,7 @@ Where the function also stopped on a defect that no contract describes, such as 
 
 Where the old version has the same function with the same signature, each input the new version stops on is given to the old version too. What the old version also stopped on, in the same way, is reported as `as before the change`: it is a hole in the contract, usually a `requires` that admits values the body cannot handle, and not the work of the change under review. @diff-honored shows an unchanged function stopped by what it calls, the body that breaks its postcondition, and a function whose contract was already broken.
 
-#listing([Contracts checked on generated inputs, in a package without tests (the entries of `sol diff --no-source`).], ```text
+#listing([Contracts checked on generated inputs, in a package without tests (the entries of `bone diff --no-source`).], ```text
 affected function       shop.prices::checkout  (public)
     contract broken:     on 121 of 131 generated inputs
       with:              price = 12
@@ -2225,7 +2225,7 @@ A changed function gets a `behavior:` line: `differs on d of n generated inputs`
 
 Under a difference, an `of these:` line says what the contract makes of it. The differing inputs are counted by what the new version did: it broke a contract, it refused the input (its `requires`, or a refined type the input no longer satisfies), it stopped on a defect, or it did something its contract allows. The last kind is the one the contract cannot see: `all allowed by the contract, which is silent on the difference`, or, for a function without `ensures`, `none against a contract: it states no ensures to tell the versions apart`. Such a difference is either wanted, or it shows what the contract should state and does not. @diff-behavior is a boundary that moved under a postcondition too weak to notice.
 
-#listing([`sol diff` for a change to one body.], ```text
+#listing([`bone diff` for a change to one body.], ```text
 changed  function       payroll.pay::overtime_minutes  (public)
     implementation:      changed (contract unchanged)
     contract honored:    on 129 generated inputs
@@ -2267,11 +2267,11 @@ The other inputs are generated from the parameter types: of the new version for 
 
 The input shown for a broken contract, a defect or a difference is shrunk before it is reported: integers move toward 0, texts, lists and maps lose characters or entries (the keys of a map are kept), an enum value becomes a variant with fewer fields, and a change is kept only when the input still satisfies its refinements and `requires` and still fails in the same way: the same contract (or the same defect) at the same place, or, in the comparison, a difference of the same kind (@diff-behavior). Shrinking stops after 500 runs. So `requires { x >= 0 } ensures { result < 1000 }` over the body `x * 2` is reported broken `with x = 500`, whatever input first showed it. The counts are of the inputs generated, not of those tried while shrinking.
 
-The inputs of a function are drawn from its identity and a seed, so they are the same on every run and a report is repeatable. The seed is 0 unless `--seed N` gives another (`sol contracts --evidence`, `sol diff`, `sol patch`); another seed draws other random inputs, and the report names it, so that it can be run again. An input that was tried already is not tried or counted again, so a function over a small domain, such as one that takes an enum, is run on as many inputs as there are. A call may take 100,000 steps; an input on which the function does not finish is discarded.
+The inputs of a function are drawn from its identity and a seed, so they are the same on every run and a report is repeatable. The seed is 0 unless `--seed N` gives another (`bone contracts --evidence`, `bone diff`, `bone patch`); another seed draws other random inputs, and the report names it, so that it can be run again. An input that was tried already is not tried or counted again, so a function over a small domain, such as one that takes an enum, is run on as many inputs as there are. A call may take 100,000 steps; an input on which the function does not finish is discarded.
 
-Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), and one for which no input satisfied `requires`. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations are not run, and a test is run only for the calls it makes: whether it passes is for `sol test` to say.
+Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), and one for which no input satisfied `requires`. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations are not run, and a test is run only for the calls it makes: whether it passes is for `bone test` to say.
 
-All of this is evidence, not proof. `honored` and `same` mean that no input tried showed otherwise; a contract broken, or a difference, only on inputs that neither the tests nor the generator reach is not found. `broken` and `differs` are facts about the input shown. `differs` says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves both the check and the comparison out. `sol patch` runs them on the patch it applies; `sol merge` does not run them.
+All of this is evidence, not proof. `honored` and `same` mean that no input tried showed otherwise; a contract broken, or a difference, only on inputs that neither the tests nor the generator reach is not found. `broken` and `differs` are facts about the input shown. `differs` says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves both the check and the comparison out. `bone patch` runs them on the patch it applies; `bone merge` does not run them.
 
 === Source
 
@@ -2283,16 +2283,16 @@ The block is left out for a function when all that the facet lines do not spell 
 
 A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and two lines about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on generated inputs, that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and that were not compared. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs the summary says `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
 
-== `sol show`
+== `bone show`
 
-`sol show <package> <target>` prints one declaration's full source, body included, preceded by its target, identity and fingerprint. It is the "open the implementation" step, so its use can be counted.
+`bone show <package> <target>` prints one declaration's full source, body included, preceded by its target, identity and fingerprint. It is the "open the implementation" step, so its use can be counted.
 
-== `sol patch`
+== `bone patch`
 
-`sol patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <package> <patch-file|->` applies a patch: a plain-text list of operations addressed to declarations. New declarations are literal source between `<<<` and `>>>` lines, not escaped.
+`bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <package> <patch-file|->` applies a patch: a plain-text list of operations addressed to declarations. New declarations are literal source between `<<<` and `>>>` lines, not escaped.
 
 ```text
-sol-patch 1
+bone-patch 1
 
 replace <target>
 base fp:<16 hex digits>
@@ -2311,23 +2311,23 @@ remove <target>
 base fp:<16 hex digits>
 ```
 
-Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `sol diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`. The source blocks are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `sol diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `sol: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
+Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `bone diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`. The source blocks are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `bone diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `bone: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
 
-== `sol merge` and `sol merge-file`
+== `bone merge` and `bone merge-file`
 
-`sol merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set of imported names per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
+`bone merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set of imported names per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
 
-`sol merge-file <base> <ours> <theirs> [<path>]` is the same merge for one file, parse-only, for use as a git merge driver (`*.sol merge=sol` in `.gitattributes`). Conflicting declarations appear whole between conflict markers. Because it cannot see other files, a package must be checked after every git merge. `docs/merging.md` gives the complete rules.
+`bone merge-file <base> <ours> <theirs> [<path>]` is the same merge for one file, parse-only, for use as a git merge driver (`*.bone merge=bone` in `.gitattributes`). Conflicting declarations appear whole between conflict markers. Because it cannot see other files, a package must be checked after every git merge. `docs/merging.md` gives the complete rules.
 
 == Inspection and diagnostics <inspection>
 
-`sol inspect` prints the checked program as JSON: syntax, resolved names, types, effects and contract obligations. It is a debugging aid, not an interface: its shape follows the compiler and may change in any version.
+`bone inspect` prints the checked program as JSON: syntax, resolved names, types, effects and contract obligations. It is a debugging aid, not an interface: its shape follows the compiler and may change in any version.
 
 Diagnostics have a stable code, a severity, a message and source locations, in human form or as JSON with `--diagnostic-format=json` (Appendix C).
 
 == Limits
 
-- `sol patch` rejects a newly broken contract only when one of the inputs it tries shows it, and `sol merge` does not run the merged code.
+- `bone patch` rejects a newly broken contract only when one of the inputs it tries shows it, and `bone merge` does not run the merged code.
 - Contract clauses are compared as text, so an equivalent rewording is reported as changed (unknown).
 - Private declarations cannot carry `@stable`, so renaming one is a removal plus an addition. Members and locals have no identity and are matched by name.
 - Two different changes to the same declaration conflict, even when they touch different parts of its body.
@@ -2335,11 +2335,11 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
 - Planned after these are in use: structured patch operations that need no new body (rename, add or remove a contract clause, change an effect row), and evidence that behavior is preserved by running old and new versions on generated inputs. Edits anchored inside a function body are not planned; replacing the declaration covers them.
 
 #status-table((
-  ([`sol contracts` with `--all`, `--stats`, `--targets`, `--evidence`], [Implemented]),
+  ([`bone contracts` with `--all`, `--stats`, `--targets`, `--evidence`], [Implemented]),
   ([One declaration and its dependencies], [Planned]),
-  ([`sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file`], [Implemented]),
+  ([`bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file`], [Implemented]),
   ([Running tests when applying a patch], [Planned]),
-  ([`sol inspect` as an unversioned debugging aid], [Implemented]),
+  ([`bone inspect` as an unversioned debugging aid], [Implemented]),
   ([Diagnostic codes, human and JSON output], [Implemented]),
 ))
 
@@ -2354,7 +2354,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Native back ends for ARM and x86], [Compiling to machine code without a Wasm runtime. Left open deliberately; no route is chosen. LLVM is ruled out as a dependency. Until then native execution is available by compiling a built module ahead of time with a Wasm engine. A second back end is also the point at which a shared lowered form between the typed IR and the emitters becomes worth having. Waits on a real need that Wasm does not meet.]),
     ([Text interpolation], [Embedding values in text literals. Text operations exist (@text); waits on deciding whether `{` in a literal becomes special.]),
     ([Text slicing, searching and splitting], [Substrings, search and split on `Text`. `length`, `+`, ordering and conversion exist (@text); waits on demand from real programs.]),
-    ([Sets, sorting and other library algorithms], [A set type, sorting and similar functions. They can be written in Sol over `List` and `Map`; waits on demand from real programs.]),
+    ([Sets, sorting and other library algorithms], [A set type, sorting and similar functions. They can be written in Bone over `List` and `Map`; waits on demand from real programs.]),
     ([Lambda expressions], [Anonymous functions with captured values. Function values are copyable (@value-semantics); waits on a short design of capture under value semantics.]),
     ([`Float64`], [One floating-point type with defined NaN behavior. Waits on a real program that needs it.]),
     ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on a real program that needs them.]),
@@ -2376,8 +2376,8 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Validated deserialization], [Reading external data into typed values. Refined types that fail with an error exist (@refined); waits on a host boundary that delivers structured data.]),
     ([Memory reclamation], [Freeing memory within one entry call in WebAssembly. Waits on long-running entry calls that need it.]),
     ([Diagnostic repairs], [Machine-applicable repair candidates in diagnostics. Waits on stable diagnostic subjects.]),
-    ([Approval policies], [Checks that flag new capabilities or weakened contracts in a change. Waits on use of `sol diff` in review.]),
-    ([`sol new`, `sol explain`], [Project scaffolding; explanations of diagnostic codes. Waits on packaging; on a stable code catalog.]),
+    ([Approval policies], [Checks that flag new capabilities or weakened contracts in a change. Waits on use of `bone diff` in review.]),
+    ([`bone new`, `bone explain`], [Project scaffolding; explanations of diagnostic codes. Waits on packaging; on a stable code catalog.]),
     ([Language server], [Editor support. Waits on the language settling.]),
     ([Time and randomness], [Clock and entropy capabilities in the host profile. Waits on capability interfaces.]),
     ([Networking], [Network capabilities. Waits on structured concurrency.]),
@@ -2511,9 +2511,9 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
 
 Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
-= Not part of Sol <not-part>
+= Not part of Bone <not-part>
 
-These features are familiar from other languages or have been proposed for Sol, and are deliberately left out. Each group gives the reason. Re-adding one needs a new decision, not a pull request.
+These features are familiar from other languages or have been proposed for Bone, and are deliberately left out. Each group gives the reason. Re-adding one needs a new decision, not a pull request.
 
 #spec-table(
   (1.5fr, 2.2fr),
@@ -2523,7 +2523,7 @@ These features are familiar from other languages or have been proposed for Sol, 
     ([Lifetime and region parameters, inferred borrow regions, borrowed views and slices, interior-mutability cells, `Send`/`Share`], [There are no reference values to relate, alias or share; immutable values are always safe to share.]),
     ([Lexical regions and arenas, allocator capabilities, address pinning, `Drop` and `close`, scoped `using` bindings], [Memory belongs to the runtime, and host resources are capabilities; there is nothing for a program to release.]),
     ([`unsafe` blocks and effects, raw pointers, unchecked refinement (`assume_refined`), C FFI and `extern` declarations], [WebAssembly memory is sandboxed and the host import is the only trust boundary; an unchecked refinement would make every refinement untrustworthy.]),
-    ([A dependency on LLVM; a Sol VM; runtime profiles (embedded, real-time); `@repr` and a stable native ABI], [WebAssembly is the first target. Native code is left open (see Later), but not through LLVM, and nothing in the language depends on a native layout or ABI.]),
+    ([A dependency on LLVM; a Bone VM; runtime profiles (embedded, real-time); `@repr` and a stable native ABI], [WebAssembly is the first target. Native code is left open (see Later), but not through LLVM, and nothing in the language depends on a native layout or ABI.]),
     ([Real-time and heap-free profiles, `resources { … }` clauses, cost contracts], [Embedded is not a target, every aggregate allocates, and such claims can be neither met nor checked at run time.]),
     ([Ghost state, lemmas, proof terms, proof modes, solver configuration and proof caches, dependent typing, symbolic execution and model checking as discharge methods, separation logic and atomicity verification, static discharge of refinements], [No prover is planned. Contracts are checked at run time; proof is listed under Later only as a possibility.]),
     ([Integer types other than `Int64`, pointer-sized integers, `BigInt`; units of measure and currency in types; fixed arrays `Array<T, N>`; growable `Vector<T>`; `Stream<T, E>`; lazy and streaming sequence kinds], [No pointers and one 64-bit slot per value; distinct types and a library `Money` give domain safety; the `List` value covers sequences with one eager model, and appending to it in a `var` is already amortized constant time.]),
@@ -2543,12 +2543,12 @@ These features are familiar from other languages or have been proposed for Sol, 
     ([`unreachable because { … }`], [A predicate that is neither evaluated nor proved is an untrustworthy claim; plain `unreachable` says the same without one.]),
     ([Module, package and friend visibility levels; wildcard, relative and aliased imports, re-exports; capability-gated internal access], [Public and private suffice; visibility is not authority.]),
     ([Procedural and typed derives, semantic transforms, build scripts, runtime reflection], [Structural equality and copying cover what derives usually produce; reflection weakens what a signature promises.]),
-    ([Intent blocks; a semantic-patch language with prose `preserve` clauses; change-evidence envelopes and attestations; a full serialized semantic IR as a public artifact; `sol check-change`, `sol verify`, `sol audit`, native build targets], [Prose fields are unchecked claims; `sol contracts`, `sol diff` and `sol patch` are the compact projections the purpose needs; process infrastructure is not language.]),
+    ([Intent blocks; a semantic-patch language with prose `preserve` clauses; change-evidence envelopes and attestations; a full serialized semantic IR as a public artifact; `bone check-change`, `bone verify`, `bone audit`, native build targets], [Prose fields are unchecked claims; `bone contracts`, `bone diff` and `bone patch` are the compact projections the purpose needs; process infrastructure is not language.]),
     ([A built-in `Result` type with `ok` and `err`, a compiler-known `Option` with `some` and `none`, the `?` operator, `success =>` and `failure =>` postconditions (all removed)], [Failure is an effect declared in the row, with every early exit marked by `try`, and stated by a `fails` block; absence is the ordinary prelude enum `Option` (Chapter 7).]),
     ([Panic policies (abort, restart, terminate task)], [One behavior: report and stop.]),
     ([Contract-ignoring execution policies], ["Runtime-checked" must always mean checked.]),
     ([An `Arguments` capability with `count` and `get`; entry points restricted to one or two `Int64` values passed with a dedicated flag (both removed)], [The entry point's parameters are the program's inputs, of any data type, and a final `List<Text>` takes raw arguments; a second mechanism for the same input, or a type that is special at the entry, only adds rules.]),
-    ([`sol effects`; versioned `sol inspect` schemas], [A declared effect row is part of the signature `sol contracts` shows; `sol inspect` is a debugging aid whose shape follows the compiler, not an interface.]),
+    ([`bone effects`; versioned `bone inspect` schemas], [A declared effect row is part of the signature `bone contracts` shows; `bone inspect` is a debugging aid whose shape follows the compiler, not an interface.]),
   ),
 )
 
@@ -2569,16 +2569,16 @@ These forms were accepted by earlier compilers and are now errors. Nothing is sc
 
 == Diagnostics
 
-Every diagnostic has a code of the form `SOL-AREA-NNN` (for example `SOL-PARSE-001`, `SOL-TYPE-002`, `SOL-EFFECT-005`, `SOL-OWNERSHIP-001`, `SOL-CONTRACT-006`), a severity, a message and one or more source locations. Runtime errors use codes such as `SOL-RUNTIME-REQUIRE-VIOLATION`. With `--diagnostic-format=json` compilation diagnostics are a JSON array:
+Every diagnostic has a code of the form `BONE-AREA-NNN` (for example `BONE-PARSE-001`, `BONE-TYPE-002`, `BONE-EFFECT-005`, `BONE-OWNERSHIP-001`, `BONE-CONTRACT-006`), a severity, a message and one or more source locations. Runtime errors use codes such as `BONE-RUNTIME-REQUIRE-VIOLATION`. With `--diagnostic-format=json` compilation diagnostics are a JSON array:
 
 ```json
-[{"schema":"sol.diagnostic/1","code":"SOL-TYPE-002","severity":"error",
+[{"schema":"bone.diagnostic/1","code":"BONE-TYPE-002","severity":"error",
   "message":"invalid operand types for binary operator",
-  "locations":[{"file":"chain.sol","start":{"line":2,"column":56},
+  "locations":[{"file":"chain.bone","start":{"line":2,"column":56},
                 "end":{"line":2,"column":65},"role":"primary"}]}]
 ```
 
-Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, `SOL-TYPE-032` a type argument that is or holds a capability or a function, `SOL-TYPE-033` a type name used as a value, `SOL-TYPE-039` an `inout` marker missing where an argument or receiver is `inout`, or written where it is not, and `SOL-TYPE-040` an implementation declared in neither the package of its trait nor the package of its type (@packages). `SOL-RESOLVE-015` reports a module path that begins with the name of a dependency of its package. `SOL-PARSE-031` reports `inout` written somewhere other than before a call argument or a method call. Among the contract codes, `SOL-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
+Among the type checker's codes, `BONE-TYPE-030` reports named arguments out of declaration order, `BONE-TYPE-031` a record or enum that contains itself, `BONE-TYPE-032` a type argument that is or holds a capability or a function, `BONE-TYPE-033` a type name used as a value, `BONE-TYPE-039` an `inout` marker missing where an argument or receiver is `inout`, or written where it is not, and `BONE-TYPE-040` an implementation declared in neither the package of its trait nor the package of its type (@packages). `BONE-RESOLVE-015` reports a module path that begins with the name of a dependency of its package. `BONE-PARSE-031` reports `inout` written somewhere other than before a call argument or a method call. Among the contract codes, `BONE-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
 
 Failure as an effect has its own family of codes:
 
@@ -2586,23 +2586,23 @@ Failure as an effect has its own family of codes:
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
-    ([`SOL-FAIL-001`], [A call that can fail is not marked with `try`.]),
-    ([`SOL-FAIL-002`], [`try` on a call or record update that cannot fail.]),
-    ([`SOL-FAIL-003`], [An error propagates out of a function that does not declare it.]),
-    ([`SOL-FAIL-004`], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
-    ([`SOL-FAIL-005`], [`recover` arms are not exhaustive for an error type they mention.]),
-    ([`SOL-FAIL-006`], [A `recover` arm neither yields the call's result type nor leaves; with a success arm, the arms do not produce one common type.]),
-    ([`SOL-FAIL-007`], [An error pattern fits none, or more than one, of the error types; a `name: Type` arm whose type is neither the result type nor an error type of the call; a bare name that names the result type and also fits an error type; a `fails` block on something that cannot fail.]),
-    ([`SOL-FAIL-008`], [A call that can fail where the code must be pure, including the error or condition of a `fails` guard.]),
-    ([`SOL-FAIL-009`], [A type that cannot be an error type.]),
-    ([`SOL-FAIL-010`], [`recover` on a call whose errors are still being inferred.]),
-    ([`SOL-FAIL-011`], [A `recover` arm names a type that is both the result type and an error type of the call.]),
-    ([`SOL-FAIL-012`], [A guard on the success arm.]),
-    ([`SOL-TYPE-033`], [A type name used as a value, such as the error of a guard.]),
-    ([`SOL-PARSE-027`], [`try` not directly before a call or record update; `recover` without arms.]),
-    ([`SOL-RESOLVE-013`], [A module named `sol.prelude`.]),
-    ([`SOL-RUNTIME-FAILS-VIOLATION`], [The body failed with an error no line of the `fails` block allows (runtime).]),
-    ([`SOL-RUNTIME-UNHANDLED-FAILURE`], [A failure reached the host (runtime).]),
+    ([`BONE-FAIL-001`], [A call that can fail is not marked with `try`.]),
+    ([`BONE-FAIL-002`], [`try` on a call or record update that cannot fail.]),
+    ([`BONE-FAIL-003`], [An error propagates out of a function that does not declare it.]),
+    ([`BONE-FAIL-004`], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
+    ([`BONE-FAIL-005`], [`recover` arms are not exhaustive for an error type they mention.]),
+    ([`BONE-FAIL-006`], [A `recover` arm neither yields the call's result type nor leaves; with a success arm, the arms do not produce one common type.]),
+    ([`BONE-FAIL-007`], [An error pattern fits none, or more than one, of the error types; a `name: Type` arm whose type is neither the result type nor an error type of the call; a bare name that names the result type and also fits an error type; a `fails` block on something that cannot fail.]),
+    ([`BONE-FAIL-008`], [A call that can fail where the code must be pure, including the error or condition of a `fails` guard.]),
+    ([`BONE-FAIL-009`], [A type that cannot be an error type.]),
+    ([`BONE-FAIL-010`], [`recover` on a call whose errors are still being inferred.]),
+    ([`BONE-FAIL-011`], [A `recover` arm names a type that is both the result type and an error type of the call.]),
+    ([`BONE-FAIL-012`], [A guard on the success arm.]),
+    ([`BONE-TYPE-033`], [A type name used as a value, such as the error of a guard.]),
+    ([`BONE-PARSE-027`], [`try` not directly before a call or record update; `recover` without arms.]),
+    ([`BONE-RESOLVE-013`], [A module named `bone.prelude`.]),
+    ([`BONE-RUNTIME-FAILS-VIOLATION`], [The body failed with an error no line of the `fails` block allows (runtime).]),
+    ([`BONE-RUNTIME-UNHANDLED-FAILURE`], [A failure reached the host (runtime).]),
   ),
 )
 
@@ -2612,8 +2612,8 @@ Loop clauses (@loops) and recursion measures (@recursion) have these runtime cod
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
-    ([`SOL-RUNTIME-INVARIANT-VIOLATION`], [A condition of a loop's `invariant` was false at the head of the loop (runtime).]),
-    ([`SOL-RUNTIME-DECREASES-VIOLATION`], [A loop's `decreases` measure was negative, or no smaller, when the body ran again; or a recursive function's measure was no smaller than its caller's on the same cycle, or that caller's was negative (runtime).]),
+    ([`BONE-RUNTIME-INVARIANT-VIOLATION`], [A condition of a loop's `invariant` was false at the head of the loop (runtime).]),
+    ([`BONE-RUNTIME-DECREASES-VIOLATION`], [A loop's `decreases` measure was negative, or no smaller, when the body ran again; or a recursive function's measure was no smaller than its caller's on the same cycle, or that caller's was negative (runtime).]),
   ),
 )
 
@@ -2623,27 +2623,27 @@ Texts, lists, maps, `for` and quantifiers have these codes:
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
-    ([`SOL-PARSE-028`], [`@intrinsic` on something other than a function or a type.]),
-    ([`SOL-PARSE-029`], [A list or map literal that mixes elements and `key: value` entries.]),
-    ([`SOL-PARSE-030`], [A malformed `for` or quantifier header.]),
-    ([`SOL-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
-    ([`SOL-TYPE-020`], [A generic function used as a value.]),
-    ([`SOL-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of `length` or `get` takes a first argument of the given type.]),
-    ([`SOL-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
-    ([`SOL-TYPE-036`], [Indexing something other than a list or map, or with an index of the wrong type.]),
-    ([`SOL-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; the wrong names for its elements; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
-    ([`SOL-TYPE-038`], [A list or map written or matched as a record.]),
-    ([`SOL-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
-    ([`SOL-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
-    ([`SOL-CONTRACT-003`], [Also: `old(…)` that mentions a name a quantifier binds.]),
-    ([`SOL-RUNTIME-INDEX-OUT-OF-RANGE`], [A list index outside `0 .. length - 1` (runtime).]),
-    ([`SOL-RUNTIME-KEY-NOT-FOUND`], [Reading a map key that is absent (runtime).]),
+    ([`BONE-PARSE-028`], [`@intrinsic` on something other than a function or a type.]),
+    ([`BONE-PARSE-029`], [A list or map literal that mixes elements and `key: value` entries.]),
+    ([`BONE-PARSE-030`], [A malformed `for` or quantifier header.]),
+    ([`BONE-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
+    ([`BONE-TYPE-020`], [A generic function used as a value.]),
+    ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of `length` or `get` takes a first argument of the given type.]),
+    ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
+    ([`BONE-TYPE-036`], [Indexing something other than a list or map, or with an index of the wrong type.]),
+    ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; the wrong names for its elements; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
+    ([`BONE-TYPE-038`], [A list or map written or matched as a record.]),
+    ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
+    ([`BONE-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
+    ([`BONE-CONTRACT-003`], [Also: `old(…)` that mentions a name a quantifier binds.]),
+    ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [A list index outside `0 .. length - 1` (runtime).]),
+    ([`BONE-RUNTIME-KEY-NOT-FOUND`], [Reading a map key that is absent (runtime).]),
   ),
 )
 
-A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `SOL-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known, so they follow a file's other type errors, in source order among themselves.
+A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `BONE-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known, so they follow a file's other type errors, in source order among themselves.
 
-`sol run` with JSON output prints one `sol.run-result` object (outcome, exit status, base64 console output, diagnostic); `sol test` prints one `sol.test-results` object (each test's label, status and diagnostic, and totals). Load and usage failures use `sol.cli-error`.
+`bone run` with JSON output prints one `bone.run-result` object (outcome, exit status, base64 console output, diagnostic); `bone test` prints one `bone.test-results` object (each test's label, status and diagnostic, and totals). Load and usage failures use `bone.cli-error`.
 
 == Exit status
 
@@ -2651,7 +2651,7 @@ A mistake is reported once: a function whose body misuses failure is not also re
   (1fr, 2.6fr),
   ([Status], [Meaning]),
   (
-    ([0], [Success. For `sol run`, the entry point returned `()` or 0; other results from 1 to 255 are returned as is.]),
+    ([0], [Success. For `bone run`, the entry point returned `()` or 0; other results from 1 to 255 are returned as is.]),
     ([1], [The input does not check, a test failed, a runtime error occurred, a patch was rejected, or a merge has conflicts.]),
     ([2], [Invalid usage: unknown option, missing operand, a malformed patch file, or program arguments that do not fit the entry point's parameters.]),
   ),

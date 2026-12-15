@@ -20,14 +20,14 @@
       "args": ["42", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_package/main.sol:8:27: unhandled failure: InventoryError.unknown(42)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_package/main.bone:8:27: unhandled failure: InventoryError.unknown(42)\n"
     },
     {
       "name": "imported_requires_violated",
       "args": ["150", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_package/inventory.sol:10:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] failure_package/inventory.bone:10:12: requires contract was not satisfied\n"
     },
     {
       "name": "all_stock_taken",

@@ -1,5 +1,5 @@
-#include "sol/lexer.h"
-#include "sol/parser.h"
+#include "bone/lexer.h"
+#include "bone/parser.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -14,21 +14,21 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
     text[size] = '\0';
 
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree syntax;
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&syntax);
-    bool loaded = sol_source_from_text(&source, "fuzz.sol", text);
-    if (loaded && sol_lex(&source, &tokens, &diagnostics)) {
-        (void)sol_parse(&source, &tokens, &syntax, &diagnostics);
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree syntax;
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&syntax);
+    bool loaded = bone_source_from_text(&source, "fuzz.bone", text);
+    if (loaded && bone_lex(&source, &tokens, &diagnostics)) {
+        (void)bone_parse(&source, &tokens, &syntax, &diagnostics);
     }
-    sol_syntax_tree_free(&syntax);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    if (loaded) sol_source_free(&source);
+    bone_syntax_tree_free(&syntax);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    if (loaded) bone_source_free(&source);
     free(text);
     return 0;
 }

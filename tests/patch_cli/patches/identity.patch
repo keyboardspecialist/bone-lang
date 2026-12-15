@@ -1,4 +1,4 @@
-sol-patch 1
+bone-patch 1
 
 replace shop.catalog::price_of
 base fp:@PRICE_OF_FP@

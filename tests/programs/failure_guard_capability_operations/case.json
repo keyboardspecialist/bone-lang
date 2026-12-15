@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "both_payments_run_the_operation",
@@ -26,7 +26,7 @@
       "args": ["x", "x", "x"],
       "status": 1,
       "stdout": "paying\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_capability_operations/main.sol:18:9: unhandled failure: FundsError.insufficient(15)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_guard_capability_operations/main.bone:18:9: unhandled failure: FundsError.insufficient(15)\n"
     },
     {
       "name": "operation_guard_recovered_inside_wrapper",
@@ -47,7 +47,7 @@
       "args": ["x", "x", "x", "x", "x", "x"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_guard_capability_operations/main.sol:15:16: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] failure_guard_capability_operations/main.bone:15:16: requires contract was not satisfied\n"
     }
   ]
 }

@@ -11,5 +11,5 @@
     "q9": "A",
     "q10": "C"
   },
-  "notes": "Mostly straightforward once the cheat sheet was read. Hardest parts: confirming that fails-block guards run before the body (q2), that a fails block without a bad_day pattern rules that error out (q4), and working through integer rounding in pay_for by hand (q6, q7). Iteration order (workers in first-seen order, maps in insertion order) decided q8 and q10. I would have wanted to run `sol run`/`sol test` on small inputs to confirm the arithmetic and the error ordering instead of evaluating by hand."
+  "notes": "Mostly straightforward once the cheat sheet was read. Hardest parts: confirming that fails-block guards run before the body (q2), that a fails block without a bad_day pattern rules that error out (q4), and working through integer rounding in pay_for by hand (q6, q7). Iteration order (workers in first-seen order, maps in insertion order) decided q8 and q10. I would have wanted to run `bone run`/`bone test` on small inputs to confirm the arithmetic and the error ordering instead of evaluating by hand."
 }

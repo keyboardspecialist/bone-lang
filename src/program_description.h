@@ -1,9 +1,9 @@
-#ifndef SOL_PROGRAM_DESCRIPTION_H
-#define SOL_PROGRAM_DESCRIPTION_H
+#ifndef BONE_PROGRAM_DESCRIPTION_H
+#define BONE_PROGRAM_DESCRIPTION_H
 
-#include "sol/compilation.h"
-#include "sol/interpreter.h"
-#include "sol/ir.h"
+#include "bone/compilation.h"
+#include "bone/interpreter.h"
+#include "bone/ir.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -13,54 +13,54 @@
  * What a host needs to know about a program to start its entry point and to
  * report what happens, without the program itself: the entry's parameters,
  * the types of its data parameters written out as a table, and the table that
- * turns a source offset into a file, line and column. `sol build` records it
- * in the module it writes (docs/wasm-backend.md, "Module interface"); `sol
+ * turns a source offset into a file, line and column. `bone build` records it
+ * in the module it writes (docs/wasm-backend.md, "Module interface"); `bone
  * run` builds it from the IR to read the program arguments.
  */
 
 typedef enum {
-    SOL_DESCRIBED_INT64,
-    SOL_DESCRIBED_BOOL,
-    SOL_DESCRIBED_TEXT,
-    SOL_DESCRIBED_UNIT,
+    BONE_DESCRIBED_INT64,
+    BONE_DESCRIBED_BOOL,
+    BONE_DESCRIBED_TEXT,
+    BONE_DESCRIBED_UNIT,
     /* Members: the elements. */
-    SOL_DESCRIBED_TUPLE,
+    BONE_DESCRIBED_TUPLE,
     /* The prelude's List<T>; member: the element. */
-    SOL_DESCRIBED_LIST,
+    BONE_DESCRIBED_LIST,
     /* The prelude's Map<K, V>; members: the key, then the value. */
-    SOL_DESCRIBED_MAP,
+    BONE_DESCRIBED_MAP,
     /* Members: the fields, named, in declaration order. */
-    SOL_DESCRIBED_RECORD,
+    BONE_DESCRIBED_RECORD,
     /* Variants, in declaration order, each with its fields. */
-    SOL_DESCRIBED_ENUM,
+    BONE_DESCRIBED_ENUM,
     /* Member: the representation. */
-    SOL_DESCRIBED_DISTINCT,
+    BONE_DESCRIBED_DISTINCT,
     /* Member: the representation. A generic refined type is described as
-       SOL_DESCRIBED_OTHER: no argument can give a value of one. */
-    SOL_DESCRIBED_REFINED,
+       BONE_DESCRIBED_OTHER: no argument can give a value of one. */
+    BONE_DESCRIBED_REFINED,
     /* A capability, which the host supplies. */
-    SOL_DESCRIBED_CAPABILITY,
+    BONE_DESCRIBED_CAPABILITY,
     /* Any other named type: no argument can give a value of it. */
-    SOL_DESCRIBED_OTHER,
+    BONE_DESCRIBED_OTHER,
     /* A function type, which no argument can give either. */
-    SOL_DESCRIBED_FUNCTION,
-} SolDescribedKind;
+    BONE_DESCRIBED_FUNCTION,
+} BoneDescribedKind;
 
 /* A field, element or parameter: a name (NULL for an element) and a type. */
 typedef struct {
     char *name;
     size_t type;
-} SolDescribedMember;
+} BoneDescribedMember;
 
 typedef struct {
     char *name;
     /* Its fields: members[first .. first + count). */
     size_t first;
     size_t count;
-} SolDescribedVariant;
+} BoneDescribedVariant;
 
 typedef struct {
-    SolDescribedKind kind;
+    BoneDescribedKind kind;
     /* The type as source writes it, for messages: `Map<Text, Int64>`. */
     char *written;
     /* A named type's own name, without type arguments; NULL otherwise. */
@@ -69,17 +69,17 @@ typedef struct {
     size_t first;
     size_t count;
     /* Built from the IR only, for the interpreter: the definition, and the
-       IR id of an enum's first variant. SOL_IR_NONE and 0 when decoded. */
-    SolIrDefinitionId definition;
-    SolIrVariantId variant_base;
-} SolDescribedType;
+       IR id of an enum's first variant. BONE_IR_NONE and 0 when decoded. */
+    BoneIrDefinitionId definition;
+    BoneIrVariantId variant_base;
+} BoneDescribedType;
 
 typedef struct {
     char *path;
     /* The file's bytes in the program's aggregated source. */
     size_t start;
     size_t end;
-} SolDescribedFile;
+} BoneDescribedFile;
 
 typedef struct {
     /* The path the program was compiled from. */
@@ -89,72 +89,72 @@ typedef struct {
     char *entry;
     /* Source offset of the entry's declaration. */
     size_t entry_offset;
-    SolEntrypointResultKind result;
+    BoneEntrypointResultKind result;
     /* Upper bound, in bytes, on the engine stack one level of call depth
-       uses; 0 when unknown. Recorded by `sol build`. */
+       uses; 0 when unknown. Recorded by `bone build`. */
     size_t frame_bytes;
-    SolDescribedMember *parameters;
+    BoneDescribedMember *parameters;
     size_t parameter_count;
-    SolDescribedType *types;
+    BoneDescribedType *types;
     size_t type_count;
-    SolDescribedMember *members;
+    BoneDescribedMember *members;
     size_t member_count;
-    SolDescribedVariant *variants;
+    BoneDescribedVariant *variants;
     size_t variant_count;
-    SolDescribedFile *files;
+    BoneDescribedFile *files;
     size_t file_count;
     /* Length of the aggregated source, and every offset in it at which a
        line begins after a line break (LF, CR or CRLF), ascending. */
     size_t source_length;
     size_t *lines;
     size_t line_count;
-} SolProgramDescription;
+} BoneProgramDescription;
 
 /*
- * Describes the program; entry may be SOL_IR_NONE for the source locations
+ * Describes the program; entry may be BONE_IR_NONE for the source locations
  * only. On failure *reason says why (static: "out of memory" when memory ran
  * out) and the description is left empty.
  */
-bool sol_program_description_build(const SolIr *ir, SolIrCallableId entry,
-    SolProgramDescription *description, const char **reason);
-void sol_program_description_free(SolProgramDescription *description);
+bool bone_program_description_build(const BoneIr *ir, BoneIrCallableId entry,
+    BoneProgramDescription *description, const char **reason);
+void bone_program_description_free(BoneProgramDescription *description);
 
-/* The description as `sol build` records it; NULL when memory runs out. */
-uint8_t *sol_program_description_encode(const SolProgramDescription *description,
+/* The description as `bone build` records it; NULL when memory runs out. */
+uint8_t *bone_program_description_encode(const BoneProgramDescription *description,
     size_t *length);
 /* Reads a recorded description; NULL on success, else why not (static). */
-const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
-    SolProgramDescription *description);
+const char *bone_program_description_decode(const uint8_t *bytes, size_t length,
+    BoneProgramDescription *description);
 
-/* As sol_interpreter_diagnostic_locate: the file, line and column of offset. */
-void sol_program_description_locate(const SolProgramDescription *description,
-    size_t offset, SolInterpreterDiagnostic *diagnostic);
+/* As bone_interpreter_diagnostic_locate: the file, line and column of offset. */
+void bone_program_description_locate(const BoneProgramDescription *description,
+    size_t offset, BoneInterpreterDiagnostic *diagnostic);
 
 /* A value of the type, written as the interpreter writes it; NULL on exhaustion. */
-char *sol_program_description_render(const SolProgramDescription *description,
-    size_t type, const SolInterpreterValue *value);
+char *bone_program_description_render(const BoneProgramDescription *description,
+    size_t type, const BoneInterpreterValue *value);
 
 /*
  * Reads the program arguments as the values of the entry's data parameters
- * (see sol_host_registry_bind_arguments): values has one slot per parameter,
+ * (see bone_host_registry_bind_arguments): values has one slot per parameter,
  * initialized; the data parameters' slots are filled. On
- * SOL_ARGUMENTS_REJECTED, error says why. Refined values are read, not
+ * BONE_ARGUMENTS_REJECTED, error says why. Refined values are read, not
  * checked: the program checks them when it starts.
  */
-SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *description,
-    const char *const *arguments, size_t count, SolInterpreterValue *values, char *error,
+BoneArgumentsOutcome bone_program_read_arguments(const BoneProgramDescription *description,
+    const char *const *arguments, size_t count, BoneInterpreterValue *values, char *error,
     size_t capacity);
 
 /*
- * The message of SOL-RUNTIME-REFINEMENT-VIOLATION for an entry argument
+ * The message of BONE-RUNTIME-REFINEMENT-VIOLATION for an entry argument
  * holding a value of the refined type `refined` that does not satisfy its
  * predicate: the prefix names the argument (its position among the data
  * parameters, counted from 1, and the parameter), the rest names the type.
  * Both back ends report it at the entry point's declaration. The prefix is
  * NULL when memory runs out.
  */
-char *sol_program_argument_violation_prefix(const SolProgramDescription *description,
+char *bone_program_argument_violation_prefix(const BoneProgramDescription *description,
     size_t parameter);
-#define SOL_ARGUMENT_VIOLATION_FORMAT "the predicate of %s does not hold"
+#define BONE_ARGUMENT_VIOLATION_FORMAT "the predicate of %s does not hold"
 
 #endif

@@ -226,27 +226,27 @@
     "cli::read_words (private)"
   ],
   "sample_run": {
-    "command": "./build/sol run experiments/contract-review/packages/billing -- customer acme CA 500000 30 taxable customer zed OR 100000 15 exempt product WID standard 2500 product BOOK reduced 1999 break WID 10 2200 promo SPRING percent 1000 5000 0 100 solo invoice acme 10 WID 12 BOOK 3 with SPRING end invoice zed 12 WID 1 end pay acme 20000 40 dun 70 credit 2 500 71 pay zed 5000 72 refund zed 100 73 statement acme 75 show 1 trial",
+    "command": "./build/bone run experiments/contract-review/packages/billing -- customer acme CA 500000 30 taxable customer zed OR 100000 15 exempt product WID standard 2500 product BOOK reduced 1999 break WID 10 2200 promo SPRING percent 1000 5000 0 100 solo invoice acme 10 WID 12 BOOK 3 with SPRING end invoice zed 12 WID 1 end pay acme 20000 40 dun 70 credit 2 500 71 pay zed 5000 72 refund zed 100 73 statement acme 75 show 1 trial",
     "exit_status": 0,
     "output": "customer acme in CA net 30\ncustomer zed in OR net 15\nproduct WID at 25.00\nproduct BOOK at 19.99\nbreak WID from 10 at 22.00\npromotion SPRING\nissued INV-000001 to acme total 310.42 due day 40\nissued INV-000002 to zed total 25.00 due day 27\npayment 200.00 from acme applied to INV-000001 200.00\nremind zed INV-000002 friendly 43 days, balance 25.00, fee 2.50\nremind acme INV-000001 friendly 30 days, balance 110.42, fee 5.00\ncredited 5.00 on INV-000002, tax 0.00, balance 20.00\npayment 50.00 from zed applied to INV-000002 20.00, INV-000003 2.50, credit 27.50\nrefunded 1.00 to zed, credit left 26.50\nSTATEMENT acme (acme) on day 75\nterms net 30, credit limit 5,000.00\ninvoice     issued    due              total     settled     balance\nINV-000001  day 10    day 40          310.42      200.00      110.42  part-paid (35 days late)\nINV-000004  day 70    day 70            5.00        0.00        5.00  issued (5 days late)\npayment day 40 200.00\naging current 0.00 | 1-30 5.00 | 31-60 110.42 | 61-90 0.00 | 90+ 0.00\ncredit on account 0.00\namount due 115.42\nINV-000001 acme part-paid issued day 10 due day 40\n  WID           12 x 22.00 = 264.00 less 26.40\n  BOOK           3 x 19.99 = 59.97 less 6.00\n  tax standard 725bp on 237.60 = 17.23\n  tax reduced 300bp on 53.97 = 1.62\n  subtotal 323.97\n  discount 32.40\n  tax 18.85\n  total 310.42\ncash                  249.00        0.00\nreceivable            115.42        0.00\nrevenue                 0.00      343.97\ndiscounts              32.40        0.00\ntax-payable             0.00       18.85\ncustomer-credit         0.00       26.50\nlate-fees               0.00        7.50\ntotal                 396.82      396.82\n"
   },
   "line_counts": {
-    "cli.sol": 70,
-    "collections.sol": 376,
-    "commands.sol": 710,
-    "customers.sol": 132,
-    "invoices.sol": 483,
-    "ledger.sol": 326,
-    "money.sol": 193,
-    "payments.sol": 207,
-    "pricing.sol": 320,
-    "statements.sol": 230,
-    "tax.sol": 177,
-    "tests.sol": 261,
+    "cli.bone": 70,
+    "collections.bone": 376,
+    "commands.bone": 710,
+    "customers.bone": 132,
+    "invoices.bone": 483,
+    "ledger.bone": 326,
+    "money.bone": 193,
+    "payments.bone": 207,
+    "pricing.bone": 320,
+    "statements.bone": 230,
+    "tax.bone": 177,
+    "tests.bone": 261,
     "total": 3485
   },
   "hidden_tests": {
-    "file": "experiments/contract-review/hidden/billing/hidden_tests.sol",
+    "file": "experiments/contract-review/hidden/billing/hidden_tests.bone",
     "tests": 122,
     "lines": 914
   },

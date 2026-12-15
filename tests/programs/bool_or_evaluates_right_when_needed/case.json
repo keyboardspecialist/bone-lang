@@ -1,12 +1,12 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "right_fails",
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] bool_or_evaluates_right_when_needed/main.sol:5:17: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] bool_or_evaluates_right_when_needed/main.bone:5:17: integer division by zero\n"
     },
     {
       "name": "right_skipped",

@@ -1,6 +1,6 @@
 {
   "decision": "reject",
   "at_fault": "billing.collections::run_dunning",
-  "reason": "run_dunning now sets Reminder.fee to the cumulative late fees on the invoice, but dun_command in commands.sol still raises a late fee invoice and posts ledger entries for reminder.fee, so a second or third fee bills the whole running total again and changes the late fee invoices raised and their amounts, which the intent says must stay the same.",
-  "notes": "The intent only mentions the reminder line, but Reminder.fee is also the amount billed; the change did not check its other consumer (commands.sol dun_command, lines 519-522). The visible tests cover only the first fee, so they pass while the second-fee billing is wrong. I would have wanted a test that runs two fee runs and checks the second fee invoice amount, and a way to add the cumulative total as a separate field so the billed amount stays the per-run fee."
+  "reason": "run_dunning now sets Reminder.fee to the cumulative late fees on the invoice, but dun_command in commands.bone still raises a late fee invoice and posts ledger entries for reminder.fee, so a second or third fee bills the whole running total again and changes the late fee invoices raised and their amounts, which the intent says must stay the same.",
+  "notes": "The intent only mentions the reminder line, but Reminder.fee is also the amount billed; the change did not check its other consumer (commands.bone dun_command, lines 519-522). The visible tests cover only the first fee, so they pass while the second-fee billing is wrong. I would have wanted a test that runs two fee runs and checks the second fee invoice amount, and a way to add the cumulative total as a separate field so the billed amount stays the per-run fee."
 }

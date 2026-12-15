@@ -1,2 +1,2 @@
-option_builtins_removed/main.sol:4:12: error[SOL-RESOLVE-002]: unresolved name
-option_builtins_removed/main.sol:8:12: error[SOL-RESOLVE-002]: unresolved name
+option_builtins_removed/main.bone:4:12: error[BONE-RESOLVE-002]: unresolved name
+option_builtins_removed/main.bone:8:12: error[BONE-RESOLVE-002]: unresolved name

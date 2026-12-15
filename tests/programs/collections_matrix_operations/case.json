@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "transpose",
@@ -27,7 +27,7 @@
       "args": ["2", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.sol:54:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.bone:54:12: requires contract was not satisfied\n"
     },
     {
       "name": "multiply_by_identity_changes_nothing",
@@ -41,14 +41,14 @@
       "args": ["4", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.sol:29:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.bone:29:5: requires contract was not satisfied\n"
     },
     {
       "name": "ragged_rows_violate_requires",
       "args": ["5", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.sol:9:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.bone:9:12: requires contract was not satisfied\n"
     }
   ]
 }

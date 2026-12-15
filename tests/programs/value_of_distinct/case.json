@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "int64_round_trip",
@@ -55,7 +55,7 @@
       "args": ["0", "9223372036854775806"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] value_of_distinct/main.sol:16:19: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] value_of_distinct/main.bone:16:19: checked Int64 arithmetic overflow\n"
     }
   ]
 }

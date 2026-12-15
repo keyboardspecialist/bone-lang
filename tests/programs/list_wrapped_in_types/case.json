@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "non_empty",
@@ -13,7 +13,7 @@
       "args": ["0", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] list_wrapped_in_types/main.sol:6:43: refined type predicate was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] list_wrapped_in_types/main.bone:6:43: refined type predicate was not satisfied\n"
     },
     {
       "name": "distinct",

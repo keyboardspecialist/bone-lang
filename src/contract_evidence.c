@@ -1,13 +1,13 @@
-#include "sol/contract_evidence.h"
+#include "bone/contract_evidence.h"
 
-#include "sol/behavior.h"
+#include "bone/behavior.h"
 
 #include <stdio.h>
 #include <string.h>
 
 typedef struct {
-    SolBehavior *behavior;
-    SolContractEvidence *evidence;
+    BoneBehavior *behavior;
+    BoneContractEvidence *evidence;
     bool failed;
     char line[512];
 } Noter;
@@ -25,16 +25,16 @@ static void inputs_phrase(char *out, size_t capacity, size_t inputs, size_t from
     }
 }
 
-static const char *note(void *context, const SolIndexDeclaration *declaration,
+static const char *note(void *context, const BoneIndexDeclaration *declaration,
     bool has_clauses) {
     Noter *noter = context;
-    if (noter->failed || !has_clauses || declaration->kind != SOL_ITEM_FUNCTION) return NULL;
-    SolContractEvidence *evidence = noter->evidence;
+    if (noter->failed || !has_clauses || declaration->kind != BONE_ITEM_FUNCTION) return NULL;
+    BoneContractEvidence *evidence = noter->evidence;
     ++evidence->functions;
-    SolBehaviorCheck check = {0};
+    BoneBehaviorCheck check = {0};
     if (!declaration->has_id) {
         snprintf(check.reason, sizeof(check.reason), "it has no identity");
-    } else if (!sol_behavior_check(noter->behavior, NULL, declaration->id, &check)) {
+    } else if (!bone_behavior_check(noter->behavior, NULL, declaration->id, &check)) {
         noter->failed = true;
         return NULL;
     }
@@ -42,7 +42,7 @@ static const char *note(void *context, const SolIndexDeclaration *declaration,
     size_t capacity = sizeof(noter->line);
     char inputs[96];
     int length = 0;
-    if (check.verdict == SOL_BEHAVIOR_NOT_CHECKED) {
+    if (check.verdict == BONE_BEHAVIOR_NOT_CHECKED) {
         ++evidence->not_run;
         length = snprintf(line, capacity, "evidence: runtime-checked; not run (%s)", check.reason);
     } else {
@@ -52,7 +52,7 @@ static const char *note(void *context, const SolIndexDeclaration *declaration,
         } else {
             inputs_phrase(inputs, sizeof(inputs), check.inputs, check.from_tests);
         }
-        if (check.verdict == SOL_BEHAVIOR_BROKEN) {
+        if (check.verdict == BONE_BEHAVIOR_BROKEN) {
             ++evidence->broken;
             length = check.takes_arguments
                 ? snprintf(line, capacity, "evidence: runtime-checked; broken on %zu input%s, "
@@ -86,7 +86,7 @@ static const char *note(void *context, const SolIndexDeclaration *declaration,
             }
         }
     }
-    sol_behavior_check_free(&check);
+    bone_behavior_check_free(&check);
     /* One line: an input or outcome printed over several is joined. */
     for (char *cursor = line; *cursor != '\0'; ++cursor) {
         if (*cursor == '\n') *cursor = ' ';
@@ -94,19 +94,19 @@ static const char *note(void *context, const SolIndexDeclaration *declaration,
     return line;
 }
 
-bool sol_contract_evidence_render(const SolCompilationSession *session, bool all,
-    bool targets, uint64_t seed, SolContractView *view, SolContractEvidence *evidence) {
+bool bone_contract_evidence_render(const BoneCompilationSession *session, bool all,
+    bool targets, uint64_t seed, BoneContractView *view, BoneContractEvidence *evidence) {
     if (evidence == NULL) return false;
     memset(evidence, 0, sizeof(*evidence));
-    const SolValidatedIr *program = sol_compilation_program(session);
+    const BoneValidatedIr *program = bone_compilation_program(session);
     if (program == NULL) return false;
-    Noter noter = {.behavior = sol_behavior_open(program, program, seed), .evidence = evidence};
+    Noter noter = {.behavior = bone_behavior_open(program, program, seed), .evidence = evidence};
     if (noter.behavior == NULL) return false;
-    bool rendered = sol_compilation_contract_view_render_noted(session, all, targets, note,
+    bool rendered = bone_compilation_contract_view_render_noted(session, all, targets, note,
         &noter, view);
-    sol_behavior_close(noter.behavior);
+    bone_behavior_close(noter.behavior);
     if (noter.failed) {
-        sol_contract_view_free(view);
+        bone_contract_view_free(view);
         return false;
     }
     return rendered;

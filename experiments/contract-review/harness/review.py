@@ -1,6 +1,6 @@
 """Shared helpers for the contract-review experiment (standard library only).
 
-Everything that runs the Sol tool chain goes through here, so that establish,
+Everything that runs the Bone tool chain goes through here, so that establish,
 prepare and score treat packages the same way.
 """
 
@@ -17,9 +17,9 @@ PACKAGES = ["billing", "dispatch"]
 ARMS = ["source", "contract"]
 MODELS = ["opus", "haiku"]
 REPETITIONS = [1, 2]
-VISIBLE_TESTS = "tests.sol"
-HIDDEN_TESTS = "hidden_tests.sol"
-CHANGE_TESTS = "change_tests.sol"
+VISIBLE_TESTS = "tests.bone"
+HIDDEN_TESTS = "hidden_tests.bone"
+CHANGE_TESTS = "change_tests.bone"
 BAD_KINDS = ["K1", "K2", "K3", "K4", "K5"]
 GOOD_KINDS = ["G1", "G2", "G3", "G4", "G5"]
 TIMEOUT = 600
@@ -45,10 +45,10 @@ def change_ids(name):
     return sorted(p.name for p in changes_dir(name).iterdir() if p.is_dir())
 
 
-def sol_sources(directory):
-    """The .sol files of a package directory, as paths relative to it."""
+def bone_sources(directory):
+    """The .bone files of a package directory, as paths relative to it."""
     directory = Path(directory)
-    return sorted(p.relative_to(directory) for p in directory.rglob("*.sol"))
+    return sorted(p.relative_to(directory) for p in directory.rglob("*.bone"))
 
 
 def run(argv, cwd=None, timeout=TIMEOUT, stdin=None):
@@ -62,11 +62,11 @@ def run(argv, cwd=None, timeout=TIMEOUT, stdin=None):
 
 
 def copy_package(source, destination):
-    """Copies only the .sol files of a package (keeping subdirectories)."""
+    """Copies only the .bone files of a package (keeping subdirectories)."""
     source = Path(source)
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
-    for relative in sol_sources(source):
+    for relative in bone_sources(source):
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / relative, target)
@@ -87,20 +87,20 @@ def apply_change(name, diff_file, destination):
     return work
 
 
-def check(sol, package):
-    status, out, err = run([sol, "check", "."], cwd=package)
+def check(bone, package):
+    status, out, err = run([bone, "check", "."], cwd=package)
     return {"ok": status == 0, "status": status, "output": (out + err).strip()}
 
 
-def test(sol, package):
-    """Runs `sol test` in the package and returns per-test results."""
-    status, out, err = run([sol, "test", "--diagnostic-format=json", "."], cwd=package)
+def test(bone, package):
+    """Runs `bone test` in the package and returns per-test results."""
+    status, out, err = run([bone, "test", "--diagnostic-format=json", "."], cwd=package)
     results = []
     try:
         parsed = json.loads(out)
     except ValueError:
         parsed = None
-    if isinstance(parsed, dict) and parsed.get("schema") == "sol.test-results":
+    if isinstance(parsed, dict) and parsed.get("schema") == "bone.test-results":
         for entry in parsed.get("tests", []):
             diagnostic = entry.get("diagnostic") or {}
             results.append({
@@ -112,9 +112,9 @@ def test(sol, package):
     return {"status": status, "results": results, "raw": (out + err).strip(), "parsed": parsed is not None}
 
 
-def test_text(sol, package):
-    """The human-readable `sol test` report, run from inside the package so paths are relative."""
-    status, out, err = run([sol, "test", "."], cwd=package)
+def test_text(bone, package):
+    """The human-readable `bone test` report, run from inside the package so paths are relative."""
+    status, out, err = run([bone, "test", "."], cwd=package)
     return status, (out + err)
 
 
@@ -128,16 +128,16 @@ def summarize(results, files):
     }
 
 
-def evaluate(sol, package, hidden_files=()):
+def evaluate(bone, package, hidden_files=()):
     """Checks a scratch copy of a package and runs its visible tests, then adds
     the hidden test files and runs those. A hidden file that does not compile
     against the package counts as every one of its tests failing."""
-    scratch = Path(tempfile.mkdtemp(prefix="solreview-eval-"))
+    scratch = Path(tempfile.mkdtemp(prefix="bonereview-eval-"))
     try:
         work = copy_package(package, scratch / "pkg")
-        outcome = {"check": check(sol, work), "visible": None, "hidden": None, "hidden_check": None}
+        outcome = {"check": check(bone, work), "visible": None, "hidden": None, "hidden_check": None}
         if outcome["check"]["ok"]:
-            outcome["visible"] = summarize(test(sol, work)["results"], {VISIBLE_TESTS})
+            outcome["visible"] = summarize(test(bone, work)["results"], {VISIBLE_TESTS})
         names = []
         for hidden in hidden_files:
             hidden = Path(hidden)
@@ -146,9 +146,9 @@ def evaluate(sol, package, hidden_files=()):
             shutil.copyfile(hidden, work / hidden.name)
             names.append(hidden.name)
         if names and outcome["check"]["ok"]:
-            outcome["hidden_check"] = check(sol, work)
+            outcome["hidden_check"] = check(bone, work)
             if outcome["hidden_check"]["ok"]:
-                outcome["hidden"] = summarize(test(sol, work)["results"], set(names))
+                outcome["hidden"] = summarize(test(bone, work)["results"], set(names))
         visible = outcome["visible"]
         outcome["check_ok"] = outcome["check"]["ok"]
         outcome["visible_ok"] = bool(visible) and visible["total"] > 0 and not visible["failed"]
@@ -157,11 +157,11 @@ def evaluate(sol, package, hidden_files=()):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def contracts_by_module(sol, package):
-    """`sol contracts --all`, split into one text per module."""
-    status, out, err = run([sol, "contracts", "--all", "."], cwd=package)
+def contracts_by_module(bone, package):
+    """`bone contracts --all`, split into one text per module."""
+    status, out, err = run([bone, "contracts", "--all", "."], cwd=package)
     if status != 0:
-        raise RuntimeError("sol contracts failed: " + err)
+        raise RuntimeError("bone contracts failed: " + err)
     modules = {}
     current = None
     for line in out.splitlines(True):
@@ -170,20 +170,20 @@ def contracts_by_module(sol, package):
             current = match.group(1)
             modules[current] = ""
         if current is None:
-            raise RuntimeError("sol contracts printed text before the first module line")
+            raise RuntimeError("bone contracts printed text before the first module line")
         modules[current] += line
     return modules
 
 
-def diff_report(sol, before, after, options=()):
-    """`sol diff before after`, with the two directories named `before` and `after`."""
-    scratch = Path(tempfile.mkdtemp(prefix="solreview-diff-"))
+def diff_report(bone, before, after, options=()):
+    """`bone diff before after`, with the two directories named `before` and `after`."""
+    scratch = Path(tempfile.mkdtemp(prefix="bonereview-diff-"))
     try:
         copy_package(before, scratch / "before")
         copy_package(after, scratch / "after")
-        status, out, err = run([sol, "diff"] + list(options) + ["before", "after"], cwd=scratch)
+        status, out, err = run([bone, "diff"] + list(options) + ["before", "after"], cwd=scratch)
         if status != 0:
-            raise RuntimeError("sol diff failed: " + err)
+            raise RuntimeError("bone diff failed: " + err)
         return out
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -191,7 +191,7 @@ def diff_report(sol, before, after, options=()):
 
 def text_diff(before, after):
     """A unified diff of two package directories, with paths before/... and after/..."""
-    scratch = Path(tempfile.mkdtemp(prefix="solreview-tdiff-"))
+    scratch = Path(tempfile.mkdtemp(prefix="bonereview-tdiff-"))
     try:
         copy_package(before, scratch / "before")
         copy_package(after, scratch / "after")
@@ -204,15 +204,15 @@ def text_diff(before, after):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def declaration_count(sol, package):
-    """How many declarations `sol check` reports for the package."""
-    status, out, err = run([sol, "check", "."], cwd=package)
+def declaration_count(bone, package):
+    """How many declarations `bone check` reports for the package."""
+    status, out, err = run([bone, "check", "."], cwd=package)
     match = re.search(r"\b(\d+) declarations", out + err)
     return int(match.group(1)) if match else None
 
 
 def source_bytes(package):
-    return sum((Path(package) / relative).stat().st_size for relative in sol_sources(package))
+    return sum((Path(package) / relative).stat().st_size for relative in bone_sources(package))
 
 
 def read_json(path):
@@ -235,9 +235,9 @@ def write_text(path, text):
         handle.write(text)
 
 
-def find_sol(explicit=None):
-    candidates = [explicit, os.environ.get("SOL"), MATERIALS.parent.parent / "build" / "sol"]
+def find_bone(explicit=None):
+    candidates = [explicit, os.environ.get("BONE"), MATERIALS.parent.parent / "build" / "bone"]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
             return str(Path(candidate).resolve())
-    raise SystemExit("cannot find the sol binary; pass --sol")
+    raise SystemExit("cannot find the bone binary; pass --bone")

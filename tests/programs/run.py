@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Runs the Sol program corpus.
+"""Runs the Bone program corpus.
 
 Every directory next to this script that contains a case.json is one case: a
-Sol package plus the runs to make of it and what each run must print. A case
-may depend on packages in its own subdirectories through a sol.package
+Bone package plus the runs to make of it and what each run must print. A case
+may depend on packages in its own subdirectories through a bone.package
 manifest; a subdirectory with a manifest is not part of the case's package.
 
-    run.py --sol build/sol            check `sol run` against the expectations
-    run.py --sol build/sol --wasm     also require `sol run --wasm` to produce
+    run.py --bone build/bone            check `bone run` against the expectations
+    run.py --bone build/bone --wasm     also require `bone run --wasm` to produce
                                       the same stdout, stderr and exit status
-    run.py --sol build/sol --wasm-optimized
-                                      the same for `sol run --wasm -O` (both
+    run.py --bone build/bone --wasm-optimized
+                                      the same for `bone run --wasm -O` (both
                                       flags together check both modules)
-    run.py --sol build/sol --update   rewrite the expectations from `sol run`
+    run.py --bone build/bone --update   rewrite the expectations from `bone run`
 
 case.json:
 
     {
-      "program": "main.sol",          file or "." (the case directory); default "."
+      "program": "main.bone",          file or "." (the case directory); default "."
       "runs": [
         {
           "name": "positive",         unique within the case
-          "command": "run",           "run" (default) or "test" (`sol test`)
-          "program": "lib.sol",       overrides the case's program for this run
+          "command": "run",           "run" (default) or "test" (`bone test`)
+          "program": "lib.bone",       overrides the case's program for this run
           "config": {"mode": "e6"},   --config=KEY=VALUE pairs
           "args": ["3", "fixture"],   program arguments after "--", bound to the
                                       entry point's data parameters
@@ -41,13 +41,13 @@ case.json:
 Programs run with this directory as the working directory and are named by
 their path relative to it, so diagnostics are the same on every machine.
 
-In the Wasm modes each program is built once per mode (`sol build`, with -O
+In the Wasm modes each program is built once per mode (`bone build`, with -O
 for the optimized mode) and its `run` runs execute the module, which reports
-exactly as `sol run --wasm` on the program would; a program that does not
+exactly as `bone run --wasm` on the program would; a program that does not
 build is run from source each time, so its runs report the build failure.
 
 wasm-unsupported.txt lists the cases the Wasm backend cannot compile yet. Each
-must be rejected with SOL-WASM-001; a listed case that now works fails the run
+must be rejected with BONE-WASM-001; a listed case that now works fails the run
 until it is removed from the list, so the list can only shrink.
 """
 
@@ -61,7 +61,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 UNSUPPORTED_LIST = os.path.join(ROOT, "wasm-unsupported.txt")
-UNSUPPORTED_CODE = "SOL-WASM-001"
+UNSUPPORTED_CODE = "BONE-WASM-001"
 TIMEOUT_SECONDS = 120
 INLINE_LIMIT = 400
 
@@ -102,10 +102,10 @@ def program_path(case, run):
     return case["name"] if program == "." else f"{case['name']}/{program}"
 
 
-def build(sol, path, mode, directory):
+def build(bone, path, mode, directory):
     """Builds path for mode into directory; the module's path, or None."""
     module = os.path.join(directory, path.replace("/", "_") + ".wasm")
-    argv = [sol, "build", *(["-O"] if mode == "wasm -O" else []), path, "-o", module]
+    argv = [bone, "build", *(["-O"] if mode == "wasm -O" else []), path, "-o", module]
     try:
         done = subprocess.run(argv, cwd=ROOT, stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=TIMEOUT_SECONDS)
@@ -114,9 +114,9 @@ def build(sol, path, mode, directory):
     return module if done.returncode == 0 else None
 
 
-def command(sol, case, run, mode, module=None):
+def command(bone, case, run, mode, module=None):
     path = program_path(case, run)
-    argv = [sol, run.get("command", "run")]
+    argv = [bone, run.get("command", "run")]
     if module is not None:
         path = module
     else:
@@ -134,9 +134,9 @@ def command(sol, case, run, mode, module=None):
     return argv
 
 
-def execute(sol, case, run, mode=None, module=None):
+def execute(bone, case, run, mode=None, module=None):
     try:
-        done = subprocess.run(command(sol, case, run, mode, module), cwd=ROOT,
+        done = subprocess.run(command(bone, case, run, mode, module), cwd=ROOT,
                               stdin=subprocess.DEVNULL, capture_output=True,
                               timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
@@ -214,13 +214,13 @@ def rejected_as_unsupported(outcome):
         UNSUPPORTED_CODE in outcome["stderr"] or UNSUPPORTED_CODE in outcome["stdout"])
 
 
-def check_case(sol, case, modes, unsupported, update, directory=None):
+def check_case(bone, case, modes, unsupported, update, directory=None):
     """Returns a list of failure descriptions for one case."""
     failures = []
     rejected = 0
     modules = {}
     for run in case["runs"]:
-        interpreted = execute(sol, case, run)
+        interpreted = execute(bone, case, run)
         if update:
             record(case, run, interpreted)
         else:
@@ -234,9 +234,9 @@ def check_case(sol, case, modes, unsupported, update, directory=None):
             if run.get("command", "run") == "run" and directory is not None:
                 key = (program_path(case, run), mode)
                 if key not in modules:
-                    modules[key] = build(sol, key[0], mode, directory)
+                    modules[key] = build(bone, key[0], mode, directory)
                 module = modules[key]
-            compiled = execute(sol, case, run, mode, module)
+            compiled = execute(bone, case, run, mode, module)
             if compiled == interpreted:
                 continue
             if unsupported and rejected_as_unsupported(compiled):
@@ -254,18 +254,18 @@ def check_case(sol, case, modes, unsupported, update, directory=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--sol", required=True, help="path to the sol executable")
+    parser.add_argument("--bone", required=True, help="path to the bone executable")
     parser.add_argument("--wasm", action="store_true",
-                        help="also compare `sol run --wasm` with the interpreter")
+                        help="also compare `bone run --wasm` with the interpreter")
     parser.add_argument("--wasm-optimized", action="store_true",
-                        help="also compare `sol run --wasm -O` with the interpreter")
+                        help="also compare `bone run --wasm -O` with the interpreter")
     parser.add_argument("--update", action="store_true",
                         help="rewrite expectations from the interpreter's output")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("cases", nargs="*", help="case names (default: all)")
     options = parser.parse_args()
 
-    sol = os.path.abspath(options.sol)
+    bone = os.path.abspath(options.bone)
     modes = [mode for mode, wanted in (("wasm", options.wasm),
                                        ("wasm -O", options.wasm_optimized)) if wanted]
     cases = load_cases(options.cases)
@@ -276,9 +276,9 @@ def main():
                          + ", ".join(sorted(stale)))
 
     failed = 0
-    built = tempfile.TemporaryDirectory(prefix="sol-programs-")
+    built = tempfile.TemporaryDirectory(prefix="bone-programs-")
     with built, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
-        futures = [pool.submit(check_case, sol, case, modes,
+        futures = [pool.submit(check_case, bone, case, modes,
                                case["name"] in unsupported, options.update,
                                built.name if modes else None)
                    for case in cases]

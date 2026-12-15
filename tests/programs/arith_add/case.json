@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "small",
@@ -20,14 +20,14 @@
       "args": ["9223372036854775807", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_add/main.sol:5:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_add/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "overflow_low",
       "args": ["-9223372036854775808", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_add/main.sol:5:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_add/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "extremes_cancel",
@@ -41,7 +41,7 @@
       "args": ["9223372036854775807", "1"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-INTEGER-OVERFLOW\",\"message\":\"checked Int64 arithmetic overflow\",\"path\":\"arith_add/main.sol\",\"offset\":136}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-INTEGER-OVERFLOW\",\"message\":\"checked Int64 arithmetic overflow\",\"path\":\"arith_add/main.bone\",\"offset\":136}}\n",
       "stderr": ""
     }
   ]

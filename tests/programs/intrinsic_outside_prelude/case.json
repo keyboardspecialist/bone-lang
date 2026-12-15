@@ -3,31 +3,31 @@
   "runs": [
     {
       "name": "known_name",
-      "program": "known_name.sol",
+      "program": "known_name.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "intrinsic_outside_prelude/known_name.sol:4:12: error[SOL-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
+      "stderr": "intrinsic_outside_prelude/known_name.bone:4:12: error[BONE-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
     },
     {
       "name": "public_in_library",
-      "program": "public_in_library.sol",
+      "program": "public_in_library.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "intrinsic_outside_prelude/public_in_library.sol:3:12: error[SOL-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
+      "stderr": "intrinsic_outside_prelude/public_in_library.bone:3:12: error[BONE-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
     },
     {
       "name": "unknown_name",
-      "program": "unknown_name.sol",
+      "program": "unknown_name.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "intrinsic_outside_prelude/unknown_name.sol:3:12: error[SOL-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
+      "stderr": "intrinsic_outside_prelude/unknown_name.bone:3:12: error[BONE-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
     },
     {
       "name": "with_body",
-      "program": "with_body.sol",
+      "program": "with_body.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "intrinsic_outside_prelude/with_body.sol:3:12: error[SOL-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
+      "stderr": "intrinsic_outside_prelude/with_body.bone:3:12: error[BONE-RESOLVE-014]: @intrinsic is reserved for the standard prelude\n"
     }
   ]
 }

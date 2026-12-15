@@ -1,5 +1,5 @@
 {
-  "program": "arguments.sol",
+  "program": "arguments.bone",
   "runs": [
     {
       "name": "two",

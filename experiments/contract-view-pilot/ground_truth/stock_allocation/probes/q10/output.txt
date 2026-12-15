@@ -1,4 +1,4 @@
-$ sol run . -- w 1 order a 1 any ghost 2
+$ bone run . -- w 1 order a 1 any ghost 2
 exit status 0
 -- stdout
 a unfilled ghost 0/2

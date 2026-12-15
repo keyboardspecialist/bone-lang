@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "both_clauses_hold",
@@ -27,7 +27,7 @@
       "args": ["2", "-1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INVARIANT-VIOLATION] loop_clauses/main.sol:23:17: loop invariant was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INVARIANT-VIOLATION] loop_clauses/main.bone:23:17: loop invariant was not satisfied\n"
     },
     {
       "name": "invariant_holds",
@@ -41,7 +41,7 @@
       "args": ["3", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INVARIANT-VIOLATION] loop_clauses/main.sol:35:17: loop invariant was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INVARIANT-VIOLATION] loop_clauses/main.bone:35:17: loop invariant was not satisfied\n"
     },
     {
       "name": "measure_decreases",
@@ -55,7 +55,7 @@
       "args": ["4", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] loop_clauses/main.sol:47:17: decreases measure did not get smaller\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] loop_clauses/main.bone:47:17: decreases measure did not get smaller\n"
     },
     {
       "name": "measure_reaches_zero",
@@ -76,7 +76,7 @@
       "args": ["5", "6"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] loop_clauses/main.sol:57:17: decreases measure was negative\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] loop_clauses/main.bone:57:17: decreases measure was negative\n"
     },
     {
       "name": "last_run_breaks_with_negative_measure",

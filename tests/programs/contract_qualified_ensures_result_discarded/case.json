@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "both_ok",
@@ -20,7 +20,7 @@
       "args": ["1", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_qualified_ensures_result_discarded/main.sol:11:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_qualified_ensures_result_discarded/main.bone:11:11: ensures contract was not satisfied\n"
     }
   ]
 }

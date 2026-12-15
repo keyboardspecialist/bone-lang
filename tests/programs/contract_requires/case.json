@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "holds",
@@ -13,14 +13,14 @@
       "args": ["-16", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires/main.sol:4:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_requires/main.bone:4:12: requires contract was not satisfied\n"
     },
     {
       "name": "violated_json",
       "args": ["-16", "0"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-REQUIRE-VIOLATION\",\"message\":\"requires contract was not satisfied\",\"path\":\"contract_requires/main.sol\",\"offset\":100}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-REQUIRE-VIOLATION\",\"message\":\"requires contract was not satisfied\",\"path\":\"contract_requires/main.bone\",\"offset\":100}}\n",
       "stderr": ""
     }
   ]

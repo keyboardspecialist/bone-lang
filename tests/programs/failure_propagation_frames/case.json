@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "both_reserved",
@@ -27,21 +27,21 @@
       "args": ["12", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.sol:12:31: unhandled failure: CatalogError.unknown_item(12)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.bone:12:31: unhandled failure: CatalogError.unknown_item(12)\n"
     },
     {
       "name": "unknown_second_item_unhandled",
       "args": ["9", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.sol:12:31: unhandled failure: CatalogError.unknown_item(10)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.bone:12:31: unhandled failure: CatalogError.unknown_item(10)\n"
     },
     {
       "name": "negative_code_unhandled",
       "args": ["-1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.sol:12:31: unhandled failure: CatalogError.unknown_item(-1)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.bone:12:31: unhandled failure: CatalogError.unknown_item(-1)\n"
     }
   ]
 }

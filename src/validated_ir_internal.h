@@ -1,12 +1,12 @@
-#ifndef SOL_VALIDATED_IR_INTERNAL_H
-#define SOL_VALIDATED_IR_INTERNAL_H
+#ifndef BONE_VALIDATED_IR_INTERNAL_H
+#define BONE_VALIDATED_IR_INTERNAL_H
 
-#include "sol/compilation.h"
-#include "sol/interpreter.h"
-#include "sol/ir.h"
+#include "bone/compilation.h"
+#include "bone/interpreter.h"
+#include "bone/ir.h"
 
-struct SolValidatedIr {
-    SolIr ir;
+struct BoneValidatedIr {
+    BoneIr ir;
 };
 
 /*
@@ -15,24 +15,24 @@ struct SolValidatedIr {
  * callbacks are not accepted, so a function that needs a capability cannot
  * be given one.
  */
-bool sol_validated_ir_interpret_function(
-    const SolValidatedIr *validated,
-    const SolInterpreterRequest *request,
-    SolInterpreterResult *result
+bool bone_validated_ir_interpret_function(
+    const BoneValidatedIr *validated,
+    const BoneInterpreterRequest *request,
+    BoneInterpreterResult *result
 );
 /*
  * Whether value, a value of the underlying type, satisfies the predicate of
  * the refined type `definition`, which takes no type parameters. False with
- * SOL_INTERPRETER_REFINEMENT_VIOLATION when it does not, and with another
+ * BONE_INTERPRETER_REFINEMENT_VIOLATION when it does not, and with another
  * code when the predicate could not be evaluated. Only limits and stack_bytes
  * are taken from budget, when it is not NULL.
  */
-bool sol_validated_ir_refinement_holds(
-    const SolValidatedIr *validated,
-    SolIrDefinitionId definition,
-    const SolInterpreterValue *value,
-    const SolInterpreterRequest *budget,
-    SolInterpreterResult *result
+bool bone_validated_ir_refinement_holds(
+    const BoneValidatedIr *validated,
+    BoneIrDefinitionId definition,
+    const BoneInterpreterValue *value,
+    const BoneInterpreterRequest *budget,
+    BoneInterpreterResult *result
 );
 
 #endif

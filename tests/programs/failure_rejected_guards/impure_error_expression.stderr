@@ -1,2 +1,2 @@
-failure_rejected_guards/impure_error_expression.sol:19:21: error[SOL-CONTRACT-002]: contract predicates may only call pure functions or operations
-failure_rejected_guards/impure_error_expression.sol:27:12: error[SOL-CONTRACT-002]: contract predicates may only call pure functions or operations
+failure_rejected_guards/impure_error_expression.bone:19:21: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+failure_rejected_guards/impure_error_expression.bone:27:12: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations

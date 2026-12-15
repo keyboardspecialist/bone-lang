@@ -1,9 +1,9 @@
 replaced function shop.catalog::discount  base fp:e3980008241588ac  new fp:cf13a5d50f28375a
 replaced function shop.main::total  base fp:03c084fb05a00132  new fp:c362d10b37241edd
 removed  function shop.catalog::unused_helper  base fp:2acc34eda87443bd
-added    test shop.main::"total of a free item is zero"  in main.sol  new fp:a53071d3c8710e8d
-wrote <package>/catalog.sol
-wrote <package>/main.sol
+added    test shop.main::"total of a free item is zero"  in main.bone  new fp:a53071d3c8710e8d
+wrote <package>/catalog.bone
+wrote <package>/main.bone
 
 changed  function       shop.catalog::reduction  (public)
     name was:            shop.catalog::discount

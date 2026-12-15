@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "pending_circle",
@@ -11,19 +11,19 @@
       "name": "settled_rectangle_violates_requires",
       "args": ["1", "1"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] variant_test/main.sol:37:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] variant_test/main.bone:37:5: requires contract was not satisfied\n"
     },
     {
       "name": "settled_empty",
       "args": ["2", "-1"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] variant_test/main.sol:37:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] variant_test/main.bone:37:5: requires contract was not satisfied\n"
     },
     {
       "name": "pending_shape_settled_order",
       "args": ["0", "5"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] variant_test/main.sol:37:5: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] variant_test/main.bone:37:5: requires contract was not satisfied\n"
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "minimum",
@@ -20,49 +20,49 @@
       "args": ["-1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.sol:25:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.bone:25:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "negate_minimum",
       "args": ["0", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.sol:13:12: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.bone:13:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "requires_rejects_minimum",
       "args": ["0", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] arith_literal_int64_min/main.sol:6:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] arith_literal_int64_min/main.bone:6:12: requires contract was not satisfied\n"
     },
     {
       "name": "ensures_rejects_minimum",
       "args": ["-9223372036854775807", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] arith_literal_int64_min/main.sol:7:11: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] arith_literal_int64_min/main.bone:7:11: ensures contract was not satisfied\n"
     },
     {
       "name": "positive_literal",
-      "program": "positive.sol",
+      "program": "positive.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "arith_literal_int64_min/positive.sol:5:12: error[SOL-TYPE-029]: integer literal is out of range for Int64\n"
+      "stderr": "arith_literal_int64_min/positive.bone:5:12: error[BONE-TYPE-029]: integer literal is out of range for Int64\n"
     },
     {
       "name": "parenthesized_literal",
-      "program": "parenthesized.sol",
+      "program": "parenthesized.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "arith_literal_int64_min/parenthesized.sol:5:14: error[SOL-TYPE-029]: integer literal is out of range for Int64\n"
+      "stderr": "arith_literal_int64_min/parenthesized.bone:5:14: error[BONE-TYPE-029]: integer literal is out of range for Int64\n"
     },
     {
       "name": "below_literal",
-      "program": "below.sol",
+      "program": "below.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "arith_literal_int64_min/below.sol:5:13: error[SOL-TYPE-029]: integer literal is out of range for Int64\n"
+      "stderr": "arith_literal_int64_min/below.bone:5:13: error[BONE-TYPE-029]: integer literal is out of range for Int64\n"
     }
   ]
 }

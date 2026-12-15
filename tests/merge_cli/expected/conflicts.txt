@@ -1,21 +1,21 @@
 conflict  function shop.catalog::discount  (changed differently on both sides)
-  ours changed it (in catalog.sol):
+  ours changed it (in catalog.bone):
         ensures added:       result >= 0
         contract:            guarantees more / demands less (compatible for callers)
-  theirs changed it (in catalog.sol):
+  theirs changed it (in catalog.bone):
         requires added:      amount < 1000000
         contract:            guarantees less / demands more (may break callers)
 
 conflict  function shop.catalog::helper  (added on both sides with different text)
-  ours added it (in catalog.sol)
-  theirs added it (in catalog.sol); compared with ours' version:
+  ours added it (in catalog.bone)
+  theirs added it (in catalog.bone); compared with ours' version:
         signature was:       (value: Int64) -> Int64
         signature now:       (value: Int64, extra: Int64) -> Int64
         implementation:      also changed
 
 conflict  function shop.catalog::unused_helper  (removed on one side and changed on the other)
   ours removed it
-  theirs changed it (in catalog.sol):
+  theirs changed it (in catalog.bone):
         implementation:      changed (contract unchanged)
 
 3 conflicts: 1 changed differently on both sides, 1 removed on one side and changed on the other, 1 added on both sides with different text

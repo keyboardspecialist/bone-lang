@@ -1,2 +1,2 @@
-list_rejected/empty_first_element.sol:5:15: error[SOL-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-list_rejected/empty_first_element.sol:5:19: error[SOL-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+list_rejected/empty_first_element.bone:5:15: error[BONE-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+list_rejected/empty_first_element.bone:5:19: error[BONE-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'

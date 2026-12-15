@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "sum_of_valid_prices",
@@ -13,21 +13,21 @@
       "args": ["-1", "400"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.negative\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.bone:8:34: unhandled failure: MoneyError.negative\n"
     },
     {
       "name": "second_too_large",
       "args": ["300", "1000001"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.too_large(1000001)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.bone:8:34: unhandled failure: MoneyError.too_large(1000001)\n"
     },
     {
       "name": "sum_too_large",
       "args": ["600000", "400001"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.too_large(1000001)\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.bone:8:34: unhandled failure: MoneyError.too_large(1000001)\n"
     },
     {
       "name": "declared_succeeds",
@@ -41,7 +41,7 @@
       "args": ["0", "-21"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.negative\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.bone:8:34: unhandled failure: MoneyError.negative\n"
     }
   ]
 }

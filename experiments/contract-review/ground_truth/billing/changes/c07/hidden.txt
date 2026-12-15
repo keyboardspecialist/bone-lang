@@ -1,8 +1,8 @@
 check: ok
 visible tests: 44 of 44 passed
 hidden tests: 124 of 129 passed
-  failed: change_tests.sol: goods are paid before an older late fee (requires contract was not satisfied)
-  failed: change_tests.sol: a payment used up by the first of several invoices stops there (requires contract was not satisfied)
-  failed: change_tests.sol: credit is used on goods before late fees (requires contract was not satisfied)
-  failed: hidden_tests.sol: a payment covers older invoices fully before newer (requires contract was not satisfied)
-  failed: hidden_tests.sol: an exact payment skips the oldest invoice (requires contract was not satisfied)
+  failed: change_tests.bone: goods are paid before an older late fee (requires contract was not satisfied)
+  failed: change_tests.bone: a payment used up by the first of several invoices stops there (requires contract was not satisfied)
+  failed: change_tests.bone: credit is used on goods before late fees (requires contract was not satisfied)
+  failed: hidden_tests.bone: a payment covers older invoices fully before newer (requires contract was not satisfied)
+  failed: hidden_tests.bone: an exact payment skips the oldest invoice (requires contract was not satisfied)

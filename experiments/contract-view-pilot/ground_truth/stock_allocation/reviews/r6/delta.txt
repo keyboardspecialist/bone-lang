@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       allocation.stock::by_priority  (public)
     implementation:      changed (contract unchanged)
 

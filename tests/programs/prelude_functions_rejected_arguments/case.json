@@ -3,106 +3,106 @@
   "runs": [
     {
       "name": "get_from_integer",
-      "program": "get_from_integer.sol",
+      "program": "get_from_integer.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/get_from_integer.sol:5:13: error[SOL-TYPE-034]: no function of this name takes a first argument of type Int64\n"
+      "stderr": "prelude_functions_rejected_arguments/get_from_integer.bone:5:13: error[BONE-TYPE-034]: no function of this name takes a first argument of type Int64\n"
     },
     {
       "name": "get_from_record",
-      "program": "get_from_record.sol",
+      "program": "get_from_record.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/get_from_record.sol:7:13: error[SOL-TYPE-034]: no function of this name takes a first argument of type Box\n"
+      "stderr": "prelude_functions_rejected_arguments/get_from_record.bone:7:13: error[BONE-TYPE-034]: no function of this name takes a first argument of type Box\n"
     },
     {
       "name": "get_from_text",
-      "program": "get_from_text.sol",
+      "program": "get_from_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/get_from_text.sol:5:13: error[SOL-TYPE-034]: no function of this name takes a first argument of type Text\n"
+      "stderr": "prelude_functions_rejected_arguments/get_from_text.bone:5:13: error[BONE-TYPE-034]: no function of this name takes a first argument of type Text\n"
     },
     {
       "name": "get_value_passed",
-      "program": "get_value_passed.sol",
+      "program": "get_value_passed.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/get_value_passed.sol:9:18: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_rejected_arguments/get_value_passed.bone:9:18: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "keys_of_list",
-      "program": "keys_of_list.sol",
+      "program": "keys_of_list.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "length_as_typed_value",
-      "program": "length_as_typed_value.sol",
+      "program": "length_as_typed_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_as_typed_value.sol:5:62: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_rejected_arguments/length_as_typed_value.bone:5:62: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "length_of_function",
-      "program": "length_of_function.sol",
+      "program": "length_of_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_of_function.sol:9:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type function\n"
+      "stderr": "prelude_functions_rejected_arguments/length_of_function.bone:9:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type function\n"
     },
     {
       "name": "length_of_integer",
-      "program": "length_of_integer.sol",
+      "program": "length_of_integer.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_of_integer.sol:5:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type Int64\n"
+      "stderr": "prelude_functions_rejected_arguments/length_of_integer.bone:5:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type Int64\n"
     },
     {
       "name": "length_of_option",
-      "program": "length_of_option.sol",
+      "program": "length_of_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_of_option.sol:5:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type Option<Int64>\n"
+      "stderr": "prelude_functions_rejected_arguments/length_of_option.bone:5:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type Option<Int64>\n"
     },
     {
       "name": "length_of_record",
-      "program": "length_of_record.sol",
+      "program": "length_of_record.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_of_record.sol:7:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type Box\n"
+      "stderr": "prelude_functions_rejected_arguments/length_of_record.bone:7:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type Box\n"
     },
     {
       "name": "length_of_tuple",
-      "program": "length_of_tuple.sol",
+      "program": "length_of_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_of_tuple.sol:5:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type (List<Int64>, List<Int64>)\n"
+      "stderr": "prelude_functions_rejected_arguments/length_of_tuple.bone:5:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type (List<Int64>, List<Int64>)\n"
     },
     {
       "name": "length_value_bound",
-      "program": "length_value_bound.sol",
+      "program": "length_value_bound.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_value_bound.sol:5:13: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_rejected_arguments/length_value_bound.bone:5:13: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     },
     {
       "name": "length_with_two_arguments",
-      "program": "length_with_two_arguments.sol",
+      "program": "length_with_two_arguments.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_with_two_arguments.sol:5:12: error[SOL-TYPE-006]: function call has the wrong number of arguments\n"
+      "stderr": "prelude_functions_rejected_arguments/length_with_two_arguments.bone:5:12: error[BONE-TYPE-006]: function call has the wrong number of arguments\n"
     },
     {
       "name": "remove_from_list",
-      "program": "remove_from_list.sol",
+      "program": "remove_from_list.bone",
       "status": 1,
       "stdout": ""
     },
     {
       "name": "remove_value_bound",
-      "program": "remove_value_bound.sol",
+      "program": "remove_value_bound.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/remove_value_bound.sol:5:13: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
+      "stderr": "prelude_functions_rejected_arguments/remove_value_bound.bone:5:13: error[BONE-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
     }
   ]
 }

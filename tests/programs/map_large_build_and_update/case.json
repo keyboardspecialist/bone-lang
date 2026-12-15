@@ -1,12 +1,12 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "empty",
       "args": ["0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_large_build_and_update/main.sol:64:52: the map has no entry for this key\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-KEY-NOT-FOUND] map_large_build_and_update/main.bone:64:52: the map has no entry for this key\n"
     },
     {
       "name": "small",

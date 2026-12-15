@@ -1,5 +1,5 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "trait_clauses_hold",
@@ -27,35 +27,35 @@
       "args": ["1", "5", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] trait_contracts/main.sol:34:16: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] trait_contracts/main.bone:34:16: requires contract was not satisfied\n"
     },
     {
       "name": "generic_call_trait_ensures_violated_first",
       "args": ["2", "5", "2"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.sol:35:15: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.bone:35:15: ensures contract was not satisfied\n"
     },
     {
       "name": "direct_call_trait_ensures_violated",
       "args": ["3", "-1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.sol:31:15: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.bone:31:15: ensures contract was not satisfied\n"
     },
     {
       "name": "implementation_ensures_violated",
       "args": ["4", "2", "3"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.sol:72:15: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.bone:72:15: ensures contract was not satisfied\n"
     },
     {
       "name": "trait_fails_pattern_violated",
       "args": ["4", "2", "200"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] trait_contracts/main.sol:74:27: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] trait_contracts/main.bone:74:27: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "implementation_clauses_hold",

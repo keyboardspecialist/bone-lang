@@ -1,19 +1,19 @@
 {
-  "program": "main.sol",
+  "program": "main.bone",
   "runs": [
     {
       "name": "division_before_panic",
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] fail_first_failure_wins/main.sol:5:20: integer division by zero\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] fail_first_failure_wins/main.bone:5:20: integer division by zero\n"
     },
     {
       "name": "panic",
       "args": ["1", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_first_failure_wins/main.sol:6:5: never reached when the division fails\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] fail_first_failure_wins/main.bone:6:5: never reached when the division fails\n"
     }
   ]
 }

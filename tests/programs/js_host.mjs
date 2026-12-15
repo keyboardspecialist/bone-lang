@@ -1,14 +1,14 @@
-// Runs one corpus run's built module through host/sol.mjs and reports it the
-// way `sol run` does: output on stdout, a failure on stderr, the exit status.
+// Runs one corpus run's built module through host/bone.mjs and reports it the
+// way `bone run` does: output on stdout, a failure on stderr, the exit status.
 //
 //     node js_host.mjs <module.wasm> '{"key": "case/run", "args": [...], "config": {...}}'
 //
 // Arguments are the run's program arguments, converted by the entry's
 // parameter types where that is plain (Int64, Bool, Text); a run whose
-// arguments are written Sol values gives JavaScript values in VALUES instead.
+// arguments are written Bone values gives JavaScript values in VALUES instead.
 
 import fs from 'fs';
-import { instantiate, SolFailure } from '../../host/sol.mjs';
+import { instantiate, BoneFailure } from '../../host/bone.mjs';
 
 const VALUES = (() => {
     const every = [42n, true, 'Ada Lovelace', { x: 1n, y: 2n }, { circle: [2n] }, [1n, 2n, 3n],
@@ -67,19 +67,19 @@ async function main() {
     try {
         result = program.run(args);
     } catch (error) {
-        if (error instanceof SolFailure) {
+        if (error instanceof BoneFailure) {
             process.stderr.write(`${error}\n`);
             return 1;
         }
         if (error instanceof TypeError) {
-            process.stderr.write(`sol: ${error.message}\n`);
+            process.stderr.write(`bone: ${error.message}\n`);
             return 2;
         }
         throw error;
     }
     if (result === undefined) return 0;
     if (result >= 0n && result <= 255n) return Number(result);
-    process.stderr.write(`sol: application error [SOL-RUN-002] ${description.program}: ` +
+    process.stderr.write(`bone: application error [BONE-RUN-002] ${description.program}: ` +
         'entrypoint Int64 result is outside 0 through 255\n');
     return 1;
 }

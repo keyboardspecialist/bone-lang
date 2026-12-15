@@ -1,6 +1,6 @@
 function(run_case name)
     execute_process(
-        COMMAND "${SOL_EXECUTABLE}" ${ARGN}
+        COMMAND "${BONE_EXECUTABLE}" ${ARGN}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
         ERROR_VARIABLE error
@@ -24,7 +24,7 @@ if(NOT check_output MATCHES "checked .*: 3 files, 20 declarations"
 endif()
 
 run_case(test test --diagnostic-format=json "${PACKAGE_DIR}")
-if(NOT test_output MATCHES "\"schema\":\"sol.test-results\""
+if(NOT test_output MATCHES "\"schema\":\"bone.test-results\""
     OR NOT test_output MATCHES "\"version\":1"
     OR NOT test_output MATCHES "\"label\":\"contracted ownership core\""
     OR NOT test_output MATCHES "\"label\":\"typed error path\""
@@ -52,14 +52,14 @@ if(NOT run_output STREQUAL "E6 ok\n" OR NOT run_error STREQUAL "")
 endif()
 
 execute_process(
-    COMMAND "${SOL_EXECUTABLE}" run --config=mode=panic "${PACKAGE_DIR}"
+    COMMAND "${BONE_EXECUTABLE}" run --config=mode=panic "${PACKAGE_DIR}"
     RESULT_VARIABLE failure_result
     OUTPUT_VARIABLE failure_output
     ERROR_VARIABLE failure_error
 )
 if(NOT failure_result EQUAL 1
     OR NOT failure_output STREQUAL ""
-    OR NOT failure_error MATCHES "SOL-RUNTIME-PANIC"
+    OR NOT failure_error MATCHES "BONE-RUNTIME-PANIC"
     OR NOT failure_error MATCHES "conformance failure")
     message(FATAL_ERROR "runtime failure mismatch: ${failure_output}${failure_error}")
 endif()

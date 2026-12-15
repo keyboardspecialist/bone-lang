@@ -1,4 +1,4 @@
-$ sol diff before after
+$ bone diff before after
 changed  function       payroll.pay::payslip  (public)
     implementation:      changed (contract unchanged)
 

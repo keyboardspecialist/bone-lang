@@ -1,2 +1,2 @@
-$ sol contracts --all --targets . (functions whose effects mention configuration.read<)
+$ bone contracts --all --targets . (functions whose effects mention configuration.read<)
 functions with configuration.read in their effects row: payroll.cli::launch
