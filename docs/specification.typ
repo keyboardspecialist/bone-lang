@@ -2059,7 +2059,7 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the types of the file operations `FileError`, `EntryKind` and `Entry` with `valid_path` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
@@ -2091,6 +2091,27 @@ public capability ErrorConsole {
 public capability Configuration {
     /// The value given for key, or none.
     function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
+}
+
+/// Why a file operation failed. path is the path the operation was given.
+public enum FileError {
+    not_found(path: Text),
+    already_exists(path: Text),
+    not_a_file(path: Text),
+    not_a_directory(path: Text),
+    symbolic_link(path: Text),
+    denied(path: Text),
+    too_large(path: Text),
+    other(path: Text, reason: Text),
+}
+
+/// What a name in a directory is.
+public enum EntryKind { file, directory, link, other }
+
+/// One name in a directory and what it is.
+public record Entry {
+    name: Text,
+    kind: EntryKind,
 }
 
 /// The number of characters in text.
@@ -2424,6 +2445,32 @@ public function find(bytes: Bytes, needle: Bytes) -> Option<Int64>
 effects { pure }
 {
     return find_from(bytes, needle, 0)
+}
+
+/// Whether path is a path relative to a directory capability: "" for the
+/// directory itself, or components joined by single `/` bytes, each 1 to 255
+/// bytes, not `.` or `..`, with no `/`, `\` or NUL byte; at most 4096 bytes.
+public function valid_path(path: Text) -> Bool
+effects { pure }
+{
+    let bytes = to_bytes(path)
+    let count = length(bytes)
+    if count > 4096 { return false }
+    if count == 0 { return true }
+    var start = 0
+    for index in 0 .. count + 1 {
+        if index == count || bytes[index] == 0x2F {
+            let size = index - start
+            if size == 0 || size > 255 { return false }
+            if bytes[start] == 0x2E && (size == 1 || (size == 2 && bytes[start + 1] == 0x2E)) {
+                return false
+            }
+            start = index + 1
+        } else if bytes[index] == 0x5C || bytes[index] == 0x00 {
+            return false
+        }
+    }
+    return true
 }
 
 /// The scalar value the character at offset encodes, or 65533 (U+FFFD) when
