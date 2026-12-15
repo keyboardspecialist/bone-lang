@@ -1626,7 +1626,7 @@ static int bone_merge_command(int argc, char **argv) {
 static int bone_main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
-        puts("bone 0.1.0-dev");
+        puts("bone 0.1.0-dev \xc2\xb7 bad to the bone");
         return 0;
     }
     if (argc < 3) {
