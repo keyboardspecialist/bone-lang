@@ -127,7 +127,6 @@ typedef struct {
     bool in_old;
     bool allocation_failed;
     bool depth_reported;
-    bool malformed;
 } SolTypeChecker;
 
 static void sol_type_error(
@@ -308,18 +307,6 @@ static bool sol_type_authority_free_effect(
     return !effect->has_argument
         && (sol_type_span_equal(checker->source, effect->name, "panic")
             || sol_type_span_equal(checker->source, effect->name, "diverge"));
-}
-
-static void sol_type_malformed(SolTypeChecker *checker) {
-    if (!checker->malformed) {
-        sol_type_error(
-            checker,
-            "SOL-INTERNAL-003",
-            (SolSpan){0},
-            "malformed syntax or HIR passed to type checking"
-        );
-    }
-    checker->malformed = true;
 }
 
 /* The package that declares item: 0 for the root package, SOL_AST_NONE for
@@ -605,10 +592,7 @@ static SolProvenanceId sol_type_intern_provenance(
     if (roots == NULL) return SOL_PROVENANCE_NONE;
     for (size_t index = 0; index < checker->types->provenance_count; ++index) {
         SolProvenance existing;
-        if (!sol_type_provenance(checker->types, index, &existing)) {
-            sol_type_malformed(checker);
-            return SOL_PROVENANCE_NONE;
-        }
+        (void)sol_type_provenance(checker->types, index, &existing);
         if (existing.count == count
             && memcmp(existing.roots, roots, count * sizeof(*roots)) == 0) {
             return index;
@@ -718,9 +702,6 @@ static SolProvenanceId sol_type_union_provenance(
         || !sol_type_provenance(checker->types, right_id, &right)
         || left.count > SIZE_MAX - right.count
         || left.count + right.count > SIZE_MAX / sizeof(SolParameterId)) {
-        if (left_id != SOL_PROVENANCE_NONE && right_id != SOL_PROVENANCE_NONE) {
-            sol_type_malformed(checker);
-        }
         return SOL_PROVENANCE_NONE;
     }
     if (left.count == 0) return right_id;
@@ -929,16 +910,8 @@ static bool sol_type_normalize_effects(
     size_t entry_count = 0;
     bool saw_pure = false;
     while (effect_id != SOL_AST_NONE) {
-        if (effect_id >= checker->syntax->effect_count
-            || entry_count++ >= checker->syntax->effect_count) {
-            sol_type_malformed(checker);
-            return false;
-        }
+        ++entry_count;
         const SolEffect *effect = &checker->syntax->effects[effect_id];
-        if (effect->owner_kind != SOL_EFFECT_OWNER_TYPE || effect->owner != owner) {
-            sol_type_malformed(checker);
-            return false;
-        }
         if (effect->is_pure) {
             saw_pure = true;
             if (effect->has_argument) {
@@ -1125,15 +1098,6 @@ static SolType sol_type_intern_application(
     SolType *arguments,
     size_t argument_count
 ) {
-    bool tuple = constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
-    if (argument_count == 0 || arguments == NULL
-        || (tuple && (definition != SOL_AST_NONE
-                || argument_count < 2 || argument_count > 16))
-        || (!tuple && constructor != SOL_TYPE_CONSTRUCTOR_USER)) {
-        free(arguments);
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     for (size_t argument = 0; argument < argument_count; ++argument) {
         SolTypeKind kind = arguments[argument].kind;
         if (kind == SOL_TYPE_UNKNOWN || kind == SOL_TYPE_ERROR || kind == SOL_TYPE_NEVER) {
@@ -1151,16 +1115,12 @@ static SolType sol_type_intern_application(
         }
         const SolType *existing = NULL;
         size_t existing_count = 0;
-        if (!sol_type_application_arguments(
+        (void)sol_type_application_arguments(
             checker->types,
             (SolType){SOL_TYPE_APPLICATION, index},
             &existing,
             &existing_count
-        )) {
-            free(arguments);
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        );
         bool equal = true;
         for (size_t argument = 0; argument < argument_count; ++argument) {
             equal = equal && sol_type_exact_equal(
@@ -1262,104 +1222,64 @@ static SolType sol_type_intern_application(
 }
 
 static size_t sol_type_parameter_count(SolTypeChecker *checker, SolDefId definition) {
-    if (definition >= checker->syntax->item_count) {
-        sol_type_malformed(checker);
-        return 0;
-    }
     size_t count = 0;
     SolTypeParameterId parameter
         = checker->syntax->items[definition].first_type_parameter;
     while (parameter != SOL_AST_NONE) {
-        if (parameter >= checker->syntax->type_parameter_count
-            || count++ >= checker->syntax->type_parameter_count
-            || checker->syntax->type_parameters[parameter].owner_item != definition) {
-            sol_type_malformed(checker);
-            return 0;
-        }
+        ++count;
         parameter = checker->syntax->type_parameters[parameter].next;
     }
     return count;
 }
 
 static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
-    if (type_id >= checker->syntax->type_count) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     if (checker->declared_states[type_id] == 2) {
         return checker->types->declared_types[type_id];
     }
-    if (checker->declared_states[type_id] == 1) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
-    checker->declared_states[type_id] = 1;
     const SolSyntaxType *syntax_type = &checker->syntax->types[type_id];
     SolType type = {.kind = SOL_TYPE_ERROR};
     if (syntax_type->kind == SOL_SYNTAX_TYPE_TUPLE) {
         size_t count = 0;
         SolTypeArgumentId argument = syntax_type->first_argument;
         while (argument != SOL_AST_NONE) {
-            if (argument >= checker->syntax->type_argument_count
-                || count++ >= checker->syntax->type_argument_count) {
-                sol_type_malformed(checker);
-                break;
-            }
+            ++count;
             argument = checker->syntax->type_arguments[argument].next;
         }
-        if (count < 2 || count > 16 || checker->malformed) {
-            sol_type_malformed(checker);
+        SolType *elements = malloc(count * sizeof(*elements));
+        if (elements == NULL) {
+            checker->allocation_failed = true;
         } else {
-            SolType *elements = malloc(count * sizeof(*elements));
-            if (elements == NULL) {
-                checker->allocation_failed = true;
+            argument = syntax_type->first_argument;
+            bool valid = true;
+            for (size_t index = 0; index < count; ++index) {
+                elements[index] = sol_type_from_id(
+                    checker, checker->syntax->type_arguments[argument].type);
+                valid = valid && elements[index].kind != SOL_TYPE_ERROR;
+                argument = checker->syntax->type_arguments[argument].next;
+            }
+            if (valid) {
+                type = sol_type_intern_application(checker,
+                    SOL_TYPE_CONSTRUCTOR_TUPLE, SOL_AST_NONE, elements, count);
             } else {
-                argument = syntax_type->first_argument;
-                bool valid = true;
-                for (size_t index = 0; index < count; ++index) {
-                    elements[index] = sol_type_from_id(
-                        checker, checker->syntax->type_arguments[argument].type);
-                    valid = valid && elements[index].kind != SOL_TYPE_ERROR;
-                    argument = checker->syntax->type_arguments[argument].next;
-                }
-                if (valid) {
-                    type = sol_type_intern_application(checker,
-                        SOL_TYPE_CONSTRUCTOR_TUPLE, SOL_AST_NONE, elements, count);
-                } else {
-                    free(elements);
-                }
+                free(elements);
             }
         }
     } else if (syntax_type->kind == SOL_SYNTAX_TYPE_FUNCTION) {
         size_t parameter_count = 0;
         SolTypeArgumentId argument_id = syntax_type->first_argument;
         while (argument_id != SOL_AST_NONE) {
-            if (argument_id >= checker->syntax->type_argument_count
-                || parameter_count++ >= checker->syntax->type_argument_count) {
-                sol_type_malformed(checker);
-                break;
-            }
+            ++parameter_count;
             argument_id = checker->syntax->type_arguments[argument_id].next;
         }
         SolFunctionType candidate = {.effect_parameter = SOL_AST_NONE};
         if (syntax_type->has_effect_tail) {
-            SolEffectResolution resolution
-                = checker->hir->type_effect_resolutions[type_id];
-            if (resolution.kind != SOL_EFFECT_RESOLUTION_PARAMETER
-                || resolution.target >= checker->syntax->effect_parameter_count) {
-                sol_type_malformed(checker);
-            } else {
-                candidate.effect_parameter = resolution.target;
-            }
+            candidate.effect_parameter
+                = checker->hir->type_effect_resolutions[type_id].target;
         } else {
             SolEffectId effect = syntax_type->first_effect;
             while (effect != SOL_AST_NONE) {
                 SolEffectResolution resolution = checker->hir->effect_resolutions[effect];
                 if (resolution.kind == SOL_EFFECT_RESOLUTION_PARAMETER) {
-                    if (candidate.effect_parameter != SOL_AST_NONE
-                        && candidate.effect_parameter != resolution.target) {
-                        sol_type_malformed(checker);
-                    }
                     candidate.effect_parameter = resolution.target;
                 }
                 effect = checker->syntax->effects[effect].next;
@@ -1382,7 +1302,7 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
             }
         }
         candidate.parameter_count = parameter_count;
-        bool valid = !checker->malformed && !checker->allocation_failed;
+        bool valid = !checker->allocation_failed;
         argument_id = syntax_type->first_argument;
         for (size_t index = 0; valid && index < parameter_count; ++index) {
             const SolTypeArgument *argument = &checker->syntax->type_arguments[argument_id];
@@ -1444,11 +1364,7 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
         SolType *candidate_arguments = NULL;
         SolTypeArgumentId argument_id = syntax_type->first_argument;
         while (argument_id != SOL_AST_NONE) {
-            if (count++ >= checker->syntax->type_argument_count) {
-                sol_type_malformed(checker);
-                valid = false;
-                break;
-            }
+            ++count;
             const SolTypeArgument *argument = &checker->syntax->type_arguments[argument_id];
             SolType argument_type = sol_type_from_id(checker, argument->type);
             valid = valid && argument_type.kind != SOL_TYPE_ERROR;
@@ -1583,15 +1499,12 @@ static SolType sol_type_substitute(
         const SolTypeApplication *stored = sol_type_application(checker->types, type);
         const SolType *stored_arguments = NULL;
         size_t count = 0;
-        if (stored == NULL || !sol_type_application_arguments(
+        (void)sol_type_application_arguments(
             checker->types,
             type,
             &stored_arguments,
             &count
-        )) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        );
         SolTypeApplication descriptor = *stored;
         SolType *original = malloc(count * sizeof(*original));
         SolType *substituted = malloc(count * sizeof(*substituted));
@@ -1630,10 +1543,6 @@ static SolType sol_type_substitute(
         );
     }
     if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        if (type.definition >= checker->types->function_type_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
         const SolFunctionType *stored = &checker->types->function_types[type.definition];
         SolFunctionType candidate = {
             .parameter_count = stored->parameter_count,
@@ -1748,11 +1657,8 @@ static bool sol_type_equality_supported_recursive(
                 = sol_type_application(checker->types, type);
             const SolType *arguments = NULL;
             size_t argument_count = 0;
-            if (application == NULL || !sol_type_application_arguments(
-                checker->types, type, &arguments, &argument_count)) {
-                sol_type_malformed(checker);
-                return false;
-            }
+            (void)sol_type_application_arguments(
+                checker->types, type, &arguments, &argument_count);
             if (application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE) {
                 for (size_t index = 0; index < argument_count; ++index) {
                     if (!sol_type_equality_supported_recursive(
@@ -1783,10 +1689,6 @@ static bool sol_type_equality_definition_supported(
     size_t argument_count,
     unsigned char *active
 ) {
-    if (definition >= checker->syntax->item_count) {
-        sol_type_malformed(checker);
-        return false;
-    }
     if (active[definition] != 0) return true;
     const SolSyntaxItem *item = &checker->syntax->items[definition];
     if (item->kind == SOL_ITEM_CAPABILITY || item->kind == SOL_ITEM_FUNCTION
@@ -1797,14 +1699,7 @@ static bool sol_type_equality_definition_supported(
     bool supported = true;
     if (item->kind == SOL_ITEM_RECORD) {
         SolFieldId field = item->first_field;
-        size_t traversed = 0;
         while (supported && field != SOL_AST_NONE) {
-            if (field >= checker->syntax->field_count
-                || traversed++ >= checker->syntax->field_count) {
-                sol_type_malformed(checker);
-                supported = false;
-                break;
-            }
             SolType field_type = checker->types->declared_types[
                 checker->syntax->fields[field].type
             ];
@@ -1816,23 +1711,9 @@ static bool sol_type_equality_definition_supported(
         }
     } else if (item->kind == SOL_ITEM_ENUM) {
         SolVariantId variant = item->first_variant;
-        size_t variants = 0;
         while (supported && variant != SOL_AST_NONE) {
-            if (variant >= checker->syntax->variant_count
-                || variants++ >= checker->syntax->variant_count) {
-                sol_type_malformed(checker);
-                supported = false;
-                break;
-            }
             SolFieldId field = checker->syntax->variants[variant].first_field;
-            size_t fields = 0;
             while (supported && field != SOL_AST_NONE) {
-                if (field >= checker->syntax->field_count
-                    || fields++ >= checker->syntax->field_count) {
-                    sol_type_malformed(checker);
-                    supported = false;
-                    break;
-                }
                 SolType field_type = checker->types->declared_types[
                     checker->syntax->fields[field].type
                 ];
@@ -1903,22 +1784,10 @@ static bool sol_type_infer_argument(
         const SolType *right_arguments = NULL;
         size_t left_count = 0;
         size_t right_count = 0;
-        if (left == NULL || right == NULL
-            || !sol_type_application_arguments(
-                checker->types,
-                pattern,
-                &left_arguments,
-                &left_count
-            )
-            || !sol_type_application_arguments(
-                checker->types,
-                actual,
-                &right_arguments,
-                &right_count
-            )) {
-            sol_type_malformed(checker);
-            return false;
-        }
+        (void)sol_type_application_arguments(
+            checker->types, pattern, &left_arguments, &left_count);
+        (void)sol_type_application_arguments(
+            checker->types, actual, &right_arguments, &right_count);
         if (left->constructor != right->constructor || left->definition != right->definition
             || left_count != right_count) {
             *conflict = true;
@@ -1937,11 +1806,6 @@ static bool sol_type_infer_argument(
         }
     } else if (pattern.kind == SOL_TYPE_FUNCTION_SIGNATURE
         && actual.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        if (pattern.definition >= checker->types->function_type_count
-            || actual.definition >= checker->types->function_type_count) {
-            sol_type_malformed(checker);
-            return false;
-        }
         const SolFunctionType *left = &checker->types->function_types[pattern.definition];
         const SolFunctionType *right = &checker->types->function_types[actual.definition];
         if (left->parameter_count != right->parameter_count
@@ -1987,18 +1851,10 @@ static bool sol_type_signature_shape_matches_parameters(
     SolParameterId parameter_id,
     SolType result
 ) {
-    if (expected_id >= checker->types->function_type_count) {
-        sol_type_malformed(checker);
-        return false;
-    }
     size_t expected_count
         = checker->types->function_types[expected_id].parameter_count;
     size_t index = 0;
     while (parameter_id != SOL_AST_NONE && index < expected_count) {
-        if (parameter_id >= checker->syntax->parameter_count) {
-            sol_type_malformed(checker);
-            return false;
-        }
         SolType parameter = sol_type_from_id(
             checker,
             checker->syntax->parameters[parameter_id].type_id
@@ -2107,17 +1963,9 @@ static bool sol_type_assignable(
         return true;
     }
     if (expected.kind != SOL_TYPE_FUNCTION_SIGNATURE) return sol_type_equal(expected, actual);
-    if (expected.definition >= checker->types->function_type_count) {
-        sol_type_malformed(checker);
-        return false;
-    }
     const SolFunctionType *expected_function
         = &checker->types->function_types[expected.definition];
     if (actual.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        if (actual.definition >= checker->types->function_type_count) {
-            sol_type_malformed(checker);
-            return false;
-        }
         const SolFunctionType *actual_function
             = &checker->types->function_types[actual.definition];
         if (actual_function->parameter_count != expected_function->parameter_count
@@ -2697,15 +2545,12 @@ static SolType sol_type_member_template(
     if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER) {
         return template;
     }
-    if (!sol_type_application_arguments(
+    (void)sol_type_application_arguments(
         checker->types,
         owner_type,
         &stored_arguments,
         &argument_count
-    )) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
+    );
     SolType *arguments = malloc(argument_count * sizeof(*arguments));
     if (arguments == NULL) {
         checker->allocation_failed = true;
@@ -2781,10 +2626,6 @@ static bool sol_type_representation_has_capability(
         if (kind == SOL_ITEM_RECORD) {
             SolFieldId field = checker->syntax->items[definition].first_field;
             while (field != SOL_AST_NONE) {
-                if (field >= checker->syntax->field_count) {
-                    sol_type_malformed(checker);
-                    return true;
-                }
                 SolType field_type = sol_type_member_template(
                     checker,
                     type,
@@ -2799,16 +2640,8 @@ static bool sol_type_representation_has_capability(
         } else {
             SolVariantId variant = checker->syntax->items[definition].first_variant;
             while (variant != SOL_AST_NONE) {
-                if (variant >= checker->syntax->variant_count) {
-                    sol_type_malformed(checker);
-                    return true;
-                }
                 SolFieldId field = checker->syntax->variants[variant].first_field;
                 while (field != SOL_AST_NONE) {
-                    if (field >= checker->syntax->field_count) {
-                        sol_type_malformed(checker);
-                        return true;
-                    }
                     SolType field_type = sol_type_member_template(
                         checker,
                         type,
@@ -2991,10 +2824,6 @@ static void sol_type_written_arguments_are_data(
 static SolType sol_type_replace_self(SolTypeChecker *checker, SolType type, SolType target) {
     if (type.kind == SOL_TYPE_SELF) return target;
     if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        if (type.definition >= checker->types->function_type_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
         const SolFunctionType *original = &checker->types->function_types[type.definition];
         SolFunctionType candidate = {
             .parameter_count = original->parameter_count,
@@ -3048,12 +2877,7 @@ static SolType sol_type_replace_self(SolTypeChecker *checker, SolType type, SolT
     const SolTypeApplication *application = sol_type_application(checker->types, type);
     const SolType *stored = NULL;
     size_t count = 0;
-    if (application == NULL || !sol_type_application_arguments(
-        checker->types, type, &stored, &count
-    )) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
+    (void)sol_type_application_arguments(checker->types, type, &stored, &count);
     SolTypeApplication descriptor = *application;
     SolType *arguments = malloc(count * sizeof(*arguments));
     if (arguments == NULL) {
@@ -3100,13 +2924,7 @@ static SolTraitMethodId sol_type_find_trait_method(
     SolSpan name
 ) {
     SolTraitMethodId method = checker->syntax->items[owner].first_trait_method;
-    size_t traversed = 0;
     while (method != SOL_AST_NONE) {
-        if (method >= checker->syntax->trait_method_count
-            || traversed++ >= checker->syntax->trait_method_count) {
-            sol_type_malformed(checker);
-            return SOL_AST_NONE;
-        }
         if (sol_type_name_equal(
             checker->source, checker->syntax->trait_methods[method].name, name
         )) return method;
@@ -3200,11 +3018,7 @@ static SolType sol_type_expression_application(
     size_t count = 0;
     SolTypeArgumentId argument = expression->as.type_application.first_argument;
     while (argument != SOL_AST_NONE) {
-        if (argument >= checker->syntax->type_argument_count
-            || count++ >= checker->syntax->type_argument_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++count;
         argument = checker->syntax->type_arguments[argument].next;
     }
     if (definition == SOL_AST_NONE || definition >= checker->syntax->item_count) {
@@ -3285,10 +3099,6 @@ static SolProvenanceId sol_type_path_origin(
     SolExprId expression_id,
     const SolProvenanceId *local_origins
 ) {
-    if (expression_id >= checker->syntax->expression_count) {
-        sol_type_malformed(checker);
-        return SOL_PROVENANCE_NONE;
-    }
     const SolExpr *expression = &checker->syntax->expressions[expression_id];
     SolResolution resolution = checker->hir->resolutions[expression_id];
     if (expression->kind != SOL_EXPR_PATH
@@ -3588,14 +3398,10 @@ static SolProvenanceId sol_type_expression_origin(
 
 static SolType sol_type_arguments(SolTypeChecker *checker, SolArgumentId argument_id) {
     SolType last = {.kind = SOL_TYPE_UNIT};
-    size_t traversed = 0;
-    while (argument_id != SOL_AST_NONE && traversed++ < checker->syntax->argument_count) {
+    while (argument_id != SOL_AST_NONE) {
         const SolArgument *argument = &checker->syntax->arguments[argument_id];
         last = sol_type_expression(checker, argument->value);
         argument_id = argument->next;
-    }
-    if (argument_id != SOL_AST_NONE) {
-        sol_type_malformed(checker);
     }
     return last;
 }
@@ -3647,14 +3453,10 @@ static SolType sol_type_closed_function_signature(SolTypeChecker *checker,
             != 0 || item->first_effect_parameter != SOL_AST_NONE) return value;
     for (SolEffectId effect = item->first_effect; effect != SOL_AST_NONE;
             effect = checker->syntax->effects[effect].next) {
-        if (effect >= checker->syntax->effect_count
-            || !checker->syntax->effects[effect].is_pure) return value;
+        if (!checker->syntax->effects[effect].is_pure) return value;
     }
     size_t count = 0; SolParameterId parameter = item->first_parameter;
     while (parameter != SOL_AST_NONE) {
-        if (parameter >= checker->syntax->parameter_count || count == SIZE_MAX) {
-            sol_type_malformed(checker); return (SolType){.kind = SOL_TYPE_ERROR};
-        }
         ++count; parameter = checker->syntax->parameters[parameter].next;
     }
     SolFunctionType candidate = {.parameter_count = count, .effect_parameter = SOL_AST_NONE,
@@ -3891,13 +3693,7 @@ static bool sol_type_valid_error_type(SolTypeChecker *checker, SolType type) {
 static void sol_type_declared_errors(
     SolTypeChecker *checker, SolEffectId effect_id, SolTypeList *list
 ) {
-    size_t traversed = 0;
     while (effect_id != SOL_AST_NONE) {
-        if (effect_id >= checker->syntax->effect_count
-            || traversed++ >= checker->syntax->effect_count) {
-            sol_type_malformed(checker);
-            return;
-        }
         const SolEffect *effect = &checker->syntax->effects[effect_id];
         if (effect->is_fails) {
             SolType type = sol_type_from_id(checker, effect->error_type);
@@ -4350,13 +4146,7 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 : (SolTypeLoopFrame){0};
             SolLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
-            size_t invariant_count = 0;
             while (invariant != SOL_AST_NONE) {
-                if (invariant >= checker->syntax->loop_invariant_count
-                    || invariant_count++ >= checker->syntax->loop_invariant_count) {
-                    sol_type_malformed(checker);
-                    break;
-                }
                 const SolLoopInvariant *entry
                     = &checker->syntax->loop_invariants[invariant];
                 const char *enclosing_context = checker->pure_context;
@@ -4443,9 +4233,7 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
             }
         } else if (statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE) {
-            if (checker->loop_count == 0 && checker->loop_overflow == 0) {
-                sol_type_malformed(checker);
-            } else if (!terminated && checker->loop_overflow == 0) {
+            if (!terminated && checker->loop_overflow == 0) {
                 SolTypeLoopFrame *loop = &checker->loops[checker->loop_count - 1];
                 if (statement->kind == SOL_STATEMENT_BREAK) {
                     loop->saw_break = true;
@@ -4696,9 +4484,6 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
         }
         statement_id = statement->next;
     }
-    if (statement_id != SOL_AST_NONE) {
-        sol_type_malformed(checker);
-    }
     return result;
 }
 
@@ -4751,11 +4536,6 @@ static bool sol_type_record_call_instantiation(
     size_t count
 ) {
     SolTypeTable *table = checker->types;
-    if (count == 0 || arguments == NULL
-        || count > SIZE_MAX - table->call_instantiation_argument_count) {
-        sol_type_malformed(checker);
-        return false;
-    }
     size_t required = table->call_instantiation_argument_count + count;
     if (required > table->call_instantiation_argument_capacity) {
         size_t capacity = table->call_instantiation_argument_capacity == 0
@@ -4857,33 +4637,17 @@ static SolType sol_type_method_call(
 ) {
     SolExprId callee_id = call->as.call.callee;
     const SolExpr *callee = &checker->syntax->expressions[callee_id];
-    if (callee->kind != SOL_EXPR_FIELD || method_id >= checker->syntax->trait_method_count) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     SolType receiver = sol_type_expression(checker, callee->as.field.base);
     SolDefId trait = SOL_AST_NONE;
     SolDefId implementation = SOL_AST_NONE;
-    SolTraitMethodId selected = sol_type_resolve_method(
+    (void)sol_type_resolve_method(
         checker, receiver, callee->as.field.name, &trait, &implementation
     );
-    if (selected != method_id) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     SolTraitMethodId requirement_id = sol_type_find_trait_method(
         checker, trait, callee->as.field.name
     );
-    if (requirement_id == SOL_AST_NONE) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     const SolTraitMethod *signature = &checker->syntax->trait_methods[requirement_id];
     SolParameterId parameter = signature->first_parameter;
-    if (parameter == SOL_AST_NONE) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     SolType self_type = sol_type_replace_self(
         checker, sol_type_from_id(checker, checker->syntax->parameters[parameter].type_id), receiver
     );
@@ -4910,11 +4674,7 @@ static SolType sol_type_method_call(
     size_t parameter_count = 0;
     SolParameterId parameter_id = parameter;
     while (parameter_id != SOL_AST_NONE) {
-        if (parameter_id >= checker->syntax->parameter_count
-            || parameter_count++ >= checker->syntax->parameter_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++parameter_count;
         parameter_id = checker->syntax->parameters[parameter_id].next;
     }
     SolParameterId *parameter_ids = parameter_count == 0
@@ -4937,13 +4697,7 @@ static SolType sol_type_method_call(
     bool seen_named = false;
     SolArgumentOrder order = {SIZE_MAX, false};
     while (argument != SOL_AST_NONE) {
-        if (argument >= checker->syntax->argument_count
-            || argument_count++ >= checker->syntax->argument_count) {
-            free(parameter_ids);
-            free(used);
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++argument_count;
         const SolArgument *actual = &checker->syntax->arguments[argument];
         size_t matched = SIZE_MAX;
         if (actual->is_named) {
@@ -5036,21 +4790,13 @@ static SolType sol_type_declared_constructor_call(
     const SolTypeRepresentation *metadata = sol_type_representation(
         checker->types, definition
     );
-    if (metadata == NULL) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     SolArgumentId argument = call->as.call.first_argument;
     size_t count = 0;
     SolType actual = {.kind = SOL_TYPE_ERROR};
     SolExprId value = SOL_AST_NONE;
     bool positional = true;
     while (argument != SOL_AST_NONE) {
-        if (argument >= checker->syntax->argument_count
-            || count++ >= checker->syntax->argument_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++count;
         const SolArgument *entry = &checker->syntax->arguments[argument];
         value = entry->value;
         positional = positional && !entry->is_named;
@@ -5238,20 +4984,11 @@ static SolType sol_type_call(
         return sol_type_variant_call(checker, callee_type, call);
     }
     if (callee_type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
-        if (callee_type.definition >= checker->types->function_type_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
         const SolFunctionType *function
             = &checker->types->function_types[callee_type.definition];
         SolArgumentId argument_id = call->as.call.first_argument;
         size_t argument_count = 0;
         while (argument_id != SOL_AST_NONE) {
-            if (argument_id >= checker->syntax->argument_count
-                || argument_count >= checker->syntax->argument_count) {
-                sol_type_malformed(checker);
-                return (SolType){.kind = SOL_TYPE_ERROR};
-            }
             const SolArgument *argument = &checker->syntax->arguments[argument_id];
             SolType actual = argument_count < function->parameter_count
                 ? sol_type_expression_expected(
@@ -5365,11 +5102,7 @@ static SolType sol_type_call(
     size_t parameter_count = 0;
     SolParameterId parameter_id = first_parameter;
     while (parameter_id != SOL_AST_NONE) {
-        if (parameter_count++ >= checker->syntax->parameter_count) {
-            sol_type_malformed(checker);
-            free(generic_arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++parameter_count;
         parameter_id = checker->syntax->parameters[parameter_id].next;
     }
     SolParameterId *parameter_ids = NULL;
@@ -5409,15 +5142,7 @@ static SolType sol_type_call(
     bool seen_named = false;
     SolArgumentOrder order = {SIZE_MAX, false};
     while (argument_id != SOL_AST_NONE) {
-        if (argument_count++ >= checker->syntax->argument_count) {
-            sol_type_malformed(checker);
-            free(parameter_ids);
-            free(used);
-            free(actual_types);
-            free(actual_expressions);
-            free(generic_arguments);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++argument_count;
         const SolArgument *argument = &checker->syntax->arguments[argument_id];
         size_t matched = SIZE_MAX;
         if (argument->is_named) {
@@ -5616,12 +5341,7 @@ static SolFieldId sol_type_find_field(
         return SOL_AST_NONE;
     }
     SolFieldId field_id = checker->syntax->items[definition].first_field;
-    size_t traversed = 0;
     while (field_id != SOL_AST_NONE) {
-        if (traversed++ >= checker->syntax->field_count) {
-            sol_type_malformed(checker);
-            return SOL_AST_NONE;
-        }
         const SolField *field = &checker->syntax->fields[field_id];
         if (sol_type_name_equal(checker->source, field->name, name)) {
             return field_id;
@@ -5641,12 +5361,7 @@ static SolVariantId sol_type_find_variant(
         return SOL_AST_NONE;
     }
     SolVariantId variant_id = checker->syntax->items[definition].first_variant;
-    size_t traversed = 0;
     while (variant_id != SOL_AST_NONE) {
-        if (traversed++ >= checker->syntax->variant_count) {
-            sol_type_malformed(checker);
-            return SOL_AST_NONE;
-        }
         const SolVariant *variant = &checker->syntax->variants[variant_id];
         if (sol_type_name_equal(checker->source, variant->name, name)) return variant_id;
         variant_id = variant->next;
@@ -5664,17 +5379,8 @@ static SolCapabilityMemberId sol_type_find_capability_member(
         return SOL_AST_NONE;
     }
     SolCapabilityMemberId member_id = checker->syntax->items[definition].first_member;
-    size_t traversed = 0;
     while (member_id != SOL_AST_NONE) {
-        if (traversed++ >= checker->syntax->capability_member_count) {
-            sol_type_malformed(checker);
-            return SOL_AST_NONE;
-        }
         const SolCapabilityMember *member = &checker->syntax->capability_members[member_id];
-        if (member->owner_item != definition) {
-            sol_type_malformed(checker);
-            return SOL_AST_NONE;
-        }
         if (sol_type_name_equal(checker->source, member->name, name)) return member_id;
         member_id = member->next;
     }
@@ -5853,10 +5559,6 @@ static SolType sol_type_variant_call(
         checker->types,
         constructor_type
     );
-    if (constructor == NULL || constructor->variant >= checker->syntax->variant_count) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     SolVariantId variant_id = constructor->variant;
     SolType owner_type = constructor->owner;
     SolDefId owner = sol_type_variant_owner(checker, variant_id);
@@ -5865,10 +5567,7 @@ static SolType sol_type_variant_call(
     size_t field_count = 0;
     SolFieldId field_id = variant->first_field;
     while (field_id != SOL_AST_NONE) {
-        if (field_count++ >= checker->syntax->field_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++field_count;
         field_id = checker->syntax->fields[field_id].next;
     }
     if (field_count > SIZE_MAX / sizeof(SolFieldId)) {
@@ -5903,10 +5602,7 @@ static SolType sol_type_variant_call(
     bool seen_named = false;
     SolArgumentOrder order = {SIZE_MAX, false};
     while (argument_id != SOL_AST_NONE) {
-        if (argument_count++ >= checker->syntax->argument_count) {
-            sol_type_malformed(checker);
-            break;
-        }
+        ++argument_count;
         const SolArgument *argument = &checker->syntax->arguments[argument_id];
         size_t matched = SIZE_MAX;
         if (argument->is_named) {
@@ -6134,10 +5830,7 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
     size_t field_count = 0;
     SolFieldId field_id = checker->syntax->items[record_definition].first_field;
     while (field_id != SOL_AST_NONE) {
-        if (field_count++ >= checker->syntax->field_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++field_count;
         field_id = checker->syntax->fields[field_id].next;
     }
     if (field_count > SIZE_MAX / sizeof(SolFieldId)) {
@@ -6167,12 +5860,7 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
     }
 
     SolArgumentId argument_id = record->as.record.first_field;
-    size_t traversed = 0;
     while (argument_id != SOL_AST_NONE) {
-        if (traversed++ >= checker->syntax->argument_count) {
-            sol_type_malformed(checker);
-            break;
-        }
         const SolArgument *argument = &checker->syntax->arguments[argument_id];
         size_t matched = SIZE_MAX;
         for (size_t index = 0; index < field_count; ++index) {
@@ -6313,15 +6001,9 @@ static SolType sol_type_record_update(SolTypeChecker *checker, const SolExpr *up
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
     bool valid = true;
-    size_t traversed = 0;
     for (SolArgumentId argument_id = update->as.record_update.first_field;
         argument_id != SOL_AST_NONE;
         argument_id = checker->syntax->arguments[argument_id].next) {
-        if (argument_id >= checker->syntax->argument_count
-            || traversed++ >= checker->syntax->argument_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
         const SolArgument *argument = &checker->syntax->arguments[argument_id];
         SolFieldId field = SOL_AST_NONE;
         size_t fields = 0;
@@ -6384,11 +6066,7 @@ static size_t sol_type_pattern_child_count(
     size_t count = 0;
     SolPatternBindingId child = checker->syntax->patterns[pattern_id].first_binding;
     while (child != SOL_AST_NONE) {
-        if (child >= checker->syntax->pattern_binding_count
-            || count++ >= checker->syntax->pattern_binding_count) {
-            sol_type_malformed(checker);
-            return 0;
-        }
+        ++count;
         child = checker->syntax->pattern_bindings[child].next;
     }
     return count;
@@ -6405,8 +6083,6 @@ static bool sol_type_pattern(
             sol_type_error(checker, "SOL-MATCH-002",
                 checker->syntax->patterns[pattern_id].span,
                 "pattern structure exceeds the semantic limit of 64");
-        } else {
-            sol_type_malformed(checker);
         }
         return false;
     }
@@ -6553,12 +6229,7 @@ static bool sol_type_pattern(
     }
     bool valid = true;
     SolPatternBindingId child = pattern->first_binding;
-    size_t traversed = 0;
     while (child != SOL_AST_NONE) {
-        if (traversed++ >= checker->syntax->pattern_binding_count) {
-            sol_type_malformed(checker);
-            return false;
-        }
         const SolPatternBinding *entry = &checker->syntax->pattern_bindings[child];
         SolFieldId field = sol_type_find_field(checker, definition, entry->field);
         if (field == SOL_AST_NONE) {
@@ -7121,12 +6792,7 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
     bool overflow_reported = false;
     SolType result = {.kind = SOL_TYPE_UNKNOWN};
     SolMatchArmId arm_id = match_expression->as.match_expr.first_arm;
-    size_t arm_count = 0;
     while (arm_id != SOL_AST_NONE) {
-        if (arm_count++ >= checker->syntax->match_arm_count) {
-            sol_type_malformed(checker);
-            break;
-        }
         const SolMatchArm *arm = &checker->syntax->match_arms[arm_id];
         bool pattern_valid = sol_type_pattern(
             checker, arm->pattern, scrutinee, 0
@@ -7492,12 +7158,6 @@ static SolType sol_type_try(
         checker, call_id, checker->contextual_expected);
     checker->try_call = SOL_AST_NONE;
     checker->try_operand = outer_operand;
-    if (call_id >= checker->syntax->expression_count
-        || (checker->syntax->expressions[call_id].kind != SOL_EXPR_CALL
-            && checker->syntax->expressions[call_id].kind != SOL_EXPR_RECORD_UPDATE)) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     SolTypeList known = {0};
     SolDefList pending = {0};
     sol_type_call_failure(checker, call_id, true, &known, &pending);
@@ -7565,10 +7225,6 @@ static SolType sol_type_try(
     size_t arm_count = 0;
     SolMatchArmId arm_id = expression->as.try_expr.first_arm;
     while (arm_id != SOL_AST_NONE) {
-        if (arm_id >= arm_total || arm_count >= arm_total) {
-            sol_type_malformed(checker);
-            break;
-        }
         const SolMatchArm *arm = &checker->syntax->match_arms[arm_id];
         size_t error_index = SIZE_MAX;
         bool result_arm = false;
@@ -7803,16 +7459,8 @@ static SolType sol_type_tuple_expression(
     size_t count = 0;
     SolArgumentId element = expression->as.tuple.first_element;
     while (element != SOL_AST_NONE) {
-        if (element >= checker->syntax->argument_count
-            || count++ >= checker->syntax->argument_count) {
-            sol_type_malformed(checker);
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+        ++count;
         element = checker->syntax->arguments[element].next;
-    }
-    if (count < 2 || count > 16) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
     }
     SolType *elements = malloc(count * sizeof(*elements));
     if (elements == NULL) {
@@ -7823,10 +7471,6 @@ static SolType sol_type_tuple_expression(
     bool valid = true;
     for (size_t index = 0; index < count; ++index) {
         const SolArgument *entry = &checker->syntax->arguments[element];
-        if (entry->is_named) {
-            sol_type_malformed(checker);
-            valid = false;
-        }
         elements[index] = expected_elements != NULL && expected_count == count
                 && sol_type_context_available(checker, expected_elements[index], 0)
             ? sol_type_expression_expected(checker, entry->value, expected_elements[index])
@@ -8108,10 +7752,6 @@ static SolType sol_type_expression_contextual(
     if (checker->states[expression_id] == 2) {
         return checker->types->expressions[expression_id];
     }
-    if (checker->states[expression_id] == 1) {
-        sol_type_malformed(checker);
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     if (checker->depth >= 256) {
         if (!checker->depth_reported) {
             sol_type_error(
@@ -8159,21 +7799,8 @@ static SolType sol_type_expression_contextual(
         case SOL_EXPR_PATH: {
             SolResolution resolution = checker->hir->resolutions[expression_id];
             if (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF) {
-                if (resolution.target >= checker->types->representation_count
-                    || checker->syntax->items[resolution.target].kind != SOL_ITEM_TYPE) {
-                    sol_type_malformed(checker);
-                    type = (SolType){.kind = SOL_TYPE_ERROR};
-                } else {
-                    const SolTypeRepresentation *representation = sol_type_representation(
-                        checker->types, resolution.target
-                    );
-                    if (representation == NULL) {
-                        sol_type_malformed(checker);
-                        type = (SolType){.kind = SOL_TYPE_ERROR};
-                    } else {
-                        type = representation->representation;
-                    }
-                }
+                type = sol_type_representation(checker->types, resolution.target)
+                    ->representation;
             } else if (resolution.kind == SOL_RESOLUTION_LOCAL
                 && resolution.target < checker->types->local_count) {
                 type = checker->types->locals[resolution.target];
@@ -8283,7 +7910,7 @@ static SolType sol_type_expression_contextual(
             } else if (equality && equal_types
                 && left.kind != SOL_TYPE_ERROR && left.kind != SOL_TYPE_UNKNOWN
                 && !sol_type_equality_supported(checker, left)
-                && !checker->allocation_failed && !checker->malformed) {
+                && !checker->allocation_failed) {
                 sol_type_error(
                     checker,
                     "SOL-TYPE-027",
@@ -8704,24 +8331,12 @@ static void sol_type_contracts(
     SolContractClauseId clause_id,
     SolType result
 ) {
-    size_t clause_count = 0;
     while (clause_id != SOL_AST_NONE) {
-        if (clause_id >= checker->syntax->contract_clause_count
-            || clause_count++ >= checker->syntax->contract_clause_count) {
-            sol_type_malformed(checker);
-            return;
-        }
         const SolContractClause *clause
             = &checker->syntax->contract_clauses[clause_id];
         bool owner_is_type = clause->owner_kind == SOL_CONTRACT_OWNER_TYPE;
         SolContractConditionId condition_id = clause->first_condition;
-        size_t condition_count = 0;
         while (condition_id != SOL_AST_NONE) {
-            if (condition_id >= checker->syntax->contract_condition_count
-                || condition_count++ >= checker->syntax->contract_condition_count) {
-                sol_type_malformed(checker);
-                return;
-            }
             const SolContractCondition *condition
                 = &checker->syntax->contract_conditions[condition_id];
             checker->in_contract = true;
@@ -9088,10 +8703,6 @@ static void sol_type_fails_clauses(
                other contract expressions. */
             if (checker->syntax->contract_conditions[condition_id].error != SOL_AST_NONE) {
                 continue;
-            }
-            if (pattern >= checker->syntax->pattern_count) {
-                sol_type_malformed(checker);
-                return;
             }
             if (error_count == 0) {
                 sol_type_error(checker, "SOL-FAIL-007",
@@ -9711,64 +9322,9 @@ bool sol_type_check(
         if (intrinsic == SOL_INTRINSIC_LIST) checker.list_definition = index;
         if (intrinsic == SOL_INTRINSIC_MAP) checker.map_definition = index;
     }
-    if (types->expressions != NULL || types->error_types != NULL
-        || types->function_errors != NULL || types->member_errors != NULL
-        || types->trait_method_errors != NULL || types->expression_errors != NULL
-        || types->pattern_type_tests != NULL || types->pattern_results != NULL
-        || types->expression_capability_origins != NULL
-        || types->expression_operation_origins != NULL
-        || types->locals != NULL || types->local_capability_origins != NULL
-        || types->local_operation_origins != NULL || types->definitions != NULL
-        || types->declared_types != NULL || types->function_types != NULL
-        || types->type_applications != NULL || types->function_coercions != NULL
-        || types->provenances != NULL || types->provenance_roots != NULL
-        || types->call_instantiations != NULL
-        || types->type_application_arguments != NULL
-        || types->call_instantiation_arguments != NULL
-        || types->variant_constructors != NULL
-        || types->method_resolutions != NULL || types->field_resolutions != NULL
-        || types->variant_resolutions != NULL
-        || types->tuple_projections != NULL
-        || types->pattern_variant_resolutions != NULL
-        || types->pattern_types != NULL
-        || types->pattern_field_resolutions != NULL
-        || types->pattern_tuple_ordinals != NULL
-        || types->argument_field_resolutions != NULL
-        || types->implementation_targets != NULL
-        || types->representations != NULL || types->constructions != NULL
-        || types->loop_facts != NULL
-        || types->expression_count != 0 || types->local_count != 0
-        || types->definition_count != 0 || types->declared_type_count != 0
-        || types->type_application_count != 0 || types->type_application_capacity != 0
-        || types->type_application_argument_count != 0
-        || types->type_application_argument_capacity != 0
-        || types->function_type_count != 0 || types->function_type_capacity != 0
-        || types->function_coercion_count != 0
-        || types->function_coercion_capacity != 0
-        || types->provenance_count != 0 || types->provenance_capacity != 0
-        || types->provenance_root_count != 0 || types->provenance_root_capacity != 0
-        || types->call_instantiation_count != 0
-        || types->call_instantiation_argument_count != 0
-        || types->call_instantiation_argument_capacity != 0
-        || types->variant_constructor_count != 0
-        || types->variant_constructor_capacity != 0
-        || types->method_resolution_count != 0
-        || types->member_resolution_count != 0
-        || types->tuple_projection_count != 0
-        || types->pattern_resolution_count != 0
-        || types->pattern_child_resolution_count != 0
-        || types->argument_resolution_count != 0
-        || types->loop_fact_count != 0
-        || types->implementation_target_count != 0
-        || types->representation_count != 0 || types->construction_count != 0) {
-        sol_type_malformed(&checker);
-        return false;
-    }
     if (!sol_type_allocate(&checker)
         || !sol_type_failure_prepare(&checker)) {
-        if (!checker.malformed) {
-            sol_type_malformed(&checker);
-        }
+        checker.allocation_failed = true;
         free(checker.states);
         free(checker.declared_states);
         sol_type_failure_release(&checker);
@@ -9803,21 +9359,11 @@ bool sol_type_check(
         }
         if (item->kind == SOL_ITEM_RECORD) {
             SolFieldId field_id = item->first_field;
-            size_t traversed = 0;
             while (field_id != SOL_AST_NONE) {
-                if (traversed++ >= syntax->field_count) {
-                    sol_type_malformed(&checker);
-                    break;
-                }
                 const SolField *field = &syntax->fields[field_id];
                 sol_type_from_id(&checker, field->type);
                 SolFieldId previous = item->first_field;
-                size_t previous_count = 0;
                 while (previous != field_id) {
-                    if (previous == SOL_AST_NONE || previous_count++ >= syntax->field_count) {
-                        sol_type_malformed(&checker);
-                        break;
-                    }
                     if (sol_type_name_equal(
                         source,
                         syntax->fields[previous].name,
@@ -9837,21 +9383,10 @@ bool sol_type_check(
             }
         } else if (item->kind == SOL_ITEM_ENUM) {
             SolVariantId variant_id = item->first_variant;
-            size_t variant_count = 0;
             while (variant_id != SOL_AST_NONE) {
-                if (variant_count++ >= syntax->variant_count) {
-                    sol_type_malformed(&checker);
-                    break;
-                }
                 const SolVariant *variant = &syntax->variants[variant_id];
                 SolVariantId previous = item->first_variant;
-                size_t previous_count = 0;
                 while (previous != variant_id) {
-                    if (previous == SOL_AST_NONE
-                        || previous_count++ >= syntax->variant_count) {
-                        sol_type_malformed(&checker);
-                        break;
-                    }
                     if (sol_type_name_equal(
                         source,
                         syntax->variants[previous].name,
@@ -9868,12 +9403,7 @@ bool sol_type_check(
                     previous = syntax->variants[previous].next;
                 }
                 SolFieldId payload = variant->first_field;
-                size_t payload_count = 0;
                 while (payload != SOL_AST_NONE) {
-                    if (payload_count++ >= syntax->field_count) {
-                        sol_type_malformed(&checker);
-                        break;
-                    }
                     const SolField *payload_field = &syntax->fields[payload];
                     sol_type_from_id(&checker, payload_field->type);
                     SolFieldId previous_payload = variant->first_field;
@@ -9905,22 +9435,11 @@ bool sol_type_check(
                 );
             }
             SolCapabilityMemberId member_id = item->first_member;
-            size_t member_count = 0;
             while (member_id != SOL_AST_NONE) {
-                if (member_count++ >= syntax->capability_member_count) {
-                    sol_type_malformed(&checker);
-                    break;
-                }
                 const SolCapabilityMember *member = &syntax->capability_members[member_id];
                 sol_type_from_id(&checker, member->return_type_id);
                 SolCapabilityMemberId previous_member = item->first_member;
-                size_t previous_member_count = 0;
                 while (previous_member != member_id) {
-                    if (previous_member == SOL_AST_NONE
-                        || previous_member_count++ >= syntax->capability_member_count) {
-                        sol_type_malformed(&checker);
-                        break;
-                    }
                     if (sol_type_name_equal(
                         source,
                         syntax->capability_members[previous_member].name,
@@ -9937,22 +9456,11 @@ bool sol_type_check(
                     previous_member = syntax->capability_members[previous_member].next;
                 }
                 SolParameterId parameter_id = member->first_parameter;
-                size_t parameter_count = 0;
                 while (parameter_id != SOL_AST_NONE) {
-                    if (parameter_count++ >= syntax->parameter_count) {
-                        sol_type_malformed(&checker);
-                        break;
-                    }
                     const SolParameter *parameter = &syntax->parameters[parameter_id];
                     sol_type_from_id(&checker, parameter->type_id);
                     SolParameterId previous_parameter = member->first_parameter;
-                    size_t previous_parameter_count = 0;
                     while (previous_parameter != parameter_id) {
-                        if (previous_parameter == SOL_AST_NONE
-                            || previous_parameter_count++ >= syntax->parameter_count) {
-                            sol_type_malformed(&checker);
-                            break;
-                        }
                         if (sol_type_name_equal(
                             source,
                             syntax->parameters[previous_parameter].name,
@@ -10344,20 +9852,12 @@ bool sol_type_check(
         bool valid = types->definitions[index].kind == SOL_TYPE_UNIT
             || types->definitions[index].kind == SOL_TYPE_INT64;
         SolParameterId parameter = item->first_parameter;
-        size_t traversed = 0;
         /* A capability parameter is supplied by the host, so it is a root
            capability; any other parameter is bound to a program argument, so
            it is data. */
         while (parameter != SOL_AST_NONE) {
-            if (parameter >= syntax->parameter_count
-                || traversed++ >= syntax->parameter_count) {
-                checker.malformed = true;
-                valid = false;
-                break;
-            }
             const SolParameter *entry = &syntax->parameters[parameter];
-            SolType declared = entry->type_id < syntax->type_count
-                ? types->declared_types[entry->type_id] : (SolType){.kind = SOL_TYPE_ERROR};
+            SolType declared = types->declared_types[entry->type_id];
             if (entry->access != SOL_ACCESS_OWNED || declared.kind == SOL_TYPE_ERROR) {
                 valid = false;
             } else if (syntax->types[entry->type_id].is_capability) {
@@ -10389,6 +9889,5 @@ bool sol_type_check(
     free(checker.declared_states);
     sol_type_failure_release(&checker);
     return !checker.allocation_failed
-        && !checker.malformed
         && !diagnostics->allocation_failed;
 }

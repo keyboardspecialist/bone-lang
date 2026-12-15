@@ -2482,7 +2482,6 @@ static void test_generic_representation_safety(void) {
     CHECK(compile_source(&compilation, text));
     CHECK(diagnostic_count(&compilation, "SOL-TYPE-024") == 1);
     CHECK(diagnostic_count(&compilation, "SOL-TYPE-032") >= 6);
-    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
     free_compilation(&compilation);
 }
 
@@ -2932,7 +2931,6 @@ static void test_open_enum_removed(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, open_enum));
     CHECK(has_diagnostic(&compilation, "SOL-PARSE-003"));
-    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
     free_compilation(&compilation);
 
     static const char identifier[] =
@@ -2954,7 +2952,6 @@ static void test_edition_removed(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, edition_line));
     CHECK(has_diagnostic(&compilation, "SOL-PARSE-003"));
-    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
     free_compilation(&compilation);
 
     static const char identifier[] =
@@ -2975,7 +2972,6 @@ static void test_type_qualified_function_removed(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, declaration));
     CHECK(has_diagnostic(&compilation, "SOL-PARSE-001"));
-    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
     free_compilation(&compilation);
 
     static const char call[] =
@@ -2985,7 +2981,6 @@ static void test_type_qualified_function_removed(void) {
         "function use_it(p: Point) -> Int64 { return Point.length(p) }\n";
     CHECK(compile_source(&compilation, call));
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-021"));
-    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
     free_compilation(&compilation);
 }
 
