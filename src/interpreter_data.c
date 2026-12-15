@@ -713,27 +713,32 @@ static bool iteration_bind(Interpreter *interpreter, const BoneIrExpression *exp
     const BoneIr *ir = interpreter->request->ir;
     BoneIrSlice bindings = expression->as.iteration.bindings;
     const BoneIrPattern *pattern = &ir->patterns[expression->as.iteration.pattern];
-    const BoneInterpreterValue *leaves[2] = {NULL, NULL};
+    const BoneInterpreterValue *few[4] = {NULL, NULL, NULL, NULL};
+    const BoneInterpreterValue **leaves = bindings.count <= 4 ? few
+        : calloc(bindings.count, sizeof(*leaves));
+    if (leaves == NULL) return false;
     size_t leaf_count = 0;
+    bool matched = true;
     if (value == NULL) {
-        if (bone_interpreter_match(interpreter, expression->as.iteration.pattern,
-                element, leaves, &leaf_count, 2) < 0) return false;
+        matched = bone_interpreter_match(interpreter, expression->as.iteration.pattern,
+            element, leaves, &leaf_count, bindings.count) >= 0;
     } else {
-        /* A map entry's pattern is always `(key, value)`. */
-        for (size_t part = 0; part < 2; ++part) {
-            if (bone_interpreter_match(interpreter,
-                    ir->pattern_children[pattern->children.offset + part].pattern,
-                    part == 0 ? element : value, leaves, &leaf_count, 2) < 0) return false;
+        /* A map entry's pattern is always a pair, `(key, value)`. */
+        for (size_t part = 0; matched && part < 2; ++part) {
+            matched = bone_interpreter_match(interpreter,
+                ir->pattern_children[pattern->children.offset + part].pattern,
+                part == 0 ? element : value, leaves, &leaf_count, bindings.count) >= 0;
         }
     }
-    for (size_t index = 0; index < leaf_count; ++index) {
+    for (size_t index = 0; matched && index < bindings.count; ++index) {
         if (!bone_interpreter_bind(interpreter, ir->roots[bindings.offset + index],
                 leaves[index], pattern->span)) {
             bone_interpreter_unbind(interpreter, expression->as.iteration.cleanup);
-            return false;
+            matched = false;
         }
     }
-    return true;
+    if (leaves != few) free(leaves);
+    return matched;
 }
 
 /*

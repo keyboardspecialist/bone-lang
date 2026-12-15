@@ -4117,6 +4117,17 @@ static bool bone_type_is_intrinsic(const BoneTypeChecker *checker, BoneDefId def
             != checker->syntax->items[definition].intrinsic.end;
 }
 
+/* What part of the values of a type a pattern matches; see
+   bone_type_pattern_coverage. */
+typedef enum {
+    BONE_COVERAGE_INVALID,
+    BONE_COVERAGE_ALL,
+    BONE_COVERAGE_PART,
+} BonePatternCoverage;
+
+static BonePatternCoverage bone_type_pattern_coverage(
+    BoneTypeChecker *checker, BonePatternId pattern_id, BoneType type);
+
 static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block) {
     BoneType result = {.kind = BONE_TYPE_UNIT};
     bool terminated = false;
@@ -4318,11 +4329,18 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block)
                 }
                 value = declared;
             }
-            BoneLocalId local = bone_type_find_local(
-                checker,
-                BONE_LOCAL_BINDING,
-                statement_id
-            );
+            BonePatternId pattern = statement->as.let_statement.pattern;
+            BoneLocalId local = pattern != BONE_AST_NONE ? BONE_AST_NONE
+                : bone_type_find_local(checker, BONE_LOCAL_BINDING, statement_id);
+            /* A destructuring `let` matches every value of its type. */
+            if (pattern != BONE_AST_NONE
+                && bone_type_pattern_coverage(checker, pattern, value)
+                    == BONE_COVERAGE_PART) {
+                bone_type_error(checker, "BONE-MATCH-004",
+                    checker->syntax->patterns[pattern].span,
+                    "this pattern does not match every value of its type; "
+                    "use 'match' for a value that may not match");
+            }
             /* A generic function has no one type to be a value of. */
             if (value.kind == BONE_TYPE_FUNCTION
                 && value.definition < checker->syntax->item_count
@@ -6966,6 +6984,40 @@ static void bone_type_pattern_poison(
         bone_type_pattern_poison(
             checker, checker->syntax->pattern_bindings[child].pattern, depth + 1);
     }
+}
+
+/*
+ * Types a pattern that names the parts of a value of `type` and tells whether
+ * it matches every value of the type, as the only arm of a `match` that is
+ * exhaustive does. An invalid pattern has been reported, and it and its names
+ * have the error type.
+ */
+static BonePatternCoverage bone_type_pattern_coverage(
+    BoneTypeChecker *checker, BonePatternId pattern_id, BoneType type
+) {
+    if (type.kind == BONE_TYPE_ERROR || type.kind == BONE_TYPE_UNKNOWN
+        || type.kind == BONE_TYPE_NEVER) {
+        bone_type_pattern_poison(checker, pattern_id, 0);
+        return type.kind == BONE_TYPE_NEVER ? BONE_COVERAGE_ALL : BONE_COVERAGE_INVALID;
+    }
+    if (!bone_type_pattern(checker, pattern_id, type, 0)) {
+        bone_type_pattern_poison(checker, pattern_id, 0);
+        return BONE_COVERAGE_INVALID;
+    }
+    if (!bone_type_maybe_finitely_inhabited(checker, type)) return BONE_COVERAGE_ALL;
+    BoneMatchCell row = {pattern_id};
+    BoneMatchMatrix matrix = {&row, 1, 1};
+    BoneMatchCell wildcard = {BONE_AST_NONE};
+    size_t steps = 0;
+    bool overflow = false;
+    bool missing = bone_type_match_useful(checker, &matrix, &wildcard, &type, 0,
+        &steps, &overflow);
+    if (overflow) {
+        bone_type_error(checker, "BONE-MATCH-002", checker->syntax->patterns[pattern_id].span,
+            "nested match analysis exceeds the deterministic complexity limit");
+        return BONE_COVERAGE_INVALID;
+    }
+    return missing ? BONE_COVERAGE_PART : BONE_COVERAGE_ALL;
 }
 
 /* Whether a top-level pattern spelled as a bare name names this type. */

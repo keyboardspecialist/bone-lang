@@ -825,12 +825,17 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
         } else if (statement->kind == BONE_STATEMENT_LET
             || statement->kind == BONE_STATEMENT_VAR) {
             bone_resolver_expression(resolver, statement->as.let_statement.value);
-            bone_resolver_add_binding(
-                resolver,
-                statement->as.let_statement.name,
-                BONE_LOCAL_BINDING,
-                statement_id
-            );
+            if (statement->as.let_statement.pattern != BONE_AST_NONE) {
+                bone_resolver_pattern_bindings(
+                    resolver, statement->as.let_statement.pattern);
+            } else {
+                bone_resolver_add_binding(
+                    resolver,
+                    statement->as.let_statement.name,
+                    BONE_LOCAL_BINDING,
+                    statement_id
+                );
+            }
         } else if (statement->kind == BONE_STATEMENT_ASSIGNMENT) {
             bone_resolver_expression(resolver, statement->as.assignment.target);
             bone_resolver_expression(resolver, statement->as.assignment.value);

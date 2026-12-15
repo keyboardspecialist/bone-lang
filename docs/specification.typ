@@ -401,7 +401,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   (1fr, 2.4fr),
   ([Form], [Meaning]),
   (
-    ([`let x = e`, `let x: T = e`], [Immutable binding.]),
+    ([`let x = e`, `let x: T = e`, `let (a, b) = e`], [Immutable binding, or destructuring (@destructuring).]),
     ([`var x = e`, `var x: T = e`], [Mutable local (@bindings).]),
     ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a path of fields, tuple elements and indexes rooted in one (@mutation). Compound assignment is checked `Int64` arithmetic; `+=` also appends to a `Text` or a list.]),
     ([`if c { … } else { … }`], [Expression; without `else` it is a statement.]),
@@ -972,6 +972,45 @@ test "a function value is data" {
 
 `let` binds a name to a value for the rest of the block. `var` declares a mutable local, which MUST be initialized where it is declared (`var x: T` alone is a syntax error). Expression-valued `if` and `match` initialize a binding in one step when the value depends on a condition.
 
+=== Destructuring <destructuring>
+
+`let` may bind several names at once by giving a pattern in place of the name: `let (quotient, remainder) = divide(17, 5)`. The pattern is a tuple pattern or a record pattern, written as in a `match` arm (@patterns): its parts may be names, `_`, literals, variants, and further tuple and record patterns, and a bare name inside it always binds. `let name = e` and `let _ = e` keep their meaning. Decided by the owner on 2026-12-14.
+
+- The pattern MUST be irrefutable: it matches every value of its type, which means a `match` with this pattern as its only arm would be exhaustive. A tuple or record pattern whose parts are names and `_` is irrefutable. A literal or a variant of an enum that has more than one variant is not (`BONE-MATCH-004`, whose message points to `match`).
+- In `let (a, b): (Int64, Text) = e` the type is the type of the whole value, and the pattern is checked against it.
+- `e` is evaluated once. Then the parts are bound from left to right as written. The names are immutable bindings for the rest of the block, as with `let`. Two names in one pattern MUST differ (`BONE-RESOLVE-003`).
+- Every name binds data (`BONE-TYPE-028`, as in every pattern). A position that holds a capability or a bound operation is written `_`. A destructuring `let` uses the value of `e` the way `let x = e` does. So when `e` is a local that holds a capability, the whole local is moved, and the capability in the `_` position is not bound to anything (@value-semantics). To read the data parts of such a local without moving it, read them by field or element: `let n = pair.1`.
+- `var` declares exactly one name. `var (a, b) = e` is `BONE-PARSE-032`: destructure with `let` and copy into a `var`. A tuple of places is not a place, so `(a, b) = (b, a)` is `BONE-TYPE-025`. Parameters are names (@functions).
+
+Matching counts toward the interpreter's step limit in the same way as matching a `match` arm.
+
+#listing([Destructuring with `let`.], ```bone
+module spans
+
+record Span {
+    start: Int64,
+    end: Int64,
+}
+
+function divide(a: Int64, b: Int64) -> (Int64, Int64)
+effects { pure }
+requires { b != 0 }
+{
+    return (a / b, a % b)
+}
+
+function width(span: Span) -> Int64 effects { pure } {
+    let Span { start, end } = span
+    return end - start
+}
+
+test "destructuring" {
+    let (q, r) = divide(17, 5)
+    let (_, (low, high)) = ("bounds", (q, r))
+    low == 3 && high == 2 && width(Span { start = 2, end = 7 }) == 5
+}
+```)
+
 == Mutation <mutation>
 
 Assignment targets a _place_: a `var` local or an `inout` parameter, or a path of record fields, tuple elements, list indexes and map keys rooted in one (`order.total = 0`, `pair.0 += 1`, `grid[r][c] = true`, `stock["plum"] = 7`, `order.items[i].count += 1`). Assigning to a place rebuilds the aggregates along the path, as far as the program can observe, and stores the new value in the local. A place rooted in a `let` binding, a by-value or `borrow` parameter, a loop variable, a call result or a literal is `BONE-TYPE-025`; so is a place that ends in `.value` (@distinct).
@@ -1030,6 +1069,7 @@ test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
   ([Move-only capabilities and bound capability operations; no partial moves], [Implemented]),
   ([Copyable function values], [Implemented]),
   ([`let`, initialized `var`, place assignment, compound assignment], [Implemented]),
+  ([Destructuring `let`], [Implemented]),
   ([Index places, nested places, evaluation order of assignment], [Implemented]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
   ([Record update `with`], [Implemented (@record-update)]),
@@ -2481,7 +2521,7 @@ type            := NAME type_args? | "(" ")" | "(" type ("," type)+ ","? ")"
 type_args       := "<" type ("," type)* ","? ">"
 
 block           := "{" statement* expression? "}"
-statement       := "let" NAME (":" type)? "=" expression
+statement       := "let" let_pattern (":" type)? "=" expression
                  | "var" NAME (":" type)? "=" expression
                  | place assign_op expression
                  | "return" expression?
@@ -2499,6 +2539,7 @@ if_expr         := "if" expression block ("else" (block | if_expr))?
 assign_op       := "=" | "+=" | "-=" | "*=" | "/=" | "%="
 place           := NAME ("." (NAME | INTEGER) | "[" expression "]")*
 loop_spec       := ("invariant" "{" condition* "}")? ("decreases" "{" expression "}")?
+let_pattern     := NAME | pattern                 (a bare NAME is the binding)
 binder          := name_or_ | "(" name_or_ "," name_or_ ")"
 name_or_        := NAME | "_"
 source          := expression (".." expression)?
@@ -2636,6 +2677,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `bone patch` reports the contract check and the behavior comparison, and rejects a patch that newly breaks a contract unless given `--accept-broken` (@bone-patch).
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
+- Destructuring `let` (@destructuring).
 
 == Changed
 
@@ -2748,6 +2790,17 @@ Texts, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-CONTRACT-003`], [Also: `old(…)` that mentions a name a quantifier binds.]),
     ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [A list index outside `0 .. length - 1` (runtime).]),
     ([`BONE-RUNTIME-KEY-NOT-FOUND`], [Reading a map key that is absent (runtime).]),
+  ),
+)
+
+Patterns have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let`.]),
+    ([`BONE-PARSE-032`], [A pattern after `var`.]),
   ),
 )
 

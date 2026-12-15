@@ -844,8 +844,9 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
                 || memcmp(value->as.text.bytes, pattern->text, length) == 0);
     }
     if (pattern->kind == BONE_IR_PATTERN_BINDING) {
-        if (*leaf_count >= leaf_capacity) return -1;
-        leaves[(*leaf_count)++] = value;
+        if (pattern->slot >= leaf_capacity) return -1;
+        leaves[pattern->slot] = value;
+        ++*leaf_count;
         return 1;
     }
     if (pattern->kind == BONE_IR_PATTERN_WILDCARD) return 1;
@@ -3009,6 +3010,36 @@ static Flow evaluate_record_update(Interpreter *interpreter,
     return output;
 }
 
+/*
+ * A destructuring `let`: matches the value against the statement's pattern
+ * and binds what it names. Unit when it matched.
+ */
+static Flow bind_pattern(Interpreter *interpreter, const BoneIrStatement *statement,
+    const BoneInterpreterValue *value) {
+    const BoneIr *ir = interpreter->request->ir;
+    size_t count = statement->bindings.count;
+    const BoneInterpreterValue **leaves = count == 0 ? NULL
+        : calloc(count, sizeof(*leaves));
+    if (count != 0 && leaves == NULL) return flow_new(FLOW_ERROR);
+    size_t leaf_count = 0;
+    int matched = match_pattern(interpreter, statement->pattern, value,
+        leaves, &leaf_count, count, 0);
+    if (matched == 0) {
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_NO_MATCH, statement->span,
+            "let pattern did not match");
+    }
+    for (size_t index = 0; matched == 1 && index < count; ++index) {
+        if (!bind_local(interpreter, interpreter->frame,
+                ir->roots[statement->bindings.offset + index], leaves[index],
+                statement->span)) matched = -1;
+    }
+    free(leaves);
+    if (matched != 1) return flow_new(FLOW_ERROR);
+    Flow done = flow_new(FLOW_VALUE);
+    bone_interpreter_value_unit(&done.value);
+    return done;
+}
+
 static Flow evaluate_block(Interpreter *interpreter,
     const BoneIrExpression *expression) {
     Flow last = flow_new(FLOW_VALUE);
@@ -3168,7 +3199,17 @@ static Flow evaluate_block(Interpreter *interpreter,
             cleanup_slice(interpreter, expression->as.block.cleanup);
             return value;
         }
-        if (statement->kind == BONE_IR_STATEMENT_LET) {
+        if (statement->kind == BONE_IR_STATEMENT_LET
+            && statement->pattern != BONE_IR_NONE) {
+            Flow bound = bind_pattern(interpreter, statement, &value.value);
+            bone_interpreter_value_free(&value.value);
+            bone_interpreter_value_free(&last.value);
+            if (bound.kind != FLOW_VALUE) {
+                cleanup_slice(interpreter, expression->as.block.cleanup);
+                return bound;
+            }
+            last = bound;
+        } else if (statement->kind == BONE_IR_STATEMENT_LET) {
             if (!bind_local(interpreter, interpreter->frame, statement->local,
                 &value.value, statement->span)) {
                 bone_interpreter_value_free(&value.value);

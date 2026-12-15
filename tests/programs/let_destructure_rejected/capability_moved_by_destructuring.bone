@@ -1,0 +1,14 @@
+module programs.let_destructure_rejected.capability_moved_by_destructuring
+
+record Holder {
+    configuration: capability Configuration,
+    count: Int64,
+}
+
+@entry
+public function launch(configuration: capability Configuration) -> Int64 effects { pure } {
+    let holder = Holder { configuration = configuration, count = 3 }
+    let Holder { configuration = _, count } = holder
+    let again = holder
+    return count
+}

@@ -1,0 +1,75 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "refutable_variant",
+      "program": "refutable_variant.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/refutable_variant.bone:5:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; use 'match' for a value that may not match\n"
+    },
+    {
+      "name": "refutable_literal",
+      "program": "refutable_literal.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/refutable_literal.bone:5:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; use 'match' for a value that may not match\n"
+    },
+    {
+      "name": "var_with_a_pattern",
+      "program": "var_with_a_pattern.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/var_with_a_pattern.bone:5:5: error[BONE-PARSE-032]: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'\n"
+    },
+    {
+      "name": "binds_a_capability",
+      "program": "binds_a_capability.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/binds_a_capability.bone:11:28: error[BONE-TYPE-028]: a pattern binding requires a concrete authority-free value type\n"
+    },
+    {
+      "name": "capability_moved_by_destructuring",
+      "program": "capability_moved_by_destructuring.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/capability_moved_by_destructuring.bone:12:17: error[BONE-OWNERSHIP-001]: 'holder' is used after it was moved\n"
+    },
+    {
+      "name": "repeated_name",
+      "program": "repeated_name.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/repeated_name.bone:5:13: error[BONE-RESOLVE-003]: duplicate name in the same lexical scope\n"
+    },
+    {
+      "name": "wrong_arity",
+      "program": "wrong_arity.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/wrong_arity.bone:5:9: error[BONE-MATCH-001]: tuple pattern has the wrong arity\n"
+    },
+    {
+      "name": "wrong_record_name",
+      "program": "wrong_record_name.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/wrong_record_name.bone:14:9: error[BONE-MATCH-001]: record pattern head must name the exact record type\n"
+    },
+    {
+      "name": "assign_to_a_tuple",
+      "program": "assign_to_a_tuple.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/assign_to_a_tuple.bone:8:9: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+    },
+    {
+      "name": "names_not_visible_in_the_value",
+      "program": "names_not_visible_in_the_value.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_destructure_rejected/names_not_visible_in_the_value.bone:5:22: error[BONE-RESOLVE-002]: unresolved name\n"
+    }
+  ]
+}

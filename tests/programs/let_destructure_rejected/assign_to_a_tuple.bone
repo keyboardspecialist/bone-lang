@@ -1,0 +1,11 @@
+module programs.let_destructure_rejected.assign_to_a_tuple
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    var x = a
+    var y = 1
+    if a > 0 {
+        (x, y) = (y, x)
+    }
+    return x
+}

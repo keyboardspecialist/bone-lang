@@ -1,0 +1,13 @@
+module programs.let_destructure_rejected.binds_a_capability
+
+record Holder {
+    console: capability Console,
+    count: Int64,
+}
+
+@entry
+public function launch(console: capability Console) -> () effects { console.write<console> } {
+    let holder = Holder { console = console, count = 3 }
+    let Holder { console = c, count } = holder
+    c.write(to_text(count))
+}

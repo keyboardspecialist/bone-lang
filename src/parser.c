@@ -2744,6 +2744,22 @@ static BoneSpan bone_parser_loop_decreases_clause(
     };
 }
 
+/*
+ * Whether what follows `let` or `var` is a pattern rather than one name: a
+ * tuple, a literal, or a name followed by the payload of a variant, the
+ * fields of a record or another alternative.
+ */
+static bool bone_parser_at_let_pattern(BoneParser *parser) {
+    BoneTokenKind first = bone_parser_kind(parser);
+    if (first == BONE_TOKEN_IDENTIFIER) {
+        BoneTokenKind second = bone_parser_peek_kind(parser, 1);
+        return second == BONE_TOKEN_LEFT_PAREN || second == BONE_TOKEN_LEFT_BRACE;
+    }
+    return first == BONE_TOKEN_LEFT_PAREN || first == BONE_TOKEN_INTEGER
+        || first == BONE_TOKEN_STRING || first == BONE_TOKEN_TRUE
+        || first == BONE_TOKEN_FALSE || first == BONE_TOKEN_MINUS;
+}
+
 static BoneStatementId bone_parser_statement(BoneParser *parser) {
     BoneToken start = bone_parser_current(parser);
     if ((parser->contract_context != BONE_PARSER_CONTRACT_NONE || parser->quantifier_body)
@@ -2764,11 +2780,26 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
     if (bone_parser_kind(parser) == BONE_TOKEN_LET
         || bone_parser_kind(parser) == BONE_TOKEN_VAR) {
         bool mutable = bone_parser_kind(parser) == BONE_TOKEN_VAR;
-        bone_parser_advance(parser);
+        BoneToken keyword = bone_parser_advance(parser);
         BoneToken name = bone_parser_current(parser);
-        bone_parser_expect(parser, BONE_TOKEN_IDENTIFIER,
-            mutable ? "expected a binding name after 'var'"
-                    : "expected a binding name after 'let'");
+        BonePatternId pattern = BONE_AST_NONE;
+        if (bone_parser_at_let_pattern(parser)) {
+            /* At the top of a `let` pattern a bare name binds. */
+            pattern = bone_parser_pattern_depth(parser, 0, true);
+            if (mutable && pattern != BONE_AST_NONE) {
+                bone_diagnostics_add(parser->diagnostics, "BONE-PARSE-032",
+                    BONE_SEVERITY_ERROR,
+                    (BoneSpan){keyword.span.start,
+                        parser->tree->patterns[pattern].span.end},
+                    "'var' declares one name; destructure with 'let' and copy "
+                    "the parts into a 'var'");
+            }
+            name.span = (BoneSpan){0};
+        } else {
+            bone_parser_expect(parser, BONE_TOKEN_IDENTIFIER,
+                mutable ? "expected a binding name after 'var'"
+                        : "expected a binding name after 'let'");
+        }
         BoneExprId value = BONE_AST_NONE;
         BoneTypeId type_id = BONE_AST_NONE;
         BoneSpan type_span = {0};
@@ -2787,10 +2818,12 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
         statement.as.let_statement.name = name.span;
         statement.as.let_statement.value = value;
         statement.as.let_statement.type_id = type_id;
+        statement.as.let_statement.pattern = pattern;
         statement.span = (BoneSpan){
             .start = start.span.start,
             .end = value != BONE_AST_NONE ? parser->tree->expressions[value].span.end
                 : type_id != BONE_AST_NONE ? type_span.end
+                : pattern != BONE_AST_NONE ? parser->tree->patterns[pattern].span.end
                 : name.span.end,
         };
     } else if (bone_parser_match(parser, BONE_TOKEN_PANIC)) {

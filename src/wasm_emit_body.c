@@ -2029,11 +2029,45 @@ static BoneWasmExpr lower_assignment(BoneWasmFunction *function,
     return sequence(function, &list, BinaryenTypeNone());
 }
 
+/*
+ * A destructuring `let`: the value is evaluated once into a local and matched
+ * against the pattern, whose bindings are set once every test has passed.
+ */
+static BoneWasmExpr lower_let_pattern(BoneWasmFunction *function,
+    const BoneIrStatement *statement) {
+    BinaryenModuleRef module = module_of(function);
+    char done[24];
+    char miss[24];
+    label(function, "let", done, sizeof(done));
+    label(function, "miss", miss, sizeof(miss));
+    BinaryenIndex subject = new_local(function);
+    BoneWasmExprList tests = {0};
+    BoneWasmExprList bindings = {0};
+    push(function, &tests, set(function, subject,
+        lower_expression(function, statement->expression)));
+    lower_pattern(function, statement->pattern, subject, miss, &tests, &bindings);
+    for (size_t binding = 0; binding < bindings.count; ++binding) {
+        push(function, &tests, bindings.items[binding]);
+    }
+    bone_wasm_list_free(&bindings);
+    push(function, &tests, BinaryenBreak(module, done, NULL, NULL));
+    BoneWasmExpr matched = BinaryenBlock(module, miss, tests.items,
+        (BinaryenIndex)tests.count, BinaryenTypeNone());
+    bone_wasm_list_free(&tests);
+    BoneWasmExpr children[2] = {
+        matched,
+        fail(function, BONE_INTERPRETER_NO_MATCH, statement->span,
+            "let pattern did not match"),
+    };
+    return BinaryenBlock(module, done, children, 2, BinaryenTypeNone());
+}
+
 static BoneWasmExpr lower_statement(BoneWasmFunction *function,
     const BoneIrStatement *statement) {
     BinaryenModuleRef module = module_of(function);
     switch (statement->kind) {
         case BONE_IR_STATEMENT_LET: {
+            if (statement->pattern != BONE_IR_NONE) return lower_let_pattern(function, statement);
             /* A `var` that can hold a list or map starts with a token of
                its own, under which nothing is its to write yet, and a text
                `var` with no room to grow its text. */

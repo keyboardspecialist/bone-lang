@@ -1839,6 +1839,23 @@ static bool bone_ir_lower_place(
     return bone_ir_append_place(lowerer, place, &output->as.place);
 }
 
+/* Adds the locals a destructuring `let` binds to its block's cleanup. */
+static bool bone_ir_pattern_cleanup(
+    BoneIrLowerer *lowerer, BonePatternId id, size_t *count
+) {
+    const BonePattern *pattern = &lowerer->syntax->patterns[id];
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        if (!bone_ir_append_cleanup_local(lowerer, lowerer->pattern_locals[id])) return false;
+        ++*count;
+    }
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = lowerer->syntax->pattern_bindings[child].next) {
+        if (!bone_ir_pattern_cleanup(lowerer,
+                lowerer->syntax->pattern_bindings[child].pattern, count)) return false;
+    }
+    return true;
+}
+
 static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
     size_t count = lowerer->syntax->expression_count;
     if (count != 0) {
@@ -2062,10 +2079,15 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                 while (statement != BONE_AST_NONE) {
                     if (!bone_ir_append_statement_id(lowerer, statement)) return false;
                     ++output->as.block.statements.count;
-                    if (lowerer->syntax->statements[statement].kind
-                            == BONE_STATEMENT_LET
-                        || lowerer->syntax->statements[statement].kind
-                            == BONE_STATEMENT_VAR) {
+                    const BoneStatement *entry = &lowerer->syntax->statements[statement];
+                    if ((entry->kind == BONE_STATEMENT_LET
+                            || entry->kind == BONE_STATEMENT_VAR)
+                        && entry->as.let_statement.pattern != BONE_AST_NONE) {
+                        if (!bone_ir_pattern_cleanup(lowerer,
+                                entry->as.let_statement.pattern,
+                                &output->as.block.cleanup.count)) return false;
+                    } else if (entry->kind == BONE_STATEMENT_LET
+                        || entry->kind == BONE_STATEMENT_VAR) {
                         BoneIrLocalId local = lowerer->binding_locals[statement];
                         if (!bone_ir_append_cleanup_local(lowerer, local)) return false;
                         ++output->as.block.cleanup.count;
@@ -2213,8 +2235,9 @@ static bool bone_ir_lower_pattern(
 static bool bone_ir_collect_pattern_bindings(
     BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm
 ) {
-    const BoneIrPattern *pattern = &lowerer->ir->patterns[id];
+    BoneIrPattern *pattern = &lowerer->ir->patterns[id];
     if (pattern->kind == BONE_IR_PATTERN_BINDING) {
+        pattern->slot = arm->bindings.count;
         if (!bone_ir_append_root(lowerer, pattern->binding)
             || !bone_ir_append_cleanup_local(lowerer, pattern->binding)) return false;
         ++arm->bindings.count;
@@ -2257,10 +2280,24 @@ static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
         output->expression = BONE_IR_NONE;
         output->condition = BONE_IR_NONE;
         output->operator_kind = BONE_TOKEN_EOF;
+        output->pattern = BONE_IR_NONE;
         if (source->kind == BONE_STATEMENT_LET || source->kind == BONE_STATEMENT_VAR) {
             output->kind = BONE_IR_STATEMENT_LET;
             output->expression = source->as.let_statement.value;
-            output->local = lowerer->binding_locals[index];
+            if (source->as.let_statement.pattern == BONE_AST_NONE) {
+                output->local = lowerer->binding_locals[index];
+                continue;
+            }
+            /* The block the statement is in releases what it binds. */
+            BoneIrArm bound = {
+                .bindings = {lowerer->ir->root_count, 0},
+                .cleanup = {lowerer->ir->cleanup_local_count, 0},
+            };
+            if (!bone_ir_lower_pattern(lowerer, source->as.let_statement.pattern,
+                    &output->pattern)
+                || !bone_ir_collect_pattern_bindings(lowerer, output->pattern,
+                    &bound)) return false;
+            output->bindings = bound.bindings;
         } else if (source->kind == BONE_STATEMENT_ASSIGNMENT) {
             output->kind = BONE_IR_STATEMENT_ASSIGNMENT;
             output->target = source->as.assignment.target;

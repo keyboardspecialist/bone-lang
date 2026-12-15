@@ -3490,6 +3490,50 @@ static void test_iteration_words_are_names(void) {
     data_parse_close(&parse);
 }
 
+/* The pattern of the `let` at a position in the body of the first item. */
+static const BonePattern *data_let_pattern(const DataParse *parse, size_t position) {
+    const BoneStatement *statement = data_statement(parse, position);
+    if (statement == NULL || statement->kind != BONE_STATEMENT_LET
+        || statement->as.let_statement.pattern >= parse->tree.pattern_count) return NULL;
+    return &parse->tree.patterns[statement->as.let_statement.pattern];
+}
+
+static void test_destructuring_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module shapes\n"
+        "function f(p: (Int64, Int64), q: Point, o: Wrapped) -> () {\n"
+        "    let (a, b) = p\n"
+        "    let Point { x, y = _ } = q\n"
+        "    let wrapped(v): Wrapped = o\n"
+        "    let c = a\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BonePattern *tuple = data_let_pattern(&parse, 0);
+    CHECK(tuple != NULL && tuple->kind == BONE_PATTERN_TUPLE);
+    if (tuple != NULL) {
+        CHECK(span_text_equal(&parse.source, tuple->span, "(a, b)"));
+        const BonePattern *first = &parse.tree.patterns[
+            parse.tree.pattern_bindings[tuple->first_binding].pattern];
+        CHECK(first->kind == BONE_PATTERN_BINDING);
+    }
+    const BonePattern *record = data_let_pattern(&parse, 1);
+    CHECK(record != NULL && record->kind == BONE_PATTERN_RECORD);
+    const BonePattern *variant = data_let_pattern(&parse, 2);
+    CHECK(variant != NULL && variant->kind == BONE_PATTERN_VARIANT);
+    const BoneStatement *typed = data_statement(&parse, 2);
+    CHECK(typed != NULL && typed->as.let_statement.type_id != BONE_AST_NONE);
+    const BoneStatement *plain = data_statement(&parse, 3);
+    CHECK(plain != NULL && plain->as.let_statement.pattern == BONE_AST_NONE);
+    CHECK(plain != NULL && span_text_equal(&parse.source, plain->as.let_statement.name, "c"));
+    data_parse_close(&parse);
+
+    CHECK(parse_has_code("module bad\nfunction f(p: (Int64, Int64)) -> () { var (a, b) = p }\n",
+        "BONE-PARSE-032"));
+    CHECK(parse_has_code("module bad\nfunction f(q: Point) -> () { var Point { x } = q }\n",
+        "BONE-PARSE-032"));
+}
+
 int main(void) {
     test_type_declaration_syntax();
     test_refined_fails_syntax();
@@ -3549,6 +3593,7 @@ int main(void) {
     test_for_statement_syntax();
     test_quantifier_syntax();
     test_iteration_words_are_names();
+    test_destructuring_syntax();
     if (failures != 0) {
         fprintf(stderr, "%d frontend test failure(s)\n", failures);
         return 1;

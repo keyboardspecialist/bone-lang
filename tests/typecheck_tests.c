@@ -3365,6 +3365,49 @@ static void test_inout_call_marker(void) {
         "before a whole argument", "inout");
 }
 
+static void test_destructuring_let(void) {
+    static const char valid[] =
+        "module m\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "enum Single { only(value: Int64), }\n"
+        "function f(p: (Int64, (Bool, Text)), q: Point, s: Single) -> Int64 {\n"
+        "    let (a, (_, _)) = p\n"
+        "    let Point { x, y = b } = q\n"
+        "    let only(v) = s\n"
+        "    let (c, d): (Int64, Int64) = (x, b)\n"
+        "    return a + x + b + v + c + d\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, valid));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* A pattern that can fail to match names where it stands. */
+    static const char refutable[] =
+        "module m\n"
+        "function f(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {\n"
+        "    let some(x) = o\n"
+        "    let (y, true) = p\n"
+        "    return x + y\n"
+        "}\n";
+    CHECK(compile_source(&compilation, refutable));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-004", "some(x)"));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-004", "(y, true)"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-004") == 2);
+    free_compilation(&compilation);
+
+    /* The names are typed from the value; a wrong use is reported once. */
+    static const char mistyped[] =
+        "module m\n"
+        "function f(p: (Int64, Text)) -> Int64 {\n"
+        "    let (n, t) = p\n"
+        "    return t\n"
+        "}\n";
+    CHECK(compile_source(&compilation, mistyped));
+    CHECK(has_diagnostic(&compilation, "BONE-TYPE-004"));
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_variant_test_diagnostics();
     test_tuple_types_expressions_and_projections();
@@ -3450,6 +3493,7 @@ int main(void) {
     test_recover_success_arm_types();
     test_collection_and_iteration_types();
     test_collection_and_iteration_diagnostics();
+    test_destructuring_let();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

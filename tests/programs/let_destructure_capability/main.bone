@@ -1,0 +1,27 @@
+module programs.let_destructure_capability
+
+// A destructuring `let` uses its value as `let x = e` does: a capability in a
+// `_` position is not bound, and the whole local it came from is moved. Read
+// the data parts of such a local by field, which keeps it usable.
+
+record Holder {
+    configuration: capability Configuration,
+    count: Int64,
+}
+
+@entry
+public function launch(
+    console: capability Console,
+    configuration: capability Configuration,
+) -> ()
+effects {
+    configuration.read<configuration>
+    console.write<console>
+}
+{
+    let holder = Holder { configuration = configuration, count = 3 }
+    let n = holder.count
+    let again = holder
+    let Holder { configuration = _, count } = again
+    console.write(to_text(n + count) + "\n")
+}

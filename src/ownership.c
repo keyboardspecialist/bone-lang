@@ -680,9 +680,18 @@ static bool analyze_statement(Ownership *analysis, const BoneIrStatement *statem
         case BONE_IR_STATEMENT_LET:
             if (!analyze_expression(analysis, statement->expression, moved,
                     BONE_ACCESS_OWNED, reachable)) return false;
-            bool *state = *reachable
-                ? moved_state(analysis, moved, statement->local) : NULL;
-            if (state != NULL) *state = false;
+            if (statement->pattern == BONE_IR_NONE) {
+                bool *state = *reachable
+                    ? moved_state(analysis, moved, statement->local) : NULL;
+                if (state != NULL) *state = false;
+                return true;
+            }
+            for (size_t index = 0; *reachable && index < statement->bindings.count;
+                ++index) {
+                bool *state = moved_state(analysis, moved,
+                    analysis->ir->roots[statement->bindings.offset + index]);
+                if (state != NULL) *state = false;
+            }
             return true;
         default:
             return analyze_expression(analysis, statement->expression, moved,
