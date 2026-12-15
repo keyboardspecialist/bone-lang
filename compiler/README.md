@@ -3,9 +3,10 @@
 The start of Bone's compiler written in Bone (ROADMAP, "Now: self-hosting",
 step 2): a lexer and a recursive-descent parser for the whole
 grammar, which build a syntax tree of Bone enums and records with byte spans,
-and the name resolution that follows them. They follow the C front end
-(`src/lexer.c`, `src/parser.c`, `src/package.c`, `src/hir.c`) closely, so
-that the two accept the same files and report the same errors.
+the name resolution that follows them, and the first stage of the type
+checker. They follow the C front end (`src/lexer.c`, `src/parser.c`,
+`src/package.c`, `src/hir.c`, `src/typecheck.c`) closely, so that the two
+accept the same files and report the same errors.
 
 - `lexer.bone` (`lexer`): the token kinds of `include/bone/token.h`,
   `token_at` and `lex`, which returns the tokens and every error of the
@@ -41,8 +42,22 @@ that the two accept the same files and report the same errors.
   `BONE-RESOLVE`, `BONE-ENTRY`, `BONE-IDENTITY` and `BONE-MATCH-003`
   diagnostics. Names are looked up innermost binding first, then the
   declarations of the module, the file's imports and the public prelude.
-- `check.bone` (`check`): `check_paths`, the `--resolve` and `--references`
-  modes of the entry.
+- `types.bone` (`types`): `Ty`, the type of a value as the checker knows
+  it, and the operations on types that need no checker: substitution,
+  equality up to unknowns, effect atoms.
+- `typecheck.bone` (`typecheck`): `check_types`, which runs the phases of
+  `bone_type_check` in the same order: declarations, written types,
+  traits and implementations, contracts, bodies (callees first, then
+  reported in declaration order), inferred errors, and the checks after the
+  bodies. It returns the diagnostics and the type of each expression and
+  local. Beside it `type_rules.bone` (written types, assignability, traits,
+  method lookup), `type_expressions.bone` (expressions), `type_calls.bone`
+  (calls, constructions, error sets), `type_blocks.bone` (blocks, bindings,
+  `match`, patterns, `try`, contracts, settling errors) and
+  `type_survey.bone` (the walk that finds lambdas, calls and names before
+  the bodies are checked).
+- `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
+  `--types` and `--typed` modes of the entry.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines
@@ -50,6 +65,9 @@ that the two accept the same files and report the same errors.
   each named package directory or file instead and prints `@@ path load
   MESSAGE`, `@@ path parse N` or `@@ path resolve N` and the errors;
   `--references` adds `@@ path references N` and every resolved name.
+  `--types` checks the types of each build that resolves and prints `@@
+  path types N` and the errors; `--typed` adds `@@ path typed N` and the
+  type of each expression and local outside the prelude.
   The prelude is read from a second directory, `prelude`, which holds
   `prelude.bone` (`src/` in this repository): the C compiler embeds the
   prelude, but a Bone program can only read what it is granted.
@@ -63,6 +81,7 @@ that the two accept the same files and report the same errors.
 bone run compiler --dir=source=. --dir=prelude=src -- examples/json/main.bone
 bone run --wasm compiler --dir=source=. --dir=prelude=src -- compiler/parser.bone compiler/syntax.bone
 bone run --wasm compiler --dir=source=. --dir=prelude=src -- --resolve compiler examples/json
+bone run --wasm compiler --dir=source=. --dir=prelude=src -- --types compiler examples/json
 bone test compiler
 ```
 
@@ -97,6 +116,49 @@ fails); the limit of 256 nested expressions on resolution
 and dependencies given as absolute paths or paths outside the directory
 `source`, which `load` cannot read.
 
+## The type checker
+
+`src/typecheck.c` is ported in four stages, each checked against the C
+compiler before the next begins:
+
+1. Types of declarations and expressions: written types, traits and
+   implementations, calls and inference, records and enums, blocks and
+   bindings, patterns as far as they bind and type their names, contracts,
+   and the errors a function can fail with (`fail`, `try`, recover arms,
+   `fails` clauses). Done.
+2. `match`: exhaustiveness, unreachable arms and alternatives, `is` tests
+   that always hold, and the limits of that analysis (`BONE-MATCH-001`
+   for those, `BONE-MATCH-002`, `BONE-MATCH-004`, `BONE-FAIL-005`).
+3. Effects and capabilities: where a failure may occur and whether it is
+   declared or handled (`BONE-FAIL-001` to `-004`, `-008`, `-009`), and the
+   authority of capability values (`BONE-AUTHORITY-001` and the
+   `BONE-TYPE-015` authority messages); then `src/effectcheck.c`.
+4. Contracts and ownership: `src/contract.c` and what `src/ir.c` checks,
+   such as `BONE-TYPE-043`.
+
+Stage 1 reports everything the C type checker reports except what the
+later stages list. Where a decision of stage 1 depends on stage 2 (whether
+the pattern of `let … else` always matches), it takes the patterns that
+match every value as the C analysis does and leaves the rest to stage 2.
+Stage 2 should port `bone_type_match_useful` and the coverage of patterns,
+and replace `irrefutable` in `type_blocks.bone` with it.
+
+`tests/compiler_typecheck.py` (CTest `compiler_typecheck`, label `slow`)
+checks every file and package of the corpus, and three altered copies of
+the trees (the first `use` line removed, the first `Int64` written `Bool`,
+the first `true` written as a text), with both checkers. Of the units the C
+compiler resolves: (a) when the C type checker reports nothing, the Bone one
+must report nothing: 2909 of 2909 agree; (b) when every C error is in the
+scope of stage 1, the Bone checker must report the same errors in order:
+1806 of 1806 agree; (c) 212 units have errors of later stages, and in each
+the Bone errors are the C errors without those. For each of the 450 packages
+the C compiler accepts, the type of each of 142205 expressions and 14478
+locals agrees with `bone inspect` (which shows type parameters, operations
+and trait methods by kind only). With a Release build on macOS x86-64,
+loading, resolving and checking the types of this package takes 1.0 s in
+WebAssembly (0.6 s without the types) and 15 s in the interpreter (5 s
+without); `bone check compiler` takes 0.07 s for every phase.
+
 ## Notes on writing it in Bone
 
 - Keywords cannot name a variant, a field, a parameter or a local, so the
@@ -130,3 +192,11 @@ and dependencies given as absolute paths or paths outside the directory
   bindings) or take the whole record (`loop_clauses`).
 - A call may not read a field of a value it also takes `inout`, so the
   resolver binds `r.top` and the like to a `let` before such a call.
+- The type checker keys what it learns of an expression by its file and
+  the span the C compiler gives it, which leaves out parentheses and starts
+  a call, a field or an index at its left operand, so that diagnostics and
+  inspected types line up with the C compiler's.
+- Bindings cannot be named like a variant of the type matched on, so a
+  pattern over `Ty` binds `failure` where `error` would read best.
+- A line that starts with `(` continues the expression before it as a call,
+  so a tuple a block ends with is bound to a name first.
