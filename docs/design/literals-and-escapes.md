@@ -3,6 +3,16 @@
 Status: draft for the owner's approval, 2026-12-15. No compiler code lands
 before the rules in section 3 are approved.
 
+> **Owner's decisions, 2026-12-15.** All recommendations in §4 are accepted
+> except decision 5: raw and multi-line text uses the C++ form instead of `\\`
+> text lines. `R"(…)"`, or `R"delim(…)delim"` with a delimiter of up to 16
+> characters (no spaces, parentheses or backslashes), holds every byte between
+> the parentheses verbatim, line breaks included (a CRLF in the file is read
+> as LF), with no escapes and no indentation stripped. The formatter never
+> changes its contents. The sections below that describe `\\` text lines are
+> superseded by this note; the implementation records the final rules in the
+> specification.
+
 ## 1. Summary
 
 - **Character literals.** `'a'`, `'"'`, `'\n'`, `'é'`, `'\u{1F600}'` are
