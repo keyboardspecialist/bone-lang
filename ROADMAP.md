@@ -157,6 +157,10 @@ Bone's own compiler.
    formatter, and the like.
 3. The front end in Bone: lexer, parser and checks, compared with the C
    compiler on every program of the corpus (tokens, trees, diagnostics).
+   Started: `compiler/` holds the lexer and the parser. On every file of the
+   corpus and the examples, and on altered copies, its tree printed back as
+   source is what `bone fmt` prints, and its first error is the C
+   compiler's (`tests/compiler_front_end.py`). The checks are next.
 4. A back end in Bone that writes WebAssembly binaries directly, without
    Binaryen. Bootstrap: the C compiler builds the Bone compiler to Wasm,
    which rebuilds itself until the output stops changing.

@@ -1,0 +1,211 @@
+module parser
+
+use lexer.{Diagnostic, Kind, Lexed, Token, is_trivia, kind_name, lex}
+use syntax.{File, Span}
+
+/// Which contract clause is being parsed, which decides where `result` and
+/// `old` may be written and how a `fails` line reads.
+enum Context { outside, precondition, postcondition, failure }
+
+/// The state of a parse. The parser reads the significant tokens of a source,
+/// layout and comments left out, the last one `eof`. The rest says where the
+/// parse is, as the fields of the C parser's state (`src/parser.c`) do.
+record Parser {
+    text: Text,
+    source: Bytes,
+    tokens: List<Token>,
+    /// The index of the current token.
+    at: Int64,
+    context: Context,
+    /// One past the index of an `if` that begins an expression statement and
+    /// may therefore leave out `else`; 0 when there is none.
+    statement_if: Int64,
+    /// One past the index of the first token of the value of the `match` or
+    /// `recover` arm being parsed; 0 outside an arm value.
+    arm_value_start: Int64,
+    suppress_record_literal: Bool,
+    /// Parsing the pattern of an `is` test where a record literal is
+    /// suppressed: a `{` after its name is the block that follows.
+    suppress_record_pattern: Bool,
+    /// In the body of a quantifier, the statements that stop or repeat are
+    /// not allowed.
+    quantifier_body: Bool,
+    /// The declaration is annotated `@intrinsic`: a function has no body.
+    intrinsic: Bool,
+    /// Inside a capability that implements an interface.
+    implementing_interface: Bool,
+    /// The index of the first token of the call argument being parsed, and
+    /// the span of the operand of an `inout` written there with the span of
+    /// its marker.
+    argument_start: Int64,
+    marked: Option<Span>,
+    marker: Span,
+    /// Parsing a lambda written in a contract clause.
+    lambda_in_contract: Bool,
+    loop_depth: Int64,
+    expression_depth: Int64,
+    type_depth: Int64,
+}
+
+/// A bound on how deep the parser's functions call one another, far above
+/// what the nesting limits on expressions, types and patterns allow: the
+/// measure of every recursive function is `deepest() - depth`.
+function deepest() -> Int64 effects { pure } {
+    return 1_000_000
+}
+
+function new_parser(text: Text, source: Bytes, tokens: List<Token>) -> Parser effects { pure } {
+    var significant: List<Token> = []
+    for token in tokens {
+        if !is_trivia(token.kind) { significant += [token] }
+    }
+    significant += [Token { kind = Kind.eof, start = length(source), end = length(source) }]
+    return Parser {
+        text,
+        source,
+        tokens = significant,
+        at = 0,
+        context = Context.outside,
+        statement_if = 0,
+        arm_value_start = 0,
+        suppress_record_literal = false,
+        suppress_record_pattern = false,
+        quantifier_body = false,
+        intrinsic = false,
+        implementing_interface = false,
+        argument_start = -1,
+        marked = Option.none,
+        marker = Span { start = 0, end = 0 },
+        lambda_in_contract = false,
+        loop_depth = 0,
+        expression_depth = 0,
+        type_depth = 0,
+    }
+}
+
+/// Parses a source file, or fails with the first error in it, as the C
+/// compiler reports it: an error of the lexer first, then of the parser.
+public function parse(source: Bytes) -> File
+effects { fails<Diagnostic> }
+{
+    let some(text) = to_text(source) else {
+        fail Diagnostic { code = "BONE-LEX-001", start = 0, message = "the source is not UTF-8" }
+    }
+    let Lexed { tokens, error } = lex(source)
+    if error is some(_) {
+        let some(first) = error else { unreachable }
+        fail first
+    }
+    var p = new_parser(text, source, tokens)
+    return try parse_file(inout p)
+}
+
+// The tokens.
+
+function current(p: Parser) -> Token effects { pure } {
+    return p.tokens[p.at]
+}
+
+function kind(p: Parser) -> Kind effects { pure } {
+    return p.tokens[p.at].kind
+}
+
+/// The kind of the token distance after the current one.
+function peek(p: Parser, distance: Int64) -> Kind effects { pure } {
+    let index = p.at + distance
+    if index >= length(p.tokens) { return Kind.eof }
+    return p.tokens[index].kind
+}
+
+/// The token before the current one: the last one consumed.
+function previous(p: Parser) -> Token effects { pure } {
+    return p.tokens[p.at - 1]
+}
+
+function advance(p: inout Parser) -> Token effects { pure } {
+    let token = p.tokens[p.at]
+    if token.kind != Kind.eof { p.at += 1 }
+    return token
+}
+
+/// Consumes the current token when it is of kind k.
+function accept(p: inout Parser, k: Kind) -> Bool effects { pure } {
+    if p.tokens[p.at].kind != k { return false }
+    p.at += 1
+    return true
+}
+
+/// Whether token is the identifier word.
+function is_word(p: Parser, token: Token, word: Text) -> Bool effects { pure } {
+    return token.kind == Kind.identifier && token.end - token.start == byte_length(word)
+    && matches_at(p.text, token.start, word)
+}
+
+/// Whether the token distance after the current one is the identifier word.
+function peek_word(p: Parser, distance: Int64, word: Text) -> Bool effects { pure } {
+    let index = p.at + distance
+    return index < length(p.tokens) && is_word(p, p.tokens[index], word)
+}
+
+function span_of(token: Token) -> Span effects { pure } {
+    return Span { start = token.start, end = token.end }
+}
+
+/// Whether a line break lies between the offsets start and end.
+function line_break(p: Parser, start: Int64, end: Int64) -> Bool effects { pure } {
+    var at = start
+    while at < end decreases { end - at } {
+        if p.source[at] is 0x0A | 0x0D { return true }
+        at += 1
+    }
+    return false
+}
+
+// Errors.
+
+/// An error at token, whose message names what was found there.
+function found(code: Text, token: Token, message: Text) -> Diagnostic effects { pure } {
+    return Diagnostic { code, start = token.start, message = message + "; found " + kind_name(token.kind) }
+}
+
+/// An error at an offset, whose message is as given.
+function error_at(code: Text, start: Int64, message: Text) -> Diagnostic effects { pure } {
+    return Diagnostic { code, start, message }
+}
+
+/// Consumes a token of kind k, or fails with BONE-PARSE-001 and message.
+function expect(p: inout Parser, k: Kind, message: Text) -> Token
+effects { fails<Diagnostic> }
+{
+    let token = p.tokens[p.at]
+    if token.kind != k { fail found("BONE-PARSE-001", token, message) }
+    p.at += 1
+    return token
+}
+
+/// Consumes the identifier word, or fails with BONE-PARSE-016.
+function expect_word(p: inout Parser, word: Text, message: Text) -> Token
+effects { fails<Diagnostic> }
+{
+    let token = current(p)
+    if !is_word(p, token, word) { fail found("BONE-PARSE-016", token, message) }
+    p.at += 1
+    return token
+}
+
+/// A path, `a.b.c`: its components.
+function path(p: inout Parser, description: Text) -> List<Span>
+effects { fails<Diagnostic> }
+{
+    var components = [span_of(try expect(inout p, Kind.identifier, description))]
+    while accept(inout p, Kind.dot) decreases { length(p.tokens) - p.at } {
+        components += [span_of(try expect(inout p, Kind.identifier, "expected a path component after '.'"))]
+    }
+    return components
+}
+
+/// Whether a kind begins a declaration.
+function is_declaration_start(k: Kind) -> Bool effects { pure } {
+    return k is at | public_ | private_ | record_ | enum_ | type_ | capability_ | trait_
+    | implementation_ | function_ | test_
+}

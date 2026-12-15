@@ -469,6 +469,13 @@ if(BUILD_TESTING)
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
             --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
             ${BONE_LEXER_EXAMPLE_WASM})
+    # compiler/, the front end in Bone, against bone fmt and the C parser's
+    # diagnostics on every corpus file.
+    bone_add_test(compiler_tests LABELS cli
+        COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
+    bone_add_test(compiler_front_end LABELS cli slow
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_front_end.py
+            --bone $<TARGET_FILE:bone> ${BONE_LEXER_EXAMPLE_WASM})
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.
     bone_add_test(json_example LABELS cli slow

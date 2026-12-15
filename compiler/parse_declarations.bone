@@ -1,0 +1,602 @@
+module parser
+
+use lexer.{Diagnostic, Kind, Token}
+use syntax.{
+    Annotation,
+    Block,
+    Clause,
+    Declaration,
+    Definition,
+    Expr,
+    FailsLine,
+    Field,
+    File,
+    Function,
+    GenericParameter,
+    Import,
+    Item,
+    Mode,
+    Parameter,
+    Span,
+    Type,
+    Variant,
+    Visibility,
+}
+
+/// A whole file: `module`, `use` lines, declarations.
+function parse_file(p: inout Parser) -> File effects { fails<Diagnostic> } {
+    if !accept(inout p, Kind.module_) {
+        fail found("BONE-PARSE-004", current(p), "a Bone source file must begin with a module declaration")
+    }
+    let module_path = try path(inout p, "expected a module path")
+    var imports: List<Import> = []
+    while accept(inout p, Kind.use_) decreases { length(p.tokens) - p.at } {
+        imports += [try use_line(inout p)]
+    }
+    var declarations: List<Declaration> = []
+    while kind(p) != Kind.eof decreases { length(p.tokens) - p.at } {
+        declarations += [try declaration(inout p)]
+    }
+    return File { module_path, imports, declarations }
+}
+
+/// `use a.b.C` or `use a.b.{C, D}`, after `use`.
+function use_line(p: inout Parser) -> Import effects { fails<Diagnostic> } {
+    let first = try expect(inout p, Kind.identifier, "expected an import path")
+    var components = [span_of(first)]
+    while accept(inout p, Kind.dot) decreases { length(p.tokens) - p.at } {
+        if kind(p) == Kind.left_brace { return Import { path = components, group = Option.some(try use_group(inout p)) } }
+        components += [span_of(try expect(inout p, Kind.identifier, "expected a path component after '.'"))]
+    }
+    if length(components) == 1 {
+        fail found("BONE-PARSE-001", first, "an import path must include a module and symbol")
+    }
+    return Import { path = components, group = Option.none }
+}
+
+/// The names of `{C, D}` in `use a.b.{C, D}`, from its `{`.
+function use_group(p: inout Parser) -> List<Span> effects { fails<Diagnostic> } {
+    advance(inout p)
+    if kind(p) == Kind.right_brace {
+        fail found("BONE-PARSE-001", current(p), "an import group must name at least one declaration")
+    }
+    var names: List<Span> = []
+    loop decreases { length(p.tokens) - p.at } {
+        names += [span_of(try expect(inout p, Kind.identifier, "expected a declaration name in the import group"))]
+        if accept(inout p, Kind.right_brace) { break }
+        try expect(inout p, Kind.comma, "expected ',' or '}' in the import group")
+        if accept(inout p, Kind.right_brace) { break }
+    }
+    return names
+}
+
+/// `@name` or `@name("text")`, at the `@`.
+function annotation(p: inout Parser) -> Annotation effects { fails<Diagnostic> } {
+    advance(inout p)
+    let name = try expect(inout p, Kind.identifier, "expected an annotation name")
+    if is_word(p, name, "entry") {
+        if kind(p) == Kind.left_paren {
+            fail error_at("BONE-PARSE-025", current(p).start, "@entry does not accept arguments")
+        }
+        return Annotation { name = span_of(name), argument = Option.none }
+    }
+    try expect(inout p, Kind.left_paren, "expected '(' after annotation name")
+    let argument = try expect(inout p, Kind.text, "expected a string annotation argument")
+    try expect(inout p, Kind.right_paren, "expected ')' after annotation")
+    return Annotation { name = span_of(name), argument = Option.some(span_of(argument)) }
+}
+
+function declaration(p: inout Parser) -> Declaration effects { fails<Diagnostic> } {
+    let start = current(p).start
+    var annotations: List<Annotation> = []
+    var stable = false
+    var entry = false
+    var intrinsic: Option<Span> = Option.none
+    while kind(p) == Kind.at decreases { length(p.tokens) - p.at } {
+        let written = try annotation(inout p)
+        let named = slice(p.text, written.name.start, written.name.end)
+        if named == "entry" {
+            if entry {
+                fail error_at("BONE-PARSE-026", written.name.start,
+                    "a declaration may have only one @entry annotation")
+            }
+            entry = true
+        } else if named == "stable" || named == "intrinsic" {
+            match written.argument {
+                some(argument) => {
+                    if named == "stable" {
+                        if stable {
+                            fail error_at("BONE-PARSE-020", argument.start,
+                                "a declaration may have only one @stable annotation")
+                        }
+                        stable = true
+                    } else {
+                        if intrinsic is some(_) {
+                            fail error_at("BONE-PARSE-020", argument.start,
+                                "a declaration may have only one @intrinsic annotation")
+                        }
+                        intrinsic = Option.some(argument)
+                    }
+                }
+                none => ()
+            }
+        }
+        annotations += [written]
+    }
+    p.intrinsic = intrinsic is some(_)
+    let visibility = if accept(inout p, Kind.public_) {
+        Visibility.exported
+    } else if accept(inout p, Kind.private_) {
+        Visibility.hidden
+    } else {
+        Visibility.unstated
+    }
+    let k = kind(p)
+    let item = match k {
+        type_ => if p.intrinsic { try intrinsic_type(inout p) } else { try type_declaration(inout p) }
+        record_ => try record_declaration(inout p)
+        enum_ => try enum_declaration(inout p)
+        capability_ => try capability_declaration(inout p)
+        trait_ | implementation_ => try trait_like(inout p, k == Kind.implementation_)
+        function_ => Item.function_item(try function_declaration(inout p, false, false, false))
+        test_ => {
+            advance(inout p)
+            if stable || entry || visibility != Visibility.unstated {
+                fail error_at("BONE-PARSE-021", start,
+                    "test declarations do not accept annotations or modifiers")
+            }
+            let label = try expect(inout p, Kind.text, "expected a test label string")
+            Item.test_item(span_of(label), try expression(inout p, 0, 1))
+        }
+        _ => { fail found("BONE-PARSE-003", current(p), "expected a declaration") }
+    }
+    match intrinsic {
+        some(argument) => {
+            if !(item is function_item(_) || k == Kind.type_) {
+                fail error_at("BONE-PARSE-028", argument.start,
+                    "@intrinsic applies only to a function or to a type the compiler provides")
+            }
+        }
+        none => ()
+    }
+    p.intrinsic = false
+    return Declaration {
+        span = Span { start, end = previous(p).end },
+        annotations,
+        visibility,
+        item,
+    }
+}
+
+/// `<T, U: Trait, effects E>` after a declaration's name, or nothing.
+function generic_parameters(p: inout Parser, type_supported: Bool, effect_supported: Bool)
+-> List<GenericParameter>
+effects { fails<Diagnostic> }
+{
+    var parameters: List<GenericParameter> = []
+    if !accept(inout p, Kind.less) { return parameters }
+    if !type_supported && !effect_supported {
+        fail found("BONE-PARSE-018", previous(p), "generic parameters are unsupported on this declaration")
+    }
+    if accept(inout p, Kind.greater) {
+        fail found("BONE-PARSE-018", previous(p), "generic parameter lists cannot be empty")
+    }
+    var saw_effect = false
+    loop decreases { length(p.tokens) - p.at } {
+        let is_effect = accept(inout p, Kind.effects_)
+        if is_effect && saw_effect {
+            fail found("BONE-PARSE-018", current(p), "only one effect parameter is supported")
+        }
+        if !is_effect && saw_effect {
+            fail found("BONE-PARSE-018", current(p), "type parameters must precede the effect parameter")
+        }
+        let name = try expect(inout p, Kind.identifier, "expected a generic parameter name")
+        if is_word(p, name, "_") {
+            fail found("BONE-PARSE-018", name, "'_' is not a generic parameter name")
+        }
+        var bound: Option<Span> = Option.none
+        if accept(inout p, Kind.colon) {
+            let bound_name = try expect(inout p, Kind.identifier, "expected a trait name after ':'")
+            if is_effect || !type_supported || !effect_supported {
+                fail found("BONE-PARSE-018", bound_name,
+                    "trait bounds are supported only on free-function type parameters")
+            }
+            bound = Option.some(span_of(bound_name))
+        }
+        if kind(p) == Kind.equal {
+            fail found("BONE-PARSE-018", current(p), "generic defaults are unsupported")
+        }
+        if is_effect && !effect_supported {
+            fail found("BONE-PARSE-018", name, "effect parameters are supported only on free functions")
+        }
+        parameters += [GenericParameter { name = span_of(name), row = is_effect, bound }]
+        saw_effect = saw_effect || is_effect
+        if accept(inout p, Kind.greater) { break }
+        try expect(inout p, Kind.comma, "expected ',' between generic parameters")
+        if accept(inout p, Kind.greater) { break }
+    }
+    return parameters
+}
+
+/// Whether a type is a capability named directly: `capability Name`.
+function direct_capability(written: Type) -> Bool effects { pure } {
+    return match written {
+        named(_, is_capability, _, arguments) => is_capability && length(arguments) == 0
+        _ => false
+    }
+}
+
+/// A function, or a member of a capability (member, which has a body when
+/// member_has_body) or of a trait or implementation (trait_method).
+function function_declaration(p: inout Parser, member: Bool, member_has_body: Bool,
+    trait_method: Bool) -> Function
+effects { fails<Diagnostic> }
+{
+    let function_token = try expect(inout p, Kind.function_, "expected 'function'")
+    let name = span_of(try expect(inout p, Kind.identifier, "expected a function name"))
+    let generics = try generic_parameters(inout p, !member, !member)
+    try expect(inout p, Kind.left_paren, "expected '(' after the function name")
+    let parameters = try parameter_list(inout p)
+    try expect(inout p, Kind.arrow, "expected '->' after function parameters")
+    let result = try parse_type(inout p, 0)
+    var clauses: List<Clause> = []
+    var last_clause = 0
+    var seen = [false, false, false, false, false, false]
+    var has_authority = false
+    let order = "function clauses must be ordered as authority, effects, requires, ensures, fails, decreases"
+    loop decreases { length(p.tokens) - p.at } {
+        let clause_token = current(p)
+        if is_word(p, clause_token, "authority") {
+            advance(inout p)
+            if last_clause != 0 { fail error_at("BONE-PARSE-009", clause_token.start, order) }
+            if member && trait_method {
+                fail found("BONE-PARSE-019", clause_token,
+                    "trait and implementation methods cannot declare authority clauses")
+            }
+            if has_authority {
+                fail found("BONE-PARSE-016", clause_token, "duplicate return authority clause")
+            }
+            try expect(inout p, Kind.left_brace, "expected '{' after authority")
+            try expect_word(inout p, "result", "expected 'result' in return authority clause")
+            try expect_word(inout p, "derives_from", "expected 'derives_from' in return authority clause")
+            let source = try expect(inout p, Kind.identifier, "expected an authority source")
+            let closing = try expect(inout p, Kind.right_brace, "expected '}' after authority")
+            if !direct_capability(result) {
+                fail found("BONE-PARSE-016", clause_token,
+                    "return authority requires a direct capability result type")
+            }
+            try check_authority_source(p, member, parameters, source)
+            clauses += [Clause.authority(Span { start = clause_token.start, end = closing.end },
+                span_of(source))]
+            has_authority = true
+            continue
+        }
+        let clause = match clause_token.kind {
+            effects_ => 1
+            requires_ => 2
+            ensures_ => 3
+            fails_ => 4
+            decreases_ => 5
+            _ => 0
+        }
+        if clause == 0 { break }
+        advance(inout p)
+        if seen[clause] {
+            fail error_at("BONE-PARSE-008", clause_token.start, "duplicate function clause")
+        }
+        if clause < last_clause { fail error_at("BONE-PARSE-009", clause_token.start, order) }
+        seen[clause] = true
+        last_clause = clause
+        if clause == 1 {
+            let entries = try effect_clause(inout p, 0)
+            clauses += [Clause.effect_row(Span { start = clause_token.start, end = previous(p).end },
+                entries)]
+        } else {
+            if clause == 2 && member && member_has_body && (trait_method || p.implementing_interface) {
+                fail found("BONE-PARSE-019", clause_token, if trait_method {
+                    "an implementation method cannot declare requires; state the precondition on the trait method"
+                } else {
+                        "an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation"
+                    })
+            }
+            if clause == 5 && member && !member_has_body && trait_method {
+                fail found("BONE-PARSE-019", clause_token, "only a declaration with a body can declare decreases")
+            }
+            clauses += [try contract_clause(inout p, clause, clause_token)]
+        }
+    }
+    var body: Option<Block> = Option.none
+    if kind(p) == Kind.left_brace {
+        body = Option.some(try block(inout p, 0))
+    } else if !member && p.intrinsic {
+        // The compiler supplies the implementation.
+    } else if !member || member_has_body {
+        fail found("BONE-PARSE-001", current(p), if member {
+            "an operation of a capability that implements an interface or is built on a source must have a body"
+        } else {
+                "expected a function body"
+            })
+    } else if seen[5] && !trait_method {
+        fail found("BONE-PARSE-019", function_token, "only a declaration with a body can declare decreases")
+    }
+    return Function {
+        span = Span { start = function_token.start, end = previous(p).end },
+        name,
+        generics,
+        parameters,
+        result,
+        clauses,
+        body,
+    }
+}
+
+/// Fails unless the source of a return authority is `Self` in a member, or
+/// a capability parameter of a function.
+function check_authority_source(p: Parser, member: Bool, parameters: List<Parameter>, source: Token)
+-> ()
+effects { fails<Diagnostic> }
+{
+    let written = slice(p.text, source.start, source.end)
+    if member {
+        if written != "Self" {
+            fail found("BONE-PARSE-016", source, "capability-member result authority must derive from Self")
+        }
+        return ()
+    }
+    for parameter in parameters {
+        if slice(p.text, parameter.name.start, parameter.name.end) == written {
+            if !direct_capability(parameter.written) {
+                fail found("BONE-PARSE-016", source, "return authority source must be a capability parameter")
+            }
+            return ()
+        }
+    }
+    fail found("BONE-PARSE-016", source, "return authority source must name a function parameter")
+}
+
+/// Whether the `fails` line at the cursor is a guard, `error when condition`,
+/// rather than an error pattern. A pattern is `true`, `false`, a parenthesized
+/// list, or a name optionally followed by one parenthesized or braced list; a
+/// line that is exactly that and is not followed by `when` is a pattern.
+function at_fails_guard(p: Parser) -> Bool effects { pure } {
+    let first = current(p)
+    let shaped = first.kind is identifier | true_ | false_ | left_paren
+    var end = first.end
+    var at = p.at
+    if shaped {
+        if first.kind != Kind.left_paren { at += 1 }
+        let opening = kind_at(p, at)
+        var list = first.kind == Kind.left_paren || (first.kind == Kind.identifier
+            && opening is left_paren | left_brace && !next_fails_guard(p, at, first.end))
+        var depth = 0
+        while list && p.tokens[at].kind != Kind.eof decreases { length(p.tokens) - at } {
+            let token = p.tokens[at]
+            at += 1
+            end = token.end
+            if token.kind is left_paren | left_brace | left_bracket {
+                depth += 1
+            } else if token.kind is right_paren | right_brace | right_bracket {
+                depth -= 1
+                if depth == 0 { list = false }
+            }
+        }
+    }
+    let next = p.tokens[at]
+    return !shaped || next.kind == Kind.when_ || (!(next.kind is comma | right_brace | eof | pipe)
+        && !line_break(p, end, next.start))
+}
+
+/// The block of a `requires` (2), `ensures` (3), `fails` (4) or `decreases`
+/// (5) clause.
+function contract_clause(p: inout Parser, clause: Int64, clause_token: Token) -> Clause
+effects { fails<Diagnostic> }
+{
+    try expect(inout p, Kind.left_brace, "expected a block after the function clause")
+    let outer = p.context
+    p.context = match clause {
+        3 => Context.postcondition
+        4 => Context.failure
+        _ => Context.precondition
+    }
+    var conditions: List<Expr> = []
+    var lines: List<FailsLine> = []
+    while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
+        if accept(inout p, Kind.comma) {
+            fail found("BONE-PARSE-017", previous(p), "expected a contract condition before ','")
+        }
+        if clause == 4 && at_fails_guard(p) {
+            let error = try expression(inout p, 0, 1)
+            try expect(inout p, Kind.when_, "expected 'when' and a condition after the error of a fails line")
+            lines += [FailsLine.guard(error, try expression(inout p, 0, 1))]
+        } else if clause == 4 {
+            lines += [FailsLine.error_pattern(try pattern(inout p))]
+        } else {
+            conditions += [try expression(inout p, 0, 1)]
+        }
+        let line_end = previous(p).end
+        let next = current(p)
+        if !accept(inout p, Kind.comma) && !(next.kind is right_brace | eof)
+        && !line_break(p, line_end, next.start) {
+            fail found("BONE-PARSE-017", next, "expected a newline or ',' between contract conditions")
+        }
+    }
+    let closing = current(p)
+    if clause == 4 && length(lines) == 0 && closing.kind == Kind.right_brace {
+        fail found("BONE-PARSE-017", closing, "a fails clause needs at least one line")
+    }
+    if clause == 5 && closing.kind == Kind.right_brace && length(conditions) != 1 {
+        fail found("BONE-PARSE-020", closing, "a decreases block contains exactly one expression")
+    }
+    try expect(inout p, Kind.right_brace, "expected '}' after contract conditions")
+    p.context = outer
+    let span = Span { start = clause_token.start, end = closing.end }
+    return match clause {
+        2 => Clause.precondition(span, conditions)
+        3 => Clause.postcondition(span, conditions)
+        4 => Clause.failure(span, lines)
+        _ => Clause.measure(span, conditions[0])
+    }
+}
+
+/// `type Name<T> = distinct T` or `= refined T where p fails e`.
+function type_declaration(p: inout Parser) -> Item effects { fails<Diagnostic> } {
+    advance(inout p)
+    let name = span_of(try expect(inout p, Kind.identifier, "expected a type name"))
+    let generics = try generic_parameters(inout p, true, false)
+    try expect(inout p, Kind.equal, "expected '=' after the type name")
+    let flavor = current(p)
+    if !(flavor.kind is distinct_ | refined_) {
+        fail found("BONE-PARSE-001", flavor, "expected 'distinct' or 'refined' after '='")
+    }
+    advance(inout p)
+    let representation = try parse_type(inout p, 0)
+    var definition = Definition.distinct_type(representation)
+    if flavor.kind == Kind.refined_ {
+        try expect(inout p, Kind.where_, "expected 'where' after the refined representation")
+        if is_declaration_start(kind(p)) {
+            fail found("BONE-PARSE-011", current(p), "expected a refinement predicate")
+        }
+        let outer = p.context
+        p.context = Context.precondition
+        let predicate = try expression(inout p, 0, 1)
+        var error: Option<Expr> = Option.none
+        if accept(inout p, Kind.fails_) {
+            if is_declaration_start(kind(p)) || kind(p) == Kind.eof {
+                fail found("BONE-PARSE-011", current(p), "expected the error a failed refinement fails with")
+            }
+            error = Option.some(try expression(inout p, 0, 1))
+        }
+        p.context = outer
+        definition = Definition.refined_type(representation, predicate, error)
+    } else if kind(p) == Kind.where_ {
+        fail found("BONE-PARSE-001", current(p), "distinct type declarations cannot have refinement predicates")
+    }
+    if is_word(p, current(p), "using") {
+        fail found("BONE-PARSE-001", current(p), "type declarations do not support 'using' clauses")
+    }
+    return Item.type_item(name, generics, definition)
+}
+
+/// `type Name<T>` under `@intrinsic`.
+function intrinsic_type(p: inout Parser) -> Item effects { fails<Diagnostic> } {
+    advance(inout p)
+    let name = span_of(try expect(inout p, Kind.identifier, "expected a type name"))
+    return Item.intrinsic_type(name, try generic_parameters(inout p, true, false))
+}
+
+/// `name: Type, …` up to closing.
+function named_type_list(p: inout Parser, closing: Kind) -> List<Field> effects { fails<Diagnostic> } {
+    var fields: List<Field> = []
+    if accept(inout p, closing) { return fields }
+    loop decreases { length(p.tokens) - p.at } {
+        let name = span_of(try expect(inout p, Kind.identifier, "expected a name"))
+        try expect(inout p, Kind.colon, "expected ':' after the name")
+        fields += [Field { name, written = try parse_type(inout p, 0) }]
+        if accept(inout p, closing) { break }
+        try expect(inout p, Kind.comma, "expected ',' between entries")
+        if accept(inout p, closing) { break }
+    }
+    return fields
+}
+
+function record_declaration(p: inout Parser) -> Item effects { fails<Diagnostic> } {
+    advance(inout p)
+    let name = span_of(try expect(inout p, Kind.identifier, "expected a record name"))
+    let generics = try generic_parameters(inout p, true, false)
+    try expect(inout p, Kind.left_brace, "expected '{' after the record name")
+    return Item.record_item(name, generics, try named_type_list(inout p, Kind.right_brace))
+}
+
+function enum_declaration(p: inout Parser) -> Item effects { fails<Diagnostic> } {
+    advance(inout p)
+    let name = span_of(try expect(inout p, Kind.identifier, "expected an enum name"))
+    let generics = try generic_parameters(inout p, true, false)
+    try expect(inout p, Kind.left_brace, "expected '{' after the enum name")
+    var variants: List<Variant> = []
+    if accept(inout p, Kind.right_brace) { return Item.enum_item(name, generics, variants) }
+    loop decreases { length(p.tokens) - p.at } {
+        let variant = span_of(try expect(inout p, Kind.identifier, "expected an enum variant"))
+        let fields = if accept(inout p, Kind.left_paren) {
+            Option.some(try named_type_list(inout p, Kind.right_paren))
+        } else {
+            Option.none
+        }
+        variants += [Variant { name = variant, fields }]
+        if accept(inout p, Kind.right_brace) { break }
+        try expect(inout p, Kind.comma, "expected ',' between enum variants")
+        if accept(inout p, Kind.right_brace) { break }
+    }
+    return Item.enum_item(name, generics, variants)
+}
+
+/// `capability Name: Interface from source: capability Type { operations }`.
+function capability_declaration(p: inout Parser) -> Item effects { fails<Diagnostic> } {
+    advance(inout p)
+    let name_token = try expect(inout p, Kind.identifier, "expected a capability name")
+    try generic_parameters(inout p, false, false)
+    var interface: Option<Span> = Option.none
+    if accept(inout p, Kind.colon) {
+        interface = Option.some(span_of(try expect(inout p, Kind.identifier,
+            "expected the name of the interface the capability implements")))
+    }
+    var source: Option<Parameter> = Option.none
+    let from = current(p)
+    if is_word(p, from, "from") {
+        advance(inout p)
+        let source_name = try expect(inout p, Kind.identifier, "expected a source name after 'from'")
+        try expect(inout p, Kind.colon, "expected ':' after the capability source name")
+        let written = try parse_type(inout p, 0)
+        if !direct_capability(written) {
+            fail found("BONE-PARSE-016", from, "a capability's source must have a direct capability type")
+        }
+        source = Option.some(Parameter { name = span_of(source_name), mode = Mode.owned, written })
+    }
+    let implements = source is some(_) || interface is some(_)
+    p.implementing_interface = interface is some(_)
+    try expect(inout p, Kind.left_brace, "expected '{' after the capability name")
+    var operations: List<Function> = []
+    while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
+        operations += [try function_declaration(inout p, true, implements, false)]
+    }
+    p.implementing_interface = false
+    try expect(inout p, Kind.right_brace, "expected '}' after capability members")
+    let bodies = any operation in operations { operation.body is some(_) }
+    let bodiless = any operation in operations { operation.body is none }
+    if bodies && bodiless {
+        fail found("BONE-PARSE-019", name_token,
+            "a capability's operations either all have bodies or none has one")
+    }
+    return Item.capability_item(span_of(name_token), interface, source, operations)
+}
+
+/// `trait Name { methods }` or `implementation Trait for Type { methods }`.
+function trait_like(p: inout Parser, implements: Bool) -> Item effects { fails<Diagnostic> } {
+    advance(inout p)
+    let declared = span_of(try expect(inout p, Kind.identifier, if implements {
+        "expected a trait name after 'implementation'"
+    } else {
+            "expected a trait name"
+        }))
+    var target: Option<Type> = Option.none
+    if implements {
+        try expect(inout p, Kind.for_, "expected 'for' after trait name")
+        target = Option.some(try parse_type(inout p, 0))
+    } else if kind(p) == Kind.less {
+        let _ = try generic_parameters(inout p, false, false)
+    }
+    try expect(inout p, Kind.left_brace, "expected '{' before methods")
+    var methods: List<Function> = []
+    while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
+        let method = try function_declaration(inout p, true, implements, true)
+        if !(any clause in method.clauses { clause is effect_row(_, _) }) {
+            fail found("BONE-PARSE-019", Token { kind = Kind.function_, start = method.span.start, end = method.span.end },
+                "trait and implementation methods require explicit effects")
+        }
+        methods += [method]
+    }
+    try expect(inout p, Kind.right_brace, "expected '}' after methods")
+    return match target {
+        some(written) => Item.implementation_item(declared, written, methods)
+        none => Item.trait_item(declared, methods)
+    }
+}
