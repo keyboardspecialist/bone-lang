@@ -317,6 +317,79 @@ ensures { result > offset && is_boundary(text, result) }
     return next
 }
 
+/// The bits set in both a and b.
+@intrinsic("int.bit_and")
+public function bit_and(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in either of a and b.
+@intrinsic("int.bit_or")
+public function bit_or(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in exactly one of a and b.
+@intrinsic("int.bit_xor")
+public function bit_xor(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// Every bit of value inverted: -value - 1.
+@intrinsic("int.bit_not")
+public function bit_not(value: Int64) -> Int64
+effects { pure }
+
+/// value's bits moved amount places up, zeros entering; bits past the 64th
+/// are lost.
+@intrinsic("int.shift_left")
+public function shift_left(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, copies of the sign bit entering:
+/// the floor of value / 2^amount.
+@intrinsic("int.shift_right")
+public function shift_right(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, zeros entering.
+@intrinsic("int.shift_right_logical")
+public function shift_right_logical(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value without its sign; the least Int64 overflows, as -value does.
+@intrinsic("int.abs")
+public function abs(value: Int64) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// The smaller of a and b.
+public function min(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result <= a && result <= b && (result == a || result == b) }
+{
+    if a <= b { return a }
+    return b
+}
+
+/// The larger of a and b.
+public function max(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result >= a && result >= b && (result == a || result == b) }
+{
+    if a >= b { return a }
+    return b
+}
+
+/// value limited to low .. high, both included.
+public function clamp(value: Int64, low: Int64, high: Int64) -> Int64
+effects { pure }
+requires { low <= high }
+ensures { result >= low && result <= high }
+{
+    return min(max(value, low), high)
+}
+
 /// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
 /// is negative.
 public function to_text_base(value: Int64, base: Int64) -> Text
@@ -338,6 +411,38 @@ requires { base >= 2 && base <= 36 }
     }
     if value < 0 { return "-" + spelled }
     return spelled
+}
+
+/// text preceded by copies of fill, so that it is width characters long;
+/// text itself when it is already that long.
+public function pad_start(text: Text, width: Int64, fill: Text) -> Text
+effects { pure }
+requires { length(fill) == 1 }
+ensures { length(result) == max(width, length(text)) }
+{
+    var padded = ""
+    for _ in length(text) .. width {
+        padded += fill
+    }
+    return padded + text
+}
+
+/// text with the letters a to z replaced by A to Z, every other character
+/// unchanged.
+public function ascii_upper(text: Text) -> Text
+effects { pure }
+ensures { byte_length(result) == byte_length(text) }
+{
+    let bytes = to_bytes(text)
+    var upper: Bytes = []
+    for index in 0 .. length(bytes) {
+        let byte = bytes[index]
+        upper += [if byte is 0x61 .. 0x7B { byte - 0x20 } else { byte }]
+    }
+    match to_text(upper) {
+        some(converted) => { return converted }
+        none => { unreachable }
+    }
 }
 
 /// The integer text spells in base 2 to 36: an optional `-` and digits 0-9

@@ -1,0 +1,137 @@
+module programs.is_binding
+
+// A test `e is pattern` may bind names when it is a conjunct of a condition.
+// The names are visible in the conjuncts after it, in the block of an `if`,
+// in the body of a `while`, and in the value of a guarded arm.
+
+enum Token {
+    number(value: Int64),
+    word(text: Text),
+    plus,
+}
+
+enum Sign {
+    positive(amount: Int64),
+    zero,
+    negative(amount: Int64),
+}
+
+record Order { id: Int64, lines: List<Int64>, note: Option<Text> }
+
+function sign(value: Int64) -> Sign effects { pure } {
+    if value > 0 { return Sign.positive(value) }
+    if value < 0 { return Sign.negative(-value) }
+    return Sign.zero
+}
+
+/// The first token's number when it is a positive number.
+function leading(tokens: List<Token>) -> Int64 effects { pure } {
+    if get(tokens, 0) is some(number(value)) && value > 0 {
+        return value
+    }
+    return 0
+}
+
+/// The sum of the numbers before the first token that is not a number.
+function total(tokens: List<Token>) -> Int64 effects { pure } {
+    var at = 0
+    var sum = 0
+    while get(tokens, at) is some(number(value)) decreases { length(tokens) - at } {
+        sum += value
+        at += 1
+    }
+    return sum
+}
+
+/// Two tests in one chain: the second reads what the first bound.
+function same_words(tokens: List<Token>) -> Bool effects { pure } {
+    return get(tokens, 0) is some(word(a)) && get(tokens, 1) is some(word(b)) && a == b
+}
+
+/// A record pattern after `is` in a condition is parenthesized.
+function noted(order: Order) -> Text effects { pure } {
+    if (order is Order { note = some(text), lines }) && length(lines) > 0 {
+        return text + " (" + to_text(length(lines)) + " lines)"
+    } else {
+        return "no note"
+    }
+}
+
+/// A guard binds for the arm's value.
+function amount(value: Option<Int64>) -> Int64 effects { pure } {
+    return match value {
+        some(n) if sign(n) is positive(p) => p
+        some(n) if sign(n) is negative(p) && p > 100 => -100
+        some(n) => n
+        none => 0
+    }
+}
+
+/// The value is the first token's number, which must not be negative.
+function first(tokens: List<Token>) -> Int64
+effects { pure }
+requires { get(tokens, 0) is some(number(value)) && value >= 0 }
+{
+    return leading(tokens)
+}
+
+/// A list bound by a test, extended in the then-block, and captured by a
+/// lambda made there.
+function extended(order: Order) -> List<Int64> effects { pure } {
+    if (order is Order { lines = more, note = some(_) }) && length(more) < 10 {
+        var copy = more
+        copy += [order.id]
+        let scale = function(line: Int64) -> Int64 { line * length(more) }
+        return map(copy, scale)
+    }
+    return []
+}
+
+/// `break` and `continue` in a body whose condition bound names.
+function words_before_plus(tokens: List<Token>) -> Text effects { pure } {
+    var at = 0
+    var out = ""
+    while get(tokens, at) is some(token) decreases { length(tokens) - at } {
+        at += 1
+        if token is plus { break }
+        if token is word(text) && text == "skip" { continue }
+        if token is word(text) {
+            out += text + " "
+        }
+    }
+    return out
+}
+
+function show(value: Bool) -> Text effects { pure } {
+    return if value { "true" } else { "false" }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> () effects { console.write<console> } {
+    let tokens = [Token.number(2), Token.number(3), Token.plus, Token.number(9)]
+    console.write(to_text(leading(tokens)) + " " + to_text(total(tokens)) + " "
+        + to_text(leading([Token.number(-1)])) + " " + to_text(total([])) + "\n")
+    console.write(show(same_words([Token.word("a"), Token.word("a")])) + " "
+        + show(same_words([Token.word("a"), Token.word("b")])) + " "
+        + show(same_words([Token.word("a")])) + "\n")
+    let order = Order { id = 7, lines = [10, 20], note = Option.some("rush") }
+    console.write(noted(order) + "; " + noted(order with { note = Option.none }) + "\n")
+    console.write(to_text(amount(Option.some(5))) + " " + to_text(amount(Option.some(-500)))
+        + " " + to_text(amount(Option.some(-5))) + " " + to_text(amount(Option.none)) + "\n")
+    // As a value and as an argument: the names are visible in later conjuncts.
+    let big = get(tokens, 3) is some(number(n)) && n > 5
+    console.write(show(big) + " " + show(get(tokens, 0) is some(number(n)) && n > 5) + "\n")
+    var lists = ""
+    for _ in 0 .. 3 {
+        for line in extended(order) {
+            lists += to_text(line) + " "
+        }
+    }
+    console.write(lists + "\n")
+    console.write(words_before_plus([Token.word("a"), Token.word("skip"), Token.word("b"),
+        Token.plus, Token.word("c")]) + "\n")
+    console.write(to_text(first(tokens)) + "\n")
+    if mode == 1 {
+        console.write(to_text(first([Token.number(-4)])) + "\n")
+    }
+}

@@ -63,15 +63,7 @@ function character_name(code_point: Int64) -> Text effects { pure } {
 function unicode_name(code_point: Int64) -> Text effects { pure }
 requires { code_point >= 0 && code_point <= 0x10FFFF }
 {
-    let digits = "0123456789ABCDEF"
-    var out = "U+"
-    for place in [0x100000, 0x10000, 0x1000, 0x100, 0x10, 1] {
-        let digit = code_point / place % 16
-        if place <= 0x1000 || code_point >= place {
-            out += slice(digits, digit, digit + 1)
-        }
-    }
-    return out
+    return "U+" + pad_start(ascii_upper(to_text_base(code_point, 16)), 4, "0")
 }
 
 /// The message for a problem, without its position.
@@ -84,19 +76,11 @@ public function message(problem: Problem) -> Text effects { pure } {
         control_character(code_point) =>
             "unescaped control character " + unicode_name(code_point) + " in a string"
         invalid_escape => "invalid escape in a string"
-        lone_surrogate(unit) => "unpaired surrogate \\u" + to_lower_hex4(unit) + " in a string"
+        lone_surrogate(unit) =>
+        "unpaired surrogate \\u" + pad_start(to_text_base(unit, 16), 4, "0") + " in a string"
         leading_zero => "a number may not have a leading zero"
         too_deep => "arrays and objects nest more than " + to_text(deepest()) + " deep"
     }
-}
-
-/// value as four lowercase hexadecimal digits.
-public function to_lower_hex4(value: Int64) -> Text effects { pure }
-requires { value >= 0 && value <= 0xFFFF }
-ensures { byte_length(result) == 4 }
-{
-    let digits = to_text_base(value, 16)
-    return slice("000", 0, 4 - byte_length(digits)) + digits
 }
 
 /// An error as `name:line:column: message (offset N)`.

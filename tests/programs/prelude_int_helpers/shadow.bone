@@ -1,0 +1,12 @@
+module programs.prelude_int_helpers_shadow
+
+// A module's own clamp shadows the prelude's.
+
+function clamp(value: Int64) -> Int64 effects { pure } {
+    return value * 10
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    console.write(to_text(clamp(3)) + " " + to_text(min(3, 4)) + "\n")
+}

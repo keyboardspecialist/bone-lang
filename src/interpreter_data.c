@@ -1061,10 +1061,49 @@ static bool map_remove(Interpreter *interpreter, const BoneInterpreterValue *map
     return true;
 }
 
+/* The bit operations act on the 64-bit two's complement pattern, so they are
+   done on uint64_t; a shift amount is 0 to 63 by the prelude's `requires`. */
+static int64_t int_bits(BoneIntrinsic intrinsic, int64_t left, int64_t right) {
+    uint64_t a = (uint64_t)left;
+    uint64_t b = (uint64_t)right;
+    switch (intrinsic) {
+        case BONE_INTRINSIC_INT_BIT_AND: return (int64_t)(a & b);
+        case BONE_INTRINSIC_INT_BIT_OR: return (int64_t)(a | b);
+        case BONE_INTRINSIC_INT_BIT_XOR: return (int64_t)(a ^ b);
+        case BONE_INTRINSIC_INT_BIT_NOT: return (int64_t)~a;
+        case BONE_INTRINSIC_INT_SHIFT_LEFT: return (int64_t)(a << b);
+        case BONE_INTRINSIC_INT_SHIFT_RIGHT_LOGICAL: return (int64_t)(a >> b);
+        default:
+            /* Arithmetic: copies of the sign bit enter from the left. */
+            return (int64_t)(left < 0 ? ~(~a >> b) : a >> b);
+    }
+}
+
 bool bone_interpreter_intrinsic(Interpreter *interpreter, BoneIntrinsic intrinsic,
     const BoneInterpreterValue *arguments, BoneSpan span,
     BoneInterpreterValue *result) {
     switch (intrinsic) {
+        case BONE_INTRINSIC_INT_ABS:
+            /* Overflows for the least Int64, as its negation does. */
+            if (arguments[0].as.integer == INT64_MIN) {
+                bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTEGER_OVERFLOW, span,
+                    "checked Int64 arithmetic overflow");
+                return false;
+            }
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result, arguments[0].as.integer < 0
+                    ? -arguments[0].as.integer : arguments[0].as.integer);
+        case BONE_INTRINSIC_INT_BIT_AND:
+        case BONE_INTRINSIC_INT_BIT_OR:
+        case BONE_INTRINSIC_INT_BIT_XOR:
+        case BONE_INTRINSIC_INT_BIT_NOT:
+        case BONE_INTRINSIC_INT_SHIFT_LEFT:
+        case BONE_INTRINSIC_INT_SHIFT_RIGHT:
+        case BONE_INTRINSIC_INT_SHIFT_RIGHT_LOGICAL:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result, int_bits(intrinsic,
+                    arguments[0].as.integer,
+                    intrinsic == BONE_INTRINSIC_INT_BIT_NOT ? 0 : arguments[1].as.integer));
         case BONE_INTRINSIC_TEXT_LENGTH:
             return bone_interpreter_charge_values(interpreter, span, 1)
                 && bone_interpreter_value_int64(result, text_length(&arguments[0].as.text));

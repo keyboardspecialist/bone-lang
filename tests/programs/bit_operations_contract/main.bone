@@ -1,0 +1,18 @@
+module programs.bit_operations_contract
+
+// A shift amount outside 0 to 63 violates the shift's precondition, which
+// is reported at the call in both back ends.
+
+@entry
+public function main(console: capability Console, mode: Int64) -> () effects { console.write<console> } {
+    console.write(to_text(shift_left(1, 63)) + "\n")
+    if mode == 1 {
+        console.write(to_text(shift_left(1, 64)) + "\n")
+    }
+    if mode == 2 {
+        console.write(to_text(shift_right(1, -1)) + "\n")
+    }
+    if mode == 3 {
+        console.write(to_text(shift_right_logical(1, 100)) + "\n")
+    }
+}

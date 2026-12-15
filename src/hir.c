@@ -934,6 +934,52 @@ static bool bone_resolver_pattern_bindings(
     return bone_resolver_pattern_bindings_from(resolver, pattern_id, SIZE_MAX);
 }
 
+/*
+ * Resolves a condition: the conjuncts of an `&&` chain in order, and for a
+ * binding test its value, then the names its pattern binds, declared in the
+ * scope the caller opened, and then the conjuncts it absorbed (see
+ * bone_parser_conjoin). The names stay declared for the caller: in the
+ * block of an `if`, the body of a `while` or the value of a guarded arm.
+ * Two tests of one condition binding one name share that scope, which
+ * reports it (BONE-RESOLVE-003).
+ */
+static void bone_resolver_condition(BoneResolver *resolver, BoneExprId expression_id) {
+    const BoneExpr *expression = &resolver->syntax->expressions[expression_id];
+    bool chain = expression->kind == BONE_EXPR_BINARY
+        && expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP;
+    bool test = expression->kind == BONE_EXPR_MATCH && expression->as.match_expr.binds;
+    if ((!chain && !test) || resolver->traversal_depth >= 256) {
+        bone_resolver_expression(resolver, expression_id);
+        return;
+    }
+    resolver->module->expression_owners[expression_id] = resolver->current_definition;
+    ++resolver->traversal_depth;
+    if (chain) {
+        bone_resolver_condition(resolver, expression->as.binary.left);
+        bone_resolver_condition(resolver, expression->as.binary.right);
+    } else {
+        const BoneMatchArm *matched
+            = &resolver->syntax->match_arms[expression->as.match_expr.first_arm];
+        bone_resolver_expression(resolver, expression->as.match_expr.scrutinee);
+        bone_resolver_pattern_bindings(resolver, matched->pattern);
+        bone_resolver_condition(resolver, matched->value);
+        if (matched->next != BONE_AST_NONE) {
+            bone_resolver_expression(resolver,
+                resolver->syntax->match_arms[matched->next].value);
+        }
+    }
+    --resolver->traversal_depth;
+}
+
+/* A condition anywhere else: its names are visible in its own conjuncts. */
+static void bone_resolver_condition_scope(BoneResolver *resolver, BoneExprId expression_id) {
+    size_t binding_mark = resolver->binding_count;
+    ++resolver->scope_depth;
+    bone_resolver_condition(resolver, expression_id);
+    resolver->binding_count = binding_mark;
+    --resolver->scope_depth;
+}
+
 /* Resolves the arms of a `match` or of a `recover` block. */
 static void bone_resolver_arms(BoneResolver *resolver, BoneMatchArmId arm_id) {
     while (arm_id != BONE_AST_NONE) {
@@ -941,7 +987,7 @@ static void bone_resolver_arms(BoneResolver *resolver, BoneMatchArmId arm_id) {
         size_t binding_mark = resolver->binding_count;
         ++resolver->scope_depth;
         bone_resolver_pattern_bindings(resolver, arm->pattern);
-        if (arm->guard != BONE_AST_NONE) bone_resolver_expression(resolver, arm->guard);
+        if (arm->guard != BONE_AST_NONE) bone_resolver_condition(resolver, arm->guard);
         bone_resolver_expression(resolver, arm->value);
         resolver->binding_count = binding_mark;
         --resolver->scope_depth;
@@ -971,11 +1017,6 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
         if (statement->kind == BONE_STATEMENT_LOOP
             || statement->kind == BONE_STATEMENT_WHILE) {
             ++resolver->loop_depth;
-            if (statement->kind == BONE_STATEMENT_WHILE) {
-                bone_resolver_expression(
-                    resolver, statement->as.loop_statement.condition
-                );
-            }
             BoneLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
             while (invariant != BONE_AST_NONE) {
@@ -988,7 +1029,16 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
                 bone_resolver_expression(
                     resolver, statement->as.loop_statement.decreases);
             }
+            /* The names the condition binds are visible in the body, not
+               in the clauses. */
+            size_t condition_mark = resolver->binding_count;
+            ++resolver->scope_depth;
+            if (statement->kind == BONE_STATEMENT_WHILE) {
+                bone_resolver_condition(resolver, statement->as.loop_statement.condition);
+            }
             bone_resolver_expression(resolver, statement->as.loop_statement.body);
+            resolver->binding_count = condition_mark;
+            --resolver->scope_depth;
             --resolver->loop_depth;
         } else if (statement->kind == BONE_STATEMENT_BREAK
             || statement->kind == BONE_STATEMENT_CONTINUE) {
@@ -1130,6 +1180,11 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
             bone_resolver_expression(resolver, expression->as.unary.operand);
             break;
         case BONE_EXPR_BINARY:
+            if (expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+                --resolver->traversal_depth;
+                bone_resolver_condition_scope(resolver, expression_id);
+                return;
+            }
             bone_resolver_expression(resolver, expression->as.binary.left);
             bone_resolver_expression(resolver, expression->as.binary.right);
             break;
@@ -1154,12 +1209,23 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
             bone_resolver_expression(resolver, expression->as.record_update.base);
             bone_resolver_arguments(resolver, expression->as.record_update.first_field);
             break;
-        case BONE_EXPR_IF:
-            bone_resolver_expression(resolver, expression->as.if_expr.condition);
+        case BONE_EXPR_IF: {
+            /* The names the condition binds are visible in the then-block. */
+            size_t binding_mark = resolver->binding_count;
+            ++resolver->scope_depth;
+            bone_resolver_condition(resolver, expression->as.if_expr.condition);
             bone_resolver_expression(resolver, expression->as.if_expr.then_branch);
+            resolver->binding_count = binding_mark;
+            --resolver->scope_depth;
             bone_resolver_expression(resolver, expression->as.if_expr.else_branch);
             break;
+        }
         case BONE_EXPR_MATCH:
+            if (expression->as.match_expr.binds) {
+                --resolver->traversal_depth;
+                bone_resolver_condition_scope(resolver, expression_id);
+                return;
+            }
             bone_resolver_match(resolver, expression);
             break;
         case BONE_EXPR_BLOCK:

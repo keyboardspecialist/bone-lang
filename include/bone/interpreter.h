@@ -249,6 +249,31 @@ typedef void (*BoneInterpreterCallObserver)(
     size_t argument_count
 );
 
+/*
+ * Why a test is false (`bone test`): the first conjunct of the test's final
+ * expression that evaluated to false. The final expression is the body, or
+ * a block's last expression, taken again while that is a block; its
+ * conjuncts are itself, the operands of `&&` that are conjuncts, and, for a
+ * test `value is pattern` that is one, what follows it.
+ */
+typedef struct {
+    /* BONE_IR_NONE when no conjunct evaluated to false. */
+    BoneIrExpressionId conjunct;
+    /* Where the conjunct is, as for a diagnostic: span, file, file_offset,
+       line and column; code and message are unused. */
+    BoneInterpreterDiagnostic location;
+    /* The conjunct's source text with each run of white space that spans
+       lines written as one space; NULL when the IR carries no source. */
+    char *source;
+    /* For a comparison: its operator ("==", "<", ...) and its operands as
+       diagnostics write values; NULL otherwise. */
+    const char *operator_text;
+    char *left;
+    char *right;
+} BoneInterpreterExplanation;
+
+void bone_interpreter_explanation_free(BoneInterpreterExplanation *explanation);
+
 typedef struct BoneInterpreterRequest {
     const BoneIr *ir;
     BoneIrCallableId callable;
@@ -269,6 +294,9 @@ typedef struct BoneInterpreterRequest {
     void *host_context;
     /* Required to select a TEST callable; forbidden for ordinary functions. */
     bool test_entry;
+    /* Optional with test_entry: filled in with why the test is false; the
+       caller frees it with bone_interpreter_explanation_free. */
+    BoneInterpreterExplanation *explain;
     /* Optional; see BoneInterpreterCallObserver. */
     BoneInterpreterCallObserver observe_call;
     void *observe_context;

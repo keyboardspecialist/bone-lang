@@ -139,7 +139,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/bone run tests/run_cli/console.bone        # prints "hello world"
 ./build/bone run examples/unit_price_recovery -- 1000 4   # arguments bind to the entry's parameters
 ./build/bone check tests/valid.bone                # type, effect and ownership checks
-./build/bone test examples/expense_policy         # run authored tests
+./build/bone test examples/expense_policy         # run authored tests; a false one names its false part
 ./build/bone run examples/lexer -- "$(cat compiler/lexer.bone)" 1  # the Bone lexer of compiler/ counts its own tokens
 ./build/bone run examples/word_count --dir=source=docs  # lines, words and bytes of every file below a directory
 ./build/bone run examples/json --dir=source=tests/programs/example_json/files -- document.json  # formats JSON, or says where it is wrong
@@ -207,8 +207,8 @@ Programs to read:
 | Area | Status |
 | --- | --- |
 | Values | `Int64`, `Bool`, `Text`, `()`, records and record update (`with`), enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
-| Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`, byte offsets, `slice`, `find`, `split`, `join`, `trim`, `replace`, `to_text_base`, `to_int_base`; code points; `Bytes` with literals, indexing, `+=`, `slice`, `find`, `to_bytes`, `to_text` and ordering; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
-| Control | `if`, `match` with exhaustive nested patterns, `Int64` and `Text` literal patterns (`0`, `-1`, `"add"`), alternatives (`red | green`), `Int64` ranges (`0 .. 10`) and guards, variant tests (`shape is circle(_)`, `command is "add"`), destructuring `let (a, b) = pair` and `let some(x) = e else { … }`, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
+| Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`, byte offsets, `slice`, `find`, `split`, `join`, `trim`, `replace`, `to_text_base`, `to_int_base`, `pad_start`, `ascii_upper`; `min`, `max`, `abs`, `clamp`, and the bit operations `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`; code points; `Bytes` with literals, indexing, `+=`, `slice`, `find`, `to_bytes`, `to_text` and ordering; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
+| Control | `if`, `match` with exhaustive nested patterns, `Int64` and `Text` literal patterns (`0`, `-1`, `"add"`), alternatives (`red | green`), `Int64` ranges (`0 .. 10`) and guards, variant tests (`shape is circle(_)`, `command is "add"`) and binding tests (`if get(xs, 0) is some(x) && x > 0 { … }`), destructuring `let (a, b) = pair` and `let some(x) = e else { … }`, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
 | Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles, path dependencies between packages (`bone.package`), with implementations kept in the package of their trait or type |
 | Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values, lambdas that capture values when created, and the prelude's `map`, `filter`, `fold` and `sort_by` |

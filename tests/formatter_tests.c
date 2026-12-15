@@ -730,6 +730,21 @@ static void check_formats_to(const char *source, const char *expected) {
     bone_formatted_free(&formatted);
 }
 
+/* Binding tests and a bare `return`. */
+static void test_binding_test_and_bare_return_formatting(void) {
+    check_formats_to(
+        "module m\nfunction f(xs:List<Option<Int64>>)->(){\n"
+        "if get(xs,0)is some(some(x))&&x>0{return}\n"
+        "while get(xs,1) is some(y)decreases{1}{\nreturn\n}\n}\n",
+        "module m\n"
+        "function f(xs: List<Option<Int64>>) -> () {\n"
+        "    if get(xs, 0) is some(some(x)) && x > 0 { return }\n"
+        "    while get(xs, 1) is some(y) decreases { 1 } {\n"
+        "        return\n"
+        "    }\n"
+        "}\n");
+}
+
 /* Every list kind, each closed on a later line than its last item. */
 static const char multiline_lists[] =
     "module lists\n"
@@ -1234,6 +1249,7 @@ int main(void) {
     test_data_layer_formatting();
     test_bracket_indentation();
     test_lambda_formatting();
+    test_binding_test_and_bare_return_formatting();
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

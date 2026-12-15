@@ -364,7 +364,7 @@ Two annotations are available to programs: `@entry` marks the application entry 
 
 == Functions and calls <functions>
 
-A function declaration gives its name, optional type parameters, parameters with their types and modes, a result type, and then its clauses in this order, each at most once: `authority`, `effects`, `requires`, `ensures`, `fails` (Chapter 7). The body follows. A function whose result type is `()` may omit `return`; otherwise the body's last expression or a `return` gives the result.
+A function declaration gives its name, optional type parameters, parameters with their types and modes, a result type, and then its clauses in this order, each at most once: `authority`, `effects`, `requires`, `ensures`, `fails` (Chapter 7). The body follows. A function whose result type is `()` may omit `return`, and in it a bare `return` means `return ()`; in any other function, and in a lambda whose result type is not `()`, a bare `return` is `BONE-TYPE-004`. The value of `return` begins on the line of `return`, so a `return` at the end of a line, or before `}`, is bare. Otherwise the body's last expression or a `return` gives the result. Decided by the owner on 2026-12-15.
 
 #listing([Positional and named arguments.], ```bone
 module shapes
@@ -413,13 +413,32 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
     ([`xs[i]`, `m[k]`], [Indexing a list by position or a map by key (@lists, @maps); also a place.]),
     ([`[a, b]`, `[k: v]`, `[]`, `[:]`], [List and map literals (@literals).]),
     ([`all x in s { c }`, `any`, `count`, `sum`], [Quantifiers over a list, a map or a range (@quantifiers).]),
-    ([`return e`], [Ends the function with a result.]),
+    ([`return e`, `return`], [Ends the function with a result; bare in a function that returns `()`.]),
     ([`panic "message"`, `require c else { … }`, `unreachable`], [Defensive stops (@defects).]),
     ([`fail e`, `try f(…)`, `try f(…) recover { pattern => e … }`], [Raising, propagating and recovering from a failure (Chapter 7).]),
   ),
 )
 
 Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
+
+*Integers.* Besides the operators, the prelude has these functions on `Int64`. The bit operations act on the 64-bit two's complement pattern of their operands and never overflow; they are intrinsics, one machine operation each in both back ends.
+
+#spec-table(
+  (1.3fr, 2.4fr),
+  ([Function], [Result]),
+  (
+    ([`bit_and`, `bit_or`, `bit_xor` \ `(a, b) -> Int64`], [The bits set in both, in either, in exactly one of `a` and `b`. `bit_and(x, 0xFF)` is the low byte of `x`, for every `x`.]),
+    ([`bit_not(value) -> Int64`], [Every bit inverted: `-value - 1`.]),
+    ([`shift_left(value, amount) -> Int64`], [The bits moved `amount` places toward the most significant, zeros entering; bits moved past the 64th are lost, so `shift_left(1, 63)` is the least `Int64`. Requires `0 <= amount <= 63`.]),
+    ([`shift_right(value, amount) -> Int64`], [The bits moved `amount` places toward the least significant, copies of the sign bit entering: the floor of `value / 2^amount`, so `shift_right(-1, 7)` is `-1`. Requires `0 <= amount <= 63`.]),
+    ([`shift_right_logical(value, amount) -> Int64`], [The same with zeros entering, so the result of a negative `value` is non-negative when `amount > 0`. Requires `0 <= amount <= 63`.]),
+    ([`min`, `max` \ `(a, b) -> Int64`], [The smaller and the larger of `a` and `b`.]),
+    ([`abs(value) -> Int64`], [`value` without its sign. `abs` of the least `Int64` stops with `BONE-RUNTIME-INTEGER-OVERFLOW` at the call, as its negation does.]),
+    ([`clamp(value, low, high) -> Int64`], [`value` limited to `low .. high` inclusive. Requires `low <= high`.]),
+  ),
+)
+
+A shift amount outside `0 .. 64` is a precondition violation at the call, in every back end. Decided by the owner on 2026-12-15.
 
 == `for` loops <for>
 
@@ -496,6 +515,7 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
   ([`for` over lists, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
   ([Patterns in `for` and quantifier headers], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
+  ([Bare `return` in a function that returns `()`], [Implemented]),
 ))
 
 = Types and data
@@ -570,6 +590,8 @@ test "text operations" {
     ([`next_boundary(text, offset) -> Int64`], [The offset after the character at `offset`. Requires a boundary before the end.]),
     ([`code_points(text) -> List<Int64>`], [`code_point_at` of every character, in order. Its length is `length(text)`.]),
     ([`code_point_text(value) -> Text`], [The text of the one scalar value `value`. Requires `0 <= value <= 0x10FFFF` and `value` outside `0xD800 .. 0xDFFF`.]),
+    ([`pad_start(text, width, fill) -> Text`], [`text` preceded by copies of the one character `fill` up to `width` characters; `text` when it is that long already. `pad_start(to_text_base(233, 16), 4, "0")` is `"00e9"`. Requires `length(fill) == 1`.]),
+    ([`ascii_upper(text) -> Text`], [`text` with `a`–`z` replaced by `A`–`Z`; other characters, including other letters, unchanged. `ascii_upper(to_text_base(255, 16))` is `"FF"`.]),
     ([`to_text_base(value, base) -> Text` \ `to_int_base(text, base) -> Option<Int64>`], [`value` in base 2 to 36 with digits `0`–`9`, `a`–`z` and a leading `-` when negative; and its inverse, which accepts either case of letter, rejects a `+`, a prefix, `_` and an empty digit string, and is `Option.none` outside `Int64`. Both require `2 <= base <= 36`.]),
   ),
 )
@@ -876,7 +898,56 @@ test "alternatives and ranges" {
 }
 ```)
 
-*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records, `Bool`, `Int64` and `Text`. The pattern binds no names: `_`, `true`, `false`, literals and nested patterns are allowed, as in `shape is circle(_)`, `command is "add"`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `BONE-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `BONE-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
+*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm, so a bare name is a variant. `e` is evaluated once, the pattern is checked against its type as in a `match`, and it works on everything `match` can scrutinize: `shape is circle(_)`, `command is "add"`, `flag is some(true)`. A pattern that matches every value makes a test that always holds, which is `BONE-MATCH-001`; bind with `let`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts.
+
+*Binding tests.* The pattern of a test may bind names, `get(tokens, at) is some(token)`, when the test is a _conjunct_ of an expression that is not itself the operand of an operator. An expression is a conjunct of itself, and the operands of `&&` and the inside of parentheses that are conjuncts are conjuncts. A test that binds names anywhere else --- under `!` or `||`, as the operand of a comparison or of arithmetic, beside `with` or `.` --- is `BONE-PARSE-034`: its names could be unbound where they are read. The names are immutable bindings, visible:
+
+- in the conjuncts to the right of the test, in the same expression;
+- when the expression is the condition of an `if`, in the block that follows it (not in `else`, and not after the `if`);
+- when it is the condition of a `while`, in the loop body (not in `invariant` or `decreases`), bound afresh on each pass;
+- when it is the guard of a `match` or `recover` arm, in the arm's value.
+
+The conjuncts are evaluated from left to right, and the first that is false or does not match makes the expression false; the names of a test are bound only when its pattern matches, and only then are the conjuncts after it evaluated. Two tests of one expression MUST NOT bind the same name (`BONE-RESOLVE-003`). In a contract, `old(…)` cannot mention a name a test binds (`BONE-CONTRACT-003`). To leave when a value does not match, use `let … else` (@destructuring).
+
+#listing([Binding tests in `if`, `while` and a precondition.], ```bone
+module cursor
+
+public enum Token {
+    number(value: Int64),
+    plus,
+}
+
+function leading(tokens: List<Token>) -> Int64 effects { pure } {
+    if get(tokens, 0) is some(number(value)) && value > 0 {
+        return value
+    }
+    return 0
+}
+
+function total(tokens: List<Token>) -> Int64 effects { pure } {
+    var at = 0
+    var sum = 0
+    while get(tokens, at) is some(number(value)) decreases { length(tokens) - at } {
+        sum += value
+        at += 1
+    }
+    return sum
+}
+
+function first(tokens: List<Token>) -> Int64
+effects { pure }
+requires { get(tokens, 0) is some(number(value)) && value >= 0 }
+{
+    return leading(tokens)
+}
+
+test "binding tests" {
+    let tokens = [Token.number(2), Token.number(3), Token.plus]
+    leading(tokens) == 2 && total(tokens) == 5 && total([]) == 0 && first(tokens) == 2
+}
+```)
+
+Variant tests decided with the owner on 2026-12-14; binding tests decided by the owner on 2026-12-15.
 
 #listing([Nested patterns and a guard.], ```bone
 module packets
@@ -1020,11 +1091,13 @@ Parameters, results and the fields of records and enums always have declared typ
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
   ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
   ([Text byte offsets, slicing, searching, splitting, base conversion], [Implemented]),
+  ([`pad_start`, `ascii_upper`; the integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs`, `clamp`], [Implemented]),
   ([Text characters and code points; `Bytes`: literals, indexing, `length`, `get`, `+`, `+=`, `slice`, `find`, `to_bytes`, `to_text`, equality, ordering, program arguments], [Implemented]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Record update `with`], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
   ([Variant test `is`], [Implemented]),
+  ([Binding tests `e is some(x)` in conditions, `&&` chains and guards], [Implemented]),
   ([Distinct and refined types; checked construction], [Implemented]),
   ([`.value`; refined `fails` and construction with `try`], [Implemented]),
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
@@ -1781,6 +1854,8 @@ A block that recovers from several calls at once; deriving the effect row from t
 
 In `ensures`, `result` is the returned value, an `inout` parameter has its final value, and `old(e)` is the value of `e` on entry. Each `old(e)` is evaluated once, on entry, after the preconditions have passed, so `e` may mention only names that exist then: parameters, declarations and names `e` binds itself. A name the condition binds outside `old(…)`, by a quantifier, a `let` in a block or a `match` arm, does not exist on entry (`BONE-CONTRACT-003`): write `old(pair).0`, not `old(a)` after `let (a, b) = pair`. `old` is allowed only in `ensures` and does not nest.
 
+A declaration has at most one `requires` and one `ensures` block (`BONE-PARSE-008`). A block holds any number of conditions, one per line, which are checked in the order written, and a violation names the condition that was false. One block per clause gives `bone contracts` and `bone diff` one place to read each kind of condition. Decided by the owner on 2026-12-15.
+
 == Contract purity <purity>
 
 A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument (`BONE-CONTRACT-002`), and MUST NOT assign, loop, `return`, `panic`, `fail` or `try`. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
@@ -2032,7 +2107,15 @@ Together with the rules for loops and `for` (@for), a function without `diverge`
 
 == Tests <tests>
 
-`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `bone test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
+`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `bone test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. When a test is false, `bone test` says which part: it evaluates the test again in the interpreter, which gives the same result since a test receives no capabilities, and reports the first false conjunct (@patterns) of the test's final expression --- the expression itself, or a block's last expression, taken again when that is a block --- with its location. When that conjunct is a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), the report also gives the values of both operands, written as in diagnostics (@entry). If the second evaluation is not false, as when a WebAssembly run met a limit the interpreter does not, the report says so instead. The report never changes a result. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
+
+```text
+FAIL "formats" (examples/json/tests.bone): 157:9 is false: format(value) == expected
+  left:  "[\n  1\n]\n"
+  right: "[1]\n"
+```
+
+Test reports decided by the owner on 2026-12-15.
 
 == Evidence status <evidence-status>
 
@@ -2068,6 +2151,7 @@ _held_ means that no input tried broke a contract or stopped the function; when 
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
   ([Measures for recursion, checked at run time in both back ends], [Implemented]),
   ([`test` declarations, `bone test`], [Implemented]),
+  ([`bone test` names the first false conjunct of a false test, with the operands of a comparison], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence per function (`bone contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
   ([Reports of contracts that say nothing and of public functions with no postcondition (`bone contracts --stats`)], [Implemented]),
@@ -2129,7 +2213,7 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the text functions (@text), `List` (@lists) and `Map` (@maps), and the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas). `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the integer functions (@expressions), the text functions (@text), `List` (@lists) and `Map` (@maps), and the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas). `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
@@ -2457,6 +2541,79 @@ ensures { result > offset && is_boundary(text, result) }
     return next
 }
 
+/// The bits set in both a and b.
+@intrinsic("int.bit_and")
+public function bit_and(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in either of a and b.
+@intrinsic("int.bit_or")
+public function bit_or(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in exactly one of a and b.
+@intrinsic("int.bit_xor")
+public function bit_xor(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// Every bit of value inverted: -value - 1.
+@intrinsic("int.bit_not")
+public function bit_not(value: Int64) -> Int64
+effects { pure }
+
+/// value's bits moved amount places up, zeros entering; bits past the 64th
+/// are lost.
+@intrinsic("int.shift_left")
+public function shift_left(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, copies of the sign bit entering:
+/// the floor of value / 2^amount.
+@intrinsic("int.shift_right")
+public function shift_right(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, zeros entering.
+@intrinsic("int.shift_right_logical")
+public function shift_right_logical(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value without its sign; the least Int64 overflows, as -value does.
+@intrinsic("int.abs")
+public function abs(value: Int64) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// The smaller of a and b.
+public function min(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result <= a && result <= b && (result == a || result == b) }
+{
+    if a <= b { return a }
+    return b
+}
+
+/// The larger of a and b.
+public function max(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result >= a && result >= b && (result == a || result == b) }
+{
+    if a >= b { return a }
+    return b
+}
+
+/// value limited to low .. high, both included.
+public function clamp(value: Int64, low: Int64, high: Int64) -> Int64
+effects { pure }
+requires { low <= high }
+ensures { result >= low && result <= high }
+{
+    return min(max(value, low), high)
+}
+
 /// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
 /// is negative.
 public function to_text_base(value: Int64, base: Int64) -> Text
@@ -2478,6 +2635,38 @@ requires { base >= 2 && base <= 36 }
     }
     if value < 0 { return "-" + spelled }
     return spelled
+}
+
+/// text preceded by copies of fill, so that it is width characters long;
+/// text itself when it is already that long.
+public function pad_start(text: Text, width: Int64, fill: Text) -> Text
+effects { pure }
+requires { length(fill) == 1 }
+ensures { length(result) == max(width, length(text)) }
+{
+    var padded = ""
+    for _ in length(text) .. width {
+        padded += fill
+    }
+    return padded + text
+}
+
+/// text with the letters a to z replaced by A to Z, every other character
+/// unchanged.
+public function ascii_upper(text: Text) -> Text
+effects { pure }
+ensures { byte_length(result) == byte_length(text) }
+{
+    let bytes = to_bytes(text)
+    var upper: Bytes = []
+    for index in 0 .. length(bytes) {
+        let byte = bytes[index]
+        upper += [if byte is 0x61 .. 0x7B { byte - 0x20 } else { byte }]
+    }
+    match to_text(upper) {
+        some(converted) => { return converted }
+        none => { unreachable }
+    }
 }
 
 /// The integer text spells in base 2 to 36: an optional `-` and digits 0-9
@@ -3313,6 +3502,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Language server], [Editor support. Waits on the language settling.]),
     ([Time and randomness], [Clock and entropy capabilities in the host profile. A program can declare a `Clock` interface and implement it in Bone (@interfaces); waits on a program that needs the host's clock or entropy.]),
     ([Networking], [Network capabilities. Waits on structured concurrency.]),
+    ([List patterns], [`[]`, `[x]`, `[first, ..rest]` in `match`. Indexing, `get` and `let … else` cover fixed positions, and a `..rest` binding would copy the rest of the list at every match; waits on a program that is clearly shorter with them and a list view that does not copy.]),
   ),
 )
 
@@ -3447,7 +3637,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
+Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds names only as a conjunct (@patterns), and `is` does not chain with another comparison. The expression after `return` begins on the same line. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
 
 = Not part of Bone <not-part>
 
@@ -3555,6 +3745,10 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
 - Destructuring `let`, `let … else`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
+- Binding tests `e is some(x)` in conditions, `&&` chains and guards (@patterns).
+- Bare `return` in a function whose result type is `()` (@functions).
+- The integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
+- `bone test` names the false part of a false test, with the operands of a comparison (@tests).
 
 == Changed
 
@@ -3688,6 +3882,19 @@ Patterns have these codes:
   ),
 )
 
+Binding tests, bare `return` and the clauses of a function (decided by the owner on 2026-12-15) have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-PARSE-034`], [A pattern after `is` that binds names where the test is not a conjunct: under `!` or `||`, or the operand of another operator.]),
+    ([`BONE-PARSE-016`], [No longer: a pattern after `is` that binds names.]),
+    ([`BONE-TYPE-004`], [Also: a bare `return` in a function whose result type is not `()`.]),
+    ([`BONE-PARSE-008`], [A clause written twice. For a second `requires` or `ensures` the message is `a function has one ensures clause; write each condition on its own line in it`.]),
+  ),
+)
+
 Lambdas (@lambdas) have these codes:
 
 #spec-table(
@@ -3705,7 +3912,7 @@ Lambdas (@lambdas) have these codes:
 
 A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `BONE-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known, so they follow a file's other type errors, in source order among themselves.
 
-`bone run` with JSON output prints one `bone.run-result` object, version 2 (outcome, exit status, the program's standard output and standard error in base64 as `console` and `error_console`, diagnostic); `bone test` prints one `bone.test-results` object (each test's label, status and diagnostic, and totals). Load and usage failures use `bone.cli-error`.
+`bone run` with JSON output prints one `bone.run-result` object, version 2 (outcome, exit status, the program's standard output and standard error in base64 as `console` and `error_console`, diagnostic); `bone test` prints one `bone.test-results` object, version 1 (each test's label, status and diagnostic, and totals; a `false` test also has `"conjunct"`: the `offset`, `line` and `column` of its first false conjunct and, for a comparison, the `operator` and the rendered `left` and `right` operands, or `null` when the second evaluation finds none false). Load and usage failures use `bone.cli-error`.
 
 == Exit status
 

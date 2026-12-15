@@ -14,14 +14,14 @@ order of work.
 | --- | --- | --- |
 | Values: `Int64`, `Bool`, `Text`, `()`, records, tuples, enums, distinct and refined types | yes | yes |
 | Record update `base with { field = value }` | yes | yes |
-| Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int`; byte offsets, `slice`, `find`, `matches_at`, `split`, `join`, `trim`, `replace`, `to_text_base`, `to_int_base` ([data-layer.md](data-layer.md)) | yes | yes |
+| Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int`; byte offsets, `slice`, `find`, `matches_at`, `split`, `join`, `trim`, `replace`, `to_text_base`, `to_int_base`, `pad_start`, `ascii_upper`; `min`, `max`, `abs`, `clamp`; bit operations `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical` ([data-layer.md](data-layer.md)) | yes | yes |
 | `Bytes`: literals with expected type `Bytes`, `bytes[i]`, `length`, `get`, `+`, `+=`, `slice`, `find`, `to_bytes`, `to_text`, equality, bytewise ordering, program arguments; code points of a text ([specification](specification.typ), Bytes) | yes | yes |
 | `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
 | `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; linear lookup | yes | yes |
 | `for` over a list, a map or a range `a .. b`, without `decreases`, with a pattern in the header | yes | yes |
 | Quantifiers `all`, `any`, `count`, `sum` in code and contracts | yes | yes |
 | `.value` of distinct and refined values; refined types with `fails E` and `try Type(x)` | yes | yes |
-| Control: `if`, `match` with nested patterns, `Int64` and `Text` literal patterns, alternatives `p | q`, `Int64` range patterns and guards, variant tests `e is pattern`, destructuring `let` and `let … else`, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
+| Control: `if`, `match` with nested patterns, `Int64` and `Text` literal patterns, alternatives `p | q`, `Int64` range patterns and guards, variant tests `e is pattern` and binding tests `e is some(x)` in conditions, `&&` chains and guards, destructuring `let` and `let … else`, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
 | Failure: `fails<E>`, `fail`, `try`, `recover` (error patterns, whole-error bindings, a success arm), unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
 | `Option` as an ordinary enum in the prelude | yes | yes |
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters with the `inout` call-site marker, move-only capabilities and bound operations (no partial moves) | yes | yes |
@@ -33,7 +33,7 @@ order of work.
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
 | Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host from the module's description, passed through the `bone:argument` import; refined values checked by the module itself, in the interpreter's order) |
 | Directories: `ReadDirectory`, `Directory`, `--dir=NAME=PATH`, `FileError` raised by the host, `subdirectory` and `read_only` minted by the host | yes | yes (the same C host code through `ReadDirectory.*` and `Directory.*` imports returning outcome objects; `host/bone.mjs` serves Node paths and `Map`s) |
-| Authored tests | `bone test` | `bone test --wasm` |
+| Authored tests; a false test names its first false conjunct and the operands of a false comparison | `bone test` | `bone test --wasm` (the report comes from evaluating the test again in the interpreter) |
 | Build artifact | none | `bone build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `bone build`, `bone run --wasm` and `bone test --wasm` runs Binaryen's optimizer; same behavior |
 

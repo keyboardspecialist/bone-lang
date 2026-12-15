@@ -393,12 +393,19 @@ typedef struct {
         struct { BoneIrVariantId variant; } variant;
         struct { BoneIrExpressionId receiver; BoneIrCallableId callable; } operation;
         struct { BoneIrCallableId callable; BoneIrSlice captures; } lambda;
+        /* `cleanup` lists the names the binding tests of the condition bind
+           (see BoneIrArm), released after the then-branch, or before the
+           else-branch for those bound when the condition was false. */
         struct {
             BoneIrExpressionId condition;
             BoneIrExpressionId then_branch;
             BoneIrExpressionId else_branch;
+            BoneIrSlice cleanup;
         } if_expr;
-        struct { BoneIrExpressionId scrutinee; BoneIrSlice arms; } match_expr;
+        /* `test` marks `value is pattern`: the first arm is the pattern,
+           with the value `true` and, for a binding test, the conjuncts after
+           it (`true && …`); the second arm is `_ => false`. */
+        struct { BoneIrExpressionId scrutinee; BoneIrSlice arms; bool test; } match_expr;
         struct { BoneIrSlice statements; BoneIrSlice cleanup; } block;
         /* `try call [recover { arms }]`. `success` is the arm among `arms`
            that takes the result of a call that returned, or BONE_IR_NONE:
@@ -450,6 +457,9 @@ typedef struct {
     /* `let pattern = expression else { … }`: the block, of the never type,
        that runs when the value does not match; otherwise BONE_IR_NONE. */
     BoneIrExpressionId else_block;
+    /* A `while`: the names the binding tests of its condition bind,
+       released after each run of the body and when the condition is false. */
+    BoneIrSlice cleanup;
 } BoneIrStatement;
 
 typedef enum {
@@ -493,6 +503,15 @@ typedef struct {
     BoneIrPatternId pattern;
 } BoneIrPatternChild;
 
+/*
+ * An arm binds `bindings`, the names of its pattern, and releases `cleanup`
+ * when it is done, or when its guard is false. A binding test (`e is
+ * some(x)`) is a match whose first arm is the pattern; in the condition of
+ * an `if` or `while`, or in a guard, that arm releases nothing, since its
+ * names live on in the then-branch, the body or the arm's value: the `if`,
+ * the `while` or the guarded arm lists them in its cleanup instead, first
+ * those bound last. Released names that were never bound are skipped.
+ */
 typedef struct {
     BoneIrPatternId pattern;
     BoneIrExpressionId guard;
