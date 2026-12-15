@@ -1,10 +1,12 @@
 # Design: a wider rule for recursion without a measure
 
-Status: proposed. The owner decided on 2026-12-15 to widen the rule and
-agreed the positions of decisions 1 to 4 (§3). Decision 3 as first worded
-accepts a non-terminating program; §3.3 keeps the position and gives the
-smallest fix. Not implemented; the specification (`docs/specification.typ`,
-Recursion) is unchanged until it is.
+Status: accepted and implemented. The owner decided on 2026-12-15 to widen
+the rule and decided all five decisions (§3): decision 2 with the widening
+of §3.2 (a recursive helper counts when it is not on the caller's cycle),
+decision 3 with the fix of §3.3 (the calls that pass a part that is not
+strict form no cycle), and decision 5 (§3.5), moved here from "Not now".
+The specification (`docs/specification.typ`, Recursion) states the rule;
+`src/ir_recursion.c` implements it.
 
 ## 1. Summary
 
@@ -27,9 +29,11 @@ Recursion) is unchanged until it is.
      strict part somewhere: the non-strict calls must not form a cycle among
      themselves.
 - 4. **Depth counters** stay. Nothing new for `decreases { deepest() - d }`.
+- 5. **One-field variants.** A variant with exactly one field built around a
+  strict part is a part, not strict (§3.5).
 - No new syntax, no new diagnostic code, no change to either back end or to
   run-time measure checks. The change is confined to the analysis in
-  `src/ir_recursion.c` and one paragraph of the specification.
+  `src/ir_recursion.c` and the Recursion section of the specification.
 - What it buys at once is smaller than it looks. Of the 81 function measures
   in `compiler/` and `examples/`, 44 recurse on something other than a value
   they were given (a token cursor, type definitions looked up in tables, the
@@ -205,7 +209,10 @@ not a limit anyone reaches. The real nesting limits are separate
 ### 2.4 What else blocks D and E
 
 Decisions 1 to 3 are necessary for D and E but not sufficient. These
-constructs, in the same cycles, are covered by none of them:
+constructs, in the same cycles, are covered by none of them. Decision 5
+(§3.5) later covered the first two rows, except `type_expressions.bone:61`
+(`body_of`), which builds `Expr.block(body)` around its parameter itself,
+not a strict part of it.
 
 | Construct | Sites | Why it is not a part | Rewrite in `compiler/` |
 | --- | --- | --- | --- |
@@ -253,9 +260,11 @@ own (§2.4).
 
 ### 3.2 Decision 2: helpers that return a part of a parameter
 
-**Decided by the owner on 2026-12-15.** Infer a summary for pure,
-non-recursive helpers: "the result is the parameter or a part of it",
-non-strict. Combine it with a strict step elsewhere. No annotation.
+**Decided by the owner on 2026-12-15, with the widening below.** Infer a
+summary for pure helpers: "the result is the parameter or a part of it",
+non-strict. Combine it with a strict step elsewhere. No annotation. A
+recursive helper also gets a summary, as long as it is not on the caller's
+cycle, so `bare` counts.
 
 - A *helper* is a function on no cycle, with `effects { pure }`, with a
   parameter `p` that is not `inout` and not assigned to, such that every
@@ -271,7 +280,7 @@ non-strict. Combine it with a strict step elsewhere. No annotation.
   are not inferred: a non-strict summary is the agreed rule, and `t.left`
   written at the call already counts.
 
-**Gap in the agreed rule, not a soundness problem.** `bare`, the helper that
+**Gap in the rule as first agreed, closed by the widening the owner took.** `bare`, the helper that
 motivated this decision, is itself recursive (`parenthesized(_, inner) =>
 bare(inner)`), and so is `bare` in `parse_expressions.bone:245`. "Non-
 recursive" therefore excludes the case it was meant for, and `contextual`
@@ -280,9 +289,14 @@ that does not include the caller, assuming its summary for its own
 recursive calls while checking its body. That is sound by induction on the
 length of the evaluation of a call that returns: the value a recursive call
 returns is, by induction, a part of the argument it was given, which is a
-part of `p`. A call that does not return passes no value. The owner should
-choose between the rule as agreed and this widening (§8, open question).
-The proposed text in §4 marks the words to drop if the widening is taken.
+part of `p`. A call that does not return passes no value. **Decided by the
+owner on 2026-12-15: the widening is taken.** As implemented, a component of
+the call graph is summarized callees first; every parameter that may be
+chosen starts as a candidate, its own calls are assumed to return a part of
+their argument for every remaining candidate, and candidates whose results
+fail the check are dropped until none does. A call of a helper is a part of
+the argument for any parameter in its summary (the strongest of them), not
+only the first.
 
 Alternatives: an annotation (`ensures { result part of p }` or similar),
 which would be new syntax for something the compiler can see; no helpers at
@@ -290,13 +304,16 @@ all, which leaves every `bare` call blocked.
 
 Sites: `bare` at `type_expressions.bone:95,614,642` and
 `type_calls.bone:342`, 4 calls, all only with the widening. `field_value`
-(10 calls) gets no summary, since one of its results is built (§2.4).
+(10 calls) gets a summary through decision 5.
 
 ### 3.3 Decision 3: calls that pass the same value or a non-strict part
 
 **Agreed position (owner, 2026-12-15):** accept a cycle when every edge passes
 the same value or a part of it for the chosen parameter, and at least one
-edge passes a strict part.
+edge passes a strict part. **Decided by the owner on 2026-12-15 with the fix
+below:** the calls that pass a part that is not strict must not form a cycle
+among themselves; the `f` / `g` program is rejected with
+`BONE-CONTRACT-006`.
 
 **Soundness problem.** "At least one edge" of a group of mutually recursive
 functions is not enough when the group has more than one cycle. Here every
@@ -374,7 +391,32 @@ functions of D. No measure goes on its own (§2.4).
   `depth + 1`) and no built-in depth: either would be a second way to write
   what `decreases { K - depth }` already says, and is checked at run time.
 
-## 4. Proposed specification text
+### 3.5 Decision 5: a variant with one field built around a strict part
+
+**Decided by the owner on 2026-12-15** (moved from "Not now", §9). A variant
+of an enum with exactly one field, built around a strict part, is a part,
+never a strict one. Built around anything else (the parameter itself, a
+part that is not strict, another such variant) it is not a part.
+
+- Why only variants. The `compiler/` sites are `Expr.block(b)` (7 sites) and
+  `Expr.name(field.name)` in `field_value` (10 calls); both are variants with
+  one field. No site builds a one-field record or a distinct value around a
+  part, so neither is included: the smallest rule that covers the sites.
+- Soundness, by the size of §3.3: a one-field variant built around a strict
+  part `s` of `v` has size `1 + size(s) <= size(v)`, so it is no larger than
+  `v` and is a part of whatever `v` is a part of. It is not strict, since it
+  may have the size of `v`. Built around a part that is not strict it could
+  be one larger than the parameter, so it is not a part, and a variant around
+  such a variant is not either.
+- With decision 2, `field_value` is a helper: `value` is a strict part of
+  `field` and `Expr.name(field.name)` a one-field variant around one.
+
+## 4. Specification text
+
+The text below is the proposal as first written; the specification
+(Recursion) now holds the decided text: the helper item without "on no
+cycle" (a helper is not on the cycle being checked), the item for one-field
+variants, and the size argument.
 
 Replaces the paragraph that begins "*Recursion on parts of a parameter needs
 no measure.*" in @recursion, and the example after it stays. The sentence
@@ -487,15 +529,21 @@ a measure and printing a result:
   parameter unchanged and one passes a strict part, in the shape of
   `statement_type → plain_type → expected_type → contextual`.
 
-C unit tests in `tests/contract_tests.c`, `BONE-CONTRACT-006` reported:
+- `recursion_wrapped_part` (decision 5): `Expr.block(body)` with `body` a
+  strict part, and the helper `field_value` of §2.4.
 
-- the `f` / `g` program of §3.3 (a cycle of non-strict calls in a group that
-  has a strict call);
+As implemented, `recursion_helper_part` also uses the recursive helper
+`bare`, and the rejected cases live in `tests/programs/recursion_rejected`
+(the `f` / `g` program of §3.3, and a one-field variant built around the
+parameter on a cycle, which never ends) and next to the other recursion
+cases in `tests/compilation_tests.c` (`BONE-CONTRACT-006` reported):
+
 - a function that calls itself with its parameter unchanged;
 - a `var` bound to a part and then passed;
-- a value built from parts (`Expr.block(b)`, `(a, b)`) passed;
-- a helper that is not `pure`, a helper that may return a built value, and,
-  unless the widening is taken, a recursive helper;
+- a value built from parts (a tuple, a two-field variant) passed, and a
+  one-field variant around a one-field variant around a strict part;
+- a helper that is not `pure`, a helper that may return a built value, and
+  a function on the caller's own cycle used as a helper;
 - `let` from a part where one completing branch yields a value that is not
   a part.
 
@@ -503,11 +551,22 @@ Existing recursion programs (`call_mutual_recursion`, `list_recursion`,
 `recursive_enum`, `capability_wrapper_recursion`, `contract_in_recursion` …)
 keep passing unchanged.
 
-## 8. Commits, and the open question
+Measured after the implementation, at the commit that adds decision 5:
+deleting any one of the 77 function measures in `compiler/` or the 4 in
+`examples/` alone, and deleting all 37 of classes D and E together, still
+fails `bone check` with `BONE-CONTRACT-006`, except `expression_expected`
+(`type_expressions.bone:67`, on no cycle) and `has_value`
+(`type_rules.bone:752`, recursion on the elements of a `Ty`), which the rule
+before this change already accepted without their measures. The edges of
+the D cycle that no choice of parameters makes a part are the rows of §2.4
+that remain: `shape` (2 calls from `contextual`), `lambda_type → body_of`,
+the tuple `let` in `conditional_type`, and the functions that recurse on
+several parameters (`conditional_type`, `loop_effect`, `match_type`,
+`try_type`, `shaped_type`).
 
-Open question for the owner: decision 2 as agreed ("non-recursive") or with
-the widening of §3.2 (a self-recursive helper such as `bare` counts). The
-widening is what lets `contextual` and `needs_context` use `bare`.
+## 8. Commits
+
+No question is open: the owner took the widening of §3.2.
 
 1. `let`, `let … else` and branch values as parts (decision 1): the marks
    change, `part_of`, the `let` handling, the tests for it, the
@@ -515,9 +574,11 @@ widening is what lets `contextual` and `needs_context` use `bare`.
 2. Non-strict calls (decision 3, with the fix): the cycle test in the
    search, the `f` / `g` test, the "same value" program, the specification's
    first sentence.
-3. Helpers (decision 2): summaries, their tests, the helper item in the
-   specification.
-4. Follow-up in `compiler/`, separate and optional: the rewrites of §2.4,
+3. Helpers (decision 2, with the widening): summaries, their tests, the
+   helper item in the specification.
+4. One-field variants (decision 5): the variant item, its tests and the
+   size argument in the specification; this document.
+5. Follow-up in `compiler/`, separate and optional: the rewrites of §2.4,
    then delete `d` and the measure from the 36 functions of class D and
    `depth` from `needs_context`, and update `compiler/README.md`. Check with
    `bone check compiler` and the C/Bone type-check comparison.
@@ -526,12 +587,6 @@ Each commit passes the fast suite in the default and the Wasm build.
 
 ## 9. Not now
 
-- **Rebuilding a node around a part.** "A variant or record with exactly one
-  field, built around a strict part, is a (non-strict) part" is sound by the
-  size argument of §3.3 and would cover the 7 `Expr.block(b)` sites and give
-  `field_value` a summary (10 calls). It ties the rule to counting
-  constructors, which the specification does not otherwise do. Rewrite the
-  sites instead; revisit if new code keeps doing this.
 - **Tuples of parts.** `let (a, b) = if s { (x, y) } else { (y, x) }` with
   every element a part. One site (`type_expressions.bone:713`); two `let`s
   say the same.

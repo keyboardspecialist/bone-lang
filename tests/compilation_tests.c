@@ -1451,6 +1451,110 @@ static void test_recursion_measures(void) {
         "BONE-CONTRACT-006");
 }
 
+#define RECURSION_TREES \
+    "module recursion\n" \
+    "enum Tree { leaf, node(left: Tree, right: Tree) }\n" \
+    "enum Wrap { leaf, one(inner: Wrap) }\n"
+
+/* What the wider rule for recursion without a measure still rejects
+   (specification, Recursion). */
+static void test_recursion_parts_rejected(void) {
+    /* Calls itself with its parameter unchanged: a cycle of calls that pass
+       a part that is not strict. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    if t is leaf { return 0 }\n"
+        "    return walk(t)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A `var` is never a part, even when bound to one. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    let node(l, _) = t else { return 0 }\n"
+        "    var next = l\n"
+        "    return walk(next)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A tuple built from parts is not a part. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(pair: (Tree, Tree)) -> Int64 effects { pure } {\n"
+        "    let node(l, r) = pair.0 else { return 0 }\n"
+        "    return 1 + walk((l, pair.1))\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A variant with two fields built from parts is not a part. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    let node(l, _) = t else { return 0 }\n"
+        "    return 1 + walk(Tree.node(l, Tree.leaf))\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A one-field variant around a one-field variant around a strict part
+       may be larger than the parameter. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(w: Wrap) -> Int64 effects { pure } {\n"
+        "    let one(inner) = w else { return 0 }\n"
+        "    return 1 + walk(Wrap.one(Wrap.one(inner)))\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function that may panic is not a helper. */
+    check_rejected(
+        RECURSION_TREES
+        "function first(t: Tree) -> Tree effects { panic } {\n"
+        "    if t is leaf { panic \"empty\" }\n"
+        "    return t\n"
+        "}\n"
+        "function walk(t: Tree) -> Int64 effects { panic } {\n"
+        "    let node(l, _) = first(t) else { return 0 }\n"
+        "    return 1 + walk(l)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function that may return a value it builds is not a helper. */
+    check_rejected(
+        RECURSION_TREES
+        "function first(t: Tree) -> Tree effects { pure } {\n"
+        "    return match t {\n"
+        "        leaf => Tree.node(Tree.leaf, Tree.leaf)\n"
+        "        _ => t\n"
+        "    }\n"
+        "}\n"
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    let node(l, _) = first(t) else { return 0 }\n"
+        "    return 1 + walk(l)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A `let`-bound `match` with an arm that completes with something other
+       than a part. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree, other: Tree) -> Int64 effects { pure } {\n"
+        "    let next = match t {\n"
+        "        node(l, _) => l\n"
+        "        leaf => other\n"
+        "    }\n"
+        "    if t is leaf { return 0 }\n"
+        "    return 1 + walk(next, other)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function on the caller's own cycle is not a helper there. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Tree effects { pure } {\n"
+        "    return match t {\n"
+        "        leaf => t\n"
+        "        node(l, _) => walk(walk(l))\n"
+        "    }\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+}
+
+#undef RECURSION_TREES
+
 /* Whether the session reported a diagnostic with this code whose message
    contains the given text. */
 static bool has_message(const BoneCompilationSession *session, const char *code,
@@ -2234,6 +2338,7 @@ int main(void) {
     test_data_layer();
     test_collections_and_iteration();
     test_recursion_measures();
+    test_recursion_parts_rejected();
     test_lambdas();
     test_method_contracts();
     test_capability_interfaces();

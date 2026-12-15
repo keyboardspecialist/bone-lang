@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "part_cycle",
+      "program": "part_cycle.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_rejected/part_cycle.bone:8:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_rejected/part_cycle.bone:15:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "wrapped_part",
+      "program": "wrapped_part.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_rejected/wrapped_part.bone:8:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_rejected/wrapped_part.bone:15:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    }
+  ]
+}

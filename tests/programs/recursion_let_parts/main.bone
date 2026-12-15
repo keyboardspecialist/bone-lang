@@ -1,0 +1,66 @@
+module programs.recursion_let_parts
+
+enum Chain { end, link(value: Int64, rest: Chain) }
+enum Tree { leaf, node(branch: Branch) }
+record Branch { value: Int64, left: Tree, right: Tree }
+
+/// `let … else` binds a strict part.
+function length(chain: Chain) -> Int64 effects { pure } {
+    let link(_, rest) = chain else { return 0 }
+    return 1 + length(rest)
+}
+
+/// `let` binds a field, a strict part, and a name bound from it is one too.
+function leftmost(branch: Branch) -> Int64 effects { pure } {
+    let inner = branch.left
+    let node(next) = inner else { return 1 }
+    return 1 + leftmost(next)
+}
+
+/// A `let`-bound `match` whose other arm leaves.
+function rightmost(tree: Tree) -> Int64 effects { pure } {
+    let inner = match tree {
+        node(branch) => branch.right
+        leaf => { return 0 }
+    }
+    return 1 + rightmost(inner)
+}
+
+/// A `let`-bound `if` whose branches are both strict parts.
+function zigzag(tree: Tree, left: Bool) -> Int64 effects { pure } {
+    let node(branch) = tree else { return 0 }
+    let next = if left { branch.left } else { branch.right }
+    return branch.value + zigzag(next, !left)
+}
+
+function build(depth: Int64, value: Int64) -> Tree effects { pure } decreases { depth } {
+    if depth <= 0 { return Tree.leaf }
+    return Tree.node(Branch {
+        value = value,
+        left = build(depth - 1, value * 2),
+        right = build(depth - 1, value * 2 + 1),
+    })
+}
+
+function chain(count: Int64) -> Chain effects { pure } decreases { count } {
+    if count <= 0 { return Chain.end }
+    return Chain.link(count, chain(count - 1))
+}
+
+/// The value main prints.
+public function launch(depth: Int64) -> Text effects { pure } {
+    let tree = build(depth, 1)
+    let left = match tree {
+        node(branch) => leftmost(branch)
+        leaf => 0
+    }
+    return to_text(length(chain(depth))) + " " + to_text(left) + " "
+        + to_text(rightmost(tree)) + " " + to_text(zigzag(tree, true))
+}
+
+@entry
+public function main(console: capability Console, depth: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(launch(depth) + "\n")
+    return 0
+}

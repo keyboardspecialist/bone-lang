@@ -1,0 +1,18 @@
+module programs.recursion_rejected.part_cycle
+
+enum Tree { leaf, node(left: Tree, right: Tree) }
+
+/// Every call passes a part and one passes a strict part, but `g` calls
+/// itself with the same value: the calls that pass a part that is not
+/// strict form a cycle, and `g` never ends.
+function f(t: Tree) -> Int64 effects { pure } {
+    return match t {
+        leaf => 0
+        node(l, _) => g(l)
+    }
+}
+
+function g(t: Tree) -> Int64 effects { pure } {
+    if t is node(_, _) { return g(t) }
+    return f(t)
+}
