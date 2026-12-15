@@ -325,8 +325,13 @@ takes a reference for the duration and releases it after.
 - *Locals.* A `let` or `var` binding owns its value; assigning releases the
   old value after storing the new one; the end of a block, a loop iteration,
   a `match` arm, `break`, `continue`, `return` and every failure exit release
-  what the left scopes still own. `old(...)` snapshots and the entry copies
-  of parameters for `ensures` are owned and released on exit.
+  what the left scopes still own. The names a binding test in the condition
+  of an `if` or `while`, or in a guard, binds live until the then-branch, the
+  loop body or the arm is done, and are released on the way to `else`, out
+  of the loop or to the next arm when the condition turns out false; a name
+  that was not bound holds 0, which a release ignores. `old(...)` snapshots
+  and the entry copies of parameters for `ensures` are owned and released on
+  exit.
 - *`inout` arguments* go through a cell: the caller stores a reference to the
   argument's value in it, the callee takes it on entry and stores its final
   value back on a normal exit, and the caller writes the cell back to the

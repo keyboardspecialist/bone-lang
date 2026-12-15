@@ -132,12 +132,15 @@ typedef struct {
             BoneExprId else_branch;
         } if_expr;
         /* `value is pattern` is a match with is_test set and two arms:
-           the pattern, which binds no names, with the value true, then `_`
-           with false. */
+           the pattern with the value true, then `_` with false. A test
+           whose pattern binds names (`binds`) is a binding test: the
+           conjuncts written after it in an `&&` chain are conjoined to the
+           value of its first arm, so they see its names. */
         struct {
             BoneExprId scrutinee;
             BoneMatchArmId first_arm;
             bool is_test;
+            bool binds;
         } match_expr;
         struct {
             BoneStatementId first_statement;

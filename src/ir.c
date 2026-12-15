@@ -2398,6 +2398,95 @@ static bool bone_ir_collect_pattern_bindings(
     return bone_ir_collect_bindings(lowerer, id, arm, false);
 }
 
+/* Collects the first arms of the binding tests of a condition, in the order
+   they bind (see BoneIrArm). */
+static bool bone_ir_condition_tests(BoneIrLowerer *lowerer, BoneExprId id,
+    BoneMatchArmId *arms, size_t *count, size_t depth) {
+    while (id != BONE_AST_NONE && depth < 4096) {
+        const BoneExpr *source = &lowerer->syntax->expressions[id];
+        if (source->kind == BONE_EXPR_BINARY
+            && source->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+            if (!bone_ir_condition_tests(lowerer, source->as.binary.left, arms, count,
+                depth + 1)) return false;
+            id = source->as.binary.right;
+        } else if (source->kind == BONE_EXPR_MATCH && source->as.match_expr.binds) {
+            if (*count == lowerer->syntax->match_arm_count) return false;
+            arms[(*count)++] = source->as.match_expr.first_arm;
+            id = lowerer->syntax->match_arms[source->as.match_expr.first_arm].value;
+        } else {
+            return true;
+        }
+        ++depth;
+    }
+    return true;
+}
+
+/*
+ * Moves the cleanup of the binding tests of a condition to `cleanup`, a new
+ * slice that ends with what `kept` lists: the tests' names are released by
+ * the `if`, `while` or arm the condition belongs to (see BoneIrArm).
+ */
+static bool bone_ir_condition_cleanup(BoneIrLowerer *lowerer, BoneExprId condition,
+    BoneIrSlice kept, BoneIrSlice *cleanup, BoneMatchArmId *arms) {
+    size_t count = 0;
+    if (!bone_ir_condition_tests(lowerer, condition, arms, &count, 0)) return false;
+    if (count == 0) {
+        *cleanup = kept;
+        return true;
+    }
+    BoneIrSlice moved = {lowerer->ir->cleanup_local_count, 0};
+    for (size_t index = count; index != 0; --index) {
+        BoneIrArm *arm = &lowerer->ir->arms[arms[index - 1]];
+        for (size_t local = 0; local < arm->cleanup.count; ++local) {
+            if (!bone_ir_append_cleanup_local(lowerer,
+                lowerer->ir->cleanup_locals[arm->cleanup.offset + local])) return false;
+            ++moved.count;
+        }
+        lowerer->ir->arms[arms[index - 1]].cleanup.count = 0;
+    }
+    for (size_t local = 0; local < kept.count; ++local) {
+        if (!bone_ir_append_cleanup_local(lowerer,
+            lowerer->ir->cleanup_locals[kept.offset + local])) return false;
+        ++moved.count;
+    }
+    *cleanup = moved;
+    return true;
+}
+
+/* Gives each `if`, `while` and guarded arm the cleanup of its condition. */
+static bool bone_ir_lower_conditions(BoneIrLowerer *lowerer) {
+    if (lowerer->syntax->match_arm_count == 0) return true;
+    BoneMatchArmId *arms = malloc(lowerer->syntax->match_arm_count * sizeof(*arms));
+    if (arms == NULL) return false;
+    bool lowered = true;
+    for (size_t index = 0; lowered && index < lowerer->syntax->expression_count; ++index) {
+        const BoneExpr *source = &lowerer->syntax->expressions[index];
+        if (source->kind != BONE_EXPR_IF) continue;
+        BoneIrSlice cleanup = {0};
+        lowered = bone_ir_condition_cleanup(lowerer, source->as.if_expr.condition,
+            (BoneIrSlice){lowerer->ir->cleanup_local_count, 0}, &cleanup, arms);
+        lowerer->ir->expressions[index].as.if_expr.cleanup = cleanup;
+    }
+    for (size_t index = 0; lowered && index < lowerer->syntax->statement_count; ++index) {
+        const BoneStatement *source = &lowerer->syntax->statements[index];
+        if (source->kind != BONE_STATEMENT_WHILE) continue;
+        BoneIrSlice cleanup = {0};
+        lowered = bone_ir_condition_cleanup(lowerer, source->as.loop_statement.condition,
+            (BoneIrSlice){lowerer->ir->cleanup_local_count, 0}, &cleanup, arms);
+        lowerer->ir->statements[index].cleanup = cleanup;
+    }
+    for (size_t index = 0; lowered && index < lowerer->syntax->match_arm_count; ++index) {
+        const BoneMatchArm *source = &lowerer->syntax->match_arms[index];
+        if (source->guard == BONE_AST_NONE) continue;
+        BoneIrSlice cleanup = {0};
+        lowered = bone_ir_condition_cleanup(lowerer, source->guard,
+            lowerer->ir->arms[index].cleanup, &cleanup, arms);
+        lowerer->ir->arms[index].cleanup = cleanup;
+    }
+    free(arms);
+    return lowered;
+}
+
 static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
     size_t statement_count = lowerer->syntax->statement_count;
     size_t arm_count = lowerer->syntax->match_arm_count;
@@ -2535,7 +2624,7 @@ static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
         if (pattern != BONE_AST_NONE
             && !bone_ir_lower_pattern(lowerer, pattern, &lowered)) return false;
     }
-    return true;
+    return bone_ir_lower_conditions(lowerer);
 }
 
 /* The callable whose own clause an obligation is, or BONE_IR_NONE for a type's. */

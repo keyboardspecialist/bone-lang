@@ -910,6 +910,32 @@ static void test_bare_return(void) {
     bone_source_free(&source);
 }
 
+static size_t parse_diagnostic_count(const char *text, const char *code);
+static bool parse_has_code(const char *text, const char *code);
+
+/* A test whose pattern binds names is a binding test, accepted as a
+   conjunct of a condition and rejected as the operand of another operator. */
+static void test_binding_tests(void) {
+    static const char accepted[] =
+        "module binding\n"
+        "function f(a: Option<Int64>, b: Option<Int64>) -> Bool {\n"
+        "    if a is some(x) && (b is some(y)) && x < y { return true }\n"
+        "    return a is some(x) && x > 0\n"
+        "}\n";
+    CHECK(parse_diagnostic_count(accepted, "BONE-PARSE-034") == 0);
+    CHECK(parse_has_code(accepted, NULL));
+    CHECK(parse_diagnostic_count(
+        "module binding\nfunction f(a: Option<Int64>) -> Bool { return !(a is some(x)) }\n",
+        "BONE-PARSE-034") == 1);
+    CHECK(parse_diagnostic_count(
+        "module binding\nfunction f(a: Option<Int64>) -> Bool {\n"
+        "    return a is some(x) && x > 0 || a is none\n}\n",
+        "BONE-PARSE-034") == 1);
+    CHECK(parse_diagnostic_count(
+        "module binding\nfunction f(a: Option<Int64>) -> Int64 { return (a is some(x)) + 1 }\n",
+        "BONE-PARSE-034") == 1);
+}
+
 static void test_contract_rollback(void) {
     static const char source_text[] =
         "module contract_rollback\n"
@@ -3692,6 +3718,7 @@ int main(void) {
     test_structured_contract_syntax();
     test_contract_diagnostics_and_recovery();
     test_bare_return();
+    test_binding_tests();
     test_contract_rollback();
     test_capability_contract_rollback();
     test_carriage_return_positions();

@@ -3306,20 +3306,57 @@ static void test_collection_and_iteration_diagnostics(void) {
 #undef DATA_REJECTS
 }
 
-/* `value is pattern` takes the patterns of `match` but binds no names. */
+/* `value is pattern` takes the patterns of `match`; one that binds names
+   is a conjunct, not the operand of another operator. */
 static void test_variant_test_diagnostics(void) {
     const char *prefix =
         "module variant_test\n"
         "enum Shape { circle(radius: Int64), empty }\n";
     char text[512];
-    /* A name in the pattern would be bound. */
     snprintf(text, sizeof(text), "%s%s", prefix,
-        "function f(shape: Shape) -> Bool { return shape is circle(radius) }\n");
-    check_diagnostic(text, "BONE-PARSE-016", 1, "radius");
-    /* So would a payloadless variant written bare inside another pattern. */
+        "function f(shape: Shape) -> Bool { return shape is circle(radius) && radius > 0 }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 0, NULL);
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return !(shape is circle(radius)) }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 1, "circle(radius)");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is circle(r) || r > 0 }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 1, "circle(r)");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return (shape is circle(r) && r > 0) == true }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 1, "circle(r)");
+    /* A test in an argument binds for that argument alone. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function g(flag: Bool) -> Bool { return flag }\n"
+        "function f(shape: Shape) -> Bool { return g(shape is circle(r)) && r > 0 }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 0, NULL);
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    /* The names are not visible in `else`, after the `if`, or in a loop's
+       clauses. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Int64 {\n"
+        "    if shape is circle(r) { return r } else { return r }\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Int64 {\n"
+        "    if shape is circle(r) { return r }\n    return r\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> () {\n"
+        "    while shape is circle(r) decreases { r } { }\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    /* Two tests of one condition bind one name. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(a: Shape, b: Shape) -> Bool { return a is circle(r) && b is circle(r) }\n");
+    check_diagnostic(text, "BONE-RESOLVE-003", 1, "r");
+    /* A binding pattern that matches every value. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(pair: (Int64, Int64)) -> Bool { return pair is (a, b) && a < b }\n");
+    check_diagnostic(text, "BONE-MATCH-001", 1, NULL);
+    /* A payloadless variant written bare inside another pattern would bind. */
     snprintf(text, sizeof(text), "%s%s", prefix,
         "function f(shape: Option<Shape>) -> Bool { return shape is some(empty) }\n");
-    check_diagnostic(text, "BONE-PARSE-016", 1, "empty");
+    check_diagnostic(text, "BONE-MATCH-001", 1, "empty");
     /* The pattern must fit the value's type. */
     snprintf(text, sizeof(text), "%s%s", prefix,
         "function f(shape: Shape) -> Bool { return shape is some(_) }\n");

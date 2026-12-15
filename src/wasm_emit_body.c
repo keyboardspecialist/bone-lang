@@ -1968,12 +1968,37 @@ static BoneWasmExpr lower_tuple(BoneWasmFunction *function, const BoneIrExpressi
     return object;
 }
 
+/* Makes the names a scope binds live again, for code that runs while they
+   are bound after code that released them was lowered. */
+static void relive_scope(BoneWasmFunction *function, BoneIrSlice cleanup) {
+    const BoneIr *ir = function->emitter->ir;
+    for (size_t index = 0; index < cleanup.count; ++index) {
+        BoneIrLocalId local = ir->cleanup_locals[cleanup.offset + index];
+        if (local_owned(function, local)) make_live(function, local_slot(function, local));
+    }
+}
+
+/* The names the condition's binding tests bound are released after the
+   then-branch, and before the else-branch for those bound before the
+   condition turned out false. */
 static BoneWasmExpr lower_if(BoneWasmFunction *function, const BoneIrExpression *expression) {
+    BoneIrSlice cleanup = expression->as.if_expr.cleanup;
     BoneWasmExpr condition = lower_expression(function, expression->as.if_expr.condition);
     BoneWasmExpr then_branch = lower_expression(function, expression->as.if_expr.then_branch);
+    BoneWasmExprList after = {0};
+    release_scope(function, cleanup, &after);
+    then_branch = then(function, then_branch, &after);
+    BoneWasmExprList before = {0};
+    release_scope(function, cleanup, &before);
     BoneWasmExpr else_branch = expression->as.if_expr.else_branch == BONE_IR_NONE
         ? constant(function, 0)
         : lower_expression(function, expression->as.if_expr.else_branch);
+    if (before.count != 0) {
+        push(function, &before, else_branch);
+        else_branch = sequence(function, &before, I64);
+    } else {
+        bone_wasm_list_free(&before);
+    }
     return BinaryenIf(module_of(function), truthy(function, condition),
         then_branch, else_branch);
 }
@@ -2114,11 +2139,7 @@ static void lower_arm(BoneWasmFunction *function, const BoneIrArm *arm, const ch
         push(function, tests, BinaryenIf(module, negated(function, truthy(function, guard)),
             sequence(function, &refused, BinaryenTypeUnreachable()), NULL));
         /* The names are bound again for the body. */
-        const BoneIr *ir = function->emitter->ir;
-        for (size_t index = 0; index < arm->cleanup.count; ++index) {
-            BoneIrLocalId local = ir->cleanup_locals[arm->cleanup.offset + index];
-            if (local_owned(function, local)) make_live(function, local_slot(function, local));
-        }
+        relive_scope(function, arm->cleanup);
     }
     if (held != BONE_WASM_NO_LOCAL) push(function, tests, drop(function, held));
     if (released != BONE_WASM_NO_LOCAL) {
@@ -2359,16 +2380,22 @@ static BoneWasmExpr lower_loop(BoneWasmFunction *function, const BoneIrStatement
     function->loop = &loop;
     BoneWasmExprList body = {0};
     check_loop_invariants(function, statement, &body);
-    /* `break`/`continue` inside the condition target this loop too. */
+    /* `break`/`continue` inside the condition target this loop too. What
+       the condition's binding tests bound is released when it is false and
+       after each run of the body. */
     if (statement->kind == BONE_IR_STATEMENT_WHILE) {
-        push(function, &body, BinaryenBreak(module, loop.break_label,
-            negated(function,
-                truthy(function, lower_expression(function, statement->condition))),
-            NULL));
+        BoneWasmExpr holds = truthy(function, lower_expression(function, statement->condition));
+        BoneWasmExprList leave = {0};
+        release_scope(function, statement->cleanup, &leave);
+        relive_scope(function, statement->cleanup);
+        push(function, &leave, BinaryenBreak(module, loop.break_label, NULL, NULL));
+        push(function, &body, BinaryenIf(module, negated(function, holds),
+            sequence(function, &leave, BinaryenTypeUnreachable()), NULL));
     }
     check_loop_measure(function, statement, previous, begun, &body);
     push(function, &body, BinaryenDrop(module,
         lower_expression(function, statement->expression)));
+    release_scope(function, statement->cleanup, &body);
     push(function, &body, BinaryenBreak(module, loop.continue_label, NULL, NULL));
     function->loop = loop.outer;
     BoneWasmExpr parts[2] = {

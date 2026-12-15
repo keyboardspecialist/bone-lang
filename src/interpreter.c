@@ -3454,6 +3454,11 @@ static Flow evaluate_block(Interpreter *interpreter,
                 if (statement->kind == BONE_IR_STATEMENT_WHILE) {
                     bone_interpreter_value_free(&loop.value);
                     loop = evaluate(interpreter, statement->condition);
+                    /* What the condition's binding tests bound lives until
+                       the body is done. */
+                    if (loop.kind != FLOW_VALUE || !loop.value.as.boolean) {
+                        cleanup_arm_slice(interpreter, statement->cleanup);
+                    }
                     if (loop.kind == FLOW_BREAK) {
                         bone_interpreter_value_free(&loop.value);
                         loop = flow_new(FLOW_VALUE);
@@ -3478,10 +3483,12 @@ static Flow evaluate_block(Interpreter *interpreter,
                     bone_interpreter_value_free(&loop.value);
                 }
                 if (!loop_measure_decreases(interpreter, statement, &measure, &begun)) {
+                    cleanup_arm_slice(interpreter, statement->cleanup);
                     loop = flow_new(FLOW_ERROR);
                     break;
                 }
                 loop = evaluate(interpreter, statement->expression);
+                cleanup_arm_slice(interpreter, statement->cleanup);
                 if (loop.kind == FLOW_BREAK) {
                     bone_interpreter_value_free(&loop.value);
                     loop = flow_new(FLOW_VALUE);
@@ -3782,12 +3789,22 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             output.value.as.aggregate.variant = expression->as.variant.variant;
             return output;
         case BONE_IR_EXPR_IF: {
+            /* What the condition's binding tests bound lives until the
+               then-branch is done. */
             Flow condition = evaluate(interpreter, expression->as.if_expr.condition);
-            if (condition.kind != FLOW_VALUE) return condition;
+            if (condition.kind != FLOW_VALUE) {
+                cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
+                return condition;
+            }
             bool choice = condition.value.as.boolean;
             bone_interpreter_value_free(&condition.value);
-            return evaluate(interpreter, choice ? expression->as.if_expr.then_branch
-                : expression->as.if_expr.else_branch);
+            if (!choice) {
+                cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
+                return evaluate(interpreter, expression->as.if_expr.else_branch);
+            }
+            Flow value = evaluate(interpreter, expression->as.if_expr.then_branch);
+            cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
+            return value;
         }
         case BONE_IR_EXPR_MATCH: {
             Flow scrutinee = evaluate(interpreter, expression->as.match_expr.scrutinee);

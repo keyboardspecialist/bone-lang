@@ -898,7 +898,56 @@ test "alternatives and ranges" {
 }
 ```)
 
-*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records, `Bool`, `Int64` and `Text`. The pattern binds no names: `_`, `true`, `false`, literals and nested patterns are allowed, as in `shape is circle(_)`, `command is "add"`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `BONE-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `BONE-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
+*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm, so a bare name is a variant. `e` is evaluated once, the pattern is checked against its type as in a `match`, and it works on everything `match` can scrutinize: `shape is circle(_)`, `command is "add"`, `flag is some(true)`. A pattern that matches every value makes a test that always holds, which is `BONE-MATCH-001`; bind with `let`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts.
+
+*Binding tests.* The pattern of a test may bind names, `get(tokens, at) is some(token)`, when the test is a _conjunct_ of an expression that is not itself the operand of an operator. An expression is a conjunct of itself, and the operands of `&&` and the inside of parentheses that are conjuncts are conjuncts. A test that binds names anywhere else --- under `!` or `||`, as the operand of a comparison or of arithmetic, beside `with` or `.` --- is `BONE-PARSE-034`: its names could be unbound where they are read. The names are immutable bindings, visible:
+
+- in the conjuncts to the right of the test, in the same expression;
+- when the expression is the condition of an `if`, in the block that follows it (not in `else`, and not after the `if`);
+- when it is the condition of a `while`, in the loop body (not in `invariant` or `decreases`), bound afresh on each pass;
+- when it is the guard of a `match` or `recover` arm, in the arm's value.
+
+The conjuncts are evaluated from left to right, and the first that is false or does not match makes the expression false; the names of a test are bound only when its pattern matches, and only then are the conjuncts after it evaluated. Two tests of one expression MUST NOT bind the same name (`BONE-RESOLVE-003`). In a contract, `old(…)` cannot mention a name a test binds (`BONE-CONTRACT-003`). To leave when a value does not match, use `let … else` (@destructuring).
+
+#listing([Binding tests in `if`, `while` and a precondition.], ```bone
+module cursor
+
+public enum Token {
+    number(value: Int64),
+    plus,
+}
+
+function leading(tokens: List<Token>) -> Int64 effects { pure } {
+    if get(tokens, 0) is some(number(value)) && value > 0 {
+        return value
+    }
+    return 0
+}
+
+function total(tokens: List<Token>) -> Int64 effects { pure } {
+    var at = 0
+    var sum = 0
+    while get(tokens, at) is some(number(value)) decreases { length(tokens) - at } {
+        sum += value
+        at += 1
+    }
+    return sum
+}
+
+function first(tokens: List<Token>) -> Int64
+effects { pure }
+requires { get(tokens, 0) is some(number(value)) && value >= 0 }
+{
+    return leading(tokens)
+}
+
+test "binding tests" {
+    let tokens = [Token.number(2), Token.number(3), Token.plus]
+    leading(tokens) == 2 && total(tokens) == 5 && total([]) == 0 && first(tokens) == 2
+}
+```)
+
+Variant tests decided with the owner on 2026-12-14; binding tests decided by the owner on 2026-12-15.
 
 #listing([Nested patterns and a guard.], ```bone
 module packets
@@ -1048,6 +1097,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Record update `with`], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
   ([Variant test `is`], [Implemented]),
+  ([Binding tests `e is some(x)` in conditions, `&&` chains and guards], [Implemented]),
   ([Distinct and refined types; checked construction], [Implemented]),
   ([`.value`; refined `fails` and construction with `try`], [Implemented]),
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
@@ -3577,7 +3627,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. The expression after `return` begins on the same line. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
+Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds names only as a conjunct (@patterns), and `is` does not chain with another comparison. The expression after `return` begins on the same line. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
 
 = Not part of Bone <not-part>
 
@@ -3685,6 +3735,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
 - Destructuring `let`, `let … else`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
+- Binding tests `e is some(x)` in conditions, `&&` chains and guards (@patterns).
 - Bare `return` in a function whose result type is `()` (@functions).
 - The integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
 
@@ -3820,12 +3871,14 @@ Patterns have these codes:
   ),
 )
 
-Bare `return` and the clauses of a function (decided by the owner on 2026-12-15) have these codes:
+Binding tests, bare `return` and the clauses of a function (decided by the owner on 2026-12-15) have these codes:
 
 #spec-table(
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
+    ([`BONE-PARSE-034`], [A pattern after `is` that binds names where the test is not a conjunct: under `!` or `||`, or the operand of another operator.]),
+    ([`BONE-PARSE-016`], [No longer: a pattern after `is` that binds names.]),
     ([`BONE-TYPE-004`], [Also: a bare `return` in a function whose result type is not `()`.]),
     ([`BONE-PARSE-008`], [A clause written twice. For a second `requires` or `ensures` the message is `a function has one ensures clause; write each condition on its own line in it`.]),
   ),

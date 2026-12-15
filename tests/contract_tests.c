@@ -442,6 +442,17 @@ static void test_contract_type_errors(void) {
     CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-003") == 2);
     free_compilation(&compilation);
 
+    /* A name a binding test binds does not exist on entry. */
+    static const char old_binding_test[] =
+        "module old_binding_test\n"
+        "enum Maybe { some(value: Int64), none }\n"
+        "function sample(value: Maybe) -> Int64 effects { pure }\n"
+        "ensures { value is some(n) && old(n) == result }\n"
+        "{ return 1 }\n";
+    CHECK(compile_source(&compilation, old_binding_test));
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-003") == 1);
+    free_compilation(&compilation);
+
     static const char result_requires[] =
         "module result_requires\n"
         "function sample() -> Int64 effects { pure }\n"

@@ -2744,6 +2744,8 @@ static BoneExprId bone_parser_try_expression(BoneParser *parser) {
     });
 }
 
+static void bone_parser_reject_binding_tests(BoneParser *parser, BoneExprId id);
+
 static BoneExprId bone_parser_unary_expression(BoneParser *parser) {
     BoneToken operator_token = bone_parser_current(parser);
     if (operator_token.kind == BONE_TOKEN_TRY) return bone_parser_try_expression(parser);
@@ -2753,6 +2755,7 @@ static BoneExprId bone_parser_unary_expression(BoneParser *parser) {
     }
     bone_parser_advance(parser);
     BoneExprId operand = bone_parser_expression(parser, 7);
+    bone_parser_reject_binding_tests(parser, operand);
     size_t end = operand == BONE_AST_NONE
         ? operator_token.span.end
         : parser->tree->expressions[operand].span.end;
@@ -2765,8 +2768,8 @@ static BoneExprId bone_parser_unary_expression(BoneParser *parser) {
 
 /*
  * `value is pattern`, at the cursor's `is`: a match whose first arm is the
- * pattern with the value true and whose second is `_` with false. The
- * pattern binds no names.
+ * pattern with the value true and whose second is `_` with false. A pattern
+ * that binds names makes a binding test (see bone_parser_conjoin).
  */
 static BoneExprId bone_parser_is_test(BoneParser *parser, BoneExprId value) {
     BoneToken is_token = bone_parser_advance(parser);
@@ -2783,23 +2786,9 @@ static BoneExprId bone_parser_is_test(BoneParser *parser, BoneExprId value) {
             .span = {.start = start, .end = is_token.span.end},
         });
     }
+    bool binds = false;
     for (size_t index = pattern_mark; index < parser->tree->pattern_count; ++index) {
-        const BonePattern *binding = &parser->tree->patterns[index];
-        if (binding->kind != BONE_PATTERN_BINDING) continue;
-        int length = (int)(binding->name.end - binding->name.start);
-        bone_diagnostics_add(
-            parser->diagnostics,
-            "BONE-PARSE-016",
-            BONE_SEVERITY_ERROR,
-            binding->span,
-            "an 'is' pattern cannot bind '%.*s'; use 'match' to bind names "
-            "(a payloadless variant inside a pattern is written 'name()')",
-            length, parser->source->text + binding->name.start
-        );
-        return bone_parser_add_expression(parser, (BoneExpr){
-            .kind = BONE_EXPR_ERROR,
-            .span = {.start = start, .end = parser->tree->patterns[pattern].span.end},
-        });
+        binds = binds || parser->tree->patterns[index].kind == BONE_PATTERN_BINDING;
     }
     BoneSpan pattern_span = parser->tree->patterns[pattern].span;
     BoneExprId matched = bone_parser_add_expression(parser, (BoneExpr){
@@ -2838,8 +2827,94 @@ static BoneExprId bone_parser_is_test(BoneParser *parser, BoneExprId value) {
     return bone_parser_add_expression(parser, (BoneExpr){
         .kind = BONE_EXPR_MATCH,
         .span = {.start = start, .end = pattern_span.end},
-        .as.match_expr = {.scrutinee = value, .first_arm = first_arm, .is_test = true},
+        .as.match_expr = {
+            .scrutinee = value, .first_arm = first_arm, .is_test = true, .binds = binds,
+        },
     });
+}
+
+/* Whether the last conjunct of an `&&` chain is a binding test, or a binding
+   test absorbs the conjuncts after it: then a conjunct added to the chain
+   goes into that test's first arm. */
+static bool bone_parser_ends_in_binding_test(const BoneParser *parser, BoneExprId id) {
+    while (id != BONE_AST_NONE) {
+        const BoneExpr *expression = &parser->tree->expressions[id];
+        if (expression->kind == BONE_EXPR_MATCH && expression->as.match_expr.binds) {
+            return true;
+        }
+        if (expression->kind != BONE_EXPR_BINARY
+            || expression->as.binary.operator_kind != BONE_TOKEN_AMP_AMP) return false;
+        id = expression->as.binary.right;
+    }
+    return false;
+}
+
+/*
+ * `left && right`. When the chain `left` ends in a binding test, `right`
+ * becomes part of the value of the test's first arm, after the conjuncts it
+ * already absorbed: `a is some(x) && x > 0` is `match a { some(x) => true &&
+ * x > 0, _ => false }`, so the names a test binds are visible in the
+ * conjuncts after it, which are evaluated only when it matched.
+ */
+static BoneExprId bone_parser_conjoin(BoneParser *parser, BoneExprId left,
+    BoneToken operator_token, BoneExprId right) {
+    size_t end = right == BONE_AST_NONE
+        ? operator_token.span.end : parser->tree->expressions[right].span.end;
+    if (left == BONE_AST_NONE || right == BONE_AST_NONE
+        || !bone_parser_ends_in_binding_test(parser, left)) {
+        return bone_parser_add_expression(parser, (BoneExpr){
+            .kind = BONE_EXPR_BINARY,
+            .span = {
+                .start = left == BONE_AST_NONE
+                    ? operator_token.span.start
+                    : parser->tree->expressions[left].span.start,
+                .end = end,
+            },
+            .as.binary = {
+                .left = left,
+                .operator_kind = operator_token.kind,
+                .right = right,
+            },
+        });
+    }
+    BoneExpr *expression = &parser->tree->expressions[left];
+    if (expression->kind == BONE_EXPR_BINARY) {
+        BoneExprId inner = bone_parser_conjoin(parser, expression->as.binary.right,
+            operator_token, right);
+        expression = &parser->tree->expressions[left];
+        expression->as.binary.right = inner;
+        expression->span.end = end;
+        return left;
+    }
+    BoneMatchArmId arm = expression->as.match_expr.first_arm;
+    BoneExprId value = bone_parser_conjoin(parser, parser->tree->match_arms[arm].value,
+        operator_token, right);
+    expression = &parser->tree->expressions[left];
+    expression->span.end = end;
+    parser->tree->match_arms[arm].value = value;
+    return left;
+}
+
+/* A binding test whose names could be unbound where they are read: one that
+   is a conjunct of the operand of an operator other than `&&`. */
+static void bone_parser_reject_binding_tests(BoneParser *parser, BoneExprId id) {
+    while (id != BONE_AST_NONE) {
+        const BoneExpr *expression = &parser->tree->expressions[id];
+        if (expression->kind == BONE_EXPR_BINARY
+            && expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+            bone_parser_reject_binding_tests(parser, expression->as.binary.left);
+            id = expression->as.binary.right;
+            continue;
+        }
+        if (expression->kind != BONE_EXPR_MATCH || !expression->as.match_expr.binds) return;
+        bone_diagnostics_add(parser->diagnostics, "BONE-PARSE-034", BONE_SEVERITY_ERROR,
+            parser->tree->patterns[parser->tree->match_arms[
+                expression->as.match_expr.first_arm].pattern].span,
+            "a test that binds names must be a condition or a conjunct of one, "
+            "not the operand of '!', '||' or another operator; use 'match' or "
+            "'let ... else'");
+        id = parser->tree->match_arms[expression->as.match_expr.first_arm].value;
+    }
 }
 
 static BoneExprId bone_parser_expression(BoneParser *parser, unsigned int minimum_precedence) {
@@ -2891,6 +2966,12 @@ static BoneExprId bone_parser_expression(BoneParser *parser, unsigned int minimu
         }
         bone_parser_advance(parser);
         BoneExprId right = bone_parser_expression(parser, precedence + 1);
+        if (operator_token.kind == BONE_TOKEN_AMP_AMP) {
+            left = bone_parser_conjoin(parser, left, operator_token, right);
+            continue;
+        }
+        bone_parser_reject_binding_tests(parser, left);
+        bone_parser_reject_binding_tests(parser, right);
         size_t end = right == BONE_AST_NONE
             ? operator_token.span.end
             : parser->tree->expressions[right].span.end;
