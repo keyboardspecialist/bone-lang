@@ -1,0 +1,107 @@
+module json.value
+
+/// A JSON value (RFC 8259). Bone has no floating-point type, so a number is
+/// an `integer` when it is written without a fraction or an exponent and fits
+/// in Int64, and otherwise a `number` that keeps the text it was written as.
+/// An object keeps its members in order, duplicate keys included.
+public enum Json {
+    null,
+    boolean(value: Bool),
+    integer(value: Int64),
+    number(spelling: Text),
+    text(value: Text),
+    array(elements: List<Json>),
+    object(members: List<(Text, Json)>),
+}
+
+/// What is wrong with the input at an error's offset.
+public enum Problem {
+    /// The input is not UTF-8; the offset is the first byte that does not
+    /// begin or continue a well-formed character.
+    not_utf8,
+    /// The input ends where expected was needed.
+    unexpected_end(expected: Text),
+    /// The character code_point is where expected was needed.
+    unexpected(code_point: Int64, expected: Text),
+    /// An unescaped character below U+0020 in a string.
+    control_character(code_point: Int64),
+    /// A backslash in a string that does not begin one of the nine escapes.
+    invalid_escape,
+    /// A \u escape of a UTF-16 surrogate that is not half of a pair.
+    lone_surrogate(unit: Int64),
+    /// A number with a 0 before another digit.
+    leading_zero,
+    /// Arrays and objects nested deeper than deepest().
+    too_deep,
+}
+
+/// Why the input is not JSON: the problem, at a byte offset from 0, and at a
+/// line and a column from 1. Lines end at line feeds; columns count
+/// characters.
+public record JsonError {
+    offset: Int64,
+    line: Int64,
+    column: Int64,
+    problem: Problem,
+}
+
+/// How deep arrays and objects may nest. A deeper input is rejected with
+/// too_deep, not by running out of stack.
+public function deepest() -> Int64 effects { pure } {
+    return 512
+}
+
+/// How a message names a character: 'x' when it is printable ASCII, and
+/// U+XXXX otherwise.
+function character_name(code_point: Int64) -> Text effects { pure } {
+    return match code_point {
+        0x20 .. 0x7F => "'" + code_point_text(code_point) + "'"
+        _ => unicode_name(code_point)
+    }
+}
+
+function unicode_name(code_point: Int64) -> Text effects { pure }
+requires { code_point >= 0 && code_point <= 0x10FFFF }
+{
+    let digits = "0123456789ABCDEF"
+    var out = "U+"
+    for place in [0x100000, 0x10000, 0x1000, 0x100, 0x10, 1] {
+        let digit = code_point / place % 16
+        if place <= 0x1000 || code_point >= place {
+            out += slice(digits, digit, digit + 1)
+        }
+    }
+    return out
+}
+
+/// The message for a problem, without its position.
+public function message(problem: Problem) -> Text effects { pure } {
+    return match problem {
+        not_utf8 => "the input is not UTF-8"
+        unexpected_end(expected) => "unexpected end of input, expected " + expected
+        unexpected(code_point, expected) =>
+        "unexpected " + character_name(code_point) + ", expected " + expected
+        control_character(code_point) =>
+        "unescaped control character " + unicode_name(code_point) + " in a string"
+        invalid_escape => "invalid escape in a string"
+        lone_surrogate(unit) => "unpaired surrogate \\u" + to_lower_hex4(unit) + " in a string"
+        leading_zero => "a number may not have a leading zero"
+        too_deep => "arrays and objects nest more than " + to_text(deepest()) + " deep"
+    }
+}
+
+/// value as four lowercase hexadecimal digits.
+public function to_lower_hex4(value: Int64) -> Text effects { pure }
+requires { value >= 0 && value <= 0xFFFF }
+ensures { byte_length(result) == 4 }
+{
+    let digits = to_text_base(value, 16)
+    return slice("000", 0, 4 - byte_length(digits)) + digits
+}
+
+/// An error as `name:line:column: message (offset N)`.
+public function describe(name: Text, error: JsonError) -> Text effects { pure } {
+    let JsonError { offset, line, column, problem } = error
+    return name + ":" + to_text(line) + ":" + to_text(column) + ": " + message(problem)
+    + " (offset " + to_text(offset) + ")"
+}

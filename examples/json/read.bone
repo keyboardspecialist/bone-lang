@@ -1,0 +1,378 @@
+module json.read
+
+use json.value.Json
+use json.value.JsonError
+use json.value.Problem
+use json.value.deepest
+
+/// The byte at offset, or -1 at the end of the input.
+function byte_at(input: Bytes, offset: Int64) -> Int64 effects { pure }
+requires { offset >= 0 }
+{
+    if offset < length(input) { return input[offset] }
+    return -1
+}
+
+/// The length of the well-formed UTF-8 character that starts at offset, or 0
+/// when the bytes there do not begin one (RFC 3629, section 4).
+function character_length(input: Bytes, offset: Int64) -> Int64 effects { pure }
+requires { offset >= 0 && offset < length(input) }
+ensures { result >= 0 && result <= 4 && offset + result <= length(input) }
+{
+    let first = input[offset]
+    let second = byte_at(input, offset + 1)
+    let (size, low, high) = match first {
+        0x00 .. 0x80 => (1, 0x80, 0xC0)
+        0xC2 .. 0xE0 => (2, 0x80, 0xC0)
+        0xE0 => (3, 0xA0, 0xC0)
+        0xE1 .. 0xED | 0xEE .. 0xF0 => (3, 0x80, 0xC0)
+        0xED => (3, 0x80, 0xA0)
+        0xF0 => (4, 0x90, 0xC0)
+        0xF1 .. 0xF4 => (4, 0x80, 0xC0)
+        0xF4 => (4, 0x80, 0x90)
+        _ => (0, 0, 0)
+    }
+    if size <= 1 { return size }
+    if second < low || second >= high { return 0 }
+    for index in offset + 2 .. offset + size {
+        if !(byte_at(input, index) is 0x80 .. 0xC0) { return 0 }
+    }
+    return size
+}
+
+/// The offset of the first byte that does not begin or continue a
+/// well-formed UTF-8 character.
+public function first_invalid(input: Bytes) -> Int64 effects { pure }
+requires { to_text(input) is none }
+ensures { result >= 0 && result < length(input) }
+{
+    var at = 0
+    while at < length(input) decreases { length(input) - at } {
+        let size = character_length(input, at)
+        if size == 0 { return at }
+        at += size
+    }
+    unreachable
+}
+
+/// The line and column of offset, both counted from 1: lines end at line
+/// feeds, and columns count characters.
+public function location(input: Bytes, offset: Int64) -> (Int64, Int64) effects { pure }
+requires { offset >= 0 && offset <= length(input) }
+ensures { result.0 >= 1 && result.1 >= 1 && result.1 <= offset + 1 }
+{
+    var line = 1
+    var column = 1
+    for index in 0 .. offset {
+        match input[index] {
+            0x0A => {
+                line += 1
+                column = 1
+            }
+            0x80 .. 0xC0 => ()
+            _ => { column += 1 }
+        }
+    }
+    return (line, column)
+}
+
+function error_at(input: Bytes, offset: Int64, problem: Problem) -> JsonError effects { pure }
+requires { offset >= 0 && offset <= length(input) }
+{
+    let (line, column) = location(input, offset)
+    return JsonError { offset = offset, line = line, column = column, problem = problem }
+}
+
+/// The error for finding something other than expected at offset.
+function unexpected(input: Bytes, text: Text, offset: Int64, expected: Text) -> JsonError
+effects { pure }
+requires { offset >= 0 && offset <= length(input) }
+{
+    if offset == length(input) {
+        return error_at(input, offset, Problem.unexpected_end(expected))
+    }
+    return error_at(input, offset, Problem.unexpected(code_point_at(text, offset), expected))
+}
+
+/// The offset after the whitespace (space, tab, line feed, carriage return)
+/// at offset.
+function skip_space(input: Bytes, offset: Int64) -> Int64 effects { pure }
+requires { offset >= 0 && offset <= length(input) }
+ensures { result >= offset && result <= length(input) }
+{
+    var at = offset
+    while at < length(input) && input[at] is 0x20 | 0x09 | 0x0A | 0x0D
+    decreases { length(input) - at } {
+        at += 1
+    }
+    return at
+}
+
+/// Parses input, which must hold exactly one JSON value with optional
+/// whitespace around it. Input that is not UTF-8 is rejected first, at its
+/// first invalid byte.
+public function parse(input: Bytes) -> Json
+effects { fails<JsonError> }
+fails {
+    error_at(input, first_invalid(input), Problem.not_utf8) when to_text(input) is none
+    JsonError
+}
+{
+    let some(text) = to_text(input) else { unreachable }
+    var at = skip_space(input, 0)
+    let value = try parse_value(input, text, inout at, 0)
+    at = skip_space(input, at)
+    if at < length(input) { fail unexpected(input, text, at, "the end of the input") }
+    return value
+}
+
+/// The value at at, which is moved past it. Arrays and objects in it may
+/// nest deepest() - depth levels.
+function parse_value(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
+effects { fails<JsonError> }
+requires { at >= 0 && at <= length(input) && depth >= 0 && depth <= deepest() }
+decreases { 2 * (deepest() - depth) + 1 }
+{
+    let start = at
+    return match byte_at(input, start) {
+        0x7B => try parse_object(input, text, inout at, depth)
+        0x5B => try parse_array(input, text, inout at, depth)
+        0x22 => Json.text(try parse_text(input, text, inout at))
+        0x2D | 0x30 .. 0x3A => try parse_number(input, text, inout at)
+        0x74 => {
+            try expect_word(input, text, inout at, "true")
+            Json.boolean(true)
+        }
+        0x66 => {
+            try expect_word(input, text, inout at, "false")
+            Json.boolean(false)
+        }
+        0x6E => {
+            try expect_word(input, text, inout at, "null")
+            Json.null
+        }
+        _ => { fail unexpected(input, text, start, "a value") }
+    }
+}
+
+/// Moves at past word, which must be what the input holds there.
+function expect_word(input: Bytes, text: Text, at: inout Int64, word: Text) -> ()
+effects { fails<JsonError> }
+requires { at >= 0 && at < length(input) }
+{
+    let spelling = to_bytes(word)
+    for index in 0 .. length(spelling) {
+        if byte_at(input, at + index) != spelling[index] {
+            fail unexpected(input, text, at + index, "'" + word + "'")
+        }
+    }
+    at += length(spelling)
+}
+
+/// The array at at, which starts with `[`.
+function parse_array(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
+effects { fails<JsonError> }
+requires { at >= 0 && at < length(input) && input[at] == 0x5B && depth >= 0 }
+decreases { 2 * (deepest() - depth) }
+{
+    if depth == deepest() { fail error_at(input, at, Problem.too_deep) }
+    at = skip_space(input, at + 1)
+    var elements: List<Json> = []
+    if byte_at(input, at) == 0x5D {
+        at += 1
+        return Json.array(elements)
+    }
+    loop decreases { length(input) - at } {
+        elements += [try parse_value(input, text, inout at, depth + 1)]
+        at = skip_space(input, at)
+        match byte_at(input, at) {
+            0x2C => { at = skip_space(input, at + 1) }
+            0x5D => {
+                at += 1
+                return Json.array(elements)
+            }
+            _ => { fail unexpected(input, text, at, "',' or ']'") }
+        }
+    }
+}
+
+/// The object at at, which starts with `{`.
+function parse_object(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
+effects { fails<JsonError> }
+requires { at >= 0 && at < length(input) && input[at] == 0x7B && depth >= 0 }
+decreases { 2 * (deepest() - depth) }
+{
+    if depth == deepest() { fail error_at(input, at, Problem.too_deep) }
+    at = skip_space(input, at + 1)
+    var members: List<(Text, Json)> = []
+    if byte_at(input, at) == 0x7D {
+        at += 1
+        return Json.object(members)
+    }
+    loop decreases { length(input) - at } {
+        if byte_at(input, at) != 0x22 { fail unexpected(input, text, at, "a string key") }
+        let key = try parse_text(input, text, inout at)
+        at = skip_space(input, at)
+        if byte_at(input, at) != 0x3A { fail unexpected(input, text, at, "':'") }
+        at = skip_space(input, at + 1)
+        members += [(key, try parse_value(input, text, inout at, depth + 1))]
+        at = skip_space(input, at)
+        match byte_at(input, at) {
+            0x2C => { at = skip_space(input, at + 1) }
+            0x7D => {
+                at += 1
+                return Json.object(members)
+            }
+            _ => { fail unexpected(input, text, at, "',' or '}'") }
+        }
+    }
+}
+
+/// The value of a hexadecimal digit, or -1 for any other byte.
+function hex_value(byte: Int64) -> Int64 effects { pure } {
+    return match byte {
+        0x30 .. 0x3A => byte - 0x30
+        0x41 .. 0x47 => byte - 0x37
+        0x61 .. 0x67 => byte - 0x57
+        _ => -1
+    }
+}
+
+/// The code unit of the four hexadecimal digits at offset, or -1.
+function hex4(input: Bytes, offset: Int64) -> Int64 effects { pure }
+requires { offset >= 0 }
+ensures { result >= -1 && result <= 0xFFFF }
+{
+    var unit = 0
+    for index in offset .. offset + 4 {
+        let digit = hex_value(byte_at(input, index))
+        if digit < 0 { return -1 }
+        unit = unit * 16 + digit
+    }
+    return unit
+}
+
+/// The string at at, which starts with `"`, with its escapes decoded.
+function parse_text(input: Bytes, text: Text, at: inout Int64) -> Text
+effects { fails<JsonError> }
+requires { at >= 0 && at < length(input) && input[at] == 0x22 }
+{
+    at += 1
+    var out = ""
+    var run = at
+    loop decreases { length(input) - at } {
+        match byte_at(input, at) {
+            0x22 => {
+                out += slice(text, run, at)
+                at += 1
+                return out
+            }
+            0x5C => {
+                out += slice(text, run, at)
+                out += try escape(input, text, inout at)
+                run = at
+            }
+            -1 => { fail unexpected(input, text, at, "'\"'") }
+            0x00 .. 0x20 => { fail error_at(input, at, Problem.control_character(input[at])) }
+            _ => { at += 1 }
+        }
+    }
+}
+
+/// The character the escape at at stands for; at is moved past it. A high
+/// surrogate must be followed by the escape of a low one, and the two stand
+/// for one character.
+function escape(input: Bytes, text: Text, at: inout Int64) -> Text
+effects { fails<JsonError> }
+requires { at >= 0 && at < length(input) && input[at] == 0x5C }
+{
+    let start = at
+    let simple = match byte_at(input, start + 1) {
+        0x22 => "\""
+        0x5C => "\\"
+        0x2F => "/"
+        0x62 => code_point_text(0x08)
+        0x66 => code_point_text(0x0C)
+        0x6E => "\n"
+        0x72 => "\r"
+        0x74 => "\t"
+        0x75 => ""
+        _ => { fail error_at(input, start, Problem.invalid_escape) }
+    }
+    if simple != "" {
+        at = start + 2
+        return simple
+    }
+    let unit = hex4(input, start + 2)
+    if unit < 0 { fail error_at(input, start, Problem.invalid_escape) }
+    at = start + 6
+    return match unit {
+        0xD800 .. 0xDC00 => {
+            let low = if byte_at(input, at) == 0x5C && byte_at(input, at + 1) == 0x75 {
+                hex4(input, at + 2)
+            } else {
+                -1
+            }
+            if !(low is 0xDC00 .. 0xE000) {
+                fail error_at(input, start, Problem.lone_surrogate(unit))
+            }
+            at += 6
+            code_point_text(0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00))
+        }
+        0xDC00 .. 0xE000 => { fail error_at(input, start, Problem.lone_surrogate(unit)) }
+        _ => code_point_text(unit)
+    }
+}
+
+/// The offset after the digits at offset.
+function skip_digits(input: Bytes, offset: Int64) -> Int64 effects { pure }
+requires { offset >= 0 && offset <= length(input) }
+ensures { result >= offset && result <= length(input) }
+{
+    var at = offset
+    while at < length(input) && input[at] is 0x30 .. 0x3A decreases { length(input) - at } {
+        at += 1
+    }
+    return at
+}
+
+/// Moves at past at least one digit, which must be there.
+function expect_digits(input: Bytes, text: Text, at: inout Int64) -> ()
+effects { fails<JsonError> }
+requires { at >= 0 && at <= length(input) }
+{
+    let end = skip_digits(input, at)
+    if end == at { fail unexpected(input, text, at, "a digit") }
+    at = end
+}
+
+/// The number at at, which starts with `-` or a digit.
+function parse_number(input: Bytes, text: Text, at: inout Int64) -> Json
+effects { fails<JsonError> }
+requires { at >= 0 && at < length(input) }
+{
+    let start = at
+    if input[at] == 0x2D { at += 1 }
+    let first = at
+    try expect_digits(input, text, inout at)
+    if input[first] == 0x30 && at > first + 1 { fail error_at(input, first, Problem.leading_zero) }
+    let whole = at
+    if byte_at(input, at) == 0x2E {
+        at += 1
+        try expect_digits(input, text, inout at)
+    }
+    if byte_at(input, at) is 0x45 | 0x65 {
+        at += 1
+        if byte_at(input, at) is 0x2B | 0x2D { at += 1 }
+        try expect_digits(input, text, inout at)
+    }
+    let spelling = slice(text, start, at)
+    if at == whole {
+        // An integer outside Int64 keeps its spelling, like a fraction.
+        return match to_int(spelling) {
+            some(value) => Json.integer(value)
+            none => Json.number(spelling)
+        }
+    }
+    return Json.number(spelling)
+}

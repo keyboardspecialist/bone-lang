@@ -468,6 +468,11 @@ if(BUILD_TESTING)
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
             --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
             ${BONE_LEXER_EXAMPLE_WASM})
+    # examples/json, a JSON formatter in Bone, against Python's json module on
+    # a 4 MB generated document.
+    bone_add_test(json_example LABELS cli slow
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/json_example.py
+            --bone $<TARGET_FILE:bone> ${BONE_LEXER_EXAMPLE_WASM})
     # Its time grows with every new case; give it room beyond the unit-test limit.
     set_tests_properties(${BONE_CORPUS_TESTS} PROPERTIES
         PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)

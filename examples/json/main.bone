@@ -1,0 +1,48 @@
+module json.main
+
+use json.read.parse
+use json.value.JsonError
+use json.value.describe
+use json.write.format
+
+/// Why a file could not be read, in words.
+function reason(error: FileError) -> Text effects { pure } {
+    return match error {
+        not_found(_) => "no such file"
+        not_a_file(_) => "not a regular file"
+        symbolic_link(_) => "a symbolic link is on the path"
+        denied(_) => "permission denied"
+        too_large(_) => "the file is larger than 64 MiB"
+        not_a_directory(_) => "a component of the path is not a directory"
+        already_exists(_) => "already exists"
+        other(_, why) => why
+    }
+}
+
+/// Reads the file at path below source and prints it as formatted JSON.
+/// When it is not JSON, prints where and why on standard error and exits
+/// with 1; when it cannot be read, exits with 3.
+@entry
+public function json(source: capability ReadDirectory, console: capability Console,
+    errors: capability ErrorConsole, path: Text) -> Int64
+effects { filesystem.read<source>, console.write<console>, error_console.write<errors> }
+{
+    if !valid_path(path) || path == "" {
+        errors.write("json: " + path + ": not a path to a file below the directory\n")
+        return 3
+    }
+    let input = try source.read_bytes(path) recover {
+        error: FileError => {
+            errors.write("json: " + path + ": " + reason(error) + "\n")
+            return 3
+        }
+    }
+    let value = try parse(input) recover {
+        error: JsonError => {
+            errors.write(describe(path, error) + "\n")
+            return 1
+        }
+    }
+    console.write(format(value))
+    return 0
+}

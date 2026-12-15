@@ -1,0 +1,11 @@
+PASS "scalars" (example_json/../../../examples/json/tests.bone)
+PASS "integers that fit in Int64 are integers; other numbers keep their spelling" (example_json/../../../examples/json/tests.bone)
+PASS "escapes, surrogate pairs and UTF-8 in strings" (example_json/../../../examples/json/tests.bone)
+PASS "objects keep their members in order, duplicates included" (example_json/../../../examples/json/tests.bone)
+PASS "errors name the offset, line and column" (example_json/../../../examples/json/tests.bone)
+PASS "input that is not UTF-8 is rejected at its first invalid byte" (example_json/../../../examples/json/tests.bone)
+PASS "lines and columns count line feeds and characters" (example_json/../../../examples/json/tests.bone)
+PASS "nesting is limited to deepest() levels" (example_json/../../../examples/json/tests.bone)
+PASS "formatting indents by two and keeps member order" (example_json/../../../examples/json/tests.bone)
+PASS "the formatted text parses to the same value" (example_json/../../../examples/json/tests.bone)
+10 tests, 10 passed, 0 failed
