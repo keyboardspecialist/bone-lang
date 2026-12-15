@@ -361,8 +361,7 @@ decreases { deepest() - d }
         let value = nested_expression(inout p, d + 1, 1)
         let marked = p.marked == Option.some(expr_span(value))
         if p.marked is some(_) && !marked {
-            let marker = p.marker
-            report(inout p, error_at("BONE-PARSE-031", marker.start,
+            report(inout p, error_at("BONE-PARSE-031", p.marker.start,
                 "'inout' must be written before a whole argument"))
         }
         p.argument_start = enclosing_start
@@ -793,9 +792,8 @@ decreases { deepest() - d }
     }
     advance(inout p)
     if p.lambda_in_contract && (is_word(p, token, "result") || is_word(p, token, "old")) {
-        let message = "'" + slice(p.text, token.start, token.end)
-            + "' is not available inside a lambda, even one written in a contract"
-        report(inout p, error_at("BONE-CONTRACT-003", token.start, message))
+        report(inout p, error_at("BONE-CONTRACT-003", token.start, "'" + slice(p.text, token.start, token.end)
+            + "' is not available inside a lambda, even one written in a contract"))
         return Expr.error(span)
     }
     return Expr.name(span)
