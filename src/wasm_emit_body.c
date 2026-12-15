@@ -3234,7 +3234,8 @@ static BoneWasmExpr lower_host_operation(BoneWasmFunction *function) {
     if (minted != BONE_IR_NONE) {
         /* The host returned the handle it chose; the module boxes it. */
         BoneWasmExpr slots[2] = {constant(function, (int64_t)minted), get(function, result)};
-        push(function, &list, set(function, result, allocate(function, slots, 2)));
+        /* The handle is a number, not an object: shape 0 has no children. */
+        push(function, &list, set(function, result, allocate(function, 0, slots, 2)));
     }
     lower_postconditions(function, &list, result);
     release_owned(function, &list);
