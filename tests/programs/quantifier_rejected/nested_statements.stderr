@@ -1,0 +1,5 @@
+quantifier_rejected/nested_statements.bone:9:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+quantifier_rejected/nested_statements.bone:17:13: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for
+quantifier_rejected/nested_statements.bone:18:28: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+quantifier_rejected/nested_statements.bone:24:20: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+quantifier_rejected/nested_statements.bone:24:20: error[BONE-PARSE-001]: 'break' is only valid inside a loop; found break

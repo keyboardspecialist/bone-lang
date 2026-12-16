@@ -118,6 +118,12 @@
       "stderr": "quantifier_rejected/map_named_once.bone:5:18: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
+      "name": "nested_statements",
+      "program": "nested_statements.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "old_of_bound_map_value",
       "program": "old_of_bound_map_value.bone",
       "status": 1,
