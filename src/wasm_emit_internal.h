@@ -30,6 +30,8 @@ typedef enum {
     BONE_WASM_RUNTIME_HOST_ALLOC,
     BONE_WASM_RUNTIME_RESET,
     BONE_WASM_RUNTIME_RENDER_START,
+    BONE_WASM_RUNTIME_RENDER_GROW,
+    BONE_WASM_RUNTIME_WALK_PUSH,
     BONE_WASM_RUNTIME_RETAIN,
     BONE_WASM_RUNTIME_RELEASE,
     BONE_WASM_RUNTIME_CHILDREN,
@@ -98,6 +100,11 @@ typedef struct {
     /* Helper that renders a value of the type as text: wanted, and defined. */
     bool render_requested;
     bool render_defined;
+    /* Whether a value of the type can hold another value of the type, so
+       that its values can be nested to any depth (see "Walks" in
+       wasm_emit_types.c), once known. */
+    bool recursive_known;
+    bool recursive;
     /* Some `fail` raises an error of this type. */
     bool is_error;
     /* The shape of the objects of the type (see bone_wasm_shape), once known. */
@@ -462,6 +469,11 @@ typedef enum {
    through their count fields; 1 while bone:release is freeing them. */
 #define BONE_WASM_GLOBAL_DEAD "bone.dead"
 #define BONE_WASM_GLOBAL_FREEING "bone.freeing"
+/* The walk stack (see bone_wasm_walk_push): the object that holds its frames
+   (0 before the first push), the frames on it, and the frames it has room for. */
+#define BONE_WASM_GLOBAL_WALK "bone.walk"
+#define BONE_WASM_GLOBAL_WALK_TOP "bone.walk.top"
+#define BONE_WASM_GLOBAL_WALK_ROOM "bone.walk.room"
 #define BONE_WASM_MEMORY "memory"
 #define BONE_WASM_TABLE "table"
 
@@ -539,9 +551,18 @@ void bone_wasm_moves_free(BoneWasmEmitter *emitter);
 
 BoneWasmExpr bone_wasm_alloc_shaped(BoneWasmEmitter *emitter, BoneWasmExpr size,
     BoneWasmExpr shape);
-/* `bone.render` set to a new empty Text at the top of the heap, which the
-   render routines grow in place. */
+/* `bone.render` set to a new empty Text, which the render routines grow. */
 BoneWasmExpr bone_wasm_render_start(BoneWasmEmitter *emitter);
+/* Moves `bone.render` to a block with room for twice its bytes. */
+BoneWasmExpr bone_wasm_render_grow(BoneWasmEmitter *emitter);
+/*
+ * Pushes a frame of four words on the walk stack, a stack in linear memory
+ * that the walks over values of recursive types use instead of the Wasm
+ * stack (see "Walks" in wasm_emit_types.c). It grows on demand and is
+ * emptied with the heap at the start of an entry call.
+ */
+BoneWasmExpr bone_wasm_walk_push(BoneWasmEmitter *emitter, BoneWasmExpr kind, BoneWasmExpr a,
+    BoneWasmExpr b, BoneWasmExpr c);
 /* The value, with one more reference counted to it. */
 BoneWasmExpr bone_wasm_retain(BoneWasmEmitter *emitter, BoneWasmExpr value);
 /* One reference to the value fewer; the object is freed at none. 0 is no object. */
@@ -652,6 +673,9 @@ bool bone_wasm_define_refinements_checks(BoneWasmEmitter *emitter);
 bool bone_wasm_define_renderers(BoneWasmEmitter *emitter);
 /* Defines BONE_WASM_UNHANDLED once every error type is known. */
 void bone_wasm_define_unhandled(BoneWasmEmitter *emitter);
+/* Defines the walks over values of recursive types, once every helper they
+   run is defined. */
+void bone_wasm_define_walks(BoneWasmEmitter *emitter);
 void bone_wasm_types_free(BoneWasmEmitter *emitter);
 
 /* wasm_emit_body.c */

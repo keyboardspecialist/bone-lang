@@ -26,6 +26,8 @@ static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_HOST_ALLOC] = "bone:host_alloc",
     [BONE_WASM_RUNTIME_RESET] = "bone:reset",
     [BONE_WASM_RUNTIME_RENDER_START] = "bone:render_start",
+    [BONE_WASM_RUNTIME_RENDER_GROW] = "bone:render_grow",
+    [BONE_WASM_RUNTIME_WALK_PUSH] = "bone:walk_push",
     [BONE_WASM_RUNTIME_RETAIN] = "bone:retain",
     [BONE_WASM_RUNTIME_RELEASE] = "bone:release",
     [BONE_WASM_RUNTIME_CHILDREN] = "bone:children",
@@ -227,13 +229,20 @@ static void define_reset(E e) {
     };
     X repeat[2] = {block(e, NULL, loop_body, 2, NONE), BinaryenBreak(e->module, "clear", NULL, NULL)};
     X loop = BinaryenLoop(e->module, "clear", block(e, NULL, repeat, 2, UNREACHABLE));
-    X body[4] = {
+    /* The walk stack's frames were in the heap. */
+    bool walks = e->runtime_used[BONE_WASM_RUNTIME_WALK_PUSH];
+    X body[7] = {
         BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_HEAP, local(e, BASE)),
         BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_DEAD, k(e, 0)),
         BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_FREEING, k(e, 0)),
         block(e, "cleared", &loop, 1, NONE),
+        walks ? BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_WALK, k(e, 0)) : BinaryenNop(e->module),
+        walks ? BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_WALK_TOP, k(e, 0))
+            : BinaryenNop(e->module),
+        walks ? BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_WALK_ROOM, k(e, 0))
+            : BinaryenNop(e->module),
     };
-    define(e, BONE_WASM_RUNTIME_RESET, 1, 1, NONE, block(e, NULL, body, 4, NONE));
+    define(e, BONE_WASM_RUNTIME_RESET, 1, 1, NONE, block(e, NULL, body, 7, NONE));
 }
 
 /* (): `bone.render` set to a new empty Text on top of the heap, never freed. */
@@ -247,6 +256,62 @@ static void define_render_start(E e) {
     };
     X all[2] = {block(e, NULL, body, 3, NONE), store(e, local(e, TEXT), 0, k(e, 0))};
     define(e, BONE_WASM_RUNTIME_RENDER_START, 0, 1, NONE, block(e, NULL, all, 2, NONE));
+}
+
+/* (): `bone.render` moved to a new block with room for twice the bytes it
+   holds, never freed either; its old block is freed. Rendering a value of a
+   recursive type allocates as it goes (see bone:walk_push), so the text
+   cannot simply grow past the top of the heap. */
+static void define_render_grow(E e) {
+    enum { TEXT, BYTES, GROWN };
+    X body[6] = {
+        set(e, TEXT, BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64)),
+        set(e, BYTES, add(e, load(e, local(e, TEXT), 0), k(e, 8))),
+        set(e, GROWN, bone_wasm_alloc(e, shl(e, local(e, BYTES), k(e, 1)), 0)),
+        set_count(e, local(e, GROWN), i32(e, (int32_t)BONE_WASM_STICKY)),
+        copy_words(e, local(e, GROWN), local(e, TEXT), local(e, BYTES)),
+        call(e, BONE_WASM_RUNTIME_FREE_BLOCK, (X[]){local(e, TEXT)}, 1, NONE),
+    };
+    X all[2] = {
+        block(e, NULL, body, 6, NONE),
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_RENDER, local(e, GROWN)),
+    };
+    define(e, BONE_WASM_RUNTIME_RENDER_GROW, 0, 3, NONE, block(e, NULL, all, 2, NONE));
+}
+
+/*
+ * (kind, a, b, c): the frame `[kind][a][b][c]` on top of the walk stack. The
+ * frames are held by one object; when it is full they move to a new one with
+ * room for twice as many, and the old one is freed.
+ */
+static void define_walk_push(E e) {
+    enum { KIND, A, B, C, TOP, AT, ROOM, GROWN };
+    BinaryenModuleRef module = e->module;
+    X walk = BinaryenGlobalGet(module, BONE_WASM_GLOBAL_WALK, I64);
+    X room = BinaryenGlobalGet(module, BONE_WASM_GLOBAL_WALK_ROOM, I64);
+    X grow[6] = {
+        set(e, ROOM, BinaryenSelect(module, eq(e, room, k(e, 0)), k(e, 64),
+            shl(e, BinaryenExpressionCopy(room, module), k(e, 1)))),
+        set(e, GROWN, bone_wasm_alloc(e, shl(e, local(e, ROOM), k(e, 5)), 0)),
+        copy_words(e, local(e, GROWN), walk, shl(e, local(e, TOP), k(e, 5))),
+        when(e, ne(e, BinaryenExpressionCopy(walk, module), k(e, 0)),
+            call(e, BONE_WASM_RUNTIME_FREE_BLOCK, (X[]){BinaryenExpressionCopy(walk, module)},
+                1, NONE)),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_WALK, local(e, GROWN)),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_WALK_ROOM, local(e, ROOM)),
+    };
+    X body[8] = {
+        set(e, TOP, BinaryenGlobalGet(module, BONE_WASM_GLOBAL_WALK_TOP, I64)),
+        when(e, eq(e, local(e, TOP), BinaryenExpressionCopy(room, module)),
+            block(e, NULL, grow, 6, NONE)),
+        set(e, AT, add(e, BinaryenExpressionCopy(walk, module), shl(e, local(e, TOP), k(e, 5)))),
+        store(e, local(e, AT), 0, local(e, KIND)),
+        store(e, local(e, AT), 1, local(e, A)),
+        store(e, local(e, AT), 2, local(e, B)),
+        store(e, local(e, AT), 3, local(e, C)),
+        BinaryenGlobalSet(module, BONE_WASM_GLOBAL_WALK_TOP, add(e, local(e, TOP), k(e, 1))),
+    };
+    define(e, BONE_WASM_RUNTIME_WALK_PUSH, 4, 4, NONE, block(e, NULL, body, 8, NONE));
 }
 
 
@@ -523,6 +588,16 @@ BoneWasmExpr bone_wasm_render_start(BoneWasmEmitter *emitter) {
     return call(emitter, BONE_WASM_RUNTIME_RENDER_START, NULL, 0, NONE);
 }
 
+BoneWasmExpr bone_wasm_render_grow(BoneWasmEmitter *emitter) {
+    return call(emitter, BONE_WASM_RUNTIME_RENDER_GROW, NULL, 0, NONE);
+}
+
+BoneWasmExpr bone_wasm_walk_push(BoneWasmEmitter *emitter, BoneWasmExpr kind, BoneWasmExpr a,
+    BoneWasmExpr b, BoneWasmExpr c) {
+    X operands[4] = {kind, a, b, c};
+    return call(emitter, BONE_WASM_RUNTIME_WALK_PUSH, operands, 4, NONE);
+}
+
 bool bone_wasm_define_memory_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime routine) {
     switch (routine) {
         case BONE_WASM_RUNTIME_ALLOC: define_alloc(emitter); return true;
@@ -531,6 +606,8 @@ bool bone_wasm_define_memory_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime r
         case BONE_WASM_RUNTIME_HOST_ALLOC: define_host_alloc(emitter); return true;
         case BONE_WASM_RUNTIME_RESET: define_reset(emitter); return true;
         case BONE_WASM_RUNTIME_RENDER_START: define_render_start(emitter); return true;
+        case BONE_WASM_RUNTIME_RENDER_GROW: define_render_grow(emitter); return true;
+        case BONE_WASM_RUNTIME_WALK_PUSH: define_walk_push(emitter); return true;
         case BONE_WASM_RUNTIME_RETAIN: define_retain(emitter); return true;
         case BONE_WASM_RUNTIME_RELEASE: define_release(emitter); return true;
         case BONE_WASM_RUNTIME_CHILDREN: define_children(emitter); return true;

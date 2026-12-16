@@ -89,6 +89,23 @@ the same number of entries and every key of the left one is in the right one
 with an equal value, whatever the order. Two pointers that are the same
 object are equal without looking further.
 
+The helpers of a recursive type, one whose values can hold values of the same
+type (a chain whose links hold the rest of the chain, a node with a list of
+nodes), do not call each other once per level of nesting: equality, hashing
+and failure rendering on such a type are walks. A walk (`bone:equal_walk`,
+`bone:hash_walk`, `bone:render_walk`) pops frames `[type][a][b][c]` off a
+stack in linear memory and runs the helper of the frame's type, which
+handles the parts it can itself and pushes a frame for each part of a
+recursive type, after a frame for itself to resume where it left off when it
+has more to do. The stack (`bone:walk_push`, the `bone.walk` globals) grows
+by moving to a block twice the size and is dropped with the heap at the start
+of an entry call. A walk empties the stack back to where it found it, so a
+helper can start one in the middle of another. A value of any depth
+therefore compares, hashes and renders without Wasm stack, with 32 bytes of
+memory per pending frame. Map keys are looked up, hashed and rendered on
+their own, so only keys nested in keys nest walks. Types that are not recursive keep
+helpers that call each other directly, as deep as the types are nested.
+
 ## Text, lists and maps
 
 The data layer ([data-layer.md](data-layer.md)) is compiled from the same IR
@@ -269,13 +286,10 @@ allocates. A program that uses none of the data layer gets none of this.
   with `BONE-WASM-001`; the interpreter reports the call-depth limit at run
   time. No corpus case is rejected by the backend
   (`tests/programs/wasm-unsupported.txt` is empty).
-- Equality and the rendering of an unhandled failure's value make one helper
-  call per level of nesting of the value, on the Wasm stack, which is sized
-  from the call-depth limit. With the default limit a value about 200,000
-  levels deep compares and renders; one much deeper than that, built by a
-  loop rather than by recursion, exhausts the stack, which is reported as an
-  internal error. The interpreter walks values without recursing and has no
-  such bound. Freeing such a value takes no stack (Memory).
+- A map key whose type nests map keys of its own type (a key holding a map
+  keyed by such values) is compared, hashed and rendered with one walk per
+  level of that nesting, on the Wasm stack. Nesting through anything else takes no
+  stack (Equality).
 - Memory freed during an entry call is reused, but a Wasm memory never
   shrinks: the module keeps the size its largest moment needed until the
   instance is discarded.
@@ -561,10 +575,10 @@ handling, as a *pending failure* that a failed call leaves behind:
   so the text is compiled from the static error types: one `bone:render:<type>`
   helper per error type and each type nested in one, chosen by the pending
   tag, over a few shared routines that append bytes, text, quoted text and
-  decimal integers to a `Text`. That `Text` is the last allocation and
-  rendering allocates nothing else, so it grows by allocating past its end
-  and holds the whole message; running out of memory while it grows is the
-  usual `VALUE_LIMIT`. The format is the one in `docs/failure.md`, byte for
+  decimal integers to a `Text`. When that `Text` fills its block it moves to
+  one twice the size (`bone:render_grow`), since rendering a recursive type
+  allocates its walk stack as it goes; running out of memory while it grows
+  is the usual `VALUE_LIMIT`. The format is the one in `docs/failure.md`, byte for
   byte the interpreter's.
 
 The globals are ordinary internal mutable globals, written and read only by
