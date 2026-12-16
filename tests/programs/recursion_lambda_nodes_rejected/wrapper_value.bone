@@ -1,0 +1,27 @@
+module programs.recursion_lambda_nodes_rejected.wrapper_value
+
+/// A wrapper that calls its source's operation needs no measure, but one
+/// that takes it as a value names it: a call through a value never passes a
+/// part of `Self`, so `Layer.depth` and `call` need a measure.
+capability Depth {
+    function depth() -> Int64 effects { pure }
+}
+
+capability Ground: Depth {
+    function depth() -> Int64 effects { pure } { return 0 }
+}
+
+capability Layer: Depth from below: capability Depth {
+    function depth() -> Int64 effects { pure } { return call(below.depth) + 1 }
+}
+
+function call(f: function() -> Int64 effects { pure }) -> Int64 effects { pure } {
+    return f()
+}
+
+@entry
+public function launch() -> Int64 effects { pure } {
+    let ground = Ground {}
+    let one = Layer { below = ground }
+    return one.depth()
+}

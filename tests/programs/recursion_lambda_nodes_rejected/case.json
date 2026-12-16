@@ -1,0 +1,54 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "bound_callback",
+      "program": "bound_callback.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/bound_callback.bone:15:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_lambda_nodes_rejected/bound_callback.bone:5:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "bound_interface",
+      "program": "bound_interface.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/bound_interface.bone:16:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_lambda_nodes_rejected/bound_interface.bone:20:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_lambda_nodes_rejected/bound_interface.bone:24:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_lambda_nodes_rejected/bound_interface.bone:10:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "bound_value",
+      "program": "bound_value.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/bound_value.bone:12:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_lambda_nodes_rejected/bound_value.bone:16:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_lambda_nodes_rejected/bound_value.bone:6:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "escaped",
+      "program": "escaped.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/escaped.bone:10:1: error[BONE-CONTRACT-006]: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them\n"
+    },
+    {
+      "name": "open_row_lambda",
+      "program": "open_row_lambda.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/open_row_lambda.bone:6:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "self_call",
+      "program": "self_call.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/self_call.bone:10:1: error[BONE-CONTRACT-006]: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them\n"
+    },
+    {
+      "name": "wrapper_value",
+      "program": "wrapper_value.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/wrapper_value.bone:18:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_lambda_nodes_rejected/wrapper_value.bone:15:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    }
+  ]
+}
