@@ -14,6 +14,7 @@ use wasm_encode.{
     global_get,
     global_set,
     i32,
+    i32_add,
     i32_and,
     i32_const,
     i32_eq,
@@ -31,6 +32,7 @@ use wasm_encode.{
     i64_eq,
     i64_eqz,
     i64_extend_i32_u,
+    i64_ge_u,
     i64_gt_u,
     i64_le_u,
     i64_load,
@@ -38,6 +40,7 @@ use wasm_encode.{
     i64_lt_u,
     i64_mul,
     i64_ne,
+    i64_or,
     i64_rem_s,
     i64_shl,
     i64_shr_u,
@@ -504,16 +507,14 @@ function define_alloc(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { p
     local_get(inout c, class)
     i64_const(inout c, 32)
     i64_shl(inout c)
-    wasm_or(inout c)
+    i64_or(inout c)
     local_get(inout c, shape)
     i64_const(inout c, 40)
     i64_shl(inout c)
-    wasm_or(inout c)
+    i64_or(inout c)
     i64_store(inout c, 0)
     local_get(inout c, object)
 }
-
-function wasm_or(c: inout Code) -> () effects { pure } { wasm_encode.i64_or(inout c) }
 
 /// (size) -> an object of size bytes that is never freed: what the host
 /// builds in the module's memory (`bone_alloc`).
@@ -559,7 +560,7 @@ function define_retain(c: inout Code) -> () effects { pure } {
     header_of(inout c, 0)
     i32_load(inout c, 0)
     i32_const(inout c, 1)
-    wasm_encode.i32_add(inout c)
+    i32_add(inout c)
     i32_store(inout c, 0)
     end(inout c)
     end(inout c)

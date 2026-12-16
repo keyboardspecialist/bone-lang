@@ -153,8 +153,8 @@ function branch_if(b: inout Body, label: Int64) -> () effects { pure } {
     br_if(inout b.code, depth)
 }
 
-function get(b: inout Body, local: Int64) -> () effects { pure } { local_get(inout b.code, local) }
-function set(b: inout Body, local: Int64) -> () effects { pure } { local_set(inout b.code, local) }
+function read_local(b: inout Body, local: Int64) -> () effects { pure } { local_get(inout b.code, local) }
+function write_local(b: inout Body, local: Int64) -> () effects { pure } { local_set(inout b.code, local) }
 function constant(b: inout Body, value: Int64) -> () effects { pure } { i64_const(inout b.code, value) }
 
 /// A Bone Bool on the stack as a Wasm condition, and that negated.
@@ -231,16 +231,16 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
         place(place) => lower_place(ir, inout e, inout b, place, x.span)
         refinement_self(_) => {
             let self_value = b.self_value
-            get(inout b, self_value)
+            read_local(inout b, self_value)
         }
         result => {
             let result = b.result
-            get(inout b, result)
+            read_local(inout b, result)
         }
         old(snapshot) => {
             let key = (b.obligation, snapshot)
             if get(b.snapshots, key) is some(slot) {
-                get(inout b, slot)
+                read_local(inout b, slot)
             } else {
                 internal_error(inout e, inout b.code, "old(...) read before it was taken")
             }
@@ -255,7 +255,7 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
                 call(inout b.code, routine(ir, inout e, Routine.neg))
             }
         }
-        binary(operator, left, right) => lower_binary(ir, inout e, inout b, operator, left, right, x.span)
+        binary(_, _, _) => lower_binary(ir, inout e, inout b, x)
         call(called) => lower_call(ir, inout e, inout b, called, x.ty, x.span)
         conditional(condition, then_branch, else_branch, _) => {
             lower_expression(ir, inout e, inout b, condition)
@@ -272,7 +272,7 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
             }
             close(inout b)
         }
-        match_(scrutinee, arms, _) => lower_match(ir, inout e, inout b, scrutinee, arms, x.ty, x.span)
+        match_(_, _, _) => lower_match(ir, inout e, inout b, x)
         block(statements, _) => {
             let count = length(statements)
             var valued = false
@@ -303,7 +303,7 @@ function lower_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place, span
     match place.root {
         local(id) => {
             let slot = local_slot(inout b, id)
-            get(inout b, slot)
+            read_local(inout b, slot)
         }
         temporary(value) => lower_expression(ir, inout e, inout b, value)
     }
@@ -326,7 +326,9 @@ function arithmetic(operator: Kind) -> Option<Routine> effects { pure } {
 
 /// Operators look at their operands and keep neither; the right operand of
 /// `&&` and `||` is evaluated only when the left one does not decide.
-function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, operator: Kind, left: IrExpr, right: IrExpr, span: Span) -> () effects { pure } {
+function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
+    let binary(operator, left, right) = x.kind else { return }
+    let span = x.span
     if operator == Kind.amp_amp || operator == Kind.pipe_pipe {
         lower_expression(ir, inout e, inout b, left)
         truthy(inout b)
@@ -458,7 +460,7 @@ function begin_call(ir: Ir, e: inout Emitter, b: inout Body, callee: Int64, span
     let call_span = call_span_global(inout e)
     let saved = new_local(inout b)
     global_get(inout b.code, call_span)
-    set(inout b, saved)
+    write_local(inout b, saved)
     constant(inout b, bit_or(shift_left(span.start, 32), span.end))
     global_set(inout b.code, call_span)
     return saved
@@ -473,7 +475,7 @@ function call_body(ir: Ir, e: inout Emitter, b: inout Body, target: Int64, saved
     call(inout b.code, target)
     if saved >= 0 {
         let call_span = call_span_global(inout e)
-        get(inout b, saved)
+        read_local(inout b, saved)
         global_set(inout b.code, call_span)
     }
 }
@@ -545,21 +547,21 @@ function refined_value(ir: Ir, e: inout Emitter, b: inout Body, definition: Int6
     }
     let value = new_local(inout b)
     let found = new_local(inout b)
-    set(inout b, value)
-    get(inout b, value)
+    write_local(inout b, value)
+    read_local(inout b, value)
     call(inout b.code, refinement_function(ir, inout e, definition))
-    set(inout b, found)
+    write_local(inout b, found)
     let lines = refinement_obligations(ir, definition)
     for at in 0 .. length(lines) {
         let some(predicate) = ir.obligations[lines[at]].predicate else { continue }
-        get(inout b, found)
+        read_local(inout b, found)
         constant(inout b, at + 1)
         i64_eq(inout b.code)
         let _ = open(inout b, 0x04, empty())
         fail_here(ir, inout e, inout b, code_refinement_violation(), predicate.span, "refined type predicate was not satisfied")
         close(inout b)
     }
-    get(inout b, value)
+    read_local(inout b, value)
 }
 
 // match.
@@ -575,24 +577,24 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
         wildcard => ()
         binding(local, _) => { bindings += [(subject, local)] }
         boolean(value) => {
-            get(inout b, subject)
+            read_local(inout b, subject)
             constant(inout b, if value { 1 } else { 0 })
             i64_ne(inout b.code)
             branch_if(inout b, miss)
         }
         integer(value) => {
-            get(inout b, subject)
+            read_local(inout b, subject)
             constant(inout b, value)
             i64_ne(inout b.code)
             branch_if(inout b, miss)
         }
         range(children) => {
             if length(children) == 2 && children[0].pattern.kind is integer(low) && children[1].pattern.kind is integer(high) {
-                get(inout b, subject)
+                read_local(inout b, subject)
                 constant(inout b, low)
                 i64_lt_s(inout b.code)
                 branch_if(inout b, miss)
-                get(inout b, subject)
+                read_local(inout b, subject)
                 constant(inout b, high)
                 i64_gt_s(inout b.code)
                 branch_if(inout b, miss)
@@ -622,18 +624,21 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
 function bind_all(b: inout Body, bindings: List<(Int64, Int64)>) -> () effects { pure } {
     for (subject, local) in bindings {
         let slot = local_slot(inout b, local)
-        get(inout b, subject)
-        set(inout b, slot)
+        read_local(inout b, subject)
+        write_local(inout b, slot)
     }
 }
 
 /// Arms are tried in order: pattern, then bindings, then guard. A false
 /// guard falls through to the next arm; no arm at all is a failure.
-function lower_match(ir: Ir, e: inout Emitter, b: inout Body, scrutinee: IrExpr, arms: List<IrArm>, ty: Int64, span: Span) -> () effects { pure } {
+function lower_match(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
+    let match_(scrutinee, arms, _) = x.kind else { return }
+    let ty = x.ty
+    let span = x.span
     let done = open_block(inout b, i64())
     lower_expression(ir, inout e, inout b, scrutinee)
     let subject = new_local(inout b)
-    set(inout b, subject)
+    write_local(inout b, subject)
     for arm in arms {
         let miss = open_block(inout b, empty())
         var bindings: List<(Int64, Int64)> = []
@@ -669,21 +674,21 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
     let element = new_local(inout b)
     let result = new_local(inout b)
     lower_expression(ir, inout e, inout b, iteration.source)
-    set(inout b, source)
+    write_local(inout b, source)
     lower_expression(ir, inout e, inout b, range_end)
-    set(inout b, limit)
-    get(inout b, source)
-    set(inout b, position)
+    write_local(inout b, limit)
+    read_local(inout b, source)
+    write_local(inout b, position)
     constant(inout b, if iteration.kind == Iterating.all { 1 } else { 0 })
-    set(inout b, result)
+    write_local(inout b, result)
     let finished = open_block(inout b, empty())
     let top = open(inout b, 0x03, empty())
-    get(inout b, position)
-    get(inout b, limit)
+    read_local(inout b, position)
+    read_local(inout b, limit)
     i64_ge_s(inout b.code)
     branch_if(inout b, finished)
-    get(inout b, position)
-    set(inout b, element)
+    read_local(inout b, position)
+    write_local(inout b, element)
     var bindings: List<(Int64, Int64)> = []
     lower_pattern(ir, inout e, inout b, iteration.pattern, element, finished, inout bindings)
     bind_all(inout b, bindings)
@@ -699,41 +704,41 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
         b.loops = []
         let value = new_local(inout b)
         lower_expression(ir, inout e, inout b, iteration.body)
-        set(inout b, value)
+        write_local(inout b, value)
         match iteration.kind {
             sum => {
-                get(inout b, result)
-                get(inout b, value)
+                read_local(inout b, result)
+                read_local(inout b, value)
                 span_operands(inout b, span)
                 call(inout b.code, routine(ir, inout e, Routine.add))
-                set(inout b, result)
+                write_local(inout b, result)
             }
             count => {
-                get(inout b, result)
-                get(inout b, value)
+                read_local(inout b, result)
+                read_local(inout b, value)
                 i64_add(inout b.code)
-                set(inout b, result)
+                write_local(inout b, result)
             }
             _ => {
-                get(inout b, value)
+                read_local(inout b, value)
                 if iteration.kind == Iterating.any { truthy(inout b) } else { falsy(inout b) }
                 let _ = open(inout b, 0x04, empty())
                 constant(inout b, if iteration.kind == Iterating.any { 1 } else { 0 })
-                set(inout b, result)
+                write_local(inout b, result)
                 branch(inout b, finished)
                 close(inout b)
             }
         }
     }
     b.loops = outer_loops
-    get(inout b, position)
+    read_local(inout b, position)
     constant(inout b, 1)
     i64_add(inout b.code)
-    set(inout b, position)
+    write_local(inout b, position)
     branch(inout b, top)
     close(inout b)
     close(inout b)
-    get(inout b, result)
+    read_local(inout b, result)
 }
 
 // Statements.
@@ -742,11 +747,11 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
     match statement.kind {
         let_(local, value, pattern, _, else_block) => {
             if pattern is some(destructured) {
-                lower_let_pattern(ir, inout e, inout b, value, destructured, else_block, statement.span)
+                lower_let_pattern(ir, inout e, inout b, statement)
             } else {
                 lower_expression(ir, inout e, inout b, value)
                 let slot = local_slot(inout b, local)
-                set(inout b, slot)
+                write_local(inout b, slot)
             }
         }
         assignment(target, operator, value) => lower_assignment(ir, inout e, inout b, target, operator, value, statement.span)
@@ -763,8 +768,7 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
             lower_expression(ir, inout e, inout b, iteration)
             drop(inout b.code)
         }
-        loop_(body, obligations) => lower_loop(ir, inout e, inout b, Option.none, body, obligations)
-        while_(condition, body, _, obligations) => lower_loop(ir, inout e, inout b, Option.some(condition), body, obligations)
+        loop_(_, _) | while_(_, _, _, _) => lower_loop(ir, inout e, inout b, statement)
         break_ | continue_ => {
             let count = length(b.loops)
             if count == 0 {
@@ -822,31 +826,32 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExp
     let slot = local_slot(inout b, local)
     if operator == Kind.equal {
         lower_expression(ir, inout e, inout b, value)
-        set(inout b, slot)
+        write_local(inout b, slot)
         return
     }
     let some(wanted) = arithmetic(operator) else {
         not_supported(inout e, inout b, span, "this assignment operator")
         return
     }
-    get(inout b, slot)
+    read_local(inout b, slot)
     lower_expression(ir, inout e, inout b, value)
     span_operands(inout b, span)
     call(inout b.code, routine(ir, inout e, wanted))
-    set(inout b, slot)
+    write_local(inout b, slot)
 }
 
 /// A destructuring `let`: the value is evaluated once and matched against
 /// the pattern, whose names are bound once every test has passed. A miss
 /// runs the else block, which leaves.
-function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, value: IrExpr, pattern: IrPattern, else_block: Option<IrExpr>,
-    span: Span) -> () effects { pure }
-{
+function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatement) -> () effects { pure } {
+    let let_(_, value, destructured, _, else_block) = statement.kind else { return }
+    let some(pattern) = destructured else { return }
+    let span = statement.span
     let done = open_block(inout b, empty())
     let miss = open_block(inout b, empty())
     let subject = new_local(inout b)
     lower_expression(ir, inout e, inout b, value)
-    set(inout b, subject)
+    write_local(inout b, subject)
     var bindings: List<(Int64, Int64)> = []
     lower_pattern(ir, inout e, inout b, pattern, subject, miss, inout bindings)
     bind_all(inout b, bindings)
@@ -866,45 +871,71 @@ function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, value: IrExp
 /// the body begins again, must have been non-negative the last time and be
 /// smaller now. `previous` holds the measure when the body last began, and
 /// `begun` is 1 once it has.
-function lower_loop(ir: Ir, e: inout Emitter, b: inout Body, condition: Option<IrExpr>, body: IrExpr, obligations: List<LoopObligation>) -> () effects { pure } {
+function lower_loop(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatement) -> () effects { pure } {
     let previous = new_local(inout b)
     let begun = new_local(inout b)
     let stop = open_block(inout b, empty())
     constant(inout b, 0)
-    set(inout b, begun)
+    write_local(inout b, begun)
     let next = open(inout b, 0x03, empty())
     let outer_loops = b.loops
     b.loops += [(stop, next)]
-    for obligation in obligations {
-        if obligation.kind != LoopObligationKind.invariant_entry { continue }
-        lower_expression(ir, inout e, inout b, obligation.expression)
-        falsy(inout b)
-        let _ = open(inout b, 0x04, empty())
-        fail_here(ir, inout e, inout b, code_invariant_violation(), obligation.span, "loop invariant was not satisfied")
-        close(inout b)
+    match statement.kind {
+        loop_(_, obligations) => lower_loop_clauses(ir, inout e, inout b, obligations, false, previous, begun)
+        // `break` and `continue` in the condition belong to this loop too.
+        while_(condition, _, _, obligations) => {
+            lower_loop_clauses(ir, inout e, inout b, obligations, false, previous, begun)
+            lower_expression(ir, inout e, inout b, condition)
+            falsy(inout b)
+            branch_if(inout b, stop)
+        }
+        _ => ()
     }
-    // `break` and `continue` in the condition belong to this loop too.
-    if condition is some(holds) {
-        lower_expression(ir, inout e, inout b, holds)
-        falsy(inout b)
-        branch_if(inout b, stop)
+    match statement.kind {
+        loop_(body, obligations) => {
+            lower_loop_clauses(ir, inout e, inout b, obligations, true, previous, begun)
+            lower_expression(ir, inout e, inout b, body)
+        }
+        while_(_, body, _, obligations) => {
+            lower_loop_clauses(ir, inout e, inout b, obligations, true, previous, begun)
+            lower_expression(ir, inout e, inout b, body)
+        }
+        _ => constant(inout b, 0)
     }
+    drop(inout b.code)
+    branch(inout b, next)
+    b.loops = outer_loops
+    close(inout b)
+    close(inout b)
+}
+
+/// A loop's invariants (measures false) or its measures (measures true).
+function lower_loop_clauses(ir: Ir, e: inout Emitter, b: inout Body, obligations: List<LoopObligation>, measures: Bool, previous: Int64,
+    begun: Int64) -> () effects { pure }
+{
     for obligation in obligations {
-        if obligation.kind != LoopObligationKind.measure_nonnegative { continue }
+        if !measures && obligation.kind == LoopObligationKind.invariant_entry {
+            lower_expression(ir, inout e, inout b, obligation.expression)
+            falsy(inout b)
+            let _ = open(inout b, 0x04, empty())
+            fail_here(ir, inout e, inout b, code_invariant_violation(), obligation.span, "loop invariant was not satisfied")
+            close(inout b)
+        }
+        if !measures || obligation.kind != LoopObligationKind.measure_nonnegative { continue }
         let measure = new_local(inout b)
         lower_expression(ir, inout e, inout b, obligation.expression)
-        set(inout b, measure)
+        write_local(inout b, measure)
         for negative in [true, false] {
-            get(inout b, begun)
+            read_local(inout b, begun)
             i64_eqz(inout b.code)
             i32_eqz(inout b.code)
             if negative {
-                get(inout b, previous)
+                read_local(inout b, previous)
                 constant(inout b, 0)
                 i64_lt_s(inout b.code)
             } else {
-                get(inout b, measure)
-                get(inout b, previous)
+                read_local(inout b, measure)
+                read_local(inout b, previous)
                 i64_ge_s(inout b.code)
             }
             i32_and(inout b.code)
@@ -913,17 +944,11 @@ function lower_loop(ir: Ir, e: inout Emitter, b: inout Body, condition: Option<I
                 if negative { "decreases measure was negative" } else { "decreases measure did not get smaller" })
             close(inout b)
         }
-        get(inout b, measure)
-        set(inout b, previous)
+        read_local(inout b, measure)
+        write_local(inout b, previous)
         constant(inout b, 1)
-        set(inout b, begun)
+        write_local(inout b, begun)
     }
-    lower_expression(ir, inout e, inout b, body)
-    drop(inout b.code)
-    branch(inout b, next)
-    b.loops = outer_loops
-    close(inout b)
-    close(inout b)
 }
 
 // Callables.
@@ -944,9 +969,9 @@ function enter_measure(e: inout Emitter, ir: Ir, b: inout Body, cycle: Int64) ->
     let measure_cycle = measure_cycle_global(inout e)
     let measure = measure_global(inout e)
     global_get(inout b.code, measure_cycle)
-    set(inout b, caller.cycle)
+    write_local(inout b, caller.cycle)
     global_get(inout b.code, measure)
-    set(inout b, caller.measure)
+    write_local(inout b, caller.measure)
     constant(inout b, 0)
     global_set(inout b.code, measure_cycle)
     if cycle_tracked(ir, cycle) {
@@ -970,12 +995,12 @@ function enter_measure(e: inout Emitter, ir: Ir, b: inout Body, cycle: Int64) ->
 function keep_global(b: inout Body, index: Int64) -> Int64 effects { pure } {
     let kept = new_local(inout b)
     global_get(inout b.code, index)
-    set(inout b, kept)
+    write_local(inout b, kept)
     return kept
 }
 
 function restore_global(b: inout Body, index: Int64, kept: Int64) -> () effects { pure } {
-    get(inout b, kept)
+    read_local(inout b, kept)
     global_set(inout b.code, index)
 }
 
@@ -1002,18 +1027,18 @@ function check_recursion_measure(ir: Ir, e: inout Emitter, b: inout Body, caller
     let some(predicate) = ir.obligations[found].predicate else { return false }
     let measure = new_local(inout b)
     lower_expression(ir, inout e, inout b, predicate)
-    set(inout b, measure)
+    write_local(inout b, measure)
     for negative in [true, false] {
-        get(inout b, caller.cycle)
+        read_local(inout b, caller.cycle)
         constant(inout b, cycle)
         i64_eq(inout b.code)
         if negative {
-            get(inout b, caller.measure)
+            read_local(inout b, caller.measure)
             constant(inout b, 0)
             i64_lt_s(inout b.code)
         } else {
-            get(inout b, measure)
-            get(inout b, caller.measure)
+            read_local(inout b, measure)
+            read_local(inout b, caller.measure)
             i64_ge_s(inout b.code)
         }
         i32_and(inout b.code)
@@ -1024,12 +1049,12 @@ function check_recursion_measure(ir: Ir, e: inout Emitter, b: inout Body, caller
     }
     constant(inout b, cycle)
     global_set(inout b.code, measure_cycle_global(inout e))
-    get(inout b, measure)
+    read_local(inout b, measure)
     global_set(inout b.code, measure_global(inout e))
     if caller.latest >= 0 {
         constant(inout b, 1)
         global_set(inout b.code, cycle_global(inout e, cycle, "measured"))
-        get(inout b, measure)
+        read_local(inout b, measure)
         global_set(inout b.code, cycle_global(inout e, cycle, "measure"))
     }
     return true
@@ -1102,8 +1127,8 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     if checks_result {
         for index in 0 .. length(parameters) {
             let kept = new_local(inout b)
-            get(inout b, index)
-            set(inout b, kept)
+            read_local(inout b, index)
+            write_local(inout b, kept)
             entry_values += [kept]
         }
     }
@@ -1120,7 +1145,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
         for position in 0 .. length(clause.snapshots) {
             let slot = new_local(inout b)
             lower_expression(ir, inout e, inout b, clause.snapshots[position].operand)
-            set(inout b, slot)
+            write_local(inout b, slot)
             b.snapshots[(index, position)] = slot
         }
     }
@@ -1134,7 +1159,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
         lower_intrinsic(ir, inout e, inout b)
     }
     close(inout b)
-    set(inout b, result)
+    write_local(inout b, result)
     if measured {
         constant(inout b, 0)
         global_set(inout b.code, measure_cycle_global(inout e))
@@ -1159,7 +1184,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     i64_sub(inout b.code)
     global_set(inout b.code, depth)
     if recursive { restore_measure(inout e, inout b, caller, callable.cycle) }
-    get(inout b, result)
+    read_local(inout b, result)
 }
 
 /// An intrinsic's body, which is the compiler's: the operations on Int64
@@ -1168,13 +1193,13 @@ function lower_intrinsic(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
     let callable = ir.callables[b.unit.callable]
     let first = if callable.receiver >= 0 { 1 } else { 0 }
     let intrinsic = ir.definitions[callable.owner].intrinsic
-    get(inout b, first)
+    read_local(inout b, first)
     if intrinsic == Intrinsic.int_bit_not {
         constant(inout b, -1)
         i64_xor(inout b.code)
         return
     }
-    get(inout b, first + 1)
+    read_local(inout b, first + 1)
     match intrinsic {
         int_bit_and => i64_and(inout b.code)
         int_bit_or => i64_or(inout b.code)
