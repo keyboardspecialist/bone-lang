@@ -508,17 +508,21 @@ A lambda is lowered to a function of its own, instantiated with the type
 arguments and evidence of the instance that evaluates the lambda expression,
 whose first parameter is its environment. Its value is
 `[table index][environment]`, and the environment is an immutable object
-`[captured values...][measure cycle][measure]`: the captured values in the
-order they first occur in the body, each a reference the environment holds,
-and the two measure words only when the function that contains the lambda is
-on a cycle and has a measure. They are the values of `bone.measure.cycle` and
-`bone.measure` when the lambda expression was evaluated. A lambda with no
-captured values and no measure words is one shared static object, as a named
-function's value is. The lambda's table entry makes the depth check, saves
-the measure globals, sets them from the environment when it carries a
-measure, calls the lambda's function with the environment first, and
-restores them. The lambda's body reads its captured values from the
-environment as borrowed values; they are released with the environment. No
+`[captured values...]`: the captured values in the order they first occur
+in the body, each a reference the environment holds. A lambda with no
+captured values is one shared static object, as a named function's value is.
+For each cycle that a lambda's function is on, two more globals,
+`bone.cycle.N.measured` and `bone.cycle.N.measure`, hold whether the cycle's
+most recent activation on the stack is running its body with a measure, and
+that measure. A function on such a cycle saves them on entry, clears
+`measured` while its contracts run, sets both around its body, and restores
+them on every exit; an entry point clears them. The table entry of a lambda
+whose function is on a cycle makes the depth check, saves the measure
+globals, sets them to the cycle and its most recent measure when there is
+one, calls the lambda's function with the environment first, and restores
+them. The table entry of a lambda whose function is on no cycle leaves the
+measure globals alone, as such a function does. The lambda's body reads its
+captured values from the environment as borrowed values; they are released with the environment. No
 owner token is needed for a captured list or map: the environment holds a
 reference, so a later write to the captured local copies first under the
 reference-counting rule. The module interface does not change, since no
