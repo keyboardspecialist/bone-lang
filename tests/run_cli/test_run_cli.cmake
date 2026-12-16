@@ -167,9 +167,10 @@ endif()
 run_case(deep_recursion_raised 0 --max-depth=20000 "${FIXTURE_DIR}/deep_recursion.bone")
 foreach(invalid IN ITEMS "--max-steps=" "--max-steps=0" "--max-steps=-1" "--max-steps=1x"
         "--max-steps=1_000" "--max-steps=99999999999999999999999" "--max-depth="
-        "--max-depth=0" "--max-depth=1000001" "--max-depth=ten")
+        "--max-depth=0" "--max-depth=1000001" "--max-depth=ten" "--max-memory="
+        "--max-memory=0" "--max-memory=4097" "--max-memory=256MiB" "--max-memory=-1")
     run_case(invalid_limit 2 "${invalid}" "${FIXTURE_DIR}/long_loop.bone")
-    if(NOT invalid_limit_output STREQUAL "" OR NOT invalid_limit_error MATCHES "^bone: --max-(steps|depth) requires ")
+    if(NOT invalid_limit_output STREQUAL "" OR NOT invalid_limit_error MATCHES "^bone: --max-(steps|depth|memory) requires ")
         message(FATAL_ERROR "invalid limit accepted or wrong streams: '${invalid}' ${invalid_limit_output}${invalid_limit_error}")
     endif()
 endforeach()
@@ -186,6 +187,7 @@ test_case(test_depth_default 0 "${FIXTURE_DIR}/deep_recursion.bone")
 test_case(test_depth_limited 1 --max-depth=100 "${FIXTURE_DIR}/deep_recursion.bone")
 test_case(test_steps_limited 1 --max-steps=50 "${FIXTURE_DIR}/deep_recursion.bone")
 test_case(test_limit_usage 2 --max-depth=0 "${FIXTURE_DIR}/deep_recursion.bone")
+test_case(test_memory_usage 2 --max-memory=0 "${FIXTURE_DIR}/deep_recursion.bone")
 if(NOT test_depth_default_output MATCHES "1 test, 1 passed, 0 failed"
     OR NOT test_depth_limited_output MATCHES "deep_recursion.bone:4:47: call depth limit exceeded"
     OR NOT test_steps_limited_output MATCHES "deep_recursion.bone:4:[0-9]+: step limit exceeded")
