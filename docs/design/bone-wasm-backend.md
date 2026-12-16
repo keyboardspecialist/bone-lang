@@ -1,6 +1,6 @@
 # Design: a WebAssembly back end in Bone, and the bootstrap
 
-Status: decided by the owner on 2026-12-16, except section 10. No compiler
+Status: decided by the owner on 2026-12-16, including section 10. No compiler
 code depends on it yet. ROADMAP, "Now: self-hosting", step 3.
 
 ## 1. Decisions
@@ -9,8 +9,10 @@ Each decided by the owner on 2026-12-16:
 
 1. **Input:** `BoneIr` is ported to Bone and is the back end's input.
    Building it is the first stage of the back end (section 2).
-2. **Optimizer:** deferred. The first version ships without one; speed is
-   not a bootstrap condition for now (section 6, open question 1).
+2. **Optimizer:** deferred until the language is feature complete; speed is
+   not a bootstrap condition. Then either the back end emits an IR an
+   optimizer can work on, which would also serve later targets, or it hands
+   its output to Binaryen (sections 6 and 10).
 3. **`bone build` after the bootstrap:** the C `bone` binary embeds the Bone
    compiler's module and runs it; the C code remains as the host (section 8).
 4. **`bone test`** explains a false test with a value printer compiled into
@@ -19,8 +21,10 @@ Each decided by the owner on 2026-12-16:
    as Zig commits `zig1.wasm`, so a build needs only Wasmtime (section 7).
 6. **WebAssembly features:** used where they pay, decided feature by feature
    (section 4): the first version uses the WebAssembly 2.0 feature set, as
-   module interface version 3; tail calls and exception handling come later,
-   measured; GC, typed function references and memory64 not now.
+   module interface version 3, which also allows tail calls and exception
+   handling so adopting them later needs no new version; no GC, and so no
+   typed function references; memory64 not now. The default memory maximum
+   rises from 1 GiB to 4 GiB.
 7. **Interface check:** until the bootstrap, the `bone` custom section is
    compared with the C back end's byte for byte, apart from `frame_bytes`;
    both back ends write version 3 (section 5). After the bootstrap, behavior
@@ -106,11 +110,11 @@ mutable globals (`src/wasm_emit.c`).
 | Non-trapping float-to-int | yes | 75 | 64 | 15 | 12.5 | v1 set |
 | Reference types | yes | 96 | 79 | 15 | 17.2 | v1 set |
 | SIMD128 | yes | 91 | 89 | 16.4 | 16.4 | v1 set, used later |
-| Tail calls | yes, ran | 112 | 121 | 18.2 | 20.0 | later |
-| Exception handling (`exnref`) | yes, ran | 137 | 131 | 18.4 | 24.15 | later, needs the spec |
+| Tail calls | yes, ran | 112 | 121 | 18.2 | 20.0 | allowed in version 3; used when measured |
+| Exception handling (`exnref`) | yes, ran | 137 | 131 | 18.4 | 24.15 | allowed in version 3; used when measured, needs the spec |
 | Typed function references | yes, ran | 119 | 120 | 18 | 22.0 | only with GC |
-| GC | yes, ran | 119 | 120 | 18.2 | 22.0 | not now (open q. 2) |
-| Memory64 | yes, ran | 133 | 134 | flag only | 24.0 | later (open q. 3) |
+| GC | yes, ran | 119 | 120 | 18.2 | 22.0 | no (section 10) |
+| Memory64 | yes, ran | 133 | 134 | flag only | 24.0 | later |
 | Multiple memories | yes | 120 | 125 | no | 22.0 | no use |
 | Relaxed SIMD | yes | 114 | 145 | flag only | 21.0 | no |
 | Extended constant expressions | yes | 114 | 112 | 17.4 | 21.0 | when useful |
@@ -127,8 +131,12 @@ Node versions, taken from the webassembly.org feature table (`features.json`,
 read 2026-12-16) without running those engines; the claims below on
 collection timing and memory64 bounds checks, from engine documentation.
 
-**v1: version 3, the WebAssembly 2.0 feature set.** A module may use any
-WebAssembly 2.0 feature. The Bone back end uses bulk memory from the start:
+**v1: version 3, the WebAssembly 2.0 feature set plus tail calls and exception
+handling.** A module may use any WebAssembly 2.0 feature, `return_call` and
+the `exnref` instructions; the minimum engines are therefore those of exception
+handling (Chrome 137, Firefox 131, Safari 18.4, Node 24.15). Allowing them
+does not mean using them: each is adopted when measured to pay, and exception
+handling also needs the specification change below. The Bone back end uses bulk memory from the start:
 `memory.copy` replaces `bone:copy_bytes` and the copy loops of lists,
 one-level copies and appends; `memory.fill` empties the free-list heads at
 entry. The version changes because the interface states the feature set a
@@ -169,14 +177,15 @@ structs, so the module would export constructors and readers and
 GC heap limit: running out is a trap without a failure code, not
 `VALUE_LIMIT`, and when it happens depends on collection timing. GC would
 delete the allocator, counts, dead stack and free lists, and records, tuples
-and enums map onto immutable structs; that is open question 2.
+and enums map onto immutable structs; decided against (section 10).
 
 **Typed function references: only with GC.** A function value lives in
 linear memory as `[table index][receiver]`, where no `funcref` fits, so
 `call_ref` would gain nothing over `call_indirect`.
 
-**Memory64: later.** The 1 GiB limit is the default maximum the emitter
-writes (16,384 pages), not wasm32's 4 GiB (open question 3). Memory64 would
+**Memory64: later.** The default maximum the emitter writes rises from 1 GiB
+(16,384 pages) to wasm32's 4 GiB (65,536 pages), in both back ends with the
+move to version 3. Memory64 would
 drop the `i32.wrap_i64` before each access, but Safari has it only behind a
 flag, the web caps it at 16 GiB, and engines cannot elide its bounds checks
 with guard pages. It waits for a program that needs more than 4 GiB.
@@ -331,29 +340,20 @@ records how many cases agree and the build time.
    `bone build` on the embedded module, the front-end comparisons on B.
 6. **Speed:** stage 1 against B on the compiler and `tests/stress/memory/`.
 
-## 10. Open questions
+## 10. Decided on 2026-12-16 (formerly open)
 
-1. **Optimizer.** When does speed become a requirement, and in what form:
-   inlining in the emitter, a mid-level IR of our own ("After v0.1"), or a
-   pass over the emitted code? Until then the Bone compiler refuses `-O`, and
-   the specification's sentence that `-O` runs Binaryen's optimizer describes
-   only the C back end.
-2. **Wasm GC.** Worth a later experiment? It would change three decisions
-   (in-place update by count, one 64-bit slot per value, values placed in
-   linear memory by the host) and the meaning of the memory limit, to delete
-   the allocator and reference counting. If so, as a second representation
-   measured against the first, after the bootstrap.
-3. **Memory limit.** Raise the default maximum from 1 GiB to the 4 GiB a
-   32-bit memory allows? It needs no new feature; it changes how much a
-   program may hold before `VALUE_LIMIT`. Memory64 waits for a need beyond 4
-   GiB, and for Safari.
-4. **Exception handling and tail calls.** If measurement after the bootstrap
-   favors exception handling, the specification's "no Wasm exception handling
-   is used" changes, and the interface version with it (minimums: Chrome 137,
-   Firefox 131, Safari 18.4, Node 24.15). Should version 3 already allow tail
-   calls and exception handling, so adopting them needs no new version, at
-   the price of those minimums now?
-5. **Other commands.** Which commands besides `build` and the `--wasm` runs
-   move to the embedded compiler after the bootstrap (`check`, `fmt`,
-   `inspect`, the interpreter's `bone run`), given that the C compiler stays
-   only as a benchmark?
+Each decided by the owner on 2026-12-16:
+
+1. **Optimizer:** when the language is feature complete. Then either the back
+   end emits an IR an optimizer can work on, which serves every later target
+   for free, or it hands its output to Binaryen. Until then the Bone compiler
+   refuses `-O`, and the specification's sentence that `-O` runs Binaryen's
+   optimizer describes only the C back end.
+2. **Wasm GC: no.** Reference counting, in-place update by count, one 64-bit
+   slot per value and host-placed values stand.
+3. **Memory limit:** the default maximum rises to 4 GiB.
+4. **Exception handling and tail calls:** version 3 allows both, with the
+   higher engine minimums; each is used only when measured to pay.
+5. **Other commands:** everything is rewritten in Bone eventually, `check`,
+   `fmt`, `inspect`, the interpreter and the command line included. The C
+   code that remains is the host that embeds the compiler.
