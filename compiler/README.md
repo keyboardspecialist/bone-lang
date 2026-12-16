@@ -286,9 +286,9 @@ after 100000 steps and report that the compiler's limit was reached
 (`BONE-CONTRACT-007`). The
 bookkeeping that only the
 interpreter reads (the use of each local, as copy, move, borrow or update)
-is not ported, nor are the lambdas each lambda on a cycle may be entered on
-top of at run time, which `src/ir_recursion.c` stores in the IR for both back
-ends and no diagnostic depends on.
+is not ported; the lambdas each lambda on a cycle may be entered on top of
+at run time, which `src/ir_recursion.c` stores in the IR for both back ends,
+are computed by `recursion_of` for the IR of stage 1b.
 
 `compiler_checks` compares, on each of the 1055 units of the corpus whose
 contracts check, the errors of IR lowering with those of `bone check`, in
@@ -309,6 +309,35 @@ two types. The other comparisons still hold
 expressions and 19852 locals in 470 packages). With a Release build on macOS x86-64, checking this package
 with `--ownership` takes 1.54 s in WebAssembly, against 1.30 s with
 `--effects` (contracts included); `compiler_checks` takes 46 s.
+
+Stage 1b of the back end (`docs/design/bone-wasm-backend.md`) builds the
+typed IR in Bone. `ir.bone` declares it as trees of enums and records over
+interned types, with each callable's locals, body, contracts, obligations,
+snapshots and writes; `lower.bone` builds its tables and types from the
+checked program and `lower_body.bone` lowers bodies and contracts as
+`src/ir.c` does, `is` tests as matches, a statement `if` with a synthetic
+`else`, `length(old(e))` as a snapshot read; `recursion.bone` gives it the
+cycles and the lambdas a lambda may be entered on top of, and the writes
+analysis follows `src/ir_writes.c`. `description.bone` encodes the program
+description of `src/program_description.c` from it. `--ir` prints the IR as
+text, `--ir-all` with the prelude's callables, and `bone inspect --ir`
+prints the C IR the same way (`src/ir_text.c`): positions as
+`file:offset`, entities by name and position instead of index, types
+structurally, a cycle by its least member, effects and writes sorted and
+the records in sorted order, so the two can be compared as text.
+`compiler_checks` finds the IR alike on 989 of 989 units of the corpus that
+check (515 files, 474 packages) and with the prelude's on
+`tests/programs/arith_add`, and, with `--module`, the description alike
+byte for byte apart from the frame sizes on 945 of 945 units that build.
+The comparison found one C bug, fixed in `src/parser.c`: the span of a
+declaration without a body ran on over the comments after it. Not ported:
+the use of each local (`local_use`) and its validator,
+`bone_ir_callable_matches_requirement`, the validated-IR layer, the hooks
+of the interpreter, and the guards in `src/ir.c` of what the checks already
+guarantee. With a Release build on macOS x86-64 and the module built with
+`-O`, checking this package with `--ownership` takes 1.99 s in
+WebAssembly, building its IR as well 2.29 s, and printing the IR (141 000
+lines) 2.53 s (best of five on a loaded machine).
 
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and
