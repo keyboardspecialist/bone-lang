@@ -463,11 +463,16 @@ typedef enum {
    stack: whether it runs its body with a measure, or is a lambda that passes
    one on; that measure, which a lambda's calls into the cycle are compared
    against; and the lambda it is, as its callable plus one, or 0 for a
-   function. bone_wasm_cycle_global names them. */
+   function. bone_wasm_cycle_global names them. A cycle with a lambda on a
+   cycle of lambdas alone also has `base`, the depth of its most recent
+   function activation, 0 when none is running, and each such lambda a
+   global bone_wasm_lambda_mark names: the cycle's `base` plus one when its
+   most recent activation began, 0 when it is not running. */
 #define BONE_WASM_CYCLE_GLOBAL_LENGTH 48
 #define BONE_WASM_CYCLE_MEASURED "measured"
 #define BONE_WASM_CYCLE_MEASURE "measure"
 #define BONE_WASM_CYCLE_LAMBDA "lambda"
+#define BONE_WASM_CYCLE_BASE "base"
 /* The span of the innermost running call from the program's code into the
    prelude's, start * 2^32 + end: where bone:fail reports a runtime error
    whose span lies in the prelude. */
@@ -507,9 +512,15 @@ size_t bone_wasm_static_function(BoneWasmEmitter *emitter, size_t table_index);
 /* Whether a lambda lies on `cycle`, which then has the globals
    bone_wasm_cycle_global names. */
 bool bone_wasm_cycle_tracked(const BoneIr *ir, size_t cycle);
-/* The name of a tracked cycle's global: BONE_WASM_CYCLE_MEASURED, _MEASURE
-   or _LAMBDA. `name` holds BONE_WASM_CYCLE_GLOBAL_LENGTH bytes. */
+/* Whether a lambda on `cycle` lies on a cycle of lambdas alone, so that the
+   cycle has the global BONE_WASM_CYCLE_BASE and the lambda a mark. */
+bool bone_wasm_cycle_reenters(const BoneIr *ir, size_t cycle);
+/* The name of a tracked cycle's global: BONE_WASM_CYCLE_MEASURED, _MEASURE,
+   _LAMBDA or _BASE. `name` holds BONE_WASM_CYCLE_GLOBAL_LENGTH bytes. */
 const char *bone_wasm_cycle_global(char *name, size_t cycle, const char *what);
+/* The name of the mark of a lambda on a cycle of lambdas alone. `name`
+   holds BONE_WASM_CYCLE_GLOBAL_LENGTH bytes. */
+const char *bone_wasm_lambda_mark(char *name, BoneIrCallableId lambda);
 /* Name of the import for a bodyless capability operation. */
 const char *bone_wasm_import(BoneWasmEmitter *emitter, BoneIrCallableId operation, BoneSpan span);
 /* Address of an immutable Text object holding these bytes. */

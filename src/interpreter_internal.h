@@ -59,12 +59,14 @@ struct Frame {
 };
 
 /* A cycle's most recent activation on the call stack: whether it runs, or
-   passes on, a measure, that measure, and the lambda it is plus one, or 0
-   when it is a function. */
+   passes on, a measure, that measure, the lambda it is plus one, or 0 when
+   it is a function, and the call depth of the cycle's most recent function
+   activation, or 0 when none is running. */
 typedef struct {
     bool measured;
     int64_t measure;
     BoneIrCallableId lambda;
+    size_t base;
 } CycleMeasure;
 
 typedef struct {
@@ -88,6 +90,11 @@ typedef struct {
        when the first callable on a cycle is called. */
     CycleMeasure *cycle_measures;
     size_t cycle_count;
+    /* For each lambda that lies on a cycle of lambdas alone, the `base`
+       plus one of its cycle when the lambda's most recent activation began,
+       or 0 when it is not running: it may not be entered again before a
+       function of its cycle is. Allocated with cycle_measures. */
+    size_t *lambda_marks;
     /* Arrays of frames that have ended, for the frames to come. */
     FrameStorage *spare;
     /* When the request asks why a test is false: which expressions are the

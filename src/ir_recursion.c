@@ -1420,6 +1420,87 @@ static bool lambda_cycles(const BoneIr *ir, const Edge *edges, size_t edge_count
     return done;
 }
 
+/* For each lambda on a cycle, the lambdas of its cycle it may be entered on
+   top of at run time: those from which a path of edges from a lambda to a
+   lambda reaches it (specification, Recursion). A walk back from each such
+   lambda along those edges, kept inside its cycle, finds them; they are
+   stored in increasing order. */
+static bool lambda_predecessors(BoneIr *ir, const Edge *edges, size_t edge_count,
+    const bool *lambda_only) {
+    size_t count = ir->callable_count;
+    size_t *first = calloc(count + 2, sizeof(*first));
+    BoneIrCallableId *incoming = calloc(edge_count + 1, sizeof(*incoming));
+    size_t *seen = calloc(count + 1, sizeof(*seen));
+    BoneIrCallableId *queue = calloc(count + 1, sizeof(*queue));
+    BoneIrCallableId *found = NULL;
+    size_t found_count = 0;
+    size_t found_capacity = 0;
+    bool done = first != NULL && incoming != NULL && seen != NULL && queue != NULL;
+    for (size_t edge = 0; done && edge < edge_count; ++edge) {
+        const BoneIrCallable *from = &ir->callables[edges[edge].from];
+        const BoneIrCallable *to = &ir->callables[edges[edge].to];
+        if (from->kind == BONE_IR_CALLABLE_LAMBDA && to->kind == BONE_IR_CALLABLE_LAMBDA
+            && from->cycle != 0 && from->cycle == to->cycle) ++first[edges[edge].to + 1];
+    }
+    for (size_t node = 0; done && node < count; ++node) first[node + 1] += first[node];
+    for (size_t edge = 0; done && edge < edge_count; ++edge) {
+        const BoneIrCallable *from = &ir->callables[edges[edge].from];
+        const BoneIrCallable *to = &ir->callables[edges[edge].to];
+        if (from->kind == BONE_IR_CALLABLE_LAMBDA && to->kind == BONE_IR_CALLABLE_LAMBDA
+            && from->cycle != 0 && from->cycle == to->cycle) {
+            incoming[first[edges[edge].to] + seen[edges[edge].to]++] = edges[edge].from;
+        }
+    }
+    /* `seen` counted each node's incoming edges above; from here it marks
+       the walk, with the lambda the walk started from plus one. */
+    if (done) memset(seen, 0, (count + 1) * sizeof(*seen));
+    for (BoneIrCallableId lambda = 0; done && lambda < count; ++lambda) {
+        BoneIrCallable *callable = &ir->callables[lambda];
+        callable->lambda_predecessors = (BoneIrSlice){0};
+        callable->lambda_reenters = false;
+        if (callable->kind != BONE_IR_CALLABLE_LAMBDA || callable->cycle == 0) continue;
+        callable->lambda_reenters = lambda_only[lambda];
+        size_t start = found_count;
+        size_t head = 0;
+        size_t tail = 0;
+        queue[tail++] = lambda;
+        while (done && head < tail) {
+            BoneIrCallableId node = queue[head++];
+            for (size_t edge = first[node]; edge < first[node + 1]; ++edge) {
+                BoneIrCallableId from = incoming[edge];
+                if (seen[from] == lambda + 1) continue;
+                seen[from] = lambda + 1;
+                if (from != lambda) queue[tail++] = from;
+                if (!reserve((void **)&found, found_count, &found_capacity, sizeof(*found))) {
+                    done = false;
+                    break;
+                }
+                found[found_count++] = from;
+            }
+        }
+        for (size_t low = start + 1; low < found_count; ++low) {
+            for (size_t at = low; at > start && found[at - 1] > found[at]; --at) {
+                BoneIrCallableId swap = found[at];
+                found[at] = found[at - 1];
+                found[at - 1] = swap;
+            }
+        }
+        callable->lambda_predecessors = (BoneIrSlice){start, found_count - start};
+    }
+    free(first);
+    free(incoming);
+    free(seen);
+    free(queue);
+    if (!done) {
+        free(found);
+        return false;
+    }
+    free(ir->lambda_predecessors);
+    ir->lambda_predecessors = found;
+    ir->lambda_predecessor_count = found_count;
+    return true;
+}
+
 bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t count = ir->callable_count;
     if (count == 0) return true;
@@ -1551,6 +1632,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         /* The cycles of lambdas alone: those of the graph that keeps only the
            edges from a lambda to a lambda. */
         if (!failed) failed = !lambda_cycles(ir, graph.edges, graph.count, &tarjan, lambda_only);
+        if (!failed) failed = !lambda_predecessors(ir, graph.edges, graph.count, lambda_only);
         for (size_t cycle = 1; cycle <= tarjan.components && !failed; ++cycle) {
             if (!cyclic[cycle]) continue;
             size_t member_count = 0;

@@ -10,9 +10,9 @@ record Step {
 
 // The lambda calls itself through the record it is given: a cycle of lambdas
 // alone, accepted because `count`, which contains it, declares `diverge`. A
-// lambda has no measure, so at run time it may be entered on top of a lambda
-// of its cycle only when that lambda contains it. Entered once, it runs;
-// entered on top of itself, the run stops with a measure violation.
+// lambda has no measure, so at run time it may not be entered again before a
+// function of its cycle is. Entered once, it runs; entered on top of itself,
+// the run stops with a measure violation.
 function count(n: Int64) -> Int64 effects { diverge } {
     let box = Box { run = function(b: Box, k: Int64) -> Int64 {
         if k <= 0 { 0 } else { 1 + b.run(b, k - 1) }

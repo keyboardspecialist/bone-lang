@@ -688,8 +688,21 @@ bool bone_wasm_cycle_tracked(const BoneIr *ir, size_t cycle) {
     return false;
 }
 
+bool bone_wasm_cycle_reenters(const BoneIr *ir, size_t cycle) {
+    if (cycle == 0) return false;
+    for (size_t index = 0; index < ir->callable_count; ++index) {
+        if (ir->callables[index].cycle == cycle && ir->callables[index].lambda_reenters) return true;
+    }
+    return false;
+}
+
 const char *bone_wasm_cycle_global(char *name, size_t cycle, const char *what) {
     (void)snprintf(name, BONE_WASM_CYCLE_GLOBAL_LENGTH, "bone.cycle.%zu.%s", cycle, what);
+    return name;
+}
+
+const char *bone_wasm_lambda_mark(char *name, BoneIrCallableId lambda) {
+    (void)snprintf(name, BONE_WASM_CYCLE_GLOBAL_LENGTH, "bone.lambda.%zu.mark", (size_t)lambda);
     return name;
 }
 
@@ -802,7 +815,8 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
     for (size_t index = 0; index < 7; ++index) {
         (void)bone_wasm_list_push(emitter, &body, resets[index]);
     }
-    /* A run that stopped may have left a cycle's measure or lambda set. */
+    /* A run that stopped may have left a cycle's measure, lambda or base,
+       or a lambda's mark, set. */
     for (size_t cycle = 1, last = last_cycle(ir); cycle <= last; ++cycle) {
         if (!bone_wasm_cycle_tracked(ir, cycle)) continue;
         char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
@@ -812,6 +826,17 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
         (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
             bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_LAMBDA),
             bone_wasm_i64(emitter, 0)));
+        if (bone_wasm_cycle_reenters(ir, cycle)) {
+            (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
+                bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_BASE),
+                bone_wasm_i64(emitter, 0)));
+        }
+    }
+    for (BoneIrCallableId lambda = 0; lambda < ir->callable_count; ++lambda) {
+        if (!ir->callables[lambda].lambda_reenters) continue;
+        char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+        (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
+            bone_wasm_lambda_mark(name, lambda), bone_wasm_i64(emitter, 0)));
     }
     /* A data parameter's value comes from the host once the heap is reset. */
     size_t handle = 0;
@@ -949,6 +974,17 @@ static void define_globals(BoneWasmEmitter *emitter, size_t heap_base) {
             (void)BinaryenAddGlobal(module, bone_wasm_cycle_global(name, cycle, globals[index]),
                 BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
         }
+        if (bone_wasm_cycle_reenters(emitter->ir, cycle)) {
+            (void)BinaryenAddGlobal(module,
+                bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_BASE),
+                BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
+        }
+    }
+    for (BoneIrCallableId lambda = 0; lambda < emitter->ir->callable_count; ++lambda) {
+        if (!emitter->ir->callables[lambda].lambda_reenters) continue;
+        char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+        (void)BinaryenAddGlobal(module, bone_wasm_lambda_mark(name, lambda),
+            BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
     }
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         bone_wasm_i64(emitter, (int64_t)heap_base));
