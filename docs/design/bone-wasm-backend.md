@@ -18,7 +18,7 @@ ROADMAP, "Now: self-hosting", step 3.
 - **Compatibility:** the module keeps the current module interface (version 2,
   which extends version 1) and the WebAssembly 1.0 feature set with mutable
   globals. It is checked on the corpus by behavior (the expectations the C
-  back end already meets) and by a byte-equal `bone` custom section; the code
+  back end already meets) and by the `bone` custom section, equal apart from `frame_bytes`; the code
   sections are not compared.
 - **Binaryen:** v1 drops the optimizer and the validator. Wasmtime validates
   every module it loads; the emitter computes `frame_bytes` itself, as today.
@@ -189,8 +189,8 @@ Stack depth was never Binaryen's: the emitter already bounds the frame from
 parameters, locals and expression depth, and the host sizes its thread from
 it. The direct writer keeps that, and the corpus's call-depth cases check it.
 
-Optimization is the real loss. Cranelift compiles each function well, but by default
-does not inline across functions, which is what `-O` buys. v1 accepts the
+Optimization is the real loss. Cranelift compiles each function well but,
+by default, does not inline across functions, which is what `-O` buys. v1 accepts the
 loss and measures it (the compiler built by C with `-O` against the compiler
 built by itself, on the front-end and bootstrap runs). The cheap first remedy
 is in the emitter, not an optimizer: write checked arithmetic and the common
@@ -239,7 +239,7 @@ many cases build and agree, and the build time.
 1. **IR.** Port `BoneIr` and its builder, with front-end stage 4. Check: the
    stage-4 diagnostics agree with the C compiler on the corpus and its altered
    copies; and for every case the C compiler builds, the description encoded
-   from the Bone IR is byte-equal with the C module's `bone` section (this
+   from the Bone IR equals the C module's `bone` section (this
    exercises entry selection, parameter types and the file table without a
    back end).
 2. **Encoder and the scalar core.** The encoder and a back end for `Int64`,
@@ -292,5 +292,5 @@ the explanation relies on the C interpreter. See open question 4.
    memory (`memory.copy`, `memory.fill`) and sign-extension operators, which
    every current engine supports but which would change the interface's
    stated feature set?
-7. Is a byte-equal `bone` section (without `frame_bytes`) the right
+7. Is an equal `bone` section (apart from `frame_bytes`) the right
    interface check, or should only behavior be compared?
