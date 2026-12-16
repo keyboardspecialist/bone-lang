@@ -82,6 +82,13 @@ BoneWasmExpr bone_wasm_store(BoneWasmEmitter *emitter, BoneWasmExpr object, size
         address_of(emitter, object), value, BinaryenTypeInt64(), BONE_WASM_MEMORY);
 }
 
+BoneWasmExpr bone_wasm_copy_bytes(BoneWasmEmitter *emitter, BoneWasmExpr destination,
+    BoneWasmExpr source, BoneWasmExpr count) {
+    return BinaryenMemoryCopy(emitter->module, address_of(emitter, destination),
+        address_of(emitter, source), address_of(emitter, count), BONE_WASM_MEMORY,
+        BONE_WASM_MEMORY);
+}
+
 bool bone_wasm_list_push(BoneWasmEmitter *emitter, BoneWasmExprList *list, BoneWasmExpr item) {
     if (list->count == list->capacity) {
         size_t capacity = list->capacity == 0 ? 8 : list->capacity * 2;

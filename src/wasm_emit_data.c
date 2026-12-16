@@ -19,7 +19,6 @@
 #define UNREACHABLE BinaryenTypeUnreachable()
 
 static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
-    [BONE_WASM_RUNTIME_COPY_BYTES] = "bone:copy_bytes",
     [BONE_WASM_RUNTIME_TEXT_CONCAT] = "bone:text_concat",
     [BONE_WASM_RUNTIME_TEXT_COMPARE] = "bone:text_compare",
     [BONE_WASM_RUNTIME_TEXT_LENGTH] = "bone:text_length",
@@ -154,32 +153,8 @@ static void define(E e, BoneWasmRuntime routine, BinaryenIndex parameters,
 
 /* Text */
 
-/* (destination, source, count): copies bytes forward, eight at a time while
-   that many remain. The ranges do not overlap. */
-static void define_copy_bytes(E e) {
-    enum { DESTINATION, SOURCE, COUNT, INDEX };
-    X words[2] = {
-        store(e, add(e, local(e, DESTINATION), local(e, INDEX)), 0,
-            load(e, add(e, local(e, SOURCE), local(e, INDEX)), 0)),
-        set(e, INDEX, add(e, local(e, INDEX), k(e, 8))),
-    };
-    X bytes[2] = {
-        store8(e, add(e, local(e, DESTINATION), local(e, INDEX)),
-            load8(e, add(e, local(e, SOURCE), local(e, INDEX)))),
-        set(e, INDEX, add(e, local(e, INDEX), k(e, 1))),
-    };
-    X body[2] = {
-        repeat_while(e, "words",
-            op(e, BinaryenLeUInt64(), add(e, local(e, INDEX), k(e, 8)), local(e, COUNT)),
-            words, 2),
-        repeat_while(e, "bytes", lt_u(e, local(e, INDEX), local(e, COUNT)), bytes, 2),
-    };
-    define(e, BONE_WASM_RUNTIME_COPY_BYTES, 3, 1, NONE, block(e, NULL, body, 2, NONE));
-}
-
 static X copy_bytes(E e, X destination, X source, X count) {
-    X operands[3] = {destination, source, count};
-    return call(e, BONE_WASM_RUNTIME_COPY_BYTES, operands, 3, NONE);
+    return bone_wasm_copy_bytes(e, destination, source, count);
 }
 
 /* (left, right) -> the text holding left's bytes followed by right's. An
@@ -1044,7 +1019,6 @@ void bone_wasm_define_data_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime rou
         case BONE_WASM_RUNTIME_LIST_SLOT: define_list_slot(emitter); break;
         case BONE_WASM_RUNTIME_LIST_APPEND: define_list_append(emitter); break;
         case BONE_WASM_RUNTIME_LIST_CONCAT: define_list_concat(emitter); break;
-        case BONE_WASM_RUNTIME_COPY_BYTES: define_copy_bytes(emitter); break;
         case BONE_WASM_RUNTIME_TEXT_CONCAT: define_text_concat(emitter); break;
         case BONE_WASM_RUNTIME_TEXT_COMPARE: define_text_compare(emitter); break;
         case BONE_WASM_RUNTIME_TEXT_LENGTH: define_text_length(emitter); break;

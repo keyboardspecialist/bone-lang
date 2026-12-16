@@ -94,8 +94,7 @@ static X block_size(E e, X object) {
     return call(e, BONE_WASM_RUNTIME_CLASS_SIZE, &class, 1, I64);
 }
 static X copy_words(E e, X destination, X source, X bytes) {
-    X operands[3] = {destination, source, bytes};
-    return call(e, BONE_WASM_RUNTIME_COPY_BYTES, operands, 3, NONE);
+    return bone_wasm_copy_bytes(e, destination, source, bytes);
 }
 
 /* Sets the header word of the object at `object`. */
@@ -216,33 +215,23 @@ static void define_host_alloc(E e) {
 /* (heap base): the heap of a new entry call, empty, with no free blocks and
    nothing being freed (a trap may have ended the last call mid-way). */
 static void define_reset(E e) {
-    enum { BASE, CLASS };
-    X clear[2] = {
-        store(e, add(e, k(e, BONE_WASM_FREE_LISTS), shl(e, local(e, CLASS), k(e, 3))), 0,
-            k(e, 0)),
-        set(e, CLASS, add(e, local(e, CLASS), k(e, 1))),
-    };
-    X loop_body[2] = {
-        BinaryenBreak(e->module, "cleared",
-            op(e, BinaryenGeUInt64(), local(e, CLASS), k(e, BONE_WASM_CLASS_COUNT)), NULL),
-        block(e, NULL, clear, 2, NONE),
-    };
-    X repeat[2] = {block(e, NULL, loop_body, 2, NONE), BinaryenBreak(e->module, "clear", NULL, NULL)};
-    X loop = BinaryenLoop(e->module, "clear", block(e, NULL, repeat, 2, UNREACHABLE));
+    enum { BASE };
+    X clear = BinaryenMemoryFill(e->module, i32(e, (int32_t)BONE_WASM_FREE_LISTS), i32(e, 0),
+        i32(e, (int32_t)(8 * BONE_WASM_CLASS_COUNT)), BONE_WASM_MEMORY);
     /* The walk stack's frames were in the heap. */
     bool walks = e->runtime_used[BONE_WASM_RUNTIME_WALK_PUSH];
     X body[7] = {
         BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_HEAP, local(e, BASE)),
         BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_DEAD, k(e, 0)),
         BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_FREEING, k(e, 0)),
-        block(e, "cleared", &loop, 1, NONE),
+        clear,
         walks ? BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_WALK, k(e, 0)) : BinaryenNop(e->module),
         walks ? BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_WALK_TOP, k(e, 0))
             : BinaryenNop(e->module),
         walks ? BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_WALK_ROOM, k(e, 0))
             : BinaryenNop(e->module),
     };
-    define(e, BONE_WASM_RUNTIME_RESET, 1, 1, NONE, block(e, NULL, body, 7, NONE));
+    define(e, BONE_WASM_RUNTIME_RESET, 1, 0, NONE, block(e, NULL, body, 7, NONE));
 }
 
 /* (): `bone.render` set to a new empty Text on top of the heap, never freed. */
