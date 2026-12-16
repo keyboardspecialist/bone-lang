@@ -1,0 +1,806 @@
+module wasm
+
+use ir.{CallableKind, DefinitionKind, Evidence, Ir, IrType, description, entry_parameters_written}
+use syntax.Span
+use wasm_encode.{
+    Code,
+    Export,
+    ExportKind,
+    Function,
+    FunctionType,
+    Global,
+    Import,
+    Module,
+    call,
+    code,
+    empty,
+    encode,
+    end,
+    global_get,
+    global_set,
+    i32,
+    i32_const,
+    i32_wrap_i64,
+    i64,
+    i64_const,
+    i64_ne,
+    i64_store,
+    if_,
+    little_endian,
+    local_get,
+    local_set,
+    return_,
+    unreachable_,
+}
+
+// The module-level part of the WebAssembly back end, ported from
+// src/wasm_emit.c: the units a module is made of and the worklist that
+// finds them from the entry point, static data, imports, globals, the
+// exported entry, and the module's assembly with its description. The
+// lowering of bodies is in wasm_emit_body.bone, the routines every module
+// carries in wasm_emit_runtime.bone.
+//
+// Every value of the program is one Wasm i64 (docs/wasm-backend.md,
+// Values). This part of the back end compiles programs whose values are
+// Int64, Bool, () and the distinct and refined types over them; any other
+// construct is recorded as not supported yet, and the emitter goes on, so
+// that one run reports them all. It never fails.
+
+// The codes a module reports a runtime failure with (`bone_failure_code`).
+
+public function code_integer_overflow() -> Int64 effects { pure } { return 7 }
+public function code_division_by_zero() -> Int64 effects { pure } { return 8 }
+public function code_call_depth_limit() -> Int64 effects { pure } { return 10 }
+public function code_value_limit() -> Int64 effects { pure } { return 11 }
+public function code_no_match() -> Int64 effects { pure } { return 14 }
+public function code_panic() -> Int64 effects { pure } { return 15 }
+public function code_reached_unreachable() -> Int64 effects { pure } { return 16 }
+public function code_require_fallback_returned() -> Int64 effects { pure } { return 17 }
+public function code_require_violation() -> Int64 effects { pure } { return 18 }
+public function code_ensure_violation() -> Int64 effects { pure } { return 19 }
+public function code_refinement_violation() -> Int64 effects { pure } { return 20 }
+public function code_invariant_violation() -> Int64 effects { pure } { return 26 }
+public function code_decreases_violation() -> Int64 effects { pure } { return 27 }
+
+/// Where static data begins in linear memory; the free-list heads of the
+/// allocator, one Int64 per size class, come first.
+public function static_base() -> Int64 effects { pure } { return 8 }
+public function class_count() -> Int64 effects { pure } { return 116 }
+
+/// The count word of a static object, which is never counted or freed.
+public function sticky() -> Int64 effects { pure } { return 0xFFFFFFFF }
+
+/// The call-depth limit `bone build` writes, `bone run`'s default.
+function default_call_depth_limit() -> Int64 effects { pure } { return 10000 }
+
+/// The most pages of 64 KiB the memory may grow to: 4 GiB.
+function memory_page_limit() -> Int64 effects { pure } { return 65536 }
+
+/// What a unit of the module is (`BoneWasmUnitKind`): a callable's body,
+/// or the check of a refined type's predicate, whose definition stands in
+/// `callable`.
+public enum UnitKind { body, refinement }
+
+/// A trait method a generic unit calls, resolved when the unit is
+/// requested: the method that the requirement resolves to for the type
+/// parameter binding.
+public record Resolved { binding: Int64, requirement: Int64, method: Int64 }
+
+/// The unit of emission: a callable with its type arguments, as concrete
+/// types, and the methods its bounds resolve to.
+public record Unit { kind: UnitKind, callable: Int64, arguments: List<Int64>, evidence: List<Resolved> }
+
+/// A function the module defines: its type, and once it is written its
+/// locals and code.
+record Defined { type_index: Int64, locals: List<Int64>, code: Code }
+
+/// The routines a module carries, each defined on first use
+/// (`BoneWasmRuntime`).
+public enum Routine { fail_, enter, alloc, bump, class_size, host_alloc, reset, retain, add, sub, mul, div, rem, neg, text_concat }
+
+/// A construct the back end cannot compile yet, and where it is.
+public record Unsupported { span: Span, what: Text }
+
+public record Emitter {
+    /// Concrete types: IR types with every type parameter replaced, interned
+    /// in the emitter's own table, whose nominal types take concrete
+    /// arguments.
+    types: List<IrType>,
+    type_ids: Map<IrType, Int64>,
+    /// The units requested, each with its function; the worklist is the
+    /// units from next_unit on.
+    units: List<Unit>,
+    unit_ids: Map<Unit, Int64>,
+    unit_functions: List<Int64>,
+    next_unit: Int64,
+    function_types: List<FunctionType>,
+    function_type_ids: Map<FunctionType, Int64>,
+    functions: List<Defined>,
+    imports: List<Import>,
+    import_ids: Map<Text, Int64>,
+    globals: List<Global>,
+    global_ids: Map<Text, Int64>,
+    exports: List<Export>,
+    routines: Map<Routine, Int64>,
+    defined_routines: Map<Routine, ()>,
+    /// The checks of the refined values in an entry argument, by concrete type.
+    argument_checks: Map<Int64, Int64>,
+    /// Static data, from static_base() on, and the address of each text in it.
+    data: Bytes,
+    texts: Map<Text, Int64>,
+    /// The largest frame of any unit, in Int64 slots.
+    frame_slots: Int64,
+    /// Whether some unit is a refinement check, which runs on top of the
+    /// frame of the unit that calls it without a level of call depth.
+    checks_refinements: Bool,
+    unsupported: List<Unsupported>,
+    /// What went wrong in the back end itself.
+    internal: List<Text>,
+    prelude_start: Int64,
+}
+
+/// What building a module came to: its bytes, a reason the program cannot be
+/// built (as `bone build` words it), or the constructs not supported yet.
+public enum Built { module_(bytes: Bytes), rejected(reason: Text), unsupported(found: List<Unsupported>), internal(message: Text) }
+
+// Diagnostics.
+
+/// Records a construct not supported yet; the code it would have been is
+/// `unreachable`, so that the code around it stays valid.
+public function unsupported(e: inout Emitter, code: inout Code, span: Span, what: Text) -> () effects { pure } {
+    e.unsupported += [Unsupported { span, what }]
+    unreachable_(inout code)
+}
+
+public function internal_error(e: inout Emitter, code: inout Code, message: Text) -> () effects { pure } {
+    e.internal += [message]
+    unreachable_(inout code)
+}
+
+// Function types, functions, imports and globals.
+
+/// The index of a function type, interned.
+public function function_type(e: inout Emitter, parameters: List<Int64>, results: List<Int64>) -> Int64 effects { pure } {
+    let wanted = FunctionType { parameters, results }
+    if get(e.function_type_ids, wanted) is some(index) { return index }
+    let index = length(e.function_types)
+    e.function_types += [wanted]
+    e.function_type_ids[wanted] = index
+    return index
+}
+
+/// The type of a function of `count` Int64 parameters returning an Int64.
+public function values_type(e: inout Emitter, count: Int64) -> Int64 effects { pure } {
+    var parameters: List<Int64> = []
+    for _ in 0 .. count { parameters += [i64()] }
+    return function_type(inout e, parameters, [i64()])
+}
+
+/// A new function of the type, to be written later: its call target.
+public function reserve_function(e: inout Emitter, type_index: Int64) -> Int64 effects { pure } {
+    e.functions += [Defined { type_index, locals = [], code = code() }]
+    return length(e.functions) - 1
+}
+
+/// Writes a reserved function: its locals after the parameters, all Int64,
+/// and its code.
+public function define_function(e: inout Emitter, target: Int64, locals: Int64, written: Code) -> () effects { pure } {
+    var types: List<Int64> = []
+    for _ in 0 .. locals { types += [i64()] }
+    e.functions[target].locals = types
+    e.functions[target].code = written
+}
+
+/// The call target of the import named name from the module `bone`, of the
+/// type, added on first use.
+public function import_function(e: inout Emitter, import_name: Text, type_index: Int64) -> Int64 effects { pure } {
+    if get(e.import_ids, import_name) is some(index) { return -1 - index }
+    let index = length(e.imports)
+    e.imports += [Import { module_name = "bone", name = import_name, type_index }]
+    e.import_ids[import_name] = index
+    return -1 - index
+}
+
+/// The index of the global named name, added on first use as a mutable
+/// global of the value type, starting at 0.
+public function global(e: inout Emitter, global_name: Text, value_type: Int64) -> Int64 effects { pure } {
+    if get(e.global_ids, global_name) is some(index) { return index }
+    let index = length(e.globals)
+    e.globals += [Global { value_type, mutable = true, initial = 0 }]
+    e.global_ids[global_name] = index
+    return index
+}
+
+/// The globals every module has, by their names in src/wasm_emit*.c.
+public function failure_code_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_code", i32()) }
+public function failure_start_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_span_start", i32()) }
+public function failure_end_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_span_end", i32()) }
+public function failure_message_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_message", i64()) }
+public function depth_limit_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_call_depth_limit", i64()) }
+public function depth_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.depth", i64()) }
+public function measure_cycle_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.measure.cycle", i64()) }
+public function measure_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.measure", i64()) }
+public function call_span_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.call.span", i64()) }
+public function heap_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.heap", i64()) }
+public function dead_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.dead", i64()) }
+public function freeing_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.freeing", i64()) }
+
+/// The global of a cycle a lambda is on: `bone.cycle.N.measured`,
+/// `.measure`, `.lambda` or `.base`.
+public function cycle_global(e: inout Emitter, cycle: Int64, what: Text) -> Int64 effects { pure } {
+    return global(inout e, "bone.cycle." + to_text(cycle) + "." + what, i64())
+}
+
+/// The mark of a lambda on a cycle of lambdas alone.
+public function lambda_mark_global(e: inout Emitter, lambda: Int64) -> Int64 effects { pure } {
+    return global(inout e, "bone.lambda." + to_text(lambda) + ".mark", i64())
+}
+
+/// Whether a lambda lies on the cycle, which then has the globals
+/// cycle_global names.
+public function cycle_tracked(ir: Ir, cycle: Int64) -> Bool effects { pure } {
+    if cycle == 0 { return false }
+    for callable in ir.callables {
+        if callable.kind == CallableKind.lambda && callable.cycle == cycle { return true }
+    }
+    return false
+}
+
+/// Whether a lambda on the cycle lies on a cycle of lambdas alone, so that
+/// the cycle has `base` and the lambda a mark.
+public function cycle_reenters(ir: Ir, cycle: Int64) -> Bool effects { pure } {
+    if cycle == 0 { return false }
+    for callable in ir.callables {
+        if callable.cycle == cycle && callable.lambda_reenters { return true }
+    }
+    return false
+}
+
+function last_cycle(ir: Ir) -> Int64 effects { pure } {
+    var last = 0
+    for callable in ir.callables {
+        if callable.cycle > last { last = callable.cycle }
+    }
+    return last
+}
+
+// Static data.
+
+/// The address of an immutable Text holding these bytes:
+/// `[header][length][bytes...]`, padded so that every object starts at a
+/// multiple of 8, with the header of an object that is never counted.
+public function static_text(e: inout Emitter, text: Text) -> Int64 effects { pure } {
+    if get(e.texts, text) is some(address) { return address }
+    let bytes = to_bytes(text)
+    little_endian(inout e.data, sticky())
+    let address = static_base() + length(e.data)
+    little_endian(inout e.data, length(bytes))
+    e.data += bytes
+    let padding = (8 - length(bytes) % 8) % 8
+    for _ in 0 .. padding { e.data += [0] }
+    e.texts[text] = address
+    return address
+}
+
+// Units.
+
+/// The call target of a unit's function, requested on first use, which
+/// puts the unit on the worklist. A body takes one Int64 per parameter,
+/// the receiver first when it has one; a refinement check takes the value.
+public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 effects { pure } {
+    if get(e.unit_ids, unit) is some(index) { return e.unit_functions[index] }
+    var count = 1
+    if unit.kind == UnitKind.body {
+        let callable = ir.callables[unit.callable]
+        count = length(callable.parameters) + if callable.receiver >= 0 { 1 } else { 0 }
+    }
+    let type_index = values_type(inout e, count)
+    let target = reserve_function(inout e, type_index)
+    e.unit_ids[unit] = length(e.units)
+    e.units += [unit]
+    e.unit_functions += [target]
+    return target
+}
+
+/// The body unit of a callable that is not generic.
+public function body_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure } {
+    return unit_function(ir, inout e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] })
+}
+
+/// The check of a refined type's predicate: (value) -> 0 when every line of
+/// the predicate holds, else one more than the position of the first that
+/// does not.
+public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64) -> Int64 effects { pure } {
+    e.checks_refinements = true
+    return unit_function(ir, inout e, Unit { kind = UnitKind.refinement, callable = definition, arguments = [], evidence = [] })
+}
+
+// Concrete types.
+
+/// What the type parameters in scope stand for: each generic of `generics`
+/// the concrete type at the same position of `arguments`, and `Self` the
+/// concrete type self_type, or -1.
+public record Env { generics: List<Int64>, arguments: List<Int64>, self_type: Int64 }
+
+public function no_env() -> Env effects { pure } {
+    return Env { generics = [], arguments = [], self_type = -1 }
+}
+
+function intern_type(e: inout Emitter, ty: IrType) -> Int64 effects { pure } {
+    if get(e.type_ids, ty) is some(id) { return id }
+    let id = length(e.types)
+    e.types += [ty]
+    e.type_ids[ty] = id
+    return id
+}
+
+/// How deeply types may nest inside types.
+function type_depth() -> Int64 effects { pure } { return 1000 }
+
+/// The concrete type an IR type denotes in env; a type parameter env does
+/// not bind is not supported, and stands for Never.
+public function concrete(ir: Ir, e: inout Emitter, env: Env, ty: Int64, span: Span) -> Int64 effects { pure } {
+    var placeholder = code()
+    return concrete_at(ir, inout e, env, ty, span, inout placeholder, type_depth())
+}
+
+function concrete_at(ir: Ir, e: inout Emitter, env: Env, ty: Int64, span: Span, scratch: inout Code, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
+    if depth <= 0 {
+        internal_error(inout e, inout scratch, "a type nests too deeply")
+        return intern_type(inout e, IrType.never)
+    }
+    match ir.types[ty] {
+        parameter(generic) => {
+            for at in 0 .. length(env.generics) {
+                if env.generics[at] == generic && at < length(env.arguments) { return env.arguments[at] }
+            }
+            unsupported(inout e, inout scratch, span, "a generic type parameter")
+            return intern_type(inout e, IrType.never)
+        }
+        self_type(_) => {
+            if env.self_type >= 0 { return env.self_type }
+            unsupported(inout e, inout scratch, span, "Self outside a trait implementation")
+            return intern_type(inout e, IrType.never)
+        }
+        nominal(definition, arguments) => {
+            var concrete_arguments: List<Int64> = []
+            for argument in arguments {
+                concrete_arguments += [concrete_at(ir, inout e, env, argument, span, inout scratch, depth - 1)]
+            }
+            return intern_type(inout e, IrType.nominal(definition, concrete_arguments))
+        }
+        tuple(elements) => {
+            var concrete_elements: List<Int64> = []
+            for element in elements {
+                concrete_elements += [concrete_at(ir, inout e, env, element, span, inout scratch, depth - 1)]
+            }
+            return intern_type(inout e, IrType.tuple(concrete_elements))
+        }
+        // Function types have no structure the back end uses.
+        signature(_, _, _, _, _, _) => {
+            return intern_type(inout e, IrType.signature(-1, [], [], -1, [], -1))
+        }
+        _ => { return intern_type(inout e, ir.types[ty]) }
+    }
+}
+
+/// The environment binding a nominal concrete type's own parameters to its
+/// arguments.
+public function nominal_env(ir: Ir, e: Emitter, ty: Int64) -> Env effects { pure } {
+    if e.types[ty] is nominal(definition, arguments) {
+        return Env { generics = ir.definitions[definition].generics, arguments, self_type = -1 }
+    }
+    return no_env()
+}
+
+/// The concrete type a distinct or refined concrete type is represented
+/// by, or -1 for any other type.
+public function representation(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    let nominal(definition, _) = e.types[ty] else { return -1 }
+    let declared = ir.definitions[definition]
+    if declared.kind != DefinitionKind.distinct_ && declared.kind != DefinitionKind.refined_ { return -1 }
+    let env = nominal_env(ir, e, ty)
+    return concrete(ir, inout e, env, declared.representation, declared.span)
+}
+
+/// Whether a value of the concrete type is a plain number, Int64, Bool, ()
+/// or Never, or a distinct or refined type over one: the values this part
+/// of the back end compiles.
+public function scalar(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+    var current = ty
+    for _ in 0 .. type_depth() {
+        match e.types[current] {
+            int64 | boolean | unit | never => { return true }
+            nominal(_, _) => {
+                let underlying = representation(ir, inout e, current)
+                if underlying < 0 { return false }
+                current = underlying
+            }
+            _ => { return false }
+        }
+    }
+    return false
+}
+
+/// The refined definitions a value of the concrete type holds, the
+/// outermost first, when it is a scalar type: `Count` over `Positive` over
+/// Int64 holds those two.
+public function refined_layers(ir: Ir, e: inout Emitter, ty: Int64) -> List<Int64> effects { pure } {
+    var layers: List<Int64> = []
+    var current = ty
+    for _ in 0 .. type_depth() {
+        let nominal(definition, arguments) = e.types[current] else { return layers }
+        let underlying = representation(ir, inout e, current)
+        if underlying < 0 { return layers }
+        if ir.definitions[definition].kind == DefinitionKind.refined_ && length(arguments) == 0 {
+            layers += [definition]
+        }
+        current = underlying
+    }
+    return layers
+}
+
+// The module.
+
+/// Whether the definition is a capability the host supplies: the prelude's
+/// Console, ErrorConsole, Configuration, ReadDirectory or Directory.
+function host_capability(ir: Ir, definition: Int64) -> Bool effects { pure } {
+    let declared = ir.definitions[definition]
+    return declared.span.start >= ir.prelude_start
+        && declared.name is "Console" | "ErrorConsole" | "Configuration" | "ReadDirectory" | "Directory"
+}
+
+/// The capability definition of a parameter's type, or -1.
+public function capability_of(ir: Ir, ty: Int64) -> Int64 effects { pure } {
+    if ir.types[ty] is nominal(definition, _) {
+        if ir.definitions[definition].kind == DefinitionKind.capability_ { return definition }
+    }
+    return -1
+}
+
+function new_emitter(ir: Ir) -> Emitter effects { pure } {
+    var e = Emitter {
+        types = [],
+        type_ids = [:],
+        units = [],
+        unit_ids = [:],
+        unit_functions = [],
+        next_unit = 0,
+        function_types = [],
+        function_type_ids = [:],
+        functions = [],
+        imports = [],
+        import_ids = [:],
+        globals = [],
+        global_ids = [:],
+        exports = [],
+        routines = [:],
+        defined_routines = [:],
+        argument_checks = [:],
+        data = [],
+        texts = [:],
+        frame_slots = 0,
+        checks_refinements = false,
+        unsupported = [],
+        internal = [],
+        prelude_start = ir.prelude_start,
+    }
+    // Static data begins with the free-list heads, all empty.
+    for _ in 0 .. class_count() { little_endian(inout e.data, 0) }
+    // The exported globals come first, in the order of the interface.
+    let code_global = failure_code_global(inout e)
+    let start_global = failure_start_global(inout e)
+    let end_global = failure_end_global(inout e)
+    let message_global = failure_message_global(inout e)
+    let limit_global = depth_limit_global(inout e)
+    e.globals[limit_global].initial = default_call_depth_limit()
+    e.exports += [
+        Export { name = "bone_failure_code", kind = ExportKind.global_, index = code_global },
+        Export { name = "bone_failure_span_start", kind = ExportKind.global_, index = start_global },
+        Export { name = "bone_failure_span_end", kind = ExportKind.global_, index = end_global },
+        Export { name = "bone_failure_message", kind = ExportKind.global_, index = message_global },
+        Export { name = "bone_call_depth_limit", kind = ExportKind.global_, index = limit_global },
+    ]
+    for name in ["bone.depth", "bone.measure.cycle", "bone.measure"] { let _ = global(inout e, name, i64()) }
+    for cycle in 1 .. last_cycle(ir) + 1 {
+        if !cycle_tracked(ir, cycle) { continue }
+        for what in ["measured", "measure", "lambda"] { let _ = cycle_global(inout e, cycle, what) }
+        if cycle_reenters(ir, cycle) { let _ = cycle_global(inout e, cycle, "base") }
+    }
+    for index in 0 .. length(ir.callables) {
+        if ir.callables[index].lambda_reenters { let _ = lambda_mark_global(inout e, index) }
+    }
+    for name in ["bone.heap", "bone.dead", "bone.freeing", "bone.call.span"] { let _ = global(inout e, name, i64()) }
+    return e
+}
+
+/// The module `bone build` writes for the IR's entry point, with the
+/// custom section `bone` holding its description; or why there is none.
+public function build_module(ir: Ir) -> Built effects { pure } {
+    var entry = -1
+    for definition in ir.definitions {
+        if definition.entry {
+            entry = definition.callable
+            break
+        }
+    }
+    if entry < 0 { return Built.rejected("package declares no @entry function") }
+    let callable = ir.callables[entry]
+    for local in callable.parameters {
+        let granted = capability_of(ir, ir.locals[local].ty)
+        if granted >= 0 && !host_capability(ir, granted) {
+            return Built.rejected("the host supplies only the capabilities Console, ErrorConsole, "
+                + "Configuration, ReadDirectory and Directory")
+        }
+    }
+    let some(written) = entry_parameters_written(ir) else { return Built.rejected("the entry point's parameters cannot be described") }
+    var e = new_emitter(ir)
+    var scratch = code()
+    if (callable.kind != CallableKind.function_ && callable.kind != CallableKind.test_) || callable.body is none
+        || length(callable.generics) != 0 {
+            unsupported(inout e, inout scratch, callable.span, "this kind of entry point")
+            return Built.unsupported(e.unsupported)
+        }
+    let entry_body = body_function(ir, inout e, entry)
+    prepare_entry(ir, inout e, entry, written)
+    var defined = true
+    while defined decreases { 1000000 - length(e.units) } {
+        while e.next_unit < length(e.units) decreases { length(e.units) - e.next_unit } {
+            let index = e.next_unit
+            e.next_unit += 1
+            emit_unit(ir, inout e, index)
+        }
+        defined = define_argument_checks(ir, inout e)
+        if length(e.units) >= 1000000 { break }
+    }
+    define_runtime(ir, inout e)
+    if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
+    if length(e.internal) != 0 { return Built.internal(e.internal[0]) }
+
+    // All static data is known now; the heap starts right after it.
+    let data_length = length(e.data)
+    let heap_base = (static_base() + data_length + 7) / 8 * 8
+    let heap = heap_global(inout e)
+    e.globals[heap].initial = heap_base
+    let entry_function = define_entry(ir, inout e, entry, entry_body, heap_base, written)
+    if length(e.data) != data_length || length(e.unsupported) != 0 || length(e.internal) != 0 {
+        return Built.internal("the entry point needed more than was prepared for it")
+    }
+    e.exports = [
+        Export { name = callable.name, kind = ExportKind.function_, index = length(e.imports) + entry_function },
+        Export { name = "memory", kind = ExportKind.memory_, index = 0 },
+        Export { name = "bone_alloc", kind = ExportKind.function_, index = length(e.imports) + routine(ir, inout e, Routine.host_alloc) },
+    ] + e.exports
+
+    // One level of call depth is one body frame, and the frame of a
+    // refinement check it may call.
+    let frames = if e.checks_refinements { 2 } else { 1 }
+    let frame_bytes = frames * (128 + 16 * e.frame_slots)
+    let some(described) = description(ir, frame_bytes) else { return Built.rejected("the entry point's parameters cannot be described") }
+    var section: Bytes = []
+    for byte in described { section += [byte] }
+    var functions: List<Function> = []
+    for defined_function in e.functions {
+        functions += [Function { type_index = defined_function.type_index, locals = defined_function.locals, code = defined_function.code }]
+    }
+    let pages = (heap_base + 65535) / 65536
+    let built = Module {
+        types = e.function_types,
+        imports = e.imports,
+        functions,
+        memory_minimum = if pages == 0 { 1 } else { pages },
+        memory_maximum = memory_page_limit(),
+        globals = e.globals,
+        exports = e.exports,
+        data_offset = static_base(),
+        data = e.data,
+        custom = [("bone", section)],
+    }
+    return Built.module_(encode(built))
+}
+
+// The entry.
+
+/// Requests what the exported entry needs before the routines and static
+/// data are final: the routines it calls, the argument import, and the
+/// check of each argument that holds refined values, with the text naming
+/// the argument in its failure.
+function prepare_entry(ir: Ir, e: inout Emitter, entry: Int64, written: List<Text>) -> () effects { pure } {
+    for wanted in [Routine.reset, Routine.enter, Routine.fail_, Routine.host_alloc, Routine.alloc] {
+        let _ = routine(ir, inout e, wanted)
+    }
+    let callable = ir.callables[entry]
+    var position = 1
+    for index in 0 .. length(callable.parameters) {
+        let local = ir.locals[callable.parameters[index]]
+        if capability_of(ir, local.ty) >= 0 { continue }
+        let _ = argument_import(inout e)
+        let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
+        if !scalar(ir, inout e, ty) {
+            var scratch = code()
+            unsupported(inout e, inout scratch, callable.span, "an entry argument of this type")
+        } else if length(refined_layers(ir, inout e, ty)) != 0 {
+            let _ = argument_check(ir, inout e, ty)
+            let _ = static_text(inout e, argument_prefix(position, local.name, written[index]))
+            let _ = routine(ir, inout e, Routine.text_concat)
+        }
+        position += 1
+    }
+}
+
+/// The text a failing argument's message begins with
+/// (`bone_program_argument_violation_prefix`).
+function argument_prefix(position: Int64, parameter: Text, written: Text) -> Text effects { pure } {
+    return "argument " + to_text(position) + " for '" + parameter + ": " + written + "': "
+}
+
+/// The import the entry calls for each of its data parameters.
+function argument_import(e: inout Emitter) -> Int64 effects { pure } {
+    let type_index = values_type(inout e, 1)
+    return import_function(inout e, "bone:argument", type_index)
+}
+
+/// The check of the refined values in an argument of a scalar type: (value)
+/// -> 0 when each holds, else the address of the text that says which
+/// type's predicate does not. The representation is checked before the
+/// value itself.
+function argument_check(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    if get(e.argument_checks, ty) is some(target) { return target }
+    let type_index = values_type(inout e, 1)
+    let target = reserve_function(inout e, type_index)
+    e.argument_checks[ty] = target
+    return target
+}
+
+/// Writes the argument checks requested so far; whether there were any.
+function define_argument_checks(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
+    var defined = false
+    for (ty, target) in e.argument_checks {
+        if length(e.functions[target].code.bytes) != 0 { continue }
+        defined = true
+        var written = code()
+        let layers = refined_layers(ir, inout e, ty)
+        var at = length(layers)
+        while at > 0 decreases { at } {
+            at -= 1
+            let definition = layers[at]
+            let check = refinement_function(ir, inout e, definition)
+            local_get(inout written, 0)
+            call(inout written, check)
+            i64_const(inout written, 0)
+            i64_ne(inout written)
+            if_(inout written, empty())
+            i64_const(inout written, static_text(inout e, "the predicate of " + ir.definitions[definition].name + " does not hold"))
+            return_(inout written)
+            end(inout written)
+        }
+        i64_const(inout written, 0)
+        define_function(inout e, target, 0, written)
+    }
+    return defined
+}
+
+/// The exported entry: starts from a clean heap, depth and failure state,
+/// gets the data arguments from the host and checks the refined values
+/// among them, then calls the entry's body as any other caller would. Its
+/// call target.
+function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_base: Int64, written: List<Text>) -> Int64 effects { pure } {
+    let callable = ir.callables[entry]
+    let count = length(callable.parameters)
+    var handles = 0
+    for local in callable.parameters {
+        if capability_of(ir, ir.locals[local].ty) >= 0 { handles += 1 }
+    }
+    // After the handles: the result, the capability being boxed, what a
+    // check found, then one local per parameter.
+    let result = handles
+    let boxed = handles + 1
+    let found = handles + 2
+    let first = handles + 3
+    var c = code()
+    i64_const(inout c, heap_base)
+    call(inout c, routine(ir, inout e, Routine.reset))
+    i64_const(inout c, 0)
+    global_set(inout c, depth_global(inout e))
+    i64_const(inout c, 0)
+    global_set(inout c, measure_cycle_global(inout e))
+    for (index, value_type) in [(failure_code_global(inout e), i32()), (failure_start_global(inout e), i32()), (failure_end_global(inout e), i32()),
+        (failure_message_global(inout e), i64())] {
+        if value_type == i32() { i32_const(inout c, 0) } else { i64_const(inout c, 0) }
+        global_set(inout c, index)
+    }
+    // A run that stopped may have left a cycle's measure, lambda or base,
+    // or a lambda's mark, set.
+    for cycle in 1 .. last_cycle(ir) + 1 {
+        if !cycle_tracked(ir, cycle) { continue }
+        i64_const(inout c, 0)
+        global_set(inout c, cycle_global(inout e, cycle, "measured"))
+        i64_const(inout c, 0)
+        global_set(inout c, cycle_global(inout e, cycle, "lambda"))
+        if cycle_reenters(ir, cycle) {
+            i64_const(inout c, 0)
+            global_set(inout c, cycle_global(inout e, cycle, "base"))
+        }
+    }
+    for index in 0 .. length(ir.callables) {
+        if !ir.callables[index].lambda_reenters { continue }
+        i64_const(inout c, 0)
+        global_set(inout c, lambda_mark_global(inout e, index))
+    }
+    // A data parameter's value comes from the host once the heap is reset;
+    // a capability's is `[definition][handle]`, as for any capability.
+    var handle = 0
+    for index in 0 .. count {
+        let ty = ir.locals[callable.parameters[index]].ty
+        let granted = capability_of(ir, ty)
+        if granted >= 0 {
+            i64_const(inout c, 16)
+            i64_const(inout c, 0)
+            call(inout c, routine(ir, inout e, Routine.alloc))
+            local_set(inout c, boxed)
+            local_get(inout c, boxed)
+            i32_wrap_i64(inout c)
+            i64_const(inout c, granted)
+            i64_store(inout c, 0)
+            local_get(inout c, boxed)
+            i32_wrap_i64(inout c)
+            local_get(inout c, handle)
+            i64_store(inout c, 8)
+            local_get(inout c, boxed)
+            local_set(inout c, first + index)
+            handle += 1
+        } else {
+            i64_const(inout c, index)
+            call(inout c, argument_import(inout e))
+            local_set(inout c, first + index)
+        }
+    }
+    // In parameter order, a refined value that does not hold stops the call.
+    var position = 1
+    for index in 0 .. count {
+        let local = ir.locals[callable.parameters[index]]
+        if capability_of(ir, local.ty) >= 0 { continue }
+        let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
+        if length(refined_layers(ir, inout e, ty)) != 0 {
+            local_get(inout c, first + index)
+            call(inout c, argument_check(ir, inout e, ty))
+            local_set(inout c, found)
+            local_get(inout c, found)
+            i64_const(inout c, 0)
+            i64_ne(inout c)
+            if_(inout c, empty())
+            let prefix = static_text(inout e, argument_prefix(position, local.name, written[index]))
+            i32_const(inout c, code_refinement_violation())
+            i32_const(inout c, offset(callable.span.start))
+            i32_const(inout c, offset(callable.span.end))
+            i64_const(inout c, prefix)
+            local_get(inout c, found)
+            call(inout c, routine(ir, inout e, Routine.text_concat))
+            call(inout c, routine(ir, inout e, Routine.fail_))
+            unreachable_(inout c)
+            end(inout c)
+        }
+        position += 1
+    }
+    i32_const(inout c, offset(callable.span.start))
+    i32_const(inout c, offset(callable.span.end))
+    call(inout c, routine(ir, inout e, Routine.enter))
+    for index in 0 .. count { local_get(inout c, first + index) }
+    call(inout c, body)
+    local_set(inout c, result)
+    local_get(inout c, result)
+    var parameters: List<Int64> = []
+    for _ in 0 .. handles { parameters += [i64()] }
+    let type_index = function_type(inout e, parameters, [i64()])
+    let target = reserve_function(inout e, type_index)
+    define_function(inout e, target, 3 + count, c)
+    return target
+}
+
+/// A source offset as the i32 the failure globals hold.
+public function offset(at: Int64) -> Int64 effects { pure } {
+    if at > 2147483647 { return 2147483647 }
+    return at
+}
