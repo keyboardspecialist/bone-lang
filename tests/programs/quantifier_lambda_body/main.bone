@@ -1,0 +1,22 @@
+module programs.quantifier_lambda_body
+
+// A lambda's body is a function body of its own, so the loops, `break` and
+// `return` that a quantifier body may not hold are allowed in a lambda
+// written there.
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    let xs = [3, 1, 4, 1, -1, 5]
+    let total = sum x in xs {
+        let first_above = function(ys: List<Int64>) -> Int64 {
+            for y in ys {
+                if y > x { return y }
+                if y < 0 { break }
+            }
+            return 0
+        }
+        first_above(xs)
+    }
+    console.write("first above each: " + to_text(total) + "\n")
+}

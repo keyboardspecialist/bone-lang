@@ -164,7 +164,7 @@
       "program": "return_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/return_inside.bone:6:37: error[BONE-EFFECT-010]: return is not allowed in a contract predicate\n"
+      "stderr": "quantifier_rejected/return_inside.bone:6:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return\n"
     },
     {
       "name": "source_is_a_function",

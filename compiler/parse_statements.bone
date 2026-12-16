@@ -47,14 +47,17 @@ function statement(p: inout Parser, d: Int64) -> Statement effects { pure }
 decreases { deepest() - d }
 {
     let start = current(p)
-    if (p.context != Context.outside || p.quantifier_body) && start.kind is fail_ | panic_
-        | unreachable_ | require_ | loop_ | while_ | for_ | break_ | continue_ {
-            let message = if p.context != Context.outside {
-                "this statement is not allowed in contract or refinement predicates"
-            } else {
-                "this statement is not allowed in the body of a quantifier"
-            }
-            report(inout p, found("BONE-PARSE-022", start, message))
+    if p.context != Context.outside && start.kind is fail_ | panic_ | unreachable_ | require_
+        | loop_ | while_ | for_ | break_ | continue_ {
+            report(inout p, found("BONE-PARSE-022", start,
+                "this statement is not allowed in contract or refinement predicates"))
+        } else if p.quantifier_body && start.kind is return_ | fail_ | panic_ | loop_ | while_
+        | for_ | break_ {
+            // The statements the specification forbids in a quantifier body
+            // (Quantifiers, Purity), at any depth in it; a lambda's body is a
+            // function body of its own and clears the flag.
+            report(inout p, found("BONE-PARSE-022", start,
+                "this statement is not allowed in the body of a quantifier"))
         }
     return match start.kind {
         let_ | var_ => binding(inout p, d + 1)

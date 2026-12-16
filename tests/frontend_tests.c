@@ -3628,9 +3628,11 @@ static void test_quantifier_syntax(void) {
     }
     data_parse_close(&parse);
 
-    /* A quantifier body is one pure expression: no loop or exit statements. */
+    /* A quantifier body is one pure expression: the statements the
+       specification lists are rejected at any depth in it, but not in the
+       body of a lambda written there. */
     static const char *const statements[] = {
-        "break", "continue", "while true { }", "loop { }", "for y in xs { }",
+        "return false", "break", "while true { }", "loop { }", "for y in xs { }",
         "panic \"no\"", "fail E.bad",
     };
     for (size_t index = 0; index < sizeof(statements) / sizeof(statements[0]); ++index) {
@@ -3638,7 +3640,17 @@ static void test_quantifier_syntax(void) {
         snprintf(text, sizeof(text),
             "module bad\nfunction f(xs: List<Int64>) -> Bool "
             "{ return all x in xs { %s\nx > 0 } }\n", statements[index]);
-        CHECK(parse_has_code(text, "BONE-PARSE-022"));
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 1);
+        snprintf(text, sizeof(text),
+            "module bad\nfunction f(xs: List<Int64>) -> Bool "
+            "{ return all x in xs { if x > 0 { match x { _ => { %s } } }\nx > 0 } }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 1);
+        snprintf(text, sizeof(text),
+            "module good\nfunction f(xs: List<Int64>) -> Bool "
+            "{ return all x in xs { function() -> Bool { while true { %s } }() } }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 0);
     }
     /* `break` inside a quantifier inside a `for` does not reach the loop. */
     CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () "
