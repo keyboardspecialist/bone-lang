@@ -52,7 +52,6 @@ typedef enum {
     BONE_WASM_RUNTIME_RENDER_DIGITS,
     BONE_WASM_RUNTIME_RENDER_INT,
     /* Text and collections; defined in wasm_emit_data.c. */
-    BONE_WASM_RUNTIME_COPY_BYTES,
     BONE_WASM_RUNTIME_TEXT_CONCAT,
     BONE_WASM_RUNTIME_TEXT_COMPARE,
     BONE_WASM_RUNTIME_TEXT_LENGTH,
@@ -541,6 +540,9 @@ BoneWasmExpr bone_wasm_i64(BoneWasmEmitter *emitter, int64_t value);
 BoneWasmExpr bone_wasm_load(BoneWasmEmitter *emitter, BoneWasmExpr object, size_t slot);
 BoneWasmExpr bone_wasm_store(BoneWasmEmitter *emitter, BoneWasmExpr object, size_t slot,
     BoneWasmExpr value);
+/* Copies `count` bytes (memory.copy); the operands are i64 addresses and a count. */
+BoneWasmExpr bone_wasm_copy_bytes(BoneWasmEmitter *emitter, BoneWasmExpr destination,
+    BoneWasmExpr source, BoneWasmExpr count);
 
 /* wasm_emit_runtime.c */
 /* Marks a runtime routine as used and returns its function name. */

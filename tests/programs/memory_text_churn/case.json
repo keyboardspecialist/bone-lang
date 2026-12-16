@@ -9,10 +9,10 @@
       "stderr": ""
     },
     {
-      "name": "a_gigabyte_of_garbage",
-      "args": ["16384"],
+      "name": "gigabytes_of_garbage",
+      "args": ["81920"],
       "status": 0,
-      "stdout": "809415\n",
+      "stdout": "91503\n",
       "stderr": ""
     }
   ]

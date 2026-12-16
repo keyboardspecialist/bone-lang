@@ -1,7 +1,7 @@
 // Runs a module `bone build` wrote, in Node.js or a browser, through the
-// module interface in docs/wasm-backend.md ("Module interface", version 2,
-// which runs version 1 modules too). No dependencies; needs WebAssembly with
-// the BigInt integration.
+// module interface in docs/wasm-backend.md ("Module interface", version 3,
+// which runs version 1 and 2 modules too). No dependencies; needs an engine
+// with the WebAssembly features version 3 allows (see there).
 //
 //     import { instantiate, BoneFailure } from './bone.mjs';
 //     const program = await instantiate(bytes,
@@ -14,7 +14,7 @@
 // that does not fit its type throws a TypeError. Both carry the message `bone
 // run` prints.
 
-const VERSIONS = [1, 2];
+const VERSIONS = [1, 2, 3];
 
 // Kinds in the description's type table.
 const INT64 = 0, BOOL = 1, TEXT = 2, UNIT = 3, TUPLE = 4, LIST = 5, MAP = 6,

@@ -12,9 +12,11 @@
 
 /* Enough for any entry point a person writes; stops a runaway generic type. */
 #define TYPE_LIMIT 65536u
-/* Version 2 adds directories and host-raised failure to the module interface;
-   the description itself is unchanged, so version 1 is still read. */
-#define FORMAT_VERSION 2u
+/* Version 2 adds directories and host-raised failure to the module interface,
+   and version 3 the WebAssembly 2.0 features, tail calls and exception
+   handling; the description itself is unchanged, so versions 1 and 2 are
+   still read. */
+#define FORMAT_VERSION 3u
 
 static char *copy_text(const char *text) {
     size_t length = strlen(text);
@@ -679,7 +681,7 @@ const char *bone_program_description_decode(const uint8_t *bytes, size_t length,
     memset(out, 0, sizeof(*out));
     Reader reader = {.data = bytes, .length = length};
     size_t version = take_number(&reader);
-    if ((version != 1 && version != FORMAT_VERSION) || reader.failed) {
+    if (version < 1 || version > FORMAT_VERSION || reader.failed) {
         return "the module was written by an incompatible version of bone build";
     }
     out->program = take_text(&reader, false);
