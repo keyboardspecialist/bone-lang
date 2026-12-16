@@ -5,7 +5,7 @@ use load.{Build, Loaded, Located, Read, load}
 use main.describe
 use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
 use resolver.resolve
-use ir.ir_text
+use ir.{description, ir_text}
 use typecheck.{EffectAtom, EffectRow, Effected, Typed, build_ir, check_effects, check_lowering, check_types}
 use types.{Atom, Ty}
 
@@ -23,7 +23,10 @@ use types.{Atom, Ty}
 /// when a path is not below the directory. With `--ir` a build the
 /// compiler accepts is followed by `@@ path ir N` and the N lines of its IR
 /// in the canonical text of `bone inspect --ir` without the prelude, with
-/// `--ir-all` with it.
+/// `--ir-all` with it. `--description` is `--ir` followed, for an IR with
+/// an entry point, by `@@ path description N` and the N lines of the
+/// program description `bone build` records (description.bone) with a
+/// frame size of 0, in lowercase hexadecimal, 64 bytes to a line.
 public function check_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
@@ -34,7 +37,8 @@ effects {
 }
 {
     let references = arguments[0] == "--references"
-    let ir_wanted = arguments[0] == "--ir" || arguments[0] == "--ir-all"
+    let description_wanted = arguments[0] == "--description"
+    let ir_wanted = description_wanted || arguments[0] == "--ir" || arguments[0] == "--ir-all"
     let typed = arguments[0] == "--typed"
     let ownership_wanted = arguments[0] == "--ownership"
     let effects_wanted = ownership_wanted || arguments[0] == "--effects"
@@ -79,6 +83,11 @@ effects {
                             if raw[at] == 10 { count += 1 }
                         }
                         report += "@@ " + path + " ir " + to_text(count) + "\n" + text
+                        if description_wanted && description(lowered, 0) is some(encoded) {
+                            let lines = hex_lines(encoded)
+                            report += "@@ " + path + " description " + to_text(length(lines)) + "\n"
+                            for line in lines { report += line + "\n" }
+                        }
                     }
                 }
                 if types_wanted && length(resolution.diagnostics) == 0 {
@@ -130,6 +139,23 @@ effects {
         }
     }
     return 0
+}
+
+/// Bytes, each a number from 0 to 255, in lowercase hexadecimal, 64 to a
+/// line.
+function hex_lines(bytes: List<Int64>) -> List<Text> effects { pure } {
+    let digits = "0123456789abcdef"
+    var lines: List<Text> = []
+    var line = ""
+    for index in 0 .. length(bytes) {
+        let byte = bytes[index]
+        line += slice(digits, byte / 16, byte / 16 + 1) + slice(digits, byte % 16, byte % 16 + 1)
+        if index % 64 == 63 || index == length(bytes) - 1 {
+            lines += [line]
+            line = ""
+        }
+    }
+    return lines
 }
 
 /// The effect row of each function, lambda and test outside the prelude,

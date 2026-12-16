@@ -48,7 +48,7 @@ effects {
 }
 {
     if length(paths) > 0 && paths[0] is "--resolve" | "--references" | "--types" | "--typed" | "--effects" | "--ownership" | "--ir"
-        | "--ir-all" {
+        | "--ir-all" | "--description" {
             return check_paths(source, prelude, console, errors, paths)
         }
     for path in paths {
