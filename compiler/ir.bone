@@ -1,0 +1,483 @@
+module ir
+
+use lexer.Kind
+use syntax.{Mode, Span}
+
+// The typed IR the back end compiles (`include/bone/ir.h`), built by the
+// builder in lower*.bone once a build checks. Expressions, statements,
+// places and patterns are trees, each node with its type and span, so that
+// a walk recurses on parts of its argument; types are interned; the
+// definitions, callables, locals, fields, variants and generic parameters
+// are flat tables that refer to one another by index, -1 for none. Spans
+// are offsets into the build's aggregate source: the files one after the
+// other, each followed by a newline, then the prelude.
+
+/// A type of the IR. Types are interned (Ir.types, Ir.type_ids), so a type
+/// is known by its index, and two equal types have the same index.
+public enum IrType {
+    int64,
+    boolean,
+    text,
+    unit,
+    never,
+    /// A record, enum, distinct, refined or capability type, or an
+    /// instance of a generic one, by its definition.
+    nominal(definition: Int64, arguments: List<Int64>),
+    tuple(elements: List<Int64>),
+    /// A function type, or the type of a function named as a value
+    /// (`definition`, with nothing else). An effect parameter is -1 for a
+    /// closed row.
+    function(definition: Int64, parameters: List<Int64>, modes: List<Mode>, result: Int64, effects: List<IrEffect>,
+        effect_parameter: Int64),
+    /// A type parameter, by its index in Ir.generics.
+    parameter(generic: Int64),
+    /// `Self` in a trait or an implementation, by its definition.
+    self_type(definition: Int64),
+}
+
+/// The authority an effect is on: none, a capability parameter, or the
+/// receiver of a capability operation.
+public enum Authority { none, local(id: Int64), receiver }
+
+/// An effect of a row: `name`, `name<authority>`, or `fails<error>` (named
+/// "fails", with the error type).
+public record IrEffect { name: Text, authority: Authority, error: Int64 }
+
+public enum DefinitionKind { record_, enum_, distinct_, refined_, capability_, function_, trait_, implementation_, test_ }
+
+/// What the compiler supplies for a prelude declaration marked
+/// `@intrinsic`, by its name.
+public enum Intrinsic {
+    none,
+    list,
+    map,
+    bytes,
+    text_length,
+    int_to_text,
+    int_bit_and,
+    int_bit_or,
+    int_bit_xor,
+    int_bit_not,
+    int_shift_left,
+    int_shift_right,
+    int_shift_right_logical,
+    text_to_int,
+    text_byte_length,
+    text_is_boundary,
+    text_slice,
+    text_find_from,
+    text_matches_at,
+    text_to_bytes,
+    bytes_length,
+    bytes_slice,
+    bytes_find_from,
+    bytes_to_text,
+    list_length,
+    map_length,
+    map_get,
+    map_remove,
+}
+
+/// A declaration, or a lambda (a function definition of its own).
+public record IrDefinition {
+    kind: DefinitionKind,
+    /// A test's label is its text's value; a lambda's name is `function`.
+    name: Text,
+    span: Span,
+    callable: Int64,
+    declared: Int64,
+    representation: Int64,
+    /// The trait an implementation implements, or the interface a
+    /// capability implements.
+    trait_id: Int64,
+    target: Int64,
+    fields: List<Int64>,
+    variants: List<Int64>,
+    members: List<Int64>,
+    generics: List<Int64>,
+    effect_parameters: List<Int64>,
+    capability_source: Int64,
+    entry: Bool,
+    /// Declared by a package the root package depends on.
+    in_dependency: Bool,
+    intrinsic: Intrinsic,
+}
+
+public enum CallableKind { function_, capability_, requirement, method, test_, lambda }
+
+/// A function, test, capability operation, trait or implementation method,
+/// or lambda.
+public record IrCallable {
+    kind: CallableKind,
+    owner: Int64,
+    name: Text,
+    span: Span,
+    parameters: List<Int64>,
+    result: Int64,
+    body: Option<IrExpr>,
+    effects: List<IrEffect>,
+    effect_parameter: Int64,
+    generics: List<Int64>,
+    effect_parameters: List<Int64>,
+    receiver: Int64,
+    receiver_mode: Mode,
+    capability_source: Int64,
+    result_authority: Authority,
+    /// The trait method an implementation method implements, or the
+    /// interface operation an operation implements.
+    requirement: Int64,
+    /// The obligations a call checks, in the order they are checked.
+    contracts: List<Int64>,
+    /// For a lambda: the callable whose body or contracts contain it, and
+    /// the locals its body reads its captured values from.
+    lambda_owner: Int64,
+    captures: List<Int64>,
+    /// Nonzero when the callable lies on a cycle of calls; the callables of
+    /// one cycle have the same number.
+    cycle: Int64,
+    /// For a lambda on a cycle: the lambdas of its cycle it may be entered
+    /// on top of, in increasing order, and whether it lies on a cycle of
+    /// lambdas alone.
+    lambda_predecessors: List<Int64>,
+    lambda_reenters: Bool,
+}
+
+public enum IrLocalKind { parameter, binding, pattern, capture }
+
+public record IrLocal {
+    kind: IrLocalKind,
+    owner: Int64,
+    name: Text,
+    /// Where its name is written; for a capture where the lambda first uses
+    /// it, and for the receiver of a capability operation its operation's.
+    span: Span,
+    ty: Int64,
+    mode: Mode,
+    capability_roots: List<Int64>,
+    operation_roots: List<Int64>,
+    mutable: Bool,
+}
+
+public record IrField { owner: Int64, name: Text, span: Span, ty: Int64 }
+
+public record IrVariant { owner: Int64, name: Text, span: Span, fields: List<Int64> }
+
+public record IrGeneric { owner: Int64, name: Text, span: Span, ordinal: Int64, bound: Int64 }
+
+public record IrEffectParameter { owner: Int64, name: Text, span: Span, ordinal: Int64 }
+
+/// What a trait method call dispatches on (`BoneIrDispatchEvidence`).
+public record Evidence {
+    trait_id: Int64,
+    requirement: Int64,
+    implementation: Int64,
+    method: Int64,
+    ty: Int64,
+    binding: Int64,
+    parameter: Int64,
+    forwarded: Bool,
+}
+
+/// An argument: the parameter, field or position it supplies, and how it is
+/// passed.
+public record Operand { formal: Int64, value: IrExpr, mode: Mode }
+
+public enum CallKind { function_, callback, capability_, method, enum_constructor, distinct_constructor }
+
+public record Call {
+    kind: CallKind,
+    callable: Int64,
+    callee: IrExpr,
+    receiver: Option<IrExpr>,
+    receiver_mode: Mode,
+    variant: Int64,
+    definition: Int64,
+    operands: List<Operand>,
+    type_arguments: List<Int64>,
+    effects: List<IrEffect>,
+    effect_parameter: Int64,
+    evidence: List<Evidence>,
+}
+
+public enum Root { local(id: Int64), temporary(value: IrExpr) }
+
+public enum ProjectionKind { field(id: Int64), element(ordinal: Int64), index(value: IrExpr), value }
+
+public record Projection { kind: ProjectionKind, ty: Int64, span: Span }
+
+/// A place: a root and the projections from it, outermost last.
+public record Place { root: Root, ty: Int64, projections: List<Projection>, root_span: Span }
+
+public enum Iterating { for_, all, any, count, sum }
+
+/// `pattern in source { body }`, or over the integers from source up to
+/// range_end.
+public record Iteration {
+    kind: Iterating,
+    source: IrExpr,
+    range_end: Option<IrExpr>,
+    pattern: IrPattern,
+    bindings: List<Int64>,
+    cleanup: List<Int64>,
+    body: IrExpr,
+}
+
+public record IrArm {
+    pattern: IrPattern,
+    guard: Option<IrExpr>,
+    bindings: List<Int64>,
+    cleanup: List<Int64>,
+    body: IrExpr,
+    span: Span,
+}
+
+public enum ExprKind {
+    integer(value: Int64),
+    text(value: Text),
+    boolean(value: Bool),
+    unit,
+    place(place: Place),
+    definition(id: Int64),
+    refinement_self(definition: Int64),
+    unary(operator: Kind, operand: IrExpr),
+    binary(operator: Kind, left: IrExpr, right: IrExpr),
+    call(call: Call),
+    /// A record from its fields; with a base, an update of it.
+    record(definition: Int64, fields: List<Operand>, base: Option<IrExpr>, wrapper: Int64),
+    tuple(operands: List<Operand>),
+    variant(id: Int64),
+    conditional(condition: IrExpr, then_branch: IrExpr, else_branch: Option<IrExpr>, cleanup: List<Int64>),
+    match_(scrutinee: IrExpr, arms: List<IrArm>, test: Bool),
+    block(statements: List<IrStatement>, cleanup: List<Int64>),
+    /// `try call recover { arms }`: success is the index of the arm that
+    /// takes a returned value, or -1.
+    try_(call: IrExpr, arms: List<IrArm>, success: Int64),
+    result,
+    /// The read of a snapshot: its index among its obligation's.
+    old(snapshot: Int64),
+    /// A type, variant or generic function written where a call or a field
+    /// names it.
+    head,
+    operation(receiver: IrExpr, callable: Int64),
+    collection(is_map: Bool, operands: List<Operand>),
+    iteration(iteration: Iteration),
+    lambda(callable: Int64, captures: List<Int64>),
+}
+
+public record IrExpr {
+    kind: ExprKind,
+    span: Span,
+    ty: Int64,
+    capability_roots: List<Int64>,
+    operation_roots: List<Int64>,
+}
+
+public enum LoopObligationKind { invariant_entry, invariant_preserved, measure_nonnegative, measure_decreases }
+
+public record LoopObligation { id: Int64, kind: LoopObligationKind, callable: Int64, expression: IrExpr, ty: Int64, span: Span }
+
+public enum StatementKind {
+    /// `let local = value`, or a destructuring `let` whose pattern binds
+    /// bindings (local -1), with an optional `else` block.
+    let_(local: Int64, value: IrExpr, pattern: Option<IrPattern>, bindings: List<Int64>, else_block: Option<IrExpr>),
+    /// `target = value`, or `target op= value`.
+    assignment(target: IrExpr, operator: Kind, value: IrExpr),
+    return_(value: IrExpr),
+    expression(value: IrExpr),
+    loop_(body: IrExpr, obligations: List<LoopObligation>),
+    while_(condition: IrExpr, body: IrExpr, cleanup: List<Int64>, obligations: List<LoopObligation>),
+    break_,
+    continue_,
+    panic(message: IrExpr),
+    unreachable,
+    require(condition: IrExpr, else_block: IrExpr),
+    fail(error: IrExpr),
+    /// A `for` loop: its iteration.
+    for_(iteration: IrExpr),
+}
+
+public record IrStatement { kind: StatementKind, span: Span }
+
+public record PatternChild { field: Int64, ordinal: Int64, pattern: IrPattern }
+
+public enum PatternKind {
+    wildcard,
+    boolean(value: Bool),
+    binding(local: Int64, slot: Int64),
+    variant(id: Int64, children: List<PatternChild>),
+    record(definition: Int64, children: List<PatternChild>),
+    tuple(children: List<PatternChild>),
+    integer(value: Int64),
+    text(value: Text),
+    alternatives(children: List<PatternChild>),
+    /// Two integer children, both bounds included.
+    range(children: List<PatternChild>),
+}
+
+public record IrPattern { kind: PatternKind, ty: Int64, span: Span }
+
+public enum ClauseKind { requires_, ensures_, fails_, decreases_ }
+
+public enum ObligationOwner { item(definition: Int64), capability_(callable: Int64), type_(definition: Int64), method(callable: Int64) }
+
+public record Snapshot { operand: IrExpr, ty: Int64 }
+
+/// A contract line: a condition, a `fails` line or a measure.
+public record Obligation {
+    id: Int64,
+    owner: ObligationOwner,
+    kind: ClauseKind,
+    predicate: Option<IrExpr>,
+    pattern: Option<IrPattern>,
+    error: Option<IrExpr>,
+    span: Span,
+    /// The type `result` has, when the line may name it.
+    result: Option<Int64>,
+    snapshots: List<Snapshot>,
+}
+
+public record IrFile { path: Text, start: Int64, end: Int64 }
+
+public record Ir {
+    /// The path the build was named by.
+    source_path: Text,
+    source_length: Int64,
+    /// The offsets where each line of the aggregate source begins, after
+    /// the first.
+    line_starts: List<Int64>,
+    files: List<IrFile>,
+    /// Where the prelude begins in the aggregate source.
+    prelude_start: Int64,
+    prelude_definitions: Int64,
+    types: List<IrType>,
+    type_ids: Map<IrType, Int64>,
+    definitions: List<IrDefinition>,
+    callables: List<IrCallable>,
+    locals: List<IrLocal>,
+    fields: List<IrField>,
+    variants: List<IrVariant>,
+    generics: List<IrGeneric>,
+    effect_parameters: List<IrEffectParameter>,
+    obligations: List<Obligation>,
+}
+
+/// The index of a type, interned if it is new.
+public function intern(ir: inout Ir, ty: IrType) -> Int64 effects { pure } {
+    if get(ir.type_ids, ty) is some(id) { return id }
+    let id = length(ir.types)
+    ir.types += [ty]
+    ir.type_ids[ty] = id
+    return id
+}
+
+// The writes analysis (`src/ir_writes.c`).
+
+/// Whether evaluating the expression can change what the local holds: it
+/// can run an assignment to a place in the local, or pass one as `inout`.
+/// Nothing else can: a callee reaches a caller's local only through such an
+/// argument. Static, and errs toward yes.
+public function assigns(expression: IrExpr, local: Int64) -> Bool effects { pure } {
+    var found: Map<Int64, ()> = [:]
+    writes(expression, inout found)
+    return get(found, local) is some(_)
+}
+
+/// Adds to found every local that evaluating the expression can change
+/// (`assigns`), in one walk.
+public function writes(expression: IrExpr, found: inout Map<Int64, ()>) -> () effects { pure } {
+    match expression.kind {
+        place(place) => {
+            if place.root is temporary(value) { writes(value, inout found) }
+            for projection in place.projections {
+                if projection.kind is index(value) { writes(value, inout found) }
+            }
+        }
+        unary(_, operand) => writes(operand, inout found)
+        binary(_, left, right) => {
+            writes(left, inout found)
+            writes(right, inout found)
+        }
+        call(call) => {
+            if call.kind is callback | capability_ { writes(call.callee, inout found) }
+            if call.kind == CallKind.method && call.receiver is some(receiver) {
+                if call.receiver_mode == Mode.exclusive { written_root(receiver, inout found) }
+                writes(receiver, inout found)
+            }
+            operands_write(call.operands, inout found)
+        }
+        operation(receiver, _) => writes(receiver, inout found)
+        record(_, fields, base, _) => {
+            if base is some(value) { writes(value, inout found) }
+            operands_write(fields, inout found)
+        }
+        tuple(operands) | collection(_, operands) => operands_write(operands, inout found)
+        conditional(condition, then_branch, else_branch, _) => {
+            writes(condition, inout found)
+            writes(then_branch, inout found)
+            if else_branch is some(value) { writes(value, inout found) }
+        }
+        match_(scrutinee, arms, _) => {
+            writes(scrutinee, inout found)
+            arms_write(arms, inout found)
+        }
+        try_(call, arms, _) => {
+            writes(call, inout found)
+            arms_write(arms, inout found)
+        }
+        iteration(iteration) => {
+            writes(iteration.source, inout found)
+            if iteration.range_end is some(value) { writes(value, inout found) }
+            writes(iteration.body, inout found)
+        }
+        block(statements, _) => {
+            for statement in statements { statement_writes(statement, inout found) }
+        }
+        _ => ()
+    }
+}
+
+/// When the expression is a place in a local, that local.
+function written_root(expression: IrExpr, found: inout Map<Int64, ()>) -> () effects { pure } {
+    if expression.kind is place(place) {
+        if place.root is local(id) { found[id] = () }
+    }
+}
+
+function operands_write(operands: List<Operand>, found: inout Map<Int64, ()>) -> () effects { pure } {
+    for operand in operands {
+        if operand.mode == Mode.exclusive { written_root(operand.value, inout found) }
+        writes(operand.value, inout found)
+    }
+}
+
+function arms_write(arms: List<IrArm>, found: inout Map<Int64, ()>) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) { writes(guard, inout found) }
+        writes(arm.body, inout found)
+    }
+}
+
+function statement_writes(statement: IrStatement, found: inout Map<Int64, ()>) -> () effects { pure } {
+    match statement.kind {
+        let_(_, value, _, _, else_block) => {
+            writes(value, inout found)
+            if else_block is some(block) { writes(block, inout found) }
+        }
+        assignment(target, _, value) => {
+            written_root(target, inout found)
+            writes(target, inout found)
+            writes(value, inout found)
+        }
+        return_(value) | expression(value) | panic(value) | fail(value) | for_(value) => writes(value, inout found)
+        loop_(body, _) => writes(body, inout found)
+        while_(condition, body, _, _) => {
+            writes(condition, inout found)
+            writes(body, inout found)
+        }
+        require(condition, else_block) => {
+            writes(condition, inout found)
+            writes(else_block, inout found)
+        }
+        _ => ()
+    }
+}
