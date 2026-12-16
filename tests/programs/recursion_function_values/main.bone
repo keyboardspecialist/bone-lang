@@ -14,13 +14,13 @@ function doubler() -> Doubler effects { pure } {
 
 /// Calls a value of type `function(Int64) -> Int64 effects { pure }`. It may
 /// run the lambda in `doubler`, whose type matches, but not the one in
-/// `main`, whose parameter is a `Text`: so no edge leads back to `main`.
+/// `main`, whose parameter is a `Text`. Neither lambda calls anything.
 function apply_doubler(d: Doubler, n: Int64) -> Int64 effects { pure } {
     return d.run(n)
 }
 
 /// Calls names known to hold lambdas, `twice` directly and `show` through
-/// the copy `twice` captures: their edges are this function's own.
+/// the copy `twice` captures: each call has an edge to that lambda only.
 function repeat(n: Int64) -> Text effects { pure } {
     let show = function(k: Int64) -> Text { to_text(k) }
     let twice = function(k: Int64) -> Text { show(k) + "," + show(k) }

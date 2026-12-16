@@ -35,12 +35,12 @@ function stop_early(out: inout Text) -> () effects { pure } {
     out += "never\n"
 }
 
-function apply(f: function(Int64) -> () effects { pure }, value: Int64) -> () effects { diverge } {
+function apply(f: function(Int64) -> () effects { pure }, value: Int64) -> () effects { pure } {
     f(value)
 }
 
 @entry
-public function main(console: capability Console) -> () effects { console.write<console>, diverge } {
+public function main(console: capability Console) -> () effects { console.write<console> } {
     var out = ""
     describe(Shape.circle(0), inout out)
     describe(Shape.circle(2), inout out)

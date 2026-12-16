@@ -511,17 +511,23 @@ whose first parameter is its environment. Its value is
 `[captured values...]`: the captured values in the order they first occur
 in the body, each a reference the environment holds. A lambda with no
 captured values is one shared static object, as a named function's value is.
-For each cycle that a lambda's function is on, two more globals,
-`bone.cycle.N.measured` and `bone.cycle.N.measure`, hold whether the cycle's
-most recent activation on the stack is running its body with a measure, and
-that measure. A function on such a cycle saves them on entry, clears
-`measured` while its contracts run, sets both around its body, and restores
-them on every exit; an entry point clears them. The table entry of a lambda
-whose function is on a cycle makes the depth check, saves the measure
-globals, sets them to the cycle and its most recent measure when there is
-one, calls the lambda's function with the environment first, and restores
-them. The table entry of a lambda whose function is on no cycle leaves the
-measure globals alone, as such a function does. The lambda's body reads its
+A lambda is a node of the call graph of its own, and may lie on a cycle.
+For each cycle that a lambda is on, three more globals hold the cycle's most
+recent activation on the stack: `bone.cycle.N.measured`, whether it is
+running its body with a measure or is a lambda passing one on;
+`bone.cycle.N.measure`, that measure; and `bone.cycle.N.lambda`, the lambda
+it is, as its callable plus one, or 0 for a function. A function on such a
+cycle saves all three on entry, sets `lambda` to 0, clears `measured` while
+its contracts run, sets the measure around its body, and restores them on
+every exit; an entry point clears `measured` and `lambda`. The table entry of
+a lambda on a cycle makes the depth check, saves the measure globals and
+`lambda`, and stops with `BONE-RUNTIME-DECREASES-VIOLATION` at the lambda
+unless `lambda` is 0 or one of the lambdas of the cycle whose source contains
+this one, a list fixed when the module is built. It then sets `lambda` to
+itself, sets the measure globals to the cycle and its most recent measure when
+there is one, calls the lambda's function with the environment first, and
+restores them all. The table entry of a lambda on no cycle leaves the measure
+globals alone, as a function on none does. The lambda's body reads its
 captured values from the environment as borrowed values; they are released with the environment. No
 owner token is needed for a captured list or map: the environment holds a
 reference, so a later write to the captured local copies first under the

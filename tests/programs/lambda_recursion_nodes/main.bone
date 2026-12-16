@@ -1,0 +1,48 @@
+module programs.lambda_recursion_nodes
+
+record Tree {
+    children: List<Tree>,
+}
+
+record Visit {
+    run: function(Tree, Int64) -> Int64 effects { pure },
+}
+
+// `visit` is known to hold a lambda, so calling it has an edge to that
+// lambda, which calls `size`: the two are on one cycle, and the lambda
+// passes on the measure of the call of `size` it was entered on.
+function size(t: Tree, budget: Int64) -> Int64 effects { pure } decreases { budget } {
+    let visit = function(c: Tree) -> Int64 { size(c, budget - 1) }
+    var total = 1
+    for c in t.children {
+        total += visit(c)
+    }
+    return total
+}
+
+// A call through the record field may run any lambda of its type: the outer
+// lambda, which calls the inner one it contains, which calls `weight`. The
+// inner lambda is entered on top of the outer one, which contains it.
+function weight(t: Tree, budget: Int64, shrink: Int64) -> Int64 effects { pure } decreases { budget } {
+    let v = Visit { run = function(c: Tree, b: Int64) -> Int64 {
+        let inner = function(d: Tree) -> Int64 { weight(d, b - shrink, shrink) }
+        inner(c)
+    } }
+    var total = 1
+    for c in t.children {
+        total += v.run(c, budget)
+    }
+    return total
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console> } {
+    let leaf = Tree { children = [] }
+    let t = Tree { children = [leaf, Tree { children = [leaf, Tree { children = [leaf] }] }] }
+    console.write(to_text(size(t, 10)) + " " + to_text(weight(t, 10, 1)) + "\n")
+    if mode == 1 {
+        console.write(to_text(weight(t, 10, 0)) + "\n")
+    }
+    return 0
+}

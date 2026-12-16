@@ -58,9 +58,13 @@ struct Frame {
     BoneInterpreterValue *contract_snapshots;
 };
 
+/* A cycle's most recent activation on the call stack: whether it runs, or
+   passes on, a measure, that measure, and the lambda it is plus one, or 0
+   when it is a function. */
 typedef struct {
     bool measured;
     int64_t measure;
+    BoneIrCallableId lambda;
 } CycleMeasure;
 
 typedef struct {
@@ -77,11 +81,11 @@ typedef struct {
        measure, and while contracts are evaluated. */
     size_t measure_cycle;
     int64_t measure;
-    /* For each cycle of calls (indexed by BoneIrCallable.cycle), the measure
-       of its most recent activation on the call stack, if that activation
-       has one and is running its body: what a call from a lambda's body
-       into its function's cycle is compared against. Allocated when the
-       first callable on a cycle is called. */
+    /* For each cycle of calls (indexed by BoneIrCallable.cycle), its most
+       recent activation on the call stack: a function's measure, if it has
+       one and is running its body, or the measure a lambda passes on, which
+       the lambda's calls into the cycle are compared against. Allocated
+       when the first callable on a cycle is called. */
     CycleMeasure *cycle_measures;
     size_t cycle_count;
     /* Arrays of frames that have ended, for the frames to come. */

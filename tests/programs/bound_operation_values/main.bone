@@ -1,0 +1,66 @@
+module programs.bound_operation_values
+
+// A capability operation taken as a value is named like a function, and a
+// call through a function value of its type may run it. `apply` may run
+// `Counter.next`, `Back.step` and `Stuck.next`, so all of these functions
+// lie on one cycle and measure on one scale.
+capability Counter {
+    function next(value: Int64) -> Int64 effects { pure } decreases { 4 * value } {
+        if value <= 0 { return 0 }
+        return twice(value - 1)
+    }
+}
+
+capability Step {
+    function step(n: Int64) -> Int64 effects { pure }
+}
+
+capability Back: Step {
+    function step(n: Int64) -> Int64 effects { pure } decreases { 4 * n } {
+        if n <= 0 { return 0 }
+        return drive(n - 1)
+    }
+}
+
+/// Calls back with the same value: the measure does not get smaller.
+capability Stuck {
+    function next(value: Int64) -> Int64 effects { pure } decreases { 4 * value } {
+        return stuck(value)
+    }
+}
+
+function apply(f: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64 effects { pure }
+decreases { 4 * value + 1 } {
+    return f(value)
+}
+
+function twice(value: Int64) -> Int64 effects { pure } decreases { 4 * value + 3 } {
+    let counter = Counter {}
+    return apply(counter.next, value) + 1
+}
+
+/// Through an interface: `stepper.step` may be any operation with a body
+/// that implements `Step.step`.
+function run(stepper: capability Step, n: Int64) -> Int64 effects { pure } decreases { 4 * n + 2 } {
+    return apply(stepper.step, n)
+}
+
+function drive(n: Int64) -> Int64 effects { pure } decreases { 4 * n + 3 } {
+    let back = Back {}
+    return run(back, n) + 1
+}
+
+function stuck(value: Int64) -> Int64 effects { pure } decreases { 4 * value + 3 } {
+    let s = Stuck {}
+    return apply(s.next, value)
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(twice(3)) + " " + to_text(drive(3)) + "\n")
+    if mode == 1 {
+        console.write(to_text(stuck(2)) + "\n")
+    }
+    return 0
+}

@@ -259,21 +259,25 @@ operation bound to one; moves are tracked per body, the places a call
 takes per call, loops are walked again until the moved locals settle, and
 the first error ends the phase. `recursion.bone` builds the call graph of
 `src/ir_recursion.c` over every callable, the prelude's included, in the C
-order: direct calls, function values (a call through a name known to hold
-a lambda adds no edge, the lambda's being its function's; any other call
-through one that is not an open callback reaches every function named as a
-value and every function that contains a lambda whose type matches the
-value's, with type parameters, `Self` and `Never` matching any type and
-rows not compared; a name a lambda captures counts as the `let` it copies),
-operations through interfaces,
-methods through their implementation, through `Self` in a trait's clauses
-or through a type parameter (every implementation a call or a generic
-call's type argument selects, for which the type checker now records the
-type arguments of generic calls), with the bodies of lambdas in their
-function's. It numbers the components as Tarjan's algorithm does, and for
-a cycle without measures, or one a contract calls into, computes the
-helper summaries and searches for an input of each member that every call
-passes a part of, as the C check does. Neither has a limit on the depth of
+order, each lambda a node of its own after the declaration that contains
+it: direct calls, function values (a call through a name known to hold a
+lambda, and a lambda passed as an open callback, reach that lambda, and a
+lambda whose row is the effect-row parameter is reached where it is
+created; any other call through one that is not an open callback reaches
+every function named as a value, every operation taken as a value and
+every lambda whose type matches the value's, with type parameters, `Self`
+and `Never` matching any type and rows not compared; a name a lambda
+captures counts as the `let` it copies), capability operations taken as
+values, with the type their declaration gives them, and through
+interfaces, methods through their implementation, through `Self` in a
+trait's clauses or through a type parameter (every implementation a call or
+a generic call's type argument selects, for which the type checker now
+records the type arguments of generic calls). It numbers the components as
+Tarjan's algorithm does, reports a cycle of lambdas alone at the function
+that contains them, and for a cycle of functions without measures, or one
+a contract calls into, computes the helper summaries and searches for an
+input of each member that every call passes a part of, as the C check
+does; a cycle through a lambda never passes one. Neither has a limit on the depth of
 an expression or a type, the number of a helper's inputs, or the length of
 a chain of calls; the search may take exponential time, so both stop it
 after 100000 steps and report that the compiler's limit was reached
@@ -282,17 +286,20 @@ bookkeeping that only the
 interpreter reads (the use of each local, as copy, move, borrow or update)
 is not ported.
 
-`compiler_checks` compares, on each of the 1010 units of the corpus whose
+`compiler_checks` compares, on each of the 1038 units of the corpus whose
 contracts check, the errors of IR lowering with those of `bone check`, in
-order: 962 of 962 units the C compiler accepts are accepted alike, and 48
-of 48 units it rejects are rejected alike, 11 of them for recursion. The
+order: 981 of 981 units the C compiler accepts are accepted alike, and 57
+of 57 units it rejects are rejected alike, 19 of them for recursion. The
 corpus had few of these errors, so `tests/programs/ownership_rejected`
-holds 19 programs with dropped values and each ownership error, and
+holds 19 programs with dropped values and each ownership error,
 `tests/programs/recursion_graph_rejected` 9 with recursion through
 separate cycles, contracts, methods, function values, lambdas, names known
-to hold a lambda, trait clauses and helpers, and a cycle whose search reaches the limit. The other
-comparisons still hold (3867 of 3867 units accepted alike, 2611 of 2611
-rejected alike, 182634 expressions and 19558 locals in 461 packages). With a Release build on macOS x86-64, checking this package
+to hold a lambda, trait clauses and helpers, and a cycle whose search
+reaches the limit, and `tests/programs/recursion_lambda_nodes_rejected` 7
+with cycles of lambdas alone, a lambda an open callback may hold, and
+capability operations taken as values. The other comparisons still hold
+(3979 of 3979 units accepted alike, 2639 of 2639 rejected alike, 185071
+expressions and 19852 locals in 470 packages). With a Release build on macOS x86-64, checking this package
 with `--ownership` takes 1.54 s in WebAssembly, against 1.30 s with
 `--effects` (contracts included); `compiler_checks` takes 46 s.
 

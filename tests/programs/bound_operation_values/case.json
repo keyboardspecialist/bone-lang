@@ -1,0 +1,23 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "decreasing",
+      "args": [
+        "0"
+      ],
+      "status": 0,
+      "stdout": "4 4\n",
+      "stderr": ""
+    },
+    {
+      "name": "not_decreasing",
+      "args": [
+        "1"
+      ],
+      "status": 1,
+      "stdout": "4 4\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] bound_operation_values/main.bone:53:68: decreases measure did not get smaller\n"
+    }
+  ]
+}

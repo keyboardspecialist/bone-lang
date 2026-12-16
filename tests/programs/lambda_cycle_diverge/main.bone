@@ -1,0 +1,42 @@
+module programs.lambda_cycle_diverge
+
+record Box {
+    run: function(Box, Int64) -> Int64 effects { diverge },
+}
+
+record Step {
+    run: function(Int64) -> Int64 effects { diverge },
+}
+
+// The lambda calls itself through the record it is given: a cycle of lambdas
+// alone, accepted because `count`, which contains it, declares `diverge`. A
+// lambda has no measure, so at run time it may be entered on top of a lambda
+// of its cycle only when that lambda contains it. Entered once, it runs;
+// entered on top of itself, the run stops with a measure violation.
+function count(n: Int64) -> Int64 effects { diverge } {
+    let box = Box { run = function(b: Box, k: Int64) -> Int64 {
+        if k <= 0 { 0 } else { 1 + b.run(b, k - 1) }
+    } }
+    return box.run(box, n)
+}
+
+// The lambda leaves `down` and calls `down` again, then the lambda that call
+// returns, with no function of its cycle running in between.
+function down(n: Int64) -> Step effects { diverge } {
+    return Step { run = function(k: Int64) -> Int64 {
+        if k <= 0 { 0 } else { down(k - 1).run(k - 1) }
+    } }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, diverge } {
+    console.write(to_text(count(0)) + " " + to_text(down(0).run(0)) + "\n")
+    if mode == 1 {
+        console.write(to_text(count(3)) + "\n")
+    }
+    if mode == 2 {
+        console.write(to_text(down(3).run(3)) + "\n")
+    }
+    return 0
+}

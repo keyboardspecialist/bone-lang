@@ -1,9 +1,9 @@
 module programs.recursion_graph_rejected.lambda_values
 
 /// A call through a function value may run any lambda whose type matches the
-/// value's, so it has an edge to every function that contains one: `main`
-/// calls itself through the lambda it stores, and would run until the call
-/// depth limit.
+/// value's, so it has an edge to every such lambda: the lambda `main` stores
+/// calls itself, a cycle of lambdas alone, and would run until the call
+/// depth limit. It is reported at `main`, which contains the lambda.
 record Box {
     run: function(Box, Int64) -> Int64 effects { pure },
 }

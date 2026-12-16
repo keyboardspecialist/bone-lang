@@ -1,7 +1,7 @@
 module programs.recursion_graph_rejected.function_values
 
-/// A function named as a value, or called through a lambda an open
-/// callback passes on, is on a cycle with the function that names it.
+/// A function named as a value, or called by a lambda passed as an open
+/// callback, is on a cycle with the function that names it or passes it.
 function each<effects e>(f: function(Int64) -> Int64 effects { e }, n: Int64) -> Int64 effects { e } {
     return f(n)
 }
