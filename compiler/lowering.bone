@@ -74,11 +74,11 @@ function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> (
     let shape = shape_of(c, w.rows, expression)
     let start = c_start(expression)
     let message = if shape.kind == 3 && shape.receiver_mode == Mode.exclusive && !receiver_is_place(c, callee) {
-        "an inout receiver must be a direct local place"
+        "a temporary value cannot be passed as an inout receiver: store it in a var first"
     } else if any position in shape.order {
         shape.modes[position] == Mode.exclusive && place_of(c, arguments[position].value) is none
     } {
-        "inout arguments must be direct local places"
+        "a temporary value cannot be passed as inout: store it in a var first"
     } else {
         ""
     }

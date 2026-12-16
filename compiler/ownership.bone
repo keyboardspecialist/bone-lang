@@ -265,12 +265,27 @@ function writable(c: Checker, local: Int64) -> Bool effects { pure } {
         || (entry.kind == LocalKind.parameter && entry.mode == Mode.exclusive)
 }
 
+/// An argument passed `inout` whose root is a local that cannot be written,
+/// with the kind of local (`inout_not_writable`).
+function inout_not_writable(c: Checker, o: inout Own, local: Int64, start: Int64) -> () effects { pure } {
+    let root = c.resolution.locals[local]
+    let name = "'" + root.name + "'"
+    let message = match root.kind {
+        capture => "a name a lambda captures cannot be passed as inout: the lambda holds a copy of " + name
+        binding => "a let binding cannot be passed as inout: declare " + name + " with var"
+        parameter => if root.mode == Mode.shared { "a borrow parameter" } else { "a by-value parameter" }
+            + " cannot be passed as inout: copy " + name + " into a var, or make it an inout parameter"
+        pattern => "a name bound by a pattern cannot be passed as inout: copy " + name + " into a var"
+    }
+    own_error(inout o, start, "BONE-OWNERSHIP-004", message)
+}
+
 /// The place a call takes by `inout` or `borrow` (`begin_loan`).
 function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> () effects { pure } {
     if o.failed { return }
     let start = c_start(expression)
     let some((local, steps)) = place_of(c, expression) else {
-        own_error(inout o, start, "BONE-OWNERSHIP-004", "borrowed arguments must be local field places")
+        own_error(inout o, start, "BONE-OWNERSHIP-004", "a temporary value cannot be passed as inout: store it in a var first")
         return
     }
     if is_moved(c, o, local) {
@@ -286,7 +301,11 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
         return
     }
     let root = c.resolution.locals[local]
-    if (root.mode == Mode.shared && mode == Mode.exclusive) || (root.mode != Mode.owned && mode == Mode.owned) {
+    if root.mode == Mode.shared && mode == Mode.exclusive {
+        inout_not_writable(c, inout o, local, start)
+        return
+    }
+    if root.mode != Mode.owned && mode == Mode.owned {
         own_error(inout o, start, "BONE-OWNERSHIP-004", "invalid reborrow of borrowed parameter")
         return
     }
@@ -296,13 +315,8 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
                 "the underlying value of a distinct or refined value cannot be passed as inout: construct a new value instead")
             return
         }
-        if root.kind == LocalKind.capture {
-            own_error(inout o, start, "BONE-OWNERSHIP-004", "a lambda cannot pass a name it captures as inout: it holds a copy")
-            return
-        }
         if !writable(c, local) {
-            own_error(inout o, start, "BONE-OWNERSHIP-004",
-                "exclusive arguments must be mutable local or inout parameter places")
+            inout_not_writable(c, inout o, local, start)
             return
         }
     }
@@ -753,7 +767,7 @@ effects { pure }
         return
     }
     if c.resolution.locals[local].mode != Mode.owned {
-        own_error(inout o, start, "BONE-OWNERSHIP-004",
+        own_error(inout o, start, "BONE-OWNERSHIP-006",
             "a capability or bound operation cannot be moved out of a borrow or inout parameter")
         return
     }

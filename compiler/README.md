@@ -76,7 +76,7 @@ accept the same files and report the same errors.
   the effects and contracts check, what `bone_ir_lower_scoped` reports:
   values dropped in statement position (`BONE-TYPE-043`) and calls that
   take by `inout` what is not a local place, then
-  `ownership.bone` (`src/ownership.c`, `BONE-OWNERSHIP-001` to `-005`),
+  `ownership.bone` (`src/ownership.c`, `BONE-OWNERSHIP-001` to `-006`),
   then, when both find nothing, `recursion.bone` (`src/ir_recursion.c`,
   `BONE-CONTRACT-006` for recursion).
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,

@@ -1,0 +1,10 @@
+module programs.ownership_rejected.parameter_as_inout
+
+function reset(value: inout Int64) -> () effects { pure } { value = 0 }
+
+// A parameter taken by value cannot be passed as inout.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    reset(inout count)
+    return count
+}

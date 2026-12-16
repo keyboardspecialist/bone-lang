@@ -1,0 +1,17 @@
+module programs.ownership_rejected.moved_from_inout
+
+function finish(console: capability Console) -> () effects { console.write<console> } {
+    console.write("done\n")
+}
+
+// A capability cannot be moved out of an inout parameter: the caller still
+// holds it.
+function relay(console: inout capability Console) -> () effects { console.write<console> } {
+    finish(console)
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    var held = console
+    relay(inout held)
+}

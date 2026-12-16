@@ -59,7 +59,7 @@
       "program": "moved_from_borrow.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/moved_from_borrow.bone:8:12: error[BONE-OWNERSHIP-004]: a capability or bound operation cannot be moved out of a borrow or inout parameter\n"
+      "stderr": "value_semantics_moves/moved_from_borrow.bone:8:12: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter\n"
     },
     {
       "name": "type_arguments_must_be_data",

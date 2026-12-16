@@ -61,6 +61,12 @@ static bool was_moved(Ownership *analysis, bool *moved, BoneIrLocalId local) {
     return state != NULL && *state;
 }
 
+/* What is not a place in a local, such as a call's result, passed inout. */
+#define TEMPORARY_AS_INOUT \
+    "a temporary value cannot be passed as inout: store it in a var first"
+#define TEMPORARY_AS_INOUT_RECEIVER \
+    "a temporary value cannot be passed as an inout receiver: store it in a var first"
+
 static bool ownership_error_code(Ownership *analysis, BoneSpan span,
     const char *code, const char *message) {
     if (analysis->diagnostics != NULL) {
@@ -302,13 +308,41 @@ static bool analyze_assignment(Ownership *analysis, const BoneIrStatement *state
     return true;
 }
 
+/* An argument passed `inout` whose root is a local that cannot be written:
+   BONE-OWNERSHIP-004, naming the kind of local. */
+static bool inout_not_writable(Ownership *analysis, BoneSpan span, BoneIrLocalId local) {
+    const BoneIrLocal *root = &analysis->ir->locals[local];
+    const char *kind = "a name bound by a pattern";
+    const char *before = "copy '";
+    const char *after = "' into a var";
+    if (root->kind == BONE_IR_LOCAL_CAPTURE) {
+        kind = "a name a lambda captures";
+        before = "the lambda holds a copy of '";
+        after = "'";
+    } else if (root->kind == BONE_IR_LOCAL_BINDING) {
+        kind = "a let binding";
+        before = "declare '";
+        after = "' with var";
+    } else if (root->kind == BONE_IR_LOCAL_PARAMETER) {
+        kind = root->access == BONE_ACCESS_SHARED
+            ? "a borrow parameter" : "a by-value parameter";
+        after = "' into a var, or make it an inout parameter";
+    }
+    if (analysis->diagnostics != NULL) {
+        bone_diagnostics_add(analysis->diagnostics, "BONE-OWNERSHIP-004",
+            BONE_SEVERITY_ERROR, span, "%s cannot be passed as inout: %s%s%s",
+            kind, before, root->name, after);
+    }
+    return false;
+}
+
 static bool begin_loan(Ownership *analysis, BoneIrExpressionId id,
     bool *moved, BoneAccessMode access) {
     BoneIrLocalId local = BONE_IR_NONE;
     if (!local_place(analysis->ir, id, &local)) {
         return ownership_error_code(analysis, id < analysis->ir->expression_count
             ? analysis->ir->expressions[id].span : (BoneSpan){0},
-            "BONE-OWNERSHIP-004", "borrowed arguments must be local field places");
+            "BONE-OWNERSHIP-004", TEMPORARY_AS_INOUT);
     }
     const BoneIrExpression *expression = &analysis->ir->expressions[id];
     if (was_moved(analysis, moved, local)) {
@@ -328,8 +362,10 @@ static bool begin_loan(Ownership *analysis, BoneIrExpressionId id,
         }
     }
     BoneAccessMode source = analysis->ir->locals[local].access;
-    if ((source == BONE_ACCESS_SHARED && access == BONE_ACCESS_EXCLUSIVE)
-        || (source != BONE_ACCESS_OWNED && access == BONE_ACCESS_OWNED)) {
+    if (source == BONE_ACCESS_SHARED && access == BONE_ACCESS_EXCLUSIVE) {
+        return inout_not_writable(analysis, expression->span, local);
+    }
+    if (source != BONE_ACCESS_OWNED && access == BONE_ACCESS_OWNED) {
         return ownership_error_code(analysis, expression->span,
             "BONE-OWNERSHIP-004", "invalid reborrow of borrowed parameter");
     }
@@ -351,12 +387,7 @@ static bool begin_loan(Ownership *analysis, BoneIrExpressionId id,
                 && root->access == BONE_ACCESS_OWNED)
             || (root->kind == BONE_IR_LOCAL_PARAMETER
                 && root->access == BONE_ACCESS_EXCLUSIVE);
-        if (root->kind == BONE_IR_LOCAL_CAPTURE) return ownership_error_code(analysis,
-            expression->span, "BONE-OWNERSHIP-004",
-            "a lambda cannot pass a name it captures as inout: it holds a copy");
-        if (!writable) return ownership_error_code(analysis, expression->span,
-            "BONE-OWNERSHIP-004",
-            "exclusive arguments must be mutable local or inout parameter places");
+        if (!writable) return inout_not_writable(analysis, expression->span, local);
     }
     /* Two arguments of one call may not overlap when either is `inout`. A
        call inside an argument may read a place a call around it takes, by
@@ -394,7 +425,7 @@ static bool validate_inout_places(Ownership *analysis) {
             && expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE
             && !local_place(analysis->ir, expression->as.call.receiver, NULL)) {
             return ownership_error_code(analysis, expression->span,
-                "BONE-OWNERSHIP-004", "an inout receiver must be a direct local place");
+                "BONE-OWNERSHIP-004", TEMPORARY_AS_INOUT_RECEIVER);
         }
         for (size_t operand = 0; operand < expression->as.call.operands.count; ++operand) {
             const BoneIrOperand *entry
@@ -402,7 +433,7 @@ static bool validate_inout_places(Ownership *analysis) {
             if (entry->access == BONE_ACCESS_EXCLUSIVE
                 && !local_place(analysis->ir, entry->value, NULL)) {
                 return ownership_error_code(analysis, expression->span,
-                    "BONE-OWNERSHIP-004", "inout arguments must be direct local places");
+                    "BONE-OWNERSHIP-004", TEMPORARY_AS_INOUT);
             }
         }
     }
@@ -788,7 +819,7 @@ static bool analyze_expression_inner(Ownership *analysis, BoneIrExpressionId id,
             }
             if (move && analysis->ir->locals[local].access != BONE_ACCESS_OWNED) {
                 return ownership_error_code(analysis, place->root_span,
-                    "BONE-OWNERSHIP-004",
+                    "BONE-OWNERSHIP-006",
                     "a capability or bound operation cannot be moved out of a "
                     "borrow or inout parameter");
             }

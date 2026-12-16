@@ -1257,7 +1257,7 @@ Assignment targets a _place_: a `var` local or an `inout` parameter, or a path o
 
 *Evaluation order.* In `p = e`, the index expressions of `p` are evaluated first, from left to right, then `e`; then the place is checked (list bounds; map keys on the path) and written. In `p op= e`, the index expressions are evaluated, the place is read (bounds checked), then `e` is evaluated, and the place is written (bounds checked again). `p op= e` therefore means `p = p op e` with `p` read before `e` runs: if `e` itself changes `p`, the result is still the old `p` combined with `e`. A map place written with `=` inserts a missing key; every other step through a map needs the key to be present.
 
-An element of a list or map cannot be passed as an `inout` or `borrow` argument (`BONE-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. The underlying value of a distinct or refined value cannot be passed as `inout` either.
+An element of a list or map cannot be passed as an `inout` or `borrow` argument (`BONE-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. What else cannot be passed as `inout` is listed in @parameter-modes.
 
 Record update, `p with { field = value }`, builds a new record equal to an existing one except for the named fields; it is the compact way for an `ensures` clause to say "everything else is unchanged" (@record-update).
 
@@ -1273,9 +1273,11 @@ Record update, `p with { field = value }`, builds a new record equal to an exist
   ),
 )
 
+*What may be passed `inout`.* An `inout` argument, or the receiver of a method whose receiver is `inout`, MUST be a place that may be written: a `var` local or an `inout` parameter, or a path of record fields and tuple elements in one. Anything else is `BONE-OWNERSHIP-004`, and the message says which of these it is: an element of a list or map, at any depth of the path (its index would be evaluated for the call and again for the write-back); the `.value` of a distinct or refined value (@distinct); a name a lambda captures (@lambdas); a `let` binding or a name bound by a pattern, such as a loop variable; a by-value or `borrow` parameter; or a temporary value, such as a call's result or a literal. Decided by the owner on 2026-12-15.
+
 *The places a call takes.* A call evaluates its arguments from left to right; then it takes the places of its `inout` and `borrow` arguments and of an `inout` receiver, and runs. While the arguments are evaluated, any of them may read a place the call takes, wherever the `inout` argument is written: in `report(inout p, found(code, current(p), message))`, `found` receives the token `p` holds before the call. The read is a value (@value-semantics); nothing the callee does to `p` reaches it. A call inside an argument may also borrow the place, which reads it. A lambda written as an argument may capture the local, and receives the same value. An argument MUST NOT change or move a place the call takes: passing an overlapping place `inout` to a call inside an argument, as in `put(inout p, bump(inout p))` or `put(bump(inout p), inout p)`, is `BONE-OWNERSHIP-002`; assigning to an overlapping place inside an argument, or moving a capability out of it, is `BONE-OWNERSHIP-003`. Decided by the owner on 2026-12-15.
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not, and neither is `f(inout p, inout p.at)` or `f(inout p, borrow p)`. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-004`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry. Decided by the owner on 2026-12-15.
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not, and neither is `f(inout p, inout p.at)` or `f(inout p, borrow p)`. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-006`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry. Decided by the owner on 2026-12-15.
 
 #listing([`inout` and disjoint places.], ```bone
 module swapping
@@ -3874,6 +3876,8 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - The WebAssembly back end frees memory during an entry call by counting references, and decides in-place update by the same rule as the interpreter (@wasm, @runtime-representation, @collection-values).
 - A runtime error in the prelude's own code is located at the call that entered the prelude, in the program's source, as a violated prelude `requires` already was (@runtime-errors).
 - More recursion needs no measure: a name bound by `let` or `let … else` from a part, the value of a `match`, `if` or block whose branches are parts, a call of a pure helper that returns a part of its argument, a call that passes the chosen parameter on unchanged as long as such calls form no cycle, and a one-field variant built around a strict part are parts of a parameter (@recursion).
+- Every violation of the purity rule for predicates is `BONE-CONTRACT-002`, also in a guard and the body of a quantifier, which reported `BONE-EFFECT-010` (@purity).
+- `BONE-OWNERSHIP-004` reports only an argument passed `inout` that is not a place that may be written, and says which kind it is; moving a capability out of a `borrow` or `inout` parameter is `BONE-OWNERSHIP-006` (@parameter-modes).
 
 == Removed
 
@@ -4025,6 +4029,19 @@ Dropped values and the places a call takes (decided by the owner on 2026-12-15) 
     ([`BONE-TYPE-002`, `BONE-TYPE-004`, `BONE-TYPE-008`], [No longer: a loop body, the block of an `if` without `else`, or a `()` function body that ends in a value.]),
     ([`BONE-OWNERSHIP-002`], [Also: an argument passes `inout` a place that overlaps an `inout` or `borrow` argument of the same call, wherever it is written.]),
     ([`BONE-OWNERSHIP-003`], [An argument assigns to, or moves a capability out of, a place its call takes as `inout` or `borrow`. No longer: reading such a place, or capturing it in a lambda.]),
+  ),
+)
+
+Predicates and the arguments a call takes `inout` (decided by the owner on 2026-12-15) have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-CONTRACT-002`], [Also: every violation of the purity rule (@purity) in a `match` or `recover` guard or the body of a quantifier, wherever it is written.]),
+    ([`BONE-EFFECT-010`], [No longer: a guard or the body of a quantifier that breaks the purity rule. It still reports effect authority that is missing or static.]),
+    ([`BONE-OWNERSHIP-004`], [An argument or receiver passed `inout` that is not a place that may be written: an element of a list or map, the `.value` of a distinct or refined value, a captured name, a `let` binding or a name a pattern binds, a by-value or `borrow` parameter, or a temporary value (@parameter-modes). No longer: moving a capability out of a parameter.]),
+    ([`BONE-OWNERSHIP-006`], [A capability or bound capability operation moved out of a `borrow` or `inout` parameter.]),
   ),
 )
 
