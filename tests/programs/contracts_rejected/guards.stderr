@@ -16,8 +16,8 @@ contracts_rejected/guards.bone:40:24: error[BONE-EFFECT-010]: termination statem
 contracts_rejected/guards.bone:41:13: error[BONE-EFFECT-010]: termination statements are not allowed in contract, refinement, or proof predicates
 contracts_rejected/guards.bone:41:34: error[BONE-EFFECT-010]: termination statements are not allowed in contract, refinement, or proof predicates
 contracts_rejected/guards.bone:42:13: error[BONE-EFFECT-010]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/guards.bone:42:49: error[BONE-EFFECT-010]: return is not allowed in a contract predicate
 contracts_rejected/guards.bone:48:20: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations
-contracts_rejected/guards.bone:63:28: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations
 contracts_rejected/guards.bone:55:30: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations
 contracts_rejected/guards.bone:57:9: error[BONE-EFFECT-010]: mutable bindings are not allowed in contract or refinement predicates
 contracts_rejected/guards.bone:58:9: error[BONE-EFFECT-010]: contract predicates cannot call a function or operation that takes an inout argument

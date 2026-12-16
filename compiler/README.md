@@ -203,13 +203,17 @@ WebAssembly (1.22 s before stage 3), and with its effects 1.38 s;
 `bone check compiler` takes 0.1 s for every phase.
 
 Stage 4a, `type_contracts.bone`, checks what `src/contract.c` checks, in
-the C order. At the end of the effect checker, the guard of each arm, then
-the body of each quantifier not written in a guard, a contract, a loop
-invariant or measure or another quantifier, is walked as a contract
+the C order. A predicate written in another (a guard, a contract
+condition, a loop invariant or measure, or the body of a quantifier) is
+walked once, with the outermost; the body of a lambda is a function body,
+not part of the predicate it is written in, so the walks do not enter it,
+and the predicates and loops in it are checked on their own. At the end of
+the effect checker, the guard of each arm, then the body of each
+quantifier, not written in another predicate, is walked as a contract
 predicate, and what it may not do is reported as `BONE-EFFECT-010`. When
 the effects check, each contract condition (requires, ensures, the guard
 lines of `fails`, a function's `decreases`, a refinement and its error) is
-walked, then each `while` and `loop` outside a contract: `BONE-CONTRACT-006`
+walked, then each `while` and `loop` outside a predicate: `BONE-CONTRACT-006`
 when it can repeat, has no measure and its function's row lacks `diverge`,
 then its invariants and measure. The walks report impure calls and calls of
 functions with an `inout` parameter, `try`, statements a predicate may not
@@ -219,11 +223,10 @@ expressions (`BONE-CONTRACT-004`). The arms, quantifiers and loops are
 gathered by a walk of every body and ordered as the C parser numbers them,
 by where they end. The type checker records for each loop whether its body
 can run again (`reachable_backedge`), and the effect checker the row each
-call of an effect-polymorphic function performs. Like the C walk, it does
-not enter lambdas, the `else` block of `let … else`, or the patterns of
-arms. `BONE-CONTRACT-001` and `-004` of this phase cannot be reached
-through the C compiler: the type checker reports a predicate that is not
-Bool, and the parser and the type checker the depth, first.
+call of an effect-polymorphic function performs. `BONE-CONTRACT-001` and
+`-004` of this phase cannot be reached through the C compiler: the type
+checker reports a predicate that is not Bool, and the parser and the type
+checker the depth, first.
 
 `compiler_checks` compares, on each of the 982 units of the corpus whose
 effects check, the contract errors with those of `bone check`, in order:
@@ -233,8 +236,10 @@ whose types check, guards and quantifiers included, agree too. The corpus
 had only a few of these errors, so `tests/programs/contracts_rejected`
 holds the rest: impure, `inout` and polymorphic calls in contracts and
 refinements, statements in contract blocks, loops that need a measure in
-functions, operations, methods, lambdas and tests, invariants and measures,
-and guards and quantifier bodies. The comparison of the types still holds
+functions, operations, methods, lambdas (one written in a contract
+included) and tests, invariants and measures, guards and quantifier bodies,
+predicates nested in predicates and in lambdas, and the block of
+`let … else`. The comparison of the types still holds
 (3720 of 3720 units accepted alike, 2553 of 2553 rejected alike, 162185
 expressions and 16909 locals). With a Release build on macOS x86-64,
 checking this package with its effects and contracts takes 1.09 s in

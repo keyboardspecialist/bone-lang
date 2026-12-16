@@ -1,0 +1,33 @@
+// The block of `let … else` in a predicate is part of the predicate, and a
+// guard in a contract is checked with the contract.
+module programs.contracts_rejected.let_else
+
+function noisy(x: Int64) -> Int64 effects { panic } {
+    if x < 0 { panic "negative" }
+    return x
+}
+
+function unwrapped(value: Option<Int64>) -> Int64 effects { pure }
+requires {
+    {
+        let some(inner) = value else { return 0 }
+        inner > 0
+    }
+}
+{
+    return 1
+}
+
+function guarded(x: Int64) -> Int64 effects { panic }
+ensures {
+    match result {
+        0 if noisy(x) > 0 => true
+        _ => false
+    }
+}
+{
+    return x
+}
+
+@entry
+public function main() -> Int64 effects { pure } { 0 }

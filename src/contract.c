@@ -352,6 +352,10 @@ static void bone_contract_statements(
             );
         }
         if (value != BONE_AST_NONE) bone_contract_expression(lowerer, value, in_old);
+        if (entry->kind == BONE_STATEMENT_LET
+            && entry->as.let_statement.else_block != BONE_AST_NONE) {
+            bone_contract_expression(lowerer, entry->as.let_statement.else_block, in_old);
+        }
         statement = entry->next;
     }
 }
@@ -591,6 +595,68 @@ static void bone_contract_expression(
     --lowerer->depth;
 }
 
+static bool bone_contract_span_within(BoneSpan inner, BoneSpan outer) {
+    return inner.start >= outer.start && inner.end <= outer.end;
+}
+
+/* Whether span lies in the predicate at outer, and not in a lambda written
+   in it. */
+static bool bone_contract_span_in(
+    const BoneSyntaxTree *syntax, BoneSpan span, BoneSpan outer
+) {
+    if (!bone_contract_span_within(span, outer)) return false;
+    for (size_t index = 0; index < syntax->expression_count; ++index) {
+        const BoneExpr *lambda = &syntax->expressions[index];
+        if (lambda->kind == BONE_EXPR_LAMBDA
+            && bone_contract_span_within(lambda->span, outer)
+            && bone_contract_span_within(span, lambda->span)) return false;
+    }
+    return true;
+}
+
+bool bone_contract_in_predicate(
+    const BoneSyntaxTree *syntax,
+    BoneSpan span,
+    BoneExprId own
+) {
+    for (size_t arm = 0; arm < syntax->match_arm_count; ++arm) {
+        BoneExprId guard = syntax->match_arms[arm].guard;
+        if (guard < syntax->expression_count && guard != own
+            && bone_contract_span_in(syntax, span, syntax->expressions[guard].span)) return true;
+    }
+    for (size_t index = 0; index < syntax->contract_condition_count; ++index) {
+        BoneExprId parts[2] = {
+            syntax->contract_conditions[index].expression,
+            syntax->contract_conditions[index].error,
+        };
+        for (size_t part = 0; part < 2; ++part) {
+            if (parts[part] < syntax->expression_count && bone_contract_span_in(
+                    syntax, span, syntax->expressions[parts[part]].span)) return true;
+        }
+    }
+    for (size_t index = 0; index < syntax->expression_count; ++index) {
+        const BoneExpr *outer = &syntax->expressions[index];
+        if (outer->kind == BONE_EXPR_ITERATION
+            && outer->as.iteration.kind != BONE_ITERATION_FOR
+            && outer->as.iteration.body < syntax->expression_count
+            && outer->as.iteration.body != own
+            && bone_contract_span_in(syntax, span,
+                syntax->expressions[outer->as.iteration.body].span)) return true;
+    }
+    for (size_t index = 0; index < syntax->statement_count; ++index) {
+        const BoneStatement *loop = &syntax->statements[index];
+        if (loop->kind != BONE_STATEMENT_LOOP && loop->kind != BONE_STATEMENT_WHILE) continue;
+        if (loop->as.loop_statement.decreases < syntax->expression_count
+            && bone_contract_span_in(syntax, span,
+                syntax->expressions[loop->as.loop_statement.decreases].span)) return true;
+        if (loop->as.loop_statement.invariant_span.end > loop->as.loop_statement.invariant_span.start
+            && bone_contract_span_in(syntax, span, loop->as.loop_statement.invariant_span)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool bone_contract_validate_guard(
     const BoneSource *source,
     const BoneSyntaxTree *syntax,
@@ -704,23 +770,8 @@ static void bone_contract_lower_loops(BoneContractLowerer *lowerer) {
         ++statement) {
         const BoneStatement *loop = &lowerer->syntax->statements[statement];
         if (loop->kind != BONE_STATEMENT_LOOP && loop->kind != BONE_STATEMENT_WHILE) continue;
-        bool in_predicate = false;
-        for (size_t condition = 0; !in_predicate
-            && condition < lowerer->syntax->contract_condition_count; ++condition) {
-            BoneExprId parts[2] = {
-                lowerer->syntax->contract_conditions[condition].expression,
-                lowerer->syntax->contract_conditions[condition].error,
-            };
-            for (size_t part = 0; part < 2; ++part) {
-                in_predicate = in_predicate
-                    || (parts[part] < lowerer->syntax->expression_count
-                        && lowerer->syntax->expressions[parts[part]].span.start
-                            <= loop->span.start
-                        && lowerer->syntax->expressions[parts[part]].span.end
-                            >= loop->span.end);
-            }
-        }
-        if (in_predicate) continue;
+        /* A loop in a predicate is reported as one. */
+        if (bone_contract_in_predicate(lowerer->syntax, loop->span, BONE_AST_NONE)) continue;
         const BoneLoopFact *fact = &lowerer->types->loop_facts[statement];
         if (fact->reachable_backedge
             && loop->as.loop_statement.decreases == BONE_AST_NONE

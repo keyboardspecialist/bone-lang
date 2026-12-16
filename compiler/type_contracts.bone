@@ -58,28 +58,31 @@ record Gathered {
     source: Int64,
     /// The names written, by where they are.
     names: List<Span>,
-    /// The guards of arms: (source, end of the arm, start of the arm,
-    /// guard), the C parser making an arm once its value is parsed.
+    /// The guards of arms that are not written in another predicate:
+    /// (source, end of the arm, start of the arm, guard), the C parser
+    /// making an arm once its value is parsed.
     guards: List<(Int64, Int64, Int64, Expr)>,
-    /// The quantifiers: (source, start, end, body).
+    /// The quantifiers not written in another predicate: (source, start,
+    /// end, body).
     quantifiers: List<(Int64, Int64, Int64, Block)>,
-    /// The `while` and `loop` statements.
+    /// The `while` and `loop` statements not written in a predicate.
     loops: List<(Int64, Statement)>,
-    /// What is checked as a predicate as a whole: guards, the parts of
-    /// contract conditions, the bodies of quantifiers, loop invariants and
-    /// measures, as (source, start, end).
-    checked: List<(Int64, Int64, Int64)>,
-    /// The parts of contract conditions, as (source, start, end).
-    predicates: List<(Int64, Int64, Int64)>,
+    /// Whether the walk is in a predicate, which is checked as a whole: a
+    /// guard, a part of a contract condition, the body of a quantifier, a
+    /// loop invariant or measure, and not the body of a lambda in one.
+    inside: Bool,
 }
 
 function gathered(source: Int64) -> Gathered effects { pure } {
-    return Gathered { source, names = [], guards = [], quantifiers = [], loops = [], checked = [], predicates = [] }
+    return Gathered { source, names = [], guards = [], quantifiers = [], loops = [], inside = false }
 }
 
-function span_key(g: Gathered, expression: Expr) -> (Int64, Int64, Int64) effects { pure } {
-    let span = c_span(expression)
-    return (g.source, span.start, span.end)
+/// Gathers a predicate, or a lambda's body when inside is false.
+function gather_inside(g: inout Gathered, expression: Expr, inside: Bool) -> () effects { pure } {
+    let outer = g.inside
+    g.inside = inside
+    gather_expression(inout g, expression)
+    g.inside = outer
 }
 
 function gather_expression(g: inout Gathered, expression: Expr) -> () effects { pure } {
@@ -130,11 +133,20 @@ function gather_expression(g: inout Gathered, expression: Expr) -> () effects { 
             if recovery is some(arms) { gather_arms(inout g, arms) }
         }
         quantified(span, _, header) => {
-            g.quantifiers += [(g.source, span.start, span.end, header.body)]
-            g.checked += [(g.source, header.body.span.start, header.body.span.end)]
-            gather_header(inout g, header)
+            if !g.inside { g.quantifiers += [(g.source, span.start, span.end, header.body)] }
+            gather_expression(inout g, header.source)
+            if header.range_end is some(end) { gather_expression(inout g, end) }
+            let outer = g.inside
+            g.inside = true
+            gather_block(inout g, header.body)
+            g.inside = outer
         }
-        lambda(_, _, _, _, body) => gather_block(inout g, body)
+        lambda(_, _, _, _, body) => {
+            let outer = g.inside
+            g.inside = false
+            gather_block(inout g, body)
+            g.inside = outer
+        }
         _ => ()
     }
 }
@@ -148,9 +160,8 @@ function gather_header(g: inout Gathered, header: Header) -> () effects { pure }
 function gather_arms(g: inout Gathered, arms: List<Arm>) -> () effects { pure } {
     for arm in arms {
         if arm.guard is some(guard) {
-            g.guards += [(g.source, c_span(arm.value).end, pattern_start(arm), guard)]
-            g.checked += [span_key(g, guard)]
-            gather_expression(inout g, guard)
+            if !g.inside { g.guards += [(g.source, c_span(arm.value).end, pattern_start(arm), guard)] }
+            gather_inside(inout g, guard, true)
         }
         gather_expression(inout g, arm.value)
     }
@@ -178,31 +189,27 @@ function gather_statement(g: inout Gathered, statement: Statement) -> () effects
             gather_expression(inout g, value)
         }
         while_loop(_, condition, clauses, body) => {
-            g.loops += [(g.source, statement)]
+            if !g.inside { g.loops += [(g.source, statement)] }
             gather_expression(inout g, condition)
             if clauses.invariants is some(invariants) {
                 for condition_line in invariants {
-                    g.checked += [span_key(g, condition_line)]
-                    gather_expression(inout g, condition_line)
+                    gather_inside(inout g, condition_line, true)
                 }
             }
             if clauses.measure is some(measure) {
-                g.checked += [span_key(g, measure)]
-                gather_expression(inout g, measure)
+                gather_inside(inout g, measure, true)
             }
             gather_block(inout g, body)
         }
         loop_forever(_, clauses, body) => {
-            g.loops += [(g.source, statement)]
+            if !g.inside { g.loops += [(g.source, statement)] }
             if clauses.invariants is some(invariants) {
                 for condition_line in invariants {
-                    g.checked += [span_key(g, condition_line)]
-                    gather_expression(inout g, condition_line)
+                    gather_inside(inout g, condition_line, true)
                 }
             }
             if clauses.measure is some(measure) {
-                g.checked += [span_key(g, measure)]
-                gather_expression(inout g, measure)
+                gather_inside(inout g, measure, true)
             }
             gather_block(inout g, body)
         }
@@ -265,10 +272,7 @@ effects { pure }
 }
 
 function predicate_part(g: inout Gathered, expression: Expr) -> () effects { pure } {
-    let key = span_key(g, expression)
-    g.predicates += [key]
-    g.checked += [key]
-    gather_expression(inout g, expression)
+    gather_inside(inout g, expression, true)
 }
 
 /// Walks every declaration of the build: what it holds, and its contract
@@ -300,14 +304,6 @@ function gather(c: Checker) -> (Gathered, List<Condition>) effects { pure } {
         }
     }
     return (g, conditions)
-}
-
-/// Whether (source, start, end) lies within one of spans.
-function within_any(spans: List<(Int64, Int64, Int64)>, source: Int64, start: Int64, end: Int64) -> Bool effects { pure } {
-    for (outer_source, outer_start, outer_end) in spans {
-        if outer_source == source && start >= outer_start && end <= outer_end { return true }
-    }
-    return false
 }
 
 // Calls.
@@ -557,6 +553,7 @@ effects { pure }
         let_binding(span, _, _, value, else_block) => {
             if else_block is some(_) { contract_error(inout l, span.start, "BONE-CONTRACT-002", termination) }
             contract_expression(c, e, inout l, value, in_old)
+            if else_block is some(block) { contract_block(c, e, inout l, block, in_old) }
         }
         expression(value) => contract_expression(c, e, inout l, value, in_old)
     }
@@ -564,9 +561,8 @@ effects { pure }
 
 // The entries.
 
-/// The guards of arms, then the bodies of the quantifiers that are not
-/// written in a guard, a contract, a loop specification or another
-/// quantifier's body, each checked as a predicate, in the order of the C
+/// The guards of arms, then the bodies of quantifiers, that are not written
+/// in another predicate, each checked as a predicate, in the order of the C
 /// tree (the end of the effect checker).
 function validate_guards(c: inout Checker, e: EffectState, g: Gathered) -> List<Located> effects { pure } {
     var diagnostics: List<Located> = []
@@ -590,8 +586,7 @@ function validate_guards(c: inout Checker, e: EffectState, g: Gathered) -> List<
             let (b_source, b_start, b_end, _) = b
             a_source < b_source || (a_source == b_source && (a_end < b_end || (a_end == b_end && a_start > b_start)))
         })
-    for (source, start, end, body) in quantifiers {
-        if within_any(g.checked, source, start, end) { continue }
+    for (source, _, _, body) in quantifiers {
         c.source = source
         var l = lowerer(source, true, false, false)
         contract_block(c, e, inout l, body, false)
@@ -643,7 +638,6 @@ effects { pure }
     })
     for (source, statement) in loops {
         let span = loop_span(statement)
-        if within_any(g.predicates, source, span.start, span.end) { continue }
         let clauses = match statement {
             while_loop(_, _, written, _) | loop_forever(_, written, _) => written
             _ => { continue }

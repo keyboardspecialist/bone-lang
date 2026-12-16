@@ -14,8 +14,20 @@
       "stdout": ""
     },
     {
+      "name": "let_else",
+      "program": "let_else.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "loops",
       "program": "loops.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "nested",
+      "program": "nested.bone",
       "status": 1,
       "stdout": ""
     },
