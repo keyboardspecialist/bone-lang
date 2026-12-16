@@ -1,0 +1,10 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "default",
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] let_else/main.bone:56:36: no value\n"
+    }
+  ]
+}

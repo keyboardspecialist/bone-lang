@@ -1,0 +1,17 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "writes",
+      "status": 0,
+      "stderr": "warning: two\nfour, no newline"
+    },
+    {
+      "name": "json",
+      "json": true,
+      "status": 0,
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"b25lCnRocmVlCg==\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"d2FybmluZzogdHdvCmZvdXIsIG5vIG5ld2xpbmU=\"},\"exit_status\":0,\"diagnostic\":null}\n",
+      "stderr": ""
+    }
+  ]
+}

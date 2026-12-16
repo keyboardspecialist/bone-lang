@@ -1,0 +1,41 @@
+module programs.text_base_conversion
+
+// to_text_base and to_int_base, and what a base outside 2 to 36 does.
+
+function parsed(text: Text, base: Int64) -> Text effects { pure } {
+    return match to_int_base(text, base) {
+        some(value) => to_text(value)
+        none => "none"
+    }
+}
+
+@entry
+public function main(console: capability Console, which: Int64) -> ()
+effects { console.write<console> } {
+    if which == 1 {
+        console.write(to_text_base(5, 1) + "\n")
+        return ()
+    }
+    if which == 2 {
+        console.write(parsed("1", 37) + "\n")
+        return ()
+    }
+    let least = -0x8000_0000_0000_0000
+    console.write(to_text_base(10, 2) + " " + to_text_base(255, 16) + " "
+        + to_text_base(35, 36) + " " + to_text_base(0, 7) + " " + to_text_base(-255, 16) + "\n")
+    console.write(to_text_base(least, 16) + " " + to_text_base(least + 1, 36) + "\n")
+    console.write(parsed("1010", 2) + " " + parsed("ff", 16) + " " + parsed("FF", 16) + " "
+        + parsed("Zz", 36) + " " + parsed("-7f", 16) + " " + parsed("007", 8) + "\n")
+    console.write(parsed("-8000000000000000", 16) + " " + parsed("7fffffffffffffff", 16)
+        + " " + parsed("8000000000000000", 16) + " " + parsed("-8000000000000001", 16) + "\n")
+    console.write(parsed("+1", 10) + " " + parsed("0x10", 16) + " " + parsed("", 10) + " "
+        + parsed("-", 10) + " " + parsed("1_0", 10) + " " + parsed("2", 2) + " "
+        + parsed("1é", 16) + " " + parsed(" 1", 10) + "\n")
+    // Round trips in every base.
+    var held = true
+    for base in 2 .. 37 {
+        held = held && to_int_base(to_text_base(least, base), base) == Option.some(least)
+        held = held && to_int_base(to_text_base(123456789, base), base) == Option.some(123456789)
+    }
+    if held { console.write("round trips\n") }
+}

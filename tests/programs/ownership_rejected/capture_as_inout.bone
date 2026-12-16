@@ -1,0 +1,12 @@
+module programs.ownership_rejected.capture_as_inout
+
+function reset(value: inout Int64) -> () effects { pure } { value = 0 }
+
+// A lambda holds a copy of what it captures, which it cannot pass as inout.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    var total = count
+    let clear = function() -> () effects { pure } { reset(inout total) }
+    clear()
+    return total
+}

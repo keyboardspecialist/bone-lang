@@ -1,0 +1,55 @@
+module programs.lambda_in_operation_measure
+
+record Tree {
+    children: List<Tree>,
+}
+
+record Box {
+    run: function(Box, Int64) -> Int64 effects { diverge },
+}
+
+// A lambda in a capability operation is a node of its own, whose function is
+// the operation. `depth` and `stuck` recurse through their lambdas, which
+// pass on the measure of the operation that called them.
+capability Walker {
+    function depth(t: Tree, budget: Int64) -> Int64 effects { panic } decreases { budget } {
+        return 1 + fold(t.children, 0, function(deepest: Int64, child: Tree) -> Int64 {
+            let walker = Walker {}
+            let d = walker.depth(child, budget - 1)
+            if d > deepest { d } else { deepest }
+        })
+    }
+
+    function stuck(t: Tree, budget: Int64) -> Int64 effects { panic } decreases { budget } {
+        return 1 + fold(t.children, 0, function(deepest: Int64, child: Tree) -> Int64 {
+            let walker = Walker {}
+            let d = walker.stuck(child, budget)
+            if d > deepest { d } else { deepest }
+        })
+    }
+
+    // A cycle of the lambda alone, accepted because the operation declares
+    // `diverge`; entered on top of itself, it stops.
+    function count(n: Int64) -> Int64 effects { diverge } {
+        let box = Box { run = function(b: Box, k: Int64) -> Int64 {
+            if k <= 0 { 0 } else { 1 + b.run(b, k - 1) }
+        } }
+        return box.run(box, n)
+    }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, panic, diverge } {
+    let leaf = Tree { children = [] }
+    let t = Tree { children = [leaf, Tree { children = [leaf, Tree { children = [leaf] }] }] }
+    let walker = Walker {}
+    console.write(to_text(walker.depth(t, 10)) + " " + to_text(walker.count(0)) + "\n")
+    if mode == 1 {
+        console.write(to_text(walker.stuck(t, 10)) + "\n")
+    }
+    if mode == 2 {
+        console.write(to_text(walker.count(3)) + "\n")
+    }
+    return 0
+}

@@ -1,0 +1,74 @@
+module billing.change_tests
+
+use billing.commands.ParseError
+use billing.commands.run_script
+use billing.customers.Customer
+use billing.customers.CustomerError
+use billing.customers.new_customer
+use billing.customers.set_hold
+use billing.invoices.Invoice
+use billing.invoices.InvoiceError
+use billing.invoices.OrderLine
+use billing.invoices.Status
+use billing.invoices.build_invoice
+use billing.invoices.issue
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.pricing.DiscountPolicy
+use billing.pricing.PolicyRecord
+use billing.pricing.Product
+use billing.pricing.Quantity
+use billing.pricing.TaxCategory
+use billing.pricing.simple_product
+use billing.tax.standard_table
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+function setup() -> List<Text>
+effects { pure }
+{
+    return ["customer", "acme", "CA", "500000", "30", "taxable", "product", "WID", "standard", "2500", "break", "WID", "10", "2200", "promo", "SPRING", "percent", "1000", "5000", "0", "100", "solo"]
+}
+
+test "build_invoice builds a draft for a customer on hold; issuing refuses it" {
+    var directory = ["acme": try new_customer("acme", "acme", "CA", Cents(1_000_000), 30, false)]
+    try set_hold(inout directory, "acme", true)
+    let held = directory["acme"]
+    let catalog: Map<Text, Product> = ["W": simple_product("W", "w", TaxCategory.standard, Cents(1_000))]
+    let policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) })
+    let draft = try build_invoice(1, held, catalog, policy, standard_table(), [OrderLine { sku = "W", quantity = Quantity(1) }], [], 2) recover { made: Invoice => made, InvoiceError => { unreachable } }
+    let refused = try issue(draft, held, 0) recover { done: Invoice => false, credit(error) => error == CustomerError.on_hold("acme"), InvoiceError => false }
+    draft.value.status == Status.draft && draft.value.total.value == 1_073 && refused
+}
+
+test "a quote prices an order like an invoice and changes nothing" {
+    let out = run(setup() + ["quote", "acme", "10", "WID", "12", "with", "SPRING", "end", "invoice", "acme", "10", "WID", "12", "with", "SPRING", "end", "trial"])
+    out[4] == "quote for acme on day 10, due day 40 if issued" && out[5] == "  WID           12 x 22.00 = 264.00 less 26.40" && out[10] == "  total 254.83" && out[11] == "issued INV-000001 to acme total 254.83 due day 40" && out[12] == "receivable            254.83        0.00"
+}
+
+test "a quote is refused for the same reasons as an invoice" {
+    let out = run(setup() + ["quote", "bob", "1", "WID", "1", "end", "quote", "acme", "1", "NOPE", "1", "end", "quote", "acme", "1", "end", "quote", "acme", "1", "WID", "0", "end", "quote", "acme", "1", "WID", "1", "with", "NONE", "end", "quote", "acme", "1000001", "WID", "1", "end"])
+    out[4] == "rejected quote for bob: no customer bob" && out[5] == "rejected quote for acme: no product NOPE" && out[6] == "rejected quote for acme: the order has no lines" && out[7] == "rejected quote for acme: a subtotal of 0.00 is too large for one invoice" && out[8] == "rejected quote for acme: no promotion NONE" && out[9] == "rejected quote for acme: day 1000001 is too late"
+}
+
+test "a customer on hold gets no quote and no invoice" {
+    let out = run(setup() + ["hold", "acme", "quote", "acme", "3", "WID", "1", "end", "invoice", "acme", "3", "WID", "1", "end", "release", "acme", "quote", "acme", "3", "WID", "1", "end"])
+    out[5] == "rejected quote for acme: customer acme is on hold" && out[6] == "rejected invoice for acme: customer acme is on hold" && out[8] == "quote for acme on day 3, due day 33 if issued"
+}
+
+test "a quote ignores the credit limit" {
+    let out = run(setup() + ["quote", "acme", "3", "WID", "300", "end", "invoice", "acme", "3", "WID", "300", "end"])
+    out[4] == "quote for acme on day 3, due day 33 if issued" && out[length(out) - 1] == "rejected invoice for acme: customer acme would owe 6,724.58 over a limit of 5,000.00"
+}
+
+test "an unknown product on a held customer's invoice is still reported as unknown" {
+    let out = run(setup() + ["hold", "acme", "invoice", "acme", "3", "NOPE", "1", "end"])
+    out[5] == "rejected invoice for acme: no product NOPE"
+}

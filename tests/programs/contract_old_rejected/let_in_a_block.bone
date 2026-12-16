@@ -1,0 +1,17 @@
+module programs.contract_old_rejected.let_in_a_block
+
+function bump(x: Int64) -> Int64 effects { pure }
+ensures {
+    {
+        let y = x
+        result == old(y) + 1
+    }
+}
+{
+    return x + 1
+}
+
+@entry
+public function launch(n: Int64) -> Int64 effects { pure } {
+    return bump(n)
+}

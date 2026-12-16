@@ -1,0 +1,5 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 130 of 132 passed
+  failed: change_tests.bone: a customer reminded before and after another still gets one fee invoice (None)
+  failed: change_tests.bone: the fees of one run are on as many invoices as customers charged (None)

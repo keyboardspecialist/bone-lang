@@ -1,0 +1,7 @@
+module programs.for_rejected.pair_over_bytes
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    for (x, y) in to_bytes("ab") {}
+    return a
+}

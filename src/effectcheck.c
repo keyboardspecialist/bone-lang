@@ -37,7 +37,10 @@ typedef struct {
     const BoneTypeTable *types;
     BoneEffectTable *effects;
     BoneDiagnostics *diagnostics;
-    unsigned char *visited;
+    /* Per expression, the walk that last visited it; a walk starts with
+       ++walk. */
+    size_t *visited;
+    size_t walk;
     unsigned char *reported_substitutions;
     BoneEffectEdge *edges;
     size_t *first_outgoing;
@@ -884,8 +887,11 @@ static void bone_effect_process_call(BoneEffectChecker *checker, const BoneExpr 
     }
     BoneEffectRow instantiated_arguments = {.effect_parameter = BONE_AST_NONE};
     BoneEffectRow instantiated_row = {.effect_parameter = BONE_AST_NONE};
+    /* A call of a function with an effect-row parameter of its own. A
+       lambda's row may end in the row parameter of its function, which the
+       call requires as it is. */
     bool polymorphic = resolved.kind == BONE_EFFECT_CALL_FUNCTION
-        && checker->effects->functions[resolved.target].effect_parameter != BONE_AST_NONE;
+        && checker->syntax->items[resolved.target].first_effect_parameter != BONE_AST_NONE;
     if (polymorphic) {
         bone_effect_infer_call_row(
             checker,
@@ -936,8 +942,19 @@ static void bone_effect_process_call(BoneEffectChecker *checker, const BoneExpr 
         ? instantiated_row.effect_parameter
         : resolved.kind == BONE_EFFECT_CALL_SIGNATURE
             ? checker->types->function_types[resolved.target].effect_parameter
-            : BONE_AST_NONE;
+            : resolved.kind == BONE_EFFECT_CALL_FUNCTION
+                ? checker->effects->functions[resolved.target].effect_parameter
+                : BONE_AST_NONE;
     if (required_tail != BONE_AST_NONE) {
+        /* An inferred lambda calls an open callback of its function: its row
+           ends in that function's row parameter. */
+        if (checker->mode == BONE_EFFECT_WALK_INFER
+            && checker->current_member == BONE_AST_NONE
+            && checker->current_trait_method == BONE_AST_NONE
+            && checker->syntax->items[checker->current_function].is_lambda
+            && caller->effect_parameter == BONE_AST_NONE) {
+            caller->effect_parameter = required_tail;
+        }
         if (caller->effect_parameter != required_tail
             && checker->mode == BONE_EFFECT_WALK_VALIDATE) {
             bone_effect_error(
@@ -1042,52 +1059,6 @@ static void bone_effect_panic(BoneEffectChecker *checker, const BoneStatement *s
     }
 }
 
-static bool bone_effect_span_within(BoneSpan inner, BoneSpan outer) {
-    return inner.start >= outer.start && inner.end <= outer.end;
-}
-
-/*
- * Whether the expression is written inside code that is already checked for
- * purity as a whole: a match or recover guard, a contract or refinement
- * predicate, the error of a `fails` line, or the body of another quantifier.
- */
-static bool bone_effect_span_checked_pure(const BoneSyntaxTree *syntax, BoneExprId expression) {
-    BoneSpan span = syntax->expressions[expression].span;
-    for (size_t arm = 0; arm < syntax->match_arm_count; ++arm) {
-        BoneExprId guard = syntax->match_arms[arm].guard;
-        if (guard < syntax->expression_count
-            && bone_effect_span_within(span, syntax->expressions[guard].span)) return true;
-    }
-    for (size_t index = 0; index < syntax->contract_condition_count; ++index) {
-        BoneExprId parts[2] = {
-            syntax->contract_conditions[index].expression,
-            syntax->contract_conditions[index].error,
-        };
-        for (size_t part = 0; part < 2; ++part) {
-            if (parts[part] < syntax->expression_count && bone_effect_span_within(
-                    span, syntax->expressions[parts[part]].span)) return true;
-        }
-    }
-    for (size_t index = 0; index < syntax->expression_count; ++index) {
-        const BoneExpr *outer = &syntax->expressions[index];
-        if (index != expression && outer->kind == BONE_EXPR_ITERATION
-            && outer->as.iteration.kind != BONE_ITERATION_FOR
-            && outer->as.iteration.body < syntax->expression_count
-            && bone_effect_span_within(span,
-                syntax->expressions[outer->as.iteration.body].span)) return true;
-    }
-    for (size_t index = 0; index < syntax->statement_count; ++index) {
-        const BoneStatement *loop = &syntax->statements[index];
-        if (loop->kind != BONE_STATEMENT_LOOP && loop->kind != BONE_STATEMENT_WHILE) continue;
-        /* Loop invariants and measures are predicates too. */
-        if (loop->as.loop_statement.decreases < syntax->expression_count
-            && bone_effect_span_within(span,
-                syntax->expressions[loop->as.loop_statement.decreases].span)) return true;
-        if (bone_effect_span_within(span, loop->as.loop_statement.invariant_span)) return true;
-    }
-    return false;
-}
-
 static void bone_effect_arguments(BoneEffectChecker *checker, BoneArgumentId argument_id) {
     while (argument_id != BONE_AST_NONE) {
         const BoneArgument *argument = &checker->syntax->arguments[argument_id];
@@ -1097,7 +1068,7 @@ static void bone_effect_arguments(BoneEffectChecker *checker, BoneArgumentId arg
 }
 
 static void bone_effect_expression(BoneEffectChecker *checker, BoneExprId expression_id) {
-    if (checker->visited[expression_id]) return;
+    if (checker->visited[expression_id] == checker->walk) return;
     if (checker->depth >= 256) {
         if (!checker->depth_reported) {
             bone_effect_error(
@@ -1110,7 +1081,7 @@ static void bone_effect_expression(BoneEffectChecker *checker, BoneExprId expres
         }
         return;
     }
-    checker->visited[expression_id] = 1;
+    checker->visited[expression_id] = checker->walk;
     ++checker->depth;
     const BoneExpr *expression = &checker->syntax->expressions[expression_id];
     switch (expression->kind) {
@@ -1199,6 +1170,11 @@ static void bone_effect_expression(BoneEffectChecker *checker, BoneExprId expres
                     bone_effect_expression(
                         checker, statement->as.require_statement.condition
                     );
+                } else if (statement->kind == BONE_STATEMENT_LET
+                    && statement->as.let_statement.else_block != BONE_AST_NONE) {
+                    bone_effect_expression(
+                        checker, statement->as.let_statement.else_block
+                    );
                 }
                 if (value != BONE_AST_NONE) bone_effect_expression(checker, value);
                 if (statement->kind == BONE_STATEMENT_PANIC) {
@@ -1248,11 +1224,7 @@ static void bone_effect_walk_function(
 ) {
     const BoneSyntaxItem *item = &checker->syntax->items[function];
     if (item->body == BONE_AST_NONE) return;
-    memset(
-        checker->visited,
-        0,
-        checker->syntax->expression_count * sizeof(*checker->visited)
-    );
+    ++checker->walk;
     checker->current_function = function;
     checker->current_member = BONE_AST_NONE;
     checker->current_trait_method = BONE_AST_NONE;
@@ -1267,11 +1239,7 @@ static void bone_effect_walk_member(
 ) {
     const BoneCapabilityMember *member = &checker->syntax->capability_members[member_id];
     if (member->body == BONE_AST_NONE) return;
-    memset(
-        checker->visited,
-        0,
-        checker->syntax->expression_count * sizeof(*checker->visited)
-    );
+    ++checker->walk;
     checker->current_function = member->owner_item;
     checker->current_member = member_id;
     checker->current_trait_method = BONE_AST_NONE;
@@ -1286,8 +1254,7 @@ static void bone_effect_walk_trait_method(
 ) {
     const BoneTraitMethod *method = &checker->syntax->trait_methods[method_id];
     if (method->body == BONE_AST_NONE) return;
-    memset(checker->visited, 0,
-        checker->syntax->expression_count * sizeof(*checker->visited));
+    ++checker->walk;
     checker->current_function = method->owner_item;
     checker->current_member = BONE_AST_NONE;
     checker->current_trait_method = method_id;
@@ -1541,8 +1508,11 @@ static void bone_effect_infer_functions(
                 }
                 BoneEffectRow *row = &checker->effects->functions[index];
                 size_t previous_count = row->count;
+                BoneEffectParameterId previous_tail = row->effect_parameter;
                 bone_effect_walk_function(checker, index, BONE_EFFECT_WALK_INFER);
-                if (row->count != previous_count) changed = true;
+                if (row->count != previous_count || row->effect_parameter != previous_tail) {
+                    changed = true;
+                }
             }
         } while (changed && !checker->allocation_failed);
     }
@@ -1558,9 +1528,11 @@ static void bone_effect_validate_function_coercions(BoneEffectChecker *checker) 
         BoneType actual = checker->types->expressions[coercion->expression];
         const BoneEffectAtom *actual_atoms;
         size_t actual_count;
+        BoneEffectParameterId actual_tail = BONE_AST_NONE;
         if (actual.kind == BONE_TYPE_FUNCTION) {
             actual_atoms = checker->effects->functions[actual.definition].atoms;
             actual_count = checker->effects->functions[actual.definition].count;
+            actual_tail = checker->effects->functions[actual.definition].effect_parameter;
         } else {
             actual_atoms = checker->effects->capability_members[actual.definition].atoms;
             actual_count = checker->effects->capability_members[actual.definition].count;
@@ -1570,6 +1542,17 @@ static void bone_effect_validate_function_coercions(BoneEffectChecker *checker) 
         ];
         const BoneEffectSet *expected = &expected_function->effects;
         bool reported = false;
+        /* A lambda that calls an open callback has that callback's row, which
+           only the same row parameter can hold. */
+        if (actual_tail != BONE_AST_NONE && expected_function->effect_parameter == BONE_AST_NONE) {
+            bone_effect_error(
+                checker,
+                "BONE-EFFECT-006",
+                checker->syntax->expressions[coercion->expression].span,
+                "function value performs effects not permitted by the expected callback type"
+            );
+            reported = true;
+        }
         for (size_t atom = 0; atom < actual_count; ++atom) {
             if (actual_atoms[atom].argument_kind == BONE_EFFECT_ATOM_PARAMETER
                 || actual_atoms[atom].argument_kind == BONE_EFFECT_ATOM_SELF) {
@@ -1673,6 +1656,7 @@ bool bone_effect_check(
         .diagnostics = diagnostics,
         .current_member = BONE_AST_NONE,
         .current_trait_method = BONE_AST_NONE,
+        .walk = 1,
     };
     if (!bone_effect_allocate_table(&checker)) return false;
     checker.visited = calloc(syntax->expression_count, sizeof(*checker.visited));
@@ -1919,19 +1903,22 @@ bool bone_effect_check(
                 }
             }
             for (size_t arm = 0; arm < syntax->match_arm_count; ++arm) {
-                if (syntax->match_arms[arm].guard != BONE_AST_NONE
+                BoneExprId guard = syntax->match_arms[arm].guard;
+                if (guard != BONE_AST_NONE
+                    && !bone_contract_in_predicate(syntax,
+                        syntax->expressions[guard].span, guard)
                     && !bone_contract_validate_guard(source, syntax, hir, types,
                         effects, syntax->match_arms[arm].guard, diagnostics)) {
                     break;
                 }
             }
-            /* The body of a quantifier is as pure as a guard. One written in
-               a guard, a contract or another quantifier is checked with it. */
+            /* The body of a quantifier is as pure as a guard. */
             for (size_t index = 0; index < syntax->expression_count; ++index) {
                 const BoneExpr *quantifier = &syntax->expressions[index];
                 if (quantifier->kind != BONE_EXPR_ITERATION
                     || quantifier->as.iteration.kind == BONE_ITERATION_FOR
-                    || bone_effect_span_checked_pure(syntax, index)) continue;
+                    || bone_contract_in_predicate(syntax, quantifier->span,
+                        quantifier->as.iteration.body)) continue;
                 if (!bone_contract_validate_guard(source, syntax, hir, types, effects,
                         quantifier->as.iteration.body, diagnostics)) {
                     break;

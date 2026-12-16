@@ -1,0 +1,26 @@
+module programs.hex_literals
+
+// Hexadecimal literals are Int64 literals: in expressions, with `-`, and in
+// patterns, where a hexadecimal arm and a decimal arm name the same value.
+
+function opcode(byte: Int64) -> Text effects { pure } {
+    return match byte {
+        0x00 => "unreachable"
+        0x0B => "end"
+        0x20 => "local.get"
+        -0x1 => "minus one"
+        _ => "other"
+    }
+}
+
+@entry
+public function main(console: capability Console, given: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(0x0) + " " + to_text(0xff) + " " + to_text(0xFF_FF) + "\n")
+    console.write(to_text(0x7fff_ffff_ffff_ffff) + "\n")
+    console.write(to_text(-0x8000_0000_0000_0000) + "\n")
+    console.write(to_text(0xA + 10) + " " + to_text(0x10 * 0x10) + "\n")
+    console.write(opcode(0) + " " + opcode(11) + " " + opcode(0x20) + " " + opcode(-1)
+        + " " + opcode(given) + "\n")
+    return 0
+}

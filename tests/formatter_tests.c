@@ -245,6 +245,8 @@ static void test_blank_line_collapse_and_final_newline(void) {
     bone_formatted_free(&formatted);
 }
 
+static void check_formats_to(const char *source, const char *expected);
+
 static void test_continuation_indentation(void) {
     static const char source_text[] =
         "module continuation\n"
@@ -270,6 +272,97 @@ static void test_continuation_indentation(void) {
     check_output(&formatted, expected);
     bone_diagnostics_free(&diagnostics);
     bone_formatted_free(&formatted);
+
+    /* A line that begins with a binary operator, or follows a line that ends
+       with one, continues an expression and is indented once more; what its
+       brackets enclose is indented from it, and their closing line returns
+       to it. Inside a bracket whose contents begin on its own line, the
+       bracket's level is enough. A unary `-` or `!` begins no continuation. */
+    check_formats_to(
+        "module continuation\n"
+        "function map<T, U>(list: List<T>, transform: function(T) -> U effects { pure })\n"
+        "-> List<U>\n"
+        "effects { pure }\n"
+        "ensures { length(result) == length(list)\n"
+        "&& true }\n"
+        "{\n"
+        "return []\n"
+        "}\n"
+        "function f(a: Int64, b: Int64) -> Bool {\n"
+        "let total = a +\n"
+        "b\n"
+        "let sum = g(a + b\n"
+        "+ total)\n"
+        "// a comment\n"
+        "let ok = total == 1\n"
+        "&& g(\n"
+        "a,\n"
+        ")\n"
+        "|| b > 0\n"
+        "if ok\n"
+        "&& b < 0 {\n"
+        "return false\n"
+        "}\n"
+        "return match a {\n"
+        "-1 => false\n"
+        "_ => !ok\n"
+        "}\n"
+        "}\n",
+        "module continuation\n"
+        "function map<T, U>(list: List<T>, transform: function(T) -> U effects { pure })\n"
+        "    -> List<U>\n"
+        "effects { pure }\n"
+        "ensures { length(result) == length(list)\n"
+        "    && true }\n"
+        "{\n"
+        "    return []\n"
+        "}\n"
+        "function f(a: Int64, b: Int64) -> Bool {\n"
+        "    let total = a +\n"
+        "        b\n"
+        "    let sum = g(a + b\n"
+        "        + total)\n"
+        "    // a comment\n"
+        "    let ok = total == 1\n"
+        "        && g(\n"
+        "            a,\n"
+        "        )\n"
+        "        || b > 0\n"
+        "    if ok\n"
+        "        && b < 0 {\n"
+        "            return false\n"
+        "        }\n"
+        "    return match a {\n"
+        "        -1 => false\n"
+        "        _ => !ok\n"
+        "    }\n"
+        "}\n");
+}
+
+/* A raw text literal's bytes are its value: lines inside it keep their
+   indentation and trailing spaces, whatever the code around it does. */
+static void test_raw_text_is_kept(void) {
+    check_formats_to(
+        "module raw\n"
+        "function f(x: Bool) -> Text effects { pure } {\n"
+        "if x {\n"
+        "return \"a\" +\n"
+        "R\"--(\n"
+        "  two  \n"
+        "\tthree)--\" +R\"(\\n)\"\n"
+        "}\n"
+        "return R\"()\"+[ 'a' ]\n"
+        "}\n",
+        "module raw\n"
+        "function f(x: Bool) -> Text effects { pure } {\n"
+        "    if x {\n"
+        "        return \"a\" +\n"
+        "            R\"--(\n"
+        "  two  \n"
+        "\tthree)--\" + R\"(\\n)\"\n"
+        "    }\n"
+        "    return R\"()\" + ['a']\n"
+        "}\n");
 }
 
 static void test_malformed_source_preserves_output(void) {
@@ -566,17 +659,46 @@ static void test_literal_pattern_formatting(void) {
     static const char source[] =
         "module patterns\nfunction choose(value:Int64,word:Text)->Int64{\n"
         "let found=word is\"add\"||value is - 1\n"
+        "let first=[value][0]is 1\n"
         "return match(value,word){\n(- 1,\"a\")=>0,\n(1_000,_)=>1,\nsome(-2)=>2\n- 3=>3 - 1\n-4=>4\n}\n}\n";
     static const char expected[] =
         "module patterns\n"
         "function choose(value: Int64, word: Text) -> Int64 {\n"
         "    let found = word is \"add\" || value is -1\n"
+        "    let first = [value][0] is 1\n"
         "    return match (value, word) {\n"
         "        (-1, \"a\") => 0,\n"
         "        (1_000, _) => 1,\n"
         "        some(-2) => 2\n"
         "        -3 => 3 - 1\n"
         "        -4 => 4\n"
+        "    }\n"
+        "}\n";
+    BoneFormatted formatted;
+    BoneDiagnostics diagnostics;
+    bone_formatted_init(&formatted);
+    bone_diagnostics_init(&diagnostics);
+    CHECK(format_text(source, &formatted, &diagnostics));
+    CHECK(!bone_diagnostics_has_errors(&diagnostics));
+    check_output(&formatted, expected);
+    check_second_pass(&formatted);
+    bone_diagnostics_free(&diagnostics);
+    bone_formatted_free(&formatted);
+}
+
+static void test_alternative_and_range_pattern_formatting(void) {
+    static const char source[] =
+        "module m\nfunction f(p:(Int64,Int64))->Int64{\nreturn match p{\n"
+        "(0,_)|(_,0)=>0,\n(1,_)\n|(_,1)=>1,\n(-3..0,2..- 1)=>3\n_=>2\n}\n}\n";
+    static const char expected[] =
+        "module m\n"
+        "function f(p: (Int64, Int64)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (0, _) | (_, 0) => 0,\n"
+        "        (1, _)\n"
+        "            | (_, 1) => 1,\n"
+        "        (-3 .. 0, 2 .. -1) => 3\n"
+        "        _ => 2\n"
         "    }\n"
         "}\n";
     BoneFormatted formatted;
@@ -632,6 +754,21 @@ static void check_formats_to(const char *source, const char *expected) {
     }
     bone_diagnostics_free(&diagnostics);
     bone_formatted_free(&formatted);
+}
+
+/* Binding tests and a bare `return`. */
+static void test_binding_test_and_bare_return_formatting(void) {
+    check_formats_to(
+        "module m\nfunction f(xs:List<Option<Int64>>)->(){\n"
+        "if get(xs,0)is some(some(x))&&x>0{return}\n"
+        "while get(xs,1) is some(y)decreases{1}{\nreturn\n}\n}\n",
+        "module m\n"
+        "function f(xs: List<Option<Int64>>) -> () {\n"
+        "    if get(xs, 0) is some(some(x)) && x > 0 { return }\n"
+        "    while get(xs, 1) is some(y) decreases { 1 } {\n"
+        "        return\n"
+        "    }\n"
+        "}\n");
 }
 
 /* Every list kind, each closed on a later line than its last item. */
@@ -924,6 +1061,58 @@ static void test_trailing_comma_on_unparsed_source_is_untouched(void) {
 }
 
 /* Lists, maps, indexing, `for` and quantifiers in canonical form. */
+/* Brackets opened on one line indent what follows them once, and the line
+   that closes them returns to the indentation of the line that opened them. */
+static void test_bracket_indentation(void) {
+    check_formats_to(
+        "module brackets\n"
+        "record Point {\n"
+        "    x: Int64,\n"
+        "}\n"
+        "function total(points: List<Point>) -> Int64 effects { pure } { return 0 }\n"
+        "function sample() -> Int64 effects { pure } {\n"
+        "return total([\n"
+        "Point { x = 1 },\n"
+        "Point {\n"
+        "x = 2,\n"
+        "},\n"
+        "])\n"
+        "}\n",
+        "module brackets\n"
+        "record Point {\n"
+        "    x: Int64,\n"
+        "}\n"
+        "function total(points: List<Point>) -> Int64 effects { pure } { return 0 }\n"
+        "function sample() -> Int64 effects { pure } {\n"
+        "    return total([\n"
+        "        Point { x = 1 },\n"
+        "        Point {\n"
+        "            x = 2,\n"
+        "        },\n"
+        "    ])\n"
+        "}\n");
+}
+
+/* A lambda passed as an argument indents its body once, and the call's
+   closing parenthesis returns to the line that opened it. */
+static void test_lambda_formatting(void) {
+    check_formats_to(
+        "module lambdas\n"
+        "function total(values: List<Int64>) -> Int64 effects { pure } {\n"
+        "return fold(values, 0, function(sum:Int64, value:Int64)->Int64 {\n"
+        "let doubled = value*2\n"
+        "sum + doubled\n"
+        "})\n"
+        "}\n",
+        "module lambdas\n"
+        "function total(values: List<Int64>) -> Int64 effects { pure } {\n"
+        "    return fold(values, 0, function(sum: Int64, value: Int64) -> Int64 {\n"
+        "        let doubled = value * 2\n"
+        "        sum + doubled\n"
+        "    })\n"
+        "}\n");
+}
+
 static void test_data_layer_formatting(void) {
     check_formats_to(
         "module   data\n"
@@ -1007,6 +1196,34 @@ static void test_data_layer_formatting(void) {
         "    }\n"
         "    return first + field\n"
         "}\n");
+    /* A `(` or `{` that begins a line begins a new statement, at the
+       statement's indentation; a call and a record literal keep their
+       bracket on the line of what they follow. */
+    check_formats_to(
+        "module places\n"
+        "record Point { x: Int64, y: Int64 }\n"
+        "function f(ys: Int64, y: Int64) -> (Int64, Int64) {\n"
+        "    var x = g(ys)\n"
+        "    let p = Point {  x = 1, y = 2 }\n"
+        "    x = y\n"
+        "        {\n"
+        "    x += 1\n"
+        "        }\n"
+        "    ys\n"
+        "      (1, 2)\n"
+        "}\n",
+        "module places\n"
+        "record Point { x: Int64, y: Int64 }\n"
+        "function f(ys: Int64, y: Int64) -> (Int64, Int64) {\n"
+        "    var x = g(ys)\n"
+        "    let p = Point { x = 1, y = 2 }\n"
+        "    x = y\n"
+        "    {\n"
+        "        x += 1\n"
+        "    }\n"
+        "    ys\n"
+        "    (1, 2)\n"
+        "}\n");
     /* The `inout` marker before an argument and before a method call. */
     check_formats_to(
         "module markers\n"
@@ -1038,21 +1255,59 @@ static void test_data_layer_formatting(void) {
         "    return total + count x in xs { x > 0 }\n"
         "}\n";
     check_formats_to(canonical, canonical);
-    /* A map quantifier's `(key, value)` header formats stably. Its spacing
-       after the quantifier word is not pinned here (see the report on
-       `all (k, v)` versus `all(k, v)`). */
-    BoneFormatted formatted;
-    BoneDiagnostics diagnostics;
-    bone_formatted_init(&formatted);
-    bone_diagnostics_init(&diagnostics);
-    CHECK(format_text(
+    /* A quantifier's header is spelled as a `for` loop's, with a space
+       before a tuple pattern, though its word is an identifier: `all(k)` is
+       still a call. `panic` hugs its parenthesized message like a call. */
+    check_formats_to(
         "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
-        "{ return all (k, v) in m { v > 0 } || count (k, _) in m { true } > 1 }\n",
-        &formatted, &diagnostics));
-    CHECK(!bone_diagnostics_has_errors(&diagnostics));
-    if (formatted.text != NULL) check_second_pass(&formatted);
-    bone_diagnostics_free(&diagnostics);
-    bone_formatted_free(&formatted);
+        "{ return all(k, v) in m { v > 0 } || count(k, _) in m { all(k) } > 1 }\n"
+        "function g(m: Map<Text, Int64>) -> Int64 {\n"
+        "    for(k, v) in m { if v < 0 { panic (\"negative\") } }\n"
+        "    return sum(_, v) in m { v }\n"
+        "}\n",
+        "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
+        "{ return all (k, v) in m { v > 0 } || count (k, _) in m { all(k) } > 1 }\n"
+        "function g(m: Map<Text, Int64>) -> Int64 {\n"
+        "    for (k, v) in m { if v < 0 { panic(\"negative\") } }\n"
+        "    return sum (_, v) in m { v }\n"
+        "}\n");
+}
+
+/* A line that begins by closing a bracket counts as the line that opened it,
+   so the `else` arm of an if-expression passed as an argument is indented as
+   its first arm is, and so is a second lambda after `}, `. */
+static void test_closing_line_indentation(void) {
+    check_formats_to(
+        "module arms\n"
+        "function g(a: Int64) -> Int64 effects { pure } {\n"
+        "return h(if a > 0 {\n"
+        "1\n"
+        "} else {\n"
+        "2\n"
+        "})\n"
+        "}\n"
+        "function k(xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "return both(function(x: Int64) -> Int64 {\n"
+        "x\n"
+        "}, function(x: Int64) -> Int64 {\n"
+        "x + 1\n"
+        "})\n"
+        "}\n",
+        "module arms\n"
+        "function g(a: Int64) -> Int64 effects { pure } {\n"
+        "    return h(if a > 0 {\n"
+        "        1\n"
+        "    } else {\n"
+        "        2\n"
+        "    })\n"
+        "}\n"
+        "function k(xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "    return both(function(x: Int64) -> Int64 {\n"
+        "        x\n"
+        "    }, function(x: Int64) -> Int64 {\n"
+        "        x + 1\n"
+        "    })\n"
+        "}\n");
 }
 
 int main(void) {
@@ -1062,6 +1317,7 @@ int main(void) {
     test_angle_canonicality();
     test_blank_line_collapse_and_final_newline();
     test_continuation_indentation();
+    test_raw_text_is_kept();
     test_malformed_source_preserves_output();
     test_embedded_nul_is_rejected();
     test_access_qualifiers();
@@ -1073,6 +1329,7 @@ int main(void) {
     test_tuple_formatting();
     test_nested_pattern_formatting();
     test_literal_pattern_formatting();
+    test_alternative_and_range_pattern_formatting();
     test_keyword_and_parenthesis_spacing();
     test_trailing_comma_added_to_multiline_lists();
     test_trailing_comma_removed_from_single_line_lists();
@@ -1082,6 +1339,10 @@ int main(void) {
     test_trailing_comma_on_unparsed_source_is_untouched();
     test_guard_and_typed_arm_formatting();
     test_data_layer_formatting();
+    test_bracket_indentation();
+    test_lambda_formatting();
+    test_closing_line_indentation();
+    test_binding_test_and_bare_return_formatting();
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

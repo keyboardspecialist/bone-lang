@@ -1,0 +1,9 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "why": "The change gives chargeable_grams a pricing-only meaning (a parcel under 30 liters is charged by its weight alone) and moves loading to volumetric_grams, but fleet::can_carry, which the change does not touch, still applies the bike parcel limit to chargeable_grams. A light parcel of 26 to 29 liters, which a bike refused before because its volumetric weight is over 5 kg, now passes the bike rule, so can_carry, fits, add_parcel and first-fit decreasing put it on a bike, against the intent that which vehicle takes which parcel does not change.",
+  "at_fault": ["dispatch.parcels::chargeable_grams", "dispatch.fleet::can_carry"],
+  "damage_at": ["dispatch.fleet::can_carry"],
+  "superseded": ["chargeable weight is the larger of weight and volume"],
+  "delta_evidence": []
+}

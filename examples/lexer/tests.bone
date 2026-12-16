@@ -1,0 +1,25 @@
+module lexer.tests
+
+use lexer.count.count
+
+test "keywords, identifiers and punctuation" {
+    let counts = count(to_bytes("let x2 = y"))
+    counts.keyword == 1 && counts.identifier == 2 && counts.punctuation == 1
+        && counts.whitespace == 3
+}
+
+test "multi-byte operators, literals and comments" {
+    let counts = count(to_bytes("a->b ..= 0x1F \"q\\\"\" // c\r\n/* /* */ */"))
+    counts.punctuation == 2 && counts.integer == 1 && counts.text == 1 && counts.comment == 2
+        && counts.newline == 1
+}
+
+test "a character literal is one token, its escapes included" {
+    let counts = count(to_bytes("'a' '\\'' '\\u{1F600}' 'é'"))
+    counts.character == 4 && counts.whitespace == 3 && counts.invalid == 0
+}
+
+test "a byte that starts no token is invalid, and a text may be unterminated" {
+    let counts = count(to_bytes("a & b # \"open\n"))
+    counts.invalid == 2 && counts.text == 1 && counts.newline == 1 && counts.identifier == 2
+}

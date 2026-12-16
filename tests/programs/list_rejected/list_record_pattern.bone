@@ -8,6 +8,6 @@ enum Holder {
 public function launch(a: Int64) -> Int64 effects { pure } {
     let holder = Holder.holds([a])
     return match holder {
-        holds(List { }) => 1
+        holds(List {}) => 1
     }
 }

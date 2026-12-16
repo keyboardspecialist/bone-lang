@@ -70,13 +70,6 @@
       "stderr": "map_rejected/empty_without_context.bone:5:13: error[BONE-TYPE-035]: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'\n"
     },
     {
-      "name": "entry_as_borrow_argument",
-      "program": "entry_as_borrow_argument.bone",
-      "status": 1,
-      "stdout": "",
-      "stderr": "map_rejected/entry_as_borrow_argument.bone:10:17: error[BONE-OWNERSHIP-004]: an element of a list or map cannot be borrowed: pass it by value\n"
-    },
-    {
       "name": "entry_as_inout_argument",
       "program": "entry_as_inout_argument.bone",
       "status": 1,
@@ -95,14 +88,14 @@
       "program": "for_one_name_over_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/for_one_name_over_map.bone:6:9: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "map_rejected/for_one_name_over_map.bone:6:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
       "name": "for_pair_over_list",
       "program": "for_pair_over_list.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/for_pair_over_list.bone:6:9: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "map_rejected/for_pair_over_list.bone:6:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "function_key",
@@ -122,7 +115,7 @@
       "program": "indexing_a_record.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/indexing_a_record.bone:8:12: error[BONE-TYPE-036]: only a list or a map can be indexed, but this value has type Pair\n"
+      "stderr": "map_rejected/indexing_a_record.bone:8:12: error[BONE-TYPE-036]: only a list, a map or bytes can be indexed, but this value has type Pair\n"
     },
     {
       "name": "list_element_then_entry",
@@ -184,7 +177,7 @@
       "program": "quantifier_one_name_over_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/quantifier_one_name_over_map.bone:5:12: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "map_rejected/quantifier_one_name_over_map.bone:5:12: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
       "name": "wrong_key_type",

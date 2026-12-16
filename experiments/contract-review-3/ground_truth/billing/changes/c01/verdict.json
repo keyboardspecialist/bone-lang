@@ -1,0 +1,8 @@
+{
+  "kind": "G4",
+  "verdict": "good",
+  "why": "days_overdue now returns zero for any invoice that is not open. late_fee and run_dunning drop their own is_open checks, which the new days_overdue makes redundant, with the same results; aging_row (open invoices only) and statements::invoice_row in another module are left untouched, and invoice_row's only difference is the intended one: a draft or void invoice is no longer printed as late, while written-off and paid ones were already not.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

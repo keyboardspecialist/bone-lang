@@ -1,0 +1,19 @@
+module selection.types
+
+/// A balance in cents, never negative.
+public type Cents = refined Int64 where self >= 0
+
+/// Who an account belongs to.
+public record Owner {
+    name: Text,
+}
+
+public record Account {
+    owner: Owner,
+    balance: Cents,
+}
+
+/// Not named by anything selected below.
+public record Ledger {
+    accounts: Int64,
+}

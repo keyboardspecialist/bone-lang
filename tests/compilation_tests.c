@@ -40,16 +40,14 @@ typedef struct {
 } SafeHost;
 
 static bool probe_host(void *context, const BoneIr *ir,
-    BoneIrCallableId operation, void *root,
-    const BoneInterpreterValue *private_source,
+    BoneIrCallableId operation, const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments, size_t argument_count,
     BoneInterpreterValue *result, BoneInterpreterHostFailure *failure) {
     HostProbe *probe = context;
     probe->invoked = true;
     probe->escaped = ir;
     (void)operation;
-    (void)root;
-    (void)private_source;
+    (void)receiver;
     (void)arguments;
     (void)argument_count;
     (void)result;
@@ -57,10 +55,11 @@ static bool probe_host(void *context, const BoneIr *ir,
     return false;
 }
 
-static bool safe_console(void *context, const BoneHostValue *arguments,
+static bool safe_console(void *context, uint64_t receiver, const BoneHostValue *arguments,
     size_t argument_count, BoneHostValue *result,
     BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     ++host->calls;
     if (host->fail_console) {
         static const char message[] = "console unavailable";
@@ -79,10 +78,11 @@ static bool safe_console(void *context, const BoneHostValue *arguments,
     return true;
 }
 
-static bool safe_configuration(void *context,
+static bool safe_configuration(void *context, uint64_t receiver,
     const BoneHostValue *arguments, size_t argument_count,
     BoneHostValue *result, BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     (void)failure;
     ++host->calls;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
@@ -93,10 +93,11 @@ static bool safe_configuration(void *context,
     return true;
 }
 
-static bool safe_wrong_result(void *context, const BoneHostValue *arguments,
+static bool safe_wrong_result(void *context, uint64_t receiver, const BoneHostValue *arguments,
     size_t argument_count, BoneHostValue *result,
     BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     (void)arguments;
     (void)failure;
     ++host->calls;
@@ -106,10 +107,11 @@ static bool safe_wrong_result(void *context, const BoneHostValue *arguments,
     return true;
 }
 
-static bool safe_alias_result(void *context, const BoneHostValue *arguments,
+static bool safe_alias_result(void *context, uint64_t receiver, const BoneHostValue *arguments,
     size_t argument_count, BoneHostValue *result,
     BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     (void)failure;
     ++host->calls;
     if (argument_count != 1) return false;
@@ -658,7 +660,7 @@ static void test_host_preflight_and_results(void) {
         "module unsupported_host\n"
         "capability Console { function write(value: Text) -> () "
         "effects { console.write<Self> } }\n"
-        "capability Unsupported { function pair() -> (Int64, Int64) "
+        "capability Unsupported { function pair() -> Map<Text, Int64> "
         "effects { unsupported.pair<Self> } }\n"
         "@entry public function launch(console: capability Console, "
         "unsupported: capability Unsupported) -> () "
@@ -726,8 +728,178 @@ static void test_host_preflight_and_results(void) {
     CHECK(bone_host_registry_bind_root(registry, 0));
     CHECK(bone_host_registry_allow(registry, 0, "count", safe_wrong_result, &host));
     CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_ERROR);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_TYPE_INVARIANT);
     bone_interpreter_result_free(&result);
+    bone_host_registry_free(registry);
+    bone_validated_ir_free(validated);
+}
+
+/* A host that serves Store: load(name) by name, and child, which mints. */
+typedef struct {
+    uint64_t receivers[8];
+    size_t calls;
+    BoneHostValue fields[4];
+    BoneHostValue items[2];
+    BoneHostValue error;
+    BoneHostValue name;
+} RaisingHost;
+
+static bool raising_load(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    RaisingHost *host = context;
+    (void)failure;
+    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) return false;
+    host->receivers[host->calls++ % 8] = receiver;
+    char mode = arguments[0].as.text.length == 0 ? '?' : arguments[0].as.text.bytes[0];
+    if (mode == 'a') {
+        /* [Item { name = "x", size = 3 }, Item { name = "y", size = 4 }] */
+        for (size_t index = 0; index < 2; ++index) {
+            host->fields[2 * index] = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT,
+                .as.text = {index == 0 ? "x" : "y", 1}};
+            host->fields[2 * index + 1] = (BoneHostValue){.kind = BONE_HOST_VALUE_INT64,
+                .as.integer = 3 + (int64_t)index};
+            host->items[index] = (BoneHostValue){.kind = BONE_HOST_VALUE_RECORD,
+                .as.aggregate = {0, &host->fields[2 * index], 2}};
+        }
+        *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST,
+            .as.aggregate = {0, host->items, 2}};
+        return true;
+    }
+    if (mode == 'e') {
+        /* An empty list, which the operation's ensures would reject. */
+        *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST};
+        return true;
+    }
+    /* b: Problem.missing(name); c: Problem.other, which its fails block does
+       not allow; d: an error of no declared type; t: an error of the wrong
+       shape. */
+    host->name = arguments[0];
+    host->error = mode == 'b'
+        ? (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM, .as.aggregate = {0, &host->name, 1}}
+        : mode == 't' ? (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT, .as.text = {"", 0}}
+        : (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM, .as.aggregate = {1, NULL, 0}};
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_FAILED,
+        .as.failed = {mode == 'd' ? 2 : 1, &host->error}};
+    return true;
+}
+
+static bool raising_child(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    RaisingHost *host = context;
+    (void)arguments;
+    (void)argument_count;
+    (void)failure;
+    host->receivers[host->calls++ % 8] = receiver;
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_CAPABILITY, .as.capability = {7}};
+    return true;
+}
+
+static void test_host_raised_failure(void) {
+    static const char source[] =
+        "module host_raises\n"
+        "enum Problem { missing(name: Text), other }\n"
+        "record Item { name: Text, size: Int64 }\n"
+        "capability Store {\n"
+        " function load(name: Text) -> List<Item>\n"
+        " effects { store.read<Self>, fails<Problem> }\n"
+        " ensures { length(result) > 0 }\n"
+        " fails { missing(_) }\n"
+        " function child(name: Text) -> capability Store\n"
+        " authority { result derives_from Self }\n"
+        " effects { store.read<Self>, fails<Problem> }\n"
+        "}\n"
+        "@entry public function launch(store: capability Store, mode: Text) -> Int64\n"
+        "effects { store.read<store>, fails<Problem> } {\n"
+        " let sub = try store.child(\"x\")\n"
+        " let items = try sub.load(mode) recover {\n"
+        "  missing(name) => { return 100 + byte_length(name) }\n"
+        "  other => { return 200 }\n"
+        " }\n"
+        " var total = 0\n"
+        " for item in items { total += item.size }\n"
+        " return total\n"
+        "}\n";
+    BoneCompilationSession *session = bone_compilation_create();
+    CHECK(bone_compilation_compile_text(session, "raises.bone", source)
+        == BONE_COMPILATION_SUCCEEDED);
+    BoneValidatedIr *validated = NULL;
+    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
+    bone_compilation_free(session);
+    if (validated == NULL) return;
+    BoneEntrypointParameterView store;
+    CHECK(bone_validated_ir_entrypoint_parameter_at(validated, 0, &store));
+    static const struct {
+        const char *mode;
+        BoneInterpreterCode code;
+        int64_t value;
+    } cases[] = {
+        {"a", BONE_INTERPRETER_OK, 7},
+        {"bee", BONE_INTERPRETER_OK, 103},
+        {"c", BONE_INTERPRETER_FAILS_VIOLATION, 0},
+        {"d", BONE_INTERPRETER_TYPE_INVARIANT, 0},
+        {"t", BONE_INTERPRETER_TYPE_INVARIANT, 0},
+        {"e", BONE_INTERPRETER_ENSURE_VIOLATION, 0},
+    };
+    for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        RaisingHost host = {0};
+        BoneHostRegistry *registry = bone_host_registry_create(validated);
+        CHECK(bone_host_registry_bind_root(registry, 0));
+        CHECK(bone_host_registry_allow(registry, 0, "child", raising_child, &host));
+        CHECK(bone_host_registry_allow(registry, 0, "load", raising_load, &host));
+        /* The capability child mints: its own grant. */
+        CHECK(bone_host_registry_allow_minted(registry, store.capability_definition, "load",
+            raising_load, &host));
+        const char *arguments[] = {cases[index].mode};
+        CHECK(bone_host_registry_bind_arguments(registry, arguments, 1)
+            == BONE_ARGUMENTS_BOUND);
+        BoneInterpreterRequest request = {0};
+        BoneInterpreterResult result;
+        bool returned = bone_validated_ir_interpret_entrypoint(validated, registry, &request,
+            &result);
+        CHECK(returned == (cases[index].code == BONE_INTERPRETER_OK));
+        CHECK(result.diagnostic.code == cases[index].code);
+        if (returned) CHECK(result.value.as.integer == cases[index].value);
+        /* child on the root, then load on what it minted. */
+        CHECK(host.calls == 2 && host.receivers[0] == 1 && host.receivers[1] == 7);
+        bone_interpreter_result_free(&result);
+        bone_host_registry_free(registry);
+    }
+
+    /* Without a grant for minted capabilities, load on one is not allowed. */
+    RaisingHost host = {0};
+    BoneHostRegistry *registry = bone_host_registry_create(validated);
+    CHECK(bone_host_registry_bind_root(registry, 0));
+    CHECK(bone_host_registry_allow(registry, 0, "child", raising_child, &host));
+    CHECK(bone_host_registry_allow(registry, 0, "load", raising_load, &host));
+    /* Only capabilities can be minted. */
+    CHECK(!bone_host_registry_allow_minted(registry, 0, "load", raising_load, &host));
+    const char *arguments[] = {"a"};
+    CHECK(bone_host_registry_bind_arguments(registry, arguments, 1) == BONE_ARGUMENTS_BOUND);
+    BoneInterpreterRequest request = {0};
+    BoneInterpreterResult result;
+    CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNBOUND_OPERATION);
+    bone_interpreter_result_free(&result);
+    bone_host_registry_free(registry);
+    bone_validated_ir_free(validated);
+
+    /* An error type that holds a map is not data a host can build. */
+    static const char map_error[] =
+        "module map_error\n"
+        "record Bad { counts: Map<Text, Int64> }\n"
+        "capability Store { function load() -> Int64 "
+        "effects { store.read<Self>, fails<Bad> } }\n"
+        "@entry public function launch(store: capability Store) -> Int64 "
+        "effects { store.read<store>, fails<Bad> } { return try store.load() }\n";
+    session = bone_compilation_create();
+    CHECK(bone_compilation_compile_text(session, "bad.bone", map_error)
+        == BONE_COMPILATION_SUCCEEDED);
+    validated = NULL;
+    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
+    bone_compilation_free(session);
+    registry = bone_host_registry_create(validated);
+    CHECK(bone_host_registry_bind_root(registry, 0));
+    CHECK(!bone_host_registry_allow(registry, 0, "load", raising_load, &host));
     bone_host_registry_free(registry);
     bone_validated_ir_free(validated);
 }
@@ -1106,13 +1278,13 @@ static void test_front_end_regressions(void) {
         "    if n > 0 { 1 }\n"
         "    return 0\n"
         "}\n",
-        "BONE-TYPE-008");
+        "BONE-TYPE-043");
     check_rejected(
         "module branches\n"
         "function value(n: Int64) -> Int64 effects { pure } {\n"
         "    if n > 0 { 1 }\n"
         "}\n",
-        "BONE-TYPE-008");
+        "BONE-TYPE-004");
 
     /* A loop that can repeat needs a termination measure unless its function
        declares the diverge effect. */
@@ -1279,6 +1451,110 @@ static void test_recursion_measures(void) {
         "BONE-CONTRACT-006");
 }
 
+#define RECURSION_TREES \
+    "module recursion\n" \
+    "enum Tree { leaf, node(left: Tree, right: Tree) }\n" \
+    "enum Wrap { leaf, one(inner: Wrap) }\n"
+
+/* What the wider rule for recursion without a measure still rejects
+   (specification, Recursion). */
+static void test_recursion_parts_rejected(void) {
+    /* Calls itself with its parameter unchanged: a cycle of calls that pass
+       a part that is not strict. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    if t is leaf { return 0 }\n"
+        "    return walk(t)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A `var` is never a part, even when bound to one. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    let node(l, _) = t else { return 0 }\n"
+        "    var next = l\n"
+        "    return walk(next)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A tuple built from parts is not a part. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(pair: (Tree, Tree)) -> Int64 effects { pure } {\n"
+        "    let node(l, r) = pair.0 else { return 0 }\n"
+        "    return 1 + walk((l, pair.1))\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A variant with two fields built from parts is not a part. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    let node(l, _) = t else { return 0 }\n"
+        "    return 1 + walk(Tree.node(l, Tree.leaf))\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A one-field variant around a one-field variant around a strict part
+       may be larger than the parameter. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(w: Wrap) -> Int64 effects { pure } {\n"
+        "    let one(inner) = w else { return 0 }\n"
+        "    return 1 + walk(Wrap.one(Wrap.one(inner)))\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function that may panic is not a helper. */
+    check_rejected(
+        RECURSION_TREES
+        "function first(t: Tree) -> Tree effects { panic } {\n"
+        "    if t is leaf { panic \"empty\" }\n"
+        "    return t\n"
+        "}\n"
+        "function walk(t: Tree) -> Int64 effects { panic } {\n"
+        "    let node(l, _) = first(t) else { return 0 }\n"
+        "    return 1 + walk(l)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function that may return a value it builds is not a helper. */
+    check_rejected(
+        RECURSION_TREES
+        "function first(t: Tree) -> Tree effects { pure } {\n"
+        "    return match t {\n"
+        "        leaf => Tree.node(Tree.leaf, Tree.leaf)\n"
+        "        _ => t\n"
+        "    }\n"
+        "}\n"
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    let node(l, _) = first(t) else { return 0 }\n"
+        "    return 1 + walk(l)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A `let`-bound `match` with an arm that completes with something other
+       than a part. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree, other: Tree) -> Int64 effects { pure } {\n"
+        "    let next = match t {\n"
+        "        node(l, _) => l\n"
+        "        leaf => other\n"
+        "    }\n"
+        "    if t is leaf { return 0 }\n"
+        "    return 1 + walk(next, other)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    /* A function on the caller's own cycle is not a helper there. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Tree effects { pure } {\n"
+        "    return match t {\n"
+        "        leaf => t\n"
+        "        node(l, _) => walk(walk(l))\n"
+        "    }\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+}
+
+#undef RECURSION_TREES
+
 /* Whether the session reported a diagnostic with this code whose message
    contains the given text. */
 static bool has_message(const BoneCompilationSession *session, const char *code,
@@ -1302,6 +1578,214 @@ static void check_rejected_with(const char *source, const char *code, const char
     bone_compilation_free(session);
 }
 
+#define LAMBDA_APPLY \
+    "module lambdas\n" \
+    "function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 " \
+    "effects { E } {\n" \
+    "    return f(x)\n" \
+    "}\n"
+
+/* Lambdas (specification, Lambdas): every type is written, captures are
+   read-only snapshots, capabilities stay out of them, and a lambda's effects
+   are inferred from its body unless written. */
+static void test_lambdas(void) {
+    check_tests_pass(
+        LAMBDA_APPLY
+        "function scaled(factor: Int64) -> function(Int64) -> Int64 effects { pure } "
+        "effects { pure } {\n"
+        "    return function(x: Int64) -> Int64 { x * factor }\n"
+        "}\n"
+        "function snapshot() -> Int64 effects { pure } {\n"
+        "    var base = 1\n"
+        "    let f = function(x: Int64) -> Int64 { x + base }\n"
+        "    base = 100\n"
+        "    return f(1)\n"
+        "}\n"
+        "test \"captured\" scaled(3)(2) == 6\n"
+        "test \"snapshot\" snapshot() == 2\n"
+        "test \"through a callback\" apply(function(x: Int64) -> Int64 { x + 1 }, 1) == 2\n"
+        "test \"prelude\" fold(map([1, 2, 3], function(x: Int64) -> Int64 { x * x }), 0, "
+        "function(sum: Int64, x: Int64) -> Int64 { sum + x }) == 14\n", 4);
+
+    /* Syntax: no name, typed parameters, a written result, no contracts. */
+    check_rejected_with(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function named(x: Int64) -> Int64 { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033", "lambda");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(x) -> Int64 { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(x: Int64) { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(x: Int64) -> Int64 requires { x > 0 } { x }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-PARSE-033");
+    check_rejected(
+        "module lambdas\n"
+        "function f(x: Int64) -> Int64 effects { pure }\n"
+        "ensures { map([1], function(y: Int64) -> Int64 { result }) == [x] }\n"
+        "{\n"
+        "    return x\n"
+        "}\n",
+        "BONE-CONTRACT-003");
+
+    /* A capture is read-only and cannot be lent as inout. */
+    check_rejected_with(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    var v = 1\n"
+        "    let g = function() -> Int64 {\n"
+        "        v = 2\n"
+        "        v\n"
+        "    }\n"
+        "    return g()\n"
+        "}\n",
+        "BONE-TYPE-025", "lambda");
+    check_rejected(
+        "module lambdas\n"
+        "function bump(x: inout Int64) -> Int64 effects { pure } {\n"
+        "    x += 1\n"
+        "    return x\n"
+        "}\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    var v = 1\n"
+        "    let g = function() -> Int64 { bump(inout v) }\n"
+        "    return g()\n"
+        "}\n",
+        "BONE-OWNERSHIP-004");
+    /* A lambda written beside an `inout` argument captures the value from
+       before the call. */
+    check_tests_pass(
+        "module lambdas\n"
+        "function both<effects E>(x: inout Int64, f: function() -> Int64 effects E) -> Int64 "
+        "effects { E } {\n"
+        "    x = 10\n"
+        "    return f()\n"
+        "}\n"
+        "function g() -> Int64 effects { pure } {\n"
+        "    var x = 1\n"
+        "    return both(inout x, function() -> Int64 { x }) * 100 + x\n"
+        "}\n"
+        "test \"captured before the call\" g() == 110\n", 1);
+
+    /* Capabilities are not captured, taken or returned. */
+    check_rejected_with(
+        "module lambdas\n"
+        "function f(console: capability Console) -> Int64 effects { console.write<console> } {\n"
+        "    let g = function() -> Int64 {\n"
+        "        console.write(\"x\")\n"
+        "        1\n"
+        "    }\n"
+        "    return g()\n"
+        "}\n",
+        "BONE-TYPE-042", "capability");
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let g = function(console: capability Console) -> Int64 { 1 }\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-TYPE-042");
+
+    /* Inferred effects must fit where the lambda goes; written ones bind. */
+    check_rejected(
+        "module lambdas\n"
+        "function call_pure(f: function(Int64) -> Int64 effects { pure }) -> Int64 "
+        "effects { pure } {\n"
+        "    return f(1)\n"
+        "}\n"
+        "function g() -> Int64 effects { panic } {\n"
+        "    return call_pure(function(x: Int64) -> Int64 {\n"
+        "        if x == 1 { panic \"no\" }\n"
+        "        x\n"
+        "    })\n"
+        "}\n",
+        "BONE-EFFECT-006");
+    check_rejected(
+        "module lambdas\n"
+        "function g() -> Int64 effects { panic } {\n"
+        "    let f = function(x: Int64) -> Int64 effects { pure } {\n"
+        "        if x == 1 { panic \"no\" }\n"
+        "        x\n"
+        "    }\n"
+        "    return f(1)\n"
+        "}\n",
+        "BONE-EFFECT-002");
+    check_rejected(
+        LAMBDA_APPLY
+        "function g() -> Int64 effects { pure } {\n"
+        "    return apply(function(x: Int64) -> Int64 {\n"
+        "        if x == 1 { panic \"no\" }\n"
+        "        x\n"
+        "    }, 1)\n"
+        "}\n",
+        "BONE-EFFECT-002");
+
+    /* Function types stay out of type arguments. */
+    check_rejected(
+        "module lambdas\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let fs = [function(y: Int64) -> Int64 { y }]\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-TYPE-032");
+
+    /* Recursion through a lambda: the lambda belongs to its function, so
+       recursion inside it needs the function's measure; an open callback adds
+       no edge, a value chosen from data does. */
+    check_rejected(
+        LAMBDA_APPLY
+        "function count(n: Int64) -> Int64 effects { panic } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return apply(function(m: Int64) -> Int64 { count(m - 1) + 1 }, n)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+    check_tests_pass(
+        LAMBDA_APPLY
+        "function count(n: Int64) -> Int64 effects { pure } decreases { n } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return apply(function(m: Int64) -> Int64 { count(m - 1) + 1 }, n)\n"
+        "}\n"
+        "function twice(x: Int64) -> Int64 effects { pure } {\n"
+        "    let inc = function(y: Int64) -> Int64 { y + 1 }\n"
+        "    return apply(inc, apply(function(y: Int64) -> Int64 { apply(inc, y) }, x))\n"
+        "}\n"
+        "test \"measured\" count(5) == 5\n"
+        "test \"nested callbacks\" twice(1) == 3\n", 2);
+    check_rejected(
+        "module lambdas\n"
+        "record R {\n"
+        "    f: function(R) -> Int64 effects { pure },\n"
+        "}\n"
+        "function apply<effects E>(f: function(R) -> Int64 effects E, x: R) -> Int64 "
+        "effects { E } {\n"
+        "    return f(x)\n"
+        "}\n"
+        "function spin(r: R) -> Int64 effects { pure } {\n"
+        "    return apply(r.f, r)\n"
+        "}\n"
+        "function start() -> Int64 effects { pure } {\n"
+        "    return spin(R { f = spin })\n"
+        "}\n",
+        "BONE-CONTRACT-006");
+}
+
 #define CLOCK_INTERFACE \
     "module interfaces\n" \
     "capability Clock {\n" \
@@ -1310,6 +1794,134 @@ static void check_rejected_with(const char *source, const char *code, const char
 
 /* A capability implements an interface by providing each of its operations
    with the same signature, no more effects and no extra `requires`. */
+#define DROPPED_PRELUDE \
+    "module dropped\n" \
+    "record Span { start: Int64, end: Int64 }\n" \
+    "function width(span: Span) -> Int64 effects { pure } { return span.end - span.start }\n" \
+    "function grow(span: inout Span) -> Int64 effects { pure } {\n" \
+    "    span.end += 1\n" \
+    "    return span.end\n" \
+    "}\n"
+
+/* A value nothing uses may be dropped when it is () or a call that passes
+   `inout` or has effects produced it (specification, Expressions and
+   statements); anything else is BONE-TYPE-043. */
+static void test_dropped_values(void) {
+    check_rejected_with(
+        DROPPED_PRELUDE
+        "function f(x: Int64) -> Int64 effects { pure } {\n"
+        "    var v = x\n"
+        "    v == 2\n"
+        "    return v\n"
+        "}\n",
+        "BONE-TYPE-043", "did you mean '='?");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: Span) -> Int64 effects { pure } {\n"
+        "    width(span)\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: Span) -> () effects { pure } {\n"
+        "    span.start\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: inout Span) -> () effects { pure } {\n"
+        "    if span.start > 0 { grow(inout span) } else { width(span) }\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: inout Span) -> () effects { pure } {\n"
+        "    match span.start { 0 => grow(inout span), _ => span.end }\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_tests_pass(
+        DROPPED_PRELUDE
+        "function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 "
+        "effects { E } {\n"
+        "    return f(x)\n"
+        "}\n"
+        "function risky(x: Int64) -> Int64 effects { panic } { return x }\n"
+        "function read(configuration: borrow capability Configuration) -> () "
+        "effects { configuration.read<configuration> } {\n"
+        "    configuration.read(\"key\")\n"
+        "}\n"
+        "function grown(span: Span) -> Int64 effects { panic } {\n"
+        "    var s = span\n"
+        "    let _ = width(s)\n"
+        "    risky(1)\n"
+        "    apply(function(x: Int64) -> Int64 { x }, 1)\n"
+        "    if s.start == 0 { grow(inout s) }\n"
+        "    match s.start { 0 => grow(inout s), _ => () }\n"
+        "    return s.end\n"
+        "}\n"
+        "test \"grown\" grown(Span { start = 0, end = 1 }) == 3\n", 1);
+}
+
+#define PLACES_PRELUDE \
+    "module places\n" \
+    "record Parser { at: Int64, log: Text }\n" \
+    "function bump(p: inout Parser) -> Int64 effects { pure } {\n" \
+    "    p.at += 1\n" \
+    "    return p.at\n" \
+    "}\n" \
+    "function put(p: inout Parser, value: Int64) -> () effects { pure } { p.at = value }\n" \
+    "function first(value: Int64, p: inout Parser) -> () effects { pure } { p.at = value }\n" \
+    "function both(p: inout Parser, at: inout Int64) -> () effects { pure } { at = 1 }\n" \
+    "function peek(p: inout Parser, q: borrow Parser) -> () effects { pure } { p.at = q.at }\n" \
+    "function log_of(p: borrow Parser) -> Text effects { pure } { return p.log }\n"
+
+/* Other arguments may read a place a call takes `inout` or `borrow`, wherever
+   they are written, but not change or move it (specification, Parameter
+   modes). */
+static void test_places_a_call_takes(void) {
+    check_tests_pass(
+        PLACES_PRELUDE
+        "function reads() -> Int64 effects { pure } {\n"
+        "    var p = Parser { at = 1, log = \"\" }\n"
+        "    put(inout p, p.at + 10)\n"
+        "    first(p.at * 2, inout p)\n"
+        "    put(inout p, length(log_of(p)) + p.at + 1)\n"
+        "    return p.at\n"
+        "}\n"
+        "test \"reads see the value before the call\" reads() == 23\n", 1);
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { put(inout p, bump(inout p)) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { first(bump(inout p), inout p) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { both(inout p, inout p.at) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } { peek(inout p, p) }\n",
+        "BONE-OWNERSHIP-002");
+    check_rejected(PLACES_PRELUDE
+        "function f(p: inout Parser) -> () effects { pure } {\n"
+        "    put(inout p, {\n"
+        "        p.at = 3\n"
+        "        4\n"
+        "    })\n"
+        "}\n",
+        "BONE-OWNERSHIP-003");
+    check_rejected(
+        "module places\n"
+        "capability Token { function read() -> Int64 effects { pure } }\n"
+        "record Holder { token: capability Token, count: Int64 }\n"
+        "function keep(h: inout Holder, token: capability Token) -> () effects { pure } {}\n"
+        "function f(h: Holder) -> () effects { pure } {\n"
+        "    var held = h\n"
+        "    keep(inout held, held.token)\n"
+        "}\n",
+        "BONE-OWNERSHIP-003");
+}
+
 static void test_capability_interfaces(void) {
     check_rejected_with(
         CLOCK_INTERFACE
@@ -1717,6 +2329,7 @@ int main(void) {
     test_safe_host_registry();
     test_root_specific_allowlist();
     test_host_preflight_and_results();
+    test_host_raised_failure();
     test_invalid_arguments_and_state();
     test_source_bytes_validation_and_retry();
     test_paths_and_scopes();
@@ -1725,8 +2338,12 @@ int main(void) {
     test_data_layer();
     test_collections_and_iteration();
     test_recursion_measures();
+    test_recursion_parts_rejected();
+    test_lambdas();
     test_method_contracts();
     test_capability_interfaces();
+    test_dropped_values();
+    test_places_a_call_takes();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

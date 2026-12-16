@@ -1,0 +1,30 @@
+module programs.files_wrapper_propagates
+
+capability Notes from directory: capability Directory {
+    function save(name: Text, text: Text) -> ()
+    effects { filesystem.write<Self>, fails<FileError> } {
+        try directory.write_text(name + ".txt", text)
+    }
+
+    function load(name: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> } {
+        return try directory.read_text(name + ".txt")
+    }
+}
+
+@entry
+public function launch(out: capability Directory, console: capability Console) -> ()
+effects { filesystem.read<out>, filesystem.write<out>, console.write<console>, fails<FileError> } {
+    let notes = Notes { directory = out }
+    try notes.save("first", "kept\n")
+    console.write(try notes.load("first"))
+    let missing = try notes.load("second") recover {
+        not_found(path) => "recovered not_found(" + path + ")\n"
+        error: FileError => { fail error }
+    }
+    console.write(missing)
+    try notes.save("absent/third", "x") recover {
+        not_found(path) => { console.write("recovered not_found(" + path + ")\n") }
+        error: FileError => { fail error }
+    }
+}

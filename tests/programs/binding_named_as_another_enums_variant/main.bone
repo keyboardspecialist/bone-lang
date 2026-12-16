@@ -1,0 +1,40 @@
+module programs.binding_named_as_another_enums_variant
+
+enum Token {
+    word(text: Text),
+    error(at: Int64),
+}
+
+enum Outcome {
+    done(value: Int64),
+    failed(error: Text),
+}
+
+/// A binding collides only with a variant of the enum at its own position:
+/// `error` binds a Text and an Int64 here although Token has a variant `error`.
+function describe(outcome: Option<Outcome>) -> Text effects { pure } {
+    return match outcome {
+        some(failed(error)) => "failed: " + error
+        some(done(error)) => "done: " + to_text(error)
+        none => "none"
+    }
+}
+
+/// Where the position holds a Token, `error(at)` is the variant of Token.
+function position(token: Option<Token>) -> Int64 effects { pure } {
+    return match token {
+        some(error(at)) => at
+        some(word(_)) => 0
+        none => 0 - 1
+    }
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    console.write(describe(Option.some(Outcome.failed("disk"))) + "\n")
+    console.write(describe(Option.some(Outcome.done(3))) + "\n")
+    console.write(describe(Option.none) + "\n")
+    console.write(to_text(position(Option.some(Token.error(12)))) + "\n")
+    return 0
+}

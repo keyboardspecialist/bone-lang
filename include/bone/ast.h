@@ -63,6 +63,11 @@ typedef enum {
     /* `base with { field = value, ... }`: a copy of the record `base` with
        the named fields replaced. */
     BONE_EXPR_RECORD_UPDATE,
+    /* `function(x: Int64) -> Int64 { ... }`: an anonymous function. Its
+       parameters, result, effects and body are those of the item it names
+       (BoneSyntaxItem.is_lambda), which the parser adds after the
+       declaration the lambda is written in. */
+    BONE_EXPR_LAMBDA,
 } BoneExprKind;
 
 /*
@@ -127,12 +132,15 @@ typedef struct {
             BoneExprId else_branch;
         } if_expr;
         /* `value is pattern` is a match with is_test set and two arms:
-           the pattern, which binds no names, with the value true, then `_`
-           with false. */
+           the pattern with the value true, then `_` with false. A test
+           whose pattern binds names (`binds`) is a binding test: the
+           conjuncts written after it in an `&&` chain are conjoined to the
+           value of its first arm, so they see its names. */
         struct {
             BoneExprId scrutinee;
             BoneMatchArmId first_arm;
             bool is_test;
+            bool binds;
         } match_expr;
         struct {
             BoneStatementId first_statement;
@@ -145,6 +153,8 @@ typedef struct {
             bool has_recover;
         } try_expr;
         BoneExprId old_expression;
+        /* The lambda's item. */
+        size_t lambda_item;
         /* The elements of a list in written order, or for a map its keys
            and values alternating, a key before its value. */
         struct {
@@ -199,10 +209,16 @@ typedef struct {
     BoneSpan span;
     BoneStatementId next;
     union {
+        /* `let name = value`, or with a pattern in place of the name,
+           `let (a, b) = value`: then `pattern` is set and `name` is empty;
+           otherwise `pattern` is BONE_AST_NONE. `let p = value else { … }`
+           sets `else_block`, which runs when the value does not match. */
         struct {
             BoneSpan name;
             BoneExprId value;
             BoneTypeId type_id;
+            BonePatternId pattern;
+            BoneExprId else_block;
         } let_statement;
         struct {
             BoneExprId target;
@@ -321,6 +337,12 @@ typedef enum {
     BONE_PATTERN_INTEGER,
     /* A Text literal, `"add"`: span covers the quotes. */
     BONE_PATTERN_TEXT,
+    /* Alternatives, `p | q`: the children are the alternatives in order. */
+    BONE_PATTERN_OR,
+    /* An Int64 range, `0 .. 10` or `'a' ..= 'z'`: two BONE_PATTERN_INTEGER
+       children, the low bound and the high bound, which the range includes
+       when bool_value is set (`..=`) and does not include otherwise. */
+    BONE_PATTERN_RANGE,
 } BonePatternKind;
 
 typedef struct {

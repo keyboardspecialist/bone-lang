@@ -1,0 +1,231 @@
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
+@@ -18,9 +18,10 @@
+ use billing.invoices.Status
+ use billing.invoices.balance_due
+ use billing.invoices.build_invoice
++use billing.invoices.credit_exposure
+ use billing.invoices.credit_invoice
+-use billing.invoices.exposure
+ use billing.invoices.fee_invoice
++use billing.invoices.fees_owed
+ use billing.invoices.find_invoice
+ use billing.invoices.format_number
+ use billing.invoices.issue
+@@ -71,6 +72,7 @@
+ use billing.pricing.simple_product
+ use billing.pricing.unit_price
+ use billing.pricing.with_break
++use billing.statements.account_lines
+ use billing.statements.aging_table
+ use billing.statements.invoice_detail
+ use billing.statements.reminder_line
+@@ -109,6 +111,8 @@
+     aging(day: Int64),
+     /// `statement CUSTOMER DAY`
+     statement(customer: Text, day: Int64),
++    /// `account CUSTOMER DAY`
++    account(customer: Text, day: Int64),
+     /// `show NUMBER`
+     show(number: Int64),
+     /// `trial`
+@@ -300,8 +304,14 @@
+                 commands += [Command.aging(day)]
+             }
+             index += 2
+-        } else if word == "statement" {
+-            commands += [Command.statement(try word_at(words, index + 1), try number_at(words, index + 2))]
++        } else if word == "statement" || word == "account" {
++            let customer = try word_at(words, index + 1)
++            let day = try number_at(words, index + 2)
++            if word == "statement" {
++                commands += [Command.statement(customer, day)]
++            } else {
++                commands += [Command.account(customer, day)]
++            }
+             index += 3
+         } else if word == "trial" {
+             commands += [Command.trial]
+@@ -431,7 +441,8 @@
+ }
+ 
+ /// Builds and issues customer's invoice on day, posts it, and uses any
+-/// credit the customer holds on it.
++/// credit the customer holds on it. The credit check counts what the
++/// customer owes for goods; late fees they owe do not count.
+ function invoice_command(books: inout Books, customer_id: Text, day: Int64, lines: List<(Text, Int64)>, codes: List<Text>) -> Text
+ effects { fails<InvoiceError> }
+ requires { consistent(books) }
+@@ -454,7 +465,7 @@
+     let order = try order_of(lines)
+     let number = next_number(books.invoices)
+     let draft = try build_invoice(number, customer, books.catalog, books.policy, books.taxes, order, promos, day)
+-    let issued = try issue(draft, customer, exposure(books.invoices, customer_id))
++    let issued = try issue(draft, customer, credit_exposure(books.invoices, customer_id))
+     books.invoices[number] = issued
+     record_entry(inout books, day, "invoice " + format_number(number), invoice_postings(issued))
+     var text = "issued " + format_number(number) + " to " + customer_id + " total " + format_cents(issued.value.total.value) + " due day " + to_text(issued.value.due_day)
+@@ -683,6 +694,18 @@
+                 }
+             }
+             return statement(found, books.invoices, books.payments, credit_of(books.credits, customer).value, day)
++        }
++        account(customer, day) => {
++            if day < 0 || day > 1_000_000 {
++                return ["rejected account: day " + to_text(day) + " is too late"]
++            }
++            let found = try find_customer(books.customers, customer) recover {
++                known: Customer => known
++                error: CustomerError => {
++                    return ["rejected account: " + explain_customer(error)]
++                }
++            }
++            return account_lines(found, credit_exposure(books.invoices, customer), fees_owed(books.invoices, customer), credit_of(books.credits, customer).value, day)
+         }
+         show(number) => {
+             return try find_invoice(books.invoices, number) recover {
+diff -ruN before/customers.bone after/customers.bone
+--- before/customers.bone
++++ after/customers.bone
+@@ -94,6 +94,25 @@
+ {
+ }
+ 
++/// How much more customer may be invoiced when they already owe exposure:
++/// what is left of their credit limit, or nothing for a customer on hold
++/// or one who already owes their limit or more.
++public function available_credit(customer: Customer, exposure: Int64) -> Int64
++effects { pure }
++requires { exposure >= 0 && exposure <= 1_000_000_000_000 }
++ensures {
++    result >= 0 && result <= customer.value.credit_limit.value
++    !customer.value.on_hold || result == 0
++    customer.value.on_hold || exposure + result >= customer.value.credit_limit.value
++}
++{
++    let limit = customer.value.credit_limit.value
++    if customer.value.on_hold || exposure >= limit {
++        return 0
++    }
++    return limit - exposure
++}
++
+ /// Puts the customer with id on hold, or takes them off it.
+ public function set_hold(directory: inout Map<Text, Customer>, id: Text, hold: Bool) -> ()
+ effects { fails<CustomerError> }
+diff -ruN before/invoices.bone after/invoices.bone
+--- before/invoices.bone
++++ after/invoices.bone
+@@ -434,6 +434,39 @@
+     return owed
+ }
+ 
++/// What customer owes on open invoices for goods, which is what their credit
++/// limit is checked against. Late fee invoices are left out: a fee must not
++/// stop a customer from ordering.
++public function credit_exposure(invoices: Map<Int64, Invoice>, customer: Text) -> Int64
++effects { pure }
++ensures {
++    result == sum (_, invoice) in invoices { if invoice.value.customer == customer && is_open(invoice) && !is_fee_invoice(invoice) { balance_due(invoice) } else { 0 } }
++    result + fees_owed(invoices, customer) == exposure(invoices, customer)
++}
++{
++    var owed = 0
++    for (_, invoice) in invoices {
++        if invoice.value.customer == customer && is_open(invoice) && !is_fee_invoice(invoice) {
++            owed += balance_due(invoice)
++        }
++    }
++    return owed
++}
++
++/// What customer owes on open late fee invoices.
++public function fees_owed(invoices: Map<Int64, Invoice>, customer: Text) -> Int64
++effects { pure }
++ensures { result == sum (_, invoice) in invoices { if invoice.value.customer == customer && is_open(invoice) && is_fee_invoice(invoice) { balance_due(invoice) } else { 0 } } }
++{
++    var owed = 0
++    for (_, invoice) in invoices {
++        if invoice.value.customer == customer && is_open(invoice) && is_fee_invoice(invoice) {
++            owed += balance_due(invoice)
++        }
++    }
++    return owed
++}
++
+ /// Whether invoice charges a late fee rather than goods.
+ public function is_fee_invoice(invoice: Invoice) -> Bool
+ effects { pure }
+diff -ruN before/statements.bone after/statements.bone
+--- before/statements.bone
++++ after/statements.bone
+@@ -9,10 +9,12 @@
+ use billing.collections.days_overdue
+ use billing.collections.level_name
+ use billing.customers.Customer
++use billing.customers.available_credit
+ use billing.invoices.Invoice
+ use billing.invoices.Status
+ use billing.invoices.balance_due
+ use billing.invoices.due_before
++use billing.invoices.fees_owed
+ use billing.invoices.format_number
+ use billing.invoices.status_name
+ use billing.ledger.TrialBalance
+@@ -122,7 +124,8 @@
+ 
+ /// customer's statement on today: their invoices other than drafts and
+ /// void ones, the one that falls due first first; their payments; their
+-/// aging; credit on account; and the amount due.
++/// aging; the late fees among what is due, when there are any; credit on
++/// account; and the amount due.
+ public function statement(customer: Customer, invoices: Map<Int64, Invoice>, payments: List<Payment>, credit: Int64, today: Int64) -> List<Text>
+ effects { pure }
+ requires {
+@@ -168,6 +171,10 @@
+     }
+     let row = aging_row(invoices, fields.id, today)
+     lines += ["aging current " + format_cents(row.value.current) + " | 1-30 " + format_cents(row.value.days_1_30) + " | 31-60 " + format_cents(row.value.days_31_60) + " | 61-90 " + format_cents(row.value.days_61_90) + " | 90+ " + format_cents(row.value.over_90)]
++    let fees = fees_owed(invoices, fields.id)
++    if fees > 0 {
++        lines += ["late fees included " + format_cents(fees)]
++    }
+     lines += ["credit on account " + format_cents(credit)]
+     let due = row.value.total - credit
+     if due > 0 {
+@@ -175,6 +182,34 @@
+     } else {
+         lines += ["amount due 0.00"]
+     }
++    return lines
++}
++
++/// customer's credit position on today: what they owe for goods, which is
++/// what their credit limit is checked against, what they owe in late fees,
++/// which is not, how much more they may be invoiced, and the credit they
++/// hold.
++public function account_lines(customer: Customer, goods: Int64, fees: Int64, credit: Int64, today: Int64) -> List<Text>
++effects { pure }
++requires {
++    goods >= 0 && goods <= 1_000_000_000_000
++    fees >= 0 && fees <= 1_000_000_000_000
++    credit >= 0 && credit <= 100_000_000_000
++}
++ensures { length(result) == 6 }
++{
++    let fields = customer.value
++    var lines = ["ACCOUNT " + fields.name + " (" + fields.id + ") on " + format_day(today)]
++    lines += [pad_right("owed for goods", 20) + money_column(goods)]
++    lines += [pad_right("owed in late fees", 20) + money_column(fees)]
++    lines += [pad_right("credit limit", 20) + money_column(fields.credit_limit.value)]
++    let room = available_credit(customer, goods)
++    if fields.on_hold {
++        lines += [pad_right("available", 20) + money_column(room) + "  on hold"]
++    } else {
++        lines += [pad_right("available", 20) + money_column(room)]
++    }
++    lines += [pad_right("credit on account", 20) + money_column(credit)]
+     return lines
+ }
+ 

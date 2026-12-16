@@ -1,0 +1,2 @@
+checking 3 items
+bone: runtime error [BONE-RUNTIME-PANIC] error_console_then_panic/main.bone:8:9: too many items

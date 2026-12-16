@@ -1,0 +1,9 @@
+module core
+
+public record Visible {
+    value: Int64,
+}
+
+record Hidden {
+    value: Int64,
+}

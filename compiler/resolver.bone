@@ -1,0 +1,758 @@
+module resolver
+
+use lexer.Diagnostic
+use load.{Build, Located, Package, Source}
+use resolved.{
+    DeclarationKind,
+    Declared,
+    Local,
+    Reference,
+    Resolution,
+    Role,
+    Target,
+}
+use syntax.{
+    Annotation,
+    Clause,
+    Declaration,
+    GenericParameter,
+    Item,
+    Pattern,
+    Span,
+    Visibility,
+    type_span,
+}
+
+/// A name declared in a body, visible until the scope it is declared in
+/// closes; depth is that scope's.
+record Binding { name: Text, local: Int64, depth: Int64 }
+
+/// One name a `use` line imports, and the declaration it imports, or -1.
+record Imported { spelling: Text, span: Span, target: Int64 }
+
+/// A lambda whose body is being resolved: the bindings below boundary are
+/// those of the bodies around it, and a name found among them is captured.
+record Enclosing { lambda: Int64, boundary: Int64 }
+
+/// A capture: the local inner of a lambda copies the local outer.
+record Capture { lambda: Int64, outer: Int64, inner: Int64 }
+
+/// The state of the resolver, as the fields of the C resolver's
+/// (`src/hir.c`).
+record Resolver {
+    sources: List<Source>,
+    packages: List<Package>,
+    packaged: Bool,
+    /// The index of the prelude among the sources.
+    prelude: Int64,
+    /// Each source's module path, its components joined by `.`.
+    modules: List<Text>,
+    /// What two sources share when they are in one module of one package.
+    scopes: List<Text>,
+    declarations: List<Declared>,
+    /// The tree of each declaration that is not a lambda, by its index.
+    trees: List<Declaration>,
+    /// The declarations that are not lambdas by name, in order.
+    named: Map<Text, List<Int64>>,
+    /// Each source's imports, in the order of its `use` lines.
+    imports: List<List<Imported>>,
+    locals: List<Local>,
+    references: List<Reference>,
+    /// The errors of the passes before the bodies, those of the effect rows
+    /// of function types, and those of the bodies, which the C resolver
+    /// reports in that order.
+    diagnostics: List<Located>,
+    tails: List<Located>,
+    body_diagnostics: List<Located>,
+    // What is being resolved.
+    source: Int64,
+    /// The declaration whose types and bodies are resolved.
+    top: Int64,
+    /// The declaration or lambda whose body is resolved.
+    owner: Int64,
+    generics: List<GenericParameter>,
+    /// In a trait or an implementation, where `Self` names a type.
+    self_type: Bool,
+    /// The refined type whose predicate is resolved, where `self` names its
+    /// value; else -1.
+    refinement: Int64,
+    /// Resolving the error of a `fails` guard line, for the wording of an
+    /// unresolved name there.
+    fails_error: Bool,
+    bindings: List<Binding>,
+    bound: Int64,
+    depth: Int64,
+    loops: Int64,
+    /// The patterns of the match arms whose guard or value is resolved,
+    /// innermost last.
+    arms: List<Pattern>,
+    arm_count: Int64,
+    lambdas: List<Enclosing>,
+    lambda_count: Int64,
+    captures: List<Capture>,
+    /// The locals of the current declaration's parameters, by where they are
+    /// declared: a parameter bound again, for each contract condition and
+    /// for the body, is the same local.
+    parameters: List<(Int64, Int64)>,
+}
+
+/// The declarations that are not lambdas named name, in order.
+function declarations_named(r: Resolver, name: Text) -> List<Int64> effects { pure } {
+    return match get(r.named, name) {
+        some(ids) => ids
+        none => []
+    }
+}
+
+/// The text of span in the current source.
+function text_of(r: Resolver, span: Span) -> Text effects { pure } {
+    return slice(r.sources[r.source].text, span.start, span.end)
+}
+
+/// Records an error of the passes before the bodies.
+function report(r: inout Resolver, source: Int64, start: Int64, code: Text, message: Text) -> ()
+effects { pure }
+{
+    r.diagnostics += [Located { source, diagnostic = Diagnostic { code, start, message } }]
+}
+
+/// Resolves the names of a build as `bone check` does before it checks
+/// types: the declarations and their identities, the imports, the types, and
+/// the names in every body. The diagnostics are the C resolver's, in its
+/// order.
+public function resolve(build: Build) -> Resolution effects { pure } {
+    var modules: List<Text> = []
+    var scopes: List<Text> = []
+    var imports: List<List<Imported>> = []
+    for source in build.sources {
+        let module_name = join(map(source.file.module_path, function(span: Span) -> Text effects { pure } {
+            slice(source.text, span.start, span.end)
+        }), ".")
+        modules += [module_name]
+        scopes += [to_text(source.package) + " " + module_name]
+        imports += [[]]
+    }
+    var r = Resolver {
+        sources = build.sources,
+        packages = build.packages,
+        packaged = build.packaged,
+        prelude = length(build.sources) - 1,
+        modules,
+        scopes,
+        declarations = [],
+        trees = [],
+        named = [:],
+        imports,
+        locals = [],
+        references = [],
+        diagnostics = [],
+        tails = [],
+        body_diagnostics = [],
+        source = 0,
+        top = 0,
+        owner = 0,
+        generics = [],
+        self_type = false,
+        refinement = -1,
+        fails_error = false,
+        bindings = [],
+        bound = 0,
+        depth = 0,
+        loops = 0,
+        arms = [],
+        arm_count = 0,
+        lambdas = [],
+        lambda_count = 0,
+        captures = [],
+        parameters = [],
+    }
+    check_modules(inout r)
+    collect(inout r)
+    if r.packaged { resolve_imports(inout r) }
+    check_generics(inout r)
+    resolve_traits(inout r)
+    resolve_bounds(inout r)
+    for index in 0 .. length(r.trees) { resolve_declaration(inout r, index) }
+    return Resolution {
+        declarations = r.declarations,
+        locals = r.locals,
+        references = r.references,
+        diagnostics = r.diagnostics + r.tails + r.body_diagnostics,
+    }
+}
+
+/// The index of the dependency of package whose name is name, or -1.
+function dependency(r: Resolver, package: Int64, name: Text) -> Int64 effects { pure } {
+    if package < 0 || package >= length(r.packages) { return -1 }
+    for (named, target) in r.packages[package].dependencies {
+        if named == name { return target }
+    }
+    return -1
+}
+
+/// A module may not be named as the prelude is, nor begin with the name of a
+/// dependency of its package.
+function check_modules(r: inout Resolver) -> () effects { pure } {
+    for index in 0 .. r.prelude {
+        let path = r.sources[index].file.module_path
+        if length(path) == 0 { continue }
+        let at = path[0].start
+        if r.modules[index] == r.modules[r.prelude] {
+            report(inout r, index, at, "BONE-RESOLVE-013", "module name is reserved for the standard prelude")
+        }
+        let first = slice(r.sources[index].text, path[0].start, path[0].end)
+        if dependency(r, r.sources[index].package, first) >= 0 {
+            report(inout r, index, at, "BONE-RESOLVE-015",
+                "module path begins with the name of a dependency of its package")
+        }
+    }
+}
+
+// Declarations.
+
+/// The argument of the first annotation named name, or none.
+function annotation(source: Source, annotations: List<Annotation>, name: Text) -> Option<Span>
+effects { pure }
+{
+    for written in annotations {
+        if slice(source.text, written.name.start, written.name.end) == name {
+            return match written.argument {
+                some(argument) => Option.some(argument)
+                none => Option.some(written.name)
+            }
+        }
+    }
+    return Option.none
+}
+
+/// What a declaration declares, and where its name is.
+function kind_and_name(source: Source, declaration: Declaration) -> (DeclarationKind, Span)
+effects { pure }
+{
+    return match declaration.item {
+        record_item(name, _, _) | intrinsic_type(name, _) => (DeclarationKind.record_, name)
+        enum_item(name, _, _) => (DeclarationKind.enum_, name)
+        type_item(name, _, _) => (DeclarationKind.type_, name)
+        capability_item(name, _, _, _) => (DeclarationKind.capability_, name)
+        trait_item(name, _) => (DeclarationKind.trait_, name)
+        implementation_item(trait_name, target, _) => {
+            // From the keyword to the end of the type, as the C parser
+            // names an implementation.
+            var start = trait_name.start
+            while start > 0 && source.bytes[start - 1] is ' ' | '\t' | '\r' | '\n'
+            decreases { start } {
+                start -= 1
+            }
+            (DeclarationKind.implementation_,
+                Span { start = start - byte_length("implementation"), end = type_span(target).end })
+        }
+        function_item(declared) => (DeclarationKind.function_, declared.name)
+        test_item(label, _) => (DeclarationKind.test_, label)
+    }
+}
+
+function kind_name(kind: DeclarationKind) -> Text effects { pure } {
+    return match kind {
+        record_ => "record"
+        enum_ => "enum"
+        type_ => "type"
+        capability_ => "capability"
+        trait_ => "trait"
+        implementation_ => "implementation"
+        function_ => "function"
+        test_ => "test"
+    }
+}
+
+/// The bytes of span without layout and comments, as the C compiler compares
+/// paths and names.
+function normalized(source: Source, span: Span) -> Text effects { pure } {
+    let bytes = source.bytes
+    var kept: Bytes = []
+    var at = span.start
+    while at < span.end decreases { span.end - at } {
+        let byte = bytes[at]
+        if byte is ' ' | '\t' | '\r' | '\n' {
+            at += 1
+        } else if byte == '/' && at + 1 < span.end && bytes[at + 1] == '/' {
+            while at < span.end && !(bytes[at] is '\r' | '\n') decreases { span.end - at } { at += 1 }
+        } else if byte == '/' && at + 1 < span.end && bytes[at + 1] == '*' {
+            at += 2
+            var nested = 1
+            while at < span.end && nested > 0 decreases { span.end - at } {
+                if at + 1 < span.end && bytes[at] == '/' && bytes[at + 1] == '*' {
+                    nested += 1
+                    at += 2
+                } else if at + 1 < span.end && bytes[at] == '*' && bytes[at + 1] == '/' {
+                    nested -= 1
+                    at += 2
+                } else {
+                    at += 1
+                }
+            }
+        } else {
+            kept += [byte]
+            at += 1
+        }
+    }
+    let some(text) = to_text(kept) else { return "" }
+    return text
+}
+
+/// The value of a text literal: its bytes, with escapes and the layout of a
+/// raw text read as the C lexer reads them.
+public function text_value(source: Source, span: Span) -> Text effects { pure } {
+    let bytes = source.bytes
+    var value: Bytes = []
+    if bytes[span.start] == 'R' {
+        var open = span.start + 2
+        while open < span.end && bytes[open] != '(' decreases { span.end - open } { open += 1 }
+        let size = open - (span.start + 2)
+        let end = if span.end >= open + size + 3 { span.end - size - 2 } else { open }
+        var at = open + 1
+        while at < end decreases { end - at } {
+            if bytes[at] == '\r' {
+                if at + 1 < end && bytes[at + 1] == '\n' { at += 1 }
+                value += ['\n']
+            } else {
+                value += [bytes[at]]
+            }
+            at += 1
+        }
+    } else {
+        let end = span.end - 1
+        var at = span.start + 1
+        while at < end decreases { end - at } {
+            if bytes[at] == '\\' && at + 1 < end {
+                let escaped = bytes[at + 1]
+                if escaped is 'n' | 'r' | 't' | '\\' | '"' | '\'' {
+                    value += [match escaped {
+                        'n' => '\n'
+                        'r' => '\r'
+                        't' => '\t'
+                        _ => escaped
+                    }]
+                    at += 2
+                    continue
+                }
+                if escaped == 'u' && at + 2 < end && bytes[at + 2] == '{' {
+                    var digit = at + 3
+                    var point = 0
+                    while digit < end && digit < at + 10 && bytes[digit] != '}' decreases { end - digit } {
+                        let byte = bytes[digit]
+                        point = point * 16 + if byte is '0' ..= '9' {
+                            byte - '0'
+                        } else if byte is 'a' ..= 'f' {
+                            byte - 'a' + 10
+                        } else {
+                            byte - 'A' + 10
+                        }
+                        digit += 1
+                    }
+                    if digit < end && bytes[digit] == '}' {
+                        value += to_bytes(code_point_text(point))
+                        at = digit + 1
+                        continue
+                    }
+                }
+            }
+            value += [bytes[at]]
+            at += 1
+        }
+    }
+    let some(text) = to_text(value) else { return "" }
+    return text
+}
+
+/// Whether a `@stable` argument is a token of the letters, digits and
+/// punctuation an identity may use, in double quotes.
+function valid_identity(source: Source, span: Span) -> Bool effects { pure } {
+    let bytes = source.bytes
+    if span.end < span.start + 3 || bytes[span.start] != '"' || bytes[span.end - 1] != '"' { return false }
+    return all byte in slice(bytes, span.start + 1, span.end - 1) {
+        byte is 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' | '.' | '_' | '-' | ':' | '/'
+    }
+}
+
+/// The names `@intrinsic` may give, and whether each is a type.
+function intrinsic_kind(name: Text) -> Option<Bool> effects { pure } {
+    if name is "list" | "map" | "bytes" { return Option.some(true) }
+    if name is "text.length" | "int.to_text" | "int.bit_and" | "int.bit_or" | "int.bit_xor" | "int.bit_not"
+        | "int.shift_left" | "int.shift_right" | "int.shift_right_logical" | "text.to_int"
+        | "text.byte_length" | "text.is_boundary" | "text.slice" | "text.find_from" | "text.matches_at"
+        | "text.to_bytes" | "bytes.length" | "bytes.slice" | "bytes.find_from" | "bytes.to_text"
+        | "list.length" | "map.length" | "map.get" | "map.remove" {
+            return Option.some(false)
+        }
+    return Option.none
+}
+
+/// Whether a function declares its effects.
+function has_effects(clauses: List<Clause>) -> Bool effects { pure } {
+    return any clause in clauses { clause is effect_row(_, _) }
+}
+
+/// Indexes every declaration, and reports what is wrong with one on its
+/// own: a duplicate in its module, a misplaced `@intrinsic`, `@entry` or
+/// `@stable`, an identity another declaration has.
+function collect(r: inout Resolver) -> () effects { pure } {
+    var identities: Map<Text, ()> = [:]
+    var tests: List<(Text, Text)> = []
+    var entries = 0
+    for file in 0 .. length(r.sources) {
+        let source = r.sources[file]
+        let module_name = r.modules[file]
+        var index = 0
+        for declaration in source.file.declarations {
+            let (kind, name_span) = kind_and_name(source, declaration)
+            let name = if kind == DeclarationKind.implementation_ {
+                normalized(source, name_span)
+            } else {
+                slice(source.text, name_span.start, name_span.end)
+            }
+            let exported = declaration.visibility == Visibility.exported && kind != DeclarationKind.test_
+            let id = length(r.declarations)
+            r.declarations += [Declared {
+                source = file,
+                index,
+                kind,
+                name,
+                span = name_span,
+                whole = declaration.span,
+                exported,
+                lambda = false,
+            }]
+            r.trees += [declaration]
+            index += 1
+            if kind == DeclarationKind.test_ {
+                let value = text_value(source, name_span)
+                if any (scope, label) in tests { scope == r.scopes[file] && label == value } {
+                    report(inout r, file, name_span.start, "BONE-RESOLVE-001", "duplicate test label in module")
+                }
+                tests += [(r.scopes[file], value)]
+            } else {
+                for previous in declarations_named(r, name) {
+                    let other = r.declarations[previous]
+                    if other.kind == DeclarationKind.test_ { continue }
+                    // The prelude may declare several functions of one name;
+                    // a call chooses among them by its first argument.
+                    if kind == DeclarationKind.function_ && other.kind == DeclarationKind.function_
+                        && file == r.prelude {
+                            continue
+                        }
+                    if r.scopes[other.source] == r.scopes[file] {
+                        report(inout r, file, name_span.start, "BONE-RESOLVE-001", "duplicate declaration in module")
+                        break
+                    }
+                }
+            }
+            if get(r.named, name) is none { r.named[name] = [] }
+            r.named[name] += [id]
+            let tested = kind == DeclarationKind.test_
+            if !tested && annotation(source, declaration.annotations, "intrinsic") is some(argument) {
+                let known = if argument.end - argument.start < 2 {
+                    Option.none
+                } else {
+                    intrinsic_kind(slice(source.text, argument.start + 1, argument.end - 1))
+                }
+                let selects = match known {
+                    some(true) => declaration.item is intrinsic_type(_, _)
+                    some(false) => match declaration.item {
+                        function_item(declared) => declared.body is none && has_effects(declared.clauses)
+                        _ => false
+                    }
+                    none => false
+                }
+                if file != r.prelude {
+                    report(inout r, file, argument.start, "BONE-RESOLVE-014",
+                        "@intrinsic is reserved for the standard prelude")
+                } else if !selects {
+                    report(inout r, file, argument.start, "BONE-RESOLVE-014",
+                        "@intrinsic names no implementation the compiler supplies for this declaration")
+                }
+            }
+            if !tested && annotation(source, declaration.annotations, "entry") is some(_) {
+                let valid = match declaration.item {
+                    function_item(declared) => exported && declared.body is some(_)
+                        && length(declared.generics) == 0 && has_effects(declared.clauses)
+                    _ => false
+                }
+                if !valid {
+                    report(inout r, file, declaration.span.start, "BONE-ENTRY-001",
+                        "@entry requires a public nongeneric function with a body and an explicit closed effects clause")
+                }
+                // Only the root package's entry point is the program's.
+                if source.package == 0 {
+                    if entries > 0 {
+                        report(inout r, file, declaration.span.start, "BONE-ENTRY-002",
+                            "a package may declare at most one @entry function")
+                    }
+                    entries += 1
+                }
+            }
+            let stable = if tested { Option.none } else { annotation(source, declaration.annotations, "stable") }
+            if stable is some(identity) {
+                if !exported || kind == DeclarationKind.implementation_ {
+                    report(inout r, file, identity.start, "BONE-IDENTITY-001",
+                        "@stable is only valid on named public declarations")
+                } else if !valid_identity(source, identity) {
+                    report(inout r, file, identity.start, "BONE-IDENTITY-002",
+                        "stable identity must be a non-empty ASCII token using letters, digits, '.', '_', '-', ':', or '/'")
+                }
+            }
+            // A dependency's identities are its own; the root's and the
+            // prelude's share one domain.
+            let qualifier = if source.package > 0 { "package " + to_text(source.package) + "\n" } else { "" }
+            let identity = match stable {
+                some(written) => qualifier + "stable\n" + slice(source.text, written.start + 1, written.end - 1)
+                none => qualifier + "current\n" + module_name + "\n" + kind_name(kind) + "\n"
+                    + normalized(source, name_span)
+            }
+            if get(identities, identity) is some(_) {
+                let at = match stable {
+                    some(written) => written.start
+                    none => name_span.start
+                }
+                report(inout r, file, at, "BONE-IDENTITY-003", "semantic declaration identity collides within the package")
+            }
+            identities[identity] = ()
+        }
+    }
+}
+
+/// The declaration a name names where a source is: one of its module's,
+/// one it imports, or a public one of the prelude, in that order; or -1.
+function visible(r: Resolver, source: Int64, name: Text) -> Int64 effects { pure } {
+    let scope = r.scopes[source]
+    let named = declarations_named(r, name)
+    for id in named {
+        let declaration = r.declarations[id]
+        if declaration.kind != DeclarationKind.test_ && r.scopes[declaration.source] == scope {
+            return id
+        }
+    }
+    for imported in r.imports[source] {
+        if imported.target >= 0 && imported.spelling == name { return imported.target }
+    }
+    if source != r.prelude {
+        for id in named {
+            let declaration = r.declarations[id]
+            if declaration.source == r.prelude && declaration.exported
+                && declaration.kind != DeclarationKind.test_ {
+                    return id
+                }
+        }
+    }
+    return -1
+}
+
+// Imports.
+
+/// Resolves every `use` line of the build's packages.
+function resolve_imports(r: inout Resolver) -> () effects { pure } {
+    for file in 0 .. r.prelude {
+        let source = r.sources[file]
+        for line in source.file.imports {
+            var module_path = line.path
+            var names: List<Span> = []
+            let grouped = line.group is some(_)
+            match line.group {
+                some(group) => { names = group }
+                none => {
+                    names = [module_path[length(module_path) - 1]]
+                    module_path = slice(module_path, 0, length(module_path) - 1)
+                }
+            }
+            var first_in_group = true
+            for name_span in names {
+                resolve_import(inout r, file, module_path, name_span, grouped, first_in_group)
+                first_in_group = false
+            }
+        }
+        for imported in r.imports[file] {
+            if imported.target >= 0 {
+                r.references += [Reference {
+                    role = Role.imported,
+                    source = file,
+                    span = imported.span,
+                    target = Target.declaration(imported.target),
+                }]
+            }
+        }
+    }
+}
+
+/// Resolves the import of the name at name_span from the module at
+/// module_path, as the C resolver does.
+function resolve_import(r: inout Resolver, file: Int64, module_path: List<Span>, name_span: Span,
+    grouped: Bool, first_in_group: Bool) -> ()
+effects { pure }
+{
+    let source = r.sources[file]
+    let text = source.text
+    let spelling = slice(text, name_span.start, name_span.end)
+    // `use dependency.module_name.Name` reaches a module_name of a dependency; any
+    // other path, a module_name of the importing file's package.
+    var package = source.package
+    var module_name = ""
+    var reached = false
+    if length(module_path) > 0 {
+        let first = slice(text, module_path[0].start, module_path[0].end)
+        let target = dependency(r, source.package, first)
+        if target >= 0 {
+            reached = true
+            package = target
+        }
+        let path = if target >= 0 { slice(module_path, 1, length(module_path)) } else { module_path }
+        module_name = join(map(path, function(span: Span) -> Text effects { pure } {
+            slice(text, span.start, span.end)
+        }), ".")
+    }
+    var module_found = false
+    for index in 0 .. length(r.sources) {
+        let reachable = if index == r.prelude { !reached } else { r.sources[index].package == package }
+        if reachable && r.modules[index] == module_name { module_found = true }
+    }
+    var public_count = 0
+    var private_found = false
+    var target = -1
+    for id in declarations_named(r, spelling) {
+        let declaration = r.declarations[id]
+        if declaration.kind == DeclarationKind.test_ { continue }
+        let at = declaration.source
+        let reachable = if at == r.prelude { !reached } else { r.sources[at].package == package }
+        if !reachable || r.modules[at] != module_name { continue }
+        if !declaration.exported {
+            private_found = true
+            continue
+        }
+        public_count += 1
+        target = id
+    }
+    let at = if grouped { name_span.start } else if length(module_path) > 0 {
+        module_path[0].start
+    } else {
+        name_span.start
+    }
+    if !module_found {
+        // Once for a group, at its module_name path.
+        if !grouped || first_in_group {
+            let start = if length(module_path) > 0 { module_path[0].start } else { at }
+            report(inout r, file, start, "BONE-RESOLVE-008", "import refers to an unknown module")
+        }
+        target = -1
+    } else if public_count == 0 && private_found {
+        report(inout r, file, at, "BONE-RESOLVE-010", "imported declaration is private")
+        target = -1
+    } else if public_count != 1 {
+        report(inout r, file, at, "BONE-RESOLVE-009", "import refers to an unknown or ambiguous symbol")
+        target = -1
+    }
+    let index = length(r.imports[file])
+    r.imports[file] += [Imported { spelling, span = name_span, target }]
+    if target < 0 { return }
+    for previous in 0 .. index {
+        let other = r.imports[file][previous]
+        if other.target >= 0 && other.spelling == spelling {
+            report(inout r, file, name_span.start, "BONE-RESOLVE-011", "duplicate or ambiguous imported spelling")
+            r.imports[file][index].target = -1
+            r.imports[file][previous].target = -1
+        }
+    }
+    for id in declarations_named(r, spelling) {
+        let declaration = r.declarations[id]
+        if r.scopes[declaration.source] == r.scopes[file] {
+            report(inout r, file, name_span.start, "BONE-RESOLVE-012",
+                "imported spelling collides with a module declaration")
+            r.imports[file][index].target = -1
+            break
+        }
+    }
+}
+
+// Generic parameters, traits and bounds.
+
+/// The generic parameters a declaration declares.
+function generics_of(declaration: Declaration) -> List<GenericParameter> effects { pure } {
+    return match declaration.item {
+        record_item(_, generics, _) | enum_item(_, generics, _) | type_item(_, generics, _) => generics
+        intrinsic_type(_, generics) => generics
+        function_item(declared) => declared.generics
+        _ => []
+    }
+}
+
+/// Reports a generic parameter named as one before it, and an effect
+/// parameter named as a type parameter.
+function check_generics(r: inout Resolver) -> () effects { pure } {
+    for id in 0 .. length(r.trees) {
+        let file = r.declarations[id].source
+        let text = r.sources[file].text
+        var seen: List<Text> = []
+        var row: Option<Span> = Option.none
+        for parameter in generics_of(r.trees[id]) {
+            let name = slice(text, parameter.name.start, parameter.name.end)
+            if parameter.row {
+                if row is none { row = Option.some(parameter.name) }
+                continue
+            }
+            if any other in seen { other == name } {
+                report(inout r, file, parameter.name.start, "BONE-RESOLVE-005", "duplicate generic parameter name")
+            }
+            seen += [name]
+        }
+        if row is some(effect) {
+            let name = slice(text, effect.start, effect.end)
+            if any other in seen { other == name } {
+                report(inout r, file, effect.start, "BONE-RESOLVE-005", "duplicate type/effect generic parameter name")
+            }
+        }
+    }
+}
+
+/// Resolves the trait each implementation implements and the interface
+/// each capability implements.
+function resolve_traits(r: inout Resolver) -> () effects { pure } {
+    for id in 0 .. length(r.trees) {
+        let file = r.declarations[id].source
+        let (written, wanted, message) = match r.trees[id].item {
+            implementation_item(trait_name, _, _) => (Option.some(trait_name), DeclarationKind.trait_,
+                "unresolved trait in implementation")
+            capability_item(_, interface, _, _) => (interface, DeclarationKind.capability_,
+                "unresolved capability interface")
+            _ => (Option.none, DeclarationKind.trait_, "")
+        }
+        let some(span) = written else { continue }
+        let name = slice(r.sources[file].text, span.start, span.end)
+        var target = visible(r, file, name)
+        if target >= 0 && r.declarations[target].kind != wanted { target = -1 }
+        if target < 0 {
+            report(inout r, file, span.start, "BONE-RESOLVE-007", message)
+            r.references += [Reference { role = Role.trait_name, source = file, span, target = Target.unresolved }]
+        } else {
+            r.references += [Reference {
+                role = Role.trait_name, source = file, span, target = Target.declaration(target),
+            }]
+        }
+    }
+}
+
+/// Resolves the trait bound of every generic parameter.
+function resolve_bounds(r: inout Resolver) -> () effects { pure } {
+    for id in 0 .. length(r.trees) {
+        let file = r.declarations[id].source
+        for parameter in generics_of(r.trees[id]) {
+            let some(span) = parameter.bound else { continue }
+            var target = visible(r, file, slice(r.sources[file].text, span.start, span.end))
+            if target >= 0 && r.declarations[target].kind != DeclarationKind.trait_ { target = -1 }
+            if target < 0 {
+                report(inout r, file, span.start, "BONE-RESOLVE-007", "unresolved trait bound")
+                r.references += [Reference { role = Role.bound, source = file, span, target = Target.unresolved }]
+            } else {
+                r.references += [Reference {
+                    role = Role.bound, source = file, span, target = Target.declaration(target),
+                }]
+            }
+        }
+    }
+}

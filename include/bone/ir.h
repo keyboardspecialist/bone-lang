@@ -133,6 +133,11 @@ typedef enum {
     BONE_IR_CALLABLE_TRAIT_REQUIREMENT,
     BONE_IR_CALLABLE_TRAIT_IMPLEMENTATION,
     BONE_IR_CALLABLE_TEST,
+    /* A lambda's body: a function of its own, whose parameters follow the
+       values it captured (`captures`). It belongs to the callable whose body
+       contains it (`lambda_owner`) and shares that callable's type and
+       effect-row parameters. */
+    BONE_IR_CALLABLE_LAMBDA,
 } BoneIrCallableKind;
 
 typedef struct {
@@ -162,10 +167,26 @@ typedef struct {
        method's clauses read the trait method's parameter locals, which are
        bound to the implementation's parameters by position. */
     BoneIrSlice contracts;
+    /* For a lambda: the function, test, capability operation or method
+       whose body or contracts contain it (BONE_IR_NONE in a refined type's
+       predicate), and the locals its body reads the captured values from,
+       in the order of the lambda expression's captures (indices into
+       BoneIr.roots). BONE_IR_NONE and empty otherwise. */
+    BoneIrCallableId lambda_owner;
+    BoneIrSlice captures;
     /* Nonzero when the callable is recursive: it lies on a cycle of calls
        (see bone_ir_check_recursion), and every callable on the same cycle
        has the same number. Zero otherwise. */
     size_t cycle;
+    /* For a lambda on a cycle: the lambdas of its cycle it may be entered on
+       top of at run time, those from which the graph has a path to it
+       through lambdas alone (indices into BoneIr.lambda_predecessors), and
+       whether it lies on a cycle of lambdas alone itself, which only a
+       function that declares `diverge` may contain; such a lambda stops
+       when it is entered again before a function of its cycle is. Empty
+       and false otherwise. */
+    BoneIrSlice lambda_predecessors;
+    bool lambda_reenters;
 } BoneIrCallable;
 
 typedef struct {
@@ -191,6 +212,9 @@ typedef enum {
     BONE_IR_LOCAL_PARAMETER,
     BONE_IR_LOCAL_BINDING,
     BONE_IR_LOCAL_PATTERN,
+    /* A lambda's copy of a captured value: immutable, and set before the
+       lambda's parameters when it is called. */
+    BONE_IR_LOCAL_CAPTURE,
 } BoneIrLocalKind;
 
 typedef struct {
@@ -275,6 +299,10 @@ typedef enum {
     BONE_IR_EXPR_COLLECTION,
     /* A `for` loop (the expression of a BONE_IR_STATEMENT_FOR) or a quantifier. */
     BONE_IR_EXPR_ITERATION,
+    /* A lambda: a function value of `callable`, a BONE_IR_CALLABLE_LAMBDA,
+       holding copies of the values of `captures` (indices into BoneIr.roots
+       of the enclosing body's locals), taken in order when it is evaluated. */
+    BONE_IR_EXPR_LAMBDA,
 } BoneIrExpressionKind;
 
 typedef enum {
@@ -301,6 +329,13 @@ typedef struct {
     BoneAccessMode access;
 } BoneIrOperand;
 
+/* The bytes of a text literal, owned by the IR. A literal may hold a NUL,
+   `"\u{0}"`; bytes[length] is a NUL as well. */
+typedef struct {
+    char *bytes;
+    size_t length;
+} BoneIrText;
+
 typedef struct {
     BoneIrExpressionKind kind;
     BoneIrLocalUse local_use;
@@ -310,7 +345,7 @@ typedef struct {
     BoneIrSlice operation_roots;
     union {
         int64_t integer;
-        char *string;
+        BoneIrText string;
         bool boolean;
         BoneIrPlaceId place;
         BoneIrDefinitionId definition;
@@ -374,12 +409,20 @@ typedef struct {
         } iteration;
         struct { BoneIrVariantId variant; } variant;
         struct { BoneIrExpressionId receiver; BoneIrCallableId callable; } operation;
+        struct { BoneIrCallableId callable; BoneIrSlice captures; } lambda;
+        /* `cleanup` lists the names the binding tests of the condition bind
+           (see BoneIrArm), released after the then-branch, or before the
+           else-branch for those bound when the condition was false. */
         struct {
             BoneIrExpressionId condition;
             BoneIrExpressionId then_branch;
             BoneIrExpressionId else_branch;
+            BoneIrSlice cleanup;
         } if_expr;
-        struct { BoneIrExpressionId scrutinee; BoneIrSlice arms; } match_expr;
+        /* `test` marks `value is pattern`: the first arm is the pattern,
+           with the value `true` and, for a binding test, the conjuncts after
+           it (`true && …`); the second arm is `_ => false`. */
+        struct { BoneIrExpressionId scrutinee; BoneIrSlice arms; bool test; } match_expr;
         struct { BoneIrSlice statements; BoneIrSlice cleanup; } block;
         /* `try call [recover { arms }]`. `success` is the arm among `arms`
            that takes the result of a call that returned, or BONE_IR_NONE:
@@ -423,6 +466,17 @@ typedef struct {
     BoneIrExpressionId condition;
     BoneTokenKind operator_kind;
     BoneIrSlice loop_obligations;
+    /* A destructuring `let`: `expression` is evaluated once and matched
+       against `pattern`, which binds `bindings` (`local` is BONE_IR_NONE).
+       BONE_IR_NONE for every other statement. */
+    BoneIrPatternId pattern;
+    BoneIrSlice bindings;
+    /* `let pattern = expression else { … }`: the block, of the never type,
+       that runs when the value does not match; otherwise BONE_IR_NONE. */
+    BoneIrExpressionId else_block;
+    /* A `while`: the names the binding tests of its condition bind,
+       released after each run of the body and when the condition is false. */
+    BoneIrSlice cleanup;
 } BoneIrStatement;
 
 typedef enum {
@@ -434,6 +488,12 @@ typedef enum {
     BONE_IR_PATTERN_TUPLE,
     BONE_IR_PATTERN_INTEGER,
     BONE_IR_PATTERN_TEXT,
+    /* Alternatives: the children are tried in order, and the first that
+       matches binds. */
+    BONE_IR_PATTERN_OR,
+    /* Two BONE_IR_PATTERN_INTEGER children, the low and the high bound,
+       both included: `low .. high` is lowered to [low, high - 1]. */
+    BONE_IR_PATTERN_RANGE,
 } BoneIrPatternKind;
 
 typedef struct {
@@ -444,10 +504,13 @@ typedef struct {
     /* The value of a BONE_IR_PATTERN_INTEGER or BONE_IR_PATTERN_TEXT; text is
        the decoded literal, owned by the IR, and NULL for every other kind. */
     int64_t integer;
-    char *text;
+    BoneIrText text;
     BoneIrVariantId variant;
     BoneIrDefinitionId definition;
+    /* A BONE_IR_PATTERN_BINDING's local, and its position among the
+       bindings of the arm, loop or statement the pattern belongs to. */
     BoneIrLocalId binding;
+    size_t slot;
     BoneIrSlice children;
 } BoneIrPattern;
 
@@ -457,6 +520,15 @@ typedef struct {
     BoneIrPatternId pattern;
 } BoneIrPatternChild;
 
+/*
+ * An arm binds `bindings`, the names of its pattern, and releases `cleanup`
+ * when it is done, or when its guard is false. A binding test (`e is
+ * some(x)`) is a match whose first arm is the pattern; in the condition of
+ * an `if` or `while`, or in a guard, that arm releases nothing, since its
+ * names live on in the then-branch, the body or the arm's value: the `if`,
+ * the `while` or the guarded arm lists them in its cleanup instead, first
+ * those bound last. Released names that were never bound are skipped.
+ */
 typedef struct {
     BoneIrPatternId pattern;
     BoneIrExpressionId guard;
@@ -518,6 +590,10 @@ typedef struct {
     char *source_path;
     char *source_bytes;
     size_t source_length;
+    /* Offsets in source_bytes where each line begins, ascending; NULL when
+       the source was not indexed. */
+    size_t *line_starts;
+    size_t line_count;
     BoneIrType *types;
     size_t type_count;
     BoneIrTypeId *type_ids;
@@ -560,6 +636,8 @@ typedef struct {
     size_t operand_count;
     BoneIrLocalId *roots;
     size_t root_count;
+    BoneIrCallableId *lambda_predecessors;
+    size_t lambda_predecessor_count;
     BoneIrLocalId *cleanup_locals;
     size_t cleanup_local_count;
     BoneIrEffect *effects;
@@ -592,6 +670,22 @@ typedef struct {
     BoneIrVariantId some;
 } BoneIrOption;
 
+/* Whether the definition is one of the standard prelude's. */
+bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definition);
+/*
+ * Whether a call of the callable can run the prelude's code: it is a prelude
+ * function or capability operation, or implements one, whose clauses are the
+ * prelude's.
+ */
+bool bone_ir_callable_in_prelude(const BoneIr *ir, BoneIrCallableId callable);
+/*
+ * Whether offset lies in the standard prelude's source rather than in one of
+ * the program's files. A runtime error there is reported at the call that
+ * entered the prelude (specification, Runtime errors).
+ */
+bool bone_ir_offset_in_prelude(const BoneIr *ir, size_t offset);
+/* The least offset in the prelude's source, or SIZE_MAX when there is none. */
+size_t bone_ir_prelude_start(const BoneIr *ir);
 /* The public prelude definition with this name, or BONE_IR_NONE. */
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name);
 /* Finds the prelude's Option; false when the IR carries no such prelude enum. */
@@ -602,15 +696,26 @@ bool bone_ir_type_option_payload(const BoneIr *ir, BoneIrTypeId type, BoneIrType
 /* Whether type is an instantiation List<T> of the standard prelude's list;
    stores T in *element when it is and element is not NULL. */
 bool bone_ir_type_list_element(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *element);
+/* Whether type is the standard prelude's Bytes. */
+bool bone_ir_type_is_bytes(const BoneIr *ir, BoneIrTypeId type);
 /* Whether type is an instantiation Map<K, V>; stores K and V when it is. */
 bool bone_ir_type_map_entry(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *key,
     BoneIrTypeId *value);
 
 /* Whether evaluating the expression can change what the local holds: it can
    run an assignment to a place in the local, or pass one as `inout`. Static,
-   and errs toward yes. */
+   and errs toward yes: when an allocation fails it answers yes and sets
+   *failed, unless failed is NULL. */
 bool bone_ir_expression_assigns(const BoneIr *ir, BoneIrExpressionId expression,
-    BoneIrLocalId local);
+    BoneIrLocalId local, bool *failed);
+
+/* Whether `construct`, a block whose last statement is the expression
+   `branch`, or an `if`, `match` or `try` with the branch `branch`, drops the
+   branch's value: the construct is in statement position and has type ()
+   while the branch has a value of another type, which is released and
+   replaced by (). */
+bool bone_ir_drops_value(const BoneIr *ir, BoneIrExpressionId construct,
+    BoneIrExpressionId branch);
 
 void bone_ir_init(BoneIr *ir);
 void bone_ir_free(BoneIr *ir);
@@ -641,8 +746,9 @@ bool bone_ir_lower_scoped(
  * Finds the recursive callables, numbers their cycles (BoneIrCallable.cycle),
  * and reports with BONE-CONTRACT-006 every one on a cycle that neither
  * declares `decreases` nor has the `diverge` effect, unless the cycle only
- * ever recurses on a part of a parameter (specification, Recursion). False
- * only when memory runs out.
+ * ever recurses on a part of a parameter (specification, Recursion), or
+ * with BONE-CONTRACT-007 when the search for those parts reaches its limit.
+ * False only when memory runs out.
  */
 bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics);
 

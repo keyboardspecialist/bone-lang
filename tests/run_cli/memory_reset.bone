@@ -1,0 +1,33 @@
+module memory_reset
+
+// `bone test --wasm` runs every test in one instance of the module. A test
+// that runs out of memory must leave the next one a fresh heap.
+
+function churn(rounds: Int64) -> Int64 effects { pure } {
+    var chunk = "x"
+    for doubling in 0 .. 16 {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    for round in 0 .. rounds {
+        let piece = chunk + to_text(round)
+        total += byte_length(piece)
+    }
+    return total
+}
+
+function hoard(rounds: Int64) -> Int64 effects { pure } {
+    var chunk = "x"
+    for doubling in 0 .. 16 {
+        chunk = chunk + chunk
+    }
+    var kept: List<Text> = []
+    for round in 0 .. rounds {
+        kept += [chunk + to_text(round)]
+    }
+    return length(kept)
+}
+
+test "churn before" churn(20000) == 1310808890
+test "hoard" hoard(100000) == 100000
+test "churn after" churn(20000) == 1310808890

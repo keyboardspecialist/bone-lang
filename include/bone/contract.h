@@ -85,6 +85,19 @@ typedef struct {
 void bone_contract_table_init(BoneContractTable *table);
 void bone_contract_table_free(BoneContractTable *table);
 
+/*
+ * Whether span lies in a predicate other than own (BONE_AST_NONE for none),
+ * which is checked as a whole: a contract or refinement condition or the
+ * error of a `fails` line, a match or recover guard, the body of a
+ * quantifier, or a loop invariant or measure. The body of a lambda written
+ * in a predicate is a function body, not part of the predicate.
+ */
+bool bone_contract_in_predicate(
+    const BoneSyntaxTree *syntax,
+    BoneSpan span,
+    BoneExprId own
+);
+
 bool bone_contract_validate_guard(
     const BoneSource *source,
     const BoneSyntaxTree *syntax,

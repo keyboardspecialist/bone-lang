@@ -1,0 +1,36 @@
+module programs.bytes_equality_ordering
+
+function show(value: Bool) -> Text effects { pure } {
+    if value { return "t" }
+    return "f"
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let a: Bytes = [1, 2]
+    let b: Bytes = [1, 2, 0]
+    let c: Bytes = [1, 3]
+    let empty: Bytes = []
+    let joined = a + [0]
+    console.write(show(a == a) + show(a == b) + show(joined == b) + show(a + empty == a) + "\n")
+    console.write(show(a < b) + show(b < c) + show(c > a) + show(empty < a) + show(a <= a)
+        + show(b >= c) + "\n")
+    // A byte at or above 0x80 orders after every smaller one, as an unsigned byte.
+    let high: Bytes = [0x80]
+    let low: Bytes = [0x7f]
+    console.write(show(low < high) + "\n")
+    var seen: Map<Bytes, Text> = [a: "a", b: "b"]
+    seen[c] = "c"
+    seen[[1, 2]] = "again"
+    console.write(to_text(length(seen)) + " ")
+    match get(seen, a) {
+        some(name) => console.write(name + "\n")
+        none => console.write("none\n")
+    }
+    var grown: Bytes = []
+    for i in 0 .. 5 { grown += [i * 50] }
+    let kept = grown
+    grown += [0xff]
+    console.write(to_text(length(kept)) + " " + to_text(length(grown)) + " "
+        + to_text(grown[4]) + " " + to_text(grown[5]) + "\n")
+}

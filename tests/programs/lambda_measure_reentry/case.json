@@ -1,0 +1,23 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "decreasing",
+      "args": [
+        "0"
+      ],
+      "status": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "same_value",
+      "args": [
+        "1"
+      ],
+      "status": 1,
+      "stdout": "9\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] lambda_measure_reentry/main.bone:9:68: decreases measure did not get smaller\n"
+    }
+  ]
+}

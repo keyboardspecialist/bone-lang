@@ -13,7 +13,7 @@
       "program": "assignment.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/assignment.bone:7:27: error[BONE-EFFECT-010]: assignment is not allowed in contract or refinement predicates\n"
+      "stderr": "quantifier_rejected/assignment.bone:7:27: error[BONE-CONTRACT-002]: assignment is not allowed in contract or refinement predicates\n"
     },
     {
       "name": "break_inside",
@@ -26,7 +26,7 @@
       "program": "compound_assignment.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/compound_assignment.bone:7:29: error[BONE-EFFECT-010]: compound assignment is not allowed in contract or refinement predicates\n"
+      "stderr": "quantifier_rejected/compound_assignment.bone:7:29: error[BONE-CONTRACT-002]: compound assignment is not allowed in contract or refinement predicates\n"
     },
     {
       "name": "count_body_not_bool",
@@ -40,7 +40,7 @@
       "program": "effectful_call.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/effectful_call.bone:13:22: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations\n"
+      "stderr": "quantifier_rejected/effectful_call.bone:13:22: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations\n"
     },
     {
       "name": "fail_inside",
@@ -101,35 +101,41 @@
       "program": "inout_argument_call.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/inout_argument_call.bone:12:28: error[BONE-EFFECT-010]: contract predicates cannot call a function or operation that takes an inout argument\n"
+      "stderr": "quantifier_rejected/inout_argument_call.bone:12:28: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument\n"
     },
     {
       "name": "list_named_as_pair",
       "program": "list_named_as_pair.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/list_named_as_pair.bone:6:18: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "quantifier_rejected/list_named_as_pair.bone:6:18: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "map_named_once",
       "program": "map_named_once.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/map_named_once.bone:5:18: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "quantifier_rejected/map_named_once.bone:5:18: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
+    },
+    {
+      "name": "nested_statements",
+      "program": "nested_statements.bone",
+      "status": 1,
+      "stdout": ""
     },
     {
       "name": "old_of_bound_map_value",
       "program": "old_of_bound_map_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/old_of_bound_map_value.bone:4:41: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
+      "stderr": "quantifier_rejected/old_of_bound_map_value.bone:4:41: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'v', which the contract binds; take old of the whole parameter, as in old(items)[index]\n"
     },
     {
       "name": "old_of_bound_name",
       "program": "old_of_bound_name.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/old_of_bound_name.bone:4:47: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it cannot read a name a quantifier binds; take the whole value, as in old(items)[index]\n"
+      "stderr": "quantifier_rejected/old_of_bound_name.bone:4:47: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'i', which the contract binds; take old of the whole parameter, as in old(items)[index]\n"
     },
     {
       "name": "panic_inside",
@@ -150,7 +156,7 @@
       "program": "range_named_as_pair.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/range_named_as_pair.bone:5:18: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "quantifier_rejected/range_named_as_pair.bone:5:18: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "range_outside_quantifier",
@@ -164,42 +170,42 @@
       "program": "return_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/return_inside.bone:6:37: error[BONE-EFFECT-010]: return is not allowed in a contract predicate\n"
+      "stderr": "quantifier_rejected/return_inside.bone:6:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return\n"
     },
     {
       "name": "source_is_a_function",
       "program": "source_is_a_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_function.bone:9:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type function\n"
+      "stderr": "quantifier_rejected/source_is_a_function.bone:9:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type function\n"
     },
     {
       "name": "source_is_a_tuple",
       "program": "source_is_a_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_tuple.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
+      "stderr": "quantifier_rejected/source_is_a_tuple.bone:5:22: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
     },
     {
       "name": "source_is_an_integer",
       "program": "source_is_an_integer.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_an_integer.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Int64\n"
+      "stderr": "quantifier_rejected/source_is_an_integer.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Int64\n"
     },
     {
       "name": "source_is_an_option",
       "program": "source_is_an_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_an_option.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Option<Int64>\n"
+      "stderr": "quantifier_rejected/source_is_an_option.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>\n"
     },
     {
       "name": "source_is_text",
       "program": "source_is_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_text.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, a map or a range 'a .. b', but this value has type Text\n"
+      "stderr": "quantifier_rejected/source_is_text.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)\n"
     },
     {
       "name": "sum_body_not_int",
@@ -220,7 +226,7 @@
       "program": "var_binding.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/var_binding.bone:7:9: error[BONE-EFFECT-010]: mutable bindings are not allowed in contract or refinement predicates\n"
+      "stderr": "quantifier_rejected/var_binding.bone:7:9: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates\n"
     },
     {
       "name": "while_inside",

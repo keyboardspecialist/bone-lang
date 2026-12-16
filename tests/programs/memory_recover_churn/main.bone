@@ -1,0 +1,47 @@
+module programs.memory_recover_churn
+
+// Failures that are recovered from, over and over, leave nothing behind:
+// what the failing function built, and what a call was given before one of
+// its other arguments failed, is released on the way out.
+
+enum Problem {
+    too_big(size: Int64),
+}
+
+/// Builds a text of 2^doublings bytes, then fails.
+function build_then_fail(doublings: Int64) -> Int64 effects { fails<Problem> } {
+    var text = "x"
+    for doubling in 0 .. doublings {
+        text = text + text
+    }
+    fail Problem.too_big(byte_length(text))
+}
+
+function measure(text: Text, extra: Int64) -> Int64 effects { pure } {
+    return byte_length(text) + extra
+}
+
+/// Fails while the first argument of `measure`, a new 128 KiB text, waits.
+function fails_mid_argument(chunk: Text) -> Int64 effects { fails<Problem> } {
+    return measure(chunk + chunk, try build_then_fail(4))
+}
+
+@entry
+public function main(console: capability Console, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var chunk = "x"
+    for doubling in 0 .. 16 {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    for round in 0 .. rounds {
+        total += try build_then_fail(17) recover {
+            too_big(size) => size % 1000
+        }
+        total += try fails_mid_argument(chunk) recover {
+            too_big(size) => size
+        }
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

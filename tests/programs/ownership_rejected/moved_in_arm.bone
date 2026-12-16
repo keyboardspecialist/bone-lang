@@ -1,0 +1,14 @@
+module programs.ownership_rejected.moved_in_arm
+
+function take(console: capability Console) -> () effects { pure } {}
+
+// A capability moved in one arm is moved after the match.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64 effects { console.write<console> } {
+    match count {
+        0 => take(console)
+        _ => ()
+    }
+    console.write("after\n")
+    return 0
+}

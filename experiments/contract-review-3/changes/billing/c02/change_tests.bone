@@ -1,0 +1,109 @@
+module billing.change_tests
+
+use billing.commands.ParseError
+use billing.commands.run_script
+use billing.customers.Customer
+use billing.customers.CustomerError
+use billing.customers.new_customer
+use billing.invoices.Invoice
+use billing.invoices.InvoiceError
+use billing.invoices.OrderLine
+use billing.invoices.build_invoice
+use billing.invoices.invoice_limit
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.pricing.DiscountPolicy
+use billing.pricing.PolicyRecord
+use billing.pricing.Product
+use billing.pricing.Quantity
+use billing.pricing.TaxCategory
+use billing.pricing.simple_product
+use billing.pricing.unit_price
+use billing.pricing.with_break
+use billing.statements.price_list
+use billing.tax.standard_table
+
+function buyer() -> Customer
+effects { pure }
+{
+    return try new_customer("acme", "acme", "OR", Cents(100_000_000_000), 30, false) recover {
+        made: Customer => made
+        CustomerError => {
+            unreachable
+        }
+    }
+}
+
+function shop() -> Map<Text, Product>
+effects { pure }
+{
+    return [
+        "BOLT": with_break(simple_product("BOLT", "bolt", TaxCategory.standard, Cents(12)), 20_000, Cents(9)),
+        "BIG": simple_product("BIG", "machine", TaxCategory.standard, Cents(10_000_000)),
+        "MID": simple_product("MID", "press", TaxCategory.standard, Cents(1_000_001)),
+    ]
+}
+
+function build(order: List<OrderLine>) -> Invoice
+effects { fails<InvoiceError> }
+{
+    let policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) })
+    return try build_invoice(1, buyer(), shop(), policy, standard_table(), order, [], 1)
+}
+
+function line(sku: Text, quantity: Int64) -> OrderLine
+effects { pure }
+{
+    return OrderLine { sku = sku, quantity = Quantity(quantity) }
+}
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+test "a wholesale quantity is priced at its break" {
+    let made = try build([line("BOLT", 100_000)])
+    made.value.subtotal.value == 900_000 && made.value.lines[0].value.unit_cents.value == 9 && unit_price(shop()["BOLT"], Quantity(19_999)).value == 12
+}
+
+test "a large quantity of an expensive product is refused as too large" {
+    let huge = try build([line("BIG", 20_000)]) recover { made: Invoice => false, too_large(subtotal) => subtotal == 200_000_000_000, InvoiceError => false }
+    let over = try build([line("MID", 99_999)]) recover { made: Invoice => false, too_large(subtotal) => subtotal == 99_999_099_999, InvoiceError => false }
+    let just = try build([line("BIG", 100)]) recover { made: Invoice => made.value.subtotal.value == invoice_limit(), InvoiceError => false }
+    huge && over && just
+}
+
+test "an order over the limit is refused by the invoice command" {
+    let out = run(["customer", "a", "OR", "100000000", "10", "taxable", "product", "BIG", "standard", "10000000", "invoice", "a", "1", "BIG", "10001", "end", "invoice", "a", "1", "BIG", "60", "BIG", "41", "end"])
+    out[2] == "rejected invoice for a: a subtotal of 1,000,100,000.00 is too large for one invoice" && out[3] == "rejected invoice for a: a subtotal of 10,100,000.00 is too large for one invoice"
+}
+
+test "repeated lines for one SKU are combined so that breaks apply" {
+    let out = run(["customer", "a", "OR", "100000000", "10", "taxable", "product", "WID", "standard", "2500", "product", "BOOK", "reduced", "1999", "break", "WID", "10", "2200", "invoice", "a", "1", "WID", "6", "BOOK", "1", "WID", "4", "WID", "2", "end", "show", "1"])
+    out[4] == "issued INV-000001 to a total 283.99 due day 11, 2 repeated lines combined" && out[6] == "  WID           12 x 22.00 = 264.00" && out[7] == "  BOOK           1 x 19.99 = 19.99"
+}
+
+test "one repeated line is reported in the singular, none not at all" {
+    let out = run(["customer", "a", "OR", "100000000", "10", "taxable", "product", "WID", "standard", "2500", "invoice", "a", "1", "WID", "1", "WID", "1", "end", "invoice", "a", "2", "WID", "1", "end"])
+    out[2] == "issued INV-000001 to a total 50.00 due day 11, 1 repeated line combined" && out[3] == "issued INV-000002 to a total 25.00 due day 12"
+}
+
+test "quantities outside 1 to 100000 are refused, alone or combined" {
+    let out = run(["customer", "a", "OR", "100000000", "10", "taxable", "product", "WID", "standard", "1", "invoice", "a", "1", "WID", "0", "end", "invoice", "a", "1", "WID", "100001", "end", "invoice", "a", "1", "WID", "60000", "WID", "40001", "end", "invoice", "a", "1", "WID", "60000", "WID", "40000", "end"])
+    out[2] == "rejected invoice for a: a quantity of 0 WID is not allowed, only 1 to 100000" && out[3] == "rejected invoice for a: a quantity of 100001 WID is not allowed, only 1 to 100000" && out[4] == "rejected invoice for a: a quantity of 100001 WID is not allowed, only 1 to 100000" && out[5] == "issued INV-000001 to a total 980.00 due day 11, 1 repeated line combined"
+}
+
+test "breaks up to 100000 units" {
+    let out = run(["product", "WID", "standard", "2500", "break", "WID", "100000", "2000", "break", "WID", "100001", "1900", "break", "WID", "1", "1900", "break", "WID", "50", "2100", "prices", "WID", "prices", "NONE"])
+    out == ["product WID at 25.00", "break WID from 100000 at 20.00", "rejected break for WID: the quantity must be from 2 to 100000", "rejected break for WID: the quantity must be from 2 to 100000", "break WID from 50 at 21.00", "WID WID (standard)", "  from      1       25.00           25.00", "  from     50       21.00        1,050.00  16.00% off", "  from 100000       20.00    2,000,000.00  20.00% off", "  at most 100000 units on one invoice line", "rejected prices: no product NONE"]
+}
+
+test "a price list rounds the saving half up" {
+    let product = with_break(simple_product("P", "pen", TaxCategory.reduced, Cents(300)), 3, Cents(200))
+    price_list(product) == ["P pen (reduced)", "  from      1        3.00            3.00", "  from      3        2.00            6.00  33.33% off", "  at most 100000 units on one invoice line"]
+}

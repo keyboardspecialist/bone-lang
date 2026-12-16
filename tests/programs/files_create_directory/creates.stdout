@@ -1,0 +1,5 @@
+created new
+already_exists(new)
+created new/inner
+not_found(missing/child)
+already_exists(new/inner/file.txt)

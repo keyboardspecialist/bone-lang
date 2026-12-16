@@ -1,0 +1,63 @@
+module programs.range_patterns
+
+// An Int64 range `low .. high` matches the values from `low` up to but not
+// including `high`. Ranges may be negative, overlap literals and other
+// ranges (the first arm that matches wins), nest, and be alternatives.
+
+function kind(code: Int64) -> Text effects { pure } {
+    return match code {
+        48 .. 58 => "digit"
+        65 .. 91 | 97 .. 123 => "letter"
+        95 => "underscore"
+        _ => "other"
+    }
+}
+
+function sign(value: Int64) -> Text effects { pure } {
+    return match value {
+        0 => "zero"
+        -9223372036854775808 .. 0 => "negative"
+        -5 .. 5 => "small positive"
+        _ => "positive"
+    }
+}
+
+function bucket(pair: (Int64, Bool)) -> Int64 effects { pure } {
+    return match pair {
+        (-10 .. -1, true) => 1,
+        (-1 .. 1, _) => 2,
+        (1 .. 100, false) => 3,
+        _ => 4
+    }
+}
+
+function small(value: Option<Int64>) -> Bool effects { pure } {
+    return value is some(0 .. 10)
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    console.write(kind(48) + " " + kind(57) + " " + kind(58) + " " + kind(65) + " "
+        + kind(122) + " " + kind(123) + " " + kind(95) + "\n")
+    console.write(sign(-9223372036854775807 - 1) + " " + sign(-1) + " " + sign(0) + " "
+        + sign(3) + "\n")
+    console.write(to_text(bucket((-10, true))) + " " + to_text(bucket((-2, false))) + " "
+        + to_text(bucket((-1, false))) + " " + to_text(bucket((0, true))) + " "
+        + to_text(bucket((99, false))) + " " + to_text(bucket((100, false))) + "\n")
+    if small(Option.some(0)) && small(Option.some(9)) && !small(Option.some(10))
+        && !small(Option.none) {
+            console.write("small\n")
+        }
+    var total = 0
+    for value in -3 .. 4 {
+        let weight = match value {
+            -3 .. 0 => 10
+            0 .. 2 => 1
+            _ => 100
+        }
+        total += weight
+    }
+    console.write(to_text(total) + "\n")
+}

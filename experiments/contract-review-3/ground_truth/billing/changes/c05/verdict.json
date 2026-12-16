@@ -1,0 +1,9 @@
+{
+  "kind": "G3",
+  "verdict": "good",
+  "why": "DiscountPolicy drops the rule that each tier's rate is within the cap. The only code that relied on it was volume_rate's postcondition (now stating the reached tier's rate) and order_discount, which now cuts the volume discount to the cap before the promotions, so the discount still never exceeds the cap or the subtotal and build_invoice's allocation of it is unaffected; for policies valid before, apply_rate with a rate within the cap never exceeds the cap, so no result changes.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

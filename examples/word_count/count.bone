@@ -1,0 +1,104 @@
+module word_count.count
+
+/// Lines, words and bytes, as `wc` counts them: a line ends with a newline
+/// byte, and a word is a run of bytes that are not spaces, tabs or line
+/// breaks.
+public record Counts {
+    lines: Int64,
+    words: Int64,
+    bytes: Int64,
+}
+
+/// What a walk of a directory found: each file's path and counts, in order,
+/// and the paths it could not read.
+public record Report {
+    files: List<(Text, Counts)>,
+    skipped: List<Text>,
+}
+
+/// How deep below the root a walk goes.
+public function deepest() -> Int64 effects { pure } {
+    return 32
+}
+
+function is_space(byte: Int64) -> Bool effects { pure } {
+    return byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
+}
+
+public function count(bytes: Bytes) -> Counts
+effects { pure }
+ensures { result.bytes == length(bytes) && result.lines <= result.bytes }
+{
+    var lines = 0
+    var words = 0
+    var in_word = false
+    for byte in bytes {
+        if byte == 0x0A { lines += 1 }
+        if is_space(byte) {
+            in_word = false
+        } else if !in_word {
+            in_word = true
+            words += 1
+        }
+    }
+    return Counts { lines = lines, words = words, bytes = length(bytes) }
+}
+
+public function plus(left: Counts, right: Counts) -> Counts effects { pure } {
+    return Counts {
+        lines = left.lines + right.lines,
+        words = left.words + right.words,
+        bytes = left.bytes + right.bytes,
+    }
+}
+
+public function total(report: Report) -> Counts effects { pure } {
+    var sum = Counts { lines = 0, words = 0, bytes = 0 }
+    for (_, counts) in report.files {
+        sum = plus(sum, counts)
+    }
+    return sum
+}
+
+/// Counts every regular file in directory and below it, depth levels deep at
+/// most, naming each by its path from the root as prefix + name. A file or
+/// directory it may not read, a symbolic link, and anything deeper are
+/// skipped and named in the report; any other failure stops the walk.
+public function walk(directory: borrow capability ReadDirectory, prefix: Text, depth: Int64,
+    report: inout Report) -> ()
+effects { filesystem.read<directory>, fails<FileError> }
+requires { depth >= 0 }
+decreases { depth }
+{
+    for entry in try directory.entries("") {
+        let path = prefix + entry.name
+        match entry.kind {
+            file => {
+                let contents = try directory.read_bytes(entry.name) recover {
+                    denied(_) => {
+                        report.skipped += [path]
+                        continue
+                    }
+                    error: FileError => { fail error }
+                }
+                report.files += [(path, count(contents))]
+            }
+            directory => {
+                if depth == 0 {
+                    report.skipped += [path + "/"]
+                } else {
+                    let below = try directory.subdirectory(entry.name) recover {
+                        denied(_) => {
+                            report.skipped += [path + "/"]
+                            continue
+                        }
+                        error: FileError => { fail error }
+                    }
+                    try walk(below, path + "/", depth - 1, inout report)
+                }
+            }
+            link => { report.skipped += [path] }
+            other => { report.skipped += [path] }
+        }
+    }
+}

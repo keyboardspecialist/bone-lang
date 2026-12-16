@@ -1,0 +1,1900 @@
+module typecheck
+
+use lexer.Diagnostic
+use load.Located
+use resolved.{DeclarationKind, LocalKind, Target}
+use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Statement}
+use types.{Ty, nominal_declaration}
+
+// The recursion check of `src/ir_recursion.c`, run once the dropped values
+// and ownership check. The call graph has a node for each callable, each
+// lambda included, as the C compiler numbers them, and an edge from a
+// callable to each callable its body, its contracts or its loop clauses may
+// call: a direct call, a method whose implementation is known, every
+// implementation of a method called through a type parameter, a capability
+// operation with a body and every operation that implements an interface's,
+// a function named as a value, a capability operation taken as a value (and
+// every operation with a body that implements it), the lambda a name known
+// to hold one holds, the lambda passed as an open callback, the lambda whose
+// row is the effect-row parameter where it is created, and, from a call
+// through a function value that is neither a name known to hold a lambda
+// nor an open callback, every function named as a value, operation taken
+// as a value and lambda anywhere whose type matches the type of the value
+// called; and from a construction or a record update of a refined type,
+// and from an entry point for each refined type, not generic, that its
+// data parameters can hold, an edge to the node of that type's predicate,
+// one after the callables for each refined type, whose own edges are those
+// of its predicate and its error. A cycle through a predicate is an error
+// at its type, and nothing else on it is reported. A cycle of lambdas
+// alone is an error at the function that contains them unless it declares
+// `diverge`. Every other callable on a
+// cycle needs `decreases` or the `diverge` effect, unless the cycle
+// recurses only on parts of one parameter of each callable, which a cycle
+// through a lambda never does, or a contract calls into the cycle: then a
+// measure does not do.
+
+/// What a value is to the chosen input of a callable: not a part, a part,
+/// or a strict part. The least of the branches is what a choice is.
+function not_part() -> Int64 effects { pure } { return 0 }
+function some_part() -> Int64 effects { pure } { return 1 }
+function strict_part() -> Int64 effects { pure } { return 2 }
+
+/// The local that stands for the receiver of a capability operation with a
+/// body, which no name refers to.
+function self_receiver() -> Int64 effects { pure } { return -2 }
+
+/// A callable of the C compiler (`BoneIrCallable`): a function or a test
+/// (kind 0, 1), a lambda (2), a capability operation (3), a trait method (4)
+/// or an implementation method (5). Its inputs are the locals of its
+/// parameters, then its receiver's.
+record Callable {
+    kind: Int64,
+    declaration: Int64,
+    /// The declaration whose effect-row parameter the callable's rows name:
+    /// for a lambda the function that contains it, else its own.
+    owner: Int64,
+    /// For a capability operation, its type as a value; unknown otherwise.
+    signature: Ty,
+    member: Int64,
+    source: Int64,
+    start: Int64,
+    body: Option<Expr>,
+    /// The clauses walked as contracts, each with its source: a method's
+    /// trait method's, or an operation's interface operation's, then its own.
+    clauses: List<(Int64, List<Clause>)>,
+    inputs: List<Int64>,
+    parameter_count: Int64,
+    receiver_mode: Mode,
+    capability_source: Int64,
+    row: EffectRow,
+    /// The trait method or interface operation it implements, or -1.
+    requirement: Int64,
+}
+
+/// A callable a call through a function value may run: a function named as
+/// a value, an operation taken as one, or a lambda, with the type of that
+/// value.
+record Holder { callable: Int64, ty: Ty }
+
+/// A call through a function value whose calls the graph does not have,
+/// made by `from`, of a value of type `ty`.
+record ValueCall { from: Int64, ty: Ty, contract: Bool }
+
+/// An edge of the call graph: the call, written in source, when its
+/// arguments can be inspected, and whether a contract makes it.
+record CallEdge { from: Int64, to: Int64, call: Option<Expr>, source: Int64, contract: Bool }
+
+/// What a walk over a body reaches: its expressions, outer before inner,
+/// and its statements.
+record Reach { expressions: List<Expr>, statements: List<Statement> }
+
+record Graph {
+    callables: List<Callable>,
+    items: Map<Int64, Int64>,
+    members: Map<(Int64, Int64), Int64>,
+    /// By trait method: the implementation methods that some call of a
+    /// known implementation, or some generic call's type argument, selects.
+    evidence: Map<Int64, List<Int64>>,
+    /// By operation: the capability operations with a body that implement it.
+    implementers: Map<Int64, List<Int64>>,
+    /// Per local: the expression an immutable `let` binds it to.
+    initializers: Map<Int64, Expr>,
+    rows: Rows,
+    edges: List<CallEdge>,
+    holders: List<Holder>,
+    value_calls: List<ValueCall>,
+    /// By refined type: the node of its predicate, after the callables.
+    predicates: Map<Int64, Int64>,
+    from: Int64,
+    contract: Bool,
+}
+
+/// The marks of the locals of a callable for one input, and what part_of
+/// needs besides: each callable's component and summary, and the component
+/// read, whose calls are a helper's only while its summary is assumed.
+record Marking {
+    component: List<Int64>,
+    summary: List<List<Bool>>,
+    own: Int64,
+    assume: Bool,
+    marks: Map<Int64, Int64>,
+}
+
+function least(a: Int64, b: Int64) -> Int64 effects { pure } {
+    return if a < b { a } else { b }
+}
+
+// Reaching.
+
+function reach_expression(c: Checker, rows: Rows, r: inout Reach, expression: Expr) -> () effects { pure } {
+    if expression is parenthesized(_, _) {
+        reach_inner(c, rows, inout r, expression)
+        return
+    }
+    r.expressions += [expression]
+    match expression {
+        old(_, operand) | unary(_, _, operand) => reach_expression(c, rows, inout r, operand)
+        binary(_, _, left, right) | index(_, left, right) => {
+            reach_expression(c, rows, inout r, left)
+            reach_expression(c, rows, inout r, right)
+        }
+        is_test(_, value, _) => reach_expression(c, rows, inout r, value)
+        call(_, callee, arguments, _) => {
+            // The operation a capability call is bound to is called, not
+            // taken as a value: only its receiver is reached.
+            let kind = shape_of(c, rows, expression).kind
+            if kind == 1 { reach_expression(c, rows, inout r, callee) }
+            if kind == 2 || kind == 3 { reach_receiver(c, rows, inout r, callee) }
+            for argument in arguments { reach_expression(c, rows, inout r, argument.value) }
+        }
+        field(_, base, _) => {
+            if projects(c, expression) || bound_operation(c, expression) { reach_expression(c, rows, inout r, base) }
+        }
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements { reach_expression(c, rows, inout r, element) }
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                reach_expression(c, rows, inout r, entry_key)
+                reach_expression(c, rows, inout r, entry_value)
+            }
+        }
+        record_literal(_, _, fields) => {
+            for field in fields {
+                match field.value {
+                    some(value) => reach_expression(c, rows, inout r, value)
+                    none => { r.expressions += [Expr.name(field.name)] }
+                }
+            }
+        }
+        update(_, base, fields) => {
+            reach_expression(c, rows, inout r, base)
+            for field in fields {
+                match field.value {
+                    some(value) => reach_expression(c, rows, inout r, value)
+                    none => { r.expressions += [Expr.name(field.name)] }
+                }
+            }
+        }
+        block(inner) => reach_block(c, rows, inout r, inner)
+        conditional(_, condition, then_block, else_branch) => {
+            reach_expression(c, rows, inout r, condition)
+            reach_block(c, rows, inout r, then_block)
+            if else_branch is some(other) { reach_expression(c, rows, inout r, other) }
+        }
+        match_expr(_, value, arms) => {
+            reach_expression(c, rows, inout r, value)
+            reach_arms(c, rows, inout r, arms)
+        }
+        quantified(_, _, loop_header) => {
+            reach_expression(c, rows, inout r, loop_header.source)
+            if loop_header.range_end is some(end) { reach_expression(c, rows, inout r, end) }
+            reach_block(c, rows, inout r, loop_header.body)
+        }
+        try_expr(_, operation, recovery) => {
+            reach_expression(c, rows, inout r, operation)
+            if recovery is some(arms) { reach_arms(c, rows, inout r, arms) }
+        }
+        _ => ()
+    }
+}
+
+function reach_inner(c: Checker, rows: Rows, r: inout Reach, expression: Expr) -> () effects { pure } {
+    match expression {
+        parenthesized(_, inner) => reach_expression(c, rows, inout r, inner)
+        _ => ()
+    }
+}
+
+function reach_receiver(c: Checker, rows: Rows, r: inout Reach, callee: Expr) -> () effects { pure } {
+    match callee {
+        parenthesized(_, inner) => reach_receiver(c, rows, inout r, inner)
+        field(_, base, _) => reach_expression(c, rows, inout r, base)
+        _ => ()
+    }
+}
+
+function reach_arms(c: Checker, rows: Rows, r: inout Reach, arms: List<Arm>) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) { reach_expression(c, rows, inout r, guard) }
+        reach_expression(c, rows, inout r, arm.value)
+    }
+}
+
+function reach_block(c: Checker, rows: Rows, r: inout Reach, block: Block) -> () effects { pure } {
+    for statement in block.statements { reach_statement(c, rows, inout r, statement) }
+}
+
+function reach_clauses(c: Checker, rows: Rows, r: inout Reach, clauses: LoopClauses) -> () effects { pure } {
+    if clauses.invariants is some(conditions) {
+        for condition in conditions { reach_expression(c, rows, inout r, condition) }
+    }
+    if clauses.measure is some(measure) { reach_expression(c, rows, inout r, measure) }
+}
+
+function reach_statement(c: Checker, rows: Rows, r: inout Reach, statement: Statement) -> () effects { pure } {
+    r.statements += [statement]
+    match statement {
+        let_binding(_, _, _, value, else_block) | var_binding(_, _, _, value, else_block) => {
+            reach_expression(c, rows, inout r, value)
+            if else_block is some(other) { reach_block(c, rows, inout r, other) }
+        }
+        assignment(_, _, target, value) => {
+            reach_expression(c, rows, inout r, target)
+            reach_expression(c, rows, inout r, value)
+        }
+        return_statement(_, value) | expression(value) | panic_statement(_, value) | fail_statement(_, value) => {
+            reach_expression(c, rows, inout r, value)
+        }
+        while_loop(_, condition, clauses, body) => {
+            reach_expression(c, rows, inout r, condition)
+            reach_clauses(c, rows, inout r, clauses)
+            reach_block(c, rows, inout r, body)
+        }
+        loop_forever(_, clauses, body) => {
+            reach_clauses(c, rows, inout r, clauses)
+            reach_block(c, rows, inout r, body)
+        }
+        for_loop(_, loop_header) => {
+            reach_expression(c, rows, inout r, loop_header.source)
+            if loop_header.range_end is some(end) { reach_expression(c, rows, inout r, end) }
+            reach_block(c, rows, inout r, loop_header.body)
+        }
+        require_statement(_, condition, else_block) => {
+            reach_expression(c, rows, inout r, condition)
+            reach_block(c, rows, inout r, else_block)
+        }
+        _ => ()
+    }
+}
+
+/// The expressions of a callable's contracts, lambdas left out: each is a
+/// callable of its own.
+function reach_contract(c: Checker, rows: Rows, r: inout Reach, clauses: List<Clause>) -> () effects { pure } {
+    for clause in clauses {
+        match clause {
+            precondition(_, conditions) | postcondition(_, conditions) => {
+                for condition in conditions { reach_expression(c, rows, inout r, condition) }
+            }
+            failure(_, lines) => {
+                for line in lines {
+                    if line is guard(_, _) { reach_guard(c, rows, inout r, line) }
+                }
+            }
+            measure(_, measure) => reach_expression(c, rows, inout r, measure)
+            _ => ()
+        }
+    }
+}
+
+function reach_guard(c: Checker, rows: Rows, r: inout Reach, line: FailsLine) -> () effects { pure } {
+    match line {
+        guard(raised, condition) => {
+            reach_expression(c, rows, inout r, condition)
+            reach_expression(c, rows, inout r, raised)
+        }
+        _ => ()
+    }
+}
+
+// Writes (`src/ir_writes.c`).
+
+/// Whether the expression is a place in the local.
+function rooted_in(c: Checker, expression: Expr, local: Int64) -> Bool effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => rooted_in(c, inner, local)
+        name(span) => target_at(c, span) is local(found) && found == local
+        index(_, base, _) => rooted_in(c, base, local)
+        field(_, base, _) => projects(c, expression) && rooted_in(c, base, local)
+        _ => false
+    }
+}
+
+function local_of(target: Target) -> Int64 effects { pure } {
+    return match target {
+        local(id) => id
+        _ => -1
+    }
+}
+
+/// Whether evaluating the expression can change what the local holds: an
+/// assignment to a place in it, or a call that takes a place in it `inout`.
+function writes_local(c: Checker, rows: Rows, expression: Expr, local: Int64) -> Bool effects { pure } {
+    return match expression {
+        parenthesized(_, inner) | unary(_, _, inner) | is_test(_, inner, _) => writes_local(c, rows, inner, local)
+        binary(_, _, left, right) | index(_, left, right) => {
+            writes_local(c, rows, left, local) || writes_local(c, rows, right, local)
+        }
+        field(_, base, _) => {
+            (projects(c, expression) || bound_operation(c, expression)) && writes_local(c, rows, base, local)
+        }
+        call(_, _, _, _) => writes_call(c, rows, expression, local)
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements {
+                if writes_local(c, rows, element, local) { return true }
+            }
+            false
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                if writes_local(c, rows, entry_key, local) || writes_local(c, rows, entry_value, local) { return true }
+            }
+            false
+        }
+        record_literal(_, _, fields) => {
+            for field in fields {
+                if writes_some(c, rows, field.value, local) { return true }
+            }
+            false
+        }
+        update(_, base, fields) => {
+            if writes_local(c, rows, base, local) { return true }
+            for field in fields {
+                if writes_some(c, rows, field.value, local) { return true }
+            }
+            false
+        }
+        block(inner) => writes_block(c, rows, inner, local)
+        conditional(_, condition, then_block, else_branch) => {
+            writes_local(c, rows, condition, local) || writes_block(c, rows, then_block, local)
+                || writes_some(c, rows, else_branch, local)
+        }
+        match_expr(_, value, arms) => writes_local(c, rows, value, local) || writes_arms(c, rows, arms, local)
+        try_expr(_, operation, recovery) => {
+            writes_local(c, rows, operation, local) || writes_some_arms(c, rows, recovery, local)
+        }
+        quantified(_, _, loop_header) => {
+            writes_local(c, rows, loop_header.source, local)
+                || writes_some(c, rows, loop_header.range_end, local)
+                || writes_block(c, rows, loop_header.body, local)
+        }
+        _ => false
+    }
+}
+
+function writes_call(c: Checker, rows: Rows, expression: Expr, local: Int64) -> Bool effects { pure } {
+    let call(_, callee, arguments, _) = expression else { return false }
+    let shape = shape_of(c, rows, expression)
+    if (shape.kind == 1 || shape.kind == 2) && writes_local(c, rows, callee, local) { return true }
+    if shape.kind == 3 {
+        if bare(callee) is field(_, receiver, _) {
+            if writes_local(c, rows, receiver, local) { return true }
+            if shape.receiver_mode == Mode.exclusive && rooted_in(c, receiver, local) { return true }
+        }
+    }
+    var index = 0
+    for argument in arguments {
+        let mode = if index < length(shape.modes) { shape.modes[index] } else { Mode.owned }
+        index += 1
+        if mode == Mode.exclusive && rooted_in(c, argument.value, local) { return true }
+        if writes_local(c, rows, argument.value, local) { return true }
+    }
+    return false
+}
+
+function writes_arms(c: Checker, rows: Rows, arms: List<Arm>, local: Int64) -> Bool effects { pure } {
+    for arm in arms {
+        if writes_some(c, rows, arm.guard, local) || writes_local(c, rows, arm.value, local) { return true }
+    }
+    return false
+}
+
+function writes_block(c: Checker, rows: Rows, block: Block, local: Int64) -> Bool effects { pure } {
+    for statement in block.statements {
+        let wrote = match statement {
+            assignment(_, _, target, value) => {
+                rooted_in(c, target, local) || writes_local(c, rows, target, local) || writes_local(c, rows, value, local)
+            }
+            let_binding(_, _, _, value, else_block) | var_binding(_, _, _, value, else_block) => {
+                writes_local(c, rows, value, local) || writes_some_block(c, rows, else_block, local)
+            }
+            return_statement(_, value) | expression(value) | panic_statement(_, value) | fail_statement(_, value) => {
+                writes_local(c, rows, value, local)
+            }
+            while_loop(_, condition, _, body) => writes_local(c, rows, condition, local) || writes_block(c, rows, body, local)
+            loop_forever(_, _, body) => writes_block(c, rows, body, local)
+            for_loop(_, loop_header) => {
+                writes_local(c, rows, loop_header.source, local)
+                    || writes_some(c, rows, loop_header.range_end, local)
+                    || writes_block(c, rows, loop_header.body, local)
+            }
+            require_statement(_, condition, else_block) => {
+                writes_local(c, rows, condition, local) || writes_block(c, rows, else_block, local)
+            }
+            _ => false
+        }
+        if wrote { return true }
+    }
+    return false
+}
+
+function writes_some(c: Checker, rows: Rows, value: Option<Expr>, local: Int64) -> Bool effects { pure } {
+    return match value {
+        some(inner) => writes_local(c, rows, inner, local)
+        none => false
+    }
+}
+
+function writes_some_block(c: Checker, rows: Rows, value: Option<Block>, local: Int64) -> Bool effects { pure } {
+    return match value {
+        some(inner) => writes_block(c, rows, inner, local)
+        none => false
+    }
+}
+
+function writes_some_arms(c: Checker, rows: Rows, value: Option<List<Arm>>, local: Int64) -> Bool effects { pure } {
+    return match value {
+        some(arms) => writes_arms(c, rows, arms, local)
+        none => false
+    }
+}
+
+function writes_body(c: Checker, rows: Rows, callable: Callable, local: Int64) -> Bool effects { pure } {
+    return match callable.body {
+        some(body) => writes_local(c, rows, body, local)
+        none => false
+    }
+}
+
+// The callables.
+
+function locals_of(c: Checker, source: Int64, parameters: List<Parameter>) -> List<Int64> effects { pure } {
+    var found: List<Int64> = []
+    for parameter in parameters {
+        found += [match get(c.local_at, (source, parameter.name.start)) {
+            some(local) => local
+            none => -1
+        }]
+    }
+    return found
+}
+
+function callable_body(declared: Function) -> Option<Expr> effects { pure } {
+    return match declared.body {
+        some(body) => Option.some(Expr.block(body))
+        none => Option.none
+    }
+}
+
+/// The callables in the order the C compiler makes them: functions, tests
+/// and lambdas, each lambda after the declaration that contains it, then
+/// capability operations, then trait and implementation methods.
+function callables_of(c: Checker, rows: Rows) -> (List<Callable>, Map<Int64, Int64>, Map<(Int64, Int64), Int64>)
+effects { pure }
+{
+    var callables: List<Callable> = []
+    var items: Map<Int64, Int64> = [:]
+    var members: Map<(Int64, Int64), Int64> = [:]
+    for index in c_order(c) {
+        let entry = c.entries[index]
+        if !entry.declared.lambda && !(kind_of(c, index) is function_ | test_) { continue }
+        let source = entry.declared.source
+        items[index] = length(callables)
+        if entry.declared.lambda {
+            let declared = function_of(c, index)
+            callables += [Callable {
+                kind = 2, declaration = index, owner = entry.owner, signature = Ty.unknown, member = -1, source,
+                start = entry.declared.whole.start, body = callable_body(declared), clauses = [],
+                inputs = locals_of(c, source, declared.parameters), parameter_count = length(declared.parameters),
+                receiver_mode = Mode.owned, capability_source = -1, row = rows.functions[index], requirement = -1,
+            }]
+            continue
+        }
+        if kind_of(c, index) == DeclarationKind.test_ {
+            let body = match entry.tree.item {
+                test_item(_, value) => Option.some(value)
+                _ => Option.none
+            }
+            callables += [Callable {
+                kind = 1, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body, clauses = [],
+                inputs = [], parameter_count = 0, receiver_mode = Mode.owned, capability_source = -1,
+                row = rows.functions[index], requirement = -1,
+            }]
+            continue
+        }
+        let declared = function_of(c, index)
+        callables += [Callable {
+            kind = 0, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body = callable_body(declared),
+            clauses = [(source, declared.clauses)], inputs = locals_of(c, source, declared.parameters),
+            parameter_count = length(declared.parameters), receiver_mode = Mode.owned, capability_source = -1,
+            row = rows.functions[index], requirement = -1,
+        }]
+    }
+    for capabilities in [true, false] {
+        for index in 0 .. length(c.entries) {
+            let entry = c.entries[index]
+            if entry.declared.lambda { continue }
+            let kind = kind_of(c, index)
+            if capabilities != (kind == DeclarationKind.capability_) || !(kind is capability_ | trait_ | implementation_) {
+                continue
+            }
+            let source = entry.declared.source
+            let wrapped = match entry.tree.item {
+                capability_item(_, _, some(parameter), _) => match get(c.local_at, (source, parameter.name.start)) {
+                    some(local) => local
+                    none => -1
+                }
+                _ => -1
+            }
+            var at = 0
+            for member in members_of(c, index) {
+                members[(index, at)] = length(callables)
+                let row = match get(rows.members, (index, at)) {
+                    some(found) => found
+                    none => empty_row()
+                }
+                let parameters = locals_of(c, source, member.parameters)
+                var callable = Callable {
+                    kind = 3, declaration = index, owner = index, signature = Ty.unknown, member = at, source, start = member.span.start, body = callable_body(member),
+                    clauses = [(source, member.clauses)], inputs = parameters, parameter_count = length(parameters),
+                    receiver_mode = Mode.shared, capability_source = wrapped, row, requirement = -1,
+                }
+                if capabilities {
+                    if member.body is some(_) { callable.inputs = parameters + [self_receiver()] }
+                } else {
+                    callable.kind = if kind == DeclarationKind.implementation_ { 5 } else { 4 }
+                    callable.receiver_mode = Mode.owned
+                    if length(parameters) != 0 {
+                        callable.inputs = slice(parameters, 1, length(parameters)) + [parameters[0]]
+                        callable.parameter_count = length(parameters) - 1
+                        callable.receiver_mode = member.parameters[0].mode
+                    }
+                }
+                callables += [callable]
+                at += 1
+            }
+        }
+    }
+    // Each implementation method implements the trait method of its name,
+    // and each operation of a capability that implements an interface the
+    // interface's operation of its name; their clauses come first.
+    for index in 0 .. length(callables) {
+        let callable = callables[index]
+        if !(callable.kind == 3 || callable.kind == 5) { continue }
+        let trait_id = trait_of(c, callable.declaration)
+        if trait_id < 0 { continue }
+        let written = members_of(c, callable.declaration)[callable.member]
+        let named = member_named(c, trait_id, declared_text(c, callable.declaration, written.name))
+        if named < 0 { continue }
+        let some(requirement) = get(members, (trait_id, named)) else { continue }
+        callables[index].requirement = requirement
+        callables[index].clauses = callables[requirement].clauses + callable.clauses
+    }
+    return (callables, items, members)
+}
+
+/// The implementation methods that calls select: those of method calls on
+/// a type that implements the trait, and those a generic call's type
+/// argument selects for its bound (`bone_ir_append_bound_evidence`).
+function evidence_of(c: Checker, members: Map<(Int64, Int64), Int64>) -> Map<Int64, List<Int64>> effects { pure } {
+    var evidence: Map<Int64, List<Int64>> = [:]
+    for (key, (target, method)) in c.method_targets {
+        if target < 0 || kind_of(c, target) != DeclarationKind.implementation_ { continue }
+        let some((trait_id, requirement)) = get(c.method_calls, key) else { continue }
+        let some(required) = get(members, (trait_id, requirement)) else { continue }
+        let some(selected) = get(members, (target, method)) else { continue }
+        evidence[required] = match get(evidence, required) {
+            some(list) => list + [selected]
+            none => [selected]
+        }
+    }
+    for (_, (function_id, arguments)) in c.call_arguments {
+        for ordinal in 0 .. length(arguments) {
+            let bound = bound_of(c, function_id, ordinal)
+            if bound < 0 || arguments[ordinal] is parameter(_, _) { continue }
+            var requirement = 0
+            for required in members_of(c, bound) {
+                let name = declared_text(c, bound, required.name)
+                var selected = -1
+                for index in 0 .. length(c.entries) {
+                    if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.implementation_
+                        || trait_of(c, index) != bound || c.targets[index] != arguments[ordinal] {
+                            continue
+                        }
+                    let method = member_named(c, index, name)
+                    if method >= 0 {
+                        if get(members, (index, method)) is some(found) { selected = found }
+                        break
+                    }
+                }
+                if selected >= 0 {
+                    if get(members, (bound, requirement)) is some(node) {
+                        evidence[node] = match get(evidence, node) {
+                            some(list) => list + [selected]
+                            none => [selected]
+                        }
+                    }
+                }
+                requirement += 1
+            }
+        }
+    }
+    return evidence
+}
+
+/// The callable whose body or contracts contain a lambda, through any
+/// lambdas around it: its function or test, or the capability operation or
+/// method of its declaration whose source holds it; -1 for a lambda in a
+/// refined type's predicate.
+function lambda_function(c: Checker, callables: List<Callable>, items: Map<Int64, Int64>, lambda: Int64) -> Int64
+effects { pure }
+{
+    let owner = callables[lambda].owner
+    if get(items, owner) is some(node) { return node }
+    let at = c.entries[callables[lambda].declaration].declared.span
+    for node in 0 .. length(callables) {
+        let callable = callables[node]
+        if callable.kind == 2 || callable.declaration != owner || callable.member < 0 { continue }
+        let span = members_of(c, owner)[callable.member].span
+        if span.start <= at.start && at.end <= span.end { return node }
+    }
+    return -1
+}
+
+// The edges.
+
+function add_call_edge(g: inout Graph, to: Int64, call: Option<Expr>, source: Int64) -> () effects { pure } {
+    if to < 0 { return }
+    g.edges += [CallEdge { from = g.from, to, call, source, contract = g.contract }]
+}
+
+/// Whether a function type's row is the effect-row parameter of the
+/// callable, which a lambda shares with the function that contains it.
+function open_row(c: Checker, g: Graph, ty: Ty, callable: Int64) -> Bool effects { pure } {
+    // A predicate has no effect-row parameter.
+    if callable >= length(g.callables) { return false }
+    let declaration = g.callables[callable].owner
+    return match ty {
+        signature(_, _, _, _, tail) => tail >= 0 && tail == declaration
+        function_value(lambda) => {
+            lambda >= 0 && lambda < length(g.rows.functions) && c.entries[lambda].declared.lambda
+                && g.rows.functions[lambda].tail >= 0 && g.rows.functions[lambda].tail == declaration
+        }
+        _ => false
+    }
+}
+
+/// The function a name denotes as a value, or -1.
+function named_function(c: Checker, g: Graph, expression: Expr) -> Int64 effects { pure } {
+    let name(_) = bare(expression) else { return -1 }
+    let declaration(id) = callee_target(c, expression) else { return -1 }
+    if id < 0 || id >= length(c.entries) || c.entries[id].declared.lambda || kind_of(c, id) != DeclarationKind.function_ {
+        return -1
+    }
+    return match get(g.items, id) {
+        some(node) => node
+        none => -1
+    }
+}
+
+/// The lambda node of a lambda expression, or -1.
+function lambda_node(c: Checker, g: Graph, expression: Expr) -> Int64 effects { pure } {
+    if !(bare(expression) is lambda(_, _, _, _, _)) { return -1 }
+    let function_value(declaration) = type_at(c, key_of(c, bare(expression))) else { return -1 }
+    return match get(g.items, declaration) {
+        some(node) => node
+        none => -1
+    }
+}
+
+/// The value a `let` binds a name to, when the name is a place bound by an
+/// immutable `let`, or a name a lambda captures from one.
+function let_value(c: Checker, g: Graph, expression: Expr) -> Option<Expr> effects { pure } {
+    let name(span) = bare(expression) else { return Option.none }
+    var local = local_of(target_at(c, span))
+    // A name a lambda captures is the name it copies.
+    for _ in 0 .. length(c.resolution.locals) {
+        if local < 0 || c.resolution.locals[local].kind != LocalKind.capture { break }
+        local = c.resolution.locals[local].copies
+    }
+    return get(g.initializers, local)
+}
+
+/// The lambda node a value holds when it is known (`held_lambda`): a
+/// lambda, or a name known to hold one; -1 otherwise.
+function held_lambda(c: Checker, g: Graph, value: Expr) -> Int64 effects { pure } {
+    return match let_value(c, g, value) {
+        some(initializer) => lambda_node(c, g, initializer)
+        none => lambda_node(c, g, value)
+    }
+}
+
+/// Whether a value passed for an open callback is one whose calls the
+/// graph has, apart from a lambda: a function's name, an operation taken as
+/// a value, or a `let` bound to one (also where a lambda captures it), or
+/// an open callback of the caller.
+function known_callback(c: Checker, g: Graph, value: Expr) -> Bool effects { pure } {
+    var expression = bare(value)
+    if is_place(c, expression) {
+        let some(initializer) = let_value(c, g, expression) else {
+            return open_row(c, g, type_at(c, key_of(c, expression)), g.from)
+        }
+        expression = bare(initializer)
+    }
+    return operation_value(c, expression) || named_function(c, g, expression) >= 0
+}
+
+/// Whether the expression takes a capability operation as a value.
+function operation_value(c: Checker, expression: Expr) -> Bool effects { pure } {
+    return bare(expression) is field(_, _, _) && type_at(c, key_of(c, bare(expression))) is operation(_, _)
+}
+
+/// For each parameter whose type's row is the callee's row parameter: an
+/// edge to the lambda passed for it, when it is known, or else, when the
+/// value passed is not one whose calls the graph has, the edges of a call
+/// through a value of its type.
+function passes_callbacks(c: Checker, g: inout Graph, callee: Int64, arguments: List<Argument>) -> () effects { pure } {
+    let target = g.callables[callee]
+    var index = 0
+    for argument in arguments {
+        let at = index
+        index += 1
+        if at >= target.parameter_count { continue }
+        let local = target.inputs[at]
+        if local < 0 || local >= length(c.locals) || !open_row(c, g, c.locals[local], callee) { continue }
+        let lambda = held_lambda(c, g, argument.value)
+        if lambda >= 0 {
+            add_call_edge(inout g, lambda, Option.none, c.source)
+        } else if !known_callback(c, g, argument.value) {
+            g.value_calls += [ValueCall { from = g.from, ty = type_at(c, key_of(c, argument.value)), contract = g.contract }]
+        }
+    }
+}
+
+/// A capability operation taken as a value: like a function named as a
+/// value, it gets a naming edge, and a call through a value of its type
+/// may run it; through an interface, so may every operation with a body
+/// that implements it.
+function name_operation(c: Checker, g: inout Graph, expression: Expr) -> () effects { pure } {
+    let operation(capability_id, index) = type_at(c, key_of(c, bare(expression))) else { return }
+    let some(operation) = get(g.members, (capability_id, index)) else { return }
+    let ty = g.callables[operation].signature
+    if g.callables[operation].body is some(_) {
+        g.holders += [Holder { callable = operation, ty }]
+        add_call_edge(inout g, operation, Option.none, c.source)
+    }
+    if get(g.implementers, operation) is some(others) {
+        for other in others {
+            g.holders += [Holder { callable = other, ty }]
+            add_call_edge(inout g, other, Option.none, c.source)
+        }
+    }
+}
+
+/// The parameters, their modes and the result of a function type: a
+/// signature, or a function's or a lambda's own type (`signature_of`).
+function signature_parts(c: Checker, ty: Ty) -> Option<(List<Ty>, List<Mode>, Ty)> effects { pure } {
+    return match ty {
+        signature(parameters, modes, result, _, _) => Option.some((parameters, modes, result))
+        function_value(declaration) => {
+            if declaration < 0 || declaration >= length(c.entries) { return Option.none }
+            let source = c.entries[declaration].declared.source
+            var types: List<Ty> = []
+            var modes: List<Mode> = []
+            for parameter in function_of(c, declaration).parameters {
+                types += [match get(c.local_at, (source, parameter.name.start)) {
+                    some(local) => c.locals[local]
+                    none => Ty.unknown
+                }]
+                modes += [parameter.mode]
+            }
+            Option.some((types, modes, c.definitions[declaration]))
+        }
+        _ => Option.none
+    }
+}
+
+/// Whether a type matches any type: a type parameter, `Self` or `Never`.
+function matches_any(ty: Ty) -> Bool effects { pure } {
+    return match ty {
+        parameter(_, _) | self_type(_) | never | unknown | error => true
+        _ => false
+    }
+}
+
+/// Whether a value of one type may hold a function of the other
+/// (`types_match`, specification, Recursion): a type parameter, `Self` and
+/// `Never` match any type; two function types match when they have as many
+/// parameters, with the same modes, and their parameter and result types
+/// match; other types match when they have the same constructor and their
+/// arguments match. Effect rows are not compared.
+function types_match(left: Ty, right: Ty) -> Bool effects { pure } {
+    if left == right || matches_any(left) || matches_any(right) { return true }
+    match left {
+        signature(parameters, modes, result, _, _) => {
+            let signature(others, other_modes, other_result, _, _) = right else { return false }
+            if length(parameters) != length(others) { return false }
+            for index in 0 .. length(parameters) {
+                if modes[index] != other_modes[index] || !types_match(parameters[index], others[index]) { return false }
+            }
+            return types_match(result, other_result)
+        }
+        applied(declaration, arguments) => {
+            let applied(other, others) = right else { return false }
+            if declaration != other || length(arguments) != length(others) { return false }
+            for index in 0 .. length(arguments) {
+                if !types_match(arguments[index], others[index]) { return false }
+            }
+            return true
+        }
+        tuple(elements) => {
+            let tuple(others) = right else { return false }
+            if length(elements) != length(others) { return false }
+            for index in 0 .. length(elements) {
+                if !types_match(elements[index], others[index]) { return false }
+            }
+            return true
+        }
+        _ => { return false }
+    }
+}
+
+/// types_match for the type of a value called and of a holder, which may
+/// be a function's or a lambda's own type.
+function values_match(c: Checker, called: Ty, held: Ty) -> Bool effects { pure } {
+    let some((parameters, modes, result)) = signature_parts(c, called) else { return false }
+    let some((others, other_modes, other_result)) = signature_parts(c, held) else { return false }
+    return types_match(Ty.signature(parameters, modes, result, [], -1), Ty.signature(others, other_modes, other_result, [], -1))
+}
+
+/// The function a direct call calls, or -1.
+function called_function(c: Checker, g: Graph, callee: Expr) -> Int64 effects { pure } {
+    var function_id = match callee_target(c, callee) {
+        declaration(id) => id
+        _ => -1
+    }
+    if function_id < 0 {
+        if type_at(c, key_of(c, callee)) is function_value(id) { function_id = id }
+    }
+    return match get(g.items, function_id) {
+        some(node) => node
+        none => -1
+    }
+}
+
+/// The method of the implementation a method method call is checked
+/// against when its receiver is `Self` (`bone_ir_self_method`).
+function self_method(g: Graph, requirement: Int64) -> Int64 effects { pure } {
+    if g.from >= length(g.callables) { return -1 }
+    let from = g.callables[g.from]
+    if from.kind != 5 { return -1 }
+    for index in 0 .. length(g.callables) {
+        let other = g.callables[index]
+        if other.declaration == from.declaration && other.kind == 5 && other.requirement == requirement { return index }
+    }
+    return -1
+}
+
+function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { pure } {
+    // A node of its own, whose body is reached as one. Creating it adds no
+    // edge, unless its row is the effect-row parameter of the callable
+    // creating it: an open callback may then hold it.
+    if expression is lambda(_, _, _, _, _) {
+        if open_row(c, g, type_at(c, key_of(c, expression)), g.from) {
+            add_call_edge(inout g, lambda_node(c, g, expression), Option.none, c.source)
+        }
+        return
+    }
+    let named = named_function(c, g, expression)
+    if named >= 0 {
+        g.holders += [Holder { callable = named, ty = type_at(c, key_of(c, expression)) }]
+        add_call_edge(inout g, named, Option.none, c.source)
+        return
+    }
+    if operation_value(c, expression) {
+        name_operation(c, inout g, expression)
+        return
+    }
+    // An update of a refined value checks its predicate.
+    if expression is update(_, _, _) {
+        if get(g.predicates, nominal_declaration(type_at(c, key_of(c, expression)))) is some(node) {
+            add_call_edge(inout g, node, Option.none, c.source)
+        }
+        return
+    }
+    let call(_, callee, arguments, _) = expression else { return }
+    let key = key_of(c, expression)
+    // So does a construction of a refined type.
+    if get(c.constructions, key) is some(constructed) {
+        if get(g.predicates, constructed) is some(node) { add_call_edge(inout g, node, Option.none, c.source) }
+        return
+    }
+    let shape = shape_of(c, g.rows, expression)
+    if shape.kind == 0 {
+        let target = called_function(c, g, callee)
+        add_call_edge(inout g, target, Option.some(expression), c.source)
+        if target >= 0 { passes_callbacks(c, inout g, target, arguments) }
+    } else if shape.kind == 1 {
+        let lambda = held_lambda(c, g, callee)
+        if lambda >= 0 {
+            add_call_edge(inout g, lambda, Option.some(expression), c.source)
+            return
+        }
+        let ty = type_at(c, key_of(c, callee))
+        if !open_row(c, g, ty, g.from) { g.value_calls += [ValueCall { from = g.from, ty, contract = g.contract }] }
+    } else if shape.kind == 2 {
+        let operation(capability_id, index) = type_at(c, key_of(c, callee)) else { return }
+        let some(operation) = get(g.members, (capability_id, index)) else { return }
+        if g.callables[operation].body is some(_) { add_call_edge(inout g, operation, Option.some(expression), c.source) }
+        if get(g.implementers, operation) is some(others) {
+            for other in others { add_call_edge(inout g, other, Option.some(expression), c.source) }
+        }
+    } else if shape.kind == 3 {
+        let some((trait_id, index)) = get(c.method_calls, key) else { return }
+        let some(requirement) = get(g.members, (trait_id, index)) else { return }
+        if get(c.method_targets, key) is some((target, method)) {
+            if target >= 0 && kind_of(c, target) == DeclarationKind.implementation_ {
+                if get(g.members, (target, method)) is some(selected) {
+                    add_call_edge(inout g, selected, Option.some(expression), c.source)
+                }
+                return
+            }
+        }
+        let receiver = match bare(callee) {
+            field(_, base, _) => type_at(c, key_of(c, base))
+            _ => Ty.unknown
+        }
+        if receiver is self_type(_) {
+            add_call_edge(inout g, self_method(g, requirement), Option.some(expression), c.source)
+            return
+        }
+        // Through a type parameter: any implementation may run.
+        if get(g.evidence, requirement) is some(methods) {
+            for method in methods { add_call_edge(inout g, method, Option.some(expression), c.source) }
+        }
+    }
+}
+
+/// The declarations a type names: its own and those of its arguments, at
+/// any depth.
+function named_in(ty: Ty, found: inout List<Int64>) -> () effects { pure } {
+    match ty {
+        tuple(elements) => {
+            for element in elements { named_in(element, inout found) }
+        }
+        applied(declaration, arguments) => {
+            found += [declaration]
+            for argument in arguments { named_in(argument, inout found) }
+        }
+        nominal(declaration) => { found += [declaration] }
+        _ => ()
+    }
+}
+
+/// An edge from the entry point being linked to the predicate of each
+/// refined type, not generic, that a value of the types can hold: the
+/// program checks those before the entry point's body runs. Each round
+/// walks the declarations the last one found that no round walked yet, so
+/// there are no more rounds than declarations.
+function entry_predicates(c: inout Checker, g: inout Graph, types: List<Ty>) -> () effects { pure } {
+    var walked: Map<Int64, ()> = [:]
+    var next: List<Int64> = []
+    for ty in types { named_in(ty, inout next) }
+    for _ in 0 .. length(c.entries) + 1 {
+        let round = next
+        next = []
+        for declaration in round {
+            if declaration < 0 || c.entries[declaration].declared.lambda || get(walked, declaration) is some(_) { continue }
+            walked[declaration] = ()
+            match c.entries[declaration].tree.item {
+                record_item(_, _, fields) => {
+                    for field in field_types(inout c, declaration, fields) { named_in(field, inout next) }
+                }
+                enum_item(_, _, variants) => {
+                    for variant in variants {
+                        for field in field_types(inout c, declaration, payload_of(variant)) { named_in(field, inout next) }
+                    }
+                }
+                type_item(_, generics, definition) => {
+                    if definition is refined_type(_, _, _) && length(generics) == 0 {
+                        if get(g.predicates, declaration) is some(node) { add_call_edge(inout g, node, Option.none, c.source) }
+                    }
+                    named_in(c.representations[declaration], inout next)
+                }
+                _ => ()
+            }
+        }
+        if length(next) == 0 { break }
+    }
+}
+
+/// The locals immutable `let`s bind to a value of their own.
+function initializers_of(c: Checker, r: Reach, found: inout Map<Int64, Expr>) -> () effects { pure } {
+    for statement in r.statements {
+        let let_binding(_, binding(span), _, value, _) = statement else { continue }
+        let some(local) = get(c.local_at, (c.source, span.start)) else { continue }
+        if !c.resolution.locals[local].mutable { found[local] = value }
+    }
+}
+
+// Components.
+
+/// Tarjan's strongly connected components, numbered from 1 as they are
+/// completed, over the nodes in order and the edges in order of target.
+function strong_components(outgoing: List<List<Int64>>) -> (List<Int64>, Int64) effects { pure } {
+    let count = length(outgoing)
+    var index: List<Int64> = []
+    var low: List<Int64> = []
+    var on_stack: List<Bool> = []
+    var component: List<Int64> = []
+    for _ in 0 .. count {
+        index += [0]
+        low += [0]
+        on_stack += [false]
+        component += [0]
+    }
+    var stack: List<Int64> = []
+    var next_index = 0
+    var components = 0
+    var limit = 1
+    for edges in outgoing { limit += length(edges) + 2 }
+    for root in 0 .. count {
+        if index[root] != 0 { continue }
+        next_index += 1
+        index[root] = next_index
+        low[root] = next_index
+        stack += [root]
+        on_stack[root] = true
+        var frames: List<(Int64, Int64)> = [(root, 0)]
+        var steps = 0
+        while length(frames) != 0 && steps < limit decreases { limit - steps } {
+            steps += 1
+            let (node, done) = frames[length(frames) - 1]
+            if done < length(outgoing[node]) {
+                frames[length(frames) - 1] = (node, done + 1)
+                let target = outgoing[node][done]
+                if index[target] == 0 {
+                    next_index += 1
+                    index[target] = next_index
+                    low[target] = next_index
+                    stack += [target]
+                    on_stack[target] = true
+                    frames += [(target, 0)]
+                } else if on_stack[target] && index[target] < low[node] {
+                    low[node] = index[target]
+                }
+                continue
+            }
+            frames = slice(frames, 0, length(frames) - 1)
+            if low[node] == index[node] {
+                components += 1
+                var popping = true
+                for _ in 0 .. length(stack) {
+                    if !popping { break }
+                    let member = stack[length(stack) - 1]
+                    stack = slice(stack, 0, length(stack) - 1)
+                    on_stack[member] = false
+                    component[member] = components
+                    popping = member != node
+                }
+            }
+            if length(frames) != 0 {
+                let (parent, _) = frames[length(frames) - 1]
+                if low[node] < low[parent] { low[parent] = low[node] }
+            }
+        }
+    }
+    return (component, components)
+}
+
+// Parts.
+
+/// Whether evaluating the expression never completes: it returns, fails,
+/// panics, breaks or continues on every path, or its type is Never. It
+/// recurses on parts of the expression, to any depth.
+function never_completes(c: Checker, expression: Expr) -> Bool effects { pure } {
+    if type_at(c, key_of(c, expression)) is never { return true }
+    return match expression {
+        parenthesized(_, inner) => never_completes(c, inner)
+        block(inner) => block_never_completes(c, inner)
+        conditional(_, _, then_block, else_branch) => match else_branch {
+            some(other) => block_never_completes(c, then_block) && never_completes(c, other)
+            none => false
+        }
+        match_expr(_, _, arms) => length(arms) != 0 && all arm in arms { never_completes(c, arm.value) }
+        _ => false
+    }
+}
+
+function block_never_completes(c: Checker, block: Block) -> Bool effects { pure } {
+    if type_at(c, (c.source, block.span.start, block.span.end)) is never { return true }
+    for statement in block.statements {
+        match statement {
+            return_statement(_, _) | break_statement(_) | continue_statement(_) | panic_statement(_, _)
+                | unreachable_statement(_) | fail_statement(_, _) => { return true }
+            expression(value) => {
+                if never_completes(c, value) { return true }
+            }
+            _ => ()
+        }
+    }
+    return false
+}
+
+/// What the value of the expression is to the chosen input.
+function part_kind(c: Checker, g: Graph, m: Marking, expression: Expr) -> Int64 effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => part_kind(c, g, m, inner)
+        name(span) => match target_at(c, span) {
+            local(local) => match get(m.marks, local) {
+                some(kind) => kind
+                none => not_part()
+            }
+            _ => not_part()
+        }
+        // A field, element or underlying value of a part is a strict part.
+        index(_, base, _) => {
+            if part_kind(c, g, m, base) != not_part() { strict_part() } else { not_part() }
+        }
+        field(_, base, _) => {
+            if projects(c, expression) && part_kind(c, g, m, base) != not_part() { strict_part() } else { not_part() }
+        }
+        conditional(_, _, then_block, else_branch) => match else_branch {
+            some(other) => least(block_branch(c, g, m, then_block), branch_kind(c, g, m, other))
+            none => not_part()
+        }
+        match_expr(_, _, arms) => {
+            var kind = if length(arms) != 0 { strict_part() } else { not_part() }
+            for arm in arms {
+                if kind == not_part() { break }
+                kind = least(kind, branch_kind(c, g, m, arm.value))
+            }
+            kind
+        }
+        block(inner) => block_kind(c, g, m, inner)
+        call(_, _, _, _) => call_kind(c, g, m, expression)
+        _ => not_part()
+    }
+}
+
+/// A branch that does not complete yields nothing, so it does not lower the
+/// least of the branches.
+function branch_kind(c: Checker, g: Graph, m: Marking, expression: Expr) -> Int64 effects { pure } {
+    if never_completes(c, expression) { return strict_part() }
+    return part_kind(c, g, m, expression)
+}
+
+function block_branch(c: Checker, g: Graph, m: Marking, block: Block) -> Int64 effects { pure } {
+    if block_never_completes(c, block) { return strict_part() }
+    return block_kind(c, g, m, block)
+}
+
+function block_kind(c: Checker, g: Graph, m: Marking, block: Block) -> Int64 effects { pure } {
+    if block_never_completes(c, block) { return strict_part() }
+    let count = length(block.statements)
+    if count == 0 { return not_part() }
+    return match block.statements[count - 1] {
+        expression(value) => part_kind(c, g, m, value)
+        _ => not_part()
+    }
+}
+
+function call_kind(c: Checker, g: Graph, m: Marking, expression: Expr) -> Int64 effects { pure } {
+    let call(_, callee, arguments, _) = expression else { return not_part() }
+    let shape = shape_of(c, g.rows, expression)
+    // A variant with one field built around a strict part is no larger than
+    // the value that part came from.
+    if shape.kind == 4 {
+        if length(arguments) == 1 && part_kind(c, g, m, arguments[0].value) == strict_part() { return some_part() }
+        return not_part()
+    }
+    // A helper's result is a part of its argument for an input of its
+    // summary: an argument, or the receiver of a method or of an operation
+    // bound to it (argument_for).
+    if shape.kind != 0 { return not_part() }
+    let target = called_function(c, g, callee)
+    if target < 0 || (m.component[target] == m.own && !m.assume) { return not_part() }
+    var kind = not_part()
+    let summary = m.summary[target]
+    let parameter_count = g.callables[target].parameter_count
+    for input in 0 .. length(summary) {
+        if !summary[input] { continue }
+        var of = not_part()
+        if input < parameter_count {
+            if input < length(arguments) { of = part_kind(c, g, m, arguments[input].value) }
+        } else if bare(callee) is field(_, receiver, _) {
+            if get(c.method_calls, key_of(c, expression)) is some(_) || bound_operation(c, callee) {
+                of = part_kind(c, g, m, receiver)
+            }
+        }
+        if of > kind { kind = of }
+    }
+    return kind
+}
+
+/// The argument a call passes for the callee's input.
+function argument_for(c: Checker, site: Expr, callee: Callable, input: Int64) -> Option<Expr> effects { pure } {
+    let call(_, function_value, arguments, _) = bare(site) else { return Option.none }
+    if input < callee.parameter_count {
+        return if input < length(arguments) { Option.some(arguments[input].value) } else { Option.none }
+    }
+    // The receiver of a method, or of an operation bound to it.
+    let field(_, receiver, _) = bare(function_value) else { return Option.none }
+    if get(c.method_calls, key_of(c, site)) is some(_) || bound_operation(c, function_value) { return Option.some(receiver) }
+    return Option.none
+}
+
+/// Records that a binding gives the local this kind; a local bound in
+/// several places (alternatives) gets the least.
+function bind_part(c: Checker, next: inout Map<Int64, Int64>, local: Int64, kind: Int64) -> () effects { pure } {
+    if local < 0 || c.resolution.locals[local].mutable { return }
+    next[local] = match get(next, local) {
+        some(previous) => least(previous, kind)
+        none => kind
+    }
+}
+
+/// A name at the top of a pattern is the same kind of part as the value;
+/// a name inside a variant, record or tuple pattern is a strict part.
+function mark_pattern(c: Checker, next: inout Map<Int64, Int64>, pattern: Pattern, kind: Int64) -> () effects { pure } {
+    match pattern {
+        binding(span) => {
+            if get(c.local_at, (c.source, span.start)) is some(local) { bind_part(c, inout next, local, kind) }
+        }
+        typed(_, some(span), _) => {
+            if get(c.local_at, (c.source, span.start)) is some(local) { bind_part(c, inout next, local, kind) }
+        }
+        variant(_, _, some(elements)) | tuple(_, elements) => {
+            for element in elements { mark_pattern(c, inout next, element, strict_part()) }
+        }
+        record_pattern(_, _, fields) => {
+            for field in fields {
+                match field.pattern {
+                    some(inner) => mark_pattern(c, inout next, inner, strict_part())
+                    none => {
+                        if get(c.local_at, (c.source, field.name.start)) is some(local) {
+                            bind_part(c, inout next, local, strict_part())
+                        }
+                    }
+                }
+            }
+        }
+        alternatives(_, alternatives) => {
+            for alternative in alternatives { mark_pattern(c, inout next, alternative, kind) }
+        }
+        _ => ()
+    }
+}
+
+/// Marks the input and every local that holds a part of it, walking the
+/// body again until no mark changes.
+function find_parts(c: Checker, g: Graph, m: inout Marking, callable: Callable, input: Int64, r: Reach) -> ()
+effects { pure }
+{
+    let root = callable.inputs[input]
+    m.marks = [:]
+    m.marks[root] = some_part()
+    // A wrapper's source is a strict part of the wrapper.
+    if input >= callable.parameter_count && callable.capability_source >= 0
+        && !writes_body(c, g.rows, callable, callable.capability_source) {
+            m.marks[callable.capability_source] = strict_part()
+        }
+    // Each pass that changes a mark raises one, and a mark is raised at
+    // most twice.
+    let limit = 2 * length(c.resolution.locals) + 2
+    for _ in 0 .. limit {
+        var next: Map<Int64, Int64> = [:]
+        for expression in r.expressions {
+            match expression {
+                match_expr(_, value, arms) => {
+                    let kind = part_kind(c, g, m, value)
+                    if kind != not_part() {
+                        for arm in arms { mark_pattern(c, inout next, arm.pattern, kind) }
+                    }
+                }
+                is_test(_, value, pattern) => {
+                    let kind = part_kind(c, g, m, value)
+                    if kind != not_part() { mark_pattern(c, inout next, pattern, kind) }
+                }
+                quantified(_, _, loop_header) => {
+                    if loop_header.range_end is none && part_kind(c, g, m, loop_header.source) != not_part() {
+                        mark_pattern(c, inout next, loop_header.pattern, strict_part())
+                    }
+                }
+                _ => ()
+            }
+        }
+        for statement in r.statements {
+            match statement {
+                // The elements of a list, the entries of a map.
+                for_loop(_, loop_header) => {
+                    if loop_header.range_end is none && part_kind(c, g, m, loop_header.source) != not_part() {
+                        mark_pattern(c, inout next, loop_header.pattern, strict_part())
+                    }
+                }
+                // `let` and `let … else`; a `var` is never a part.
+                let_binding(_, pattern, _, value, _) => {
+                    let kind = part_kind(c, g, m, value)
+                    if kind != not_part() { mark_pattern(c, inout next, pattern, kind) }
+                }
+                _ => ()
+            }
+        }
+        var changed = false
+        for (local, kind) in next {
+            let previous = match get(m.marks, local) {
+                some(found) => found
+                none => not_part()
+            }
+            if previous != kind {
+                m.marks[local] = kind
+                changed = true
+            }
+        }
+        if !changed { break }
+    }
+}
+
+/// Whether the input may be chosen: it is not `inout` and not assigned to.
+function choosable(c: Checker, rows: Rows, callable: Callable, input: Int64) -> Bool effects { pure } {
+    let local = callable.inputs[input]
+    if local == self_receiver() { return true }
+    if local < 0 || c.resolution.locals[local].mode == Mode.exclusive { return false }
+    if input >= callable.parameter_count && callable.receiver_mode == Mode.exclusive { return false }
+    return !writes_body(c, rows, callable, local)
+}
+
+/// Whether a pure function may be a helper: one whose result is a part of
+/// an input.
+function may_help(callable: Callable) -> Bool effects { pure } {
+    return callable.kind == 0 && callable.body is some(_) && length(callable.row.atoms) == 0 && callable.row.tail < 0
+}
+
+function diverges(callable: Callable) -> Bool effects { pure } {
+    return any atom in callable.row.atoms { atom.name == "diverge" }
+}
+
+function measured(callable: Callable) -> Bool effects { pure } {
+    return any (_, clauses) in callable.clauses { any clause in clauses { clause is measure(_, _) } }
+}
+
+/// Whether every result of the callable for the input is a part of it.
+function returns_part(c: Checker, g: Graph, m: Marking, callable: Callable, r: Reach) -> Bool effects { pure } {
+    for statement in r.statements {
+        if statement is return_statement(_, value) && part_kind(c, g, m, value) == not_part() { return false }
+    }
+    let some(body) = callable.body else { return true }
+    return never_completes(c, body) || part_kind(c, g, m, body) != not_part()
+}
+
+/// What a walk over each callable's body reaches, lambdas left out.
+function bodies_reached(c: inout Checker, g: Graph) -> List<Reach> effects { pure } {
+    var reached: List<Reach> = []
+    for callable in g.callables {
+        var r = Reach { expressions = [], statements = [] }
+        c.source = callable.source
+        if callable.body is some(body) { reach_expression(c, g.rows, inout r, body) }
+        reached += [r]
+    }
+    return reached
+}
+
+/// Finds the helpers: pure functions every result of which is a part of an
+/// input. Components are summarized callees first; inside one the
+/// summaries are assumed for its own calls, and inputs that fail are
+/// dropped until none does.
+function summarize(c: inout Checker, g: Graph, component: List<Int64>, count: Int64, reached: List<Reach>) -> List<List<Bool>>
+effects { pure }
+{
+    var summary: List<List<Bool>> = []
+    for _ in g.callables { summary += [[]] }
+    var grouped: List<List<Int64>> = []
+    for _ in 0 .. count + 1 { grouped += [[]] }
+    for index in 0 .. length(g.callables) { grouped[component[index]] += [index] }
+    for number in 1 .. count + 1 {
+        let members = grouped[number]
+        var any_helper = false
+        for index in members {
+            let callable = g.callables[index]
+            if !may_help(callable) { continue }
+            c.source = callable.source
+            var bits: List<Bool> = []
+            for input in 0 .. length(callable.inputs) {
+                bits += [choosable(c, g.rows, callable, input)]
+            }
+            summary[index] = bits
+            any_helper = any_helper || any bit in bits { bit }
+        }
+        if !any_helper { continue }
+        var m = Marking { component, summary, own = number, assume = true, marks = [:] }
+        // Each pass that changes anything drops an input.
+        var inputs = 0
+        for index in members { inputs += length(summary[index]) }
+        var changed = true
+        for _ in 0 .. inputs + 2 {
+            if !changed { break }
+            changed = false
+            for index in members {
+                let callable = g.callables[index]
+                c.source = callable.source
+                for input in 0 .. length(summary[index]) {
+                    if !summary[index][input] { continue }
+                    m.summary = summary
+                    find_parts(c, g, inout m, callable, input, reached[index])
+                    if !returns_part(c, g, m, callable, reached[index]) {
+                        summary[index][input] = false
+                        changed = true
+                    }
+                }
+            }
+        }
+    }
+    return summary
+}
+
+/// The search for a choice of an input of each member of a cycle.
+record Search {
+    members: List<Int64>,
+    position: Map<Int64, Int64>,
+    /// Per member and input: the marks, or none when the input cannot be
+    /// chosen.
+    marks: List<List<Option<Map<Int64, Int64>>>>,
+    edges: List<CallEdge>,
+    chosen: List<Int64>,
+    /// Steps of the search left; see search_limit.
+    budget: Int64,
+    marking: Marking,
+}
+
+function position_in(s: Search, node: Int64) -> Int64 effects { pure } {
+    return match get(s.position, node) {
+        some(at) => at
+        none => -1
+    }
+}
+
+/// What the call passes for the callee's chosen input, to the caller's.
+function edge_kind(c: inout Checker, g: Graph, s: Search, edge: CallEdge) -> Int64 effects { pure } {
+    let from = position_in(s, edge.from)
+    let to = position_in(s, edge.to)
+    let some(site) = edge.call else { return not_part() }
+    let some(marks) = s.marks[from][s.chosen[from]] else { return not_part() }
+    c.source = edge.source
+    let some(argument) = argument_for(c, site, g.callables[edge.to], s.chosen[to]) else { return not_part() }
+    return part_kind(c, g, s.marking with { own = s.marking.component[edge.from], marks }, argument)
+}
+
+/// Whether the calls that pass a part that is not strict form no cycle:
+/// members with no such call to a remaining member are taken away until
+/// none is left.
+function no_part_cycle(c: inout Checker, g: Graph, s: Search) -> Bool effects { pure } {
+    var part_edges: List<Bool> = []
+    for edge in s.edges { part_edges += [edge_kind(inout c, g, s, edge) == some_part()] }
+    var remaining: List<Bool> = []
+    for _ in s.members { remaining += [true] }
+    var left = length(s.members)
+    for _ in 0 .. length(s.members) + 1 {
+        if left == 0 { return true }
+        var removed: List<Int64> = []
+        for member in 0 .. length(s.members) {
+            if !remaining[member] { continue }
+            var calls = false
+            for index in 0 .. length(s.edges) {
+                let edge = s.edges[index]
+                if part_edges[index] && position_in(s, edge.from) == member && remaining[position_in(s, edge.to)] {
+                    calls = true
+                    break
+                }
+            }
+            if !calls {
+                remaining[member] = false
+                removed += [member]
+            }
+        }
+        if length(removed) == 0 { return false }
+        left -= length(removed)
+    }
+    return left == 0
+}
+
+/// Whether the calls between the members before and at `member` pass a
+/// part of the caller's chosen input for the callee's.
+function consistent(c: inout Checker, g: Graph, s: Search, member: Int64) -> Bool effects { pure } {
+    for edge in s.edges {
+        let from = position_in(s, edge.from)
+        let to = position_in(s, edge.to)
+        if ((from == member && to <= member) || (to == member && from < member)) && edge_kind(inout c, g, s, edge) == not_part() {
+            return false
+        }
+    }
+    return true
+}
+
+/// The compiler's limit on the steps of the search for a choice of inputs:
+/// the search is exponential in the size of a cycle at worst.
+function search_limit() -> Int64 effects { pure } { return 100000 }
+
+/// What the search finds: no choice, a choice, or the limit first.
+function choice_none() -> Int64 effects { pure } { return 0 }
+function choice_found() -> Int64 effects { pure } { return 1 }
+function choice_limit() -> Int64 effects { pure } { return 2 }
+
+/// Chooses an input of each member in turn, going back to the last member
+/// with an input left to try when no input of a member is consistent with
+/// the members before it. Each member reached, and the end, takes one step
+/// of the budget; a member is resumed at most once for each member reached,
+/// so the loop runs at most twice the budget.
+function choose(c: inout Checker, g: Graph, s: inout Search) -> Int64 effects { pure } {
+    var next: List<Int64> = []
+    for _ in s.members { next += [0] }
+    var member = 0
+    var entering = true
+    let bound = 2 * s.budget + 4
+    var steps = 0
+    while steps < bound decreases { bound - steps } {
+        steps += 1
+        if entering {
+            if s.budget == 0 { return choice_limit() }
+            s.budget -= 1
+            if member >= length(s.members) {
+                if no_part_cycle(inout c, g, s) { return choice_found() }
+                member -= 1
+                entering = false
+                continue
+            }
+            next[member] = 0
+        }
+        let inputs = s.marks[member]
+        var advanced = false
+        for input in next[member] .. length(inputs) {
+            if inputs[input] is none { continue }
+            s.chosen[member] = input
+            if !consistent(inout c, g, s, member) { continue }
+            next[member] = input + 1
+            advanced = true
+            break
+        }
+        if advanced {
+            member += 1
+            entering = true
+            continue
+        }
+        if member == 0 { return choice_none() }
+        member -= 1
+        entering = false
+    }
+    return choice_limit()
+}
+
+/// Whether every call along the cycle passes a part of a parameter, and
+/// every cycle of calls passes a strict part.
+function structural(c: inout Checker, g: Graph, members: List<Int64>, edges: List<CallEdge>, component: List<Int64>,
+    summary: List<List<Bool>>, reached: List<Reach>) -> Int64
+effects { pure }
+{
+    if any edge in edges { edge.call is none } { return choice_none() }
+    var position: Map<Int64, Int64> = [:]
+    var at = 0
+    for member in members {
+        position[member] = at
+        at += 1
+    }
+    var m = Marking { component, summary, own = 0, assume = false, marks = [:] }
+    var marks: List<List<Option<Map<Int64, Int64>>>> = []
+    var all_members = true
+    for member in members {
+        let callable = g.callables[member]
+        c.source = callable.source
+        m.own = component[member]
+        var inputs: List<Option<Map<Int64, Int64>>> = []
+        var some_input = false
+        for input in 0 .. length(callable.inputs) {
+            if !choosable(c, g.rows, callable, input) {
+                inputs += [Option.none]
+                continue
+            }
+            find_parts(c, g, inout m, callable, input, reached[member])
+            inputs += [Option.some(m.marks)]
+            some_input = true
+        }
+        marks += [inputs]
+        all_members = all_members && some_input
+    }
+    if !all_members { return choice_none() }
+    var chosen: List<Int64> = []
+    for _ in members { chosen += [0] }
+    var s = Search { members, position, marks, edges, chosen, budget = search_limit(), marking = m }
+    return choose(inout c, g, inout s)
+}
+
+// The check.
+
+/// Per node, whether it is a lambda on a cycle of the graph with only the
+/// edges from a lambda to a lambda (`lambda_cycles`).
+function lambda_cycles(g: Graph) -> List<Bool> effects { pure } {
+    var outgoing: List<List<Int64>> = []
+    let nodes = length(g.callables)
+    for _ in g.callables { outgoing += [[]] }
+    for edge in g.edges {
+        if edge.from < nodes && edge.to < nodes && g.callables[edge.from].kind == 2 && g.callables[edge.to].kind == 2 {
+            outgoing[edge.from] += [edge.to]
+        }
+    }
+    let (component, count) = strong_components(outgoing)
+    var cyclic: List<Bool> = []
+    for _ in 0 .. count + 1 { cyclic += [false] }
+    for from in 0 .. length(outgoing) {
+        for to in outgoing[from] {
+            if component[from] == component[to] { cyclic[component[from]] = true }
+        }
+    }
+    var found: List<Bool> = []
+    for node in 0 .. length(outgoing) { found += [g.callables[node].kind == 2 && cyclic[component[node]]] }
+    return found
+}
+
+/// The recursion errors (`bone_ir_check_recursion`), by cycle in the order
+/// the components are numbered, and by callable in order inside one.
+function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
+    let (made, items, members) = callables_of(c, rows)
+    var callables = made
+    // A capability operation's type as a value.
+    for index in 0 .. length(callables) {
+        let callable = callables[index]
+        if callable.kind != 3 { continue }
+        let member = members_of(c, callable.declaration)[callable.member]
+        var types: List<Ty> = []
+        var modes: List<Mode> = []
+        for parameter in member.parameters {
+            types += [written_in(inout c, callable.source, parameter.written)]
+            modes += [parameter.mode]
+        }
+        callables[index].signature = Ty.signature(types, modes, written_in(inout c, callable.source, member.result), [], -1)
+    }
+    var implementers: Map<Int64, List<Int64>> = [:]
+    for index in 0 .. length(callables) {
+        let callable = callables[index]
+        if callable.kind != 3 || callable.requirement < 0 || callable.body is none { continue }
+        implementers[callable.requirement] = match get(implementers, callable.requirement) {
+            some(list) => list + [index]
+            none => [index]
+        }
+    }
+    // Each refined type's predicate is a node after the callables, in the
+    // order of the declarations.
+    var predicates: Map<Int64, Int64> = [:]
+    var refinements: List<(Int64, Expr, Option<Expr>)> = []
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda { continue }
+        let type_item(_, _, refined_type(_, predicate, failure)) = c.entries[index].tree.item else { continue }
+        predicates[index] = length(callables) + length(refinements)
+        refinements += [(index, predicate, failure)]
+    }
+    var g = Graph {
+        callables, items, members, evidence = evidence_of(c, members), implementers, initializers = [:], rows,
+        edges = [], holders = [], value_calls = [], predicates, from = 0, contract = false,
+    }
+    // What the bodies and the contracts reach, each lambda's in its own.
+    var bodies: List<Reach> = []
+    var contracts: List<List<(Int64, Reach)>> = []
+    var initializers: Map<Int64, Expr> = [:]
+    for callable in callables {
+        c.source = callable.source
+        var r = Reach { expressions = [], statements = [] }
+        if callable.body is some(body) { reach_expression(c, rows, inout r, body) }
+        initializers_of(c, r, inout initializers)
+        bodies += [r]
+        var clauses: List<(Int64, Reach)> = []
+        for (source, written) in callable.clauses {
+            c.source = source
+            var clause_reach = Reach { expressions = [], statements = [] }
+            reach_contract(c, rows, inout clause_reach, written)
+            initializers_of(c, clause_reach, inout initializers)
+            clauses += [(source, clause_reach)]
+        }
+        contracts += [clauses]
+    }
+    var predicate_reach: List<Reach> = []
+    for (declaration, predicate, failure) in refinements {
+        c.source = c.entries[declaration].declared.source
+        var r = Reach { expressions = [], statements = [] }
+        reach_expression(c, rows, inout r, predicate)
+        if failure is some(raised) { reach_expression(c, rows, inout r, raised) }
+        initializers_of(c, r, inout initializers)
+        predicate_reach += [r]
+    }
+    g.initializers = initializers
+    for index in 0 .. length(callables) {
+        g.from = index
+        g.contract = false
+        c.source = callables[index].source
+        for expression in bodies[index].expressions { collect(c, inout g, expression) }
+        g.contract = true
+        for (source, clause_reach) in contracts[index] {
+            c.source = source
+            for expression in clause_reach.expressions { collect(c, inout g, expression) }
+        }
+        g.contract = false
+    }
+    // What each refined type's predicate and its error may call.
+    for at in 0 .. length(refinements) {
+        g.from = length(callables) + at
+        c.source = c.entries[refinements[at].0].declared.source
+        for expression in predicate_reach[at].expressions { collect(c, inout g, expression) }
+    }
+    // An entry point checks the refined values its arguments hold.
+    for index in 0 .. length(callables) {
+        let callable = callables[index]
+        if callable.kind != 0 || annotated(c, callable.declaration, "entry") is none
+            || c.build.sources[callable.source].package != 0 {
+                continue
+            }
+        g.from = index
+        c.source = callable.source
+        var types: List<Ty> = []
+        for local in callable.inputs {
+            if local >= 0 && local < length(c.locals) { types += [c.locals[local]] }
+        }
+        entry_predicates(inout c, inout g, types)
+    }
+    // The value calls were recorded node by node.
+    let value_calls = g.value_calls
+    // A call through a function value of a matching type may run a lambda.
+    var holders: List<Holder> = []
+    for index in 0 .. length(callables) {
+        if callables[index].kind == 2 { holders += [Holder { callable = index, ty = Ty.function_value(callables[index].declaration) }] }
+    }
+    holders += g.holders
+    var linked: Map<(Int64, Bool), ()> = [:]
+    for index in 0 .. length(value_calls) {
+        let call = value_calls[index]
+        if index == 0 || value_calls[index - 1].from != call.from { linked = [:] }
+        g.from = call.from
+        g.contract = call.contract
+        for holder in holders {
+            if get(linked, (holder.callable, call.contract)) is some(_) || !values_match(c, call.ty, holder.ty) { continue }
+            linked[(holder.callable, call.contract)] = ()
+            let source = if call.from < length(callables) { callables[call.from].source } else {
+                c.entries[refinements[call.from - length(callables)].0].declared.source
+            }
+            add_call_edge(inout g, holder.callable, Option.none, source)
+        }
+    }
+    g.contract = false
+    var outgoing: List<List<Int64>> = []
+    for _ in 0 .. length(callables) + length(refinements) { outgoing += [[]] }
+    for edge in g.edges { outgoing[edge.from] += [edge.to] }
+    for index in 0 .. length(outgoing) {
+        outgoing[index] = sort_by(outgoing[index], function(a: Int64, b: Int64) -> Bool effects { pure } { a < b })
+    }
+    let (component, count) = strong_components(outgoing)
+    var cyclic: List<Bool> = []
+    for _ in 0 .. count + 1 { cyclic += [false] }
+    for edge in g.edges {
+        if component[edge.from] == component[edge.to] { cyclic[component[edge.from]] = true }
+    }
+    let lambda_only = lambda_cycles(g)
+    var reported: Map<Int64, ()> = [:]
+    var reported_types: Map<Int64, ()> = [:]
+    var found: List<Located> = []
+    var summary: Option<List<List<Bool>>> = Option.none
+    var reached: List<Reach> = []
+    for cycle in 1 .. count + 1 {
+        if !cyclic[cycle] { continue }
+        var cycle_members: List<Int64> = []
+        var unmeasured = false
+        var through_lambda = false
+        for node in 0 .. length(callables) {
+            if component[node] != cycle { continue }
+            cycle_members += [node]
+            if callables[node].kind == 2 {
+                through_lambda = true
+                continue
+            }
+            unmeasured = unmeasured || (!diverges(callables[node]) && !measured(callables[node]))
+        }
+        // A lambda has no measure: a cycle of lambdas alone is reported at
+        // the function whose body contains them, unless it may diverge, and
+        // at the refined type whose predicate does, which cannot.
+        for node in cycle_members {
+            if !lambda_only[node] { continue }
+            let outer = lambda_function(c, callables, items, node)
+            let owner = callables[node].owner
+            if outer < 0 && kind_of(c, owner) == DeclarationKind.type_ && get(reported_types, owner) is none {
+                reported_types[owner] = ()
+                found += [Located {
+                    source = callables[node].source,
+                    diagnostic = Diagnostic {
+                        code = "BONE-CONTRACT-006", start = item_span(c, owner).start,
+                        message = "lambdas that call each other in a cycle with no function on it "
+                            + "cannot be written in a refined type's predicate, which cannot "
+                            + "declare the 'diverge' effect",
+                    },
+                }]
+            }
+            if outer < 0 { continue }
+            if get(reported, outer) is some(_) || diverges(callables[outer]) { continue }
+            reported[outer] = ()
+            found += [Located {
+                source = callables[outer].source,
+                diagnostic = Diagnostic {
+                    code = "BONE-CONTRACT-006", start = callables[outer].start,
+                    message = "lambdas that call each other in a cycle with no function on it need "
+                        + "the 'diverge' effect on the function that contains them",
+                },
+            }]
+        }
+        // A predicate has no measure and cannot declare `diverge`, and no
+        // call passes it a part: the cycle is reported at the type, and at
+        // nothing else.
+        var through_predicate = false
+        for at in 0 .. length(refinements) {
+            if component[length(callables) + at] != cycle { continue }
+            through_predicate = true
+            let declaration = refinements[at].0
+            if get(reported_types, declaration) is some(_) { continue }
+            reported_types[declaration] = ()
+            found += [Located {
+                source = c.entries[declaration].declared.source,
+                diagnostic = Diagnostic {
+                    code = "BONE-CONTRACT-006", start = item_span(c, declaration).start,
+                    message = "a refined type's predicate cannot lie on a cycle of calls: it has no measure "
+                        + "and cannot declare the 'diverge' effect",
+                },
+            }]
+        }
+        if through_predicate { continue }
+        var inside: List<CallEdge> = []
+        var through_contract = false
+        for edge in g.edges {
+            if component[edge.from] == cycle && component[edge.to] == cycle {
+                through_contract = through_contract || edge.contract
+                inside += [edge]
+            }
+        }
+        if !unmeasured && !through_contract { continue }
+        // A call through a function value never passes a part.
+        let choice = if through_lambda { choice_none() } else {
+            if summary is none {
+                reached = bodies_reached(inout c, g)
+                summary = Option.some(summarize(inout c, g, component, count, reached))
+            }
+            match summary {
+                some(helpers) => structural(inout c, g, cycle_members, inside, component, helpers, reached)
+                none => choice_none()
+            }
+        }
+        if choice == choice_found() { continue }
+        for node in cycle_members {
+            let callable = callables[node]
+            if callable.kind == 2 || diverges(callable) || (measured(callable) && !through_contract) { continue }
+            // The limit has a code of its own: it says nothing of the program.
+            let code = if choice == choice_limit() { "BONE-CONTRACT-007" } else { "BONE-CONTRACT-006" }
+            let message = if choice == choice_limit() {
+                // Not a verdict on the program: the compiler gave up.
+                "deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of "
+                    + to_text(search_limit()) + " search steps"
+            } else if through_contract {
+                "a function that a contract calls back into must recurse only on parts of a parameter: "
+                    + "a measure does not bound calls from contracts"
+            } else {
+                "a recursive function needs 'decreases' unless it declares the 'diverge' effect"
+            }
+            found += [Located {
+                source = callable.source,
+                diagnostic = Diagnostic { code, start = callable.start, message },
+            }]
+        }
+    }
+    return found
+}

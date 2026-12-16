@@ -1,0 +1,28 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a large quantity of an expensive product is refused as too large",
+    "an order over the limit is refused by the invoice command"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 89,
+  "lines_removed": 12,
+  "declarations_touched": 10,
+  "touched": [
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::explain_invoice",
+    "billing.commands::invoice_command",
+    "billing.commands::order_of",
+    "billing.commands::parse_commands",
+    "billing.invoices::InvoiceError",
+    "billing.pricing::Quantity",
+    "billing.pricing::with_break",
+    "billing.statements::price_list"
+  ],
+  "report_bytes": 8876,
+  "diff_bytes": 10194,
+  "fixed_ok": true
+}

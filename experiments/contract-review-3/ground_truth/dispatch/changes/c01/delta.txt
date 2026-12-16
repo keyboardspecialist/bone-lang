@@ -1,0 +1,236 @@
+changed public function dispatch.loading::first_fit_decreasing (documentation)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: same on 202 inputs (2 from the tests)
+ /// Assigns parcels to the fleet by first-fit decreasing: the parcels,
+-/// heaviest by chargeable weight first, each go to the first vehicle, in
+-/// the order largest_first fills them, that can still take it. A parcel no
+-/// vehicle can take is left unassigned. There is one load per vehicle,
+-/// empty ones included.
++/// heaviest by volumetric weight first (the room a parcel takes, not the
++/// weight it is charged by), each go to the first vehicle, in the order
++/// largest_first fills them, that can still take it. A parcel no vehicle
++/// can take is left unassigned. There is one load per vehicle, empty ones
++/// included.
+ public function first_fit_decreasing(parcels: List<Parcel>, fleet: List<Vehicle>) -> Assignment
+ effects { pure }
+ ensures {
+  (25 unchanged lines)
+changed public function dispatch.loading::heaviest_first (documentation)
+  ensures added: all i in 1 .. length(result) { volumetric_grams(result[i - 1]) >= volumetric_grams(result[i]) }
+  ensures removed: all i in 1 .. length(result) { chargeable_grams(result[i - 1]) >= chargeable_grams(result[i]) }
+  contract: changed (unknown)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: same on 202 inputs (2 from the tests)
+-/// parcels, heaviest by chargeable weight first.
++/// parcels, heaviest by volumetric weight first, so that the parcels that
++/// take the most room are placed while there is most room left.
+ public function heaviest_first(parcels: List<Parcel>) -> List<Parcel>
+ effects { pure }
+ ensures {
+     length(result) == length(parcels)
+-    all i in 1 .. length(result) { chargeable_grams(result[i - 1]) >= chargeable_grams(result[i]) }
++    all i in 1 .. length(result) { volumetric_grams(result[i - 1]) >= volumetric_grams(result[i]) }
+ }
+ {
+     var sorted: List<Parcel> = []
+  (17 unchanged lines)
+changed function dispatch.loading::place_before (body, documentation)
+  behavior: same on 204 inputs (4 from the tests)
+-/// Whether first should be placed before second: heavier by chargeable
++/// Whether first should be placed before second: heavier by volumetric
+ /// weight first, then the smaller id.
+changed public function dispatch.parcels::chargeable_grams (body, documentation)
+  ensures added: is_bulky(parcel) || result == parcel.weight.value
+  ensures added: !is_bulky(parcel) || (result % 500 == 0 && result >= volumetric_grams(parcel) && result - volumetric_grams(parcel) < 500)
+  ensures removed: result >= parcel.volume.value * grams_per_liter()
+  ensures removed: result == parcel.weight.value || result == parcel.volume.value * grams_per_liter()
+  contract: changed (unknown)
+  contract honored: on 205 inputs (5 from the tests)
+  behavior: differs on 114 of 209 inputs (9 from the tests); all allowed by the contract
+    with: parcel = Parcel { id = "", order = "", weight = Grams(1), volume = Liters(1), priority = Priority.standard, destination = Point(RawPoint { x = 0, y = 0 }), window = Window(RawWindow { start = 0, end = 1 }), fragile = false, signature = fals...
+    was: returned 200
+    now: returned 1
+-/// The weight a parcel is charged and sorted by: its weight, or its volume
+-/// at 200 grams a liter when that is more.
++/// The weight a parcel is charged by: for a bulky parcel its volumetric
++/// weight rounded up to the next half kilogram, as carriers do; for any
++/// other parcel its weight.
+ public function chargeable_grams(parcel: Parcel) -> Int64
+ effects { pure }
+ ensures {
+     result >= parcel.weight.value
+-    result >= parcel.volume.value * grams_per_liter()
+-    result == parcel.weight.value || result == parcel.volume.value * grams_per_liter()
++    is_bulky(parcel) || result == parcel.weight.value
++    !is_bulky(parcel) || (result % 500 == 0 && result >= volumetric_grams(parcel) && result - volumetric_grams(parcel) < 500)
+ }
+ {
+-    return larger(parcel.weight.value, parcel.volume.value * grams_per_liter())
++    if !is_bulky(parcel) {
++        return parcel.weight.value
++    }
++    return ceil_div(volumetric_grams(parcel), 500) * 500
+ }
+added public function dispatch.parcels::is_bulky
+  contract honored: on 205 inputs (5 from the tests)
++/// Whether parcel is bulky: it takes up 30 liters or more. A bulky parcel
++/// is charged for the room it takes in the vehicle and needs two hands at
++/// the door; a smaller one is charged by its weight alone, however light it
++/// is for its size.
++public function is_bulky(parcel: Parcel) -> Bool
++effects { pure }
++ensures { result == (parcel.volume.value >= 30) }
++{
++    return parcel.volume.value >= 30
++}
+added public function dispatch.parcels::volumetric_grams
+  contract honored: on 206 inputs (6 from the tests)
++/// The room a parcel takes, as a weight: its weight, or its volume at 200
++/// grams a liter when that is more. Parcels are sorted for loading by it,
++/// since what fills a vehicle is the room parcels take and not what they
++/// are charged; a light parcel of 20 liters takes the room of 4 kilograms.
++public function volumetric_grams(parcel: Parcel) -> Int64
++effects { pure }
++ensures {
++    result >= parcel.weight.value
++    result >= parcel.volume.value * grams_per_liter()
++    result == parcel.weight.value || result == parcel.volume.value * grams_per_liter()
++}
++{
++    return larger(parcel.weight.value, parcel.volume.value * grams_per_liter())
++}
+changed public record dispatch.pricing::FeeLine (documentation)
+  field added: grams: Int64
+  field added: liters: Int64
+  field added: bulky: Bool
+-/// How one parcel's fee is made up, in cents.
++/// How one parcel's fee is made up, in cents. grams is the weight the
++/// parcel was charged by; liters and bulky say how much room it takes and
++/// whether it was charged for that room, so that a quote can show why a
++/// light parcel costs more than its weight.
+ public record FeeLine {
+     parcel: Text,
+     zone: Zone,
++    grams: Int64,
++    liters: Int64,
++    bulky: Bool,
+     base: Int64,
+     weight: Int64,
+     priority: Int64,
+  (3 unchanged lines)
+changed public function dispatch.pricing::handling_charge (body, documentation)
+  ensures added: result >= 0 && result <= 650
+  ensures added: !is_bulky(parcel) || result >= 300
+  ensures removed: result >= 0 && result <= 350
+  contract: changed (unknown)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: differs on 59 of 202 inputs (2 from the tests); all allowed by the contract
+    with: parcel = Parcel { id = "", order = "", weight = Grams(1), volume = Liters(30), priority = Priority.express, destination = Point(RawPoint { x = 0, y = 0 }), window = Window(RawWindow { start = 0, end = 1 }), fragile = false, signature = fals...
+    was: returned 0
+    now: returned 300
+-/// The charge for handling with care: 2.50 for a fragile parcel and 1.00
+-/// for one that needs a signature.
++/// The charge for handling with care: 2.50 for a fragile parcel, 1.00 for
++/// one that needs a signature and 3.00 for a bulky one.
+ public function handling_charge(parcel: Parcel) -> Int64
+ effects { pure }
+-ensures { result >= 0 && result <= 350 }
++ensures {
++    result >= 0 && result <= 650
++    !is_bulky(parcel) || result >= 300
++}
+ {
+     var charge = 0
+     if parcel.fragile {
+         charge += 250
+     }
+     if parcel.signature {
+         charge += 100
++    }
++    if is_bulky(parcel) {
++        charge += 300
+     }
+     return charge
+ }
+changed public function dispatch.pricing::parcel_fee (body, documentation)
+  ensures added: result.grams == chargeable_grams(parcel)
+  ensures added: result.liters == parcel.volume.value
+  ensures added: result.bulky == is_bulky(parcel)
+  ensures added: result.weight == weight_charge(result.grams)
+  ensures added: result.handling == handling_charge(parcel)
+  contract: guarantees more / demands less (compatible for callers)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: differs on 202 inputs (2 from the tests); all allowed by the contract
+    with: tariff = Tariff(RawTariff { central = 1, inner = 1, outer = 1, remote = 1, fuel_percent = 0, minimum = 0 }), depot = Point(RawPoint { x = 0, y = 0 }), parcel = Parcel { id = "", order = "", weight = Grams(1), volume = Liters(1), priority = ...
+    was: ...FeeLine { parcel = "", zone = Zone.central, base = 1, weight = 0, priority = 800, ha...
+    now: ...FeeLine { parcel = "", zone = Zone.central, grams = 1, liters = 1, bulky = false, base = 1, weight = 0, priority = 800, ha...
+-/// The fee for one parcel sent from depot under tariff.
++/// The fee for one parcel sent from depot under tariff: the base fee of
++/// its zone, the weight charge for its chargeable weight, the priority
++/// surcharge and the handling charge. A bulky parcel pays for its volume
++/// when that weighs more than the parcel itself, and for its handling.
+ public function parcel_fee(tariff: Tariff, depot: Point, parcel: Parcel) -> FeeLine
+ effects { pure }
+ ensures {
+     result.parcel == parcel.id
++    result.grams == chargeable_grams(parcel)
++    result.liters == parcel.volume.value
++    result.bulky == is_bulky(parcel)
++    result.weight == weight_charge(result.grams)
++    result.handling == handling_charge(parcel)
+     result.total == result.base + result.weight + result.priority + result.handling
+ }
+ {
+     let zone = zone_of(depot, parcel.destination)
+     let base = zone_fee(tariff, zone)
+-    let weight = weight_charge(chargeable_grams(parcel))
++    let grams = chargeable_grams(parcel)
++    let weight = weight_charge(grams)
+     let priority = priority_surcharge(parcel.priority, base)
+     let handling = handling_charge(parcel)
+-    return FeeLine { parcel = parcel.id, zone = zone, base = base, weight = weight, priority = priority, handling = handling, total = base + weight + priority + handling }
++    return FeeLine { parcel = parcel.id, zone = zone, grams = grams, liters = parcel.volume.value, bulky = is_bulky(parcel), base = base, weight = weight, priority = priority, handling = handling, total = base + weight + priority + handling }
+ }
+affected public function dispatch.pricing::quote
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: differs on 175 of 201 inputs (1 from the tests); all allowed by the contract
+    with: tariff = Tariff(RawTariff { central = 1, inner = 1, outer = 1, remote = 1, fuel_percent = 0, minimum = 0 }), depot = Point(RawPoint { x = 0, y = 0 }), order = Order { id = "", customer = "", parcels = [Parcel { id = "", order = "", weight =...
+    was: ...[FeeLine { parcel = "", zone = Zone.central, base = 1, weight = 0, priority = 1, hand...
+    now: ...[FeeLine { parcel = "", zone = Zone.central, grams = 1, liters = 1, bulky = false, base = 1, weight = 0, priority = 1, hand...
+changed public function dispatch.reports::quote_lines (body, documentation)
+  contract honored: on 112 generated inputs
+  not compared: the types of its parameters changed
+ /// The quote for an order as lines: one per parcel with its zone and fee,
+-/// then the subtotal, discount, fuel and total.
++/// then the subtotal, discount, fuel and total. A bulky parcel's line ends
++/// with its volume and the weight it was charged by, in kilograms with one
++/// decimal, as in `bulky 32 l as 6.5 kg`.
+ public function quote_lines(price: Quote) -> List<Text>
+ effects { pure }
+ ensures { length(result) == length(price.value.lines) + 2 }
+  (3 unchanged lines)
+         var text = "  " + pad_right(line.parcel, 8) + " " + pad_right(zone_name(line.zone), 7) + " " + pad_left(format_money(line.total), 8)
+         if line.priority > 0 {
+             text += " incl. priority " + format_money(line.priority)
++        }
++        if line.bulky {
++            text += " bulky " + to_text(line.liters) + " l as " + to_text(line.grams / 1000) + "." + to_text(line.grams % 1000 / 100) + " kg"
+         }
+         lines += [text]
+     }
+  (8 unchanged lines)
+changed test dispatch.tests::"a bulky parcel is charged by volume"
+ test "a bulky parcel is charged by volume" {
+     var light = parcel("a", 0, 0, 500, Priority.standard, 480, 600)
+     light.volume = Liters(10)
+-    chargeable_grams(light) == 2000
++    let small = chargeable_grams(light)
++    light.volume = Liters(30)
++    small == 500 && chargeable_grams(light) == 6000
+ }
+
+summary
+  public API: 2 added, 0 removed, 1 changed in signature or shape
+  contracts: 1 compatible, 0 may break callers, 3 unknown
+  honored: 9 functions honor their contracts, 1 states no ensures
+  behavior: 4 functions differ (4 only where the contract is silent), 140 same, 5 not compared

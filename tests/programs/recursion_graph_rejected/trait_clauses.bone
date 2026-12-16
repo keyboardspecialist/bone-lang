@@ -1,0 +1,36 @@
+module programs.recursion_graph_rejected.trait_clauses
+
+/// A trait method's postcondition calls a method on `Self`: for each
+/// implementation, a call of that implementation's method, from a contract.
+trait Shape {
+    function area(self: Self) -> Int64 effects { pure }
+    function double(self: Self) -> Int64 effects { pure }
+    ensures { result == self.area() * 2 }
+}
+
+record Square { side: Int64 }
+
+implementation Shape for Square {
+    function area(self: Self) -> Int64 effects { pure } {
+        return self.side * self.side
+    }
+    function double(self: Self) -> Int64 effects { pure } {
+        return self.area() * 2
+    }
+}
+
+record Loop { n: Int64 }
+
+implementation Shape for Loop {
+    function area(self: Self) -> Int64 effects { pure } {
+        return self.double()
+    }
+    function double(self: Self) -> Int64 effects { pure } {
+        return self.area() * 2
+    }
+}
+
+@entry
+public function launch(console: capability Console, arguments: List<Text>) -> Int64 effects { console.write<console> } {
+    return Square { side = 2 }.double()
+}

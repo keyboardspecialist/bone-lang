@@ -1,0 +1,63 @@
+module programs.list_slice
+
+// slice(list, start, end) is a new list of the elements from start up to,
+// not including, end. It copies the slots; changing the slice never changes
+// the source.
+
+function shown(xs: List<Int64>) -> Text effects { pure } {
+    return "[" + join(map(xs, function(x: Int64) -> Text { return to_text(x) }), ", ") + "]"
+}
+
+/// The last element dropped; slice in an ensures clause.
+function without_last(xs: List<Int64>) -> List<Int64> effects { pure }
+requires { length(xs) > 0 }
+ensures { result == slice(xs, 0, length(xs) - 1) }
+{
+    return slice(xs, 0, length(xs) - 1)
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let xs = [10, 20, 30, 40, 50]
+    console.write("whole " + shown(slice(xs, 0, length(xs))) + "\n")
+    console.write("empty at 0 " + shown(slice(xs, 0, 0)) + "\n")
+    console.write("empty at end " + shown(slice(xs, length(xs), length(xs))) + "\n")
+    console.write("middle " + shown(slice(xs, 1, 4)) + "\n")
+    let none: List<Int64> = []
+    console.write("of empty " + shown(slice(none, 0, 0)) + "\n")
+
+    // A slice of a list of lists, then changed: the source stays as it was.
+    let nested = [[1, 2], [3], [4, 5, 6]]
+    var part = slice(nested, 1, 3)
+    part[0] += [99]
+    part += [[7]]
+    console.write("part " + to_text(length(part)) + " " + shown(part[0]) + " "
+        + shown(part[2]) + "\n")
+    console.write("nested " + shown(nested[1]) + " " + to_text(length(nested)) + "\n")
+
+    // Appending to a slice.
+    var grown = slice(xs, 3, 5)
+    grown += [60]
+    grown += [70, 80]
+    console.write("grown " + shown(grown) + " source " + shown(xs) + "\n")
+
+    // Down to empty, one element at a time.
+    var shrinking = xs
+    var steps = ""
+    while length(shrinking) > 0 decreases { length(shrinking) } {
+        shrinking = without_last(shrinking)
+        steps += to_text(length(shrinking))
+    }
+    console.write("steps " + steps + "\n")
+
+    // slice on text, bytes and a list in one function.
+    let text = "hello"
+    let bytes = to_bytes(text)
+    console.write("three " + slice(text, 1, 3) + " " + to_text(length(slice(bytes, 1, 4)))
+        + " " + shown(slice(xs, 2, 3)) + "\n")
+
+    // A for over a slice.
+    var total = 0
+    for x in slice(xs, 1, length(xs)) { total += x }
+    console.write("rest total " + to_text(total) + "\n")
+}

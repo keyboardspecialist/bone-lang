@@ -1,0 +1,74 @@
+module programs.recursion_wrapped_part
+
+enum Expr {
+    number(value: Int64),
+    name(text: Text),
+    block(body: Block),
+    record_literal(fields: List<Field>),
+}
+
+record Block { statements: List<Statement>, result: Expr }
+
+enum Statement {
+    show(value: Expr),
+    repeat(times: Int64, body: Block),
+}
+
+/// `x = value`, or the shorthand `x`, which stands for the name `x`.
+record Field { name: Text, value: Option<Expr> }
+
+/// A helper: a variant with one field built around a strict part of `field`
+/// is no larger than `field`.
+function field_value(field: Field) -> Expr effects { pure } {
+    return match field.value {
+        some(value) => value
+        none => Expr.name(field.name)
+    }
+}
+
+function expression_size(expression: Expr) -> Int64 effects { pure } {
+    return match expression {
+        number(value) => value
+        name(text) => length(text)
+        block(body) => block_size(body)
+        record_literal(fields) => fields_size(fields)
+    }
+}
+
+function fields_size(fields: List<Field>) -> Int64 effects { pure } {
+    var total = 0
+    for field in fields { total += expression_size(field_value(field)) }
+    return total
+}
+
+function block_size(body: Block) -> Int64 effects { pure } {
+    var total = expression_size(body.result)
+    for statement in body.statements { total += statement_size(statement) }
+    return total
+}
+
+/// `Expr.block(body)` is built around a strict part of `statement`.
+function statement_size(statement: Statement) -> Int64 effects { pure } {
+    return match statement {
+        show(value) => expression_size(value)
+        repeat(times, body) => times * expression_size(Expr.block(body))
+    }
+}
+
+/// The value main prints.
+public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
+    let fields = [
+        Field { name = "width", value = Option.none },
+        Field { name = "height", value = Option.some(Expr.number(a)) },
+    ]
+    let inner = Block { statements = [Statement.show(Expr.record_literal(fields))], result = Expr.number(1) }
+    let outer = Block { statements = [Statement.repeat(b, inner)], result = Expr.name("done") }
+    return expression_size(Expr.block(outer))
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
+}

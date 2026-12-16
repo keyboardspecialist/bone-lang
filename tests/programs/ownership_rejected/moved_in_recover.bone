@@ -1,0 +1,21 @@
+module programs.ownership_rejected.moved_in_recover
+
+function take(console: capability Console) -> () effects { pure } {}
+
+function parse(text: Text) -> Int64 effects { fails<Text> } {
+    let some(value) = to_int(text) else { fail "not a number" }
+    return value
+}
+
+// A capability moved in a recover arm is moved after the try.
+@entry
+public function main(console: capability Console, text: Text) -> Int64 effects { console.write<console> } {
+    let value = try parse(text) recover {
+        _: Text => {
+            take(console)
+            0
+        }
+    }
+    console.write(to_text(value) + "\n")
+    return 0
+}

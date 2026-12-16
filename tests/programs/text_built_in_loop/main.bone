@@ -31,7 +31,7 @@ ensures { length(result) == length(piece) * times }
 }
 
 function setting(configuration: borrow capability Configuration, key: Text, otherwise: Int64)
--> Int64 effects { configuration.read<configuration> }
+    -> Int64 effects { configuration.read<configuration> }
 {
     return match configuration.read(key) {
         some(text) => match to_int(text) {

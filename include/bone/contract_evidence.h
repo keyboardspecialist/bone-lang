@@ -33,9 +33,11 @@ typedef struct {
     size_t untested;
 } BoneContractEvidence;
 
-/* False when memory runs out or the session holds no compiled program. seed
+/* The view selected by options, with an evidence note above each function.
+   False when memory runs out or the session holds no compiled program. seed
    chooses the generated inputs, as for bone_behavior_open. */
-bool bone_contract_evidence_render(const BoneCompilationSession *session, bool all,
-    bool targets, uint64_t seed, BoneContractView *view, BoneContractEvidence *evidence);
+bool bone_contract_evidence_render(const BoneCompilationSession *session,
+    BoneContractViewOptions options, uint64_t seed, BoneContractView *view,
+    BoneContractEvidence *evidence);
 
 #endif

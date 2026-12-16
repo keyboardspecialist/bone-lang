@@ -94,16 +94,18 @@ static const char *note(void *context, const BoneIndexDeclaration *declaration,
     return line;
 }
 
-bool bone_contract_evidence_render(const BoneCompilationSession *session, bool all,
-    bool targets, uint64_t seed, BoneContractView *view, BoneContractEvidence *evidence) {
+bool bone_contract_evidence_render(const BoneCompilationSession *session,
+    BoneContractViewOptions options, uint64_t seed, BoneContractView *view,
+    BoneContractEvidence *evidence) {
     if (evidence == NULL) return false;
     memset(evidence, 0, sizeof(*evidence));
     const BoneValidatedIr *program = bone_compilation_program(session);
     if (program == NULL) return false;
     Noter noter = {.behavior = bone_behavior_open(program, program, seed), .evidence = evidence};
     if (noter.behavior == NULL) return false;
-    bool rendered = bone_compilation_contract_view_render_noted(session, all, targets, note,
-        &noter, view);
+    options.note = note;
+    options.context = &noter;
+    bool rendered = bone_compilation_contract_view_render(session, &options, view);
     bone_behavior_close(noter.behavior);
     if (noter.failed) {
         bone_contract_view_free(view);

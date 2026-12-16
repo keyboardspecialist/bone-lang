@@ -1,0 +1,44 @@
+module programs.files_kind_exists
+
+function describe(kind: Option<EntryKind>) -> Text
+effects { pure } {
+    return match kind {
+        some(file()) => "file"
+        some(directory()) => "directory"
+        some(link()) => "link"
+        some(other()) => "other"
+        none => "nothing"
+    }
+}
+
+function look(source: borrow capability ReadDirectory, path: Text) -> Text
+effects { filesystem.read<source>, fails<FileError> } {
+    let kind = try source.kind(path)
+    let present = try source.exists(path)
+    return describe(kind) + ", exists " + (if present { "yes" } else { "no" })
+}
+
+function show(source: borrow capability ReadDirectory, console: borrow capability Console, path: Text) -> ()
+effects { filesystem.read<source>, console.write<console> } {
+    let seen = try look(source, path) recover {
+        symbolic_link(at) => "symbolic_link(" + at + ")"
+        not_a_directory(at) => "not_a_directory(" + at + ")"
+        error: FileError => "other failure"
+    }
+    console.write(path + ": " + seen + "\n")
+}
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console) -> ()
+effects { filesystem.read<source>, console.write<console> } {
+    show(source, console, "")
+    show(source, console, "a.txt")
+    show(source, console, "d")
+    show(source, console, "d/inner.txt")
+    show(source, console, "absent")
+    show(source, console, "absent/deeper")
+    show(source, console, "link")
+    show(source, console, "link_to_d")
+    show(source, console, "link_to_d/inner.txt")
+    show(source, console, "a.txt/inner")
+}

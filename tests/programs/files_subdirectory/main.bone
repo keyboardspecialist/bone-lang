@@ -1,0 +1,35 @@
+module programs.files_subdirectory
+
+function attempt(source: borrow capability ReadDirectory, path: Text) -> Text
+effects { filesystem.read<source> } {
+    let below = try source.subdirectory(path) recover {
+        not_found(at) => { return "not_found(" + at + ")" }
+        not_a_directory(at) => { return "not_a_directory(" + at + ")" }
+        symbolic_link(at) => { return "symbolic_link(" + at + ")" }
+        error: FileError => { return "other failure" }
+    }
+    let found = try below.entries("") recover {
+        error: FileError => { return "cannot list" }
+    }
+    return "a directory of " + to_text(length(found)) + " entries"
+}
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console) -> ()
+effects { filesystem.read<source>, console.write<console>, fails<FileError> } {
+    let sub = try source.subdirectory("sub")
+    console.write(try sub.read_text("inner.txt"))
+    for entry in try sub.entries("") {
+        console.write("sub has " + entry.name + "\n")
+    }
+    let deeper = try sub.subdirectory("deeper")
+    console.write(try deeper.read_text("x.txt"))
+    console.write(try sub.read_text("deeper/x.txt"))
+    let same = try source.subdirectory("")
+    console.write(try same.read_text("a.txt"))
+    console.write("a.txt: " + attempt(source, "a.txt") + "\n")
+    console.write("missing: " + attempt(source, "missing") + "\n")
+    console.write("link: " + attempt(source, "link") + "\n")
+    console.write("sub: " + attempt(source, "sub") + "\n")
+    console.write("sub from sub: " + attempt(sub, "sub") + "\n")
+}

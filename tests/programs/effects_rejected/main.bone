@@ -1,0 +1,92 @@
+// What the effect checker rejects: rows written wrongly, effects a call
+// or a panic performs that its caller does not declare, effect parameters
+// that nothing determines, callbacks whose effects do not fit, and the
+// rows of methods and operations that do more than their trait or
+// interface.
+module main
+
+capability Clock {
+    function read(value: Int64) -> Int64 effects { clock.read<Self> }
+    function now() -> Int64
+}
+
+capability Source {
+    function fetch() -> Int64 effects { source.fetch<Self> }
+}
+
+capability Mirror: Source {
+    function fetch() -> Int64 effects { source.fetch<Self>, panic } { 1 }
+}
+
+function duplicate() -> Int64 effects { panic, panic } { 1 }
+
+function unowned() -> Int64 effects { filesystem.read } { 1 }
+
+function static_authority<T>(value: T) -> T effects { service.read<T> } { value }
+
+function undetermined<effects E>() -> Int64 effects { E } { 1 }
+
+function escaping<effects E>(callback: function() -> Int64 effects E) -> (function() -> Int64 effects E, Int64)
+effects { E }
+{
+    (callback, 1)
+}
+
+function apply<effects E>(value: Int64, callback: function(Int64) -> Int64 effects E) -> Int64 effects { E } {
+    callback(value)
+}
+
+function inner<effects F>(callback: function() -> Int64 effects F) -> Int64 effects { F } { callback() }
+
+function outer<effects E>(callback: function() -> Int64 effects E) -> Int64 effects { pure } { inner(callback) }
+
+function dependent(clock: capability Clock) -> Int64 effects { clock.read<clock> } { apply(1, clock.read) }
+
+function noisy(value: Int64) -> Int64 effects { panic } { value }
+
+function quiet() -> Int64 effects { pure } { apply(1, noisy) }
+
+function stops(value: Int64) -> Int64 effects { diverge } { value }
+
+function fixed(value: Int64, callback: function(Int64) -> Int64 effects { panic }) -> Int64 effects { panic } {
+    callback(value)
+}
+
+function mismatched() -> Int64 effects { panic } { fixed(1, stops) }
+
+function silent(flag: Bool) -> Int64 effects { pure } {
+    if flag { panic "no" }
+    1
+}
+
+function lambda() -> Int64 effects { panic } {
+    let f = function(x: Int64) -> Int64 effects { pure } {
+        if x == 1 { panic "no" }
+        x
+    }
+    f(1)
+}
+
+function reads(clock: capability Clock) -> Int64 effects { pure } { clock.read(1) }
+
+public function exposed(value: Int64) -> Int64 { if value == 0 { 0 } else { exposed(value - 1) } }
+
+trait Load {
+    function load(self: Self) -> Text effects { pure }
+}
+
+implementation Load for Int64 {
+    function load(self: Self) -> Text effects { panic } { "ok" }
+}
+
+trait Store {
+    function store(self: Self) -> Text effects { io.write<Self> }
+}
+
+function main() -> Int64 effects { pure } { 0 }
+
+function argued<effects E>(clock: capability Clock, callback: function() -> Int64 effects E) -> Int64
+effects { E<clock> }
+{
+    callback()
+}

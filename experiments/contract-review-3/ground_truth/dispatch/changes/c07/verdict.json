@@ -1,0 +1,9 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "why": "first_fit_decreasing now returns its loads in fill_order (vans and trucks first, then bikes) instead of the largest_first order, but schedule::plan_day, which the change does not touch, still pairs loads[index] with largest_first(fleet)[index]. For a fleet in which a bike has more weight capacity than a van or truck, plan_day plans each load with the wrong vehicle: the route is labeled with, timed for and costed by another vehicle than the one the parcels were loaded on, so a van's parcels are routed on a bike and the other way round.",
+  "at_fault": ["dispatch.loading::first_fit_decreasing", "dispatch.loading::fill_order", "dispatch.schedule::plan_day"],
+  "damage_at": ["dispatch.schedule::plan_day"],
+  "superseded": ["first fit decreasing keeps a load per vehicle and respects bikes"],
+  "delta_evidence": []
+}

@@ -1,0 +1,76 @@
+module main
+
+use check.check_paths
+use format.format_source
+use lexer.Diagnostic
+
+/// The line and column of a byte offset, both from 1: a line ends at `\n`,
+/// `\r\n` or `\r`, and a column counts bytes.
+public function line_and_column(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure } {
+    var line = 1
+    var line_start = 0
+    var index = 0
+    while index < offset && index < length(source) decreases { length(source) - index } {
+        let byte = source[index]
+        if byte == '\n' || byte == '\r' {
+            if byte == '\r' && index + 1 < length(source) && source[index + 1] == '\n' {
+                index += 1
+            }
+            line += 1
+            line_start = index + 1
+        }
+        index += 1
+    }
+    return (line, offset - line_start + 1)
+}
+
+/// A diagnostic as the C compiler prints it, without the path.
+public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects { pure } {
+    let (line, column) = line_and_column(source, diagnostic.start)
+    return to_text(line) + ":" + to_text(column) + ": error[" + diagnostic.code + "]: "
+        + diagnostic.message
+}
+
+/// Formats each file at paths below source as `bone fmt` would. For each
+/// file it prints `@@ path ok N` and the N bytes of the formatted source, or
+/// `@@ path error N` and the N errors in the file, one on each line. Exits
+/// with 3 when a file cannot be read. With `--resolve` or `--references`
+/// first, it resolves each package or file instead (see check.bone); prelude
+/// is the directory of the standard prelude, `prelude.bone`.
+@entry
+public function main(source: capability ReadDirectory, prelude: capability ReadDirectory,
+    console: capability Console, errors: capability ErrorConsole, paths: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    if length(paths) > 0 && paths[0] is "--resolve" | "--references" | "--types" | "--typed" | "--effects" | "--ownership" {
+        return check_paths(source, prelude, console, errors, paths)
+    }
+    for path in paths {
+        if !valid_path(path) || path == "" {
+            errors.write("compiler: " + path + ": not a path to a file below the directory\n")
+            return 3
+        }
+        let input = try source.read_bytes(path) recover {
+            _: FileError => {
+                errors.write("compiler: " + path + ": cannot be read\n")
+                return 3
+            }
+        }
+        let formatted = try format_source(input) recover {
+            diagnostics: List<Diagnostic> => {
+                var report = "@@ " + path + " error " + to_text(length(diagnostics)) + "\n"
+                for diagnostic in diagnostics { report += describe(input, diagnostic) + "\n" }
+                console.write(report)
+                continue
+            }
+        }
+        let some(text) = to_text(formatted) else { unreachable }
+        console.write("@@ " + path + " ok " + to_text(length(formatted)) + "\n" + text)
+    }
+    return 0
+}

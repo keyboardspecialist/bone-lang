@@ -5,7 +5,7 @@
       "name": "unhosted_capability",
       "status": 1,
       "stdout": "",
-      "stderr": "bone: application error [BONE-RUN-003] cli_unsupported/unsupported.bone: the host supplies only the capabilities Console and Configuration\n"
+      "stderr": "bone: application error [BONE-RUN-003] cli_unsupported/unsupported.bone: the host supplies only the capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory\n"
     }
   ]
 }

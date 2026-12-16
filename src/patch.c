@@ -495,8 +495,9 @@ static bool bone_patch_inspect_text(BonePatchOperation *operation, const char *m
         operation->items = calloc(tree.item_count, sizeof(*operation->items));
         complete = operation->items != NULL;
         for (size_t index = 0; complete && index < tree.item_count; ++index) {
-            BonePatchItem *item = &operation->items[index];
-            operation->item_count = index + 1;
+            /* A lambda is part of the declaration it is written in. */
+            if (tree.items[index].is_lambda) continue;
+            BonePatchItem *item = &operation->items[operation->item_count++];
             item->kind = tree.items[index].kind;
             item->name = bone_declaration_item_name(&source, &tree.items[index]);
             item->stable = bone_declaration_item_stable(&source, &tree.items[index]);

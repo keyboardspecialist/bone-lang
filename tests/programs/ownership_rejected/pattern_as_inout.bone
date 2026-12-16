@@ -1,0 +1,14 @@
+module programs.ownership_rejected.pattern_as_inout
+
+function reset(value: inout Int64) -> () effects { pure } { value = 0 }
+
+// A name a pattern binds, such as a loop variable, cannot be passed as inout.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    var sum = 0
+    for item in [count, 2] {
+        reset(inout item)
+        sum += item
+    }
+    return sum
+}

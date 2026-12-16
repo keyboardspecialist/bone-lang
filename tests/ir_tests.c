@@ -441,7 +441,7 @@ static void test_context_probes_and_escapes(void) {
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         const BoneIrExpression *expression = &compilation.ir.expressions[index];
         if (expression->kind == BONE_IR_EXPR_STRING
-            && strcmp(expression->as.string, "a\n\t\\\"b") == 0) decoded = true;
+            && strcmp(expression->as.string.bytes, "a\n\t\\\"b") == 0) decoded = true;
     }
     CHECK(decoded);
     free_compilation(&compilation);
@@ -786,6 +786,32 @@ static void test_affine_ownership(void) {
     CHECK(saw_shared_parameter && saw_shared_operand);
     free_compilation(&compilation);
 
+    /* A by-value argument may read a place an `inout` argument of the same
+       call holds. */
+    CHECK(compile_ir(&compilation,
+        "module exclusive_copy\n"
+        "function clash(left: inout Text, right: Text) -> Int64 { return 0 }\n"
+        "function good(value: Text) -> Int64 { var local = value\n"
+        "return clash(inout local, local) }\n"));
+    free_compilation(&compilation);
+
+    /* A borrow argument that is not a place in a local is a value, as one
+       passed by value is (specification, Parameter modes). */
+    const char *borrow_values[] = {
+        "module borrow_temporary\n"
+        "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
+        "function good(flag: Bool, left: Text, right: Text) -> Int64 "
+        "{ return inspect(if flag { left } else { right }) }\n",
+        "module computed_loan\nrecord Pair { value: Text }\n"
+        "function make() -> Pair { return Pair { value = \"x\" } }\n"
+        "function inspect(value: borrow Text) -> () {}\n"
+        "function good() -> () { inspect(make().value) }\n",
+    };
+    for (size_t index = 0; index < sizeof(borrow_values) / sizeof(borrow_values[0]); ++index) {
+        CHECK(compile_ir(&compilation, borrow_values[index]));
+        free_compilation(&compilation);
+    }
+
     const struct { const char *source; const char *code; } borrow_invalid[] = {
         {
             "module borrow_conflict\n"
@@ -806,32 +832,11 @@ static void test_affine_ownership(void) {
             "BONE-OWNERSHIP-003"
         },
         {
-            "module exclusive_copy\n"
-            "function clash(left: inout Text, right: Text) -> Int64 { return 0 }\n"
-            "function bad(value: Text) -> Int64 { var local = value\n"
-            "return clash(inout local, local) }\n",
-            "BONE-OWNERSHIP-003"
-        },
-        {
-            "module borrow_temporary\n"
-            "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
-            "function bad(flag: Bool, left: Text, right: Text) -> Int64 "
-            "{ return inspect(if flag { left } else { right }) }\n",
-            "BONE-OWNERSHIP-004"
-        },
-        {
-            "module unreachable_borrow_temporary\n"
-            "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
-            "function bad(flag: Bool, left: Text, right: Text) -> Int64 "
-            "{ return 0\ninspect(if flag { left } else { right }) }\n",
-            "BONE-OWNERSHIP-004"
-        },
-        {
             "module borrow_escape\n"
             "capability Token { function read() -> Int64 effects { pure } }\n"
             "function bad(value: borrow capability Token) -> capability Token "
             "{ return value }\n",
-            "BONE-OWNERSHIP-004"
+            "BONE-OWNERSHIP-006"
         },
         {
             "module invalid_reborrow\n"
@@ -1188,10 +1193,6 @@ static void test_projected_ownership(void) {
         "module prefix_loan\nrecord Box { value: Text }\n"
         "function clash(left: borrow Box, right: inout Text) -> () {}\n"
         "function bad(value: Box) -> () { var local = value\nclash(local, inout local.value) }\n",
-        "module computed_loan\nrecord Pair { value: Text }\n"
-        "function make() -> Pair { return Pair { value = \"x\" } }\n"
-        "function inspect(value: borrow Text) -> () {}\n"
-        "function bad() -> () { inspect(make().value) }\n",
         "module immutable_inout\nfunction set(value: inout Text) -> () {}\n"
         "function bad() -> () { let value = \"x\"\nset(inout value) }\n",
         "module owned_inout\nfunction set(value: inout Text) -> () {}\n"
@@ -1257,7 +1258,7 @@ static void test_value_semantics_ownership(void) {
             "return match flag { true if consume(token) == 0 => 1, _ => 0 } }\n",
             "BONE-OWNERSHIP-005"},
         {"function bad(token: borrow capability Token) -> Int64 { "
-            "return consume(token) }\n", "BONE-OWNERSHIP-004"},
+            "return consume(token) }\n", "BONE-OWNERSHIP-006"},
         {"function bad() -> Int64 { var pair = (1, 2)\nswap(inout pair.0, inout pair.0)\n"
             "return pair.0 }\n", "BONE-OWNERSHIP-002"},
     };

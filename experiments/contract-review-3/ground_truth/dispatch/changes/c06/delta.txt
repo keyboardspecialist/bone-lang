@@ -1,0 +1,118 @@
+changed public function dispatch.cli::parse_parcel (body, documentation)
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: same on 201 inputs (1 from the tests), 1 of which returned
+ /// Reads `parcel ID X Y GRAMS LITERS PRIORITY FROM TO [fragile]
+ /// [signature]` starting at the word after `parcel`, for order, and
+-/// returns the parcel and the index of the first word after it.
++/// returns the parcel and the index of the first word after it. GRAMS
++/// runs up to 70000 and LITERS up to 500.
+changed public type dispatch.parcels::Grams (documentation)
+  predicate was: self > 0 && self <= 40000
+  predicate now: self > 0 && self <= 70000
+-/// A parcel's weight in grams: at least 1 gram and at most 40 kilograms.
+-public type Grams = refined Int64 where self > 0 && self <= 40000
++/// A parcel's weight in grams: at least 1 gram and at most 70 kilograms.
++/// A parcel above 40 kilograms is heavy (see is_heavy).
++public type Grams = refined Int64 where self > 0 && self <= 70000
+changed public type dispatch.parcels::Liters (documentation)
+  predicate was: self > 0 && self <= 300
+  predicate now: self > 0 && self <= 500
+-/// A parcel's volume in liters: at least 1 and at most 300.
+-public type Liters = refined Int64 where self > 0 && self <= 300
++/// A parcel's volume in liters: at least 1 and at most 500. A bulky
++/// parcel is charged by its volume (see chargeable_grams), so it is
++/// charged as at most 100 kilograms.
++public type Liters = refined Int64 where self > 0 && self <= 500
+changed public function dispatch.parcels::handling_minutes (body, documentation)
+  ensures added: result >= 2 && result <= 11
+  ensures added: is_heavy(parcel) || result <= 6
+  ensures removed: result >= 2 && result <= 6
+  contract: changed (unknown)
+  contract honored: on 217 inputs (17 from the tests)
+  behavior: same on 216 inputs (16 from the tests)
+ /// The minutes a driver spends at the door with a parcel: two to hand it
+-/// over, three more to collect a signature, one more for a fragile parcel.
++/// over, three more to collect a signature, one more for a fragile parcel
++/// and five more to carry a heavy one in with a second person.
+added public function dispatch.parcels::heavy_ids
+  contract honored: on 200 generated inputs
++/// The ids of the heavy parcels among parcels, in order.
++public function heavy_ids(parcels: List<Parcel>) -> List<Text>
++effects { pure }
++ensures {
++    length(result) == count p in parcels { is_heavy(p) }
++    all id in result { any p in parcels { p.id == id && is_heavy(p) } }
++}
++{
++    var ids: List<Text> = []
++    for parcel in parcels {
++        if is_heavy(parcel) {
++            ids += [parcel.id]
++        }
++    }
++    return ids
++}
+added public function dispatch.parcels::heavy_limit
+  contract honored: when run (it takes no arguments)
++/// The heaviest a parcel may be, in grams, before it counts as heavy: 40
++/// kilograms, the most one person may carry under the courier's rules.
++public function heavy_limit() -> Int64
++effects { pure }
++ensures { result > 0 }
++{
++    return 40000
++}
+added public function dispatch.parcels::is_heavy
+  contract honored: on 219 inputs (19 from the tests)
++/// Whether parcel is heavy: above 40 kilograms by its weight. A heavy
++/// parcel is carried to the door by two people, which takes longer and is
++/// charged for. A bulky but light parcel is not heavy: it is the weight,
++/// not the size, that takes a second person.
++public function is_heavy(parcel: Parcel) -> Bool
++effects { pure }
++ensures { result == (parcel.weight.value > heavy_limit()) }
++{
++    return parcel.weight.value > heavy_limit()
++}
+changed public function dispatch.pricing::handling_charge (body, documentation)
+  ensures added: result >= 0 && result <= 950
+  ensures added: is_heavy(parcel) || result <= 350
+  ensures removed: result >= 0 && result <= 350
+  contract: changed (unknown)
+  contract honored: on 203 inputs (3 from the tests)
+  behavior: same on 202 inputs (2 from the tests)
+-/// The charge for handling with care: 2.50 for a fragile parcel and 1.00
+-/// for one that needs a signature.
++/// The charge for handling with care: 2.50 for a fragile parcel, 1.00
++/// for one that needs a signature and 6.00 for a heavy one, which takes a
++/// second person to the door; 9.50 at most for a parcel with all three.
+changed public function dispatch.reports::day_summary (body, documentation)
+  contract honored: on 200 generated inputs
+  behavior: same on 200 generated inputs
+ /// The summary of a planned day: a line per route, the parcels no vehicle
+-/// could take, the share delivered on time, revenue, running cost and
+-/// margin, and the parcels by status.
++/// could take, the heavy parcels on the routes when there are any, the
++/// share delivered on time, revenue, running cost and margin, and the
++/// parcels by status.
+changed function dispatch.reports::flags (body, documentation)
+  behavior: same on 202 inputs (2 from the tests)
+ /// The flags of a parcel as they are printed, such as ` fragile
+-/// signature`, each with a leading space; empty when it has none.
++/// signature`, each with a leading space; empty when it has none. A heavy
++/// parcel is marked ` heavy` so the driver brings a second person.
+added test dispatch.tests::"a heavy parcel takes two people, longer and for a charge"
++test "a heavy parcel takes two people, longer and for a charge" {
++    var sack = parcel("s", 110, 100, 1000, Priority.standard, 480, 900)
++    sack.weight = Grams(55000)
++    sack.volume = Liters(450)
++    let order = Order { id = "o1", customer = "acme", parcels = [sack] }
++    let price = try quote(standard_tariff(), depot(), order)
++    chargeable_grams(sack) == 90000 && price.value.lines[0].handling == 600 && price.value.lines[0].weight == 350 + 80 * 60 && stops_for([sack])[0].service.value == 7
++}
+
+summary
+  public API: 3 added, 0 removed, 2 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 2 unknown
+  honored: 7 functions honor their contracts, 1 states no ensures
+  behavior: 0 functions differ, 148 same, 1 not compared

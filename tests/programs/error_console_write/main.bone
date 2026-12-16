@@ -1,0 +1,24 @@
+module programs.error_console_write
+
+/// Writes nothing: a stand-in for standard error, written in Bone.
+capability Silent: ErrorConsole {
+    function write(value: Text) -> () effects { pure } {
+    }
+}
+
+function report(errors: borrow capability ErrorConsole, line: Text) -> ()
+effects { error_console.write<errors> } {
+    errors.write("warning: ")
+    errors.write(line + "\n")
+}
+
+@entry
+public function launch(console: capability Console, errors: capability ErrorConsole) -> ()
+effects { console.write<console>, error_console.write<errors> } {
+    console.write("one\n")
+    report(errors, "two")
+    console.write("three\n")
+    let silent = Silent {}
+    report(silent, "never shown")
+    errors.write("four, no newline")
+}

@@ -60,8 +60,10 @@ static bool run_closed(const char *bone, char *const arguments[], int expected) 
     return result;
 }
 
-static bool run_capture(
-    const char *bone, char *const arguments[], char *output, size_t capacity
+/* Runs bone with stdout captured into output; true when it exits with
+   expected. */
+static bool run_capture_status(
+    const char *bone, char *const arguments[], char *output, size_t capacity, int expected
 ) {
     int descriptors[2];
     if (capacity == 0 || pipe(descriptors) != 0) return false;
@@ -90,8 +92,14 @@ static bool run_capture(
     close(descriptors[0]);
     output[count] = '\0';
     int exit_code;
-    bool result = wait_for(child, &exit_code) && exit_code == 0;
+    bool result = wait_for(child, &exit_code) && exit_code == expected;
     return result;
+}
+
+static bool run_capture(
+    const char *bone, char *const arguments[], char *output, size_t capacity
+) {
+    return run_capture_status(bone, arguments, output, capacity, 0);
 }
 
 static bool valid_utf8(const unsigned char *text) {
@@ -247,16 +255,17 @@ int main(int argc, char **argv) {
 
     char invalid_path[512];
     if (!write_invalid_source(invalid_path, sizeof(invalid_path))) return 1;
+    /* A label that is not UTF-8 is rejected, and the diagnostic does not
+       repeat the byte. */
     char *invalid_json[] = {(char *)bone, "test", "--diagnostic-format=json",
         invalid_path, NULL};
-    bool captured = run_capture(bone, invalid_json, output, sizeof(output));
+    bool captured = run_capture_status(bone, invalid_json, output, sizeof(output), 1);
     bool safe_json = captured && valid_utf8((const unsigned char *)output)
-        && strstr(output, "\"label\":\"bad\\u00ff\"") != NULL
+        && strstr(output, "\"code\":\"BONE-LEX-007\"") != NULL
         && memchr(output, 0xff, strlen(output)) == NULL;
     char *invalid_human[] = {(char *)bone, "test", invalid_path, NULL};
-    bool safe_human = run_capture(bone, invalid_human, output, sizeof(output))
+    bool safe_human = run_capture_status(bone, invalid_human, output, sizeof(output), 1)
         && valid_utf8((const unsigned char *)output)
-        && strstr(output, "bad\\u00ff") != NULL
         && memchr(output, 0xff, strlen(output)) == NULL;
     unlink(invalid_path);
     char *slash = strrchr(invalid_path, '/');

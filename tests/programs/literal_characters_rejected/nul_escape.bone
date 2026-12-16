@@ -1,0 +1,5 @@
+module programs.literal_characters_rejected.nul_escape
+
+function f(x: Int64, t: Text) -> Bool effects { pure } {
+    return x == '\0'
+}

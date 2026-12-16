@@ -72,7 +72,9 @@ if name < other { … }                      // ordering, by code point
 - `to_text(n)` formats an `Int64` in decimal. `to_int(text)` accepts an
   optional leading `-` and decimal digits and returns `none` for anything else
   or for a value outside `Int64`.
-- Not in this step: slicing, searching, splitting, interpolation, bytes.
+- Not in this step: interpolation. Byte offsets, slicing, searching,
+  splitting, characters and `Bytes` came later; see "Bytes and text
+  operations" below.
 
 *Settled.* `text += more` appends to a text in a `var` or `inout` place (a
 variable, a field, a list element, a map value), like `+=` on a number.
@@ -90,6 +92,73 @@ number of scalar values, and `+` joins bytes.
 *Settled.* `to_int` accepts an optional `-` followed by one or more ASCII
 digits and nothing else: no `+`, no spaces, no `_`. `to_int("-")` and
 `to_int("")` are `none`.
+
+## Bytes and text operations
+
+Designed in [design/bytes-and-text.md](design/bytes-and-text.md) and approved
+by the owner on 2026-12-14; the specification (Text) states the rules.
+
+- Positions in a text are byte offsets. `byte_length` is constant time;
+  `is_boundary(text, offset)` tells whether an offset is 0, the end, or the
+  offset of a byte that does not continue a character.
+- `slice(text, start, end)` copies the bytes between two boundaries;
+  `find`, `find_from`, `matches_at`, `contains`, `starts_with` and `ends_with`
+  search by bytes, and a match must start and end on boundaries.
+- `split`, `join`, `trim`, `replace` and `next_boundary` are Bone in the
+  prelude, on top of the search functions.
+- `to_text_base(value, base)` and `to_int_base(text, base)` convert in bases
+  2 to 36. `pad_start(text, width, fill)` pads on the left and
+  `ascii_upper(text)` turns `a`–`z` into `A`–`Z`, so
+  `pad_start(ascii_upper(to_text_base(233, 16)), 4, "0")` is `"00E9"`.
+- `min`, `max`, `abs` and `clamp` on `Int64` are Bone in the prelude; `abs`
+  of the least `Int64` overflows, as its negation does.
+- The bit operations `bit_and`, `bit_or`, `bit_xor`, `bit_not`,
+  `shift_left`, `shift_right` (arithmetic) and `shift_right_logical` are
+  intrinsics on the 64-bit pattern: they never overflow, and a shift amount
+  outside 0 to 63 violates their `requires`. Each is one Wasm instruction.
+- A runtime error in the prelude's own code, such as a violated `requires`
+  of a prelude function (`slice` outside the text, a base of 37) or the
+  overflow of `abs`, stops the program at the program's call that entered
+  the prelude, not at a line of the prelude.
+- `Bytes` is an immutable byte string in the prelude. A list literal where
+  `Bytes` is expected is a bytes literal, `let header: Bytes = [0x00, 0x61]`;
+  `bytes[i]` is the byte as an `Int64` and is not a place; `length`, `get`,
+  `+`, `+=`, `==` and bytewise ordering work as for text. A byte outside 0 to
+  255 is `BONE-TYPE-041` when it is a constant and
+  `BONE-RUNTIME-BYTE-OUT-OF-RANGE` otherwise. Both back ends store bytes as
+  they store text, so `+=` is amortized the same way.
+- `slice`, `find` and `find_from` work on bytes without boundary conditions;
+  `to_bytes(text)` is constant time, and `to_text(bytes)` is `some` only for
+  well-formed UTF-8. `code_point_at`, `code_points` and `code_point_text` are
+  Bone in the prelude, on top of `to_bytes` and `to_text`.
+- `bytes += [a, b]` appends in WebAssembly without building the literal: each
+  element is checked, then the bytes are written after the old ones. The
+  interpreter builds the literal and appends it, with the same result.
+- `for byte in bytes` and the quantifiers visit the bytes in order, each an
+  `Int64` from 0 to 255; there is no indexed form. Designed in
+  [design/bytes-iteration-and-list-slicing.md](design/bytes-iteration-and-list-slicing.md)
+  and decided by the owner on 2026-12-15.
+
+*Settled.* `is_boundary` is an intrinsic, not Bone: it needs the byte at an
+offset, and the commit that adds it comes before `Bytes`. `code_point_at` and
+`code_points` need the bytes of a character, so they came with `Bytes`.
+
+*Settled.* A list literal is not given the type `Bytes` by an overloaded
+call: `to_text([0xff])` picks a declaration by the type of `[0xff]`, a
+`List<Int64>`, and finds none (`BONE-TYPE-034`). Name the bytes first, `let
+invalid: Bytes = [0xff]`.
+
+*Settled.* In a text that is not valid UTF-8, `trim` keeps a space that
+directly precedes a continuation byte, so that what it returns starts on a
+boundary and `slice` is never given an offset inside a character.
+
+*Settled.* A collection literal beside an operand of `+`, `==` or `!=` that
+is not a literal takes that operand's type, so `bytes + [0x0a]` and
+`bytes == [0x61]` are bytes literals. Before, the literal was typed on its
+own, which already gave the same result for lists.
+
+*Settled.* A bytes literal checks each element right after evaluating it,
+so the first element out of range is the one reported, in both back ends.
 
 ## `List<T>`
 
@@ -110,6 +179,14 @@ let count = length(scores)
   work on a `var` or `inout` list. An index outside `0 .. length(xs) - 1` is a
   defect.
 - `get(xs, i)` returns `Option<T>`; `length(xs)` returns the element count.
+- `slice(xs, start, end)` is a new list of the elements from `start` up to,
+  not including, `end`. It requires `0 <= start <= end <= length(xs)`, as
+  `slice` on bytes does, so a bound out of range is
+  `BONE-RUNTIME-REQUIRE-VIOLATION` at the call. It is Bone in the prelude and
+  copies the slots, in time proportional to `end - start`; the elements are
+  shared as any value read from a variable is, and appending to the result is
+  in place. There is no slicing syntax. Decided by the owner on 2026-12-15
+  ([design/bytes-iteration-and-list-slicing.md](design/bytes-iteration-and-list-slicing.md)).
 - `T` is any data type. Under the generics rule, a list cannot hold
   capabilities.
 
@@ -134,7 +211,8 @@ are no ordering operators on lists.
 and `xs[i].field = v` work when the root of the place is a `var` or an `inout`
 parameter; otherwise the assignment is `BONE-TYPE-025`. The `[` of an index
 must be on the same line as what it indexes; at the start of a line `[`
-begins a list literal.
+begins a list literal, as `(` begins a parenthesized expression or tuple and
+`{` a block.
 
 *Settled: evaluation order.* In `p = e`, the index expressions of `p` are
 evaluated first, left to right, then `e`, and only then is the place checked
@@ -185,9 +263,26 @@ equal values; insertion order does not matter for equality, although it
 matters for iteration. There is no `+` on maps.
 
 *Settled: keys and lookup.* `K` and `V` are data, as for lists. Any data type
-can be a key: `Int64`, `Text`, records, enums, tuples, lists, maps. Lookup
-compares the key with each stored key in insertion order, so it takes time
-linear in the number of entries; there is no hashing.
+can be a key: `Int64`, `Text`, records, enums, tuples, lists, maps. Maps are
+hashed (decided by the owner on 2026-12-15): looking a key up, inserting one
+and replacing a value take expected constant time in both back ends; `remove`
+takes time linear in the number of entries, as it builds the map without the
+key with the others in order. The hash is never observable: it agrees with
+`==` and iteration follows insertion order.
+
+*Representation.* A map keeps its entries, key then value, in insertion order,
+as before, and next to them an index: a hash table of entry positions with
+linear probing. Each back end hashes a key structurally from its type, so
+that equal keys hash alike: integers and Booleans by value, text and bytes
+over their bytes, records, tuples and enum values (tag first) by their parts,
+lists by length and elements, and maps by the sum of their keys' hashes,
+which does not depend on order. The index is built on the first lookup in a
+map that lacks one (a map built by the host or by entry arguments, a copy, a
+map that `remove` returned), at most a quarter full, and an insertion adds to
+it until it would be more than half full; then it is dropped and the next
+lookup builds it twice as large. Map equality looks each key of one map up in
+the other's index. The interpreter's index is in `src/interpreter_data.c`; the
+Wasm layout is in [wasm-backend.md](wasm-backend.md), "Text, lists and maps".
 
 *Settled: places.* `m[k] = v` inserts or replaces when the root of the place is
 a `var` or `inout` parameter. A compound assignment or a deeper place
@@ -212,8 +307,9 @@ for index in 0 .. length(scores) {
 }
 ```
 
-- `for x in list`, `for (k, v) in map`, and `for i in a .. b` (from `a` up to
-  but not including `b`). The loop variable is a fresh immutable binding each
+- `for x in list`, `for byte in bytes` (each byte an `Int64` from 0 to 255),
+  `for (k, v) in map`, and `for i in a .. b` (from `a` up to but not
+  including `b`). The loop variable is a fresh immutable binding each
   time round.
 - The collection or range is evaluated once, before the first iteration;
   changing the variable it came from inside the loop does not affect the loop.
@@ -222,16 +318,20 @@ for index in 0 .. length(scores) {
 - `a .. b` is only a part of `for` and of the quantifiers below; it is not a
   value.
 
-*Settled: patterns.* A list or a range is gone through with one name, a map
-with `(key, value)`; anything else is `BONE-TYPE-037`. `_` stands for a name
-that is not needed: `for _ in 0 .. 3`, `for (key, _) in m`. There is no tuple
-destructuring of list elements: for a list of tuples, write
-`for pair in pairs` and `match pair { (a, b) => … }`. Assigning to the loop
-variable is `BONE-TYPE-025`. A malformed header is `BONE-PARSE-030`.
+*Settled: patterns.* The header is a pattern that matches every element
+(`BONE-MATCH-004` otherwise): a name, `_`, a tuple pattern whose parts are
+any patterns, or a variant with its payload. A map entry is the pair
+`(key, value)`, so a map is named by a tuple pattern of two parts
+(`BONE-TYPE-037` otherwise); a list of pairs is destructured by the same
+spelling, `for (name, count) in pairs`. `_` stands for a part that is not
+needed: `for _ in 0 .. 3`, `for (key, _) in m`. Assigning to a name the
+header binds is `BONE-TYPE-025`. A malformed header, or a record pattern at
+its top, is `BONE-PARSE-030`.
 
-*Settled.* What follows `in` must be a list, a map or a range: a `for` loop
-over text, a tuple, an `Option`, a function or a capability is
-`BONE-TYPE-037`. Both bounds of a range are evaluated once, before the first
+*Settled.* What follows `in` must be a list, bytes, a map or a range: a `for`
+loop over text, a tuple, an `Option`, a function or a capability is
+`BONE-TYPE-037`; for text the message suggests `to_bytes(text)` or
+`code_points(text)`. Both bounds of a range are evaluated once, before the first
 iteration, and a range with `a >= b` is empty.
 
 *Settled.* `break` and `continue` must each be the last statement of their
@@ -316,13 +416,13 @@ by. `count` and `sum` visit every element, in order. `sum` overflow is
 *Settled: the body is pure.* The body of a quantifier is one expression held
 to the rules of a contract predicate: no effects, no assignment, no `var`, no
 `return`, `fail`, `panic`, loops or `break`, no call that takes an `inout`
-argument and no call that can fail (`BONE-PARSE-022`, `BONE-EFFECT-010`,
-`BONE-CONTRACT-002`, `BONE-FAIL-008`). It may read the enclosing variables.
+argument and no call that can fail (`BONE-PARSE-022`, `BONE-CONTRACT-002`,
+`BONE-FAIL-008`). It may read the enclosing variables.
 Quantifiers may be used in ordinary code and in `requires`, `ensures`,
 `fails … when` and refinement predicates.
 
-*Settled: `old(...)`.* `old(...)` is taken once, on entry, so inside a
-quantifier in `ensures` it cannot read a name the quantifier binds
+*Settled: `old(...)`.* `old(...)` is taken once, on entry, so it cannot read
+a name the contract binds outside it, such as a quantifier's
 (`BONE-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
 
 ## Distinct and refined values
@@ -380,11 +480,14 @@ part of this step.
 *Settled.* The interpreter's step, value and text budgets apply to the new
 values. A list or map storage counts one value node; building or copying one
 counts one node and one step per item; a map lookup counts one step per key
-compared; each iteration of a `for` loop or quantifier counts one step plus
-its body. For text, `a + b` counts the bytes of its result against the text
-budget, `+=` counts the bytes it adds (the whole result when the right-hand
-side itself assigns to the target), and reading a text out of a variable
-counts its bytes, as before. The Wasm back end has no step or text budget,
+it compares (usually one, as the map is hashed); each iteration of a `for`
+loop or quantifier counts one step plus its body. Reading any value out of a variable counts one node: values share
+their parts instead of being copied (specification, "Representation and
+in-place update"), and `==` counts one step per pair of parts it compares
+below the two values. For text, `a + b` counts the bytes of its result
+against the text budget, and `+=` counts the bytes it adds, plus those it
+copies when the text is shared (the whole result when the right-hand side
+itself assigns to the target). The Wasm back end has no step or text budget,
 unchanged: it has the call-depth limit and the memory limit
 ([feature-status.md](feature-status.md), "Differences").
 
@@ -412,8 +515,8 @@ in), closures, methods called with a dot, floating point.
 `var`, or assigns to its elements, takes time linear in the number of
 operations (amortized constant per operation), in both back ends, with the
 exceptions listed below. Copying a list or map value is cheap in the
-interpreter (the storage is shared and reference-counted) and in Wasm (the
-pointer is copied); a shared collection is copied once, shallowly, the first
+interpreter and in Wasm (the storage is shared and reference-counted in
+both); a shared collection is copied once, shallowly, the first
 time a `var` that holds it is written, and never observably shared.
 [wasm-backend.md](wasm-backend.md), "In-place update", explains the Wasm
 mechanism and why it cannot be observed.
@@ -425,28 +528,27 @@ resident memory):
 | --- | --- | --- | --- |
 | build a 200,000-element `List<Int64>` with `+=`, then rewrite every element by index twice | 1.87 s / 23 MB | 0.15 s / 28 MB | 0.17 s / 30 MB |
 | 4,000 `Int64` keys inserted and each value updated, plus 1,000 `Text` keys | 0.29 s / 8 MB | 0.18 s / 17 MB | 0.23 s / 19 MB |
+| `map_hashed_many_entries` with 200,000: 200,000 `Int64` keys and 50,000 `Text` keys inserted, read, overwritten and iterated, 20 removes, maps compared that were built in reverse order | 3.9 s / 94 MB | 0.27 s / 52 MB | 0.39 s / 59 MB |
 | 400,000 text `+=` building 2.2 MB | 0.92 s / 19 MB | 0.15 s / 25 MB | 0.16 s / 27 MB |
 
 The list case is linear (400,000 elements: 3.5 s in the interpreter, 0.18 s
-in Wasm). The map case is quadratic in the number of entries by design,
-because lookup is linear: 8,000 entries take about four times as long. The
-corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
-`text_large_build` time out or exceed the Wasm memory limit if this regresses.
+in Wasm). The map rows were measured before maps were hashed, except the last;
+with linear lookup the last program took 42 s in the interpreter and 2.6 s in
+Wasm at 20,000 (Release build; 0.15 s and 0.06 s now), and did not finish
+at 200,000. The corpus cases
+`list_large_build_and_update`, `map_large_build_and_update`,
+`map_hashed_many_entries` and `text_large_build` time out or exceed the Wasm
+memory limit if this regresses.
 
 **Known gaps.**
 
-- Map lookup is linear in the number of entries.
-- A list or map passed as an `inout` argument is copied when the callee
-  first writes it, in each call, in both back ends (in Wasm the caller copies
-  once more before its own next write). A function that appends one element
-  per call to an `inout` list is therefore quadratic; build the list inside
-  one function, or return it.
-- Wasm: `+=` grows a text in place only when the text is in a variable; a text
-  in a field, list element or map value is rebuilt by each `+=` (the
-  interpreter grows it in place). Memory is never freed during an entry call,
-  so a loop that produces garbage texts or lists grows memory.
-- Interpreter: texts are not shared, so reading a long text out of a variable
-  copies it, and a loop that both appends to a long text and reads it is slow.
+- An `inout` argument is copied when the callee first writes it, in each
+  call, in both back ends, when the call can fail (a failed call leaves it as
+  it was), when the argument is part of a variable (`inout order.items`), or
+  when the callee's contract takes `old(...)` of it. A call that cannot fail,
+  given a whole variable, writes in place.
+- Wasm: memory freed during an entry call is reused but never returned to the
+  host; a WebAssembly memory does not shrink.
 - A refinement predicate that constructs a value of its own type is rejected
   by the Wasm back end (`BONE-WASM-001`); the interpreter reports the call-depth
   limit at run time.
@@ -454,6 +556,3 @@ corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
   slow (already so for `while`).
 - A chain of more than about 250 `+` terms exceeds the compiler's semantic
   traversal limit (`BONE-RESOLVE-004`), as for other operators.
-- A `(` at the start of a line continues the previous expression as a call
-  (pre-existing), and the `[` of an index must be on the same line as what it
-  indexes.

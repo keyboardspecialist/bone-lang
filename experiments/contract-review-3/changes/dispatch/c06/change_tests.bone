@@ -1,0 +1,133 @@
+module dispatch.change_tests
+
+use dispatch.cli.InputError
+use dispatch.cli.parse_parcel
+use dispatch.fleet.Kind
+use dispatch.fleet.RawVehicle
+use dispatch.fleet.Vehicle
+use dispatch.fleet.can_carry
+use dispatch.geo.Speed
+use dispatch.geo.point
+use dispatch.loading.fill_percent
+use dispatch.loading.first_fit_decreasing
+use dispatch.parcels.Grams
+use dispatch.parcels.Liters
+use dispatch.parcels.Order
+use dispatch.parcels.Parcel
+use dispatch.parcels.Priority
+use dispatch.parcels.chargeable_grams
+use dispatch.parcels.handling_minutes
+use dispatch.parcels.heavy_ids
+use dispatch.parcels.is_heavy
+use dispatch.parcels.parcel_ids
+use dispatch.pricing.Quote
+use dispatch.pricing.handling_charge
+use dispatch.pricing.quote
+use dispatch.pricing.standard_tariff
+use dispatch.pricing.weight_charge
+use dispatch.reports.day_summary
+use dispatch.reports.manifest
+use dispatch.routing.stop_for
+use dispatch.schedule.plan_day
+use dispatch.time.window
+use dispatch.tracking.empty_history
+
+function sack(id: Text, x: Int64, grams: Int64, liters: Int64) -> Parcel
+effects { pure }
+requires { grams > 0 && grams <= 70000 && liters > 0 && liters <= 500 && x >= 0 && x <= 500 }
+{
+    return Parcel { id = id, order = "o1", weight = Grams(grams), volume = Liters(liters), priority = Priority.standard, destination = point(x, 100), window = window(480, 900), fragile = false, signature = false }
+}
+
+function rig(id: Text, kind: Kind, kilograms: Int64, liters: Int64) -> Vehicle
+effects { pure }
+requires { kilograms > 0 && kilograms <= 3000 && liters > 0 && liters <= 20000 }
+{
+    return Vehicle(RawVehicle { id = id, kind = kind, max_grams = kilograms * 1000, max_liters = liters, speed = Speed(30), cents_per_km = 35, cents_per_hour = 1500, shift = window(480, 1020) })
+}
+
+test "parcels up to 70 kilograms and 500 liters, heavy above 40 kilograms" {
+    let limit = sack("a", 110, 40000, 10)
+    let over = sack("b", 110, 40001, 10)
+    let biggest = sack("c", 110, 70000, 500)
+    !is_heavy(limit) && is_heavy(over) && is_heavy(biggest) && !is_heavy(sack("d", 110, 1000, 500)) && heavy_ids([limit, over, biggest]) == ["b", "c"]
+}
+
+test "a heavy parcel takes five minutes more at the door" {
+    var p = sack("a", 110, 50000, 10)
+    let heavy = handling_minutes(p)
+    p.signature = true
+    p.fragile = true
+    let all = handling_minutes(p)
+    heavy == 7 && all == 11 && handling_minutes(sack("b", 110, 40000, 10)) == 2 && stop_for(p).service.value == 11
+}
+
+test "a heavy parcel is charged 6.00 for handling, the rest as before" {
+    var p = sack("a", 110, 50000, 10)
+    let heavy = handling_charge(p)
+    p.signature = true
+    p.fragile = true
+    var light = sack("b", 110, 40000, 10)
+    light.fragile = true
+    heavy == 600 && handling_charge(p) == 950 && handling_charge(light) == 250
+}
+
+test "the weight tiers run on for the heaviest and bulkiest parcels" {
+    let biggest = sack("c", 110, 70000, 500)
+    chargeable_grams(biggest) == 100000 && weight_charge(100000) == 350 + 90 * 60 && weight_charge(70000) == 350 + 60 * 60
+}
+
+test "the heaviest and bulkiest parcel can be quoted" {
+    var p = sack("c", 400, 70000, 500)
+    p.priority = Priority.same_day
+    p.fragile = true
+    p.signature = true
+    let price = try quote(standard_tariff(), point(100, 100), Order { id = "o1", customer = "c", parcels = [p] })
+    price.value.lines[0].total == 1500 + 5750 + 1500 + 950 && price.value.subtotal == 9700 && price.value.fuel == 776 && price.value.total == 10475
+}
+
+test "a light order is priced as before" {
+    let order = Order { id = "o1", customer = "c", parcels = [sack("a", 110, 1000, 2), sack("b", 160, 1000, 2)] }
+    let price = try quote(standard_tariff(), point(100, 100), order)
+    price.value.subtotal == 1100 && price.value.discount == 55 && price.value.fuel == 84 && price.value.total == 1130
+}
+
+test "a bike takes no heavy parcel and a van does" {
+    let bike = rig("b1", Kind.bike, 100, 500)
+    let van = rig("v1", Kind.van, 800, 3000)
+    let assignment = first_fit_decreasing([sack("h", 110, 60000, 100)], [bike, van])
+    !can_carry(bike, sack("h", 110, 60000, 100)) && can_carry(van, sack("h", 110, 60000, 100)) && parcel_ids(assignment.loads[0].value.parcels) == ["h"] && fill_percent(assignment.loads[0], van) == 8
+}
+
+test "the manifest marks a heavy parcel and the summary lists it" {
+    let van = rig("v1", Kind.van, 800, 3000)
+    let parcels = [sack("h", 130, 45000, 100), sack("l", 130, 1000, 2)]
+    let plan = plan_day(point(100, 100), [van], parcels)
+    let none: List<Quote> = []
+    let lines = manifest(van, plan.routes[0], parcels)
+    let summary = day_summary(plan, [van], none, empty_history())
+    lines[3] == " 1. l        arrive 08:06 start 08:06 window 08:00-15:00" && lines[4] == " 2. h        arrive 08:08 start 08:08 window 08:00-15:00 heavy" && summary[2] == "unassigned: none" && summary[3] == "heavy, two people: h" && length(summary) == 6
+}
+
+test "a light day's summary has no heavy line" {
+    let van = rig("v1", Kind.van, 800, 3000)
+    let plan = plan_day(point(100, 100), [van], [sack("a", 130, 40000, 2)])
+    let none: List<Quote> = []
+    let summary = day_summary(plan, [van], none, empty_history())
+    summary[3] == "on time 100%" && length(summary) == 5
+}
+
+test "a parcel is read up to 70000 grams and 500 liters" {
+    let read = try parse_parcel(["p1", "10", "20", "70000", "500", "standard", "800", "1700"], 0, "o1")
+    let over = try parse_parcel(["p1", "10", "20", "70001", "5", "standard", "800", "1700"], 0, "o1") recover {
+        r: (Parcel, Int64) => false
+        out_of_range(position, text) => position == 4 && text == "70001"
+        InputError => false
+    }
+    let bulky = try parse_parcel(["p1", "10", "20", "700", "501", "standard", "800", "1700"], 0, "o1") recover {
+        r: (Parcel, Int64) => false
+        out_of_range(position, text) => position == 5 && text == "501"
+        InputError => false
+    }
+    read.0.weight.value == 70000 && read.0.volume.value == 500 && over && bulky
+}

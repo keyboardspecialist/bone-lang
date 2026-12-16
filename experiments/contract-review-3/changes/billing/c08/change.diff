@@ -1,0 +1,204 @@
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
+@@ -20,7 +20,7 @@
+ use billing.invoices.build_invoice
+ use billing.invoices.credit_invoice
+ use billing.invoices.exposure
+-use billing.invoices.fee_invoice
++use billing.invoices.fee_invoice_for
+ use billing.invoices.find_invoice
+ use billing.invoices.format_number
+ use billing.invoices.issue
+@@ -72,6 +72,8 @@
+ use billing.pricing.unit_price
+ use billing.pricing.with_break
+ use billing.statements.aging_table
++use billing.statements.dunning_summary
++use billing.statements.fee_invoice_line
+ use billing.statements.invoice_detail
+ use billing.statements.reminder_line
+ use billing.statements.statement
+@@ -504,7 +506,9 @@
+     return "credited " + format_cents(amount) + " on " + format_number(number) + ", tax " + format_cents(credited.1.tax_part.value) + ", balance " + format_cents(balance_due(credited.0))
+ }
+ 
+-/// Runs dunning on day, raising a late fee invoice for every fee charged.
++/// Runs dunning on day and raises one late fee invoice for each customer
++/// charged any fees, with a line for every fee, in the order the customers
++/// were first reminded. Says what was reminded and raised, and sums it up.
+ function dun_command(books: inout Books, day: Int64) -> List<Text>
+ effects { pure }
+ requires {
+@@ -514,18 +518,34 @@
+ {
+     let reminders = run_dunning(books.invoices, inout books.dunning, books.fees, day)
+     var lines: List<Text> = []
++    var raised = 0
++    var fees_total = 0
++    var charged: List<(Text, List<(Int64, Cents)>)> = []
+     for reminder in reminders {
+         lines += [reminder_line(reminder)]
+         if reminder.fee.value > 0 {
+-            let number = next_number(books.invoices)
+-            books.invoices[number] = fee_invoice(number, reminder.customer, day, reminder.invoice, reminder.fee)
+-            record_entry(inout books, day, "late fee " + format_number(number), late_fee_postings(reminder.fee))
++            let fee = (reminder.invoice, reminder.fee)
++            let last = length(charged) - 1
++            if last >= 0 && charged[last].0 == reminder.customer {
++                charged[last] = (reminder.customer, charged[last].1 + [fee])
++            } else {
++                charged += [(reminder.customer, [fee])]
++            }
+         }
+     }
+-    if length(lines) == 0 {
+-        lines = ["no reminders on day " + to_text(day)]
++    for group in charged {
++        let number = next_number(books.invoices)
++        let invoice = fee_invoice_for(number, group.0, day, group.1)
++        books.invoices[number] = invoice
++        record_entry(inout books, day, "late fees " + format_number(number), late_fee_postings(invoice.value.total))
++        lines += [fee_invoice_line(invoice)]
++        raised += 1
++        fees_total += invoice.value.total.value
+     }
+-    return lines
++    if length(reminders) == 0 {
++        return ["no reminders on day " + to_text(day)]
++    }
++    return lines + [dunning_summary(day, length(reminders), raised, fees_total)]
+ }
+ 
+ /// Carries out command on books and says what happened. A command that is
+diff -ruN before/invoices.bone after/invoices.bone
+--- before/invoices.bone
++++ after/invoices.bone
+@@ -434,11 +434,12 @@
+     return owed
+ }
+ 
+-/// Whether invoice charges a late fee rather than goods.
++/// Whether invoice charges late fees rather than goods: every line of it is
++/// a late fee.
+ public function is_fee_invoice(invoice: Invoice) -> Bool
+ effects { pure }
+ {
+-    return length(invoice.value.lines) == 1 && invoice.value.lines[0].value.sku == "LATE-FEE"
++    return all line in invoice.value.lines { line.value.sku == "LATE-FEE" }
+ }
+ 
+ /// An issued invoice numbered number that charges customer a late fee of
+@@ -454,28 +455,52 @@
+     result.value.total == amount && result.value.due_day == day
+ }
+ {
+-    let line = InvoiceLine(LineRecord {
+-            sku = "LATE-FEE",
+-            description = "late fee on " + format_number(overdue),
+-            category = TaxCategory.exempt,
+-            quantity = Quantity(1),
+-            unit_cents = amount,
+-            gross = amount,
+-            discount = Cents(0),
+-            net = amount,
+-            tax = Cents(0),
+-        })
++    return fee_invoice_for(number, customer, day, [(overdue, amount)])
++}
++
++/// An issued invoice numbered number that charges customer, on day, the
++/// late fees of one dunning run: a line for each overdue invoice and its
++/// fee, in the order given, due at once. Late fees are not taxed.
++public function fee_invoice_for(number: Int64, customer: Text, day: Int64, fees: List<(Int64, Cents)>) -> Invoice
++effects { pure }
++requires {
++    number > 0 && length(fees) > 0
++    all fee in fees { fee.0 > 0 && fee.1.value > 0 }
++    sum fee in fees { fee.1.value } <= 2_000_000_000
++}
++ensures {
++    is_fee_invoice(result) && is_open(result)
++    result.value.total.value == sum fee in fees { fee.1.value } && result.value.due_day == day
++    length(result.value.lines) == length(fees)
++}
++{
++    var lines: List<InvoiceLine> = []
++    var total = 0
++    for fee in fees {
++        lines += [InvoiceLine(LineRecord {
++                    sku = "LATE-FEE",
++                    description = "late fee on " + format_number(fee.0),
++                    category = TaxCategory.exempt,
++                    quantity = Quantity(1),
++                    unit_cents = fee.1,
++                    gross = fee.1,
++                    discount = Cents(0),
++                    net = fee.1,
++                    tax = Cents(0),
++                })]
++        total += fee.1.value
++    }
+     return Invoice(InvoiceRecord {
+             number = number,
+             customer = customer,
+             issue_day = day,
+             due_day = day,
+-            lines = [line],
++            lines = lines,
+             taxes = [],
+-            subtotal = amount,
++            subtotal = Cents(total),
+             discount = Cents(0),
+             tax = Cents(0),
+-            total = amount,
++            total = Cents(total),
+             paid = Cents(0),
+             credited = Cents(0),
+             status = Status.issued,
+diff -ruN before/statements.bone after/statements.bone
+--- before/statements.bone
++++ after/statements.bone
+@@ -205,6 +205,42 @@
+     return lines
+ }
+ 
++/// A late fee invoice on one line: its number, the customer, its total and
++/// the invoices its fees are for.
++public function fee_invoice_line(invoice: Invoice) -> Text
++effects { pure }
++{
++    let fields = invoice.value
++    var overdue = ""
++    for line in fields.lines {
++        if length(overdue) > 0 {
++            overdue += ", "
++        }
++        overdue += line.value.description
++    }
++    return "raised " + format_number(fields.number) + " to " + fields.customer + " for " + format_cents(fields.total.value) + ": " + overdue
++}
++
++/// The last line of a dunning run on day that sent reminders reminders and
++/// raised invoices late fee invoices charging fees in all.
++public function dunning_summary(day: Int64, reminders: Int64, invoices: Int64, fees: Int64) -> Text
++effects { pure }
++requires { reminders > 0 && invoices >= 0 && fees >= 0 }
++{
++    var text = "dunning on " + format_day(day) + ": " + to_text(reminders) + " reminder"
++    if reminders > 1 {
++        text += "s"
++    }
++    if fees == 0 {
++        return text + ", no late fees"
++    }
++    text += ", " + format_cents(fees) + " in late fees on " + to_text(invoices) + " invoice"
++    if invoices > 1 {
++        text += "s"
++    }
++    return text
++}
++
+ /// A reminder on one line.
+ public function reminder_line(reminder: Reminder) -> Text
+ effects { pure }

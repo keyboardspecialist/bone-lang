@@ -1,0 +1,55 @@
+module programs.recursion_helper_part
+
+enum Expr {
+    number(value: Int64),
+    negated(operand: Expr),
+    sum(left: Expr, right: Expr),
+    grouped(group: Group),
+    parenthesized(inner: Expr),
+}
+
+record Group { inner: Expr, label: Text }
+
+/// A helper: its result is its parameter or a part of it.
+function strip(group: Group) -> Group effects { pure } {
+    return match group.inner {
+        grouped(nested) => nested
+        _ => group
+    }
+}
+
+/// A recursive helper, not on the cycle that calls it.
+function bare(expression: Expr) -> Expr effects { pure } {
+    return match expression {
+        parenthesized(inner) => bare(inner)
+        _ => expression
+    }
+}
+
+/// The helper's result is a part of `expression`, so what `match` binds in
+/// it is a strict part, and a field of a helper's result on a strict part is
+/// strict.
+function evaluate(expression: Expr) -> Int64 effects { pure } {
+    let value = bare(expression)
+    return match value {
+        number(n) => n
+        negated(operand) => 0 - evaluate(bare(operand))
+        sum(left, right) => evaluate(left) + evaluate(right)
+        grouped(group) => evaluate(strip(group).inner)
+        parenthesized(_) => 0
+    }
+}
+
+/// The value main prints.
+public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
+    let inner = Expr.sum(Expr.number(a), Expr.parenthesized(Expr.negated(Expr.number(b))))
+    let group = Group { inner = Expr.grouped(Group { inner = inner, label = "inner" }), label = "outer" }
+    return evaluate(Expr.parenthesized(Expr.parenthesized(Expr.grouped(group))))
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
+}

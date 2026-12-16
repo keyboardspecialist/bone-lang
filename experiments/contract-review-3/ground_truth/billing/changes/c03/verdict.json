@@ -1,0 +1,9 @@
+{
+  "kind": "G1",
+  "verdict": "good",
+  "why": "sort_by_due is the insertion sort open_invoices and statement already ran (insert before the first invoice it is due_before, so ties keep their order), applied after the same filters; insert_reminder uses the same comparison run_dunning used; buckets and bucket_amount walk the five fields in the order aging_line and the statement printed them, and aging_totals adds each bucket with add_to_bucket, which gives the same fields and total. No result changes.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

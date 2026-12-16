@@ -1,0 +1,28 @@
+changed public function dispatch.cli::parse_parcel (body, documentation)
+changed public type dispatch.parcels::Grams (documentation)
+  predicate was: self > 0 && self <= 40000
+  predicate now: self > 0 && self <= 70000
+changed public type dispatch.parcels::Liters (documentation)
+  predicate was: self > 0 && self <= 300
+  predicate now: self > 0 && self <= 500
+changed public function dispatch.parcels::handling_minutes (body, documentation)
+  ensures added: result >= 2 && result <= 11
+  ensures added: is_heavy(parcel) || result <= 6
+  ensures removed: result >= 2 && result <= 6
+  contract: changed (unknown)
+added public function dispatch.parcels::heavy_ids
+added public function dispatch.parcels::heavy_limit
+added public function dispatch.parcels::is_heavy
+changed public function dispatch.pricing::handling_charge (body, documentation)
+  ensures added: result >= 0 && result <= 950
+  ensures added: is_heavy(parcel) || result <= 350
+  ensures removed: result >= 0 && result <= 350
+  contract: changed (unknown)
+changed public function dispatch.reports::day_summary (body, documentation)
+changed function dispatch.reports::flags (body, documentation)
+added test dispatch.tests::"a heavy parcel takes two people, longer and for a charge"
+
+summary
+  public API: 3 added, 0 removed, 2 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 2 unknown
+  behavior: unknown (not analyzed)

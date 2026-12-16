@@ -1,7 +1,9 @@
 PASS "parses" (failure_test_declarations/main.bone)
 FAIL "failure is a failed test" (failure_test_declarations/main.bone): runtime at failure_test_declarations/main.bone:15:19: unhandled failure: ParseError.bad_digit(12)
 PASS "recovered failure" (failure_test_declarations/main.bone)
-FAIL "recovered into false" (failure_test_declarations/main.bone): evaluated to false
+FAIL "recovered into false" (failure_test_declarations/main.bone): 32:29 is false: try number(4, 12) recover { empty => 0 - 1 bad_digit(position) => position } == 13
+  left:  12
+  right: 13
 PASS "block body recovers" (failure_test_declarations/main.bone)
 FAIL "fail in a test body" (failure_test_declarations/main.bone): runtime at failure_test_declarations/main.bone:47:22: unhandled failure: Mismatch { expected = 36, actual = 35 }
 FAIL "fail with text in a test body" (failure_test_declarations/main.bone): runtime at failure_test_declarations/main.bone:52:5: unhandled failure: "not written yet"

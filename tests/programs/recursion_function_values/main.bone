@@ -1,0 +1,35 @@
+module programs.recursion_function_values
+
+// Which functions a call through a function value may run (specification,
+// Recursion). None of these functions is recursive, so none needs a
+// measure.
+
+record Doubler {
+    run: function(Int64) -> Int64 effects { pure },
+}
+
+function doubler() -> Doubler effects { pure } {
+    return Doubler { run = function(k: Int64) -> Int64 { k * 2 } }
+}
+
+/// Calls a value of type `function(Int64) -> Int64 effects { pure }`. It may
+/// run the lambda in `doubler`, whose type matches, but not the one in
+/// `main`, whose parameter is a `Text`. Neither lambda calls anything.
+function apply_doubler(d: Doubler, n: Int64) -> Int64 effects { pure } {
+    return d.run(n)
+}
+
+/// Calls names known to hold lambdas, `twice` directly and `show` through
+/// the copy `twice` captures: each call has an edge to that lambda only.
+function repeat(n: Int64) -> Text effects { pure } {
+    let show = function(k: Int64) -> Text { to_text(k) }
+    let twice = function(k: Int64) -> Text { show(k) + "," + show(k) }
+    return twice(n)
+}
+
+@entry
+public function main(console: capability Console, word: Text) -> () effects { console.write<console> } {
+    let measure = function(t: Text) -> Int64 { length(t) }
+    let size = measure(word)
+    console.write(to_text(apply_doubler(doubler(), size)) + " " + repeat(size) + "\n")
+}

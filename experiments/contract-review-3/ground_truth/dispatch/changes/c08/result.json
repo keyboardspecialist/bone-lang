@@ -1,0 +1,24 @@
+{
+  "kind": "G1",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 101,
+  "lines_removed": 65,
+  "declarations_touched": 10,
+  "touched": [
+    "dispatch.loading::add_parcel",
+    "dispatch.loading::first_fit_decreasing",
+    "dispatch.loading::with_parcel",
+    "dispatch.routing::cheapest_insertion",
+    "dispatch.routing::nearest_index",
+    "dispatch.routing::nearest_neighbor",
+    "dispatch.routing::without",
+    "dispatch.schedule::break_standing",
+    "dispatch.schedule::check_route",
+    "dispatch.schedule::fits_shift"
+  ],
+  "report_bytes": 3999,
+  "diff_bytes": 9525
+}

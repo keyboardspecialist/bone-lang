@@ -7,7 +7,10 @@ Each selected run's program is built with `bone build`, run under Node by
 js_host.mjs through host/bone.mjs, and must exit, print and fail as the run's
 expectation in case.json says `bone run` does. A rejected argument is compared
 without the argument text `bone run` quotes, since the shim is given JavaScript
-values rather than text. The account example's runner must also succeed.
+values rather than text. A run with directory roots runs twice, with the roots
+as Node paths and as Maps (written back to the directories afterwards), unless
+it makes symbolic links, which a Map cannot hold. The account example's runner
+must also succeed.
 """
 
 import argparse
@@ -26,7 +29,18 @@ REPOSITORY = os.path.dirname(os.path.dirname(ROOT))
 # Cases whose runs are all checked, and cases of which only the named runs are
 # (the others are written Bone values whose parsing the shim does not do).
 WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
-         "capability_host_text_values", "cli_configuration", "cli_exit_negative"]
+         "capability_host_text_values", "cli_configuration", "cli_exit_negative",
+         "error_console_write", "error_console_then_panic", "exit_status_tool", "cli_exit_42",
+         "cli_exit_256", "cli_unit", "memory_text_churn", "memory_list_churn",
+         "memory_map_remove_churn", "memory_recover_churn", "memory_loop_rebinding",
+         "text_append_in_field", "memory_last_use",
+         "files_read_text", "files_unhandled_not_found",
+         "files_entries_sorted", "files_kind_exists", "files_write_read_back",
+         "files_create_directory", "files_invalid_path", "files_symbolic_link_refused",
+         "files_two_roots_by_name", "files_wrapper_propagates", "files_text_not_validated",
+         "files_bytes_round_trip", "files_subdirectory", "files_read_only_view",
+         "text_rendered_controls",
+         "files_read_only_root", "example_word_count", "example_json"]
 SOME = {
     "entry_arguments": [
         "every_kind", "other_forms", "unicode_text", "payload_free_variant", "rest_three",
@@ -37,6 +51,7 @@ SOME = {
         "holds", "fields_in_declaration_order", "parameters_in_order", "refined_record_rejected",
         "representation_before_value", "map_value_rejected", "generic_field_predicate_fails",
         "generic_field_rejected", "rest_items_in_order"],
+    "bytes_entry_argument": ["hexadecimal", "decimal_and_empty_spacing", "empty"],
 }
 QUOTED_ARGUMENT = re.compile(r"^(bone: argument \d+) \('.*'\)( for ')", re.MULTILINE)
 
@@ -57,6 +72,25 @@ def selected(case, run_):
     return case["name"] in WHOLE or run_["name"] in SOME.get(case["name"], [])
 
 
+def execute(node, module, case, run_, form):
+    with tempfile.TemporaryDirectory(prefix="bone-js-run-") as scratch:
+        directories = {}
+        for option in run.prepare_directories(case, run_, scratch):
+            name, path = option[len("--dir="):].split("=", 1)
+            directories[name] = path
+        spec = {"key": f"{case['name']}/{run_['name']}", "args": run_.get("args", []),
+                "config": run_.get("config", {}), "dirs": directories, "roots": form}
+        done = subprocess.run([*node, os.path.join(ROOT, "js_host.mjs"), module,
+                               json.dumps(spec)], cwd=ROOT, capture_output=True,
+                              timeout=run.TIMEOUT_SECONDS)
+        got = {"status": done.returncode,
+               "stdout": done.stdout.decode("utf-8", "backslashreplace"),
+               "stderr": done.stderr.decode("utf-8", "backslashreplace")}
+        if "written" in run_:
+            got["written"] = run.written(run_, scratch)
+        return got
+
+
 def check(node, bone, directory):
     failures = []
     count = 0
@@ -73,19 +107,16 @@ def check(node, bone, directory):
             if module is None:
                 failures.append(f"{case['name']}/{run_['name']}: {path} does not build")
                 continue
-            spec = {"key": f"{case['name']}/{run_['name']}", "args": run_.get("args", []),
-                    "config": run_.get("config", {})}
-            done = subprocess.run([*node, os.path.join(ROOT, "js_host.mjs"), module,
-                                   json.dumps(spec)], cwd=ROOT, capture_output=True,
-                                  timeout=run.TIMEOUT_SECONDS)
-            got = {"status": done.returncode,
-                   "stdout": done.stdout.decode("utf-8", "backslashreplace"),
-                   "stderr": done.stderr.decode("utf-8", "backslashreplace")}
             want = run.expected(case, run_)
             want["stderr"] = QUOTED_ARGUMENT.sub(r"\1\2", want["stderr"])
-            if got != want:
-                failures.append(run.describe(f"{case['name']}/{run_['name']} (JavaScript host)",
-                                             want, got))
+            forms = ["paths", "maps"] if "dirs" in run_ and "links" not in run_ else ["paths"]
+            for form in forms:
+                if form == "maps":
+                    count += 1
+                got = execute(node, module, case, run_, form)
+                if got != want:
+                    failures.append(run.describe(
+                        f"{case['name']}/{run_['name']} (JavaScript host, {form})", want, got))
 
     example = os.path.join(REPOSITORY, "examples", "wasm_account")
     module = os.path.join(directory, "account.wasm")

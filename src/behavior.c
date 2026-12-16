@@ -170,6 +170,67 @@ static char *text_shown(const Text *text) {
     return copy;
 }
 
+/* bytes[start, end) as shown: "..." where something was cut away, and no more
+   than BONE_BEHAVIOR_SHOWN bytes of the text itself. */
+static char *text_piece(const char *bytes, size_t length, size_t start, size_t end) {
+    while (start != 0 && start < length && ((unsigned char)bytes[start] & 0xC0) == 0x80) {
+        --start;
+    }
+    while (end < length && ((unsigned char)bytes[end] & 0xC0) == 0x80) ++end;
+    if (end - start > BONE_BEHAVIOR_SHOWN) {
+        end = start + BONE_BEHAVIOR_SHOWN;
+        while (end > start && ((unsigned char)bytes[end] & 0xC0) == 0x80) --end;
+    }
+    char *copy = malloc(end - start + 7);
+    if (copy == NULL) return NULL;
+    size_t at = 0;
+    if (start != 0) {
+        memcpy(copy, "...", 3);
+        at = 3;
+    }
+    if (end != start) memcpy(copy + at, bytes + start, end - start);
+    at += end - start;
+    if (end != length) {
+        memcpy(copy + at, "...", 3);
+        at += 3;
+    }
+    copy[at] = '\0';
+    return copy;
+}
+
+/* Bytes the two outcomes of a difference keep on each side of where they
+   differ. */
+#define BONE_BEHAVIOR_AROUND 40
+
+/*
+ * Owned copies of two outcomes, cut to where they differ: what both start
+ * with, up to BONE_BEHAVIOR_AROUND bytes before the first difference, and
+ * what both end with, from as far after the last, is left out.
+ */
+static bool texts_shown_apart(const Text *was, const Text *now, char **was_shown,
+    char **now_shown) {
+    size_t shorter = was->length < now->length ? was->length : now->length;
+    size_t prefix = 0;
+    while (prefix < shorter && was->bytes[prefix] == now->bytes[prefix]) ++prefix;
+    size_t suffix = 0;
+    while (suffix < shorter - prefix
+        && was->bytes[was->length - 1 - suffix] == now->bytes[now->length - 1 - suffix]) {
+        ++suffix;
+    }
+    size_t start = prefix > BONE_BEHAVIOR_AROUND ? prefix - BONE_BEHAVIOR_AROUND : 0;
+    /* Start at a word where one is near. */
+    for (size_t back = 0; start != 0 && back < 16 && was->bytes[start - 1] != ' '; ++back) {
+        --start;
+    }
+    if (start != 0 && was->bytes[start - 1] != ' ') {
+        start = prefix > BONE_BEHAVIOR_AROUND ? prefix - BONE_BEHAVIOR_AROUND : 0;
+    }
+    size_t kept_end = suffix > BONE_BEHAVIOR_AROUND ? suffix - BONE_BEHAVIOR_AROUND : 0;
+    *was_shown = text_piece(was->bytes, was->length, start, was->length - kept_end);
+    *now_shown = text_piece(now->bytes, now->length, start, now->length - kept_end);
+    return *was_shown != NULL && *now_shown != NULL;
+}
+
 /* ---- Generator -------------------------------------------------------------- */
 
 typedef struct {
@@ -535,7 +596,7 @@ static bool generate_fields(Generator *generator, const BoneIrTypeId *types,
     aggregate->as.aggregate.fields = NULL;
     aggregate->as.aggregate.field_count = count;
     if (count == 0) return true;
-    BoneInterpreterValue *values = calloc(count, sizeof(*values));
+    BoneInterpreterValue *values = bone_interpreter_parts_new(count);
     if (values == NULL) {
         generator->exhausted = true;
         return false;
@@ -788,11 +849,14 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 generator->unsupported = "takes a refined type with type parameters";
                 return false;
             }
-            BoneInterpreterValue *inside = malloc(sizeof(*inside));
+            BoneInterpreterValue *inside = bone_interpreter_parts_new(1);
             if (inside == NULL) {
                 generator->exhausted = true;
                 return false;
             }
+            value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
+            value->as.distinct.definition = type->definition;
+            value->as.distinct.value = inside;
             bool found = false;
             size_t seen = generator->seen_count;
             Bounds stated = {0};
@@ -804,11 +868,7 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 bone_interpreter_value_init(inside);
                 generator->bounds = &stated;
                 if (!generate(generator, definition->representation, &inner, depth + 1,
-                    inside)) {
-                    bone_interpreter_value_free(inside);
-                    free(inside);
-                    return false;
-                }
+                    inside)) return false;
                 found = !refined;
                 if (refined) {
                     BoneInterpreterResult check;
@@ -819,7 +879,7 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 if (!found) bone_interpreter_value_free(inside);
             }
             if (!found) {
-                free(inside);
+                bone_interpreter_value_free(value);
                 generator->seen_count = seen;
                 const Witnesses *known = generator->witnesses == NULL ? NULL
                     : &generator->witnesses[type->definition];
@@ -834,9 +894,6 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 generator->rejected = true;
                 return false;
             }
-            value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
-            value->as.distinct.definition = type->definition;
-            value->as.distinct.value = inside;
             return true;
         }
         default:
@@ -958,7 +1015,7 @@ static bool translate_fields(Translation *translation, const BoneInterpreterValu
     target->as.aggregate.field_count = count;
     target->as.aggregate.fields = NULL;
     if (count == 0) return true;
-    target->as.aggregate.fields = calloc(count, sizeof(*target->as.aggregate.fields));
+    target->as.aggregate.fields = bone_interpreter_parts_new(count);
     if (target->as.aggregate.fields == NULL) {
         translation->exhausted = true;
         return false;
@@ -998,8 +1055,12 @@ static bool translate(Translation *translation, const BoneInterpreterValue *sour
             *target = *source;
             return true;
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
             if (bone_interpreter_value_text(target, source->as.text.bytes,
-                source->as.text.length)) return true;
+                source->as.text.length)) {
+                target->kind = source->kind;
+                return true;
+            }
             translation->exhausted = true;
             return false;
         case BONE_INTERPRETER_VALUE_TUPLE:
@@ -1049,12 +1110,11 @@ static bool translate(Translation *translation, const BoneInterpreterValue *sour
                 translation->changed = true;
                 return false;
             }
-            BoneInterpreterValue *inside = malloc(sizeof(*inside));
+            BoneInterpreterValue *inside = bone_interpreter_parts_new(1);
             if (inside == NULL) {
                 translation->exhausted = true;
                 return false;
             }
-            bone_interpreter_value_init(inside);
             target->kind = BONE_INTERPRETER_VALUE_DISTINCT;
             target->as.distinct.definition = new_id;
             target->as.distinct.value = inside;
@@ -1120,13 +1180,14 @@ static void add_literals(const BoneIr *ir, BoneSpan span, int64_t *integers,
             if (!known && *integer_count < capacity) {
                 integers[(*integer_count)++] = expression->as.integer;
             }
-        } else if (expression->kind == BONE_IR_EXPR_STRING && expression->as.string != NULL) {
+        } else if (expression->kind == BONE_IR_EXPR_STRING
+            && expression->as.string.bytes != NULL) {
             bool known = false;
             for (size_t other = 0; !known && other < *text_count; ++other) {
-                known = strcmp(texts[other], expression->as.string) == 0;
+                known = strcmp(texts[other], expression->as.string.bytes) == 0;
             }
             if (!known && *text_count < capacity) {
-                texts[(*text_count)++] = expression->as.string;
+                texts[(*text_count)++] = expression->as.string.bytes;
             }
         }
     }
@@ -1353,6 +1414,7 @@ static bool plain_value(const BoneInterpreterValue *value, size_t depth) {
         case BONE_INTERPRETER_VALUE_INT64:
         case BONE_INTERPRETER_VALUE_BOOL:
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
         case BONE_INTERPRETER_VALUE_UNIT:
             return true;
         case BONE_INTERPRETER_VALUE_TUPLE:
@@ -1821,11 +1883,20 @@ static void shrink_value(Shrink *shrink, BoneInterpreterValue *slot, size_t dept
             /* fall through */
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
+            /* Its parts may be shared; they are changed in a copy of its own. */
+            if (!bone_interpreter_value_own(slot)) {
+                shrink->exhausted = true;
+                break;
+            }
             for (size_t index = 0; index < slot->as.aggregate.field_count; ++index) {
                 shrink_value(shrink, &slot->as.aggregate.fields[index], depth + 1);
             }
             break;
         case BONE_INTERPRETER_VALUE_DISTINCT:
+            if (!bone_interpreter_value_own(slot)) {
+                shrink->exhausted = true;
+                break;
+            }
             shrink_value(shrink, slot->as.distinct.value, depth + 1);
             break;
         default:
@@ -2134,8 +2205,8 @@ bool bone_behavior_compare(BoneBehavior *behavior, BoneSemanticId old_function,
         Text input = {0};
         render_input(&input, old_ir, callable, example, count);
         result->input = count == 0 ? NULL : text_shown(&input);
-        result->was = text_shown(&difference.pair.was.text);
-        result->now = text_shown(&difference.pair.now.text);
+        (void)texts_shown_apart(&difference.pair.was.text, &difference.pair.now.text,
+            &result->was, &result->now);
         free(input.bytes);
         if (shrink.exhausted || input.failed || (count != 0 && result->input == NULL)
             || result->was == NULL || result->now == NULL) complete = false;

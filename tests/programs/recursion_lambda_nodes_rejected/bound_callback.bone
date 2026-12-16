@@ -1,0 +1,23 @@
+module programs.recursion_lambda_nodes_rejected.bound_callback
+
+/// The same as an open callback: passing the operation names it.
+capability Counter {
+    function next(value: Int64) -> Int64 effects { pure } {
+        if value <= 0 { return 0 }
+        return twice(value - 1)
+    }
+}
+
+function apply<effects E>(step: function(Int64) -> Int64 effects { E }, value: Int64) -> Int64 effects { E } {
+    return step(value)
+}
+
+function twice(value: Int64) -> Int64 effects { pure } {
+    let counter = Counter {}
+    return apply(counter.next, value) + 1
+}
+
+@entry
+public function launch() -> Int64 effects { pure } {
+    return twice(3)
+}

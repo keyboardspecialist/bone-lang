@@ -1,0 +1,257 @@
+module types
+
+use syntax.Mode
+
+/// A checked type, as `include/bone/type.h` has them. The C compiler interns
+/// applications and signatures and compares their indices; here a type is a
+/// value, and two types are the same exactly when they are equal.
+public enum Ty {
+    /// Not known yet: nothing was expected, or an expression had no type.
+    unknown,
+    /// An error was reported, or a later check reports it.
+    error,
+    int64,
+    boolean,
+    text,
+    unit,
+    never,
+    /// A record, enum, distinct, refined, intrinsic or capability type that
+    /// takes no type arguments, by its declaration.
+    nominal(declaration: Int64),
+    /// A generic declared type with its arguments.
+    applied(declaration: Int64, arguments: List<Ty>),
+    /// A tuple of two to sixteen elements.
+    tuple(elements: List<Ty>),
+    /// A named function or a lambda, by its declaration.
+    function_value(declaration: Int64),
+    /// A function type: its parameters with their modes, its result, its
+    /// effects, and the declaration whose effect parameter is its row's
+    /// tail, or -1 for a closed row.
+    signature(parameters: List<Ty>, modes: List<Mode>, result: Ty, row: List<Atom>, tail: Int64),
+    /// An operation of a capability, by the capability's declaration and
+    /// the operation's place among them.
+    operation(declaration: Int64, index: Int64),
+    /// A variant of an enum used as a function that builds a value of owner.
+    constructor(declaration: Int64, variant: Int64, owner: Ty),
+    /// A type parameter: of the declaration, at its place among the type
+    /// parameters (not the effect parameters).
+    parameter(declaration: Int64, index: Int64),
+    /// `Self` in a trait or an implementation.
+    self_type(declaration: Int64),
+    /// A method of a trait or an implementation, by its declaration and its
+    /// place among the methods.
+    method(declaration: Int64, index: Int64),
+}
+
+/// An effect of a function type, as its type compares it: a name and an
+/// argument written without layout and comments, or `fails<E>`. A row
+/// keeps its effects sorted by key, so equal sets are equal lists.
+public enum Atom {
+    named(name: Text, argument: Option<Text>),
+    failing(error: Ty),
+}
+
+/// Whether two types may stand for each other where one is expected: an
+/// unknown, an error and Never fit anything (`bone_type_equal`).
+public function loosely_equal(left: Ty, right: Ty) -> Bool effects { pure } {
+    if left is unknown | error | never || right is unknown | error | never { return true }
+    return left == right
+}
+
+/// Whether the type is unknown, an error or Never: what a type argument
+/// cannot be.
+public function vacant(ty: Ty) -> Bool effects { pure } {
+    return ty is unknown | error | never
+}
+
+/// Whether a type of the list is unknown, an error or Never.
+public function any_vacant(types: List<Ty>) -> Bool effects { pure } {
+    return any ty in types { vacant(ty) }
+}
+
+/// The declaration of a nominal type or of an instance of a generic one, or
+/// -1.
+public function nominal_declaration(ty: Ty) -> Int64 effects { pure } {
+    return match ty {
+        nominal(declaration) | applied(declaration, _) => declaration
+        _ => -1
+    }
+}
+
+/// The arguments of an instance of a generic type; empty for any other.
+public function type_arguments(ty: Ty) -> List<Ty> effects { pure } {
+    return match ty {
+        applied(_, arguments) => arguments
+        _ => []
+    }
+}
+
+/// The type with the type parameters of owner replaced by arguments, in
+/// order (`bone_type_substitute`).
+public function substitute(ty: Ty, owner: Int64, arguments: List<Ty>) -> Ty effects { pure } {
+    return match ty {
+        parameter(declaration, index) => {
+            if declaration == owner && index < length(arguments) { arguments[index] } else { ty }
+        }
+        applied(declaration, inner) => {
+            var replaced: List<Ty> = []
+            for argument in inner { replaced += [substitute(argument, owner, arguments)] }
+            if any_vacant(replaced) { Ty.error } else { Ty.applied(declaration, replaced) }
+        }
+        tuple(elements) => {
+            var replaced: List<Ty> = []
+            for element in elements { replaced += [substitute(element, owner, arguments)] }
+            if any_vacant(replaced) { Ty.error } else { Ty.tuple(replaced) }
+        }
+        signature(parameters, modes, result, row, tail) => {
+            var replaced: List<Ty> = []
+            for item in parameters { replaced += [substitute(item, owner, arguments)] }
+            Ty.signature(replaced, modes, substitute(result, owner, arguments), row, tail)
+        }
+        _ => ty
+    }
+}
+
+/// The type with `Self` replaced by target (`bone_type_replace_self`).
+public function replace_self(ty: Ty, target: Ty) -> Ty effects { pure } {
+    return match ty {
+        self_type(_) => target
+        applied(declaration, arguments) => {
+            var replaced: List<Ty> = []
+            for argument in arguments { replaced += [replace_self(argument, target)] }
+            if any_vacant(replaced) { Ty.error } else { Ty.applied(declaration, replaced) }
+        }
+        tuple(elements) => {
+            var replaced: List<Ty> = []
+            for element in elements { replaced += [replace_self(element, target)] }
+            if any_vacant(replaced) { Ty.error } else { Ty.tuple(replaced) }
+        }
+        signature(parameters, modes, result, row, tail) => {
+            var replaced: List<Ty> = []
+            for item in parameters { replaced += [replace_self(item, target)] }
+            Ty.signature(replaced, modes, replace_self(result, target), row, tail)
+        }
+        _ => ty
+    }
+}
+
+/// Whether the type mentions the type parameter of owner at index.
+public function mentions(ty: Ty, owner: Int64, index: Int64) -> Bool effects { pure } {
+    return match ty {
+        parameter(declaration, at) => declaration == owner && at == index
+        applied(_, arguments) => any argument in arguments { mentions(argument, owner, index) }
+        tuple(elements) => any element in elements { mentions(element, owner, index) }
+        signature(parameters, _, result, _, _) => {
+            (any item in parameters { mentions(item, owner, index) }) || mentions(result, owner, index)
+        }
+        _ => false
+    }
+}
+
+/// The text a row of effects is sorted by.
+public function atom_key(atom: Atom) -> Text effects { pure } {
+    return match atom {
+        named(name, argument) => match argument {
+            some(path) => "1 " + name + "<" + path + ">"
+            none => "0 " + name
+        }
+        failing(failure) => "2 " + type_key(failure)
+    }
+}
+
+/// A text that is the same for two types exactly when they are equal.
+public function type_key(ty: Ty) -> Text effects { pure } {
+    return match ty {
+        unknown => "?"
+        error => "!"
+        int64 => "I"
+        boolean => "B"
+        text => "T"
+        unit => "U"
+        never => "N"
+        nominal(declaration) => "n" + to_text(declaration)
+        applied(declaration, arguments) => "a" + to_text(declaration) + "<" + keys(arguments) + ">"
+        tuple(elements) => "(" + keys(elements) + ")"
+        function_value(declaration) => "f" + to_text(declaration)
+        signature(parameters, modes, result, row, tail) => {
+            var text_row = ""
+            for atom in row { text_row += atom_key(atom) + ";" }
+            var written = ""
+            for mode in modes { written += mode_key(mode) }
+            "s(" + keys(parameters) + ")" + written + "->" + type_key(result) + "{" + text_row + "}" + to_text(tail)
+        }
+        operation(declaration, index) => "o" + to_text(declaration) + "." + to_text(index)
+        constructor(declaration, variant, owner) => {
+            "c" + to_text(declaration) + "." + to_text(variant) + ":" + type_key(owner)
+        }
+        parameter(declaration, index) => "p" + to_text(declaration) + "." + to_text(index)
+        self_type(declaration) => "S" + to_text(declaration)
+        method(declaration, index) => "m" + to_text(declaration) + "." + to_text(index)
+    }
+}
+
+function keys(types: List<Ty>) -> Text effects { pure } {
+    var joined = ""
+    for ty in types { joined += type_key(ty) + "," }
+    return joined
+}
+
+public function mode_key(mode: Mode) -> Text effects { pure } {
+    return match mode {
+        owned => "o"
+        shared => "b"
+        exclusive => "x"
+    }
+}
+
+/// The effects of a row in the order type equality keeps them.
+public function sorted_atoms(atoms: List<Atom>) -> List<Atom> effects { pure } {
+    return sort_by(atoms, function(a: Atom, b: Atom) -> Bool effects { pure } { atom_key(a) < atom_key(b) })
+}
+
+/// Whether every effect of actual is one of expected.
+public function atoms_within(actual: List<Atom>, expected: List<Atom>) -> Bool effects { pure } {
+    return all atom in actual { any other in expected { other == atom } }
+}
+
+/// The name C diagnostics give a kind of type (`bone_type_name`).
+public function kind_name(ty: Ty) -> Text effects { pure } {
+    return match ty {
+        int64 => "Int64"
+        boolean => "Bool"
+        text => "Text"
+        unit => "Unit"
+        nominal(_) => "nominal type"
+        applied(_, _) | tuple(_) => "generic type"
+        function_value(_) => "function"
+        signature(_, _, _, _, _) => "function type"
+        operation(_, _) => "capability operation"
+        constructor(_, _, _) => "enum constructor"
+        never => "Never"
+        parameter(_, _) => "type parameter"
+        error => "error"
+        _ => "unknown type"
+    }
+}
+
+/// The kind of a type, as the C checker numbers them.
+public function kind_code(ty: Ty) -> Int64 effects { pure } {
+    return match ty {
+        unknown => 0
+        error => 1
+        int64 => 2
+        boolean => 3
+        text => 4
+        unit => 5
+        never => 6
+        nominal(_) => 7
+        applied(_, _) | tuple(_) => 8
+        function_value(_) => 9
+        signature(_, _, _, _, _) => 10
+        operation(_, _) => 11
+        constructor(_, _, _) => 12
+        parameter(_, _) => 13
+        self_type(_) => 14
+        method(_, _) => 15
+    }
+}

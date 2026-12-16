@@ -1,0 +1,71 @@
+module programs.test_reports
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+function shout(word: Text) -> Text effects { pure } {
+    return ascii_upper(word) + "!"
+}
+
+function is_even(value: Int64) -> Bool effects { pure } {
+    return value % 2 == 0
+}
+
+test "passes" {
+    shout("hi") == "HI!"
+}
+
+test "texts differ" {
+    shout("hi") == "HI?\n"
+}
+
+test "records differ" {
+    let a = Point { x = 1, y = 2 }
+    a == Point { x = 1, y = 3 }
+}
+
+test "integers out of order" {
+    let small = 3
+    small < 2 + 1
+}
+
+test "variant does not match" {
+    let found = get([1, 2, 3], 0)
+    found is some(_) && found is none
+}
+
+test "binding test does not match" {
+    let empty: List<Int64> = []
+    get(empty, 0) is some(head) && head == 1
+}
+
+test "conjunct after a binding test" {
+    get([4, 5], 0) is some(head) && head > 0 && head == 5
+}
+
+test "not a comparison" {
+    1 < 2 && is_even(3)
+}
+
+test "nested blocks" {
+    let a = 1
+    {
+        let b = 2
+        {
+            a + b != 3
+        }
+    }
+}
+
+test "spans lines" {
+    shout("a") == "A!"
+        && shout("b")
+        == "b!"
+}
+
+test "runtime error" {
+    let zero = 0
+    1 / zero == 1
+}

@@ -1,0 +1,91 @@
+module dispatch.change_tests
+
+use dispatch.geo.point
+use dispatch.parcels.Grams
+use dispatch.parcels.Liters
+use dispatch.parcels.Order
+use dispatch.parcels.Parcel
+use dispatch.parcels.ParcelError
+use dispatch.parcels.Priority
+use dispatch.parcels.empty_orders
+use dispatch.parcels.late_same_day
+use dispatch.parcels.misfiled_parcels
+use dispatch.parcels.repeated_orders
+use dispatch.parcels.repeated_parcels
+use dispatch.parcels.validate_orders
+use dispatch.time.window
+
+function item(id: Text, order: Text, priority: Priority, from: Int64, to: Int64) -> Parcel
+effects { pure }
+requires { from >= 0 && from < to && to <= 1440 }
+{
+    return Parcel { id = id, order = order, weight = Grams(1000), volume = Liters(2), priority = priority, destination = point(110, 100), window = window(from, to), fragile = false, signature = false }
+}
+
+function plain(id: Text, order: Text) -> Parcel
+effects { pure }
+{
+    return item(id, order, Priority.standard, 480, 900)
+}
+
+function outcome(orders: List<Order>, booked_at: Int64) -> Text
+effects { pure }
+requires { booked_at >= 0 && booked_at <= 1440 }
+{
+    return try validate_orders(orders, booked_at) recover {
+        () => "ok"
+        duplicate_parcel(id) => "duplicate parcel " + id
+        duplicate_order(id) => "duplicate order " + id
+        empty_order(id) => "empty " + id
+        wrong_order(parcel, order) => "wrong " + parcel + " in " + order
+        unknown_parcel(id) => "unknown " + id
+        too_late_for_same_day(id) => "late " + id
+        too_many_parcels(id) => "too many " + id
+    }
+}
+
+test "valid orders pass" {
+    let orders = [Order { id = "o1", customer = "c", parcels = [plain("a", "o1"), item("s", "o1", Priority.same_day, 600, 1260)] }, Order { id = "o2", customer = "c", parcels = [plain("b", "o2")] }]
+    outcome(orders, 420) == "ok"
+}
+
+test "a single problem is reported as before" {
+    let late = Order { id = "o1", customer = "c", parcels = [item("s", "o1", Priority.same_day, 500, 900)] }
+    let twice = [Order { id = "o1", customer = "c", parcels = [plain("p", "o1")] }, Order { id = "o2", customer = "c", parcels = [plain("p", "o2")] }]
+    let stranger = [Order { id = "o1", customer = "c", parcels = [plain("a", "o1")] }, Order { id = "o2", customer = "c", parcels = [plain("b", "o1")] }]
+    outcome([late], 420) == "late s" && outcome(twice, 420) == "duplicate parcel p" && outcome(stranger, 420) == "wrong b in o2" && outcome([Order { id = "o1", customer = "c", parcels = [] }], 420) == "empty o1"
+}
+
+test "an empty order further down wins over a same-day problem" {
+    let orders = [Order { id = "o1", customer = "c", parcels = [item("s", "o1", Priority.same_day, 500, 900)] }, Order { id = "o2", customer = "c", parcels = [] }]
+    outcome(orders, 420) == "empty o2"
+}
+
+test "a repeated order id wins over an empty order before it" {
+    let orders = [Order { id = "o1", customer = "c", parcels = [] }, Order { id = "o2", customer = "c", parcels = [plain("a", "o2")] }, Order { id = "o2", customer = "c", parcels = [plain("b", "o2")] }]
+    outcome(orders, 420) == "duplicate order o2"
+}
+
+test "a repeated parcel wins over a parcel in the wrong order before it" {
+    let orders = [Order { id = "o1", customer = "c", parcels = [plain("a", "x")] }, Order { id = "o2", customer = "c", parcels = [plain("b", "o2"), plain("b", "o2")] }]
+    outcome(orders, 420) == "duplicate parcel b"
+}
+
+test "a parcel in the wrong order wins over a same-day problem before it" {
+    let orders = [Order { id = "o1", customer = "c", parcels = [item("s", "o1", Priority.same_day, 500, 900)] }, Order { id = "o2", customer = "c", parcels = [plain("b", "o1")] }]
+    outcome(orders, 420) == "wrong b in o2"
+}
+
+test "an order with too many parcels wins over a repeated parcel before it" {
+    var many: List<Parcel> = []
+    for i in 0 .. 41 {
+        many += [plain("m" + to_text(i), "o2")]
+    }
+    let orders = [Order { id = "o1", customer = "c", parcels = [plain("a", "o1"), plain("a", "o1")] }, Order { id = "o2", customer = "c", parcels = many }]
+    outcome(orders, 420) == "too many o2"
+}
+
+test "the problems of each rule, in reading order" {
+    let orders = [Order { id = "o1", customer = "c", parcels = [plain("a", "x"), item("s", "o1", Priority.same_day, 500, 1300)] }, Order { id = "o1", customer = "c", parcels = [] }, Order { id = "o2", customer = "c", parcels = [plain("a", "o2"), plain("t", "o9")] }]
+    repeated_orders(orders) == ["o1"] && empty_orders(orders) == ["o1"] && repeated_parcels(orders) == ["a"] && misfiled_parcels(orders) == [("a", "o1"), ("t", "o2")] && late_same_day(orders, 420) == ["s"] && late_same_day(orders, 300) == ["s"]
+}

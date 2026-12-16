@@ -1,0 +1,3 @@
+{"name": "Bone", "version": [0, 1], "ratio": 2.50, "big": 18446744073709551616,
+ "tags": ["a\tb", "\u00e9t\u00E9", "\ud83d\ude00", "\/"], "empty": {}, "none": [],
+	"nested": {"deep": [[{"x": null}], true, false, -0, 1e-3]}}

@@ -1,0 +1,43 @@
+module programs.lambda_effects
+
+enum Problem { negative }
+
+function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 effects { E } {
+    return f(x)
+}
+
+function checked(x: Int64) -> Int64 effects { fails<Problem> } {
+    let f = function(v: Int64) -> Int64 {
+        if v < 0 { fail Problem.negative }
+        v
+    }
+    return try apply(f, x)
+}
+
+function halve(x: Int64) -> Int64 effects { panic } {
+    return apply(function(v: Int64) -> Int64 {
+        if v % 2 != 0 { panic "odd" }
+        v / 2
+    }, x)
+}
+
+function overflow(x: Int64) -> List<Int64> effects { pure } {
+    return map([1, x], function(v: Int64) -> Int64 { v * 4 })
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, panic } {
+    let bad = try checked(-1) recover { negative => 99 }
+    let good = try checked(5) recover { negative => 0 }
+    console.write(to_text(bad) + " " + to_text(good) + "\n")
+    console.write(to_text(halve(8)) + "\n")
+    if mode == 1 {
+        console.write(to_text(halve(3)) + "\n")
+    }
+    if mode == 2 {
+        console.write(to_text(length(overflow(4611686018427387904))) + "\n")
+    }
+    console.write("done\n")
+    return 0
+}

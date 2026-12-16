@@ -1,21 +1,24 @@
 // Runs a module `bone build` wrote, in Node.js or a browser, through the
-// module interface in docs/wasm-backend.md ("Module interface", version 1).
-// No dependencies; needs WebAssembly with the BigInt integration.
+// module interface in docs/wasm-backend.md ("Module interface", version 2,
+// which runs version 1 modules too). No dependencies; needs WebAssembly with
+// the BigInt integration.
 //
 //     import { instantiate, BoneFailure } from './bone.mjs';
-//     const program = await instantiate(bytes, { write, configuration });
+//     const program = await instantiate(bytes,
+//         { write, writeError, configuration, directories: { source: 'notes' } });
 //     const result = program.run(['2', 3n]);   // BigInt, or undefined for -> ()
+//     const status = program.main(['2', 3n]);  // the exit status `bone run` uses
 //
 // A failure of the program throws a BoneFailure, as does a refined argument
 // whose predicate does not hold, which the module checks itself; an argument
 // that does not fit its type throws a TypeError. Both carry the message `bone
 // run` prints.
 
-const VERSION = 1;
+const VERSIONS = [1, 2];
 
 // Kinds in the description's type table.
 const INT64 = 0, BOOL = 1, TEXT = 2, UNIT = 3, TUPLE = 4, LIST = 5, MAP = 6,
-    RECORD = 7, ENUM = 8, DISTINCT = 9, REFINED = 10, CAPABILITY = 11;
+    RECORD = 7, ENUM = 8, DISTINCT = 9, REFINED = 10, CAPABILITY = 11, BYTES = 14;
 
 const CODES = {
     1: 'BONE-RUNTIME-INVALID-REQUEST', 4: 'BONE-RUNTIME-TYPE-INVARIANT',
@@ -30,6 +33,7 @@ const CODES = {
     22: 'BONE-RUNTIME-FAILS-VIOLATION', 23: 'BONE-RUNTIME-UNHANDLED-FAILURE',
     24: 'BONE-RUNTIME-INDEX-OUT-OF-RANGE', 25: 'BONE-RUNTIME-KEY-NOT-FOUND',
     26: 'BONE-RUNTIME-INVARIANT-VIOLATION', 27: 'BONE-RUNTIME-DECREASES-VIOLATION',
+    28: 'BONE-RUNTIME-BYTE-OUT-OF-RANGE',
 };
 const UNBOUND_OPERATION = 5, HOST_ERROR = 6, TYPE_INVARIANT = 4;
 
@@ -38,7 +42,10 @@ const ESCAPES = { '"': '\\"', '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** A Bone runtime failure, located in the program's source. */
+/**
+ * A Bone runtime failure, located in the program's source, or (from main) an
+ * application error such as BONE-RUN-002, located at the program.
+ */
 export class BoneFailure extends Error {
     constructor(code, message, file, line, column, offset) {
         super(message);
@@ -52,6 +59,9 @@ export class BoneFailure extends Error {
 
     /** The line `bone run` prints to standard error, without the newline. */
     toString() {
+        if (this.code.startsWith('BONE-RUN-')) {
+            return `bone: application error [${this.code}] ${this.file}: ${this.message}`;
+        }
         return `bone: runtime error [${this.code}] ${this.file}:${this.line}:${this.column}: ${this.message}`;
     }
 }
@@ -76,7 +86,7 @@ function describe(bytes) {
     };
     const list = (item) => Array.from({ length: number() }, item);
     const member = () => ({ name: text(), type: number() });
-    if (number() !== VERSION) {
+    if (!VERSIONS.includes(number())) {
         throw new Error('the module was written by an incompatible version of bone build');
     }
     const description = {
@@ -124,8 +134,11 @@ function render(types, index, value) {
         case INT64: return String(value);
         case BOOL: return String(value);
         case UNIT: return '()';
-        case TEXT: return `"${decoder.decode(value).replace(/["\\\n\r\t]/g,
-            (character) => ESCAPES[character])}"`;
+        case TEXT: return `"${decoder.decode(value).replace(/["\\\u0000-\u001f\u007f]/g,
+            (character) => ESCAPES[character]
+                || `\\u{${character.charCodeAt(0).toString(16).toUpperCase()}}`)}"`;
+        case BYTES: return `[${Array.from(value, (byte) =>
+            `0x${byte.toString(16).padStart(2, '0')}`).join(', ')}]`;
         case TUPLE: return `(${each(type.members, value)})`;
         case RECORD:
             return value.length === 0 ? `${type.name} {}` : `${type.name} { ${value.map((item, at) =>
@@ -152,8 +165,16 @@ function render(types, index, value) {
  * options.write(bytes): receives each Console.write's bytes (a Uint8Array);
  *   by default they go to standard output in Node and to console.log, a line
  *   at a time, elsewhere.
+ * options.writeError(bytes): receives each ErrorConsole.write's bytes; by
+ *   default they go to standard error in Node and to console.error, a line at
+ *   a time, elsewhere.
  * options.configuration: what Configuration.read answers, as a Map or plain
  *   object from keys to texts (strings or Uint8Arrays); absent keys read none.
+ * options.directories: the roots of the entry's ReadDirectory and Directory
+ *   parameters, a Map or plain object from parameter names to roots. A root
+ *   is a path (Node only) or a Map from paths below the root to Uint8Arrays
+ *   (files) and null (directories), which the program's writes update; a
+ *   directory is also implied by any path below it.
  */
 export async function instantiate(source, options = {}) {
     const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
@@ -161,9 +182,14 @@ export async function instantiate(source, options = {}) {
     if (sections.length !== 1) throw new Error('the module has no Bone description');
     const description = describe(new Uint8Array(sections[0]));
     const { types, parameters } = description;
-    const write = options.write || defaultWriter();
+    const write = options.write || defaultWriter('stdout', (line) => console.log(line));
+    const writeError = options.writeError || defaultWriter('stderr', (line) => console.error(line));
     const configuration = options.configuration instanceof Map ? options.configuration
         : new Map(Object.entries(options.configuration || {}));
+    const directories = options.directories instanceof Map ? options.directories
+        : new Map(Object.entries(options.directories || {}));
+    const fs = [...directories.values()].some((root) => typeof root === 'string')
+        ? (await import('fs')).default : null;
 
     let exports = null;
     let values = [];            // the current call's data arguments, by position
@@ -196,7 +222,7 @@ export async function instantiate(source, options = {}) {
             case INT64: return value;
             case BOOL: return value ? 1n : 0n;
             case UNIT: return 0n;
-            case TEXT: return placeText(value);
+            case TEXT: case BYTES: return placeText(value);
             case TUPLE: case RECORD: return object(members(type.members, value));
             case ENUM: return object([BigInt(value.tag),
                 ...members(type.variants[value.tag].members, value.values)]);
@@ -228,16 +254,98 @@ export async function instantiate(source, options = {}) {
             fail(UNBOUND_OPERATION, `capability operation '${operation}' is not allowed for this root`);
         }
     };
+    // The capabilities the host gave in this entry call, by handle: an entry
+    // root's handle is its parameter's position plus 1, and one an operation
+    // mints is the next from 2^32 up.
+    let grants = new Map();
+    let nextHandle = 0n;
+    const mint = (name, store, prefix) => {
+        const handle = nextHandle++;
+        grants.set(handle, { name, store, prefix });
+        return handle;
+    };
+    const granted = (handle, name, operation) => {
+        const grant = grants.get(handle);
+        if (!grant || grant.name !== name) {
+            fail(UNBOUND_OPERATION, `capability operation '${operation}' is not allowed for this root`);
+        }
+        return grant;
+    };
+    // An operation of ReadDirectory or Directory: tag 0 with the result, or
+    // tag 1 with a FileError.
+    const fileOperation = (name, operation, serve) => (handle, path, ...rest) => {
+        const grant = granted(handle, name, operation);
+        const bytes = textAt(path);
+        const components = [...grant.prefix, ...splitPath(bytes)];
+        let outcome;
+        try {
+            outcome = [0n, serve(grant.store, components, ...rest.map(textAt))];
+        } catch (error) {
+            if (!(error instanceof FileProblem)) {
+                fail(HOST_ERROR, error instanceof Error ? error.message : String(error));
+            }
+            outcome = [1n, object([BigInt(error.variant), placeText(bytes),
+                ...(error.variant === OTHER ? [placeText(encoder.encode(error.reason))] : [])])];
+        }
+        return object(outcome);
+    };
+    const fileImports = {};
+    for (const name of ['ReadDirectory', 'Directory']) {
+        fileImports[`${name}.read_text`] = fileOperation(name, 'read_text',
+            (store, at) => placeText(readFile(store, at)));
+        fileImports[`${name}.read_bytes`] = fileOperation(name, 'read_bytes',
+            (store, at) => placeText(readFile(store, at)));
+        fileImports[`${name}.entries`] = fileOperation(name, 'entries', (store, at) => {
+            const items = listDirectory(store, at).map(([entry, kind]) =>
+                object([placeText(entry), object([BigInt(kind)])]));
+            return object([0n, BigInt(items.length), BigInt(items.length), ...items]);
+        });
+        fileImports[`${name}.kind`] = fileOperation(name, 'kind', (store, at) => {
+            const kind = pathKind(store, at);
+            return kind === null ? object([0n]) : object([1n, object([BigInt(kind)])]);
+        });
+        fileImports[`${name}.exists`] = fileOperation(name, 'exists',
+            (store, at) => (pathKind(store, at) === null ? 0n : 1n));
+        fileImports[`${name}.subdirectory`] = fileOperation(name, 'subdirectory', (store, at) => {
+            checkDirectory(store, at);
+            return mint(name, store, at);
+        });
+    }
+    fileImports['Directory.read_only'] = (handle) => {
+        const grant = granted(handle, 'Directory', 'read_only');
+        return mint('ReadDirectory', grant.store, grant.prefix);
+    };
+    for (const operation of ['write_text', 'write_bytes']) {
+        fileImports[`Directory.${operation}`] = fileOperation('Directory', operation,
+            (store, at, contents) => {
+                writeFile(store, at, contents);
+                return 0n;
+            });
+    }
+    fileImports['Directory.create_directory'] = fileOperation('Directory', 'create_directory',
+        (store, at) => {
+            createDirectory(store, at);
+            return 0n;
+        });
+
+    const output = (writer, text) => {
+        try {
+            writer(textAt(text));
+        } catch (error) {
+            fail(HOST_ERROR, error instanceof Error ? error.message : String(error));
+        }
+    };
     const imports = {
         bone: {
             'bone:argument': (position) => place(parameters[Number(position)].type, values[Number(position)]),
             'Console.write': (handle, text) => {
                 capability(handle, 'Console', 'write');
-                try {
-                    write(textAt(text));
-                } catch (error) {
-                    fail(HOST_ERROR, error instanceof Error ? error.message : String(error));
-                }
+                output(write, text);
+                return 0n;
+            },
+            'ErrorConsole.write': (handle, text) => {
+                capability(handle, 'ErrorConsole', 'write');
+                output(writeError, text);
                 return 0n;
             },
             'Configuration.read': (handle, key) => {
@@ -249,6 +357,7 @@ export async function instantiate(source, options = {}) {
                 }
                 return object([1n, placeText(typeof value === 'string' ? encoder.encode(value) : value)]);
             },
+            ...fileImports,
         },
     };
     const instance = await WebAssembly.instantiate(module, imports);
@@ -270,6 +379,7 @@ export async function instantiate(source, options = {}) {
                 where.file, where.line, where.column, where.offset);
         } finally {
             if (!options.write) flush(write);
+            if (!options.writeError) flush(writeError);
         }
     };
 
@@ -290,6 +400,9 @@ export async function instantiate(source, options = {}) {
                 if (typeof value === 'string') return encoder.encode(value);
                 if (value instanceof Uint8Array) return value.slice();
                 throw `expected a string, not ${shown(value)}`;
+            case BYTES:
+                if (value instanceof Uint8Array) return value.slice();
+                throw `expected a Uint8Array for Bytes, not ${shown(value)}`;
             case UNIT:
                 if (value === null || value === undefined) return null;
                 throw `expected null for (), not ${shown(value)}`;
@@ -355,6 +468,8 @@ export async function instantiate(source, options = {}) {
      * last data parameter is a List, it takes every value left over.
      */
     const run = (args = []) => {
+        grants = bindRoots(description, directories, fs);
+        nextHandle = 1n << 32n;
         const data = parameters.map((parameter, position) => ({ parameter, position }))
             .filter(({ parameter }) => types[parameter.type].kind !== CAPABILITY);
         const last = data[data.length - 1];
@@ -388,7 +503,289 @@ export async function instantiate(source, options = {}) {
         return description.result === 0 ? undefined : result;
     };
 
-    return { description, instance, run };
+    /**
+     * Calls the entry as run does and returns the exit status `bone run`
+     * would use: 0 for -> (), the result for an Int64 from 0 to 255. Any other
+     * Int64 throws a BoneFailure with the code BONE-RUN-002.
+     */
+    const main = (args = []) => {
+        const result = run(args);
+        if (result === undefined) return 0;
+        if (result >= 0n && result <= 255n) return Number(result);
+        throw new BoneFailure('BONE-RUN-002', 'entrypoint Int64 result is outside 0 through 255',
+            description.program, 0, 0, 0);
+    };
+
+    return { description, instance, run, main };
+}
+
+// The entry's roots by handle, from options.directories; throws bone run's
+// usage message when a root is missing, unknown or not a directory.
+function bindRoots(description, directories, fs) {
+    const { types, parameters } = description;
+    const isRoot = (parameter) => types[parameter.type].kind === CAPABILITY
+        && (types[parameter.type].name === 'ReadDirectory' || types[parameter.type].name === 'Directory');
+    for (const name of directories.keys()) {
+        if (!parameters.some((parameter) => parameter.name === name && isRoot(parameter))) {
+            throw new TypeError(`--dir=${name} names no Directory or ReadDirectory parameter of ${description.entry}`);
+        }
+    }
+    const grants = new Map();
+    parameters.forEach((parameter, position) => {
+        const type = types[parameter.type];
+        if (!isRoot(parameter)) return;
+        if (!directories.has(parameter.name)) {
+            throw new TypeError(`no --dir for the parameter '${parameter.name}: capability ${type.name}'`);
+        }
+        const root = directories.get(parameter.name);
+        let store;
+        if (root instanceof Map) {
+            store = { map: root };
+        } else if (typeof root === 'string') {
+            let reason = null;
+            try {
+                if (!fs.statSync(root).isDirectory()) reason = 'not a directory';
+            } catch (error) {
+                reason = error.code === 'ENOENT' ? 'no such directory' : 'cannot open the directory';
+            }
+            if (reason !== null) throw new TypeError(`--dir=${parameter.name}=${root}: ${reason}`);
+            store = { fs, base: Buffer.from(root) };
+        } else {
+            throw new TypeError(`the root for '${parameter.name}' is not a path or a Map`);
+        }
+        grants.set(BigInt(position + 1), { name: type.name, store, prefix: [] });
+    });
+    return grants;
+}
+
+// Directories (specification, "Files and directories"). A store is a Node
+// directory ({ fs, base }) or a Map ({ map }); paths are lists of components,
+// each a Uint8Array, and no symbolic link below a root is ever followed.
+
+// FileError's variants and EntryKind's kinds, in declaration order.
+const NOT_FOUND = 0, ALREADY_EXISTS = 1, NOT_A_FILE = 2, NOT_A_DIRECTORY = 3,
+    SYMBOLIC_LINK = 4, DENIED = 5, TOO_LARGE = 6, OTHER = 7;
+const FILE = 0, DIRECTORY = 1, LINK = 2, OTHER_KIND = 3;
+const FILE_SIZE_LIMIT = 64 * 1024 * 1024;
+
+class FileProblem {
+    constructor(variant, reason = '') {
+        this.variant = variant;
+        this.reason = reason;
+    }
+}
+
+// The FileError variant for a Node error, as the C host maps errno.
+function problem(error) {
+    switch (error && error.code) {
+        case 'ENOENT': return new FileProblem(NOT_FOUND);
+        case 'EEXIST': return new FileProblem(ALREADY_EXISTS);
+        case 'EISDIR': return new FileProblem(NOT_A_FILE);
+        case 'ENOTDIR': return new FileProblem(NOT_A_DIRECTORY);
+        case 'ELOOP': case 'EMLINK': case 'EFTYPE': return new FileProblem(SYMBOLIC_LINK);
+        case 'EACCES': case 'EPERM': case 'EROFS': return new FileProblem(DENIED);
+        default: return new FileProblem(OTHER, error instanceof Error ? error.message : String(error));
+    }
+}
+
+// A valid path's components; "" has none.
+function splitPath(bytes) {
+    const components = [];
+    let start = 0;
+    for (let at = 0; at <= bytes.length; ++at) {
+        if (at === bytes.length || bytes[at] === 0x2f) {
+            if (at > start) components.push(bytes.subarray(start, at));
+            start = at + 1;
+        }
+    }
+    return components;
+}
+
+function nodePath(store, components) {
+    const parts = [store.base];
+    for (const component of components) parts.push(Buffer.from('/'), Buffer.from(component));
+    return Buffer.concat(parts);
+}
+
+function mapKey(components) {
+    return components.map((component) => decoder.decode(component)).join('/');
+}
+
+// What the components name, without following a final link, or null.
+function kindAt(store, components) {
+    if (store.map) {
+        if (components.length === 0) return DIRECTORY;
+        const key = mapKey(components);
+        if (store.map.has(key)) return store.map.get(key) === null ? DIRECTORY : FILE;
+        for (const other of store.map.keys()) {
+            if (other.startsWith(`${key}/`)) return DIRECTORY;
+        }
+        return null;
+    }
+    let status;
+    try {
+        status = store.fs.lstatSync(nodePath(store, components));
+    } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw problem(error);
+    }
+    return status.isFile() ? FILE : status.isDirectory() ? DIRECTORY
+        : status.isSymbolicLink() ? LINK : OTHER_KIND;
+}
+
+// Checks that every component but the last names a directory.
+function resolveParent(store, components) {
+    for (let count = 1; count < components.length; ++count) {
+        const kind = kindAt(store, components.slice(0, count));
+        if (kind === null) throw new FileProblem(NOT_FOUND);
+        if (kind === LINK) throw new FileProblem(SYMBOLIC_LINK);
+        if (kind !== DIRECTORY) throw new FileProblem(NOT_A_DIRECTORY);
+    }
+}
+
+function readFile(store, components) {
+    resolveParent(store, components);
+    const kind = components.length === 0 ? DIRECTORY : kindAt(store, components);
+    if (kind === null) throw new FileProblem(NOT_FOUND);
+    if (kind === LINK) throw new FileProblem(SYMBOLIC_LINK);
+    if (kind !== FILE) throw new FileProblem(NOT_A_FILE);
+    if (store.map) {
+        const bytes = store.map.get(mapKey(components));
+        if (bytes.length > FILE_SIZE_LIMIT) throw new FileProblem(TOO_LARGE);
+        return bytes;
+    }
+    const { fs } = store;
+    let fd;
+    try {
+        fd = fs.openSync(nodePath(store, components),
+            fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    } catch (error) {
+        throw problem(error);
+    }
+    try {
+        const status = fs.fstatSync(fd);
+        if (!status.isFile()) throw new FileProblem(NOT_A_FILE);
+        if (status.size > FILE_SIZE_LIMIT) throw new FileProblem(TOO_LARGE);
+        const bytes = new Uint8Array(status.size);
+        let length = 0;
+        while (length < bytes.length) {
+            const got = fs.readSync(fd, bytes, length, bytes.length - length, null);
+            if (got === 0) break;
+            length += got;
+        }
+        return bytes.subarray(0, length);
+    } catch (error) {
+        throw error instanceof FileProblem ? error : problem(error);
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+// Checks that the components name a directory that is not a link.
+function checkDirectory(store, components) {
+    resolveParent(store, components);
+    const kind = components.length === 0 ? DIRECTORY : kindAt(store, components);
+    if (kind === null) throw new FileProblem(NOT_FOUND);
+    if (kind === LINK) throw new FileProblem(SYMBOLIC_LINK);
+    if (kind !== DIRECTORY) throw new FileProblem(NOT_A_DIRECTORY);
+}
+
+// The directory's entries, ordered by name bytewise: [name, kind] pairs.
+function listDirectory(store, components) {
+    checkDirectory(store, components);
+    let names;
+    if (store.map) {
+        const key = mapKey(components);
+        const start = key === '' ? '' : `${key}/`;
+        const found = new Set();
+        for (const other of store.map.keys()) {
+            if (other.startsWith(start) && other.length > start.length) {
+                found.add(other.slice(start.length).split('/')[0]);
+            }
+        }
+        names = [...found].map((name) => encoder.encode(name));
+    } else {
+        try {
+            names = store.fs.readdirSync(nodePath(store, components), { encoding: 'buffer' })
+                .map((name) => new Uint8Array(name));
+        } catch (error) {
+            throw problem(error);
+        }
+    }
+    names.sort(compareBytes);
+    return names.map((name) => {
+        let found;
+        try {
+            found = kindAt(store, [...components, name]);
+        } catch (error) {
+            found = OTHER_KIND;
+        }
+        return [name, found === null ? OTHER_KIND : found];
+    });
+}
+
+function compareBytes(left, right) {
+    const length = Math.min(left.length, right.length);
+    for (let at = 0; at < length; ++at) {
+        if (left[at] !== right[at]) return left[at] - right[at];
+    }
+    return left.length - right.length;
+}
+
+// What the path names, or null when it, or a component on it, is not there.
+function pathKind(store, components) {
+    try {
+        resolveParent(store, components);
+    } catch (error) {
+        if (error instanceof FileProblem && error.variant === NOT_FOUND) return null;
+        throw error;
+    }
+    return components.length === 0 ? DIRECTORY : kindAt(store, components);
+}
+
+function writeFile(store, components, contents) {
+    resolveParent(store, components);
+    const kind = components.length === 0 ? DIRECTORY : kindAt(store, components);
+    if (kind === LINK) throw new FileProblem(SYMBOLIC_LINK);
+    if (kind !== null && kind !== FILE) throw new FileProblem(NOT_A_FILE);
+    if (store.map) {
+        store.map.set(mapKey(components), contents.slice());
+        return;
+    }
+    const { fs } = store;
+    let fd;
+    try {
+        fd = fs.openSync(nodePath(store, components), fs.constants.O_WRONLY | fs.constants.O_CREAT
+            | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK, 0o666);
+    } catch (error) {
+        throw problem(error);
+    }
+    try {
+        if (!fs.fstatSync(fd).isFile()) throw new FileProblem(NOT_A_FILE);
+        let written = 0;
+        while (written < contents.length) {
+            written += fs.writeSync(fd, contents, written, contents.length - written);
+        }
+    } catch (error) {
+        throw error instanceof FileProblem ? error : problem(error);
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+function createDirectory(store, components) {
+    resolveParent(store, components);
+    if (components.length === 0) throw new FileProblem(ALREADY_EXISTS);
+    if (store.map) {
+        if (kindAt(store, components) !== null) throw new FileProblem(ALREADY_EXISTS);
+        store.map.set(mapKey(components), null);
+        return;
+    }
+    try {
+        store.fs.mkdirSync(nodePath(store, components), 0o777);
+    } catch (error) {
+        throw problem(error);
+    }
 }
 
 function shown(value) {
@@ -396,23 +793,24 @@ function shown(value) {
         : Array.isArray(value) ? 'an array' : value === null ? 'null' : typeof value;
 }
 
-// Console output: Node's standard output, or console.log a line at a time.
-function defaultWriter() {
-    const stdout = typeof process === 'object' && process.stdout;
-    if (stdout && typeof stdout.write === 'function') return (bytes) => { stdout.write(bytes); };
+// Console output: Node's standard output or error (stream), or log (console.log
+// or console.error) a line at a time.
+function defaultWriter(stream, log) {
+    const node = typeof process === 'object' && process[stream];
+    if (node && typeof node.write === 'function') return (bytes) => { node.write(bytes); };
     const lines = new TextDecoder();
     let pending = '';
     const write = (bytes) => {
         pending += lines.decode(bytes, { stream: true });
         const end = pending.lastIndexOf('\n');
         if (end >= 0) {
-            console.log(pending.slice(0, end));
+            log(pending.slice(0, end));
             pending = pending.slice(end + 1);
         }
     };
     write.flush = () => {
         pending += lines.decode();
-        if (pending !== '') console.log(pending);
+        if (pending !== '') log(pending);
         pending = '';
     };
     return write;

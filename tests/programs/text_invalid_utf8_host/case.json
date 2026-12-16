@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "run",
+      "config": {"text": "a\udc80b\udcc3c"},
+      "status": 0,
+      "stdout": "5 4\ntftttt\n2 4 none 3 2\n65533 98 65533 99 t\n",
+      "stderr": ""
+    }
+  ]
+}

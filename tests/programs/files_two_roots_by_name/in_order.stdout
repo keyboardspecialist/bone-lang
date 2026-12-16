@@ -1,0 +1,3 @@
+source has out.txt: no
+target has in.txt: no
+copied

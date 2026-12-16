@@ -1,0 +1,12 @@
+module programs.files_invalid_path
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console,
+    config: capability Configuration, path: Text) -> ()
+effects { filesystem.read<source>, console.write<console>, configuration.read<config>, fails<FileError> } {
+    if config.read("guarded") is some(_) && !valid_path(path) {
+        console.write("invalid\n")
+    } else {
+        console.write(try source.read_text(path))
+    }
+}

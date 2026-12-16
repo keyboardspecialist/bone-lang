@@ -20,7 +20,7 @@
       "args": ["1", "0"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"tab\\tquote\\\"backslash\\\\\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":191}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"tab\\tquote\\\"backslash\\\\\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":191}}\n",
       "stderr": ""
     },
     {
@@ -34,7 +34,7 @@
       "args": ["2", "0"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"line one\\nline two\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":253}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"line one\\nline two\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":253}}\n",
       "stderr": ""
     },
     {
@@ -49,7 +49,7 @@
       "args": ["3", "0"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"café ☃ 😀\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":310}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"café ☃ 😀\",\"path\":\"fail_panic_messages/main.bone\",\"offset\":310}}\n",
       "stderr": ""
     },
     {

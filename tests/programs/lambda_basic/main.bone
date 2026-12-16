@@ -1,0 +1,37 @@
+module programs.lambda_basic
+
+record Scaler {
+    apply: function(Int64) -> Int64 effects { pure },
+}
+
+function apply_twice<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64
+effects { E } {
+    return f(f(x))
+}
+
+function scaler(factor: Int64) -> Scaler effects { pure } {
+    return Scaler { apply = function(value: Int64) -> Int64 { value * factor } }
+}
+
+function adder(offset: Int64) -> function(Int64) -> Int64 effects { pure } effects { pure } {
+    return function(value: Int64) -> Int64 { value + offset }
+}
+
+function increment(value: Int64) -> Int64 effects { pure } { return value + 1 }
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    let inc = function(x: Int64) -> Int64 { x + 1 }
+    console.write(to_text(inc(1)) + " " + to_text(inc(41)) + "\n")
+    let triple = scaler(3)
+    console.write(to_text(triple.apply(2)) + "\n")
+    let factor = 10
+    console.write(to_text(apply_twice(function(x: Int64) -> Int64 { x * factor }, 2)) + "\n")
+    let add5 = adder(5)
+    console.write(to_text(add5(1)) + " " + to_text(apply_twice(add5, 0)) + "\n")
+    console.write(to_text(apply_twice(increment, 0)) + "\n")
+    let unit_result = function() -> Text { "no parameters" }
+    console.write(unit_result() + "\n")
+    return 0
+}

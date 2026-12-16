@@ -1,0 +1,267 @@
+module check
+
+use lexer.Diagnostic
+use load.{Build, Loaded, Located, Read, load}
+use main.describe
+use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
+use resolver.resolve
+use typecheck.{EffectAtom, EffectRow, Effected, Typed, check_effects, check_lowering, check_types}
+use types.{Atom, Ty}
+
+/// Resolves each package directory or file named after the first of
+/// arguments, which is `--resolve`, `--references`, `--types` or
+/// `--typed`, as `bone check` does. For each it prints `@@ path load
+/// MESSAGE` when it cannot be loaded, `@@ path parse N` and the N errors of
+/// the lexer and the parser, or `@@ path resolve N` and the N errors of the
+/// resolver. Each error is `file:line:col: error[CODE]: message`. With
+/// `--references` a resolved build is followed by `@@ path references N`
+/// and N references outside the prelude (see describe_reference). With
+/// `--types` a build that resolved is followed by `@@ path types N` and the
+/// N errors of the type checker, and with `--typed` also by `@@ path typed
+/// N` and N types outside the prelude (see describe_types). Exits with 3
+/// when a path is not below the directory.
+public function check_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let references = arguments[0] == "--references"
+    let typed = arguments[0] == "--typed"
+    let ownership_wanted = arguments[0] == "--ownership"
+    let effects_wanted = ownership_wanted || arguments[0] == "--effects"
+    let types_wanted = typed || effects_wanted || arguments[0] == "--types"
+    for path in slice(arguments, 1, length(arguments)) {
+        if !valid_path(path) || path == "" {
+            errors.write("compiler: " + path + ": not a path below the directory\n")
+            return 3
+        }
+        match load(source, prelude, path) {
+            unreadable(message) => console.write("@@ " + path + " load " + message + "\n")
+            rejected(reads, diagnostics) => {
+                var report = "@@ " + path + " parse " + to_text(length(diagnostics)) + "\n"
+                for located in diagnostics {
+                    report += if located.source < 0 {
+                        path + ":1:1: error[" + located.diagnostic.code + "]: " + located.diagnostic.message
+                    } else {
+                        reads[located.source].path + ":" + describe(reads[located.source].bytes, located.diagnostic)
+                    }
+                    report += "\n"
+                }
+                console.write(report)
+            }
+            built(build) => {
+                let resolution = resolve(build)
+                var report = "@@ " + path + " resolve " + to_text(length(resolution.diagnostics)) + "\n"
+                for located in resolution.diagnostics {
+                    let file = build.sources[located.source]
+                    report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                }
+                if references {
+                    let lines = describe_references(build, resolution)
+                    report += "@@ " + path + " references " + to_text(length(lines)) + "\n"
+                    for line in lines { report += line + "\n" }
+                }
+                if types_wanted && length(resolution.diagnostics) == 0 {
+                    let (checked, effected, lowered) = if ownership_wanted {
+                        check_lowering(build, resolution)
+                    } else if effects_wanted {
+                        let (types_checked, effects_checked) = check_effects(build, resolution)
+                        (types_checked, effects_checked, [])
+                    } else {
+                        (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, [])
+                    }
+                    report += "@@ " + path + " types " + to_text(length(checked.diagnostics)) + "\n"
+                    for located in checked.diagnostics {
+                        let file = build.sources[located.source]
+                        report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                    }
+                    if effects_wanted && length(checked.diagnostics) == 0 {
+                        report += "@@ " + path + " effects " + to_text(length(effected.diagnostics)) + "\n"
+                        for located in effected.diagnostics {
+                            let file = build.sources[located.source]
+                            report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                        }
+                        let lines = describe_rows(build, resolution, effected)
+                        report += "@@ " + path + " rows " + to_text(length(lines)) + "\n"
+                        for line in lines { report += line + "\n" }
+                        if length(effected.diagnostics) == 0 {
+                            report += "@@ " + path + " contracts " + to_text(length(effected.contracts)) + "\n"
+                            for located in effected.contracts {
+                                let file = build.sources[located.source]
+                                report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                            }
+                        }
+                        if ownership_wanted && length(effected.diagnostics) == 0 && length(effected.contracts) == 0 {
+                            report += "@@ " + path + " ownership " + to_text(length(lowered)) + "\n"
+                            for located in lowered {
+                                let file = build.sources[located.source]
+                                report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                            }
+                        }
+                    }
+                    if typed {
+                        let lines = describe_types(build, resolution, checked)
+                        report += "@@ " + path + " typed " + to_text(length(lines)) + "\n"
+                        for line in lines { report += line + "\n" }
+                    }
+                }
+                console.write(report)
+            }
+        }
+    }
+    return 0
+}
+
+/// The effect row of each function, lambda and test outside the prelude,
+/// one on each line: `row PLACE inferred|declared open|closed` and its
+/// atoms, as `bone inspect` lists them: `NAME KIND [PARAMETER]`, or `fails
+/// TYPE`.
+function describe_rows(build: Build, resolution: Resolution, effected: Effected) -> List<Text> effects { pure } {
+    var lines: List<Text> = []
+    var index = 0
+    for row in effected.rows {
+        let declared = resolution.declarations[index]
+        index += 1
+        if !effected.listed[index - 1] || declared.source == length(build.sources) - 1 { continue }
+        var line = "row " + place(build, declared) + (if row.inferred { " inferred" } else { " declared" })
+            + (if row.tail >= 0 { " open" } else { " closed" })
+        for atom in row.atoms { line += "; " + describe_atom(build, resolution, atom) }
+        lines += [line]
+    }
+    return lines
+}
+
+function describe_atom(build: Build, resolution: Resolution, atom: EffectAtom) -> Text effects { pure } {
+    if atom.kind == 4 { return "fails " + spell_type(build, resolution, atom.failure) }
+    let kinds = ["none", "static", "parameter", "self", "error"]
+    return atom.written + " " + kinds[atom.kind] + if atom.kind == 2 { " " + atom.parameter_name } else { "" }
+}
+
+/// The path of the source at index as `bone inspect` names it: from the
+/// directory of the root package when it is below it, else its file name.
+function short_path(build: Build, index: Int64) -> Text effects { pure } {
+    let path = build.sources[index].path
+    if build.packaged && index != length(build.sources) - 1 {
+        let directory = build.packages[0].directory + "/"
+        if starts_with(path, directory) { return slice(path, byte_length(directory), byte_length(path)) }
+    }
+    let parts = split(path, "/")
+    return parts[length(parts) - 1]
+}
+
+/// Where a declaration is: the path of its file and the offset where it
+/// begins, its annotations included.
+function place(build: Build, declared: Declared) -> Text effects { pure } {
+    return short_path(build, declared.source) + " " + to_text(declared.whole.start)
+}
+
+function local_kind(kind: LocalKind) -> Text effects { pure } {
+    return match kind {
+        parameter => "parameter"
+        binding => "binding"
+        pattern => "pattern"
+        capture => "capture"
+    }
+}
+
+/// The references of a resolution outside the prelude that `bone inspect`
+/// also lists, one on each line, each file named as `bone inspect` names it: `ROLE FILE START -> FILE START` for a
+/// declaration, its name and what refers to it, and `local FILE START ->
+/// KIND NAME FILE START` for a name that refers to a local, with the local's
+/// owner. A declaration is named by where it begins.
+function describe_references(build: Build, resolution: Resolution) -> List<Text> effects { pure } {
+    let prelude = length(build.sources) - 1
+    var lines: List<Text> = []
+    for declared in resolution.declarations {
+        if declared.lambda || declared.source == prelude { continue }
+        lines += ["declaration " + short_path(build, declared.source) + " " + to_text(declared.span.start)
+            + " -> " + place(build, declared)]
+    }
+    for reference in resolution.references {
+        if reference.source == prelude { continue }
+        let role = match reference.role {
+            name => "expression"
+            imported => "import"
+            type_name => "type"
+            trait_name => "trait"
+            bound => "bound"
+            _ => ""
+        }
+        if role == "" { continue }
+        let at = short_path(build, reference.source) + " " + to_text(reference.span.start)
+        match reference.target {
+            declaration(id) => {
+                lines += [role + " " + at + " -> " + place(build, resolution.declarations[id])]
+            }
+            local(id) => {
+                let local = resolution.locals[id]
+                lines += ["local " + at + " -> " + local_kind(local.kind) + " " + local.name + " "
+                    + place(build, resolution.declarations[local.owner])]
+            }
+            _ => ()
+        }
+    }
+    return lines
+}
+
+/// The types the checker gave outside the prelude, one on each line:
+/// `expression FILE START END TYPE` for an expression, by where the C
+/// compiler spans it, and `local KIND NAME PLACE TYPE` for a local, with its
+/// owner's place (see spell_type).
+function describe_types(build: Build, resolution: Resolution, checked: Typed) -> List<Text> effects { pure } {
+    let prelude = length(build.sources) - 1
+    var lines: List<Text> = []
+    for ((source, start, end), (_, ty)) in checked.expressions {
+        if source == prelude { continue }
+        lines += ["expression " + short_path(build, source) + " " + to_text(start) + " " + to_text(end) + " "
+            + spell_type(build, resolution, ty)]
+    }
+    var index = 0
+    for local in resolution.locals {
+        let ty = checked.locals[index]
+        index += 1
+        if local.source == prelude { continue }
+        lines += ["local " + local_kind(local.kind) + " " + local.name + " "
+            + place(build, resolution.declarations[local.owner]) + " " + spell_type(build, resolution, ty)]
+    }
+    return lines
+}
+
+/// A type as the positive check compares it, with what `bone inspect`
+/// shows of it: declarations by their place, a variant by its place among
+/// its enum's, type parameters, operations and trait methods by their kind
+/// alone, and no effects.
+function spell_type(build: Build, resolution: Resolution, ty: Ty) -> Text effects { pure } {
+    return match ty {
+        unknown => "?"
+        error => "!"
+        int64 => "Int64"
+        boolean => "Bool"
+        text => "Text"
+        unit => "()"
+        never => "Never"
+        nominal(declaration) => "{" + place(build, resolution.declarations[declaration]) + "}"
+        applied(declaration, arguments) => "{" + place(build, resolution.declarations[declaration]) + "}<"
+            + spell_types(build, resolution, arguments) + ">"
+        tuple(elements) => "(" + spell_types(build, resolution, elements) + ")"
+        function_value(declaration) => "function {" + place(build, resolution.declarations[declaration]) + "}"
+        signature(parameters, _, result, _, _) => "function(" + spell_types(build, resolution, parameters) + ") -> "
+            + spell_type(build, resolution, result)
+        operation(_, _) => "operation"
+        constructor(declaration, variant, owner) => "variant " + to_text(variant) + " of "
+            + spell_type(build, resolution, owner)
+        parameter(_, _) => "parameter"
+        self_type(declaration) => "Self {" + place(build, resolution.declarations[declaration]) + "}"
+        method(_, _) => "method"
+    }
+}
+
+function spell_types(build: Build, resolution: Resolution, types: List<Ty>) -> Text effects { pure } {
+    var parts: List<Text> = []
+    for ty in types { parts += [spell_type(build, resolution, ty)] }
+    return join(parts, ", ")
+}

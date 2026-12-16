@@ -1,0 +1,3 @@
+kept
+recovered not_found(second.txt)
+recovered not_found(absent/third.txt)

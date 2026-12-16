@@ -1,0 +1,74 @@
+{
+  "program": "../../../examples/json",
+  "runs": [
+    {
+      "name": "document",
+      "dirs": {"source": "files"},
+      "args": ["document.json"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "scalar",
+      "dirs": {"source": "files"},
+      "args": ["scalar.json"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "\"café 😀 \\u0007\"\n"
+    },
+    {
+      "name": "trailing_comma",
+      "dirs": {"source": "files"},
+      "args": ["trailing_comma.json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "trailing_comma.json:2:5: unexpected ']', expected a value (offset 17)\n"
+    },
+    {
+      "name": "lone_surrogate",
+      "dirs": {"source": "files"},
+      "args": ["lone_surrogate.json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "lone_surrogate.json:2:3: unpaired surrogate \\ud800 in a string (offset 9)\n"
+    },
+    {
+      "name": "not_utf8",
+      "dirs": {"source": "files"},
+      "args": ["not_utf8.json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "not_utf8.json:1:11: the input is not UTF-8 (offset 11)\n"
+    },
+    {
+      "name": "too_deep",
+      "dirs": {"source": "files"},
+      "args": ["too_deep.json"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "too_deep.json:1:513: arrays and objects nest more than 512 deep (offset 512)\n"
+    },
+    {
+      "name": "missing",
+      "dirs": {"source": "files"},
+      "args": ["missing.json"],
+      "status": 3,
+      "stdout": "",
+      "stderr": "json: missing.json: no such file\n"
+    },
+    {
+      "name": "outside",
+      "dirs": {"source": "files"},
+      "args": ["../case.json"],
+      "status": 3,
+      "stdout": "",
+      "stderr": "json: ../case.json: not a path to a file below the directory\n"
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

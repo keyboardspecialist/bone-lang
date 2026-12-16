@@ -1,0 +1,14 @@
+module programs.ownership_rejected.inout_temporary
+
+record Box { size: Int64 }
+
+function bump(value: inout Int64) -> () effects { pure } { value += 1 }
+
+function boxed(size: Int64) -> Box effects { pure } { Box { size } }
+
+// An inout argument must be a place; a field of a call's result is not one.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    bump(inout boxed(count).size)
+    return count
+}

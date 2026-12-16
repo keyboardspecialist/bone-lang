@@ -1,0 +1,26 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "returns",
+      "args": ["2"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "checking 2 items\n"
+    },
+    {
+      "name": "panics",
+      "args": ["3"],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "json",
+      "args": ["3"],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"Y2hlY2tpbmcgMyBpdGVtcwo=\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"too many items\",\"path\":\"error_console_then_panic/main.bone\",\"offset\":264}}\n",
+      "stderr": ""
+    }
+  ]
+}

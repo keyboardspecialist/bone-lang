@@ -1,0 +1,11 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "bindings_named_error",
+      "status": 0,
+      "stdout": "failed: disk\ndone: 3\nnone\n12\n",
+      "stderr": ""
+    }
+  ]
+}

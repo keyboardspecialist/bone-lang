@@ -1,0 +1,34 @@
+module programs.text_find
+
+function at(found: Option<Int64>) -> Text effects { pure } {
+    return match found {
+        some(offset) => to_text(offset)
+        none => "none"
+    }
+}
+
+function show(flag: Bool) -> Text effects { pure } {
+    if flag { return "t" }
+    return "f"
+}
+
+@entry
+public function main(console: capability Console) -> ()
+effects { console.write<console> } {
+    let text = "a café, a cafétéria"
+    console.write(at(find(text, "caf")) + " " + at(find(text, "tea")) + " "
+        + at(find(text, "")) + " " + at(find("", "")) + " " + at(find("", "a")) + "\n")
+    // After a first match; the empty needle at the start offset.
+    console.write(at(find_from(text, "caf", 3)) + " " + at(find_from(text, "", 5)) + " "
+        + at(find_from(text, "a", byte_length(text))) + "\n")
+    // A needle at the very end, a multi-byte needle, one longer than the text.
+    console.write(at(find(text, "ria")) + " " + at(find(text, "é")) + " "
+        + at(find_from(text, "é", 7)) + " " + at(find("ab", "abc")) + "\n")
+    console.write(show(contains(text, "fé")) + show(contains(text, "x"))
+        + show(starts_with(text, "a c")) + show(starts_with("a", "ab"))
+        + show(ends_with(text, "ria")) + show(ends_with("ia", "ria"))
+        + show(starts_with(text, "")) + show(ends_with("", "")) + "\n")
+    console.write(show(matches_at(text, 2, "café")) + show(matches_at(text, 2, "cafe"))
+        + show(matches_at(text, byte_length(text), "")) + show(matches_at("ab", 1, "bc"))
+        + "\n")
+}

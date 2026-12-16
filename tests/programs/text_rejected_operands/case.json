@@ -125,7 +125,7 @@
       "program": "to_text_of_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "text_rejected_operands/to_text_of_text.bone:5:24: error[BONE-TYPE-005]: function argument type does not match parameter type\n"
+      "stderr": "text_rejected_operands/to_text_of_text.bone:5:16: error[BONE-TYPE-034]: no function of this name takes a first argument of type Text\n"
     },
     {
       "name": "to_text_used_as_int",

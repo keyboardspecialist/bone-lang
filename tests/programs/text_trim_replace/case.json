@@ -1,0 +1,18 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "trim_and_replace",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "empty_target",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_trim_replace/main.bone:7:23: requires contract was not satisfied\n"
+    }
+  ]
+}

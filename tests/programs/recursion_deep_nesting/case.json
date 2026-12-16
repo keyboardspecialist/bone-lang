@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "three_links",
+      "args": ["3"],
+      "status": 0,
+      "stdout": "206\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty",
+      "args": ["0"],
+      "status": 0,
+      "stdout": "200\n",
+      "stderr": ""
+    }
+  ]
+}

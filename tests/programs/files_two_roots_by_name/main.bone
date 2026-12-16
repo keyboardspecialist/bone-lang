@@ -1,0 +1,13 @@
+module programs.files_two_roots_by_name
+
+@entry
+public function launch(source: capability ReadDirectory, target: capability Directory,
+    console: capability Console) -> ()
+effects { filesystem.read<source>, filesystem.read<target>, filesystem.write<target>,
+    console.write<console>, fails<FileError> } {
+    let text = try source.read_text("in.txt")
+    try target.write_text("out.txt", text)
+    console.write("source has out.txt: " + (if try source.exists("out.txt") { "yes" } else { "no" }) + "\n")
+    console.write("target has in.txt: " + (if try target.exists("in.txt") { "yes" } else { "no" }) + "\n")
+    console.write(try target.read_text("out.txt"))
+}

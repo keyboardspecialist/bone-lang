@@ -1,0 +1,46 @@
+module programs.bytes_append_value_semantics
+
+record Buffer { data: Bytes, count: Int64 }
+
+function put(out: inout Bytes, byte: Int64) -> () effects { pure } {
+    out += [byte]
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    // Appending one byte at a time takes amortized constant time per byte.
+    var out: Bytes = []
+    var i = 0
+    while i < 200000 decreases { 200000 - i } {
+        out += [i % 256]
+        i += 1
+    }
+    console.write(to_text(length(out)) + " " + to_text(out[199999]) + "\n")
+    // A copy keeps its value while the original grows.
+    let before = out
+    out += [1, 2]
+    out += to_bytes("ab")
+    console.write(to_text(length(before)) + " " + to_text(length(out)) + " "
+        + to_text(out[200003]) + "\n")
+    // Through a field, an inout parameter, and a list element.
+    var buffer = Buffer { data = [], count = 0 }
+    buffer.data += [0x10, 0x20]
+    buffer.data += [0x30]
+    put(inout buffer.data, 0x40)
+    let kept = buffer.data
+    put(inout buffer.data, 0x50)
+    var pieces: List<Bytes> = [[], [1]]
+    pieces[1] += [2, 3]
+    console.write(to_text(length(buffer.data)) + " " + to_text(buffer.data[4]) + " "
+        + to_text(length(kept)) + " " + to_text(length(pieces[1])) + "\n")
+    // A text and the bytes taken from it are separate values.
+    var text = "abc"
+    var bytes = to_bytes(text)
+    text += "d"
+    bytes += [0x7a]
+    console.write(text + " " + to_text(length(bytes)) + " " + to_text(bytes[3]) + "\n")
+    // The bytes are checked before any is appended, left to right.
+    let big = 300
+    var checked: Bytes = [1]
+    checked += [2, big, big + 100]
+}

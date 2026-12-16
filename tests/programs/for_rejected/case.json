@@ -6,70 +6,77 @@
       "program": "over_an_integer.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_an_integer.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Int64\n"
+      "stderr": "for_rejected/over_an_integer.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Int64\n"
     },
     {
       "name": "over_text",
       "program": "over_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_text.bone:5:19: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Text\n"
+      "stderr": "for_rejected/over_text.bone:5:19: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)\n"
     },
     {
       "name": "over_an_option",
       "program": "over_an_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_an_option.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Option<List<Int64>>\n"
+      "stderr": "for_rejected/over_an_option.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<List<Int64>>\n"
     },
     {
       "name": "over_a_tuple",
       "program": "over_a_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_tuple.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
+      "stderr": "for_rejected/over_a_tuple.bone:5:13: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
     },
     {
       "name": "over_a_function",
       "program": "over_a_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_function.bone:7:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type function\n"
+      "stderr": "for_rejected/over_a_function.bone:7:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function\n"
     },
     {
       "name": "over_a_capability",
       "program": "over_a_capability.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_capability.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Console\n"
+      "stderr": "for_rejected/over_a_capability.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Console\n"
     },
     {
       "name": "pair_over_a_list",
       "program": "pair_over_a_list.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/pair_over_a_list.bone:5:9: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "for_rejected/pair_over_a_list.bone:5:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
+    },
+    {
+      "name": "pair_over_bytes",
+      "program": "pair_over_bytes.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/pair_over_bytes.bone:5:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "pair_over_a_range",
       "program": "pair_over_a_range.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/pair_over_a_range.bone:5:9: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "for_rejected/pair_over_a_range.bone:5:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "one_name_over_a_map",
       "program": "one_name_over_a_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/one_name_over_a_map.bone:5:9: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "for_rejected/one_name_over_a_map.bone:5:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
       "name": "three_names_over_a_map",
       "program": "three_names_over_a_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/three_names_over_a_map.bone:5:9: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "for_rejected/three_names_over_a_map.bone:5:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
       "name": "text_bounds",
@@ -90,7 +97,7 @@
       "program": "body_with_a_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/body_with_a_value.bone:5:21: error[BONE-TYPE-002]: a for body must have type Unit\n"
+      "stderr": "for_rejected/body_with_a_value.bone:5:23: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it\n"
     },
     {
       "name": "assign_the_variable",
@@ -217,6 +224,27 @@
       "status": 1,
       "stdout": "",
       "stderr": "for_rejected/continue_not_last.bone:8:13: error[BONE-PARSE-001]: 'continue' must be the final statement in its block; found let\n"
+    },
+    {
+      "name": "refutable_tuple_header",
+      "program": "refutable_tuple_header.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/refutable_tuple_header.bone:5:9: error[BONE-MATCH-004]: a 'for' loop visits every element, so its pattern must match every one; test the element in the body instead\n"
+    },
+    {
+      "name": "refutable_variant_header",
+      "program": "refutable_variant_header.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/refutable_variant_header.bone:5:21: error[BONE-MATCH-004]: a quantifier visits every element, so its pattern must match every one; test the element in the body instead\n"
+    },
+    {
+      "name": "record_pattern_header",
+      "program": "record_pattern_header.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/record_pattern_header.bone:10:9: error[BONE-PARSE-030]: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier\n"
     }
   ]
 }

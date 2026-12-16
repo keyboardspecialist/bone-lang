@@ -1,0 +1,17 @@
+module imports.main
+
+use imports.shapes.{Circle, Circle}
+use imports.missing.Thing
+use imports.shapes.Nothing
+use imports.shapes.Square
+use imports.shapes.Hidden
+use nowhere.{First, Second}
+
+record Square {
+    side: Int64,
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

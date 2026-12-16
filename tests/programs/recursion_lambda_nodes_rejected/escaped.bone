@@ -1,0 +1,17 @@
+module programs.recursion_lambda_nodes_rejected.escaped
+
+/// The lambda leaves `down` in a record and calls `down` again, then the
+/// lambda that call returns. When `main` calls it, no call of `down` is
+/// running: the lambdas call each other with no function in between.
+record Step {
+    run: function(Int64) -> Int64 effects { pure },
+}
+
+function down(n: Int64) -> Step effects { pure } decreases { n } {
+    return Step { run = function(k: Int64) -> Int64 { down(k).run(k) } }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return down(3).run(3)
+}

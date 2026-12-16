@@ -1,0 +1,11 @@
+module programs.ownership_rejected.moved_in_one_branch
+
+function take(console: capability Console) -> () effects { pure } {}
+
+// A capability moved on one path is moved after the paths join.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64 effects { console.write<console> } {
+    if count > 1 { take(console) }
+    console.write("after\n")
+    return 0
+}

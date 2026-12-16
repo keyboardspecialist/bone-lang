@@ -1,0 +1,11 @@
+module programs.ownership_rejected.let_as_inout
+
+function reset(value: inout Int64) -> () effects { pure } { value = 0 }
+
+// A name bound with let cannot be passed as inout.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    let total = count
+    reset(inout total)
+    return total
+}

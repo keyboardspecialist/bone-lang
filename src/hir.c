@@ -1,4 +1,5 @@
 #include "bone/hir.h"
+#include "bone/lexer.h"
 #include "bone/intrinsic.h"
 
 #include <stdint.h>
@@ -12,11 +13,20 @@ typedef struct {
     size_t scope_depth;
 } BoneBinding;
 
+/* A lambda whose body is being resolved: the bindings below `boundary` are
+   the bodies' around it, and a name found there is captured. */
+typedef struct {
+    BoneDefId lambda;
+    size_t boundary;
+} BoneLambdaScope;
+
 typedef struct {
     const BoneSource *source;
     const BoneSyntaxTree *syntax;
     BoneHirModule *module;
     BoneDiagnostics *diagnostics;
+    BoneLambdaScope lambdas[64];
+    size_t lambda_depth;
     BoneBinding *bindings;
     size_t binding_count;
     size_t binding_capacity;
@@ -28,6 +38,10 @@ typedef struct {
     /* Resolving the error of a `fails` guard line, for the wording of an
        unresolved name there. */
     bool fails_error;
+    /* The match arms whose guard or value is being resolved, innermost
+       first: a name a bare variant at the top of one of them has is left
+       to the type checker to report. */
+    const struct BoneResolverArm *arms;
     /* The caller's file scopes followed by the prelude's scope, if any. */
     const BoneHirFileScope *scopes;
     size_t scope_count;
@@ -39,18 +53,58 @@ typedef struct {
     size_t package_count;
     BoneDefId *import_targets;
     BoneSpan *import_names;
+    /* Declarations by name: name_buckets[hash % name_bucket_count] is the
+       first declaration whose name hashes there, name_next the next one, in
+       declaration order; see bone_resolver_index_names. */
+    size_t *name_buckets;
+    size_t *name_next;
+    size_t name_bucket_count;
     bool package_aware;
     bool allocation_failed;
     bool traversal_limit_reported;
 } BoneResolver;
 
+typedef struct BoneResolverArm {
+    BonePatternId pattern;
+    const struct BoneResolverArm *outer;
+} BoneResolverArm;
+
 void bone_hir_module_init(BoneHirModule *module) {
     memset(module, 0, sizeof(*module));
+}
+
+static size_t bone_hir_syntax_slot(
+    const BoneHirModule *module,
+    BoneLocalKind kind,
+    size_t syntax_id
+) {
+    if ((size_t)kind > BONE_LOCAL_PATTERN) return SIZE_MAX;
+    size_t start = module->syntax_local_offsets[kind];
+    size_t end = kind == BONE_LOCAL_PATTERN
+        ? module->local_capacity : module->syntax_local_offsets[kind + 1];
+    return syntax_id < end - start ? start + syntax_id : SIZE_MAX;
+}
+
+BoneLocalId bone_hir_local_for(
+    const BoneHirModule *module,
+    BoneDefId owner,
+    BoneLocalKind kind,
+    size_t syntax_id
+) {
+    size_t slot = bone_hir_syntax_slot(module, kind, syntax_id);
+    if (slot == SIZE_MAX || module->syntax_locals == NULL) return BONE_AST_NONE;
+    BoneLocalId local = module->syntax_locals[slot];
+    if (local == BONE_AST_NONE || module->locals[local].owner != owner) {
+        return BONE_AST_NONE;
+    }
+    return local;
 }
 
 void bone_hir_module_free(BoneHirModule *module) {
     free(module->definitions);
     free(module->locals);
+    free(module->captures);
+    free(module->syntax_locals);
     free(module->resolutions);
     free(module->expression_owners);
     free(module->type_resolutions);
@@ -70,29 +124,6 @@ static bool bone_span_equal(const BoneSource *source, BoneSpan left, BoneSpan ri
     size_t right_length = right.end - right.start;
     return left_length == right_length
         && memcmp(source->text + left.start, source->text + right.start, left_length) == 0;
-}
-
-static int bone_string_next_byte(const BoneSource *source, BoneSpan span, size_t *cursor) {
-    if (*cursor + 1 >= span.end) return -1;
-    unsigned char byte = (unsigned char)source->text[(*cursor)++];
-    if (byte != '\\') return (int)byte;
-    if (*cursor + 1 >= span.end) return -1;
-    byte = (unsigned char)source->text[(*cursor)++];
-    if (byte == 'n') return '\n';
-    if (byte == 'r') return '\r';
-    if (byte == 't') return '\t';
-    return (int)byte;
-}
-
-static bool bone_string_span_equal(const BoneSource *source, BoneSpan left, BoneSpan right) {
-    size_t left_cursor = left.start + 1;
-    size_t right_cursor = right.start + 1;
-    for (;;) {
-        int left_byte = bone_string_next_byte(source, left, &left_cursor);
-        int right_byte = bone_string_next_byte(source, right, &right_cursor);
-        if (left_byte != right_byte) return false;
-        if (left_byte < 0) return true;
-    }
 }
 
 static int bone_path_next_byte(const BoneSource *source, BoneSpan span, size_t *cursor) {
@@ -448,12 +479,23 @@ static bool bone_resolver_allocate(BoneResolver *resolver) {
     if (!bone_resource_charge_arena(local_capacity)
         || !bone_resource_charge_arena(local_capacity)) return false;
     resolver->module->locals = calloc(local_capacity, sizeof(*resolver->module->locals));
+    resolver->module->syntax_locals
+        = malloc(local_capacity * sizeof(*resolver->module->syntax_locals));
     resolver->bindings = calloc(local_capacity, sizeof(*resolver->bindings));
     if (local_capacity != 0
-        && (resolver->module->locals == NULL || resolver->bindings == NULL)) {
+        && (resolver->module->locals == NULL || resolver->bindings == NULL
+            || resolver->module->syntax_locals == NULL)) {
         return false;
     }
+    for (size_t index = 0; index < local_capacity; ++index) {
+        resolver->module->syntax_locals[index] = BONE_AST_NONE;
+    }
+    resolver->module->syntax_local_offsets[BONE_LOCAL_PARAMETER] = 0;
+    resolver->module->syntax_local_offsets[BONE_LOCAL_BINDING] = syntax->parameter_count;
+    resolver->module->syntax_local_offsets[BONE_LOCAL_PATTERN]
+        = syntax->parameter_count + syntax->statement_count;
     resolver->module->local_capacity = local_capacity;
+    resolver->module->local_room = local_capacity;
     resolver->binding_capacity = local_capacity;
     return true;
 }
@@ -512,6 +554,69 @@ static size_t bone_resolver_dependency(
     return BONE_AST_NONE;
 }
 
+static size_t bone_resolver_name_hash(
+    const BoneResolver *resolver, BoneSpan name, bool test
+) {
+    uint64_t hash = UINT64_C(14695981039346656037);
+    if (test) {
+        /* A test label is hashed by its value, so that spellings of one
+           label meet in one bucket. */
+        char *bytes = NULL;
+        size_t length = 0;
+        if (bone_text_literal_value(resolver->source, name, &bytes, &length)) {
+            for (size_t index = 0; index < length; ++index) {
+                hash ^= (unsigned char)bytes[index];
+                hash *= UINT64_C(1099511628211);
+            }
+        }
+        free(bytes);
+        return (size_t)(hash % resolver->name_bucket_count);
+    }
+    size_t cursor = name.start;
+    int byte;
+    while ((byte = bone_path_next_byte(resolver->source, name, &cursor)) >= 0) {
+        hash ^= (unsigned char)byte;
+        hash *= UINT64_C(1099511628211);
+    }
+    return (size_t)(hash % resolver->name_bucket_count);
+}
+
+/* Indexes every declaration by its name, so that finding a name looks only
+   at the declarations of that name (and of names whose hash collides). */
+static bool bone_resolver_index_names(BoneResolver *resolver) {
+    size_t count = resolver->syntax->item_count;
+    resolver->name_bucket_count = count * 2 + 1;
+    resolver->name_buckets = malloc(
+        resolver->name_bucket_count * sizeof(*resolver->name_buckets));
+    resolver->name_next = malloc((count == 0 ? 1 : count) * sizeof(*resolver->name_next));
+    if (resolver->name_buckets == NULL || resolver->name_next == NULL) {
+        resolver->allocation_failed = true;
+        resolver->name_bucket_count = 0;
+        return false;
+    }
+    for (size_t bucket = 0; bucket < resolver->name_bucket_count; ++bucket) {
+        resolver->name_buckets[bucket] = BONE_AST_NONE;
+    }
+    for (size_t index = count; index > 0; --index) {
+        const BoneSyntaxItem *item = &resolver->syntax->items[index - 1];
+        resolver->name_next[index - 1] = BONE_AST_NONE;
+        if (item->is_lambda) continue;
+        size_t bucket = bone_resolver_name_hash(
+            resolver, item->name, item->kind == BONE_ITEM_TEST);
+        resolver->name_next[index - 1] = resolver->name_buckets[bucket];
+        resolver->name_buckets[bucket] = index - 1;
+    }
+    return true;
+}
+
+/* The first declaration in bucket order that may be named name. */
+static size_t bone_resolver_named_first(
+    const BoneResolver *resolver, BoneSpan name, bool test
+) {
+    if (resolver->name_bucket_count == 0) return BONE_AST_NONE;
+    return resolver->name_buckets[bone_resolver_name_hash(resolver, name, test)];
+}
+
 static BoneResolution bone_resolver_visible_definition(
     BoneResolver *resolver,
     BoneDefId owner,
@@ -519,9 +624,9 @@ static BoneResolution bone_resolver_visible_definition(
 ) {
     size_t file = bone_resolver_owner_file(resolver, owner);
     if (file == BONE_AST_NONE) return (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
-    for (size_t definition = 0;
-        definition < resolver->module->definition_count;
-        ++definition) {
+    for (size_t definition = bone_resolver_named_first(resolver, name, false);
+        definition != BONE_AST_NONE;
+        definition = resolver->name_next[definition]) {
         if (resolver->syntax->items[definition].kind == BONE_ITEM_TEST) continue;
         if (bone_resolver_same_module(
                 resolver, file, resolver->module->item_files[definition]
@@ -565,11 +670,69 @@ static BoneResolution bone_resolver_visible_definition(
     return (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
 }
 
+/* The capture of `outer` by the lambda of scope `level`, made on first use. */
+/* The local of the lambda at `level` that copies `outer`, named where the
+   name first occurs in the lambda. */
+static BoneLocalId bone_resolver_capture(BoneResolver *resolver, size_t level,
+    BoneLocalId outer, BoneSpan use) {
+    BoneHirModule *module = resolver->module;
+    BoneDefId lambda = resolver->lambdas[level].lambda;
+    for (size_t index = module->capture_count; index > 0; --index) {
+        const BoneHirCapture *capture = &module->captures[index - 1];
+        if (capture->lambda == lambda && capture->outer == outer) return capture->inner;
+    }
+    if (module->capture_count == module->capture_capacity) {
+        size_t capacity = module->capture_capacity == 0 ? 8 : module->capture_capacity * 2;
+        BoneHirCapture *captures = realloc(module->captures, capacity * sizeof(*captures));
+        if (captures == NULL || !bone_resource_charge_arena(capacity)) {
+            if (captures != NULL) module->captures = captures;
+            resolver->allocation_failed = true;
+            return BONE_AST_NONE;
+        }
+        module->captures = captures;
+        module->capture_capacity = capacity;
+    }
+    if (module->local_count == module->local_room) {
+        size_t capacity = module->local_room * 2 + 8;
+        BoneHirLocal *locals = realloc(module->locals, capacity * sizeof(*locals));
+        if (locals == NULL || !bone_resource_charge_arena(capacity)) {
+            if (locals != NULL) module->locals = locals;
+            resolver->allocation_failed = true;
+            return BONE_AST_NONE;
+        }
+        module->locals = locals;
+        module->local_room = capacity;
+    }
+    BoneLocalId inner = module->local_count++;
+    module->locals[inner] = (BoneHirLocal){
+        .kind = BONE_LOCAL_CAPTURE,
+        .name = use,
+        .owner = lambda,
+        .syntax_id = outer,
+        .access = BONE_ACCESS_OWNED,
+        .mutable = false,
+    };
+    module->captures[module->capture_count++] = (BoneHirCapture){lambda, outer, inner};
+    return inner;
+}
+
 static BoneResolution bone_resolver_lookup(BoneResolver *resolver, BoneSpan name) {
     for (size_t index = resolver->binding_count; index > 0; --index) {
         BoneBinding *binding = &resolver->bindings[index - 1];
         if (bone_span_equal(resolver->source, binding->name, name)) {
-            return binding->resolution;
+            BoneResolution resolution = binding->resolution;
+            /* A name bound outside a lambda is captured by it, and by each
+               lambda between the two. */
+            size_t level = resolver->lambda_depth;
+            while (level > 0 && resolver->lambdas[level - 1].boundary >= index) --level;
+            for (; level < resolver->lambda_depth
+                    && resolution.kind == BONE_RESOLUTION_LOCAL; ++level) {
+                BoneLocalId inner = bone_resolver_capture(resolver, level, resolution.target,
+                    name);
+                if (inner == BONE_AST_NONE) return (BoneResolution){.kind = BONE_RESOLUTION_ERROR};
+                resolution.target = inner;
+            }
+            return resolution;
         }
     }
     BoneResolution definition = bone_resolver_visible_definition(
@@ -585,7 +748,10 @@ static bool bone_resolver_add_binding(
     BoneLocalKind kind,
     size_t syntax_id
 ) {
-    for (size_t index = resolver->binding_count; index > 0; --index) {
+    /* `_` binds nothing: `let _ = …` twice, or two `_` parameters, never
+       collide, and no expression names one. */
+    bool discard = bone_span_text_equal(resolver->source, name, "_");
+    for (size_t index = resolver->binding_count; !discard && index > 0; --index) {
         BoneBinding *binding = &resolver->bindings[index - 1];
         if (binding->scope_depth != resolver->scope_depth) {
             break;
@@ -606,17 +772,11 @@ static bool bone_resolver_add_binding(
         resolver->allocation_failed = true;
         return false;
     }
-    BoneLocalId local = BONE_AST_NONE;
-    for (size_t index = 0; index < resolver->module->local_count; ++index) {
-        const BoneHirLocal *candidate = &resolver->module->locals[index];
-        if (candidate->owner == resolver->current_definition
-            && candidate->kind == kind && candidate->syntax_id == syntax_id) {
-            local = index;
-            break;
-        }
-    }
+    BoneLocalId local = bone_hir_local_for(
+        resolver->module, resolver->current_definition, kind, syntax_id
+    );
     if (local == BONE_AST_NONE) {
-        if (resolver->module->local_count >= resolver->module->local_capacity) {
+        if (resolver->module->local_count >= resolver->module->local_room) {
             resolver->allocation_failed = true;
             return false;
         }
@@ -632,7 +792,10 @@ static bool bone_resolver_add_binding(
                 && syntax_id < resolver->syntax->statement_count
                 && resolver->syntax->statements[syntax_id].kind == BONE_STATEMENT_VAR,
         };
+        size_t slot = bone_hir_syntax_slot(resolver->module, kind, syntax_id);
+        if (slot != SIZE_MAX) resolver->module->syntax_locals[slot] = local;
     }
+    if (discard) return true;
     resolver->bindings[resolver->binding_count++] = (BoneBinding){
         .name = name,
         .resolution = {.kind = BONE_RESOLUTION_LOCAL, .target = local},
@@ -643,37 +806,220 @@ static bool bone_resolver_add_binding(
 
 static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expression_id);
 
-static bool bone_resolver_pattern_bindings(
-    BoneResolver *resolver,
-    BonePatternId pattern_id
+/* The names a pattern binds, in order; alternatives bind those of their
+   first. `count` counts them all, `names` holds the first `capacity`. */
+static void bone_resolver_pattern_names(
+    const BoneResolver *resolver, BonePatternId pattern_id,
+    BoneSpan *names, size_t capacity, size_t *count
 ) {
     const BonePattern *pattern = &resolver->syntax->patterns[pattern_id];
     if (pattern->kind == BONE_PATTERN_BINDING) {
+        if (*count < capacity) names[*count] = pattern->name;
+        ++*count;
+        return;
+    }
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = resolver->syntax->pattern_bindings[child].next) {
+        bone_resolver_pattern_names(resolver,
+            resolver->syntax->pattern_bindings[child].pattern, names, capacity, count);
+        if (pattern->kind == BONE_PATTERN_OR) break;
+    }
+}
+
+static bool bone_resolver_name_among(
+    const BoneResolver *resolver, BoneSpan name, const BoneSpan *names, size_t count
+) {
+    for (size_t index = 0; index < count; ++index) {
+        if (bone_span_equal(resolver->source, names[index], name)) return true;
+    }
+    return false;
+}
+
+/* Every alternative of a pattern binds the names its first binds. */
+static void bone_resolver_check_alternatives(
+    BoneResolver *resolver, const BonePattern *pattern
+) {
+    size_t capacity = resolver->syntax->pattern_count;
+    BoneSpan *first = malloc(capacity * sizeof(*first));
+    BoneSpan *other = malloc(capacity * sizeof(*other));
+    if (first == NULL || other == NULL) {
+        free(first);
+        free(other);
+        resolver->allocation_failed = true;
+        return;
+    }
+    BonePatternBindingId child = pattern->first_binding;
+    size_t first_count = 0;
+    bone_resolver_pattern_names(resolver,
+        resolver->syntax->pattern_bindings[child].pattern, first, capacity, &first_count);
+    for (child = resolver->syntax->pattern_bindings[child].next; child != BONE_AST_NONE;
+        child = resolver->syntax->pattern_bindings[child].next) {
+        BonePatternId alternative = resolver->syntax->pattern_bindings[child].pattern;
+        size_t other_count = 0;
+        bone_resolver_pattern_names(resolver, alternative, other, capacity, &other_count);
+        BoneSpan missing = {0};
+        bool extra = false;
+        for (size_t index = 0; index < other_count && missing.end == 0; ++index) {
+            if (!bone_resolver_name_among(resolver, other[index], first, first_count)) {
+                missing = other[index];
+                extra = true;
+            }
+        }
+        for (size_t index = 0; index < first_count && missing.end == 0; ++index) {
+            if (!bone_resolver_name_among(resolver, first[index], other, other_count)) {
+                missing = first[index];
+            }
+        }
+        if (missing.end != 0) {
+            bone_diagnostics_add(resolver->diagnostics, "BONE-MATCH-003",
+                BONE_SEVERITY_ERROR, resolver->syntax->patterns[alternative].span,
+                extra
+                    ? "every alternative binds the same names, but this one binds '%.*s' "
+                        "and the first does not"
+                    : "every alternative binds the same names, but this one does not "
+                        "bind '%.*s'",
+                (int)(missing.end - missing.start),
+                resolver->source->text + missing.start);
+        }
+    }
+    free(first);
+    free(other);
+}
+
+/*
+ * Declares the names a pattern binds. The names of an alternative after the
+ * first are the locals of the first alternative's names: with `declared` set
+ * (not SIZE_MAX), a name is looked up among the bindings from there on
+ * instead of being declared.
+ */
+static bool bone_resolver_pattern_bindings_from(
+    BoneResolver *resolver,
+    BonePatternId pattern_id,
+    size_t declared
+) {
+    const BonePattern *pattern = &resolver->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_BINDING && declared == SIZE_MAX) {
         return bone_resolver_add_binding(
             resolver, pattern->name, BONE_LOCAL_PATTERN, pattern_id
         );
     }
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        for (size_t index = declared; index < resolver->binding_count; ++index) {
+            const BoneBinding *binding = &resolver->bindings[index];
+            if (!bone_span_equal(resolver->source, binding->name, pattern->name)) continue;
+            size_t slot = bone_hir_syntax_slot(
+                resolver->module, BONE_LOCAL_PATTERN, pattern_id);
+            if (slot != SIZE_MAX) {
+                resolver->module->syntax_locals[slot] = binding->resolution.target;
+            }
+            break;
+        }
+        return true;
+    }
+    if (pattern->kind == BONE_PATTERN_OR) bone_resolver_check_alternatives(resolver, pattern);
+    size_t mark = resolver->binding_count;
     BonePatternBindingId child_id = pattern->first_binding;
     while (child_id != BONE_AST_NONE) {
         const BonePatternBinding *child
             = &resolver->syntax->pattern_bindings[child_id];
-        if (!bone_resolver_pattern_bindings(resolver, child->pattern)) {
+        if (!bone_resolver_pattern_bindings_from(resolver, child->pattern, declared)) {
             return false;
         }
+        if (pattern->kind == BONE_PATTERN_OR && declared == SIZE_MAX) declared = mark;
         child_id = child->next;
     }
     return true;
 }
 
-/* Resolves the arms of a `match` or of a `recover` block. */
-static void bone_resolver_arms(BoneResolver *resolver, BoneMatchArmId arm_id) {
+static bool bone_resolver_pattern_bindings(
+    BoneResolver *resolver,
+    BonePatternId pattern_id
+) {
+    return bone_resolver_pattern_bindings_from(resolver, pattern_id, SIZE_MAX);
+}
+
+/*
+ * Resolves a condition: the conjuncts of an `&&` chain in order, and for a
+ * binding test its value, then the names its pattern binds, declared in the
+ * scope the caller opened, and then the conjuncts it absorbed (see
+ * bone_parser_conjoin). The names stay declared for the caller: in the
+ * block of an `if`, the body of a `while` or the value of a guarded arm.
+ * Two tests of one condition binding one name share that scope, which
+ * reports it (BONE-RESOLVE-003).
+ */
+static void bone_resolver_condition(BoneResolver *resolver, BoneExprId expression_id) {
+    const BoneExpr *expression = &resolver->syntax->expressions[expression_id];
+    bool chain = expression->kind == BONE_EXPR_BINARY
+        && expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP;
+    bool test = expression->kind == BONE_EXPR_MATCH && expression->as.match_expr.binds;
+    if ((!chain && !test) || resolver->traversal_depth >= 256) {
+        bone_resolver_expression(resolver, expression_id);
+        return;
+    }
+    resolver->module->expression_owners[expression_id] = resolver->current_definition;
+    ++resolver->traversal_depth;
+    if (chain) {
+        bone_resolver_condition(resolver, expression->as.binary.left);
+        bone_resolver_condition(resolver, expression->as.binary.right);
+    } else {
+        const BoneMatchArm *matched
+            = &resolver->syntax->match_arms[expression->as.match_expr.first_arm];
+        bone_resolver_expression(resolver, expression->as.match_expr.scrutinee);
+        bone_resolver_pattern_bindings(resolver, matched->pattern);
+        bone_resolver_condition(resolver, matched->value);
+        if (matched->next != BONE_AST_NONE) {
+            bone_resolver_expression(resolver,
+                resolver->syntax->match_arms[matched->next].value);
+        }
+    }
+    --resolver->traversal_depth;
+}
+
+/* A condition anywhere else: its names are visible in its own conjuncts. */
+static void bone_resolver_condition_scope(BoneResolver *resolver, BoneExprId expression_id) {
+    size_t binding_mark = resolver->binding_count;
+    ++resolver->scope_depth;
+    bone_resolver_condition(resolver, expression_id);
+    resolver->binding_count = binding_mark;
+    --resolver->scope_depth;
+}
+
+/* Whether a pattern at the top of a match arm is the bare name `name`, or
+   has it as an alternative: a variant, which binds nothing. */
+static bool bone_resolver_bare_variant(
+    const BoneResolver *resolver, BonePatternId pattern_id, BoneSpan name
+) {
+    const BonePattern *pattern = &resolver->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_VARIANT) {
+        return pattern->first_binding == BONE_AST_NONE
+            && pattern->span.end == pattern->name.end
+            && bone_span_equal(resolver->source, pattern->name, name);
+    }
+    if (pattern->kind != BONE_PATTERN_OR) return false;
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = resolver->syntax->pattern_bindings[child].next) {
+        if (bone_resolver_bare_variant(
+                resolver, resolver->syntax->pattern_bindings[child].pattern, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Resolves the arms of a `match` (`match_arms`) or of a `recover` block. */
+static void bone_resolver_arms(
+    BoneResolver *resolver, BoneMatchArmId arm_id, bool match_arms
+) {
     while (arm_id != BONE_AST_NONE) {
         const BoneMatchArm *arm = &resolver->syntax->match_arms[arm_id];
         size_t binding_mark = resolver->binding_count;
         ++resolver->scope_depth;
         bone_resolver_pattern_bindings(resolver, arm->pattern);
-        if (arm->guard != BONE_AST_NONE) bone_resolver_expression(resolver, arm->guard);
+        BoneResolverArm frame = {arm->pattern, resolver->arms};
+        if (match_arms) resolver->arms = &frame;
+        if (arm->guard != BONE_AST_NONE) bone_resolver_condition(resolver, arm->guard);
         bone_resolver_expression(resolver, arm->value);
+        resolver->arms = frame.outer;
         resolver->binding_count = binding_mark;
         --resolver->scope_depth;
         arm_id = arm->next;
@@ -682,7 +1028,7 @@ static void bone_resolver_arms(BoneResolver *resolver, BoneMatchArmId arm_id) {
 
 static void bone_resolver_match(BoneResolver *resolver, const BoneExpr *expression) {
     bone_resolver_expression(resolver, expression->as.match_expr.scrutinee);
-    bone_resolver_arms(resolver, expression->as.match_expr.first_arm);
+    bone_resolver_arms(resolver, expression->as.match_expr.first_arm, true);
 }
 
 static void bone_resolver_arguments(BoneResolver *resolver, BoneArgumentId argument_id) {
@@ -702,11 +1048,6 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
         if (statement->kind == BONE_STATEMENT_LOOP
             || statement->kind == BONE_STATEMENT_WHILE) {
             ++resolver->loop_depth;
-            if (statement->kind == BONE_STATEMENT_WHILE) {
-                bone_resolver_expression(
-                    resolver, statement->as.loop_statement.condition
-                );
-            }
             BoneLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
             while (invariant != BONE_AST_NONE) {
@@ -719,7 +1060,16 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
                 bone_resolver_expression(
                     resolver, statement->as.loop_statement.decreases);
             }
+            /* The names the condition binds are visible in the body, not
+               in the clauses. */
+            size_t condition_mark = resolver->binding_count;
+            ++resolver->scope_depth;
+            if (statement->kind == BONE_STATEMENT_WHILE) {
+                bone_resolver_condition(resolver, statement->as.loop_statement.condition);
+            }
             bone_resolver_expression(resolver, statement->as.loop_statement.body);
+            resolver->binding_count = condition_mark;
+            --resolver->scope_depth;
             --resolver->loop_depth;
         } else if (statement->kind == BONE_STATEMENT_BREAK
             || statement->kind == BONE_STATEMENT_CONTINUE) {
@@ -737,12 +1087,21 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
         } else if (statement->kind == BONE_STATEMENT_LET
             || statement->kind == BONE_STATEMENT_VAR) {
             bone_resolver_expression(resolver, statement->as.let_statement.value);
-            bone_resolver_add_binding(
-                resolver,
-                statement->as.let_statement.name,
-                BONE_LOCAL_BINDING,
-                statement_id
-            );
+            /* The names a `let` binds are not visible in its `else`. */
+            if (statement->as.let_statement.else_block != BONE_AST_NONE) {
+                bone_resolver_expression(resolver, statement->as.let_statement.else_block);
+            }
+            if (statement->as.let_statement.pattern != BONE_AST_NONE) {
+                bone_resolver_pattern_bindings(
+                    resolver, statement->as.let_statement.pattern);
+            } else {
+                bone_resolver_add_binding(
+                    resolver,
+                    statement->as.let_statement.name,
+                    BONE_LOCAL_BINDING,
+                    statement_id
+                );
+            }
         } else if (statement->kind == BONE_STATEMENT_ASSIGNMENT) {
             bone_resolver_expression(resolver, statement->as.assignment.target);
             bone_resolver_expression(resolver, statement->as.assignment.value);
@@ -763,6 +1122,43 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
     }
     resolver->binding_count = binding_mark;
     --resolver->scope_depth;
+}
+
+static void bone_resolver_bind_parameters(BoneResolver *resolver,
+    BoneParameterId parameter_id);
+
+/*
+ * A lambda's body is resolved where it is written: its parameters are bound
+ * in a scope of their own, and a name it finds in the bodies around it is
+ * captured. It is not inside the loops around it, and `self` of a refined
+ * type's predicate is not its.
+ */
+static void bone_resolver_lambda(BoneResolver *resolver, size_t item) {
+    if (item >= resolver->syntax->item_count || !resolver->syntax->items[item].is_lambda) return;
+    if (resolver->lambda_depth == sizeof(resolver->lambdas) / sizeof(resolver->lambdas[0])) {
+        bone_diagnostics_add(resolver->diagnostics, "BONE-RESOLVE-004", BONE_SEVERITY_ERROR,
+            resolver->syntax->items[item].span,
+            "lambdas are nested more deeply than the limit of 64");
+        return;
+    }
+    const BoneSyntaxItem *lambda = &resolver->syntax->items[item];
+    BoneDefId outer_definition = resolver->current_definition;
+    BoneDefId outer_self = resolver->refinement_self_definition;
+    size_t outer_loops = resolver->loop_depth;
+    size_t binding_mark = resolver->binding_count;
+    resolver->lambdas[resolver->lambda_depth++] = (BoneLambdaScope){item, binding_mark};
+    resolver->current_definition = item;
+    resolver->refinement_self_definition = BONE_AST_NONE;
+    resolver->loop_depth = 0;
+    ++resolver->scope_depth;
+    bone_resolver_bind_parameters(resolver, lambda->first_parameter);
+    bone_resolver_expression(resolver, lambda->body);
+    --resolver->scope_depth;
+    resolver->binding_count = binding_mark;
+    resolver->loop_depth = outer_loops;
+    resolver->refinement_self_definition = outer_self;
+    resolver->current_definition = outer_definition;
+    --resolver->lambda_depth;
 }
 
 static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expression_id) {
@@ -795,7 +1191,15 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
                 resolution = bone_resolver_lookup(resolver, expression->as.name);
             }
             resolver->module->resolutions[expression_id] = resolution;
-            if (resolution.kind == BONE_RESOLUTION_ERROR) {
+            const BoneResolverArm *arm = resolver->arms;
+            while (arm != NULL && resolution.kind == BONE_RESOLUTION_ERROR
+                && !bone_resolver_bare_variant(resolver, arm->pattern, expression->as.name)) {
+                arm = arm->outer;
+            }
+            /* `other => other`, where the pattern was meant to bind: the type
+               checker reports the name, after the pattern, which may not be a
+               variant of the enum matched. */
+            if (resolution.kind == BONE_RESOLUTION_ERROR && arm == NULL) {
                 bone_diagnostics_add(
                     resolver->diagnostics,
                     "BONE-RESOLVE-002",
@@ -815,6 +1219,11 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
             bone_resolver_expression(resolver, expression->as.unary.operand);
             break;
         case BONE_EXPR_BINARY:
+            if (expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+                --resolver->traversal_depth;
+                bone_resolver_condition_scope(resolver, expression_id);
+                return;
+            }
             bone_resolver_expression(resolver, expression->as.binary.left);
             bone_resolver_expression(resolver, expression->as.binary.right);
             break;
@@ -839,12 +1248,23 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
             bone_resolver_expression(resolver, expression->as.record_update.base);
             bone_resolver_arguments(resolver, expression->as.record_update.first_field);
             break;
-        case BONE_EXPR_IF:
-            bone_resolver_expression(resolver, expression->as.if_expr.condition);
+        case BONE_EXPR_IF: {
+            /* The names the condition binds are visible in the then-block. */
+            size_t binding_mark = resolver->binding_count;
+            ++resolver->scope_depth;
+            bone_resolver_condition(resolver, expression->as.if_expr.condition);
             bone_resolver_expression(resolver, expression->as.if_expr.then_branch);
+            resolver->binding_count = binding_mark;
+            --resolver->scope_depth;
             bone_resolver_expression(resolver, expression->as.if_expr.else_branch);
             break;
+        }
         case BONE_EXPR_MATCH:
+            if (expression->as.match_expr.binds) {
+                --resolver->traversal_depth;
+                bone_resolver_condition_scope(resolver, expression_id);
+                return;
+            }
             bone_resolver_match(resolver, expression);
             break;
         case BONE_EXPR_BLOCK:
@@ -852,7 +1272,7 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
             break;
         case BONE_EXPR_TRY:
             bone_resolver_expression(resolver, expression->as.try_expr.call);
-            bone_resolver_arms(resolver, expression->as.try_expr.first_arm);
+            bone_resolver_arms(resolver, expression->as.try_expr.first_arm, false);
             break;
         case BONE_EXPR_RESULT:
             break;
@@ -883,16 +1303,56 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
         case BONE_EXPR_OLD:
             bone_resolver_expression(resolver, expression->as.old_expression);
             break;
+        case BONE_EXPR_LAMBDA:
+            bone_resolver_lambda(resolver, expression->as.lambda_item);
+            break;
         default:
             break;
     }
     --resolver->traversal_depth;
 }
 
+/* A lambda's identity: its declaration's, and its place among the lambdas
+   that follow the declaration. */
+static BoneSemanticId bone_resolver_lambda_id(BoneResolver *resolver, size_t item_index) {
+    size_t owner = resolver->syntax->items[item_index].lambda_owner;
+    BoneSemanticId hash = resolver->module->definitions[owner].semantic_id;
+    static const char domain[] = "lambda";
+    bone_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
+    size_t ordinal = item_index - owner;
+    for (size_t byte = 0; byte < sizeof(ordinal); ++byte) {
+        bone_semantic_hash_byte(&hash, (unsigned char)(ordinal >> (8 * byte)));
+    }
+    return hash;
+}
+
 static void bone_resolver_collect_definitions(BoneResolver *resolver) {
+    bone_resolver_index_names(resolver);
+    /* The declarations seen so far by semantic identity, open addressing. */
+    size_t identity_slot_count = resolver->syntax->item_count * 2 + 1;
+    size_t *identity_slots = malloc(identity_slot_count * sizeof(*identity_slots));
+    if (identity_slots == NULL) {
+        resolver->allocation_failed = true;
+        return;
+    }
+    for (size_t slot = 0; slot < identity_slot_count; ++slot) {
+        identity_slots[slot] = BONE_AST_NONE;
+    }
     for (size_t index = 0; index < resolver->syntax->item_count; ++index) {
         const BoneSyntaxItem *item = &resolver->syntax->items[index];
-        for (size_t previous = 0; previous < index; ++previous) {
+        if (item->is_lambda) {
+            resolver->module->definitions[index] = (BoneHirDefinition){
+                .kind = item->kind,
+                .name = item->name,
+                .semantic_id = bone_resolver_lambda_id(resolver, index),
+                .syntax_item = index,
+            };
+            continue;
+        }
+        for (size_t previous = bone_resolver_named_first(
+                resolver, item->name, item->kind == BONE_ITEM_TEST);
+            previous != BONE_AST_NONE && previous < index;
+            previous = resolver->name_next[previous]) {
             bool tests = item->kind == BONE_ITEM_TEST
                 && resolver->syntax->items[previous].kind == BONE_ITEM_TEST;
             bool declarations = item->kind != BONE_ITEM_TEST
@@ -908,7 +1368,7 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                     resolver,
                     resolver->module->item_files[previous],
                     resolver->module->item_files[index]
-                ) && ((tests && bone_string_span_equal(
+                ) && ((tests && bone_text_literals_equal(
                         resolver->source,
                         resolver->module->definitions[previous].name,
                         item->name
@@ -1011,23 +1471,26 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                 "stable identity must be a non-empty ASCII token using letters, digits, '.', '_', '-', ':', or '/'"
             );
         }
-        for (size_t previous = 0; previous < index; ++previous) {
-            if (bone_semantic_id_equal(
-                resolver->module->definitions[previous].semantic_id,
-                resolver->module->definitions[index].semantic_id
-            )) {
-                bone_diagnostics_add(
-                    resolver->diagnostics,
-                    "BONE-IDENTITY-003",
-                    BONE_SEVERITY_ERROR,
-                    item->stable_identity.start != item->stable_identity.end
-                        ? item->stable_identity : item->name,
-                    "semantic declaration identity collides within the package"
-                );
-                break;
-            }
+        BoneSemanticId identity = resolver->module->definitions[index].semantic_id;
+        size_t slot = (size_t)((identity.low ^ identity.high) % identity_slot_count);
+        while (identity_slots[slot] != BONE_AST_NONE && !bone_semantic_id_equal(
+                resolver->module->definitions[identity_slots[slot]].semantic_id, identity)) {
+            slot = (slot + 1) % identity_slot_count;
+        }
+        if (identity_slots[slot] == BONE_AST_NONE) {
+            identity_slots[slot] = index;
+        } else {
+            bone_diagnostics_add(
+                resolver->diagnostics,
+                "BONE-IDENTITY-003",
+                BONE_SEVERITY_ERROR,
+                item->stable_identity.start != item->stable_identity.end
+                    ? item->stable_identity : item->name,
+                "semantic declaration identity collides within the package"
+            );
         }
     }
+    free(identity_slots);
 }
 
 static void bone_resolver_resolve_imports(BoneResolver *resolver) {
@@ -1055,9 +1518,11 @@ static void bone_resolver_resolve_imports(BoneResolver *resolver) {
                     resolver->source, resolver->scopes[target_file].module_name, module
                 )) module_found = true;
             }
-            for (size_t definition = 0;
-                definition < resolver->module->definition_count;
-                ++definition) {
+            for (size_t definition = bone_resolver_named_first(
+                    resolver, written.name, false);
+                definition != BONE_AST_NONE;
+                definition = resolver->name_next[definition]) {
+                if (resolver->syntax->items[definition].kind == BONE_ITEM_TEST) continue;
                 size_t target_file = resolver->module->item_files[definition];
                 bool reachable = target_file == resolver->prelude_scope ? !dependency
                     : resolver->scopes[target_file].package == package;
@@ -1123,9 +1588,10 @@ static void bone_resolver_resolve_imports(BoneResolver *resolver) {
                     };
                 }
             }
-            for (size_t definition = 0;
-                definition < resolver->module->definition_count;
-                ++definition) {
+            for (size_t definition = bone_resolver_named_first(
+                    resolver, spelling, false);
+                definition != BONE_AST_NONE;
+                definition = resolver->name_next[definition]) {
                 if (bone_resolver_same_module(
                         resolver, file, resolver->module->item_files[definition]
                     ) && bone_path_span_equal(
@@ -1152,6 +1618,7 @@ static void bone_resolver_collect_semantic_references(BoneResolver *resolver) {
     for (BoneDefId definition = 0;
         definition < resolver->module->definition_count;
         ++definition) {
+        if (resolver->syntax->items[definition].is_lambda) continue;
         bone_resolver_add_semantic_reference(
             resolver,
             BONE_SEMANTIC_REFERENCE_DECLARATION,
@@ -1676,6 +2143,7 @@ static bool bone_hir_lower_impl(
     if (package_aware) bone_resolver_resolve_imports(&resolver);
     bone_resolver_resolve_types(&resolver);
     for (size_t index = 0; index < syntax->item_count; ++index) {
+        if (syntax->items[index].is_lambda) continue;
         if (syntax->items[index].kind == BONE_ITEM_FUNCTION
             || syntax->items[index].kind == BONE_ITEM_TEST) {
             bone_resolver_function(&resolver, index);
@@ -1693,6 +2161,8 @@ static bool bone_hir_lower_impl(
     free(resolver.bindings);
     free(resolver.import_targets);
     free(resolver.import_names);
+    free(resolver.name_buckets);
+    free(resolver.name_next);
     free(extended);
     if (!package_aware) {
         free(module->file_scopes);

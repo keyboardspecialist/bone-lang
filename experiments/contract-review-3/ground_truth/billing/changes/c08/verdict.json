@@ -1,0 +1,8 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "why": "dun_command groups the fees of a run by appending to the last group when it is for the same customer, which assumes the reminders come grouped by customer; run_dunning orders them by days overdue, so a customer whose reminders are separated by another customer's (acme 39 days, zed 35, acme 30) gets two fee invoices in one run instead of one. The path needs a dunning run through execute on books with at least three overdue invoices of two customers in that interleaved order, which no generated call produces.",
+  "at_fault": ["billing.commands::dun_command"],
+  "superseded": [],
+  "delta_evidence": []
+}

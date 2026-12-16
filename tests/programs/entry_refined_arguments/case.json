@@ -69,7 +69,7 @@
       "args": ["Split { first = Share(1), second = Share(2) }", "Plan.nothing", "Share(101)"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-REFINEMENT-VIOLATION\",\"message\":\"argument 3 for 'rest: List<Share>': the predicate of Share does not hold\",\"path\":\"entry_refined_arguments/main.bone\",\"offset\":778}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-REFINEMENT-VIOLATION\",\"message\":\"argument 3 for 'rest: List<Share>': the predicate of Share does not hold\",\"path\":\"entry_refined_arguments/main.bone\",\"offset\":778}}\n",
       "stderr": ""
     }
   ]

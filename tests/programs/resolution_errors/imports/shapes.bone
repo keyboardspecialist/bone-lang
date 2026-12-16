@@ -1,0 +1,13 @@
+module imports.shapes
+
+public record Circle {
+    radius: Int64,
+}
+
+public record Square {
+    side: Int64,
+}
+
+record Hidden {
+    value: Int64,
+}

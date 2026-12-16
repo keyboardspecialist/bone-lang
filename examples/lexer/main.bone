@@ -1,0 +1,21 @@
+module lexer.main
+
+use lexer.count.count
+use lexer.count.report
+
+/// Lexes source, repeated copies times, and prints how many tokens of each
+/// kind it has.
+@entry
+public function launch(console: capability Console, source: Text, copies: Int64) -> ()
+effects { console.write<console> }
+requires { copies >= 1 }
+{
+    let once = to_bytes(source)
+    var input: Bytes = []
+    var copy = 0
+    while copy < copies decreases { copies - copy } {
+        input += once
+        copy += 1
+    }
+    console.write(report(count(input)))
+}

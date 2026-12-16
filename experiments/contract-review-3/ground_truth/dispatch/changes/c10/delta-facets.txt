@@ -1,0 +1,21 @@
+changed public type dispatch.geo::Point (documentation)
+changed public enum dispatch.geo::Zone (documentation)
+added public function dispatch.geo::bridges
+added public function dispatch.geo::crossing
+changed public function dispatch.geo::distance (body, documentation)
+  ensures added: result >= grid_distance(from, to)
+  ensures added: match crossing(from, to) { some(bridge) => result == magnitude(from.value.x - to.value.x) + magnitude(from.value.y - bridge) + magnitude(to.value.y - bridge) none => result == grid_distance(from, to) }
+  ensures removed: result == magnitude(from.value.x - to.value.x) + magnitude(from.value.y - to.value.y)
+  contract: changed (unknown)
+changed public function dispatch.geo::drive_minutes (documentation)
+added public function dispatch.geo::grid_distance
+added public function dispatch.geo::west_bank
+changed public function dispatch.geo::zone_of (body, documentation)
+  ensures added: grid_distance(depot, place) <= zone_limit(result)
+  ensures removed: distance(depot, place) <= zone_limit(result)
+  contract: changed (unknown)
+
+summary
+  public API: 4 added, 0 removed, 0 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 2 unknown
+  behavior: unknown (not analyzed)

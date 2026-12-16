@@ -1,0 +1,88 @@
+module programs.dropped_values
+
+// A value nothing uses is dropped: one of type (), or the result of a call
+// that passes `inout` or has effects.
+
+/// Numbers to consume, where the next one is, and what was consumed.
+record Parser {
+    tokens: List<Int64>,
+    at: Int64,
+    log: Text,
+}
+
+/// Consumes the current token, which it returns.
+function advance(p: inout Parser) -> Int64 effects { pure } {
+    let token = p.tokens[p.at]
+    p.at += 1
+    p.log = p.log + to_text(token) + " "
+    return token
+}
+
+/// Consumes the current token when it is `wanted`.
+function accept(p: inout Parser, wanted: Int64) -> Bool effects { pure } {
+    if p.at < length(p.tokens) && p.tokens[p.at] == wanted {
+        advance(inout p)
+        return true
+    }
+    return false
+}
+
+/// A `()` function that ends in a call that changes `p`.
+function skip(p: inout Parser) -> () effects { pure } {
+    advance(inout p)
+}
+
+/// A match whose value nothing uses: its arms have different types.
+function classify(p: inout Parser) -> () effects { pure } {
+    let at = p.at
+    match at {
+        7 => advance(inout p),
+        _ => skip(inout p),
+    }
+}
+
+/// Fails on a negative number.
+function checked(value: Int64) -> Int64 effects { fails<Text> } {
+    if value < 0 { fail "negative" }
+    return value
+}
+
+/// Ends in a `try` whose result is dropped.
+function consume_checked(p: inout Parser, limit: Int64) -> () effects { fails<Text> } {
+    skip(inout p)
+    try checked(limit - p.at)
+}
+
+@entry
+public function main(console: capability Console, configuration: capability Configuration)
+    -> Int64
+effects { console.write<console>, configuration.read<configuration> } {
+    var p = Parser { tokens = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], at = 0, log = "" }
+    var round = 0
+    while round < 2 decreases { 2 - round } {
+        round += 1
+        advance(inout p)
+    }
+    for _ in 0 .. 2 {
+        advance(inout p)
+    }
+    if accept(inout p, 5) {
+        accept(inout p, 6)
+    }
+    if p.at > 0 {
+        accept(inout p, 99)
+    }
+    skip(inout p)
+    classify(inout p)
+    classify(inout p)
+    if p.at == 9 { advance(inout p) } else { () }
+    try checked(p.at) recover { Text => () }
+    try consume_checked(inout p, 20) recover { Text => () }
+    try consume_checked(inout p, 0) recover {
+        Text => console.write("recovered\n")
+    }
+    configuration.read("missing")
+    console.write(p.log + "\n")
+    console.write(to_text(p.at) + "\n")
+    return 0
+}

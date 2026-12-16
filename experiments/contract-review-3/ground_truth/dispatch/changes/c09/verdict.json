@@ -1,0 +1,9 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "why": "The Vehicle invariant now admits max_liters == 0, and capacity checks go through volume_limit, but loading::fill_percent, which the change does not touch, still divides by vehicle.value.max_liters, relying on the old max_liters > 0. For any load on a vehicle loaded by weight alone, fill_percent calls round_div with divisor 0 and stops on round_div's precondition; reports::route_line calls it for every route whose load is within capacity, so the day summary (and `show summary` in the cli) stops whenever such a vehicle has a route.",
+  "at_fault": ["dispatch.fleet::Vehicle", "dispatch.loading::fill_percent", "dispatch.reports::route_line"],
+  "damage_at": ["dispatch.loading::fill_percent", "dispatch.reports::route_line", "dispatch.reports::day_summary"],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,46 @@
+module programs.refinement_predicate_calls
+
+/// A predicate may call ordinary helpers, recursive ones included: a cycle
+/// that does not pass through the predicate is measured as usual.
+type Balanced = refined Text where depth_ok(self, 0, 0)
+
+function depth_ok(text: Text, at: Int64, open: Int64) -> Bool effects { pure }
+decreases { byte_length(text) - at }
+{
+    if open < 0 {
+        return false
+    }
+    if at >= byte_length(text) {
+        return open == 0
+    }
+    let next = slice(text, at, at + 1)
+    if next == "(" {
+        return depth_ok(text, at + 1, open + 1)
+    }
+    if next == ")" {
+        return depth_ok(text, at + 1, open - 1)
+    }
+    return depth_ok(text, at + 1, open)
+}
+
+type Digit = refined Int64 where self >= 0 && self <= 9
+
+/// The predicate's helper builds values of another refined type, `Digit`,
+/// whose predicate builds nothing: no cycle.
+type Code = refined Int64 where self >= 0 && digits_of(self) <= 4
+
+function digits_of(n: Int64) -> Int64 effects { pure } decreases { n } {
+    let last = Digit(n % 10)
+    if n < 10 {
+        return 1 + last.value * 0
+    }
+    return 1 + digits_of(n / 10)
+}
+
+@entry
+public function main(console: capability Console, code: Code) -> Int64
+effects { console.write<console> } {
+    let b = Balanced("(a(b)c)")
+    console.write(b.value + " " + to_text(Code(1234).value) + " " + to_text(code.value) + "\n")
+    return 0
+}

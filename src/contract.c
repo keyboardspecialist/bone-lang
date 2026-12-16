@@ -19,9 +19,6 @@ typedef struct {
     bool depth_reported;
     bool in_loop_specification;
     bool validating_guard;
-    /* The quantifiers whose bodies enclose the expression being walked. */
-    BoneExprId quantifiers[32];
-    size_t quantifier_count;
 } BoneContractLowerer;
 
 void bone_contract_table_init(BoneContractTable *table) {
@@ -44,7 +41,7 @@ static void bone_contract_error(
 ) {
     bone_diagnostics_add(
         lowerer->diagnostics,
-        lowerer->validating_guard ? "BONE-EFFECT-010" : code,
+        code,
         BONE_SEVERITY_ERROR,
         span,
         "%s",
@@ -277,21 +274,11 @@ static void bone_contract_statements(
     BoneStatementId statement,
     bool in_old
 ) {
+    /* The parser has rejected `return`, `fail`, `panic`, `loop`, `while`,
+       `for`, `break` and `continue` in every predicate (BONE-PARSE-022);
+       the other statements that break purity are reported here. */
     while (statement != BONE_AST_NONE) {
         const BoneStatement *entry = &lowerer->syntax->statements[statement];
-        if (entry->kind == BONE_STATEMENT_FOR) {
-            bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
-                "loops are not allowed in contract or refinement predicates; "
-                "'all', 'any', 'count' and 'sum' go through a list, a map or a range");
-        }
-        if (entry->kind == BONE_STATEMENT_RETURN) {
-            bone_contract_error(
-                lowerer,
-                "BONE-CONTRACT-002",
-                entry->span,
-                "return is not allowed in a contract predicate"
-            );
-        }
         if (entry->kind == BONE_STATEMENT_ASSIGNMENT) {
             bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
                 entry->as.assignment.operator_kind == BONE_TOKEN_EQUAL
@@ -303,91 +290,67 @@ static void bone_contract_statements(
             bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
                 "mutable bindings are not allowed in contract or refinement predicates");
         }
-        if (entry->kind == BONE_STATEMENT_LOOP
-            || entry->kind == BONE_STATEMENT_WHILE
-            || entry->kind == BONE_STATEMENT_BREAK
-            || entry->kind == BONE_STATEMENT_CONTINUE) {
-            bone_contract_error(
-                lowerer,
-                "BONE-CONTRACT-002",
-                entry->span,
-                entry->kind == BONE_STATEMENT_LOOP
-                    || entry->kind == BONE_STATEMENT_WHILE
-                    ? "loops are not allowed in contract or refinement predicates"
-                    : "loop exits are not allowed in contract or refinement predicates"
-            );
-        }
-        if (entry->kind == BONE_STATEMENT_PANIC
-            || entry->kind == BONE_STATEMENT_FAIL
-            || entry->kind == BONE_STATEMENT_UNREACHABLE
-            || entry->kind == BONE_STATEMENT_REQUIRE) {
+        if (entry->kind == BONE_STATEMENT_UNREACHABLE
+            || entry->kind == BONE_STATEMENT_REQUIRE
+            || (entry->kind == BONE_STATEMENT_LET
+                && entry->as.let_statement.else_block != BONE_AST_NONE)) {
             bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
                 "termination statements are not allowed in contract, refinement, or proof predicates");
         }
-        BoneExprId value = entry->kind == BONE_STATEMENT_LOOP
-                || entry->kind == BONE_STATEMENT_WHILE
-            ? entry->as.loop_statement.body
-            : entry->kind == BONE_STATEMENT_BREAK
-                    || entry->kind == BONE_STATEMENT_CONTINUE
-                    || entry->kind == BONE_STATEMENT_UNREACHABLE
+        BoneExprId value = entry->kind == BONE_STATEMENT_UNREACHABLE
                 ? BONE_AST_NONE
             : entry->kind == BONE_STATEMENT_LET
                 || entry->kind == BONE_STATEMENT_VAR
             ? entry->as.let_statement.value
             : entry->kind == BONE_STATEMENT_ASSIGNMENT
                 ? entry->as.assignment.value
-            : entry->kind == BONE_STATEMENT_FAIL
-                ? entry->as.fail_statement.error
-            : entry->kind == BONE_STATEMENT_PANIC
-                ? entry->as.panic_statement.message
             : entry->kind == BONE_STATEMENT_REQUIRE
                 ? entry->as.require_statement.fallback_block
                 : entry->as.expression;
-        if (entry->kind == BONE_STATEMENT_WHILE) {
-            bone_contract_expression(
-                lowerer, entry->as.loop_statement.condition, in_old
-            );
-        } else if (entry->kind == BONE_STATEMENT_REQUIRE) {
+        if (entry->kind == BONE_STATEMENT_REQUIRE) {
             bone_contract_expression(
                 lowerer, entry->as.require_statement.condition, in_old
             );
         }
         if (value != BONE_AST_NONE) bone_contract_expression(lowerer, value, in_old);
+        if (entry->kind == BONE_STATEMENT_LET
+            && entry->as.let_statement.else_block != BONE_AST_NONE) {
+            bone_contract_expression(lowerer, entry->as.let_statement.else_block, in_old);
+        }
         statement = entry->next;
     }
 }
 
 /*
- * Whether `old(operand)` reads a name bound by a quantifier it is written
- * in. The snapshot is taken once, on entry, when no such name exists yet.
+ * The first name `old(operand)` reads that does not exist on entry: a local
+ * other than a parameter, bound in the contract outside the operand (by a
+ * quantifier, a block's `let` or a `match` arm). The snapshot is taken once,
+ * on entry, before any such name has a value. Names the operand binds itself
+ * are evaluated with it and are fine.
  */
-static bool bone_contract_old_reads_quantifier(
+static const BoneHirLocal *bone_contract_old_reads_later_name(
     const BoneContractLowerer *lowerer, BoneExprId operand
 ) {
     const BoneSyntaxTree *syntax = lowerer->syntax;
+    const BoneHirModule *hir = lowerer->hir;
     BoneSpan within = syntax->expressions[operand].span;
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const BoneExpr *path = &syntax->expressions[index];
         if (path->kind != BONE_EXPR_PATH || path->span.start < within.start
-            || path->span.end > within.end || index >= lowerer->hir->resolution_count) {
+            || path->span.end > within.end || index >= hir->resolution_count) {
             continue;
         }
-        BoneResolution resolution = lowerer->hir->resolutions[index];
-        if (resolution.kind != BONE_RESOLUTION_LOCAL
-            || resolution.target >= lowerer->hir->local_count
-            || lowerer->hir->locals[resolution.target].kind != BONE_LOCAL_PATTERN
-            || lowerer->hir->locals[resolution.target].syntax_id >= syntax->pattern_count) {
+        BoneResolution resolution = hir->resolutions[index];
+        if (resolution.kind != BONE_RESOLUTION_LOCAL || resolution.target >= hir->local_count) {
             continue;
         }
-        BoneSpan bound = syntax->patterns[
-            lowerer->hir->locals[resolution.target].syntax_id].span;
-        for (size_t depth = 0; depth < lowerer->quantifier_count; ++depth) {
-            BoneSpan pattern = syntax->patterns[syntax->expressions[
-                lowerer->quantifiers[depth]].as.iteration.pattern].span;
-            if (bound.start >= pattern.start && bound.end <= pattern.end) return true;
+        const BoneHirLocal *local = &hir->locals[resolution.target];
+        if (local->kind != BONE_LOCAL_PARAMETER
+            && (local->name.start < within.start || local->name.end > within.end)) {
+            return local;
         }
     }
-    return false;
+    return NULL;
 }
 
 static void bone_contract_expression(
@@ -558,11 +521,16 @@ static void bone_contract_expression(
                     "nested old expressions are not allowed"
                 );
             }
-            if (lowerer->quantifier_count != 0 && bone_contract_old_reads_quantifier(
-                    lowerer, expression->as.old_expression)) {
-                bone_contract_error(lowerer, "BONE-CONTRACT-003", expression->span,
-                    "old(...) is taken once, on entry, so it cannot read a name a "
-                    "quantifier binds; take the whole value, as in old(items)[index]");
+            const BoneHirLocal *later = bone_contract_old_reads_later_name(
+                lowerer, expression->as.old_expression);
+            if (later != NULL) {
+                bone_diagnostics_add(lowerer->diagnostics, "BONE-CONTRACT-003",
+                    BONE_SEVERITY_ERROR, expression->span,
+                    "old(...) is taken once, on entry, so it can read parameters "
+                    "but not '%.*s', which the contract binds; take old of the "
+                    "whole parameter, as in old(items)[index]",
+                    (int)(later->name.end - later->name.start),
+                    lowerer->source->text + later->name.start);
             }
             bone_contract_append_snapshot(
                 lowerer,
@@ -579,17 +547,75 @@ static void bone_contract_expression(
             if (expression->as.iteration.range_end != BONE_AST_NONE) {
                 bone_contract_expression(lowerer, expression->as.iteration.range_end, in_old);
             }
-            bool counted = lowerer->quantifier_count
-                < sizeof(lowerer->quantifiers) / sizeof(lowerer->quantifiers[0]);
-            if (counted) lowerer->quantifiers[lowerer->quantifier_count++] = expression_id;
             bone_contract_expression(lowerer, expression->as.iteration.body, in_old);
-            if (counted) --lowerer->quantifier_count;
             break;
         }
         default:
             break;
     }
     --lowerer->depth;
+}
+
+static bool bone_contract_span_within(BoneSpan inner, BoneSpan outer) {
+    return inner.start >= outer.start && inner.end <= outer.end;
+}
+
+/* Whether span lies in the predicate at outer, and not in a lambda written
+   in it. */
+static bool bone_contract_span_in(
+    const BoneSyntaxTree *syntax, BoneSpan span, BoneSpan outer
+) {
+    if (!bone_contract_span_within(span, outer)) return false;
+    for (size_t index = 0; index < syntax->expression_count; ++index) {
+        const BoneExpr *lambda = &syntax->expressions[index];
+        if (lambda->kind == BONE_EXPR_LAMBDA
+            && bone_contract_span_within(lambda->span, outer)
+            && bone_contract_span_within(span, lambda->span)) return false;
+    }
+    return true;
+}
+
+bool bone_contract_in_predicate(
+    const BoneSyntaxTree *syntax,
+    BoneSpan span,
+    BoneExprId own
+) {
+    for (size_t arm = 0; arm < syntax->match_arm_count; ++arm) {
+        BoneExprId guard = syntax->match_arms[arm].guard;
+        if (guard < syntax->expression_count && guard != own
+            && bone_contract_span_in(syntax, span, syntax->expressions[guard].span)) return true;
+    }
+    for (size_t index = 0; index < syntax->contract_condition_count; ++index) {
+        BoneExprId parts[2] = {
+            syntax->contract_conditions[index].expression,
+            syntax->contract_conditions[index].error,
+        };
+        for (size_t part = 0; part < 2; ++part) {
+            if (parts[part] < syntax->expression_count && bone_contract_span_in(
+                    syntax, span, syntax->expressions[parts[part]].span)) return true;
+        }
+    }
+    for (size_t index = 0; index < syntax->expression_count; ++index) {
+        const BoneExpr *outer = &syntax->expressions[index];
+        if (outer->kind == BONE_EXPR_ITERATION
+            && outer->as.iteration.kind != BONE_ITERATION_FOR
+            && outer->as.iteration.body < syntax->expression_count
+            && outer->as.iteration.body != own
+            && bone_contract_span_in(syntax, span,
+                syntax->expressions[outer->as.iteration.body].span)) return true;
+    }
+    for (size_t index = 0; index < syntax->statement_count; ++index) {
+        const BoneStatement *loop = &syntax->statements[index];
+        if (loop->kind != BONE_STATEMENT_LOOP && loop->kind != BONE_STATEMENT_WHILE) continue;
+        if (loop->as.loop_statement.decreases < syntax->expression_count
+            && bone_contract_span_in(syntax, span,
+                syntax->expressions[loop->as.loop_statement.decreases].span)) return true;
+        if (loop->as.loop_statement.invariant_span.end > loop->as.loop_statement.invariant_span.start
+            && bone_contract_span_in(syntax, span, loop->as.loop_statement.invariant_span)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool bone_contract_validate_guard(
@@ -705,23 +731,6 @@ static void bone_contract_lower_loops(BoneContractLowerer *lowerer) {
         ++statement) {
         const BoneStatement *loop = &lowerer->syntax->statements[statement];
         if (loop->kind != BONE_STATEMENT_LOOP && loop->kind != BONE_STATEMENT_WHILE) continue;
-        bool in_predicate = false;
-        for (size_t condition = 0; !in_predicate
-            && condition < lowerer->syntax->contract_condition_count; ++condition) {
-            BoneExprId parts[2] = {
-                lowerer->syntax->contract_conditions[condition].expression,
-                lowerer->syntax->contract_conditions[condition].error,
-            };
-            for (size_t part = 0; part < 2; ++part) {
-                in_predicate = in_predicate
-                    || (parts[part] < lowerer->syntax->expression_count
-                        && lowerer->syntax->expressions[parts[part]].span.start
-                            <= loop->span.start
-                        && lowerer->syntax->expressions[parts[part]].span.end
-                            >= loop->span.end);
-            }
-        }
-        if (in_predicate) continue;
         const BoneLoopFact *fact = &lowerer->types->loop_facts[statement];
         if (fact->reachable_backedge
             && loop->as.loop_statement.decreases == BONE_AST_NONE

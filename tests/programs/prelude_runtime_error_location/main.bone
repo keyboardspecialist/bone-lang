@@ -1,0 +1,32 @@
+module programs.prelude_runtime_error_location
+
+// A runtime error in the prelude's own code is reported at the program's call
+// that entered the prelude, never at a line of the prelude.
+
+function ordered(values: List<Int64>, offset: Int64) -> List<Int64> effects { pure } {
+    return sort_by(values, function(a: Int64, b: Int64) -> Bool { a + offset < b })
+}
+
+function by_magnitude(values: List<Int64>) -> List<Int64> effects { pure } {
+    return sort_by(values, function(a: Int64, b: Int64) -> Bool { abs(a) < abs(b) })
+}
+
+@entry
+public function main(console: capability Console, mode: Text, value: Int64) -> ()
+effects { console.write<console> } {
+    if mode == "pad" {
+        console.write(pad_start("7", value, "0") + "\n")
+    }
+    if mode == "abs" {
+        console.write(to_text(abs(value)) + "\n")
+    }
+    if mode == "sort" {
+        console.write(to_text(length(ordered([3, 1, 2], value))) + "\n")
+    }
+    if mode == "callback" {
+        console.write(to_text(length(by_magnitude([3, value, 2]))) + "\n")
+    }
+    if mode == "fill" {
+        console.write(pad_start("7", value, "00") + "\n")
+    }
+}

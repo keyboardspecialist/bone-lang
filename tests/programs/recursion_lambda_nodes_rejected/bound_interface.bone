@@ -1,0 +1,32 @@
+module programs.recursion_lambda_nodes_rejected.bound_interface
+
+/// Taken through an interface, the operation names every operation with a
+/// body that implements it.
+capability Step {
+    function step(n: Int64) -> Int64 effects { pure }
+}
+
+capability Back: Step {
+    function step(n: Int64) -> Int64 effects { pure } {
+        if n <= 0 { return 0 }
+        return drive(n - 1)
+    }
+}
+
+function apply(f: function(Int64) -> Int64 effects { pure }, n: Int64) -> Int64 effects { pure } {
+    return f(n)
+}
+
+function run(stepper: capability Step, n: Int64) -> Int64 effects { pure } {
+    return apply(stepper.step, n)
+}
+
+function drive(n: Int64) -> Int64 effects { pure } {
+    let back = Back {}
+    return run(back, n)
+}
+
+@entry
+public function launch() -> Int64 effects { pure } {
+    return drive(3)
+}

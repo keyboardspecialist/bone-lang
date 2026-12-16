@@ -1,0 +1,9 @@
+module documented.main
+
+/// Halves a value, rounding toward zero.
+public function half(value: Int64) -> Int64
+effects { pure }
+{
+    let halved = value / 2
+    return halved
+}

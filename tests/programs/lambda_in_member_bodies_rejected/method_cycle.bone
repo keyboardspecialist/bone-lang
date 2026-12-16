@@ -1,0 +1,25 @@
+module programs.lambda_in_member_bodies_rejected.method_cycle
+
+/// The same in an implementation method, reported at the method.
+record Box {
+    run: function(Box, Int64) -> Int64 effects { pure },
+}
+
+trait Run {
+    function run_with(self: Self, n: Int64) -> Int64 effects { pure }
+}
+
+record Runner {}
+
+implementation Run for Runner {
+    function run_with(self: Self, n: Int64) -> Int64 effects { pure } {
+        let l = Box { run = function(x: Box, k: Int64) -> Int64 { x.run(x, k) } }
+        return l.run(l, n)
+    }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    let runner = Runner {}
+    return runner.run_with(5)
+}

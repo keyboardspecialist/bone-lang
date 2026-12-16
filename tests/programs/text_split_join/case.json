@@ -1,0 +1,18 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "pieces",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "empty_separator",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_split_join/main.bone:15:28: requires contract was not satisfied\n"
+    }
+  ]
+}

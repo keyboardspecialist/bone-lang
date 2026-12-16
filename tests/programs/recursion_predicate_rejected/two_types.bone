@@ -1,0 +1,12 @@
+module programs.recursion_predicate_rejected.two_types
+
+/// Each predicate constructs a value of the other type: one cycle through
+/// both predicates, reported at each type.
+type Odd = refined Int64 where self <= 0 || Even(self - 1).value >= 0
+
+type Even = refined Int64 where self <= 0 || Odd(self - 1).value >= 0
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return Odd(3).value
+}

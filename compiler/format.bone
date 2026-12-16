@@ -1,0 +1,846 @@
+module format
+
+use lexer.{Diagnostic, Kind, Token, is_keyword, is_trivia, is_word, lex}
+use parser.parse
+use syntax.{
+    Arm,
+    Block,
+    Declaration,
+    Effect,
+    Expr,
+    Field,
+    File,
+    Function,
+    GenericParameter,
+    Header,
+    LoopClauses,
+    Pattern,
+    Span,
+    Statement,
+    Type,
+    expr_span,
+    pattern_span,
+    type_span,
+}
+
+/// What the syntax tree says about each significant token of a source that
+/// its kind alone does not, which is what `bone fmt` needs beyond the tokens
+/// (`src/formatter.c`). Each list has one entry per significant token.
+record Facts {
+    /// The significant tokens, `eof` last.
+    tokens: List<Token>,
+    /// The closing delimiter of a list that admits a trailing comma.
+    list_end: List<Bool>,
+    /// The `[` of a list or map, rather than of an index.
+    collection: List<Bool>,
+    /// The first token of the pattern of a `for` or quantifier header, set
+    /// off from the word before it: `for (k, v) in m`, `all (k, v) in m`.
+    header_pattern: List<Bool>,
+    /// A `-` that negates, or that begins an integer pattern.
+    negation: List<Bool>,
+    /// A `!` that negates.
+    inversion: List<Bool>,
+    /// A `<` or `>` that compares, rather than delimits type arguments.
+    comparison: List<Bool>,
+}
+
+function falses(count: Int64) -> List<Bool> effects { pure } {
+    var flags: List<Bool> = []
+    var index = 0
+    while index < count decreases { count - index } {
+        flags += [false]
+        index += 1
+    }
+    return flags
+}
+
+/// The index of the first significant token that starts at or after offset.
+function index_at(f: Facts, offset: Int64) -> Int64 effects { pure } {
+    return position(f.tokens, offset)
+}
+
+/// The index of the first of tokens that starts at or after offset, or the
+/// last index.
+function position(tokens: List<Token>, offset: Int64) -> Int64 effects { pure } {
+    var low = 0
+    var high = length(tokens) - 1
+    while low < high decreases { high - low } {
+        let middle = low + (high - low) / 2
+        if tokens[middle].start < offset { low = middle + 1 } else { high = middle }
+    }
+    return low
+}
+
+/// Records the closing delimiter of a list whose last item ends at end: the
+/// next token, or the one after it when that is a trailing comma.
+function close_list(f: inout Facts, end: Int64) -> () effects { pure } {
+    var index = index_at(f, end)
+    if f.tokens[index].kind == Kind.comma { index += 1 }
+    f.list_end[index] = true
+}
+
+/// The end of the last of spans, or none.
+function last_end(spans: List<Span>) -> Option<Int64> effects { pure } {
+    if length(spans) == 0 { return Option.none }
+    return Option.some(spans[length(spans) - 1].end)
+}
+
+function close_after(f: inout Facts, end: Option<Int64>) -> () effects { pure } {
+    match end {
+        some(offset) => close_list(inout f, offset)
+        none => ()
+    }
+}
+
+function mark_collection(f: inout Facts, offset: Int64) -> () effects { pure } {
+    f.collection[index_at(f, offset)] = true
+}
+
+function type_ends(types: List<Type>) -> List<Span> effects { pure } {
+    return map(types, function(written: Type) -> Span effects { pure } { type_span(written) })
+}
+
+function expr_ends(expressions: List<Expr>) -> List<Span> effects { pure } {
+    return map(expressions, function(e: Expr) -> Span effects { pure } { expr_span(e) })
+}
+
+function pattern_ends(patterns: List<Pattern>) -> List<Span> effects { pure } {
+    return map(patterns, function(e: Pattern) -> Span effects { pure } { pattern_span(e) })
+}
+
+// The walk over the tree, in which every list, collection, negation and
+// comparison adds its facts.
+
+function walk_type(f: inout Facts, written: Type) -> () effects { pure } {
+    match written {
+        named(_, _, _, arguments) => {
+            for argument in arguments { walk_type(inout f, argument) }
+            close_after(inout f, last_end(type_ends(arguments)))
+        }
+        unit(_) | error(_) => ()
+        tuple(_, elements) => {
+            for element in elements { walk_type(inout f, element) }
+            close_after(inout f, last_end(type_ends(elements)))
+        }
+        parenthesized(_, inner) => walk_type(inout f, inner)
+        function_type(_, parameters, result, row) => {
+            var ends: List<Span> = []
+            for (_, parameter) in parameters {
+                walk_type(inout f, parameter)
+                ends += [type_span(parameter)]
+            }
+            close_after(inout f, last_end(ends))
+            walk_type(inout f, result)
+            match row {
+                listed(entries) => walk_effects(inout f, entries)
+                parameter(_) => ()
+            }
+        }
+    }
+}
+
+function walk_effects(f: inout Facts, entries: List<Effect>) -> () effects { pure } {
+    for entry in entries {
+        match entry {
+            fails_effect(_, failure) => walk_type(inout f, failure)
+            _ => ()
+        }
+    }
+}
+
+function walk_pattern(f: inout Facts, pattern: Pattern) -> () effects { pure } {
+    match pattern {
+        integer(span) => { f.negation[index_at(f, span.start)] = true }
+        range(_, low, high) => {
+            f.negation[index_at(f, low.start)] = true
+            f.negation[index_at(f, high.start)] = true
+        }
+        variant(_, _, payload) => {
+            match payload {
+                some(elements) => {
+                    for element in elements { walk_pattern(inout f, element) }
+                    close_after(inout f, last_end(pattern_ends(elements)))
+                }
+                none => ()
+            }
+        }
+        record_pattern(_, _, fields) => {
+            var ends: List<Span> = []
+            for field in fields {
+                match field.pattern {
+                    some(inner) => {
+                        walk_pattern(inout f, inner)
+                        ends += [pattern_span(inner)]
+                    }
+                    none => { ends += [field.name] }
+                }
+            }
+            close_after(inout f, last_end(ends))
+        }
+        tuple(_, elements) => {
+            for element in elements { walk_pattern(inout f, element) }
+            close_after(inout f, last_end(pattern_ends(elements)))
+        }
+        alternatives(_, alternatives) => {
+            for alternative in alternatives { walk_pattern(inout f, alternative) }
+        }
+        typed(_, _, written) => walk_type(inout f, written)
+        _ => ()
+    }
+}
+
+function walk_expressions(f: inout Facts, expressions: List<Expr>) -> () effects { pure } {
+    for expression in expressions { walk_expr(inout f, expression) }
+}
+
+function walk_option(f: inout Facts, expression: Option<Expr>) -> () effects { pure } {
+    match expression {
+        some(inner) => walk_expr(inout f, inner)
+        none => ()
+    }
+}
+
+function walk_expr(f: inout Facts, expression: Expr) -> () effects { pure } {
+    match expression {
+        old(_, operand) => walk_expr(inout f, operand)
+        unary(span, operator, operand) => {
+            if operator == Kind.minus {
+                f.negation[index_at(f, span.start)] = true
+            } else if operator == Kind.bang {
+                f.inversion[index_at(f, span.start)] = true
+            }
+            walk_expr(inout f, operand)
+        }
+        binary(_, operator, left, right) => {
+            walk_expr(inout f, left)
+            walk_expr(inout f, right)
+            if operator is less | greater {
+                // The operator is the first token of its kind between the
+                // operands.
+                var index = index_at(f, expr_span(left).end)
+                while f.tokens[index].kind != operator decreases { length(f.tokens) - index } {
+                    index += 1
+                }
+                f.comparison[index] = true
+            }
+        }
+        is_test(_, value, pattern) => {
+            walk_expr(inout f, value)
+            walk_pattern(inout f, pattern)
+        }
+        call(_, callee, arguments, _) => {
+            walk_expr(inout f, callee)
+            var ends: List<Span> = []
+            for argument in arguments {
+                walk_expr(inout f, argument.value)
+                ends += [expr_span(argument.value)]
+            }
+            close_after(inout f, last_end(ends))
+        }
+        index(_, base, offset) => {
+            walk_expr(inout f, base)
+            walk_expr(inout f, offset)
+        }
+        field(_, base, _) => walk_expr(inout f, base)
+        type_application(_, base, arguments) => {
+            walk_expr(inout f, base)
+            for argument in arguments { walk_type(inout f, argument) }
+            close_after(inout f, last_end(type_ends(arguments)))
+        }
+        tuple(_, elements) => {
+            walk_expressions(inout f, elements)
+            close_after(inout f, last_end(expr_ends(elements)))
+        }
+        parenthesized(_, inner) => walk_expr(inout f, inner)
+        record_literal(_, type_name, fields) => {
+            walk_expr(inout f, type_name)
+            var ends: List<Span> = []
+            for field in fields {
+                walk_option(inout f, field.value)
+                ends += [match field.value { some(value) => expr_span(value), none => field.name }]
+            }
+            close_after(inout f, last_end(ends))
+        }
+        update(_, base, fields) => {
+            walk_expr(inout f, base)
+            var ends: List<Span> = []
+            for field in fields {
+                walk_option(inout f, field.value)
+                ends += [match field.value { some(value) => expr_span(value), none => field.name }]
+            }
+            close_after(inout f, last_end(ends))
+        }
+        list(span, elements) => {
+            mark_collection(inout f, span.start)
+            walk_expressions(inout f, elements)
+            close_after(inout f, last_end(expr_ends(elements)))
+        }
+        map(span, entries) => {
+            mark_collection(inout f, span.start)
+            var ends: List<Span> = []
+            for (key, value) in entries {
+                walk_expr(inout f, key)
+                walk_expr(inout f, value)
+                ends += [expr_span(value)]
+            }
+            close_after(inout f, last_end(ends))
+        }
+        block(inner) => walk_block(inout f, inner)
+        conditional(_, condition, then_block, else_branch) => {
+            walk_expr(inout f, condition)
+            walk_block(inout f, then_block)
+            walk_option(inout f, else_branch)
+        }
+        match_expr(_, value, arms) => {
+            walk_expr(inout f, value)
+            walk_arms(inout f, arms)
+        }
+        quantified(_, _, loop_header) => walk_header(inout f, loop_header)
+        try_expr(_, operation, recovery) => {
+            walk_expr(inout f, operation)
+            match recovery {
+                some(arms) => walk_arms(inout f, arms)
+                none => ()
+            }
+        }
+        lambda(_, parameters, result, row, body) => {
+            var ends: List<Span> = []
+            for parameter in parameters {
+                walk_type(inout f, parameter.written)
+                ends += [type_span(parameter.written)]
+            }
+            close_after(inout f, last_end(ends))
+            walk_type(inout f, result)
+            match row {
+                some(entries) => walk_effects(inout f, entries)
+                none => ()
+            }
+            walk_block(inout f, body)
+        }
+        _ => ()
+    }
+}
+
+function walk_arms(f: inout Facts, arms: List<Arm>) -> () effects { pure } {
+    for arm in arms {
+        walk_pattern(inout f, arm.pattern)
+        walk_option(inout f, arm.guard)
+        walk_expr(inout f, arm.value)
+    }
+}
+
+function walk_header(f: inout Facts, loop_header: Header) -> () effects { pure } {
+    f.header_pattern[index_at(f, pattern_span(loop_header.pattern).start)] = true
+    walk_pattern(inout f, loop_header.pattern)
+    walk_expr(inout f, loop_header.source)
+    walk_option(inout f, loop_header.range_end)
+    walk_block(inout f, loop_header.body)
+}
+
+function walk_block(f: inout Facts, block: Block) -> () effects { pure } {
+    for statement in block.statements { walk_statement(inout f, statement) }
+}
+
+function walk_else(f: inout Facts, else_block: Option<Block>) -> () effects { pure } {
+    match else_block {
+        some(inner) => walk_block(inout f, inner)
+        none => ()
+    }
+}
+
+function walk_annotation(f: inout Facts, annotation: Option<Type>) -> () effects { pure } {
+    match annotation {
+        some(written) => walk_type(inout f, written)
+        none => ()
+    }
+}
+
+function walk_clauses(f: inout Facts, clauses: LoopClauses) -> () effects { pure } {
+    match clauses.invariants {
+        some(conditions) => walk_expressions(inout f, conditions)
+        none => ()
+    }
+    walk_option(inout f, clauses.measure)
+}
+
+function walk_statement(f: inout Facts, statement: Statement) -> () effects { pure } {
+    match statement {
+        let_binding(_, pattern, annotation, value, else_block) => {
+            walk_pattern(inout f, pattern)
+            walk_annotation(inout f, annotation)
+            walk_expr(inout f, value)
+            walk_else(inout f, else_block)
+        }
+        var_binding(_, _, annotation, value, else_block) => {
+            walk_annotation(inout f, annotation)
+            walk_expr(inout f, value)
+            walk_else(inout f, else_block)
+        }
+        assignment(_, _, target, value) => {
+            walk_expr(inout f, target)
+            walk_expr(inout f, value)
+        }
+        return_statement(_, value) | panic_statement(_, value) | fail_statement(_, value) => {
+            walk_expr(inout f, value)
+        }
+        expression(value) => walk_expr(inout f, value)
+        while_loop(_, condition, clauses, body) => {
+            walk_expr(inout f, condition)
+            walk_clauses(inout f, clauses)
+            walk_block(inout f, body)
+        }
+        loop_forever(_, clauses, body) => {
+            walk_clauses(inout f, clauses)
+            walk_block(inout f, body)
+        }
+        for_loop(_, loop_header) => walk_header(inout f, loop_header)
+        require_statement(_, condition, else_block) => {
+            walk_expr(inout f, condition)
+            walk_block(inout f, else_block)
+        }
+        _ => ()
+    }
+}
+
+function walk_generics(f: inout Facts, generics: List<GenericParameter>) -> () effects { pure } {
+    close_after(inout f, last_end(map(generics, function(g: GenericParameter) -> Span effects { pure } {
+        match g.bound { some(bound) => bound, none => g.name }
+    })))
+}
+
+function walk_function(f: inout Facts, declared: Function) -> () effects { pure } {
+    walk_generics(inout f, declared.generics)
+    var ends: List<Span> = []
+    for parameter in declared.parameters {
+        walk_type(inout f, parameter.written)
+        ends += [type_span(parameter.written)]
+    }
+    close_after(inout f, last_end(ends))
+    walk_type(inout f, declared.result)
+    for clause in declared.clauses {
+        match clause {
+            effect_row(_, entries) => walk_effects(inout f, entries)
+            precondition(_, conditions) | postcondition(_, conditions) => {
+                walk_expressions(inout f, conditions)
+            }
+            failure(_, lines) => {
+                for line in lines {
+                    match line {
+                        guard(failure, condition) => {
+                            walk_expr(inout f, failure)
+                            walk_expr(inout f, condition)
+                        }
+                        error_pattern(pattern) => walk_pattern(inout f, pattern)
+                    }
+                }
+            }
+            measure(_, measure) => walk_expr(inout f, measure)
+            authority(_, _) => ()
+        }
+    }
+    match declared.body {
+        some(body) => walk_block(inout f, body)
+        none => ()
+    }
+}
+
+function walk_fields(f: inout Facts, fields: List<Field>) -> () effects { pure } {
+    var ends: List<Span> = []
+    for field in fields {
+        walk_type(inout f, field.written)
+        ends += [type_span(field.written)]
+    }
+    close_after(inout f, last_end(ends))
+}
+
+function walk_declaration(f: inout Facts, declaration: Declaration) -> () effects { pure } {
+    match declaration.item {
+        record_item(_, generics, fields) => {
+            walk_generics(inout f, generics)
+            walk_fields(inout f, fields)
+        }
+        enum_item(_, generics, variants) => {
+            walk_generics(inout f, generics)
+            var ends: List<Span> = []
+            for variant in variants {
+                match variant.fields {
+                    some(fields) => {
+                        walk_fields(inout f, fields)
+                        // The variant ends with the `)` after its fields.
+                        var closing = index_at(f, variant.name.end) + 1
+                        if length(fields) != 0 {
+                            closing = index_at(f, type_span(fields[length(fields) - 1].written).end)
+                            if f.tokens[closing].kind == Kind.comma { closing += 1 }
+                        }
+                        ends += [Span { start = variant.name.start, end = f.tokens[closing].end }]
+                    }
+                    none => { ends += [variant.name] }
+                }
+            }
+            close_after(inout f, last_end(ends))
+        }
+        type_item(_, generics, definition) => {
+            walk_generics(inout f, generics)
+            match definition {
+                distinct_type(representation) => walk_type(inout f, representation)
+                refined_type(representation, predicate, error) => {
+                    walk_type(inout f, representation)
+                    walk_expr(inout f, predicate)
+                    walk_option(inout f, error)
+                }
+            }
+        }
+        intrinsic_type(_, generics) => walk_generics(inout f, generics)
+        capability_item(_, _, source, operations) => {
+            match source {
+                some(parameter) => walk_type(inout f, parameter.written)
+                none => ()
+            }
+            for operation in operations { walk_function(inout f, operation) }
+        }
+        trait_item(_, methods) => {
+            for method in methods { walk_function(inout f, method) }
+        }
+        implementation_item(_, target, methods) => {
+            walk_type(inout f, target)
+            for method in methods { walk_function(inout f, method) }
+        }
+        function_item(declared) => walk_function(inout f, declared)
+        test_item(_, body) => walk_expr(inout f, body)
+    }
+}
+
+/// The facts of a parsed file.
+function facts(tokens: List<Token>, file: File) -> Facts effects { pure } {
+    var significant: List<Token> = filter(tokens, function(token: Token) -> Bool effects { pure } {
+        !is_trivia(token.kind)
+    })
+    let end = if length(tokens) == 0 { 0 } else { tokens[length(tokens) - 1].end }
+    significant += [Token { kind = Kind.eof, start = end, end = end }]
+    let count = length(significant)
+    var f = Facts {
+        tokens = significant,
+        list_end = falses(count),
+        collection = falses(count),
+        header_pattern = falses(count),
+        negation = falses(count),
+        inversion = falses(count),
+        comparison = falses(count),
+    }
+    for import in file.imports {
+        match import.group {
+            some(names) => close_after(inout f, last_end(names))
+            none => ()
+        }
+    }
+    for declaration in file.declarations { walk_declaration(inout f, declaration) }
+    return f
+}
+
+// Import groups.
+
+/// Whether the name at left comes no later than the one at right in byte
+/// order.
+function names_ordered(source: Bytes, left: Span, right: Span) -> Bool effects { pure } {
+    return slice(source, left.start, left.end) <= slice(source, right.start, right.end)
+}
+
+/// The source with the names of every import group in byte order, each name
+/// in the place of the one it replaces. A group with a comment in it stays
+/// as written.
+function sort_imports(source: Bytes, tokens: List<Token>, file: File) -> Bytes effects { pure } {
+    var sorted: Bytes = []
+    var cursor = 0
+    for import in file.imports {
+        let some(group) = import.group else { continue }
+        // From the `{` before the first name to the `}` after the last.
+        var opening = position(tokens, group[0].start)
+        while tokens[opening].kind != Kind.left_brace decreases { opening } { opening -= 1 }
+        var closing = position(tokens, group[length(group) - 1].end)
+        while tokens[closing].kind != Kind.right_brace decreases { length(tokens) - closing } {
+            closing += 1
+        }
+        var commented = false
+        var index = opening
+        while length(group) > 1 && index < closing decreases { closing - index } {
+            if tokens[index].kind is line_comment | block_comment { commented = true }
+            index += 1
+        }
+        var names: List<Span> = []
+        for name in group {
+            names += [name]
+            if !commented {
+                var place = length(names) - 1
+                while place != 0 && !names_ordered(source, names[place - 1], name)
+                decreases { place } {
+                    names[place] = names[place - 1]
+                    place -= 1
+                }
+                names[place] = name
+            }
+        }
+        index = 0
+        for slot in group {
+            let name = names[index]
+            sorted += slice(source, cursor, slot.start)
+            sorted += slice(source, name.start, name.end)
+            cursor = slot.end
+            index += 1
+        }
+    }
+    sorted += slice(source, cursor, length(source))
+    return sorted
+}
+
+// Rendering, as `src/formatter.c` renders: the tokens in order, layout
+// replaced.
+
+function is_binary(kind: Kind) -> Bool effects { pure } {
+    return kind is less_equal | greater_equal | equal | equal_equal | bang_equal | plus | minus
+        | star | slash | percent | plus_equal | minus_equal | star_equal | slash_equal
+        | percent_equal | amp_amp | pipe_pipe | arrow | fat_arrow | dot_dot | dot_dot_equal | pipe
+}
+
+function is_opening(kind: Kind) -> Bool effects { pure } {
+    return kind is left_paren | left_bracket
+}
+
+function is_closing(kind: Kind) -> Bool effects { pure } {
+    return kind is right_paren | right_bracket
+}
+
+/// What a `<` or `>` is.
+enum Angle { neither, delimiter, comparison }
+
+function is_comment(kind: Kind) -> Bool effects { pure } {
+    return kind is line_comment | block_comment
+}
+
+/// Whether a token is a binary operator: what a line that continues an
+/// expression begins or ends with.
+function is_operator(kind: Kind, angle: Angle, unary: Bool) -> Bool effects { pure } {
+    if angle == Angle.comparison { return true }
+    if kind == Kind.is_ { return true }
+    return is_binary(kind) && !unary
+}
+
+/// Whether a space separates two tokens on a line.
+function needs_space(previous: Kind, current: Kind, previous_angle: Angle, current_angle: Angle,
+    previous_unary: Bool, current_unary: Bool) -> Bool effects { pure } {
+    if is_comment(current) || is_comment(previous) { return true }
+    if previous_angle == Angle.comparison || current_angle == Angle.comparison { return true }
+    if current_angle == Angle.delimiter
+        || (previous_angle == Angle.delimiter && previous == Kind.less) { return false }
+    if previous_angle == Angle.delimiter && previous == Kind.greater && is_word(current) {
+        return true
+    }
+    if current is comma | dot | colon || is_closing(current) { return false }
+    if previous is dot | at || is_opening(previous) { return false }
+    if previous is comma | colon || (is_binary(previous) && !previous_unary)
+        || (is_binary(current) && !current_unary) { return true }
+    if current_unary && is_word(previous) { return true }
+    if previous_unary { return false }
+    if previous == Kind.left_brace { return current != Kind.right_brace }
+    if current == Kind.right_brace { return previous != Kind.left_brace }
+    if previous == Kind.right_brace && is_word(current) { return true }
+    if is_closing(previous) && is_word(current) { return true }
+    // Only a callee, a function type or `panic`, whose message reads as an
+    // argument, is followed directly by its parenthesis.
+    if current == Kind.left_paren && is_keyword(previous) && !(previous is function_ | panic_) {
+        return true
+    }
+    if current == Kind.left_brace { return true }
+    return is_word(previous) && is_word(current)
+}
+
+/// A bracket still open: the output line it was opened on, whether that line
+/// continues an expression, and whether the bracket's contents begin on that
+/// line.
+record Opening { line: Int64, continues: Bool, hanging: Bool }
+
+/// The output so far, as pieces, and how many line breaks end it.
+record Writer { pieces: List<Bytes>, empty: Bool, newlines: Int64 }
+
+function write(w: inout Writer, piece: Bytes) -> () effects { pure } {
+    if length(piece) == 0 { return () }
+    w.pieces += [piece]
+    w.empty = false
+    w.newlines = 0
+}
+
+function at_line_start(w: Writer) -> Bool effects { pure } {
+    return w.empty || w.newlines != 0
+}
+
+/// Ends the line with up to two line breaks in all, counting those already
+/// written.
+function line_breaks(w: inout Writer, count: Int64) -> () effects { pure } {
+    let wanted = if count > 2 { 2 } else { count }
+    while w.newlines < wanted decreases { wanted - w.newlines } {
+        w.pieces += [to_bytes("\n")]
+        w.empty = false
+        w.newlines += 1
+    }
+}
+
+/// The formatted source: the significant tokens and comments of source with
+/// the layout `bone fmt` gives them.
+function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects { pure } {
+    let count = length(f.tokens)
+    // Trailing commas: a list whose closing delimiter is on a later line than
+    // its last item ends with a comma after the item; no other list does.
+    var dropped = falses(count)
+    var comma_after = falses(count)
+    var closing = 0
+    while closing < count decreases { count - closing } {
+        if f.list_end[closing] {
+            var last = closing - 1
+            if f.tokens[last].kind == Kind.comma {
+                dropped[last] = true
+                last -= 1
+            }
+            let between = slice(source, f.tokens[last].end, f.tokens[closing].start)
+            if find(between, to_bytes("\n")) is some(_) { comma_after[last] = true }
+        }
+        closing += 1
+    }
+
+    var w = Writer { pieces = [], empty = true, newlines = 0 }
+    // The brackets open. A line is indented once for each earlier line that
+    // opened a bracket still open, and once more for each of those lines that
+    // is a continuation. A line that continues an expression, by beginning
+    // with a binary operator or following a line that ends with one, is
+    // indented once more itself, unless the innermost bracket open has
+    // contents on its first line: there the bracket's indentation already
+    // sets the line off. A line that begins by closing a bracket is indented
+    // as the line that opened it, and the brackets it opens count as opened
+    // on that line, so the arm after `} else {` is indented as the arm after
+    // `h(if c {` is.
+    var open: List<Opening> = []
+    var open_count = 0
+    var line = 0
+    // The line that brackets opened on the current line count as opened on.
+    var line_group = 0
+    var line_continues = false
+    var pending = 0
+    // Whether the last token that is not a comment is a binary operator, so
+    // that the next line continues its expression.
+    var previous_operator = false
+    var have_previous = false
+    var previous_unary = false
+    var previous_angle = Angle.neither
+    var previous = Kind.eof
+    var in_import_group = false
+    var significant = 0
+    for token in tokens {
+        if token.kind == Kind.whitespace { continue }
+        if token.kind == Kind.newline {
+            pending += 1
+            continue
+        }
+        let index = significant
+        let counted = !is_comment(token.kind)
+        if counted { significant += 1 }
+        if counted && dropped[index] { continue }
+        let current_unary = counted && (token.kind == Kind.minus && f.negation[index]
+            || token.kind == Kind.bang && f.inversion[index])
+        let current_angle = if !counted || !(token.kind is less | greater) {
+            Angle.neither
+        } else if f.comparison[index] {
+            Angle.comparison
+        } else {
+            Angle.delimiter
+        }
+        if pending != 0 {
+            line_breaks(inout w, pending)
+            line += 1
+            line_group = line
+        } else if have_previous && !at_line_start(w)
+            && !(in_import_group && (previous == Kind.left_brace || token.kind == Kind.right_brace))
+            && (needs_space(previous, token.kind, previous_angle, current_angle, previous_unary,
+                current_unary)
+                || (is_word(previous) && counted && token.kind == Kind.left_bracket
+                    && f.collection[index])
+                || (is_word(previous) && counted && token.kind == Kind.left_paren
+                    && f.header_pattern[index])) {
+            write(inout w, to_bytes(" "))
+        }
+        let closer = token.kind is right_brace | right_paren | right_bracket
+        let operator = is_operator(token.kind, current_angle, current_unary)
+        if at_line_start(w) {
+            // A closing bracket goes back to the line that opened it.
+            var limit = open_count
+            var depth = 0
+            line_continues = !closer && (operator || previous_operator)
+                && !(open_count != 0 && open[open_count - 1].hanging)
+            if line_continues { depth += 1 }
+            if closer && limit != 0 {
+                limit -= 1
+                let opened = open[limit].line
+                line_group = opened
+                if open[limit].continues { depth += 1 }
+                while limit != 0 && open[limit - 1].line == opened decreases { limit } {
+                    limit -= 1
+                }
+            }
+            var entry = 0
+            while entry < limit decreases { limit - entry } {
+                if entry == 0 || open[entry].line != open[entry - 1].line {
+                    depth += if open[entry].continues { 2 } else { 1 }
+                }
+                entry += 1
+            }
+            var indent = ""
+            var level = 0
+            while level < depth decreases { depth - level } {
+                indent += "    "
+                level += 1
+            }
+            write(inout w, to_bytes(indent))
+        }
+        write(inout w, slice(source, token.start, token.end))
+        if token.kind == Kind.left_brace && previous == Kind.dot {
+            in_import_group = true
+        } else if token.kind == Kind.right_brace {
+            in_import_group = false
+        }
+        if counted && open_count != 0 && open[open_count - 1].line == line_group {
+            open[open_count - 1].hanging = true
+        }
+        if token.kind is left_brace | left_paren | left_bracket {
+            let opening = Opening { line = line_group, continues = line_continues, hanging = false }
+            if open_count < length(open) { open[open_count] = opening } else { open += [opening] }
+            open_count += 1
+        } else if closer && open_count != 0 {
+            open_count -= 1
+        }
+        if counted { previous_operator = operator }
+        previous = token.kind
+        previous_angle = current_angle
+        previous_unary = current_unary
+        if counted && comma_after[index] {
+            write(inout w, to_bytes(","))
+            previous = Kind.comma
+            previous_operator = false
+            previous_angle = Angle.neither
+            previous_unary = false
+        }
+        have_previous = true
+        pending = 0
+    }
+    line_breaks(inout w, 1)
+    var output: Bytes = []
+    for piece in w.pieces { output += piece }
+    return output
+}
+
+/// source as `bone fmt` formats it, or the errors in it.
+public function format_source(source: Bytes) -> Bytes effects { fails<List<Diagnostic>> } {
+    let file = try parse(source)
+    let tokens = lex(source).tokens
+    let sorted = sort_imports(source, tokens, file)
+    if sorted == source { return render(source, tokens, facts(tokens, file)) }
+    let resorted = try parse(sorted)
+    let sorted_tokens = lex(sorted).tokens
+    return render(sorted, sorted_tokens, facts(sorted_tokens, resorted))
+}

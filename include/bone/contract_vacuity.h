@@ -15,12 +15,26 @@
  *     is `result` or a parameter: the same expression with `self` for
  *     `x.value`, or an Int64 bound no tighter than the predicate's bounds.
  * Appends one "contracts: says nothing: <module::name> <clause> <condition>:
- * <reason>\n" line per such condition of the declaration.
+ * <reason>\n" line per such condition of the declaration. types is the
+ * index's refined types, from bone_contract_vacuity_types_index.
  */
+typedef struct {
+    /* Positions in the index of refined type declarations, chained by name
+       hash through next (SIZE_MAX ends a chain). */
+    size_t *heads;
+    size_t *next;
+    size_t mask;
+} BoneVacuityTypes;
+
+bool bone_contract_vacuity_types_index(const BoneDeclarationIndex *index,
+    BoneVacuityTypes *types);
+void bone_contract_vacuity_types_free(BoneVacuityTypes *types);
+
 void bone_contract_vacuity_append(
     BoneText *out,
     const BoneDeclarationIndex *index,
-    const BoneIndexDeclaration *declaration
+    const BoneIndexDeclaration *declaration,
+    const BoneVacuityTypes *types
 );
 
 /*

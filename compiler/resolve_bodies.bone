@@ -1,0 +1,821 @@
+module resolver
+
+use lexer.{Diagnostic, Kind}
+use load.Located
+use resolved.{DeclarationKind, Declared, Local, LocalKind, Reference, Role, Target}
+use syntax.{
+    Arm,
+    Block,
+    Clause,
+    Definition,
+    Effect,
+    Expr,
+    FailsLine,
+    FieldValue,
+    Function,
+    Header,
+    LoopClauses,
+    Mode,
+    Parameter,
+    Pattern,
+    Row,
+    Span,
+    Statement,
+    Type,
+    pattern_span,
+}
+
+// The second part of the resolver: the types and the bodies of each
+// declaration, in the order they are written.
+
+/// Records an error of a body.
+function report_body(r: inout Resolver, start: Int64, code: Text, message: Text) -> () effects { pure } {
+    r.body_diagnostics += [Located { source = r.source, diagnostic = Diagnostic { code, start, message } }]
+}
+
+function refer(r: inout Resolver, role: Role, span: Span, target: Target) -> () effects { pure } {
+    r.references += [Reference { role, source = r.source, span, target }]
+}
+
+/// Resolves the types and the bodies of the declaration at id.
+function resolve_declaration(r: inout Resolver, id: Int64) -> () effects { pure } {
+    let declaration = r.trees[id]
+    r.source = r.declarations[id].source
+    r.top = id
+    r.owner = id
+    r.generics = generics_of(declaration)
+    r.self_type = declaration.item is trait_item(_, _) | implementation_item(_, _, _)
+    r.refinement = -1
+    r.parameters = []
+    r.bound = 0
+    r.depth = 0
+    r.loops = 0
+    match declaration.item {
+        record_item(_, _, fields) => {
+            for field in fields { walk_type(inout r, field.written) }
+        }
+        enum_item(_, _, variants) => {
+            for variant in variants {
+                if variant.fields is some(fields) {
+                    for field in fields { walk_type(inout r, field.written) }
+                }
+            }
+        }
+        type_item(_, _, definition) => {
+            match definition {
+                distinct_type(representation) => walk_type(inout r, representation)
+                refined_type(representation, predicate, error) => {
+                    walk_type(inout r, representation)
+                    r.refinement = id
+                    expression(inout r, predicate, false)
+                    // The error a failed refinement fails with may read
+                    // `self`.
+                    if error is some(failure) { expression(inout r, failure, false) }
+                    r.refinement = -1
+                    r.bound = 0
+                }
+            }
+        }
+        intrinsic_type(_, _) => ()
+        capability_item(_, _, source, operations) => {
+            if source is some(parameter) {
+                walk_type(inout r, parameter.written)
+                bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false)
+                r.bound = 0
+            }
+            for operation in operations { resolve_function(inout r, operation, source, false) }
+        }
+        trait_item(_, methods) => {
+            for method in methods { resolve_function(inout r, method, Option.none, false) }
+        }
+        implementation_item(_, target, methods) => {
+            walk_type(inout r, target)
+            for method in methods { resolve_function(inout r, method, Option.none, false) }
+        }
+        function_item(declared) => resolve_function(inout r, declared, Option.none, true)
+        test_item(_, body) => expression(inout r, body, false)
+    }
+}
+
+/// A function, or an operation of a capability with its source, or a
+/// method: its signature's types, its contract clauses, then its body.
+/// The effects of a free function's rows may name its effect parameter.
+function resolve_function(r: inout Resolver, declared: Function, source: Option<Parameter>, free: Bool) -> ()
+effects { pure }
+{
+    for parameter in declared.parameters { walk_type(inout r, parameter.written) }
+    walk_type(inout r, declared.result)
+    for clause in declared.clauses {
+        if clause is effect_row(_, entries) { walk_effects(inout r, entries, free) }
+    }
+    contracts(inout r, declared.clauses, declared.parameters)
+    r.bound = 0
+    r.depth = 0
+    if source is some(parameter) { bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false) }
+    for parameter in declared.parameters {
+        bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false)
+    }
+    if declared.body is some(body) { block(inout r, body) }
+    r.bound = 0
+}
+
+/// The conditions of contract clauses, each with the parameters bound and
+/// nothing else.
+function contracts(r: inout Resolver, clauses: List<Clause>, parameters: List<Parameter>) -> () effects { pure } {
+    for clause in clauses {
+        match clause {
+            precondition(_, conditions) | postcondition(_, conditions) => {
+                for condition in conditions {
+                    bind_parameters(inout r, parameters)
+                    expression(inout r, condition, false)
+                }
+            }
+            measure(_, measure) => {
+                bind_parameters(inout r, parameters)
+                expression(inout r, measure, false)
+            }
+            failure(_, lines) => {
+                for line in lines {
+                    bind_parameters(inout r, parameters)
+                    match line {
+                        guard(failure, tested) => {
+                            r.fails_error = true
+                            expression(inout r, failure, false)
+                            r.fails_error = false
+                            expression(inout r, tested, false)
+                        }
+                        error_pattern(pattern) => {
+                            // The names an error pattern binds are never
+                            // read: the line only says what the body may
+                            // fail with.
+                            let mark = r.bound
+                            r.depth += 1
+                            bind_pattern(inout r, pattern, -1)
+                            r.bound = mark
+                            r.depth -= 1
+                        }
+                    }
+                }
+            }
+            _ => ()
+        }
+    }
+    r.bound = 0
+}
+
+function bind_parameters(r: inout Resolver, parameters: List<Parameter>) -> () effects { pure } {
+    r.bound = 0
+    r.depth = 0
+    for parameter in parameters { bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false) }
+}
+
+// Types.
+
+/// Resolves the names in a type, and reports the effect-row tail of a
+/// function type that is not the declaration's effect parameter.
+function walk_type(r: inout Resolver, written: Type) -> () effects { pure } {
+    match written {
+        named(_, _, path, arguments) => {
+            for argument in arguments { walk_type(inout r, argument) }
+            resolve_type_name(inout r, path)
+        }
+        unit(_) | error(_) => ()
+        tuple(_, elements) => {
+            for element in elements { walk_type(inout r, element) }
+        }
+        parenthesized(_, inner) => walk_type(inout r, inner)
+        function_type(_, parameters, result, row) => {
+            // The C parser numbers a function type before the types in it.
+            if row is parameter(name) {
+                let row_parameter = effect_parameter(r)
+                if row_parameter is some(declared) && text_of(r, declared) == text_of(r, name) {
+                    refer(inout r, Role.effect, name, Target.effect_parameter(r.top))
+                } else {
+                    r.tails += [Located {
+                        source = r.source,
+                        diagnostic = Diagnostic {
+                            code = "BONE-RESOLVE-006",
+                            start = name.start,
+                            message = "callback effect row tail is not declared by the owning function",
+                        },
+                    }]
+                    refer(inout r, Role.effect, name, Target.unresolved)
+                }
+            }
+            for (_, parameter) in parameters { walk_type(inout r, parameter) }
+            walk_type(inout r, result)
+            if row is listed(entries) { walk_effects(inout r, entries, true) }
+        }
+    }
+}
+
+/// The name of the effect parameter of the declaration being resolved.
+function effect_parameter(r: Resolver) -> Option<Span> effects { pure } {
+    for parameter in r.generics {
+        if parameter.row { return Option.some(parameter.name) }
+    }
+    return Option.none
+}
+
+/// The types in an effect row, and the names in it, which are effects or,
+/// where parameters may be named, the effect parameter.
+function walk_effects(r: inout Resolver, entries: List<Effect>, parameters: Bool) -> () effects { pure } {
+    for entry in entries {
+        match entry {
+            fails_effect(_, failure) => walk_type(inout r, failure)
+            named(_, path, _) => {
+                if parameters && length(path) == 1 && effect_parameter(r) is some(declared)
+                    && text_of(r, declared) == text_of(r, path[0]) {
+                        refer(inout r, Role.effect, path[0], Target.effect_parameter(r.top))
+                    }
+            }
+            _ => ()
+        }
+    }
+}
+
+/// What the name of a type refers to: `Self` in a trait or implementation,
+/// a type parameter, a type the compiler has, or a type declared where it is
+/// written. A path of several names refers to nothing.
+function resolve_type_name(r: inout Resolver, path: List<Span>) -> () effects { pure } {
+    if length(path) == 0 { return }
+    let span = Span { start = path[0].start, end = path[length(path) - 1].end }
+    if length(path) > 1 {
+        refer(inout r, Role.type_name, span, Target.unresolved)
+        return
+    }
+    let name = text_of(r, span)
+    if r.self_type && name == "Self" {
+        refer(inout r, Role.type_name, span, Target.self_type(r.top))
+        return
+    }
+    var index = 0
+    for parameter in r.generics {
+        if !parameter.row && text_of(r, parameter.name) == name {
+            refer(inout r, Role.type_name, span, Target.type_parameter(r.top, index))
+            return
+        }
+        index += 1
+    }
+    if name is "Int64" | "Bool" | "Text" {
+        refer(inout r, Role.type_name, span, Target.builtin(name))
+        return
+    }
+    let target = visible(r, r.source, name)
+    if target >= 0 && r.declarations[target].kind is record_ | enum_ | type_ | capability_ {
+        refer(inout r, Role.type_name, span, Target.declaration(target))
+    } else {
+        refer(inout r, Role.type_name, span, Target.unresolved)
+    }
+}
+
+// Bindings.
+
+function push_binding(r: inout Resolver, binding: Binding) -> () effects { pure } {
+    if r.bound < length(r.bindings) {
+        r.bindings[r.bound] = binding
+    } else {
+        r.bindings += [binding]
+    }
+    r.bound += 1
+}
+
+/// Declares the name at span in the current scope: a duplicate of a name of
+/// the same scope is reported, and `_` binds nothing.
+function bind(r: inout Resolver, span: Span, kind: LocalKind, mode: Mode, mutable: Bool) -> ()
+effects { pure }
+{
+    let name = text_of(r, span)
+    let discard = name == "_"
+    var index = r.bound
+    while !discard && index > 0 decreases { index } {
+        let binding = r.bindings[index - 1]
+        if binding.depth != r.depth { break }
+        if binding.name == name {
+            report_body(inout r, span.start, "BONE-RESOLVE-003", "duplicate name in the same lexical scope")
+            break
+        }
+        index -= 1
+    }
+    var local = -1
+    if kind == LocalKind.parameter {
+        for (start, known) in r.parameters {
+            if start == span.start { local = known }
+        }
+    }
+    if local < 0 {
+        local = length(r.locals)
+        r.locals += [Local {
+            kind, name, source = r.source, span, owner = r.owner, mode, mutable, copies = -1,
+        }]
+        if kind == LocalKind.parameter { r.parameters += [(span.start, local)] }
+    }
+    if !discard { push_binding(inout r, Binding { name, local, depth = r.depth }) }
+}
+
+/// The local the lambda at level of the lambdas being resolved copies outer
+/// into, made where its name is first used.
+function capture(r: inout Resolver, level: Int64, outer: Int64, use_span: Span) -> Int64 effects { pure } {
+    let lambda = r.lambdas[level].lambda
+    for captured in r.captures {
+        if captured.lambda == lambda && captured.outer == outer { return captured.inner }
+    }
+    let inner = length(r.locals)
+    r.locals += [Local {
+        kind = LocalKind.capture,
+        name = text_of(r, use_span),
+        source = r.source,
+        span = use_span,
+        owner = lambda,
+        mode = Mode.owned,
+        mutable = false,
+        copies = outer,
+    }]
+    r.captures += [Capture { lambda, outer, inner }]
+    return inner
+}
+
+/// What a name refers to where it is written: a local of the bodies around
+/// it, innermost first, which a lambda between them captures; else a
+/// declaration.
+function lookup(r: inout Resolver, span: Span) -> Target effects { pure } {
+    let name = text_of(r, span)
+    var index = r.bound
+    while index > 0 decreases { index } {
+        let binding = r.bindings[index - 1]
+        if binding.name == name {
+            var local = binding.local
+            var level = r.lambda_count
+            while level > 0 && r.lambdas[level - 1].boundary >= index decreases { level } { level -= 1 }
+            while level < r.lambda_count decreases { r.lambda_count - level } {
+                local = capture(inout r, level, local, span)
+                level += 1
+            }
+            return Target.local(local)
+        }
+        index -= 1
+    }
+    let target = visible(r, r.source, name)
+    if target >= 0 { return Target.declaration(target) }
+    return Target.unresolved
+}
+
+/// Whether a pattern at the top of a match arm is the bare name name, or
+/// has it as an alternative: a variant, which binds nothing.
+function bare_variant(r: Resolver, pattern: Pattern, name: Text) -> Bool effects { pure } {
+    return match pattern {
+        variant(span, variant_name, payload) => payload is none && span.end == variant_name.end
+            && text_of(r, variant_name) == name
+        alternatives(_, alternatives) => any alternative in alternatives { bare_variant(r, alternative, name) }
+        _ => false
+    }
+}
+
+/// Resolves a name in an expression.
+function resolve_name(r: inout Resolver, span: Span) -> () effects { pure } {
+    let target = if r.refinement >= 0 && text_of(r, span) == "self" {
+        Target.refinement_self(r.refinement)
+    } else {
+        lookup(inout r, span)
+    }
+    refer(inout r, Role.name, span, target)
+    if target != Target.unresolved { return }
+    // `other => other`, where the pattern was meant to bind: the type
+    // checker reports the name, after the pattern, which may not be a
+    // variant of the enum matched.
+    let name = text_of(r, span)
+    var arm = r.arm_count
+    while arm > 0 decreases { arm } {
+        if bare_variant(r, r.arms[arm - 1], name) { return }
+        arm -= 1
+    }
+    let message = if r.fails_error {
+        "unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)"
+    } else {
+        "unresolved name"
+    }
+    report_body(inout r, span.start, "BONE-RESOLVE-002", message)
+    // Said once for each line.
+    r.fails_error = false
+}
+
+// Patterns.
+
+/// The names a pattern binds, in order; alternatives bind those of their
+/// first.
+function pattern_names(r: Resolver, pattern: Pattern) -> List<Text> effects { pure } {
+    return match pattern {
+        binding(span) => [text_of(r, span)]
+        typed(_, name, _) => match name {
+            some(span) => [text_of(r, span)]
+            none => []
+        }
+        variant(_, _, payload) => match payload {
+            some(elements) => patterns_names(r, elements)
+            none => []
+        }
+        record_pattern(_, _, fields) => {
+            var names: List<Text> = []
+            for field in fields {
+                names += match field.pattern {
+                    some(inner) => pattern_names(r, inner)
+                    none => [text_of(r, field.name)]
+                }
+            }
+            names
+        }
+        tuple(_, elements) => patterns_names(r, elements)
+        alternatives(_, alternatives) => pattern_names(r, alternatives[0])
+        _ => []
+    }
+}
+
+function patterns_names(r: Resolver, patterns: List<Pattern>) -> List<Text> effects { pure } {
+    var names: List<Text> = []
+    for pattern in patterns { names += pattern_names(r, pattern) }
+    return names
+}
+
+/// Every alternative of a pattern binds the names its first binds.
+function check_alternatives(r: inout Resolver, alternatives: List<Pattern>) -> () effects { pure } {
+    let first = pattern_names(r, alternatives[0])
+    for alternative in slice(alternatives, 1, length(alternatives)) {
+        let other = pattern_names(r, alternative)
+        var message = ""
+        for name in other {
+            if message == "" && !(any known in first { known == name }) {
+                message = "every alternative binds the same names, but this one binds '" + name
+                    + "' and the first does not"
+            }
+        }
+        for name in first {
+            if message == "" && !(any known in other { known == name }) {
+                message = "every alternative binds the same names, but this one does not bind '" + name + "'"
+            }
+        }
+        if message != "" { report_body(inout r, pattern_span(alternative).start, "BONE-MATCH-003", message) }
+    }
+}
+
+/// Declares the names a pattern binds. The names of an alternative after the
+/// first are the locals of the first alternative's names: with declared at
+/// or above 0, a name is looked up among the bindings from there on instead
+/// of being declared.
+function bind_pattern(r: inout Resolver, pattern: Pattern, declared: Int64) -> () effects { pure } {
+    match pattern {
+        binding(span) => bind_name(inout r, span, declared)
+        typed(_, name, written) => {
+            walk_type(inout r, written)
+            if name is some(span) { bind_name(inout r, span, declared) }
+        }
+        variant(_, _, payload) => {
+            if payload is some(elements) {
+                for element in elements { bind_pattern(inout r, element, declared) }
+            }
+        }
+        record_pattern(_, _, fields) => {
+            for field in fields {
+                match field.pattern {
+                    some(inner) => bind_pattern(inout r, inner, declared)
+                    none => bind_name(inout r, field.name, declared)
+                }
+            }
+        }
+        tuple(_, elements) => {
+            for element in elements { bind_pattern(inout r, element, declared) }
+        }
+        alternatives(_, alternatives) => {
+            check_alternatives(inout r, alternatives)
+            let mark = r.bound
+            var from = declared
+            for alternative in alternatives {
+                bind_pattern(inout r, alternative, from)
+                if from < 0 { from = mark }
+            }
+        }
+        _ => ()
+    }
+}
+
+/// A name a pattern binds: declared, or with declared at or above 0, the
+/// local of the first alternative that binds it.
+function bind_name(r: inout Resolver, span: Span, declared: Int64) -> () effects { pure } {
+    if declared < 0 {
+        bind(inout r, span, LocalKind.pattern, Mode.owned, false)
+        return
+    }
+    let name = text_of(r, span)
+    for index in declared .. r.bound {
+        if r.bindings[index].name == name {
+            refer(inout r, Role.alternative, span, Target.local(r.bindings[index].local))
+            return
+        }
+    }
+}
+
+/// Whether a pattern binds a name: an `is` test whose pattern does is a
+/// binding test.
+function binds(pattern: Pattern) -> Bool effects { pure } {
+    return match pattern {
+        binding(_) => true
+        typed(_, name, _) => name is some(_)
+        variant(_, _, payload) => match payload {
+            some(elements) => any element in elements { binds(element) }
+            none => false
+        }
+        record_pattern(_, _, fields) => any field in fields {
+            match field.pattern {
+                some(inner) => binds(inner)
+                none => true
+            }
+        }
+        tuple(_, elements) | alternatives(_, elements) => any element in elements { binds(element) }
+        _ => false
+    }
+}
+
+// Expressions.
+
+function push_arm(r: inout Resolver, pattern: Pattern) -> () effects { pure } {
+    if r.arm_count < length(r.arms) {
+        r.arms[r.arm_count] = pattern
+    } else {
+        r.arms += [pattern]
+    }
+    r.arm_count += 1
+}
+
+/// The arms of a `match` (match_arms) or of a `recover`.
+function arms(r: inout Resolver, written: List<Arm>, match_arms: Bool) -> () effects { pure } {
+    for arm in written {
+        let mark = r.bound
+        r.depth += 1
+        bind_pattern(inout r, arm.pattern, -1)
+        if match_arms { push_arm(inout r, arm.pattern) }
+        if arm.guard is some(guard) { expression(inout r, guard, true) }
+        expression(inout r, arm.value, false)
+        if match_arms { r.arm_count -= 1 }
+        r.bound = mark
+        r.depth -= 1
+    }
+}
+
+function field_values(r: inout Resolver, fields: List<FieldValue>) -> () effects { pure } {
+    for field in fields {
+        match field.value {
+            some(value) => expression(inout r, value, false)
+            none => resolve_name(inout r, field.name)
+        }
+    }
+}
+
+/// Resolves an expression. A condition (kept) is an `&&` chain whose
+/// conjuncts are resolved in order and a binding test: its value, then the
+/// names its pattern binds, which stay declared for the caller, in the
+/// conjuncts after it and in the block of an `if`, the body of a `while` or
+/// the value of a guarded arm. Elsewhere the names of a condition are
+/// visible in its own conjuncts only.
+function expression(r: inout Resolver, written: Expr, kept: Bool) -> () effects { pure } {
+    match written {
+        name(span) => resolve_name(inout r, span)
+        integer(_) | text(_) | boolean(_, _) | unit(_) | result(_) | error(_) => ()
+        parenthesized(_, inner) => expression(inout r, inner, kept)
+        old(_, operand) | unary(_, _, operand) => expression(inout r, operand, false)
+        binary(_, operator, left, right) => {
+            if operator == Kind.amp_amp {
+                let mark = r.bound
+                if !kept { r.depth += 1 }
+                expression(inout r, left, true)
+                expression(inout r, right, true)
+                if !kept {
+                    r.bound = mark
+                    r.depth -= 1
+                }
+            } else {
+                expression(inout r, left, false)
+                expression(inout r, right, false)
+            }
+        }
+        is_test(_, value, pattern) => {
+            let mark = r.bound
+            r.depth += if kept && binds(pattern) { 0 } else { 1 }
+            expression(inout r, value, false)
+            bind_pattern(inout r, pattern, -1)
+            if !kept || !binds(pattern) {
+                r.bound = mark
+                r.depth -= 1
+            }
+        }
+        call(_, callee, arguments, _) => {
+            expression(inout r, callee, false)
+            for argument in arguments { expression(inout r, argument.value, false) }
+        }
+        index(_, base, offset) => {
+            expression(inout r, base, false)
+            expression(inout r, offset, false)
+        }
+        field(_, base, _) => expression(inout r, base, false)
+        type_application(_, base, arguments) => {
+            expression(inout r, base, false)
+            for argument in arguments { walk_type(inout r, argument) }
+        }
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements { expression(inout r, element, false) }
+        }
+        record_literal(_, type_name, fields) => {
+            expression(inout r, type_name, false)
+            field_values(inout r, fields)
+        }
+        update(_, base, fields) => {
+            expression(inout r, base, false)
+            field_values(inout r, fields)
+        }
+        map(_, entries) => {
+            for (key, value) in entries {
+                expression(inout r, key, false)
+                expression(inout r, value, false)
+            }
+        }
+        block(inner) => block(inout r, inner)
+        conditional(_, tested, then_block, else_branch) => {
+            // The names the condition binds are visible in the then-block.
+            let mark = r.bound
+            r.depth += 1
+            expression(inout r, tested, true)
+            block(inout r, then_block)
+            r.bound = mark
+            r.depth -= 1
+            if else_branch is some(otherwise) { expression(inout r, otherwise, false) }
+        }
+        match_expr(_, value, written_arms) => {
+            expression(inout r, value, false)
+            arms(inout r, written_arms, true)
+        }
+        quantified(_, _, header) => iteration(inout r, header, false)
+        try_expr(_, operation, recovery) => {
+            expression(inout r, operation, false)
+            if recovery is some(recover_arms) { arms(inout r, recover_arms, false) }
+        }
+        lambda(span, parameters, result, row, body) => {
+            // A lambda's body is resolved where it is written: its
+            // parameters are bound in a scope of their own, and a name it
+            // finds in the bodies around it is captured. It is not inside
+            // the loops around it, and `self` of a refined type's predicate
+            // is not its.
+            for parameter in parameters { walk_type(inout r, parameter.written) }
+            walk_type(inout r, result)
+            if row is some(entries) { walk_effects(inout r, entries, true) }
+            if r.lambda_count == 64 {
+                report_body(inout r, span.start, "BONE-RESOLVE-004",
+                    "lambdas are nested more deeply than the limit of 64")
+                return
+            }
+            let outer = enter_lambda(inout r, span)
+            for parameter in parameters {
+                bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false)
+            }
+            block(inout r, body)
+            leave_lambda(inout r, outer)
+        }
+    }
+}
+
+/// What a `for` loop or a quantifier goes through is evaluated outside the
+/// scope of the names the pattern binds, which only the body sees. `break`
+/// and `continue` belong to a `for` loop; a quantifier has none, whatever
+/// loop it is written in.
+function iteration(r: inout Resolver, header: Header, for_loop: Bool) -> () effects { pure } {
+    expression(inout r, header.source, false)
+    if header.range_end is some(range_end) { expression(inout r, range_end, false) }
+    let mark = r.bound
+    r.depth += 1
+    bind_pattern(inout r, header.pattern, -1)
+    let outer_loops = r.loops
+    r.loops = if for_loop { outer_loops + 1 } else { 0 }
+    block(inout r, header.body)
+    r.loops = outer_loops
+    r.bound = mark
+    r.depth -= 1
+}
+
+/// What a lambda's body changes in the state, to be restored after it.
+record Outside { owner: Int64, refinement: Int64, loops: Int64, bound: Int64 }
+
+/// Declares the lambda at span and makes its body the one being resolved.
+function enter_lambda(r: inout Resolver, span: Span) -> Outside effects { pure } {
+    let id = length(r.declarations)
+    r.declarations += [Declared {
+        source = r.source,
+        index = r.declarations[r.top].index,
+        kind = DeclarationKind.function_,
+        name = "function",
+        span,
+        whole = span,
+        exported = false,
+        lambda = true,
+    }]
+    let outer = Outside { owner = r.owner, refinement = r.refinement, loops = r.loops, bound = r.bound }
+    let scope = Enclosing { lambda = id, boundary = r.bound }
+    if r.lambda_count < length(r.lambdas) {
+        r.lambdas[r.lambda_count] = scope
+    } else {
+        r.lambdas += [scope]
+    }
+    r.lambda_count += 1
+    r.owner = id
+    r.refinement = -1
+    r.loops = 0
+    r.depth += 1
+    return outer
+}
+
+function leave_lambda(r: inout Resolver, outer: Outside) -> () effects { pure } {
+    r.depth -= 1
+    r.bound = outer.bound
+    r.loops = outer.loops
+    r.refinement = outer.refinement
+    r.owner = outer.owner
+    r.lambda_count -= 1
+}
+
+function loop_clauses(r: inout Resolver, clauses: LoopClauses) -> () effects { pure } {
+    if clauses.invariants is some(conditions) {
+        for invariant_condition in conditions { expression(inout r, invariant_condition, false) }
+    }
+    if clauses.measure is some(value) { expression(inout r, value, false) }
+}
+
+function block(r: inout Resolver, written: Block) -> () effects { pure } {
+    let mark = r.bound
+    r.depth += 1
+    for statement in written.statements {
+        match statement {
+            while_loop(_, tested, clauses, body) => {
+                r.loops += 1
+                loop_clauses(inout r, clauses)
+                // The names the condition binds are visible in the body, not
+                // in the clauses.
+                let condition_mark = r.bound
+                r.depth += 1
+                expression(inout r, tested, true)
+                block(inout r, body)
+                r.bound = condition_mark
+                r.depth -= 1
+                r.loops -= 1
+            }
+            loop_forever(_, clauses, body) => {
+                r.loops += 1
+                loop_clauses(inout r, clauses)
+                let condition_mark = r.bound
+                r.depth += 1
+                block(inout r, body)
+                r.bound = condition_mark
+                r.depth -= 1
+                r.loops -= 1
+            }
+            break_statement(span) => {
+                if r.loops == 0 {
+                    report_body(inout r, span.start, "BONE-RESOLVE-012", "break is only valid inside a loop")
+                }
+            }
+            continue_statement(span) => {
+                if r.loops == 0 {
+                    report_body(inout r, span.start, "BONE-RESOLVE-012", "continue is only valid inside a loop")
+                }
+            }
+            let_binding(_, pattern, annotation, value, else_block) => {
+                if annotation is some(written_type) { walk_type(inout r, written_type) }
+                expression(inout r, value, false)
+                // The names a `let` binds are not visible in its `else`.
+                if else_block is some(otherwise) { block(inout r, otherwise) }
+                match pattern {
+                    binding(span) => {
+                        bind(inout r, span, LocalKind.binding, Mode.owned, false)
+                    }
+                    _ => bind_pattern(inout r, pattern, -1)
+                }
+            }
+            var_binding(_, name, annotation, value, else_block) => {
+                if annotation is some(written_type) { walk_type(inout r, written_type) }
+                expression(inout r, value, false)
+                if else_block is some(otherwise) { block(inout r, otherwise) }
+                bind(inout r, name, LocalKind.binding, Mode.owned, true)
+            }
+            assignment(_, _, target, value) => {
+                expression(inout r, target, false)
+                expression(inout r, value, false)
+            }
+            return_statement(_, value) | expression(value) | panic_statement(_, value) | fail_statement(_, value) => {
+                expression(inout r, value, false)
+            }
+            for_loop(_, header) => iteration(inout r, header, true)
+            require_statement(_, tested, otherwise) => {
+                expression(inout r, tested, false)
+                block(inout r, otherwise)
+            }
+            unreachable_statement(_) => ()
+        }
+    }
+    r.bound = mark
+    r.depth -= 1
+}

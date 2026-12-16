@@ -1,0 +1,242 @@
+diff -ruN before/cli.bone after/cli.bone
+--- before/cli.bone
++++ after/cli.bone
+@@ -19,6 +19,8 @@
+ use dispatch.pricing.Quote
+ use dispatch.pricing.RawTariff
+ use dispatch.pricing.Tariff
++use dispatch.pricing.apply_credit
++use dispatch.pricing.format_money
+ use dispatch.pricing.quote
+ use dispatch.pricing.standard_tariff
+ use dispatch.reports.day_summary
+@@ -47,16 +49,19 @@
+     bad_time(position: Int64, text: Text),
+     out_of_range(position: Int64, text: Text),
+     parcel_without_order(position: Int64),
++    unknown_order(position: Int64, text: Text),
+     no_depot,
+ }
+ 
+ /// A day to plan as the words describe it: the depot, the tariff, the
+-/// fleet, the orders and which reports to show.
++/// fleet, the orders, the credit in cents each customer has on an order,
++/// by order id, and which reports to show.
+ public record Request {
+     depot: Point,
+     tariff: Tariff,
+     fleet: List<Vehicle>,
+     orders: List<Order>,
++    credits: Map<Text, Int64>,
+     shows: List<Text>,
+ }
+ 
+@@ -173,37 +178,71 @@
+             fail InputError.bad_time(index + 8, words[index + 7])
+         }
+     }
+-    var next = index + 8
++    let flags = read_flags(words, index + 8)
++    let parcel = Parcel { id = id, order = order, weight = Grams(grams), volume = Liters(liters), priority = priority, destination = point(x, y), window = window, fragile = flags.0, signature = flags.1 }
++    return (parcel, flags.2)
++}
++
++/// Reads the flags that may follow a parcel's window, `fragile` and
++/// `signature`, starting at index. Returns whether the parcel is fragile,
++/// whether it needs a signature, and the index of the first word after the
++/// flags.
++function read_flags(words: List<Text>, index: Int64) -> (Bool, Bool, Int64)
++effects { pure }
++requires { index >= 0 && index <= 1000000 }
++ensures { result.2 >= index && result.2 <= index + 2 }
++{
++    var next = index
+     var fragile = false
+     var signature = false
+-    var reading = true
+-    while reading && next < length(words) decreases { length(words) - next } {
+-        if words[next] == "fragile" {
+-            fragile = true
+-            next += 1
+-        } else if words[next] == "signature" {
+-            signature = true
+-            next += 1
+-        } else {
+-            reading = false
+-        }
++    if next < length(words) && words[next] == "fragile" {
++        fragile = true
++        next += 1
+     }
+-    let parcel = Parcel { id = id, order = order, weight = Grams(grams), volume = Liters(liters), priority = priority, destination = point(x, y), window = window, fragile = fragile, signature = signature }
+-    return (parcel, next)
++    if next < length(words) && words[next] == "signature" {
++        signature = true
++        next += 1
++    }
++    return (fragile, signature, next)
+ }
+ 
++/// Reads `tariff CENTRAL INNER OUTER REMOTE FUEL MINIMUM` starting at the
++/// word after `tariff`. Each zone's fee is at least the one before it, and
++/// the minimum is a whole multiple of 5 cents.
++function read_tariff(words: List<Text>, index: Int64) -> Tariff
++effects { fails<InputError> }
++requires { index >= 0 && index <= 1000000 }
++{
++    let central = try number_at(words, index, 1, 100000)
++    let inner = try number_at(words, index + 1, central, 100000)
++    let outer = try number_at(words, index + 2, inner, 100000)
++    let remote = try number_at(words, index + 3, outer, 100000)
++    let fuel = try number_at(words, index + 4, 0, 50)
++    let minimum = try number_at(words, index + 5, 0, 100000)
++    if minimum % 5 != 0 {
++        fail InputError.out_of_range(index + 6, words[index + 5])
++    }
++    return Tariff(RawTariff { central = central, inner = inner, outer = outer, remote = remote, fuel_percent = fuel, minimum = minimum })
++}
++
+ /// Reads a request: `depot X Y`, an optional `tariff CENTRAL INNER OUTER
+ /// REMOTE FUEL MINIMUM`, any number of `vehicle ...`, `order ID CUSTOMER`
+-/// each followed by its `parcel ...` lines, and `show WHAT` for each
+-/// report to print (`quotes`, `manifests`, `summary` or `all`).
++/// each followed by its `parcel ...` lines, `credit ORDER CENTS` for a
++/// customer's credit on an order given before it (two credits on one order
++/// add up), and `show WHAT` for each report to print (`quotes`,
++/// `manifests`, `summary` or `all`).
+ public function parse_request(words: List<Text>) -> Request
+ effects { fails<InputError> }
+-ensures { length(result.shows) > 0 }
++ensures {
++    length(result.shows) > 0
++    all (id, cents) in result.credits { cents > 0 && any o in result.orders { o.id == id } }
++}
+ {
+     var depot: Option<Point> = Option.none
+     var tariff = standard_tariff()
+     var fleet: List<Vehicle> = []
+     var orders: List<Order> = []
++    var credits: Map<Text, Int64> = [:]
+     var shows: List<Text> = []
+     var index = 0
+     while index < length(words) decreases { length(words) - index } {
+@@ -214,16 +253,7 @@
+             depot = Option.some(point(x, y))
+             index += 3
+         } else if word == "tariff" {
+-            let central = try number_at(words, index + 1, 1, 100000)
+-            let inner = try number_at(words, index + 2, central, 100000)
+-            let outer = try number_at(words, index + 3, inner, 100000)
+-            let remote = try number_at(words, index + 4, outer, 100000)
+-            let fuel = try number_at(words, index + 5, 0, 50)
+-            let minimum = try number_at(words, index + 6, 0, 100000)
+-            if minimum % 5 != 0 {
+-                fail InputError.out_of_range(index + 7, words[index + 6])
+-            }
+-            tariff = Tariff(RawTariff { central = central, inner = inner, outer = outer, remote = remote, fuel_percent = fuel, minimum = minimum })
++            tariff = try read_tariff(words, index + 1)
+             index += 7
+         } else if word == "vehicle" {
+             fleet += [try parse_vehicle(words, index + 1)]
+@@ -241,6 +271,18 @@
+             let read = try parse_parcel(words, index + 1, orders[last].id)
+             orders[last].parcels += [read.0]
+             index = read.1
++        } else if word == "credit" {
++            let id = try word_at(words, index + 1)
++            let cents = try number_at(words, index + 2, 1, 1000000)
++            if all o in orders { o.id != id } {
++                fail InputError.unknown_order(index + 2, id)
++            }
++            let before = match get(credits, id) {
++                some(earlier) => earlier
++                none => 0
++            }
++            credits[id] = before + cents
++            index += 3
+         } else if word == "show" {
+             let what = try word_at(words, index + 1)
+             if what != "quotes" && what != "manifests" && what != "summary" && what != "all" {
+@@ -261,7 +303,7 @@
+     if length(shows) == 0 {
+         shows = ["all"]
+     }
+-    return Request { depot = place, tariff = tariff, fleet = fleet, orders = orders, shows = shows }
++    return Request { depot = place, tariff = tariff, fleet = fleet, orders = orders, credits = credits, shows = shows }
+ }
+ 
+ /// What to print for an input error.
+@@ -275,6 +317,7 @@
+         bad_time(position, text) => "word " + to_text(position) + " is not a time or ends a window too early: " + text
+         out_of_range(position, text) => "word " + to_text(position) + " is out of range: " + text
+         parcel_without_order(position) => "word " + to_text(position) + ": a parcel must follow an order"
++        unknown_order(position, text) => "word " + to_text(position) + " names no order given before it: " + text
+         no_depot => "the depot is not given"
+     }
+ }
+@@ -294,6 +337,36 @@
+     }
+ }
+ 
++/// quotes with the customers' credits taken off, each never below the
++/// tariff's minimum, and the part of each order's credit that was used, in
++/// the order of quotes. An order without a credit is left as it is; a
++/// credit larger than its order's price is refused.
++public function apply_credits(quotes: List<Quote>, credits: Map<Text, Int64>, tariff: Tariff) -> (List<Quote>, List<Int64>)
++effects { fails<PricingError> }
++requires {
++    all q in quotes { q.value.total >= tariff.value.minimum }
++    all (_, cents) in credits { cents >= 0 }
++}
++ensures {
++    length(result.0) == length(quotes) && length(result.1) == length(quotes)
++    all i in 0 .. length(quotes) { result.0[i].value.total == quotes[i].value.total - result.1[i] }
++}
++{
++    var credited: List<Quote> = []
++    var used: List<Int64> = []
++    for q in quotes {
++        var price = q
++        let credit = match get(credits, q.value.order) {
++            some(cents) => cents
++            none => 0
++        }
++        let taken = try apply_credit(inout price, credit, tariff)
++        credited += [price]
++        used += [taken]
++    }
++    return (credited, used)
++}
++
+ /// Whether the reports to show include what.
+ function showing(shows: List<Text>, what: Text) -> Bool
+ effects { pure }
+@@ -386,11 +459,26 @@
+                 }
+             }]
+     }
++    let credited = try apply_credits(quotes, request.credits, request.tariff) recover {
++        result: (List<Quote>, List<Int64>) => result
++        credit_too_large(credit, total) => {
++            console.write("error: a credit of " + format_money(credit) + " is more than its order's price of " + format_money(total) + "\n")
++            return 2
++        }
++        other: PricingError => {
++            console.write("error: a credit cannot be applied\n")
++            return 2
++        }
++    }
++    quotes = credited.0
+     let plan = plan_day(request.depot, request.fleet, parcels)
+     if showing(request.shows, "quotes") {
+-        for q in quotes {
+-            for line in quote_lines(q) {
++        for index in 0 .. length(quotes) {
++            for line in quote_lines(quotes[index]) {
+                 console.write(line + "\n")
++            }
++            if credited.1[index] > 0 {
++                console.write("  credit -" + format_money(credited.1[index]) + " included in the total\n")
+             }
+         }
+     }

@@ -1,0 +1,9 @@
+module programs.recursion_predicate_rejected.own_type
+
+/// The predicate constructs a value of its own type.
+type Small = refined Int64 where self < 10 && (self <= 0 || Small(self - 1).value >= 0)
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return Small(3).value
+}

@@ -1,0 +1,40 @@
+module programs.or_patterns_recursive_enum
+
+/// A syntax tree whose variants hold the tree again, as a parser's do.
+enum Tree {
+    leaf(at: Int64),
+    negated(at: Int64, operand: Tree),
+    sum(at: Int64, left: Tree, right: Tree),
+    grouped(at: Int64, items: List<Tree>),
+}
+
+function position(tree: Tree) -> Int64 effects { pure } {
+    return match tree {
+        leaf(at) | negated(at, _) => at
+        sum(at, _, _) | grouped(at, _) => at
+    }
+}
+
+function depth(tree: Tree) -> Int64 effects { pure } {
+    return match tree {
+        leaf(_) => 0
+        negated(_, inner) | sum(_, inner, leaf(_)) => 1 + depth(inner)
+        sum(_, left, _) => 1 + depth(left)
+        grouped(_, items) => {
+            var deepest = 1
+            for item in items {
+                let below = 1 + depth(item)
+                if below > deepest { deepest = below }
+            }
+            deepest
+        }
+    }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let tree = Tree.sum(1, Tree.negated(2, Tree.leaf(3)), Tree.grouped(4, [Tree.leaf(5)]))
+    let simple = Tree.negated(6, Tree.sum(7, Tree.leaf(8), Tree.leaf(9)))
+    console.write(to_text(position(tree)) + " " + to_text(depth(tree)) + " "
+        + to_text(position(simple)) + " " + to_text(depth(simple)) + "\n")
+}

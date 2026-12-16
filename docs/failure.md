@@ -73,10 +73,14 @@ fails {
 - A capability operation may declare `fails<E>` like a function, with or
   without a body. An interface's operation that declares it lets each
   implementation written in Bone fail with that error; an implementation may
-  declare fewer errors, not more (`BONE-EFFECT-011`). The host cannot raise an
-  error: the operations `bone run` provides declare none, and an embedding host
-  recognizes an operation it provides by its having exactly its one own
-  effect.
+  declare fewer errors, not more (`BONE-EFFECT-011`). The host can raise an
+  error of a bodyless operation's row: the call then ends as if the
+  operation's body had executed `fail e` at the call, its `ensures` is not
+  checked and the pattern lines of its `fails` block are; an error of no
+  declared type is `BONE-RUNTIME-TYPE-INVARIANT` (specification, "Failure
+  raised by the host"). In the C embedding API a host operation returns a
+  `BONE_HOST_VALUE_FAILED` value; in a built module, an import whose
+  operation can fail returns an outcome object (`docs/wasm-backend.md`).
 
 ## Raising: `fail`
 
@@ -292,11 +296,11 @@ variant of an enum and pass the others on, a typed binding re-raises the rest
 (`other: InventoryError => { fail other }`).
 
 Arms, and the lines of a `fails` clause, are separated by a new line or a
-comma; two on one line without a comma are `BONE-PARSE-001`. As in `match`, a line that begins with `(` continues the expression
-before it, so a tuple pattern after an arm value needs the comma. A line that
-begins `() =>` or `-` starts a new arm. In a `fails` clause a new line that has a
-`when` starts the next guard even when it begins with `(` or `-`; a pattern
-line that begins with `(` after another line still needs the comma.
+comma; two on one line without a comma are `BONE-PARSE-001`. As in `match`, a
+line that begins with `(`, including `() =>`, or with `-` starts a new arm, since
+a `(` at the start of a line never continues an expression. In a `fails` clause a
+new line that has a `when` starts the next guard even when it begins with `-`,
+and a line that begins with `(` always starts a new line of the clause.
 
 ## Arguments on failure
 
@@ -424,7 +428,7 @@ both back ends:
 |---|---|
 | `Int64` | decimal: `42`, `-7` |
 | `Bool`, `()` | `true`, `false`, `()` |
-| `Text` | in double quotes, with `"`, `\`, newline, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t` |
+| `Text` | in double quotes, with `"`, `\`, line feed, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t`, and every other code point below 32, and 127, written `\u{h}` (`"\u{1B}[0m"`) |
 | tuple | `(1, "a")` |
 | record | `Rejected { code = 3, reason = "late" }`, or `Empty {}` |
 | enum value | `AccountError.frozen`, `AccountError.overdrawn(10)` |

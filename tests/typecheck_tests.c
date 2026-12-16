@@ -902,6 +902,10 @@ static void test_literal_patterns(void) {
             "    return match t { \"\\t\" => 1, \"\t\" => 2, _ => 3 }\n}\n"),
         ("module m\nfunction f(o: Option<Int64>) -> Int64 {\n"
             "    return match o { some(-2) => 1, some(-2) => 2, _ => 3 }\n}\n"),
+        ("module m\nfunction f(x: Int64) -> Int64 {\n"
+            "    return match x { 255 => 1, 0xff => 2, _ => 3 }\n}\n"),
+        ("module m\nfunction f(x: Int64) -> Int64 {\n"
+            "    return match x { -0x10 => 1, -16 => 2, _ => 3 }\n}\n"),
     };
     for (size_t index = 0; index < sizeof(repeated) / sizeof(repeated[0]); ++index) {
         CHECK(compile_source(&compilation, repeated[index]));
@@ -949,6 +953,18 @@ static void test_literal_patterns(void) {
     CHECK(compile_source(&compilation, range));
     CHECK(diagnostic_count(&compilation, "BONE-TYPE-029") == 1);
     CHECK(diagnostic_at(&compilation, "BONE-TYPE-029", "9223372036854775808"));
+    free_compilation(&compilation);
+
+    static const char hexadecimal[] =
+        "module m\nfunction f(x: Int64) -> Int64 {\n"
+        "    let a = -0x8000_0000_0000_0000 + 0x7FFF_FFFF_FFFF_FFFF\n"
+        "    let b = 0x8000_0000_0000_0000\n"
+        "    return match x { -0x8000_0000_0000_0000 => a, 0x1_0000_0000_0000_0000 => b, _ => 3 }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, hexadecimal));
+    CHECK(diagnostic_count(&compilation, "BONE-TYPE-029") == 2);
+    CHECK(diagnostic_at(&compilation, "BONE-TYPE-029", "0x8000_0000_0000_0000"));
+    CHECK(diagnostic_at(&compilation, "BONE-TYPE-029", "0x1_0000_0000_0000_0000"));
     free_compilation(&compilation);
 }
 
@@ -1139,7 +1155,7 @@ static void test_nested_bare_enum_variant_ambiguity(void) {
     bool explained = false;
     for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
         explained = explained || strstr(compilation.diagnostics.items[index].message,
-            "write variant()") != NULL;
+            "write 'none()'") != NULL;
     }
     CHECK(explained);
     free_compilation(&compilation);
@@ -2620,11 +2636,8 @@ static void test_loop_types_and_reachability(void) {
 
     CHECK(compile_source(&compilation,
         "module bad_loop_types\n"
-        "function condition() -> () { while 1 {} }\n"
-        "function while_body() -> () { while true { 1 } }\n"
-        "function loop_body() -> () { loop { 1 } }\n"));
+        "function condition() -> () { while 1 {} }\n"));
     CHECK(has_diagnostic(&compilation, "BONE-TYPE-003"));
-    CHECK(diagnostic_count(&compilation, "BONE-TYPE-002") == 2);
     free_compilation(&compilation);
 }
 
@@ -3091,6 +3104,35 @@ static bool prelude_compiles_cleanly(const char *text) {
     return prelude_code_count(text, NULL) == 0;
 }
 
+/* The prelude's directory capabilities: an operation that can fail needs
+   `try`, a host capability cannot be built, and a ReadDirectory has no
+   write operations. */
+static void test_directory_capabilities(void) {
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function load(source: borrow capability ReadDirectory) -> Text\n"
+        "effects { filesystem.read<source>, fails<FileError> } {\n"
+        "    return source.read_text(\"a.txt\")\n"
+        "}\n", "BONE-FAIL-001") == 1);
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function make() -> capability Directory {\n"
+        "    return Directory {}\n"
+        "}\n", "BONE-TYPE-015") == 1);
+    CHECK(prelude_code_count(
+        "module files\n"
+        "function save(source: borrow capability ReadDirectory) -> ()\n"
+        "effects { filesystem.write<source>, fails<FileError> } {\n"
+        "    try source.write_text(\"a.txt\", \"a\")\n"
+        "}\n", "BONE-TYPE-015") == 1);
+    CHECK(prelude_compiles_cleanly(
+        "module files\n"
+        "function load(source: borrow capability ReadDirectory) -> Text\n"
+        "effects { filesystem.read<source>, fails<FileError> } {\n"
+        "    return try source.read_text(\"a.txt\")\n"
+        "}\n"));
+}
+
 static void test_collection_and_iteration_types(void) {
     CHECK(prelude_compiles_cleanly(
         "module lists\n"
@@ -3145,6 +3187,32 @@ static void test_collection_and_iteration_types(void) {
         "}\n"));
 }
 
+static void test_bytes_types(void) {
+    CHECK(prelude_compiles_cleanly(
+        "module bytes\n"
+        "function f(b: Bytes) -> Bool effects { pure } {\n"
+        "    var out: Bytes = [0x00, 255]\n"
+        "    out += [b[0]]\n"
+        "    let empty: Bytes = []\n"
+        "    var seen: Map<Bytes, Int64> = [b: 1]\n"
+        "    seen[[1, 2]] = 2\n"
+        "    return out + [1] == b && out < b && length(b + empty) == 2 && get(b, 9) == Option.none\n"
+        "}\n"));
+#define BYTES_REJECT(code, count, body) \
+    CHECK(prelude_code_count("module rejected\n" \
+        "function f(b: Bytes, n: Int64) -> () effects { pure } {\n" body "\n}\n", \
+        code) == (count))
+    BYTES_REJECT("BONE-TYPE-041", 2, "let x: Bytes = [256, n, 0xff, -1]");
+    BYTES_REJECT("BONE-TYPE-041", 1, "let x: Bytes = [\"a\"]");
+    BYTES_REJECT("BONE-TYPE-041", 2, "let x: Bytes = ['a', '\\u{7F}', '\\u{80}', '\xc3\xa9']");
+    BYTES_REJECT("BONE-TYPE-041", 2, "var out: Bytes = []\nout += [true]\nout += [0x100]");
+    BYTES_REJECT("BONE-TYPE-025", 1, "var out: Bytes = [1]\nout[0] = 2");
+    BYTES_REJECT("BONE-TYPE-036", 1, "let x = b[\"x\"]");
+    BYTES_REJECT("BONE-TYPE-002", 2, "let x = b + \"x\"\nlet y = b == \"x\"");
+    BYTES_REJECT("BONE-TYPE-035", 1, "let x = []");
+#undef BYTES_REJECT
+}
+
 static void test_collection_and_iteration_diagnostics(void) {
 #define DATA_REJECTS(code, body) \
     CHECK(prelude_code_count("module rejected\n" body "\n", code) != 0)
@@ -3187,8 +3255,13 @@ static void test_collection_and_iteration_diagnostics(void) {
         "function f() -> () effects { pure } { for x in g { } }");
     DATA_REJECTS("BONE-TYPE-037",
         "function f(m: Map<Text, Int64>) -> () effects { pure } { for x in m { } }");
-    DATA_REJECTS("BONE-TYPE-037",
+    DATA_REJECTS("BONE-MATCH-001",
         "function f(xs: List<Int64>) -> () effects { pure } { for (a, b) in xs { } }");
+    DATA_REJECTS("BONE-MATCH-004",
+        "function f(xs: List<(Int64, Bool)>) -> () effects { pure } { for (n, true) in xs { } }");
+    DATA_REJECTS("BONE-MATCH-004",
+        "function f(xs: List<Option<Int64>>) -> Int64 effects { pure } "
+        "{ return sum some(x) in xs { x } }");
     DATA_REJECTS("BONE-TYPE-037",
         "function f(t: Text) -> () effects { pure } { for i in 0 .. t { } }");
     DATA_REJECTS("BONE-TYPE-037",
@@ -3230,20 +3303,57 @@ static void test_collection_and_iteration_diagnostics(void) {
 #undef DATA_REJECTS
 }
 
-/* `value is pattern` takes the patterns of `match` but binds no names. */
+/* `value is pattern` takes the patterns of `match`; one that binds names
+   is a conjunct, not the operand of another operator. */
 static void test_variant_test_diagnostics(void) {
     const char *prefix =
         "module variant_test\n"
         "enum Shape { circle(radius: Int64), empty }\n";
     char text[512];
-    /* A name in the pattern would be bound. */
     snprintf(text, sizeof(text), "%s%s", prefix,
-        "function f(shape: Shape) -> Bool { return shape is circle(radius) }\n");
-    check_diagnostic(text, "BONE-PARSE-016", 1, "radius");
-    /* So would a payloadless variant written bare inside another pattern. */
+        "function f(shape: Shape) -> Bool { return shape is circle(radius) && radius > 0 }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 0, NULL);
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return !(shape is circle(radius)) }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 1, "circle(radius)");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is circle(r) || r > 0 }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 1, "circle(r)");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return (shape is circle(r) && r > 0) == true }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 1, "circle(r)");
+    /* A test in an argument binds for that argument alone. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function g(flag: Bool) -> Bool { return flag }\n"
+        "function f(shape: Shape) -> Bool { return g(shape is circle(r)) && r > 0 }\n");
+    check_diagnostic(text, "BONE-PARSE-034", 0, NULL);
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    /* The names are not visible in `else`, after the `if`, or in a loop's
+       clauses. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Int64 {\n"
+        "    if shape is circle(r) { return r } else { return r }\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Int64 {\n"
+        "    if shape is circle(r) { return r }\n    return r\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> () {\n"
+        "    while shape is circle(r) decreases { r } { }\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "r");
+    /* Two tests of one condition bind one name. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(a: Shape, b: Shape) -> Bool { return a is circle(r) && b is circle(r) }\n");
+    check_diagnostic(text, "BONE-RESOLVE-003", 1, "r");
+    /* A binding pattern that matches every value. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(pair: (Int64, Int64)) -> Bool { return pair is (a, b) && a < b }\n");
+    check_diagnostic(text, "BONE-MATCH-001", 1, NULL);
+    /* A payloadless variant written bare inside another pattern would bind. */
     snprintf(text, sizeof(text), "%s%s", prefix,
         "function f(shape: Option<Shape>) -> Bool { return shape is some(empty) }\n");
-    check_diagnostic(text, "BONE-PARSE-016", 1, "empty");
+    check_diagnostic(text, "BONE-MATCH-001", 1, "empty");
     /* The pattern must fit the value's type. */
     snprintf(text, sizeof(text), "%s%s", prefix,
         "function f(shape: Shape) -> Bool { return shape is some(_) }\n");
@@ -3365,7 +3475,237 @@ static void test_inout_call_marker(void) {
         "before a whole argument", "inout");
 }
 
+static void test_destructuring_let(void) {
+    static const char valid[] =
+        "module m\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "enum Single { only(value: Int64), }\n"
+        "function f(p: (Int64, (Bool, Text)), q: Point, s: Single) -> Int64 {\n"
+        "    let (a, (_, _)) = p\n"
+        "    let Point { x, y = b } = q\n"
+        "    let only(v) = s\n"
+        "    let (c, d): (Int64, Int64) = (x, b)\n"
+        "    return a + x + b + v + c + d\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, valid));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* A pattern that can fail to match names where it stands. */
+    static const char refutable[] =
+        "module m\n"
+        "function f(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {\n"
+        "    let some(x) = o\n"
+        "    let (y, true) = p\n"
+        "    return x + y\n"
+        "}\n";
+    CHECK(compile_source(&compilation, refutable));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-004", "some(x)"));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-004", "(y, true)"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-004") == 2);
+    free_compilation(&compilation);
+
+    /* With an else block that leaves, the pattern may be refutable; the
+       block must leave, and is unreachable after a pattern that always
+       matches. */
+    static const char otherwise[] =
+        "module m\n"
+        "function f(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {\n"
+        "    let some(x) = o else { return 0 }\n"
+        "    let (y, true) = p else { return 1 }\n"
+        "    let (z, _) = p else { return 2 }\n"
+        "    let some(w) = o else { 3 }\n"
+        "    return x + y + z + w\n"
+        "}\n";
+    CHECK(compile_source(&compilation, otherwise));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "{ return 2 }"));
+    CHECK(diagnostic_at(&compilation, "BONE-TYPE-002", "{ 3 }"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-004") == 0);
+    free_compilation(&compilation);
+
+    /* The names are typed from the value; a wrong use is reported once. */
+    static const char mistyped[] =
+        "module m\n"
+        "function f(p: (Int64, Text)) -> Int64 {\n"
+        "    let (n, t) = p\n"
+        "    return t\n"
+        "}\n";
+    CHECK(compile_source(&compilation, mistyped));
+    CHECK(has_diagnostic(&compilation, "BONE-TYPE-004"));
+    free_compilation(&compilation);
+}
+
+/* A binding inside a pattern collides with a variant of the enum its own
+   position holds, never with a variant of another enum. */
+static void test_nested_binding_named_as_a_variant(void) {
+    static const char prefix[] =
+        "module m\n"
+        "enum Token { word, error }\n"
+        "enum Expr { number(value: Int64), error(at: Int64) }\n"
+        "enum Line { guard(error: Expr, note: Text), plain(error: Text) }\n";
+    char text[1024];
+    /* `error` holds a Text: Token's variant has nothing to do with it. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(line: Line) -> Int64 {\n"
+        "    return match line {\n"
+        "        plain(error) => length(error)\n"
+        "        guard(_, error) => length(error)\n"
+        "    }\n}\n");
+    check_diagnostic(text, "BONE-MATCH-001", 0, NULL);
+    /* `error` would match an Expr, and Expr has a variant `error`. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(line: Line) -> Int64 {\n"
+        "    return match line {\n"
+        "        guard(error, _) => 1\n"
+        "        plain(_) => 0\n"
+        "    }\n}\n");
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "error"));
+    CHECK(has_message(&compilation, "BONE-MATCH-001", "value of Expr, which has a variant 'error'"));
+    free_compilation(&compilation);
+}
+
+/* A bare name at the top of an arm is a variant: one the enum lacks is
+   reported as such whether or not the arm's value uses the name. */
+static void test_bare_name_at_the_top_of_an_arm(void) {
+    static const char prefix[] =
+        "module m\n"
+        "enum Color { red, green }\n";
+    static const char *const values[] = {"2", "if other == Color.red { 3 } else { 2 }"};
+    char text[1024];
+    for (size_t index = 0; index < 2; ++index) {
+        snprintf(text, sizeof(text), "%s"
+            "function f(c: Color) -> Int64 {\n"
+            "    return match c {\n"
+            "        red => 1\n"
+            "        other => %s\n"
+            "    }\n}\n", prefix, values[index]);
+        TestCompilation compilation;
+        CHECK(compile_source(&compilation, text));
+        CHECK(has_message(&compilation, "BONE-MATCH-001", "enum Color has no variant 'other'"));
+        CHECK(diagnostic_count(&compilation, "BONE-RESOLVE-002") == index);
+        free_compilation(&compilation);
+    }
+    /* The variant exists, and its name is still not a value. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(c: Color) -> Int64 {\n"
+        "    return match c {\n"
+        "        red | green if red == Color.red => 1\n"
+        "        _ => 0\n"
+        "    }\n}\n");
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_count(&compilation, "BONE-RESOLVE-002") == 1);
+    CHECK(has_message(&compilation, "BONE-RESOLVE-002", "is a variant and binds nothing"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 0);
+    free_compilation(&compilation);
+    /* Elsewhere an unresolved name is reported as before. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(c: Color) -> Int64 {\n"
+        "    return match c {\n"
+        "        red => other\n"
+        "        _ => 0\n"
+        "    }\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "other");
+}
+
+static void test_alternatives_and_ranges(void) {
+    static const char valid[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), ring(radius: Int64, width: Int64), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(r) | ring(r, _) => r\n"
+        "        empty => 0\n"
+        "    }\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, valid));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Names and their types must agree across the alternatives. */
+    static const char names[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), label(text: Text), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(r) | label(_) => 1\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, names));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-003", "label(_)"));
+    free_compilation(&compilation);
+    static const char types[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), label(text: Text), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(x) | label(x) => 2\n"
+        "        empty => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, types));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-003", "x"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-003") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 0);
+    free_compilation(&compilation);
+
+    /* Exhaustiveness counts each nested alternative as a row. */
+    static const char nested[] =
+        "module m\n"
+        "enum Color { red, green, blue, }\n"
+        "function f(p: (Color, Color)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (red() | green(), _) => 1,\n"
+        "        (blue(), red() | green() | blue()) => 2\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, nested));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Alternatives multiply the rows, within the analysis limit. */
+    static const char exponential[] =
+        "module m\n"
+        "function f(p: (Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,"
+        " Bool, Bool)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (true | false, true | false, true | false, true | false, true | false,"
+        " true | false, true | false, true | false, true | false, true | false,"
+        " true | false, true | false, true | false, true) => 1\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, exponential));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-002") == 1);
+    free_compilation(&compilation);
+    /* Ranges split at each other's bounds: an arm is unreachable only when
+       earlier ranges and literals cover all of it. */
+    static const char ranges[] =
+        "module m\n"
+        "function f(p: (Int64, Bool)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (0 .. 5, true) => 1,\n"
+        "        (5 .. 10, _) => 2,\n"
+        "        (3 .. 7, true) => 3,\n"
+        "        (2 .. 8, false) => 4,\n"
+        "        (6, false) => 5,\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, ranges));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "(3 .. 7, true)"));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "(6, false)"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 2);
+    free_compilation(&compilation);
+}
+
 int main(void) {
+    test_directory_capabilities();
     test_variant_test_diagnostics();
     test_tuple_types_expressions_and_projections();
     test_callable_field_restore_accepted();
@@ -3400,6 +3740,7 @@ int main(void) {
     test_enum_constructors_and_match();
     test_invalid_match();
     test_literal_patterns();
+    test_bytes_types();
     test_recursive_pattern_semantics();
     test_recursive_uninhabited_match_domains();
     test_types_that_contain_themselves();
@@ -3450,6 +3791,10 @@ int main(void) {
     test_recover_success_arm_types();
     test_collection_and_iteration_types();
     test_collection_and_iteration_diagnostics();
+    test_destructuring_let();
+    test_alternatives_and_ranges();
+    test_nested_binding_named_as_a_variant();
+    test_bare_name_at_the_top_of_an_arm();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

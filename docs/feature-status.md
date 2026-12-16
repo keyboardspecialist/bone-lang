@@ -14,30 +14,33 @@ order of work.
 | --- | --- | --- |
 | Values: `Int64`, `Bool`, `Text`, `()`, records, tuples, enums, distinct and refined types | yes | yes |
 | Record update `base with { field = value }` | yes | yes |
-| Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int` ([data-layer.md](data-layer.md)) | yes | yes |
-| `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
-| `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; linear lookup | yes | yes |
-| `for` over a list, a map or a range `a .. b`, without `decreases` | yes | yes |
-| Quantifiers `all`, `any`, `count`, `sum` in code and contracts | yes | yes |
+| Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int`; byte offsets, `slice`, `find`, `matches_at`, `split`, `join`, `trim`, `replace`, `to_text_base`, `to_int_base`, `pad_start`, `ascii_upper`; `min`, `max`, `abs`, `clamp`; bit operations `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical` ([data-layer.md](data-layer.md)) | yes | yes |
+| `Bytes`: literals with expected type `Bytes`, `bytes[i]`, `length`, `get`, `+`, `+=`, `slice`, `find`, `to_bytes`, `to_text`, equality, bytewise ordering, `for` and quantifiers, program arguments; code points of a text ([specification](specification.typ), Bytes) | yes | yes |
+| `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, `slice`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
+| `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; hashed lookup | yes | yes |
+| `for` over a list, bytes, a map or a range `a .. b`, without `decreases`, with a pattern in the header | yes | yes |
+| Quantifiers `all`, `any`, `count`, `sum` over the same sources, in code and contracts | yes | yes |
 | `.value` of distinct and refined values; refined types with `fails E` and `try Type(x)` | yes | yes |
-| Control: `if`, `match` with nested patterns, `Int64` and `Text` literal patterns and guards, variant tests `e is pattern`, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
+| Control: `if`, `match` with nested patterns, `Int64` and `Text` literal patterns, alternatives `p | q`, `Int64` range patterns and guards, variant tests `e is pattern` and binding tests `e is some(x)` in conditions, `&&` chains and guards, destructuring `let` and `let … else`, `while`, `loop`, `panic`, `require … else`, `unreachable`; values dropped in statement position (a loop body, an `if` without `else` or a `()` function may end in a call that passes `inout` or has effects) | yes | yes |
 | Failure: `fails<E>`, `fail`, `try`, `recover` (error patterns, whole-error bindings, a success arm), unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
 | `Option` as an ordinary enum in the prelude | yes | yes |
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters with the `inout` call-site marker, move-only capabilities and bound operations (no partial moves) | yes | yes |
 | Generics over data, traits, copyable function values | yes | yes (monomorphized) |
+| Lambdas `function(x: Int64) -> Int64 { … }` capturing values when created; prelude `map`, `filter`, `fold`, `sort_by` | yes | yes (environment object, [wasm-backend.md](wasm-backend.md)) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
 | Capability interfaces: implementations in Bone, dispatch on the capability a value was built as, contracts binding every implementation | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
 | Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host from the module's description, passed through the `bone:argument` import; refined values checked by the module itself, in the interpreter's order) |
-| Authored tests | `bone test` | `bone test --wasm` |
+| Directories: `ReadDirectory`, `Directory`, `--dir=NAME=PATH`, `FileError` raised by the host, `subdirectory` and `read_only` minted by the host | yes | yes (the same C host code through `ReadDirectory.*` and `Directory.*` imports returning outcome objects; `host/bone.mjs` serves Node paths and `Map`s) |
+| Authored tests; a false test names its first false conjunct and the operands of a false comparison | `bone test` | `bone test --wasm` (the report comes from evaluating the test again in the interpreter) |
 | Build artifact | none | `bone build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `bone build`, `bone run --wasm` and `bone test --wasm` runs Binaryen's optimizer; same behavior |
 
 Not implemented, and left out of the data layer
-([data-layer.md](data-layer.md), "Not in this step"): text slicing,
-searching and splitting, interpolation, bytes, sets, sorting and other library
-algorithms, closures, methods called with a dot, floating point.
+([data-layer.md](data-layer.md), "Not in this step"):
+interpolation, sets and other library algorithms beyond `map`, `filter`,
+`fold` and `sort_by`, methods called with a dot, floating point.
 
 ## Differences
 
@@ -51,14 +54,11 @@ algorithms, closures, methods called with a dot, floating point.
   without a source location.
   Lists, maps and texts count against these budgets in the interpreter
   ([data-layer.md](data-layer.md), "Budgets"); in Wasm they use memory, which
-  is never freed during an entry call.
+  is freed by reference counting when the last reference goes, so a loop whose
+  live values stay bounded runs in bounded memory.
 - **Performance of collections.** Both back ends update lists, maps and text
-  variables in place when no other holder can see it. A text in a field,
-  element or map value is grown in place by `+=` only in the interpreter, and
-  reading a long text out of a variable copies it only in the interpreter.
-- **A refinement predicate that constructs its own type** is rejected by the
-  Wasm backend (`BONE-WASM-001`); the interpreter runs it and reports the
-  call-depth limit.
+  variables in place when no other holder can see it, by the same rule: the
+  place alone holds the object (its reference count is one).
 - **`--max-depth`** behaves the same in both back ends.
 - **Deeply nested values.** The interpreter copies, compares and renders a
   value of any depth. In Wasm, equality and failure rendering recurse once per

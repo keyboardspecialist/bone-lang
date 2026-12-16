@@ -22,15 +22,33 @@ typedef enum {
     BONE_INTERPRETER_VALUE_BOUND_OPERATION,
     BONE_INTERPRETER_VALUE_LIST,
     BONE_INTERPRETER_VALUE_MAP,
+    /* The prelude's Bytes: its bytes in `as.text`, held as a text's are. */
+    BONE_INTERPRETER_VALUE_BYTES,
 } BoneInterpreterValueKind;
 
 typedef struct BoneInterpreterValue BoneInterpreterValue;
 
+/*
+ * Values are immutable and share what they are built from. A value's parts
+ * (the bytes of a text, the fields of a record, tuple or enum value, the
+ * value inside a distinct value, a capability's source, a bound operation's
+ * receiver) live in a block that counts the values referring to it: cloning
+ * a value adds a reference instead of copying, and freeing one drops it. The
+ * interpreter writes into a block only while one value refers to it, and
+ * copies it first otherwise, so sharing is never observable.
+ *
+ * A value that is freed with bone_interpreter_value_free must have been
+ * built from such blocks: by the constructors below, with parts from
+ * bone_interpreter_parts_new, or by the interpreter. A value the interpreter
+ * is only given to read (an entry argument, a host operation's result) may
+ * instead be a borrowed tree of any memory; the interpreter copies it.
+ */
+
 typedef struct {
     char *bytes;
     size_t length;
-    /* Bytes allocated, when the text was given room to grow where it is;
-       0 when the allocation holds exactly the text and its terminator. */
+    /* Bytes the block has room for, when the text was given room to grow
+       where it is; 0 when it holds exactly the text and its terminator. */
     size_t capacity;
 } BoneInterpreterText;
 
@@ -50,20 +68,28 @@ typedef struct {
     BoneIrDefinitionId definition;
     void *root;
     BoneInterpreterValue *source;
+    /* The host's handle for a capability the host supplied or minted (the
+       result of a host operation that derives from its receiver); 0 for
+       one the program built. */
+    uint64_t handle;
 } BoneInterpreterCapability;
 
+/*
+ * A function value, or a capability operation bound to its receiver. A
+ * lambda's value holds, as its receiver, a tuple of what it captured, in the
+ * order of the lambda's captures, followed in a generic function by the type
+ * arguments and evidence the lambda was created with.
+ */
 typedef struct {
     BoneIrCallableId callable;
     BoneInterpreterValue *receiver;
 } BoneInterpreterCallableValue;
 
 /*
- * The storage of a list or a map. Unlike every other value it is shared:
- * cloning a list or map value adds a reference instead of copying, and
- * freeing one drops it. The interpreter writes into a storage only while it
- * holds the one reference to it, and copies it first otherwise, so sharing
- * is never observable. A list holds `count` items; a map holds `count`
- * entries as 2 * count items, each key before its value, in insertion order.
+ * The storage of a list or a map, shared like the parts of other values (see
+ * above) but with its count of references in the open, since a caller may
+ * build one itself. A list holds `count` items; a map holds `count` entries
+ * as 2 * count items, each key before its value, in insertion order.
  */
 typedef struct BoneInterpreterCollection {
     size_t references;
@@ -71,6 +97,12 @@ typedef struct BoneInterpreterCollection {
     /* Items the allocation has room for. */
     size_t capacity;
     BoneInterpreterValue *items;
+    /* A map's hash index over its keys, which the interpreter builds on the
+       first lookup and keeps up to date (see map_index in interpreter_data.c);
+       one who builds a map leaves it NULL. `index_size` slots, a power of two,
+       each 0 or one more than the position of an entry. */
+    size_t *index;
+    size_t index_size;
 } BoneInterpreterCollection;
 
 struct BoneInterpreterValue {
@@ -124,7 +156,7 @@ typedef enum {
     BONE_INTERPRETER_FAILS_VIOLATION = 22,
     /* A failure (`fail`) reached the entry point without being recovered. */
     BONE_INTERPRETER_UNHANDLED_FAILURE = 23,
-    /* `list[index]` with an index outside 0 .. length - 1. */
+    /* `list[index]` or `bytes[index]` with an index outside 0 .. length - 1. */
     BONE_INTERPRETER_INDEX_OUT_OF_RANGE = 24,
     /* `map[key]` read for a key the map has no entry for. */
     BONE_INTERPRETER_KEY_NOT_FOUND = 25,
@@ -133,6 +165,8 @@ typedef enum {
     /* A loop's `decreases` measure was negative, or no smaller than when
        the body last began. */
     BONE_INTERPRETER_LOOP_MEASURE_VIOLATION = 27,
+    /* An element of a bytes literal, or of `+= [...]` on bytes, outside 0 to 255. */
+    BONE_INTERPRETER_BYTE_OUT_OF_RANGE = 28,
 } BoneInterpreterCode;
 
 #define BONE_INTERPRETER_DIAGNOSTIC_FILE_CAPACITY 512
@@ -168,26 +202,31 @@ typedef struct BoneInterpreterHostFailure {
        returns. length is authoritative; NUL is forbidden. */
     const char *bytes;
     size_t length;
+    /* Set by a callback that returns true to raise its result as an error of
+       the operation instead of returning it: the position, counted from 1,
+       of the error's type among the `fails<E>` effects of the operation's
+       row, in declaration order. 0 when the operation returned. */
+    size_t error_index;
 } BoneInterpreterHostFailure;
 
 /*
  * Raw trusted-interpreter callback. bone_validated_ir_interpret rejects requests
  * containing this callback because a validated handle never exposes its IR.
- * A safe application host profile is deferred to E3.
  *
  * The callback writes a borrowed value view to result. Its storage remains
  * host-owned, may alias callback inputs, and must remain valid until the
  * enclosing interpretation call returns. The interpreter validates and
- * deep-clones it synchronously after the callback. On failure, the callback may
- * point failure at its message, which the interpreter copies whole; length zero
+ * deep-clones it synchronously after the callback. A callback that returns
+ * true with failure->error_index set raises result as that error (see
+ * BoneInterpreterHostFailure). On failure (false), the callback may point
+ * failure at its message, which the interpreter copies whole; length zero
  * selects the default failure message.
  */
 typedef bool (*BoneInterpreterHostOperation)(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root,
-    const BoneInterpreterValue *private_source,
+    const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments,
     size_t argument_count,
     BoneInterpreterValue *result,
@@ -199,7 +238,7 @@ typedef bool (*BoneInterpreterHostAllows)(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root
+    const BoneInterpreterCapability *receiver
 );
 
 /* Told of each call of a top-level function without type parameters that the
@@ -211,6 +250,31 @@ typedef void (*BoneInterpreterCallObserver)(
     const BoneInterpreterValue *arguments,
     size_t argument_count
 );
+
+/*
+ * Why a test is false (`bone test`): the first conjunct of the test's final
+ * expression that evaluated to false. The final expression is the body, or
+ * a block's last expression, taken again while that is a block; its
+ * conjuncts are itself, the operands of `&&` that are conjuncts, and, for a
+ * test `value is pattern` that is one, what follows it.
+ */
+typedef struct {
+    /* BONE_IR_NONE when no conjunct evaluated to false. */
+    BoneIrExpressionId conjunct;
+    /* Where the conjunct is, as for a diagnostic: span, file, file_offset,
+       line and column; code and message are unused. */
+    BoneInterpreterDiagnostic location;
+    /* The conjunct's source text with each run of white space that spans
+       lines written as one space; NULL when the IR carries no source. */
+    char *source;
+    /* For a comparison: its operator ("==", "<", ...) and its operands as
+       diagnostics write values; NULL otherwise. */
+    const char *operator_text;
+    char *left;
+    char *right;
+} BoneInterpreterExplanation;
+
+void bone_interpreter_explanation_free(BoneInterpreterExplanation *explanation);
 
 typedef struct BoneInterpreterRequest {
     const BoneIr *ir;
@@ -232,6 +296,9 @@ typedef struct BoneInterpreterRequest {
     void *host_context;
     /* Required to select a TEST callable; forbidden for ordinary functions. */
     bool test_entry;
+    /* Optional with test_entry: filled in with why the test is false; the
+       caller frees it with bone_interpreter_explanation_free. */
+    BoneInterpreterExplanation *explain;
     /* Optional; see BoneInterpreterCallObserver. */
     BoneInterpreterCallObserver observe_call;
     void *observe_context;
@@ -253,8 +320,17 @@ typedef struct BoneInterpreterResult {
 
 void bone_interpreter_value_init(BoneInterpreterValue *value);
 void bone_interpreter_value_free(BoneInterpreterValue *value);
+/* Shares source, which must be built from shared blocks: destination refers
+   to the same parts. False only when a reference count would overflow. */
 bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
     const BoneInterpreterValue *source);
+/* A block for `count` parts of a value, initialized and referred to once;
+   NULL when memory runs out or count is 0. */
+BoneInterpreterValue *bone_interpreter_parts_new(size_t count);
+/* Makes the value the only one referring to its own parts (not to theirs),
+   copying them when they are shared, so that they can be changed in place.
+   False when memory runs out. */
+bool bone_interpreter_value_own(BoneInterpreterValue *value);
 bool bone_interpreter_value_int64(BoneInterpreterValue *value, int64_t integer);
 bool bone_interpreter_value_bool(BoneInterpreterValue *value, bool boolean);
 bool bone_interpreter_value_text(BoneInterpreterValue *value,

@@ -41,7 +41,7 @@
       "args": ["9223372036854775807", "1"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-INTEGER-OVERFLOW\",\"message\":\"checked Int64 arithmetic overflow\",\"path\":\"arith_add/main.bone\",\"offset\":136}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-INTEGER-OVERFLOW\",\"message\":\"checked Int64 arithmetic overflow\",\"path\":\"arith_add/main.bone\",\"offset\":136}}\n",
       "stderr": ""
     }
   ]

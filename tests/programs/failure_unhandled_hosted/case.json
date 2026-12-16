@@ -43,7 +43,7 @@
       "args": ["x", "y", "z"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"c3RhcnRpbmcKdXBsb2FkaW5nCg==\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 403, reason = \\\"no \\\\\\\"write\\\\\\\" access\\\" }\",\"path\":\"failure_unhandled_hosted/main.bone\",\"offset\":412}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"c3RhcnRpbmcKdXBsb2FkaW5nCg==\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 403, reason = \\\"no \\\\\\\"write\\\\\\\" access\\\" }\",\"path\":\"failure_unhandled_hosted/main.bone\",\"offset\":412}}\n",
       "stderr": ""
     }
   ]

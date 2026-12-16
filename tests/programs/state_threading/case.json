@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "small",
+      "args": ["4"],
+      "status": 0,
+      "stdout": "4 4 6 3\n",
+      "stderr": ""
+    },
+    {
+      "name": "many_steps",
+      "args": ["5000"],
+      "status": 0,
+      "stdout": "5000 5000 12497500 2501\n",
+      "stderr": ""
+    }
+  ]
+}

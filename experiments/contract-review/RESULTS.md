@@ -184,3 +184,104 @@ a few percent of the package.
   ceiling. A further experiment needs harder changes first, chosen so that a
   careful diff reader misses some of them, and should include an arm with
   both the source and the report.
+
+## After the experiment: report size (C3)
+
+The second point above was acted on after the experiment, and measured
+without subjects. [`experiments/report_size.py`](../report_size.py) computes,
+for every recorded change of this experiment and of the
+[pilot](../contract-view-pilot/RESULTS.md), the bytes of the text diff the
+Source arm got (`diff -ruN`, timestamps dropped) and the bytes of `bone diff`
+with its default options. "Before" is the report of the compiler at `150335c`,
+before this change; reviewers here got the report of `ee1f0e9`, which is
+much the same. "After" is the report as changed. The packages were written for an older compiler, so the script first
+inserts the `inout` a call to an inout parameter now needs, in both versions;
+the diff is of the files as recorded.
+
+What the report no longer prints:
+
+- the entry of a changed function whose body behaved the same as the old one
+  on every input tried, that broke no contract (not even as before the
+  change), and whose contract, signature and effects did not change: it is
+  named on one summary line instead. With documentation also changed, the
+  entry stays and shows the changed documentation lines alone;
+- a line for a function that states no `ensures` and did not stop: there was
+  nothing to check;
+- the input of a broken contract when the difference shown below it is the
+  same failure, and when the old version broke it the same way (a hole the
+  package had, not the change's);
+- lines that restate the header or each other: `implementation: changed`,
+  `documentation: changed`, `test: changed` and `comments: changed` (the
+  header says `(body)`, `(documentation)` or `(comments)`); `name now:` and
+  `visibility now:`; `(public)` and `(private)` (only `public` is marked);
+  `of these:` (folded into the `behavior:` line); `not compared` when it is
+  the reason the function was `not run`; `source:`;
+- the summary lines for facets that did not change and the counts the entries
+  already show (implementation, documentation, tests), and counts of zero;
+- padding: labels are no longer aligned in a column of 20, and source lines
+  carry the mark alone, as in a unified diff;
+- of two long outcomes, `was:` and `now:` show the part where they differ.
+
+No broken contract, difference or contract change is dropped: on all 38
+changes the "after" report has as many `contract broken`, `differs` and
+clause lines as the "before" report.
+
+| Change | Diff | Report before | Before / diff | Report after | After / diff |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| billing c01 | 3454 | 2893 | 0.84 | 1669 | 0.48 |
+| billing c02 | 3144 | 5786 | 1.84 | 3216 | 1.02 |
+| billing c03 | 2527 | 3342 | 1.32 | 2449 | 0.97 |
+| billing c04 | 3461 | 4954 | 1.43 | 2683 | 0.78 |
+| billing c05 | 2636 | 2959 | 1.12 | 1762 | 0.67 |
+| billing c06 | 3439 | 2937 | 0.85 | 845 | 0.25 |
+| billing c07 | 3908 | 4473 | 1.14 | 2964 | 0.76 |
+| billing c08 | 3436 | 3971 | 1.16 | 3282 | 0.96 |
+| billing c09 | 4711 | 8590 | 1.82 | 5154 | 1.09 |
+| billing c10 | 3493 | 3633 | 1.04 | 2461 | 0.70 |
+| dispatch c01 | 4031 | 7128 | 1.77 | 5763 | 1.43 |
+| dispatch c02 | 4272 | 5845 | 1.37 | 3850 | 0.90 |
+| dispatch c03 | 4660 | 3133 | 0.67 | 1606 | 0.34 |
+| dispatch c04 | 2515 | 3344 | 1.33 | 2069 | 0.82 |
+| dispatch c05 | 3194 | 5368 | 1.68 | 4483 | 1.40 |
+| dispatch c06 | 2444 | 3735 | 1.53 | 1848 | 0.76 |
+| dispatch c07 | 6123 | 3326 | 0.54 | 1420 | 0.23 |
+| dispatch c08 | 3921 | 2986 | 0.76 | 1646 | 0.42 |
+| dispatch c09 | 3131 | 5319 | 1.70 | 3436 | 1.10 |
+| dispatch c10 | 3709 | 3432 | 0.93 | 2024 | 0.55 |
+| room_booking r1 | 1098 | 2336 | 2.13 | 1628 | 1.48 |
+| room_booking r2 | 1295 | 2365 | 1.83 | 1515 | 1.17 |
+| room_booking r3 | 498 | 1352 | 2.71 | 660 | 1.33 |
+| room_booking r4 | 481 | 2019 | 4.20 | 1203 | 2.50 |
+| room_booking r5 | 1670 | 1747 | 1.05 | 1234 | 0.74 |
+| room_booking r6 | 545 | 2673 | 4.90 | 1542 | 2.83 |
+| stock_allocation r1 | 701 | 3113 | 4.44 | 2085 | 2.97 |
+| stock_allocation r2 | 478 | 1048 | 2.19 | 681 | 1.42 |
+| stock_allocation r3 | 523 | 2484 | 4.75 | 1379 | 2.64 |
+| stock_allocation r4 | 2343 | 3953 | 1.69 | 2628 | 1.12 |
+| stock_allocation r5 | 885 | 1059 | 1.20 | 690 | 0.78 |
+| stock_allocation r6 | 1184 | 832 | 0.70 | 181 | 0.15 |
+| timesheet r1 | 1858 | 3110 | 1.67 | 2144 | 1.15 |
+| timesheet r2 | 546 | 2708 | 4.96 | 1639 | 3.00 |
+| timesheet r3 | 762 | 1836 | 2.41 | 1066 | 1.40 |
+| timesheet r4 | 1104 | 1127 | 1.02 | 369 | 0.33 |
+| timesheet r5 | 254 | 2617 | 10.30 | 1613 | 6.35 |
+| timesheet r6 | 652 | 950 | 1.46 | 583 | 0.89 |
+| **total** | 89086 | 124483 | 1.40 | 77470 | 0.87 |
+| **median ratio** (38 changes) | | 7 smaller | 1.49 | 20 smaller | 0.96 |
+
+| Set | Changes | Smaller than the diff, before → after | Median report / diff, before → after | Total report / diff, before → after |
+| --- | ---: | --- | --- | --- |
+| This experiment (packages of about 3,500 lines) | 20 | 6 → 15 | 1.24 → 0.77 | 1.21 → 0.76 |
+| Pilot (packages of 300 to 700 lines) | 18 | 1 → 5 | 2.16 → 1.36 | 2.21 → 1.35 |
+| All | 38 | 7 → 20 | 1.49 → 0.96 | 1.40 → 0.87 |
+
+The report is now smaller than the diff for the median change, narrowly, and
+for three changes in four of this experiment. Where it is still larger the
+reason is the evidence the diff does not have: an input with what each
+version did with it. The pilot's changes are one-hunk edits of 250 to 700
+bytes, where one example input with its two outcomes is as large as the
+diff; `timesheet` r5 adds one `requires` line (254 bytes of diff) and the
+report shows the two callers it now stops, each with an input. On this
+experiment's changes the larger reports are those with functions that differ
+on purpose or downstream (`dispatch` c01 and c05, `billing` c09), each with
+an example.

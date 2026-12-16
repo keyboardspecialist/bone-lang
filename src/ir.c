@@ -4,6 +4,7 @@
 #include "validated_ir_internal.h"
 
 
+#include <stdint.h>
 #include <stdlib.h>
 #include "resource_internal.h"
 #include <string.h>
@@ -29,6 +30,11 @@ typedef struct {
     BoneIrLocalId *parameter_locals;
     BoneIrLocalId *binding_locals;
     BoneIrLocalId *pattern_locals;
+    /* Indexed by expression; see bone_ir_head_positions. */
+    bool *head_positions;
+    /* Open-addressed table of the interned types; see bone_ir_add_type. */
+    BoneIrTypeId *type_slots;
+    size_t type_slot_count;
     size_t type_capacity;
     size_t type_id_capacity;
     size_t access_capacity;
@@ -64,6 +70,7 @@ void bone_ir_free(BoneIr *ir) {
     if (ir == NULL) return;
     free(ir->source_path);
     free(ir->source_bytes);
+    free(ir->line_starts);
     for (size_t index = 0; index < ir->definition_count; ++index) {
         free(ir->definitions[index].name);
     }
@@ -75,7 +82,7 @@ void bone_ir_free(BoneIr *ir) {
     for (size_t index = 0; index < ir->variant_count; ++index) free(ir->variants[index].name);
     for (size_t index = 0; index < ir->expression_count; ++index) {
         BoneIrExpression *expression = &ir->expressions[index];
-        if (expression->kind == BONE_IR_EXPR_STRING) free(expression->as.string);
+        if (expression->kind == BONE_IR_EXPR_STRING) free(expression->as.string.bytes);
     }
     for (size_t index = 0; index < ir->effect_count; ++index) free(ir->effects[index].name);
     for (size_t index = 0; index < ir->generic_parameter_count; ++index) {
@@ -103,12 +110,13 @@ void bone_ir_free(BoneIr *ir) {
     free(ir->arm_ids);
     free(ir->obligation_ids);
     for (size_t index = 0; ir->patterns != NULL && index < ir->pattern_count; ++index) {
-        free(ir->patterns[index].text);
+        free(ir->patterns[index].text.bytes);
     }
     free(ir->patterns);
     free(ir->pattern_children);
     free(ir->operands);
     free(ir->roots);
+    free(ir->lambda_predecessors);
     free(ir->cleanup_locals);
     free(ir->effects);
     free(ir->generic_parameters);
@@ -304,42 +312,102 @@ static BoneIrDefinitionKind bone_ir_definition_kind(const BoneSyntaxItem *item) 
 }
 
 static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type);
-static bool bone_ir_decode_string(
-    BoneIrLowerer *lowerer, BoneSpan span, char **output
-);
 static BoneIrSlice bone_ir_effect_row(
     BoneIrLowerer *lowerer, const BoneEffectAtom *atoms, size_t count
 );
 static int bone_ir_effect_compare(const void *left_pointer, const void *right_pointer);
 
+static bool bone_ir_type_equal(
+    const BoneIrLowerer *lowerer, const BoneIrType *existing, const BoneIrType *candidate
+) {
+    if (existing->kind != candidate->kind || existing->definition != candidate->definition
+        || existing->argument_count != candidate->argument_count
+        || existing->parameter_count != candidate->parameter_count
+        || existing->result != candidate->result
+        || existing->effects.count != candidate->effects.count
+        || existing->effect_parameter != candidate->effect_parameter) return false;
+    const BoneIr *ir = lowerer->ir;
+    for (size_t argument = 0; argument < candidate->argument_count; ++argument) {
+        if (ir->type_ids[existing->argument_offset + argument]
+            != ir->type_ids[candidate->argument_offset + argument]) return false;
+    }
+    for (size_t parameter = 0; parameter < candidate->parameter_count; ++parameter) {
+        if (ir->type_ids[existing->parameter_offset + parameter]
+                != ir->type_ids[candidate->parameter_offset + parameter]
+            || ir->accesses[existing->parameter_access_offset + parameter]
+                != ir->accesses[candidate->parameter_access_offset + parameter]) return false;
+    }
+    for (size_t effect = 0; effect < candidate->effects.count; ++effect) {
+        if (bone_ir_effect_compare(&ir->effects[existing->effects.offset + effect],
+                &ir->effects[candidate->effects.offset + effect]) != 0) return false;
+    }
+    return true;
+}
+
+/* A hash of what bone_ir_type_equal compares. */
+static size_t bone_ir_type_hash(const BoneIrLowerer *lowerer, const BoneIrType *type) {
+    const BoneIr *ir = lowerer->ir;
+    uint64_t hash = UINT64_C(14695981039346656037);
+#define BONE_IR_HASH(value) (hash = (hash ^ (uint64_t)(value)) * UINT64_C(1099511628211))
+    BONE_IR_HASH(type->kind);
+    BONE_IR_HASH(type->definition);
+    BONE_IR_HASH(type->result);
+    BONE_IR_HASH(type->effect_parameter);
+    BONE_IR_HASH(type->argument_count);
+    BONE_IR_HASH(type->parameter_count);
+    BONE_IR_HASH(type->effects.count);
+    for (size_t argument = 0; argument < type->argument_count; ++argument) {
+        BONE_IR_HASH(ir->type_ids[type->argument_offset + argument]);
+    }
+    for (size_t parameter = 0; parameter < type->parameter_count; ++parameter) {
+        BONE_IR_HASH(ir->type_ids[type->parameter_offset + parameter]);
+        BONE_IR_HASH(ir->accesses[type->parameter_access_offset + parameter]);
+    }
+    for (size_t effect = 0; effect < type->effects.count; ++effect) {
+        const BoneIrEffect *entry = &ir->effects[type->effects.offset + effect];
+        for (const char *name = entry->name; *name != '\0'; ++name) BONE_IR_HASH(*name);
+        BONE_IR_HASH(entry->authority_kind);
+        BONE_IR_HASH(entry->authority);
+        BONE_IR_HASH(entry->error_type);
+    }
+#undef BONE_IR_HASH
+    return (size_t)hash;
+}
+
+/* Places type in the interning table, which has room for it. */
+static void bone_ir_type_slot_insert(BoneIrLowerer *lowerer, BoneIrTypeId type) {
+    size_t mask = lowerer->type_slot_count - 1;
+    size_t slot = bone_ir_type_hash(lowerer, &lowerer->ir->types[type]) & mask;
+    while (lowerer->type_slots[slot] != BONE_IR_NONE) slot = (slot + 1) & mask;
+    lowerer->type_slots[slot] = type;
+}
+
+/* The ID of an equal type already interned, or of candidate added. */
 static BoneIrTypeId bone_ir_add_type(BoneIrLowerer *lowerer, BoneIrType candidate) {
-    for (size_t index = 0; index < lowerer->ir->type_count; ++index) {
-        const BoneIrType *existing = &lowerer->ir->types[index];
-        if (existing->kind != candidate.kind || existing->definition != candidate.definition
-            || existing->argument_count != candidate.argument_count
-            || existing->parameter_count != candidate.parameter_count
-            || existing->result != candidate.result
-            || existing->effects.count != candidate.effects.count
-            || existing->effect_parameter != candidate.effect_parameter) continue;
-        bool equal = true;
-        for (size_t argument = 0; equal && argument < candidate.argument_count; ++argument) {
-            equal = lowerer->ir->type_ids[existing->argument_offset + argument]
-                == lowerer->ir->type_ids[candidate.argument_offset + argument];
+    if (lowerer->type_slot_count != 0) {
+        size_t mask = lowerer->type_slot_count - 1;
+        for (size_t slot = bone_ir_type_hash(lowerer, &candidate) & mask;
+            lowerer->type_slots[slot] != BONE_IR_NONE; slot = (slot + 1) & mask) {
+            BoneIrTypeId existing = lowerer->type_slots[slot];
+            if (bone_ir_type_equal(lowerer, &lowerer->ir->types[existing], &candidate)) {
+                return existing;
+            }
         }
-        for (size_t parameter = 0; equal && parameter < candidate.parameter_count; ++parameter) {
-            equal = lowerer->ir->type_ids[existing->parameter_offset + parameter]
-                    == lowerer->ir->type_ids[candidate.parameter_offset + parameter]
-                && lowerer->ir->accesses[existing->parameter_access_offset + parameter]
-                    == lowerer->ir->accesses[
-                        candidate.parameter_access_offset + parameter];
+    }
+    if ((lowerer->ir->type_count + 1) * 2 > lowerer->type_slot_count) {
+        size_t count = lowerer->type_slot_count == 0 ? 64 : lowerer->type_slot_count * 2;
+        BoneIrTypeId *slots = bone_ir_allocate(count, sizeof(*slots), false);
+        if (slots == NULL) {
+            lowerer->failed = true;
+            return BONE_IR_NONE;
         }
-        for (size_t effect = 0; equal && effect < candidate.effects.count; ++effect) {
-            equal = bone_ir_effect_compare(
-                &lowerer->ir->effects[existing->effects.offset + effect],
-                &lowerer->ir->effects[candidate.effects.offset + effect]
-            ) == 0;
+        for (size_t slot = 0; slot < count; ++slot) slots[slot] = BONE_IR_NONE;
+        free(lowerer->type_slots);
+        lowerer->type_slots = slots;
+        lowerer->type_slot_count = count;
+        for (size_t type = 0; type < lowerer->ir->type_count; ++type) {
+            bone_ir_type_slot_insert(lowerer, type);
         }
-        if (equal) return index;
     }
     BoneIrType *entry = NULL;
     if (!bone_ir_grow((void **)&lowerer->ir->types, &lowerer->ir->type_count,
@@ -348,7 +416,57 @@ static BoneIrTypeId bone_ir_add_type(BoneIrLowerer *lowerer, BoneIrType candidat
         return BONE_IR_NONE;
     }
     *entry = candidate;
+    bone_ir_type_slot_insert(lowerer, lowerer->ir->type_count - 1);
     return lowerer->ir->type_count - 1;
+}
+
+/* The function type of a lambda's values: its parameters, result and row. */
+static BoneIrTypeId bone_ir_lambda_type(BoneIrLowerer *lowerer, BoneDefId lambda) {
+    const BoneSyntaxItem *item = &lowerer->syntax->items[lambda];
+    const BoneEffectRow *row = &lowerer->effects->functions[lambda];
+    size_t count = 0;
+    for (BoneParameterId parameter = item->first_parameter; parameter != BONE_AST_NONE;
+        parameter = lowerer->syntax->parameters[parameter].next) ++count;
+    BoneIrTypeId *parameters = count == 0
+        ? NULL : bone_ir_allocate(count, sizeof(*parameters), false);
+    if (count != 0 && parameters == NULL) {
+        lowerer->failed = true;
+        return BONE_IR_NONE;
+    }
+    BoneParameterId parameter = item->first_parameter;
+    for (size_t index = 0; index < count; ++index) {
+        parameters[index] = bone_ir_type(lowerer,
+            lowerer->types->declared_types[lowerer->syntax->parameters[parameter].type_id]);
+        parameter = lowerer->syntax->parameters[parameter].next;
+    }
+    BoneIrType candidate = {
+        .kind = BONE_IR_TYPE_FUNCTION,
+        .definition = BONE_IR_NONE,
+        .result = bone_ir_type(lowerer, lowerer->types->definitions[lambda]),
+        .effects = bone_ir_effect_row(lowerer, row->atoms, row->count),
+        .effect_parameter = row->effect_parameter,
+        .parameter_count = count,
+    };
+    candidate.argument_offset = lowerer->ir->type_id_count;
+    candidate.parameter_offset = lowerer->ir->type_id_count;
+    candidate.parameter_access_offset = lowerer->ir->access_count;
+    parameter = item->first_parameter;
+    for (size_t index = 0; index < count && !lowerer->failed; ++index) {
+        if (parameters[index] == BONE_IR_NONE
+            || !bone_ir_append_type_id(lowerer, parameters[index])) {
+            lowerer->failed = true;
+            break;
+        }
+        lowerer->ir->accesses[lowerer->ir->access_count - 1]
+            = lowerer->syntax->parameters[parameter].access;
+        parameter = lowerer->syntax->parameters[parameter].next;
+    }
+    free(parameters);
+    if (candidate.result == BONE_IR_NONE || lowerer->failed) {
+        lowerer->failed = true;
+        return BONE_IR_NONE;
+    }
+    return bone_ir_add_type(lowerer, candidate);
 }
 
 static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type) {
@@ -365,8 +483,14 @@ static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type) {
         case BONE_TYPE_TEXT: candidate.kind = BONE_IR_TYPE_TEXT; break;
         case BONE_TYPE_UNIT: candidate.kind = BONE_IR_TYPE_UNIT; break;
         case BONE_TYPE_NEVER: candidate.kind = BONE_IR_TYPE_NEVER; break;
-        case BONE_TYPE_NOMINAL:
         case BONE_TYPE_FUNCTION:
+            /* A lambda's value is known by its signature only. */
+            if (type.definition < lowerer->syntax->item_count
+                && lowerer->syntax->items[type.definition].is_lambda) {
+                return bone_ir_lambda_type(lowerer, type.definition);
+            }
+            /* fall through */
+        case BONE_TYPE_NOMINAL:
             candidate.kind = type.kind == BONE_TYPE_FUNCTION
                 ? BONE_IR_TYPE_FUNCTION : BONE_IR_TYPE_NOMINAL;
             candidate.definition = type.definition;
@@ -624,6 +748,8 @@ static void bone_ir_free_maps(BoneIrLowerer *lowerer) {
     free(lowerer->parameter_locals);
     free(lowerer->binding_locals);
     free(lowerer->pattern_locals);
+    free(lowerer->head_positions);
+    free(lowerer->type_slots);
 }
 
 static bool bone_ir_lower_locals(BoneIrLowerer *lowerer) {
@@ -657,6 +783,10 @@ static bool bone_ir_lower_locals(BoneIrLowerer *lowerer) {
             local->kind = BONE_IR_LOCAL_BINDING;
             name = lowerer->syntax->statements[source->syntax_id].as.let_statement.name;
             lowerer->binding_locals[source->syntax_id] = index;
+        } else if (source->kind == BONE_LOCAL_CAPTURE) {
+            local->kind = BONE_IR_LOCAL_CAPTURE;
+            local->mutable = false;
+            name = source->name;
         } else {
             local->kind = BONE_IR_LOCAL_PATTERN;
             name = lowerer->syntax->patterns[source->syntax_id].name;
@@ -664,6 +794,14 @@ static bool bone_ir_lower_locals(BoneIrLowerer *lowerer) {
         }
         local->name = bone_ir_copy_span(lowerer->source, name);
         if (local->name == NULL) return false;
+    }
+    /* A name in an alternative after the first is the first one's local. */
+    size_t patterns = lowerer->hir->syntax_local_offsets[BONE_LOCAL_PATTERN];
+    for (size_t index = 0; index < lowerer->syntax->pattern_count; ++index) {
+        if (patterns + index < lowerer->hir->local_capacity
+            && lowerer->hir->syntax_locals[patterns + index] != BONE_AST_NONE) {
+            lowerer->pattern_locals[index] = lowerer->hir->syntax_locals[patterns + index];
+        }
     }
     for (size_t index = 0; index < count; ++index) {
         BoneIrLocal *local = &lowerer->ir->locals[index];
@@ -854,6 +992,8 @@ static BoneIrCallableId bone_ir_add_callable(
     entry->capability_source = BONE_IR_NONE;
     entry->result_authority = BONE_IR_NONE;
     entry->requirement = BONE_IR_NONE;
+    entry->lambda_owner = BONE_IR_NONE;
+    entry->captures = (BoneIrSlice){.offset = lowerer->ir->root_count};
     if (skip_first && parameters != BONE_AST_NONE) {
         entry->receiver = bone_ir_local_for_parameter(lowerer, parameters);
         entry->receiver_access = lowerer->syntax->parameters[parameters].access;
@@ -1040,15 +1180,17 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
         if (source->kind == BONE_ITEM_TEST) {
             free(definition->name);
             definition->name = NULL;
-            if (!bone_ir_decode_string(lowerer, source->name, &definition->name)) return false;
+            size_t length = 0;
+            if (!bone_text_literal_value(lowerer->source, source->name, &definition->name,
+                    &length)) return false;
         }
         if (definition->name == NULL) return false;
     }
     for (size_t index = 0; index < count; ++index) {
         const BoneSyntaxItem *item = &lowerer->syntax->items[index];
         if (item->kind != BONE_ITEM_FUNCTION && item->kind != BONE_ITEM_TEST) continue;
-        BoneIrCallableKind kind = item->kind == BONE_ITEM_TEST
-            ? BONE_IR_CALLABLE_TEST : BONE_IR_CALLABLE_FUNCTION;
+        BoneIrCallableKind kind = item->kind == BONE_ITEM_TEST ? BONE_IR_CALLABLE_TEST
+            : item->is_lambda ? BONE_IR_CALLABLE_LAMBDA : BONE_IR_CALLABLE_FUNCTION;
         BoneIrCallableId callable = bone_ir_add_callable(lowerer, kind,
             index, item->name, item->span, item->first_parameter, false,
             lowerer->types->definitions[index], item->body, &lowerer->effects->functions[index]);
@@ -1056,9 +1198,9 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
         if (item->kind == BONE_ITEM_TEST) {
             free(lowerer->ir->callables[callable].name);
             lowerer->ir->callables[callable].name = NULL;
-            if (!bone_ir_decode_string(
-                lowerer, item->name, &lowerer->ir->callables[callable].name
-            )) return false;
+            size_t length = 0;
+            if (!bone_text_literal_value(lowerer->source, item->name,
+                    &lowerer->ir->callables[callable].name, &length)) return false;
         }
         lowerer->definition_callables[index] = callable;
         lowerer->ir->definitions[index].callable = callable;
@@ -1116,6 +1258,49 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
                 definition->implementation_target, 0);
             if (result == BONE_IR_NONE) return false;
             lowerer->ir->callables[callable].result = result;
+        }
+    }
+    /* A lambda belongs to the callable whose body or contracts contain it,
+       through any lambdas around it: a function, a test, a capability
+       operation or a method. One in a refined type's predicate belongs to
+       none. It shares its declaration's type and row parameters, and is
+       named after the callable. Lambdas follow the declaration that
+       contains them. */
+    for (size_t index = 0, ordinal = 0; index < count; ++index) {
+        const BoneSyntaxItem *item = &lowerer->syntax->items[index];
+        if (!item->is_lambda) {
+            ordinal = 0;
+            continue;
+        }
+        BoneIrCallableId owner = lowerer->definition_callables[item->lambda_owner];
+        for (BoneIrCallableId other = 0; owner == BONE_IR_NONE
+                && other < lowerer->ir->callable_count; ++other) {
+            const BoneIrCallable *candidate = &lowerer->ir->callables[other];
+            if (candidate->kind != BONE_IR_CALLABLE_LAMBDA
+                && candidate->owner == item->lambda_owner
+                && candidate->span.start <= item->span.start
+                && item->span.end <= candidate->span.end) owner = other;
+        }
+        BoneIrCallable *lambda = &lowerer->ir->callables[lowerer->definition_callables[index]];
+        lambda->lambda_owner = owner;
+        lambda->generic_parameters = lowerer->ir->definitions[item->lambda_owner].generic_parameters;
+        lambda->effect_parameters = lowerer->ir->definitions[item->lambda_owner].effect_parameters;
+        const char *declaration = lowerer->ir->definitions[item->lambda_owner].name;
+        const char *member = owner == BONE_IR_NONE
+                || lowerer->definition_callables[item->lambda_owner] == owner
+            ? NULL : lowerer->ir->callables[owner].name;
+        size_t length = strlen(declaration) + (member == NULL ? 0 : strlen(member)) + 32;
+        char *name = malloc(length);
+        if (name == NULL) return false;
+        if (member == NULL) snprintf(name, length, "%s.lambda%zu", declaration, ++ordinal);
+        else snprintf(name, length, "%s.%s.lambda%zu", declaration, member, ++ordinal);
+        free(lambda->name);
+        lambda->name = name;
+        lambda->captures.offset = lowerer->ir->root_count;
+        for (size_t capture = 0; capture < lowerer->hir->capture_count; ++capture) {
+            if (lowerer->hir->captures[capture].lambda != index) continue;
+            if (!bone_ir_append_root(lowerer, lowerer->hir->captures[capture].inner)) return false;
+            ++lambda->captures.count;
         }
     }
     /* Each implementation method implements the trait method of its name,
@@ -1288,7 +1473,9 @@ static bool bone_ir_append_operand(
     BoneIrOperand *operand = NULL;
     if (!bone_ir_grow((void **)&lowerer->ir->operands, &lowerer->ir->operand_count,
         &lowerer->operand_capacity, 1, sizeof(*operand), (void **)&operand)) return false;
-    *operand = (BoneIrOperand){.formal = formal, .value = value};
+    /* Field by field, so that the padding stays as bone_ir_grow cleared it. */
+    operand->formal = formal;
+    operand->value = value;
     return true;
 }
 
@@ -1361,20 +1548,24 @@ static BoneIrSlice bone_ir_positional_arguments(
     return slice;
 }
 
-static bool bone_ir_compile_time_head_used(
-    const BoneIrLowerer *lowerer, BoneExprId expression
-) {
-    for (size_t index = 0; index < lowerer->syntax->expression_count; ++index) {
+/* Marks each expression that is a callee, the type of a record expression,
+   the base of a type application or the base of a field: the places where a
+   compile-time head (a type, a variant, a generic function) may be written. */
+static bool *bone_ir_head_positions(const BoneIrLowerer *lowerer) {
+    size_t count = lowerer->syntax->expression_count;
+    bool *positions = bone_ir_allocate(count, sizeof(*positions), true);
+    if (positions == NULL) return NULL;
+    for (size_t index = 0; index < count; ++index) {
         const BoneExpr *candidate = &lowerer->syntax->expressions[index];
-        if ((candidate->kind == BONE_EXPR_CALL && candidate->as.call.callee == expression)
-            || (candidate->kind == BONE_EXPR_RECORD
-                && candidate->as.record.type == expression)
-            || (candidate->kind == BONE_EXPR_TYPE_APPLICATION
-                && candidate->as.type_application.base == expression)
-            || (candidate->kind == BONE_EXPR_FIELD
-                && candidate->as.field.base == expression)) return true;
+        BoneExprId head = BONE_AST_NONE;
+        if (candidate->kind == BONE_EXPR_CALL) head = candidate->as.call.callee;
+        else if (candidate->kind == BONE_EXPR_RECORD) head = candidate->as.record.type;
+        else if (candidate->kind == BONE_EXPR_TYPE_APPLICATION) {
+            head = candidate->as.type_application.base;
+        } else if (candidate->kind == BONE_EXPR_FIELD) head = candidate->as.field.base;
+        if (head < count) positions[head] = true;
     }
-    return false;
+    return positions;
 }
 
 static BoneCapabilityMemberId bone_ir_bound_member(
@@ -1398,28 +1589,6 @@ static BoneCapabilityMemberId bone_ir_bound_member(
         member = candidate->next;
     }
     return BONE_AST_NONE;
-}
-
-static bool bone_ir_decode_string(
-    BoneIrLowerer *lowerer, BoneSpan span, char **output
-) {
-    size_t capacity = span.end - span.start - 1;
-    char *decoded = bone_ir_allocate(capacity, 1, false);
-    if (decoded == NULL) return false;
-    size_t count = 0;
-    for (size_t index = span.start + 1; index + 1 < span.end; ++index) {
-        char value = lowerer->source->text[index];
-        if (value == '\\' && index + 2 < span.end) {
-            value = lowerer->source->text[++index];
-            if (value == 'n') value = '\n';
-            else if (value == 'r') value = '\r';
-            else if (value == 't') value = '\t';
-        }
-        decoded[count++] = value;
-    }
-    decoded[count] = '\0';
-    *output = decoded;
-    return true;
 }
 
 static bool bone_ir_append_instantiated_effect(
@@ -1609,6 +1778,17 @@ static bool bone_ir_lower_call(
             ++output->as.call.operands.count;
             argument = lowerer->syntax->arguments[argument].next;
         }
+    } else if (callee_type.kind == BONE_TYPE_FUNCTION
+        && callee_type.definition < lowerer->syntax->item_count
+        && lowerer->syntax->items[callee_type.definition].is_lambda) {
+        /* A lambda is called through its value, which holds what it captured. */
+        const BoneEffectRow *row = &lowerer->effects->functions[callee_type.definition];
+        output->as.call.kind = BONE_IR_CALL_CALLBACK;
+        output->as.call.effects = bone_ir_effect_row(lowerer, row->atoms, row->count);
+        output->as.call.effect_parameter = row->effect_parameter;
+        output->as.call.operands = bone_ir_parameter_arguments(lowerer,
+            source->as.call.first_argument,
+            lowerer->syntax->items[callee_type.definition].first_parameter);
     } else if (callee_type.kind == BONE_TYPE_CAPABILITY_OPERATION) {
         output->as.call.kind = BONE_IR_CALL_CAPABILITY;
         output->as.call.receiver_access = BONE_ACCESS_SHARED;
@@ -1656,8 +1836,8 @@ static bool bone_ir_lower_call(
     const BoneEffectCallInstantiation *effect
         = bone_effect_call_instantiation(lowerer->effects, id);
     if (effect != NULL) {
-        output->as.call.effects = bone_ir_effect_row(lowerer,
-            lowerer->effects->call_rows + effect->row_offset, effect->row_count);
+        output->as.call.effects = bone_ir_effect_row(lowerer, effect->row_count == 0 ? NULL
+            : lowerer->effects->call_rows + effect->row_offset, effect->row_count);
         output->as.call.effect_parameter = effect->parameter;
     } else if (output->as.call.callable != BONE_IR_NONE) {
         output->as.call.effects = lowerer->ir->callables[output->as.call.callable].effects;
@@ -1695,13 +1875,18 @@ static bool bone_ir_is_projection(const BoneIrLowerer *lowerer, BoneExprId id) {
 static bool bone_ir_lower_place(
     BoneIrLowerer *lowerer, BoneExprId id, BoneIrExpression *output
 ) {
-    size_t expression_count = lowerer->syntax->expression_count;
     size_t chain_count = 0;
     BoneExprId current = id;
-    BoneExprId *chain = bone_ir_allocate(expression_count, sizeof(*chain), false);
-    if (chain == NULL) return false;
     while (bone_ir_is_projection(lowerer, current)) {
-        chain[chain_count++] = current;
+        ++chain_count;
+        const BoneExpr *step = &lowerer->syntax->expressions[current];
+        current = step->kind == BONE_EXPR_FIELD ? step->as.field.base : step->as.binary.left;
+    }
+    BoneExprId *chain = bone_ir_allocate(chain_count, sizeof(*chain), false);
+    if (chain == NULL && chain_count != 0) return false;
+    current = id;
+    for (size_t step_index = 0; step_index < chain_count; ++step_index) {
+        chain[step_index] = current;
         const BoneExpr *step = &lowerer->syntax->expressions[current];
         current = step->kind == BONE_EXPR_FIELD ? step->as.field.base : step->as.binary.left;
     }
@@ -1755,6 +1940,25 @@ static bool bone_ir_lower_place(
     return bone_ir_append_place(lowerer, place, &output->as.place);
 }
 
+/* Adds the locals a destructuring `let` binds to its block's cleanup. */
+static bool bone_ir_pattern_cleanup(
+    BoneIrLowerer *lowerer, BonePatternId id, size_t *count
+) {
+    const BonePattern *pattern = &lowerer->syntax->patterns[id];
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        if (!bone_ir_append_cleanup_local(lowerer, lowerer->pattern_locals[id])) return false;
+        ++*count;
+    }
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = lowerer->syntax->pattern_bindings[child].next) {
+        if (!bone_ir_pattern_cleanup(lowerer,
+                lowerer->syntax->pattern_bindings[child].pattern, count)) return false;
+        /* Every alternative binds the first one's locals. */
+        if (pattern->kind == BONE_PATTERN_OR) break;
+    }
+    return true;
+}
+
 static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
     size_t count = lowerer->syntax->expression_count;
     if (count != 0) {
@@ -1763,6 +1967,8 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
         if (lowerer->ir->expressions == NULL) return false;
     }
     lowerer->ir->expression_count = count;
+    lowerer->head_positions = bone_ir_head_positions(lowerer);
+    if (lowerer->head_positions == NULL && count != 0) return false;
     for (size_t id = 0; id < count; ++id) {
         const BoneExpr *source = &lowerer->syntax->expressions[id];
         BoneIrExpression *output = &lowerer->ir->expressions[id];
@@ -1796,7 +2002,8 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
             }
             case BONE_EXPR_STRING:
                 output->kind = BONE_IR_EXPR_STRING;
-                if (!bone_ir_decode_string(lowerer, source->span, &output->as.string)) return false;
+                if (!bone_text_literal_value(lowerer->source, source->span,
+                        &output->as.string.bytes, &output->as.string.length)) return false;
                 break;
             case BONE_EXPR_BOOL:
                 output->kind = BONE_IR_EXPR_BOOL;
@@ -1877,7 +2084,7 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                 break;
             case BONE_EXPR_TYPE_APPLICATION:
                 output->kind = BONE_IR_EXPR_COMPILE_TIME_HEAD;
-                if (!bone_ir_compile_time_head_used(lowerer, id)) return false;
+                if (!lowerer->head_positions[id]) return false;
                 break;
             case BONE_EXPR_FIELD:
                 {
@@ -1904,7 +2111,7 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                     if (output->type == BONE_IR_NONE) return false;
                 } else {
                     output->kind = BONE_IR_EXPR_COMPILE_TIME_HEAD;
-                    if (!bone_ir_compile_time_head_used(lowerer, id)) return false;
+                    if (!lowerer->head_positions[id]) return false;
                 }
                 break;
                 }
@@ -1959,6 +2166,7 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
             case BONE_EXPR_MATCH: {
                 output->kind = BONE_IR_EXPR_MATCH;
                 output->as.match_expr.scrutinee = source->as.match_expr.scrutinee;
+                output->as.match_expr.test = source->as.match_expr.is_test;
                 output->as.match_expr.arms.offset = lowerer->ir->arm_id_count;
                 BoneMatchArmId arm = source->as.match_expr.first_arm;
                 while (arm != BONE_AST_NONE) {
@@ -1976,10 +2184,15 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                 while (statement != BONE_AST_NONE) {
                     if (!bone_ir_append_statement_id(lowerer, statement)) return false;
                     ++output->as.block.statements.count;
-                    if (lowerer->syntax->statements[statement].kind
-                            == BONE_STATEMENT_LET
-                        || lowerer->syntax->statements[statement].kind
-                            == BONE_STATEMENT_VAR) {
+                    const BoneStatement *entry = &lowerer->syntax->statements[statement];
+                    if ((entry->kind == BONE_STATEMENT_LET
+                            || entry->kind == BONE_STATEMENT_VAR)
+                        && entry->as.let_statement.pattern != BONE_AST_NONE) {
+                        if (!bone_ir_pattern_cleanup(lowerer,
+                                entry->as.let_statement.pattern,
+                                &output->as.block.cleanup.count)) return false;
+                    } else if (entry->kind == BONE_STATEMENT_LET
+                        || entry->kind == BONE_STATEMENT_VAR) {
                         BoneIrLocalId local = lowerer->binding_locals[statement];
                         if (!bone_ir_append_cleanup_local(lowerer, local)) return false;
                         ++output->as.block.cleanup.count;
@@ -2030,6 +2243,21 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                 output->as.iteration.pattern = BONE_IR_NONE;
                 output->as.iteration.body = source->as.iteration.body;
                 break;
+            case BONE_EXPR_LAMBDA: {
+                BoneDefId lambda = source->as.lambda_item;
+                output->kind = BONE_IR_EXPR_LAMBDA;
+                output->as.lambda.callable = lowerer->definition_callables[lambda];
+                output->as.lambda.captures.offset = lowerer->ir->root_count;
+                output->as.lambda.captures.count = 0;
+                for (size_t capture = 0; capture < lowerer->hir->capture_count; ++capture) {
+                    if (lowerer->hir->captures[capture].lambda != lambda) continue;
+                    if (!bone_ir_append_root(lowerer, lowerer->hir->captures[capture].outer)) {
+                        return false;
+                    }
+                    ++output->as.lambda.captures.count;
+                }
+                break;
+            }
             case BONE_EXPR_ERROR: return false;
         }
         if (output->kind != BONE_IR_EXPR_COMPILE_TIME_HEAD && output->type == BONE_IR_NONE) {
@@ -2062,6 +2290,8 @@ static bool bone_ir_lower_pattern(
         case BONE_PATTERN_TUPLE: pattern->kind = BONE_IR_PATTERN_TUPLE; break;
         case BONE_PATTERN_INTEGER: pattern->kind = BONE_IR_PATTERN_INTEGER; break;
         case BONE_PATTERN_TEXT: pattern->kind = BONE_IR_PATTERN_TEXT; break;
+        case BONE_PATTERN_OR: pattern->kind = BONE_IR_PATTERN_OR; break;
+        case BONE_PATTERN_RANGE: pattern->kind = BONE_IR_PATTERN_RANGE; break;
     }
     pattern->type = bone_ir_type(lowerer, lowerer->types->pattern_types[source_id]);
     pattern->span = source->span;
@@ -2091,7 +2321,8 @@ static bool bone_ir_lower_pattern(
         if (!bone_integer_pattern_value(
             lowerer->source, source->span, &pattern->integer)) return false;
     } else if (source->kind == BONE_PATTERN_TEXT) {
-        if (!bone_ir_decode_string(lowerer, source->span, &pattern->text)) return false;
+        if (!bone_text_literal_value(lowerer->source, source->span,
+                &pattern->text.bytes, &pattern->text.length)) return false;
     } else if (source->kind == BONE_PATTERN_VARIANT && !type_test) {
         pattern->variant = lowerer->types->pattern_variant_resolutions[source_id];
     } else if (source->kind == BONE_PATTERN_RECORD) {
@@ -2120,26 +2351,143 @@ static bool bone_ir_lower_pattern(
         lowerer->ir->pattern_children[edge_index].pattern = child_pattern;
         child = source_edge->next;
     }
+    if (source->kind == BONE_PATTERN_RANGE && !source->bool_value && child_count == 2) {
+        /* Every range is stored closed. A half-open range has low < high,
+           so high - 1 cannot overflow. */
+        BoneIrPattern *range = &lowerer->ir->patterns[source_id];
+        lowerer->ir->patterns[lowerer->ir->pattern_children[
+            range->children.offset + 1].pattern].integer -= 1;
+    }
     *result = source_id;
     return true;
 }
 
-static bool bone_ir_collect_pattern_bindings(
-    BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm
+/*
+ * Adds the locals a pattern binds to the arm's bindings, in order, and gives
+ * each binding pattern its slot among them. An alternative after the first
+ * binds the first alternative's locals, so its bindings only take a slot.
+ */
+static bool bone_ir_collect_bindings(
+    BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm, bool later
 ) {
-    const BoneIrPattern *pattern = &lowerer->ir->patterns[id];
+    BoneIrPattern *pattern = &lowerer->ir->patterns[id];
+    if (pattern->kind == BONE_IR_PATTERN_BINDING && later) {
+        for (size_t slot = 0; slot < arm->bindings.count; ++slot) {
+            if (lowerer->ir->roots[arm->bindings.offset + slot] == pattern->binding) {
+                pattern->slot = slot;
+                return true;
+            }
+        }
+        return false;
+    }
     if (pattern->kind == BONE_IR_PATTERN_BINDING) {
+        pattern->slot = arm->bindings.count;
         if (!bone_ir_append_root(lowerer, pattern->binding)
             || !bone_ir_append_cleanup_local(lowerer, pattern->binding)) return false;
         ++arm->bindings.count;
         ++arm->cleanup.count;
     }
     for (size_t index = 0; index < pattern->children.count; ++index) {
-        if (!bone_ir_collect_pattern_bindings(lowerer,
+        if (!bone_ir_collect_bindings(lowerer,
             lowerer->ir->pattern_children[pattern->children.offset + index].pattern,
-            arm)) return false;
+            arm, later || (pattern->kind == BONE_IR_PATTERN_OR && index != 0))) return false;
     }
     return true;
+}
+
+static bool bone_ir_collect_pattern_bindings(
+    BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm
+) {
+    return bone_ir_collect_bindings(lowerer, id, arm, false);
+}
+
+/* Collects the first arms of the binding tests of a condition, in the order
+   they bind (see BoneIrArm). */
+static bool bone_ir_condition_tests(BoneIrLowerer *lowerer, BoneExprId id,
+    BoneMatchArmId *arms, size_t *count, size_t depth) {
+    while (id != BONE_AST_NONE && depth < 4096) {
+        const BoneExpr *source = &lowerer->syntax->expressions[id];
+        if (source->kind == BONE_EXPR_BINARY
+            && source->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+            if (!bone_ir_condition_tests(lowerer, source->as.binary.left, arms, count,
+                depth + 1)) return false;
+            id = source->as.binary.right;
+        } else if (source->kind == BONE_EXPR_MATCH && source->as.match_expr.binds) {
+            if (*count == lowerer->syntax->match_arm_count) return false;
+            arms[(*count)++] = source->as.match_expr.first_arm;
+            id = lowerer->syntax->match_arms[source->as.match_expr.first_arm].value;
+        } else {
+            return true;
+        }
+        ++depth;
+    }
+    return true;
+}
+
+/*
+ * Moves the cleanup of the binding tests of a condition to `cleanup`, a new
+ * slice that ends with what `kept` lists: the tests' names are released by
+ * the `if`, `while` or arm the condition belongs to (see BoneIrArm).
+ */
+static bool bone_ir_condition_cleanup(BoneIrLowerer *lowerer, BoneExprId condition,
+    BoneIrSlice kept, BoneIrSlice *cleanup, BoneMatchArmId *arms) {
+    size_t count = 0;
+    if (!bone_ir_condition_tests(lowerer, condition, arms, &count, 0)) return false;
+    if (count == 0) {
+        *cleanup = kept;
+        return true;
+    }
+    BoneIrSlice moved = {lowerer->ir->cleanup_local_count, 0};
+    for (size_t index = count; index != 0; --index) {
+        BoneIrArm *arm = &lowerer->ir->arms[arms[index - 1]];
+        for (size_t local = 0; local < arm->cleanup.count; ++local) {
+            if (!bone_ir_append_cleanup_local(lowerer,
+                lowerer->ir->cleanup_locals[arm->cleanup.offset + local])) return false;
+            ++moved.count;
+        }
+        lowerer->ir->arms[arms[index - 1]].cleanup.count = 0;
+    }
+    for (size_t local = 0; local < kept.count; ++local) {
+        if (!bone_ir_append_cleanup_local(lowerer,
+            lowerer->ir->cleanup_locals[kept.offset + local])) return false;
+        ++moved.count;
+    }
+    *cleanup = moved;
+    return true;
+}
+
+/* Gives each `if`, `while` and guarded arm the cleanup of its condition. */
+static bool bone_ir_lower_conditions(BoneIrLowerer *lowerer) {
+    if (lowerer->syntax->match_arm_count == 0) return true;
+    BoneMatchArmId *arms = malloc(lowerer->syntax->match_arm_count * sizeof(*arms));
+    if (arms == NULL) return false;
+    bool lowered = true;
+    for (size_t index = 0; lowered && index < lowerer->syntax->expression_count; ++index) {
+        const BoneExpr *source = &lowerer->syntax->expressions[index];
+        if (source->kind != BONE_EXPR_IF) continue;
+        BoneIrSlice cleanup = {0};
+        lowered = bone_ir_condition_cleanup(lowerer, source->as.if_expr.condition,
+            (BoneIrSlice){lowerer->ir->cleanup_local_count, 0}, &cleanup, arms);
+        lowerer->ir->expressions[index].as.if_expr.cleanup = cleanup;
+    }
+    for (size_t index = 0; lowered && index < lowerer->syntax->statement_count; ++index) {
+        const BoneStatement *source = &lowerer->syntax->statements[index];
+        if (source->kind != BONE_STATEMENT_WHILE) continue;
+        BoneIrSlice cleanup = {0};
+        lowered = bone_ir_condition_cleanup(lowerer, source->as.loop_statement.condition,
+            (BoneIrSlice){lowerer->ir->cleanup_local_count, 0}, &cleanup, arms);
+        lowerer->ir->statements[index].cleanup = cleanup;
+    }
+    for (size_t index = 0; lowered && index < lowerer->syntax->match_arm_count; ++index) {
+        const BoneMatchArm *source = &lowerer->syntax->match_arms[index];
+        if (source->guard == BONE_AST_NONE) continue;
+        BoneIrSlice cleanup = {0};
+        lowered = bone_ir_condition_cleanup(lowerer, source->guard,
+            lowerer->ir->arms[index].cleanup, &cleanup, arms);
+        lowerer->ir->arms[index].cleanup = cleanup;
+    }
+    free(arms);
+    return lowered;
 }
 
 static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
@@ -2171,10 +2519,26 @@ static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
         output->expression = BONE_IR_NONE;
         output->condition = BONE_IR_NONE;
         output->operator_kind = BONE_TOKEN_EOF;
+        output->pattern = BONE_IR_NONE;
+        output->else_block = BONE_IR_NONE;
         if (source->kind == BONE_STATEMENT_LET || source->kind == BONE_STATEMENT_VAR) {
             output->kind = BONE_IR_STATEMENT_LET;
             output->expression = source->as.let_statement.value;
-            output->local = lowerer->binding_locals[index];
+            output->else_block = source->as.let_statement.else_block;
+            if (source->as.let_statement.pattern == BONE_AST_NONE) {
+                output->local = lowerer->binding_locals[index];
+                continue;
+            }
+            /* The block the statement is in releases what it binds. */
+            BoneIrArm bound = {
+                .bindings = {lowerer->ir->root_count, 0},
+                .cleanup = {lowerer->ir->cleanup_local_count, 0},
+            };
+            if (!bone_ir_lower_pattern(lowerer, source->as.let_statement.pattern,
+                    &output->pattern)
+                || !bone_ir_collect_pattern_bindings(lowerer, output->pattern,
+                    &bound)) return false;
+            output->bindings = bound.bindings;
         } else if (source->kind == BONE_STATEMENT_ASSIGNMENT) {
             output->kind = BONE_IR_STATEMENT_ASSIGNMENT;
             output->target = source->as.assignment.target;
@@ -2263,7 +2627,7 @@ static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
         if (pattern != BONE_AST_NONE
             && !bone_ir_lower_pattern(lowerer, pattern, &lowered)) return false;
     }
-    return true;
+    return bone_ir_lower_conditions(lowerer);
 }
 
 /* The callable whose own clause an obligation is, or BONE_IR_NONE for a type's. */
@@ -2282,32 +2646,102 @@ static BoneIrCallableId bone_ir_obligation_callable(const BoneIr *ir,
    then its own. */
 static bool bone_ir_list_contracts(BoneIrLowerer *lowerer) {
     BoneIr *ir = lowerer->ir;
-    size_t capacity = 0;
+    if (ir->obligation_count == 0) return true;
+    /* Each callable's own obligations, in order: owned[starts[c] .. starts[c + 1]). */
+    size_t *starts = calloc(ir->callable_count + 2, sizeof(*starts));
+    size_t *owned = malloc(ir->obligation_count * sizeof(*owned));
+    if (starts == NULL || owned == NULL) {
+        free(starts);
+        free(owned);
+        return false;
+    }
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         BoneIrCallableId owner = bone_ir_obligation_callable(ir, &ir->obligations[index]);
-        if (owner == BONE_IR_NONE) continue;
-        ++capacity;
-        for (size_t callable = 0; callable < ir->callable_count; ++callable) {
-            if (ir->callables[callable].requirement == owner) ++capacity;
+        if (owner < ir->callable_count) ++starts[owner + 2];
+    }
+    for (size_t callable = 0; callable < ir->callable_count; ++callable) {
+        starts[callable + 2] += starts[callable + 1];
+    }
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        BoneIrCallableId owner = bone_ir_obligation_callable(ir, &ir->obligations[index]);
+        if (owner < ir->callable_count) owned[starts[owner + 1]++] = index;
+    }
+    size_t capacity = 0;
+    for (size_t callable = 0; callable < ir->callable_count; ++callable) {
+        BoneIrCallableId owners[2] = {ir->callables[callable].requirement, callable};
+        for (size_t pass = 0; pass < 2; ++pass) {
+            if (owners[pass] < ir->callable_count) {
+                capacity += starts[owners[pass] + 1] - starts[owners[pass]];
+            }
         }
     }
-    if (capacity == 0) return true;
-    ir->obligation_ids = bone_ir_allocate(capacity, sizeof(*ir->obligation_ids), false);
-    if (ir->obligation_ids == NULL) return false;
+    ir->obligation_ids = capacity == 0 ? NULL
+        : bone_ir_allocate(capacity, sizeof(*ir->obligation_ids), false);
+    if (capacity != 0 && ir->obligation_ids == NULL) {
+        free(starts);
+        free(owned);
+        return false;
+    }
     for (size_t callable = 0; callable < ir->callable_count; ++callable) {
         BoneIrCallable *entry = &ir->callables[callable];
         entry->contracts.offset = ir->obligation_id_count;
         BoneIrCallableId owners[2] = {entry->requirement, callable};
         for (size_t pass = 0; pass < 2; ++pass) {
-            if (owners[pass] == BONE_IR_NONE) continue;
-            for (size_t index = 0; index < ir->obligation_count; ++index) {
-                if (bone_ir_obligation_callable(ir, &ir->obligations[index]) != owners[pass]) {
-                    continue;
-                }
-                ir->obligation_ids[ir->obligation_id_count++] = index;
+            if (owners[pass] >= ir->callable_count) continue;
+            for (size_t at = starts[owners[pass]]; at < starts[owners[pass] + 1]; ++at) {
+                ir->obligation_ids[ir->obligation_id_count++] = owned[at];
             }
         }
         entry->contracts.count = ir->obligation_id_count - entry->contracts.offset;
+    }
+    free(starts);
+    free(owned);
+    return true;
+}
+
+/*
+ * `length(old(e))` and `byte_length(old(e))` snapshot the length of `e` on
+ * entry rather than `e` itself. The value is the same, since a length cannot
+ * fail or stop, but a snapshot of a text, list, map or bytes would share it
+ * with the body, whose first write to an `inout` parameter would then copy
+ * it on every call. The `old` expression becomes the call on `e`, which the
+ * snapshot evaluates, and the call becomes the read of the snapshot.
+ */
+static bool bone_ir_snapshot_lengths(BoneIrLowerer *lowerer) {
+    BoneIr *ir = lowerer->ir;
+    for (BoneIrExpressionId id = 0; id < ir->expression_count; ++id) {
+        BoneIrExpression *call = &ir->expressions[id];
+        if (call->kind != BONE_IR_EXPR_CALL || call->as.call.kind != BONE_IR_CALL_FUNCTION
+            || call->as.call.operands.count != 1
+            || call->as.call.callable >= ir->callable_count) continue;
+        BoneIrDefinitionId owner = ir->callables[call->as.call.callable].owner;
+        if (owner >= ir->definition_count) continue;
+        BoneIntrinsic intrinsic = ir->definitions[owner].intrinsic;
+        if (intrinsic != BONE_INTRINSIC_TEXT_LENGTH
+            && intrinsic != BONE_INTRINSIC_TEXT_BYTE_LENGTH
+            && intrinsic != BONE_INTRINSIC_BYTES_LENGTH
+            && intrinsic != BONE_INTRINSIC_LIST_LENGTH
+            && intrinsic != BONE_INTRINSIC_MAP_LENGTH) continue;
+        BoneIrOperand operand = ir->operands[call->as.call.operands.offset];
+        if (operand.value >= ir->expression_count
+            || ir->expressions[operand.value].kind != BONE_IR_EXPR_SNAPSHOT_READ) continue;
+        BoneIrExpressionId old = operand.value;
+        BoneIrSnapshot *snapshot = &ir->snapshots[ir->expressions[old].as.snapshot];
+        BoneIrSlice operands = {.offset = ir->operand_count, .count = 1};
+        if (!bone_ir_append_operand(lowerer, operand.formal, snapshot->operand)) return false;
+        ir->operands[operands.offset].access = operand.access;
+        BoneIrExpression read = {
+            .kind = BONE_IR_EXPR_SNAPSHOT_READ,
+            .span = call->span,
+            .type = call->type,
+            .as.snapshot = ir->expressions[old].as.snapshot,
+        };
+        ir->expressions[old] = *call;
+        ir->expressions[old].as.call.operands = operands;
+        *call = read;
+        snapshot->read = id;
+        snapshot->operand = old;
+        snapshot->type = call->type;
     }
     return true;
 }
@@ -2397,6 +2831,7 @@ static bool bone_ir_lower_contracts(BoneIrLowerer *lowerer) {
         };
         if (output->expression_type == BONE_IR_NONE) return false;
     }
+    if (!bone_ir_snapshot_lengths(lowerer)) return false;
     return !lowerer->failed && bone_ir_list_contracts(lowerer);
 }
 
@@ -2421,6 +2856,100 @@ static bool bone_ir_lower_files(BoneIrLowerer *lowerer) {
     return true;
 }
 
+bool bone_ir_drops_value(const BoneIr *ir, BoneIrExpressionId construct,
+    BoneIrExpressionId branch) {
+    if (branch == BONE_IR_NONE) return false;
+    BoneIrTypeKind outer = ir->types[ir->expressions[construct].type].kind;
+    BoneIrTypeKind inner = ir->types[ir->expressions[branch].type].kind;
+    return outer == BONE_IR_TYPE_UNIT && inner != BONE_IR_TYPE_UNIT
+        && inner != BONE_IR_TYPE_NEVER;
+}
+
+/* Whether the value of the expression may be dropped: it is (), or a call
+   produced it that can change something besides producing its value, since
+   it passes an `inout` argument or receiver or has a non-empty effect row. */
+static bool bone_ir_droppable(const BoneIr *ir, BoneIrExpressionId id) {
+    const BoneIrExpression *expression = &ir->expressions[id];
+    BoneIrTypeKind type = ir->types[expression->type].kind;
+    if (type == BONE_IR_TYPE_UNIT || type == BONE_IR_TYPE_NEVER) return true;
+    if (expression->kind == BONE_IR_EXPR_TRY) {
+        return bone_ir_droppable(ir, expression->as.try_expr.call);
+    }
+    if (expression->kind != BONE_IR_EXPR_CALL) return false;
+    /* The callee's own row counts as written, with an effect-row parameter
+       that this call happens to instantiate with no effects. */
+    BoneIrCallableId callee = expression->as.call.callable;
+    if (expression->as.call.effects.count != 0
+        || expression->as.call.effect_parameter != BONE_IR_NONE
+        || (callee != BONE_IR_NONE && (ir->callables[callee].effects.count != 0
+            || ir->callables[callee].effect_parameter != BONE_IR_NONE))
+        || (expression->as.call.receiver != BONE_IR_NONE
+            && expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE)) return true;
+    for (size_t index = 0; index < expression->as.call.operands.count; ++index) {
+        if (ir->operands[expression->as.call.operands.offset + index].access
+            == BONE_ACCESS_EXCLUSIVE) return true;
+    }
+    return false;
+}
+
+/* Reports a value dropped in statement position that may not be dropped. */
+static void bone_ir_check_dropped(const BoneIr *ir, BoneIrExpressionId value, bool dropped,
+    BoneDiagnostics *diagnostics, bool *valid) {
+    if (!dropped || bone_ir_droppable(ir, value)) return;
+    const BoneIrExpression *expression = &ir->expressions[value];
+    bool comparison = expression->kind == BONE_IR_EXPR_BINARY
+        && expression->as.binary.operator_kind == BONE_TOKEN_EQUAL_EQUAL;
+    bone_diagnostics_add(diagnostics, "BONE-TYPE-043", BONE_SEVERITY_ERROR, expression->span,
+        "unused value: only () or the result of a call that passes 'inout' or has "
+        "effects is dropped silently; write 'let _ = …' to drop it%s",
+        comparison ? "; did you mean '='?" : "");
+    *valid = false;
+}
+
+/*
+ * Reports with BONE-TYPE-043 each value dropped in statement position that
+ * may not be: that of every expression statement but a block's last, and
+ * the value a block, `if`, `match` or `try … recover` in statement position
+ * drops (bone_ir_drops_value). Needs every call's effect row. False when it
+ * reported one.
+ */
+static bool bone_ir_check_dropped_values(const BoneIr *ir, BoneDiagnostics *diagnostics) {
+    bool valid = true;
+    for (BoneIrExpressionId id = 0; id < ir->expression_count; ++id) {
+        const BoneIrExpression *expression = &ir->expressions[id];
+        if (expression->kind == BONE_IR_EXPR_BLOCK) {
+            BoneIrSlice statements = expression->as.block.statements;
+            for (size_t index = 0; index < statements.count; ++index) {
+                const BoneIrStatement *statement
+                    = &ir->statements[ir->statement_ids[statements.offset + index]];
+                if (statement->kind != BONE_IR_STATEMENT_EXPRESSION) continue;
+                bone_ir_check_dropped(ir, statement->expression,
+                    index + 1 != statements.count
+                        || bone_ir_drops_value(ir, id, statement->expression),
+                    diagnostics, &valid);
+            }
+        } else if (expression->kind == BONE_IR_EXPR_IF) {
+            BoneIrExpressionId branches[2] = {
+                expression->as.if_expr.then_branch, expression->as.if_expr.else_branch,
+            };
+            for (size_t index = 0; index < 2; ++index) {
+                bone_ir_check_dropped(ir, branches[index],
+                    bone_ir_drops_value(ir, id, branches[index]), diagnostics, &valid);
+            }
+        } else if (expression->kind == BONE_IR_EXPR_MATCH
+            || expression->kind == BONE_IR_EXPR_TRY) {
+            BoneIrSlice arms = expression->kind == BONE_IR_EXPR_MATCH
+                ? expression->as.match_expr.arms : expression->as.try_expr.arms;
+            for (size_t index = 0; index < arms.count; ++index) {
+                BoneIrExpressionId body = ir->arms[ir->arm_ids[arms.offset + index]].body;
+                bone_ir_check_dropped(ir, body, bone_ir_drops_value(ir, id, body),
+                    diagnostics, &valid);
+            }
+        }
+    }
+    return valid;
+}
+
 /* A capability of type `actual` is accepted where one of type `expected` is
    expected: the same capability, or one that implements it. */
 bool bone_ir_capability_accepts(const BoneIr *ir, BoneIrDefinitionId expected,
@@ -2429,6 +2958,34 @@ bool bone_ir_capability_accepts(const BoneIr *ir, BoneIrDefinitionId expected,
         || (actual < ir->definition_count
             && ir->definitions[actual].kind == BONE_IR_DEFINITION_CAPABILITY
             && ir->definitions[actual].implementation_trait == expected);
+}
+
+bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definition) {
+    return ir->prelude_definition_count <= ir->definition_count
+        && definition < ir->definition_count
+        && definition >= ir->definition_count - ir->prelude_definition_count;
+}
+
+bool bone_ir_callable_in_prelude(const BoneIr *ir, BoneIrCallableId callable) {
+    const BoneIrCallable *entry = &ir->callables[callable];
+    if (entry->kind == BONE_IR_CALLABLE_TEST) return false;
+    if (bone_ir_definition_in_prelude(ir, entry->owner)) return true;
+    return entry->requirement != BONE_IR_NONE
+        && bone_ir_definition_in_prelude(ir, ir->callables[entry->requirement].owner);
+}
+
+size_t bone_ir_prelude_start(const BoneIr *ir) {
+    if (ir == NULL || ir->prelude_definition_count == 0 || ir->file_count == 0) return SIZE_MAX;
+    /* The prelude follows the program's files in the aggregate source. */
+    size_t end = 0;
+    for (size_t index = 0; index < ir->file_count; ++index) {
+        if (ir->files[index].aggregate_end > end) end = ir->files[index].aggregate_end;
+    }
+    return end + 1;
+}
+
+bool bone_ir_offset_in_prelude(const BoneIr *ir, size_t offset) {
+    return offset >= bone_ir_prelude_start(ir);
 }
 
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name) {
@@ -2495,6 +3052,10 @@ static bool bone_ir_type_collection(const BoneIr *ir, BoneIrTypeId type,
         && arity <= ir->type_id_count - entry->argument_offset;
 }
 
+bool bone_ir_type_is_bytes(const BoneIr *ir, BoneIrTypeId type) {
+    return bone_ir_type_collection(ir, type, BONE_INTRINSIC_BYTES, 0);
+}
+
 bool bone_ir_type_list_element(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *element) {
     if (!bone_ir_type_collection(ir, type, BONE_INTRINSIC_LIST, 1)) return false;
     if (element != NULL) *element = ir->type_ids[ir->types[type].argument_offset];
@@ -2545,6 +3106,14 @@ bool bone_ir_lower_scoped(
     lowered.source_path = bone_ir_copy_text(path, strlen(path));
     lowered.source_bytes = bone_ir_copy_text(source->text, source->length);
     lowered.source_length = source->length;
+    if (source->line_starts != NULL && source->line_count != 0) {
+        lowered.line_starts = malloc(source->line_count * sizeof(*lowered.line_starts));
+        if (lowered.line_starts != NULL) {
+            memcpy(lowered.line_starts, source->line_starts,
+                source->line_count * sizeof(*lowered.line_starts));
+            lowered.line_count = source->line_count;
+        }
+    }
     lowered.prelude_definition_count = syntax->prelude_item_count;
     bool valid = lowered.source_path != NULL && lowered.source_bytes != NULL;
     if (valid && !bone_ir_allocate_maps(&lowerer)) valid = bone_ir_error(diagnostics, "IR map lowering failed");
@@ -2571,7 +3140,10 @@ bool bone_ir_lower_scoped(
             }
         }
     }
+    bool kept = !valid || lowerer.failed
+        || bone_ir_check_dropped_values(&lowered, diagnostics);
     if (valid && !lowerer.failed) valid = bone_ir_analyze_ownership(&lowered, diagnostics);
+    valid = valid && kept;
     if (valid && !lowerer.failed) valid = bone_ir_check_recursion(&lowered, diagnostics);
     bone_ir_free_maps(&lowerer);
     if (!valid || lowerer.failed) {

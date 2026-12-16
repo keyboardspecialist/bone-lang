@@ -1,0 +1,5 @@
+module programs.literal_text_escapes_rejected.bad_escape
+
+function f() -> Text effects { pure } {
+    return "a\b"
+}

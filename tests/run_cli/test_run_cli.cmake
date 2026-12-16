@@ -282,3 +282,56 @@ foreach(command IN ITEMS check run test)
         endif()
     endforeach()
 endforeach()
+
+# Directory roots: --dir=NAME=PATH binds the entry point's ReadDirectory or
+# Directory parameter NAME; every mistake is a usage error before any Bone
+# code runs.
+set(files_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-files")
+file(REMOVE_RECURSE "${files_dir}")
+file(MAKE_DIRECTORY "${files_dir}/source" "${files_dir}/out")
+file(WRITE "${files_dir}/source/in.txt" "copied\n")
+file(WRITE "${files_dir}/plain" "a file\n")
+set(files "${FIXTURE_DIR}/files.bone")
+run_case(files 0 "--dir=source=${files_dir}/source" "--dir=out=${files_dir}/out" "${files}")
+file(READ "${files_dir}/out/out.txt" files_written)
+if(NOT files_output STREQUAL "copied\n" OR NOT files_written STREQUAL "copied\n")
+    message(FATAL_ERROR "files mismatch: ${files_output}${files_error}")
+endif()
+foreach(usage IN ITEMS
+        "missing|no --dir for the parameter 'out: capability Directory'|--dir=source=${files_dir}/source"
+        "repeated|--dir=source is given more than once|--dir=source=${files_dir}/source;--dir=source=${files_dir}/source;--dir=out=${files_dir}/out"
+        "no_path|--dir requires a non-empty NAME=PATH|--dir=source;--dir=out=${files_dir}/out"
+        "configuration|--dir=config names no Directory or ReadDirectory parameter of copy|--dir=source=${files_dir}/source;--dir=out=${files_dir}/out;--dir=config=${files_dir}/out"
+        "file|--dir=source=${files_dir}/plain: not a directory|--dir=source=${files_dir}/plain;--dir=out=${files_dir}/out"
+        "absent|--dir=out=${files_dir}/absent: no such directory|--dir=source=${files_dir}/source;--dir=out=${files_dir}/absent")
+    string(REPLACE "|" ";" fields "${usage}")
+    list(GET fields 0 usage_name)
+    list(GET fields 1 usage_message)
+    list(SUBLIST fields 2 -1 usage_options)
+    run_case(files_${usage_name} 2 ${usage_options} "${files}")
+    run_case(files_${usage_name}_json 2 --diagnostic-format=json ${usage_options} "${files}")
+    string(FIND "${files_${usage_name}_error}" "bone: ${usage_message}\n" human_at)
+    string(FIND "${files_${usage_name}_json_output}" "\"kind\":\"usage\",\"message\":\"${usage_message}\"" json_at)
+    if(usage_name STREQUAL "no_path")
+        # A malformed option is reported before the output format applies,
+        # as for --config.
+        string(FIND "${files_${usage_name}_json_error}" "bone: ${usage_message}\n" json_at)
+    endif()
+    if(NOT files_${usage_name}_output STREQUAL "" OR human_at EQUAL -1 OR json_at EQUAL -1)
+        message(FATAL_ERROR "files ${usage_name} mismatch: ${files_${usage_name}_output}"
+            "${files_${usage_name}_error}${files_${usage_name}_json_output}")
+    endif()
+endforeach()
+# A file longer than 64 MiB is too_large before any of it is read.
+if(UNIX)
+    execute_process(COMMAND dd if=/dev/null "of=${files_dir}/source/large" bs=1 seek=67108865
+        RESULT_VARIABLE large_result OUTPUT_QUIET ERROR_QUIET)
+    if(NOT large_result EQUAL 0)
+        message(FATAL_ERROR "cannot make a sparse file")
+    endif()
+    run_case(files_large 3 --config=name=large "--dir=source=${files_dir}/source"
+        "--dir=out=${files_dir}/out" "${files}")
+    if(NOT files_large_output STREQUAL "too_large(large)\n")
+        message(FATAL_ERROR "too_large mismatch: ${files_large_output}${files_large_error}")
+    endif()
+endif()

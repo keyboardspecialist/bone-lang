@@ -1,0 +1,58 @@
+module programs.wildcard_names_repeat
+
+enum Problem {
+    missing,
+    bad(code: Int64),
+}
+
+function step(value: Int64) -> Int64 effects { pure } {
+    return value + 1
+}
+
+function first(left: Int64, _: Int64, _: Int64) -> Int64 effects { pure } {
+    return left
+}
+
+function check(kind: Int64) -> Int64 effects { fails<Problem> } {
+    if kind == 1 { fail Problem.missing }
+    if kind == 2 { fail Problem.bad(7) }
+    return kind
+}
+
+function attempt(kind: Int64) -> Int64 effects { pure } {
+    let _ = try check(kind) recover { _ => 0 }
+    let _ = try check(kind) recover { _ => 0 }
+    let value = try check(kind) recover {
+        missing => 0 - 1
+        bad(_) => 0 - 2
+    }
+    return value
+}
+
+/// `_` binds nothing, so it may appear any number of times in one scope.
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    let _ = step(1)
+    let _ = step(2)
+    let (_, middle, _) = (1, 2, 3)
+    let (_, _) = (4, 5)
+    var total = 0
+    for (_, count) in [(1, 10), (2, 20)] {
+        let _ = count
+        let _ = count
+        total += count
+    }
+    for _ in 0 .. 3 {
+        total += 1
+    }
+    let ignore_both = function(_: Int64, _: Int64) -> Int64 { 100 }
+    let pairs = match (1, 2) {
+        (_, _) => 3
+    }
+    let any_large = any (_, n) in [(1, 5), (2, 50)] { n > 40 }
+    console.write(to_text(middle) + " " + to_text(total) + " " + to_text(ignore_both(1, 2))
+        + " " + to_text(pairs) + " " + to_text(first(9, 8, 7)) + " " + (if any_large { "yes" } else { "no" }) + "\n")
+    console.write(to_text(attempt(0)) + " " + to_text(attempt(1)) + " " + to_text(attempt(2)) + "\n")
+    return 0
+}

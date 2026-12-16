@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "small",
+      "args": ["3"],
+      "status": 0,
+      "stdout": "4 3 3 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "many_appends",
+      "args": ["400000"],
+      "status": 0,
+      "stdout": "400001 400000 400000 200000\n",
+      "stderr": ""
+    }
+  ]
+}

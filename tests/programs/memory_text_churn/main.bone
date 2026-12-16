@@ -1,0 +1,20 @@
+module programs.memory_text_churn
+
+// Builds a new 64 KiB text `count` times and keeps none of them: about a
+// gigabyte of text in all, while only one is alive at a time.
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var chunk = "x"
+    for doubling in 0 .. 16 {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    for index in 0 .. count {
+        let piece = chunk + to_text(index)
+        total = (total + byte_length(piece)) % 1000003
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

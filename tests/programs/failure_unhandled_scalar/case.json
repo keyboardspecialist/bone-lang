@@ -153,7 +153,7 @@
       "args": ["11"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 3, reason = \\\"late\\\" }\",\"path\":\"failure_unhandled_scalar/main.bone\",\"offset\":1094}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 3, reason = \\\"late\\\" }\",\"path\":\"failure_unhandled_scalar/main.bone\",\"offset\":1094}}\n",
       "stderr": ""
     }
   ]

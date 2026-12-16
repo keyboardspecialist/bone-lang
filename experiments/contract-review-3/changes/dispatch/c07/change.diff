@@ -1,0 +1,141 @@
+diff -ruN before/loading.bone after/loading.bone
+--- before/loading.bone
++++ after/loading.bone
+@@ -1,5 +1,6 @@
+ module dispatch.loading
+ 
++use dispatch.fleet.Kind
+ use dispatch.fleet.Vehicle
+ use dispatch.fleet.can_carry
+ use dispatch.fleet.largest_first
+@@ -167,38 +168,111 @@
+     return load.value.grams <= vehicle.value.max_grams && load.value.liters <= vehicle.value.max_liters
+ }
+ 
+-/// Assigns parcels to the fleet by first-fit decreasing: the parcels,
+-/// heaviest by chargeable weight first, each go to the first vehicle, in
+-/// the order largest_first fills them, that can still take it. A parcel no
+-/// vehicle can take is left unassigned. There is one load per vehicle,
+-/// empty ones included.
+-public function first_fit_decreasing(parcels: List<Parcel>, fleet: List<Vehicle>) -> Assignment
++/// parcels, lightest by chargeable weight first.
++public function lightest_first(parcels: List<Parcel>) -> List<Parcel>
+ effects { pure }
+ ensures {
+-    length(result.loads) == length(fleet)
+-    length(result.unassigned) + sum l in result.loads { length(l.value.parcels) } == length(parcels)
++    length(result) == length(parcels)
++    all i in 1 .. length(result) { chargeable_grams(result[i - 1]) <= chargeable_grams(result[i]) }
+ }
+ {
+-    let vehicles = largest_first(fleet)
+-    var loads: List<Load> = []
+-    for vehicle in vehicles {
+-        loads += [empty_load(vehicle)]
++    let heaviest = heaviest_first(parcels)
++    var sorted: List<Parcel> = []
++    var index = length(heaviest) - 1
++    while index >= 0 decreases { index + 1 } {
++        sorted += [heaviest[index]]
++        index -= 1
+     }
+-    var unassigned: List<Parcel> = []
+-    for parcel in heaviest_first(parcels) {
++    return sorted
++}
++
++/// The fleet in the order first-fit decreasing fills it: the vans and
++/// trucks first, then the bikes, each in the order largest_first gives
++/// them. A bike is slow and takes no fragile or heavy parcel, so it only
++/// gets what the other vehicles have no room for.
++public function fill_order(fleet: List<Vehicle>) -> List<Vehicle>
++effects { pure }
++ensures {
++    length(result) == length(fleet)
++    all i in 1 .. length(result) { result[i - 1].value.kind != Kind.bike || result[i].value.kind == Kind.bike }
++}
++{
++    var motor: List<Vehicle> = []
++    var bikes: List<Vehicle> = []
++    for vehicle in largest_first(fleet) {
++        if vehicle.value.kind == Kind.bike {
++            bikes += [vehicle]
++        } else {
++            motor += [vehicle]
++        }
++    }
++    return motor + bikes
++}
++
++/// Puts each of parcels, in turn, into the first of loads whose vehicle,
++/// at the same position in vehicles, can still take it. Returns the loads
++/// and the parcels that none of them could take.
++function place_first_fit(loads: List<Load>, vehicles: List<Vehicle>, parcels: List<Parcel>) -> (List<Load>, List<Parcel>)
++effects { pure }
++requires { length(loads) == length(vehicles) && (all i in 0 .. length(loads) { loads[i].value.vehicle == vehicles[i].value.id }) }
++ensures {
++    length(result.0) == length(loads)
++    length(result.1) + (sum l in result.0 { length(l.value.parcels) }) == length(parcels) + (sum l in loads { length(l.value.parcels) })
++}
++{
++    var placed_loads = loads
++    var left: List<Parcel> = []
++    for parcel in parcels {
+         var placed = false
+         for index in 0 .. length(vehicles) {
+-            if !placed && fits(loads[index], vehicles[index], parcel) {
+-                let raw = loads[index].value
+-                loads[index] = Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
++            if !placed && fits(placed_loads[index], vehicles[index], parcel) {
++                let raw = placed_loads[index].value
++                placed_loads[index] = Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
+                 placed = true
+             }
+         }
+         if !placed {
+-            unassigned += [parcel]
++            left += [parcel]
+         }
+     }
+-    return Assignment { loads = loads, unassigned = unassigned }
++    return (placed_loads, left)
++}
++
++/// Assigns parcels to the fleet by first-fit decreasing, in two rounds.
++/// First the vans and trucks, in the order fill_order gives them, take the
++/// parcels heaviest by chargeable weight first, each parcel going to the
++/// first of them that can still take it. Then the bikes take what is left,
++/// lightest first, so that each bike carries as many parcels as it can. A
++/// parcel no vehicle can take is left unassigned; the unassigned parcels
++/// are listed heaviest first. There is one load per vehicle, empty ones
++/// included, in the order fill_order gives the vehicles.
++public function first_fit_decreasing(parcels: List<Parcel>, fleet: List<Vehicle>) -> Assignment
++effects { pure }
++ensures {
++    length(result.loads) == length(fleet)
++    length(result.unassigned) + sum l in result.loads { length(l.value.parcels) } == length(parcels)
++}
++{
++    var motor: List<Vehicle> = []
++    var bikes: List<Vehicle> = []
++    for vehicle in fill_order(fleet) {
++        if vehicle.value.kind == Kind.bike {
++            bikes += [vehicle]
++        } else {
++            motor += [vehicle]
++        }
++    }
++    var motor_loads: List<Load> = []
++    for vehicle in motor {
++        motor_loads += [empty_load(vehicle)]
++    }
++    var bike_loads: List<Load> = []
++    for vehicle in bikes {
++        bike_loads += [empty_load(vehicle)]
++    }
++    let first = place_first_fit(motor_loads, motor, heaviest_first(parcels))
++    let second = place_first_fit(bike_loads, bikes, lightest_first(first.1))
++    return Assignment { loads = first.0 + second.0, unassigned = heaviest_first(second.1) }
+ }
+ 
+ /// The load of the vehicle with id, or none when the assignment has none.

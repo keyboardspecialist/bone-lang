@@ -1,0 +1,6 @@
+resolution_errors/imports/main.bone:3:29: error[BONE-RESOLVE-011]: duplicate or ambiguous imported spelling
+resolution_errors/imports/main.bone:4:5: error[BONE-RESOLVE-008]: import refers to an unknown module
+resolution_errors/imports/main.bone:5:5: error[BONE-RESOLVE-009]: import refers to an unknown or ambiguous symbol
+resolution_errors/imports/main.bone:6:20: error[BONE-RESOLVE-012]: imported spelling collides with a module declaration
+resolution_errors/imports/main.bone:7:5: error[BONE-RESOLVE-010]: imported declaration is private
+resolution_errors/imports/main.bone:8:5: error[BONE-RESOLVE-008]: import refers to an unknown module

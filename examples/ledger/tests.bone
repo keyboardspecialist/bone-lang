@@ -58,18 +58,18 @@ test "a missing limit is none and a bad one fails" {
 
 test "totals keep first-seen order" {
     let by_name = totals([
-            Entry { name = "carol", amount = 5 },
-            Entry { name = "alice", amount = 10 },
-            Entry { name = "carol", amount = -2 },
-        ])
+        Entry { name = "carol", amount = 5 },
+        Entry { name = "alice", amount = 10 },
+        Entry { name = "carol", amount = -2 },
+    ])
     keys(by_name) == ["carol", "alice"] && by_name["carol"] == 3 && by_name["alice"] == 10
 }
 
 test "cents are formatted as dollars" {
     format_cents(1250) == "12.50"
-    && format_cents(-5) == "-0.05"
-    && format_cents(0) == "0.00"
-    && format_cents(-9223372036854775808) == "-92233720368547758.08"
+        && format_cents(-5) == "-0.05"
+        && format_cents(0) == "0.00"
+        && format_cents(-9223372036854775808) == "-92233720368547758.08"
 }
 
 test "alphabetical order" alphabetical(["pear", "apple", "fig", "apple"]) == ["apple", "apple", "fig", "pear"]

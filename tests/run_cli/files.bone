@@ -1,0 +1,22 @@
+module run_cli.files
+
+@entry
+public function copy(source: capability ReadDirectory, out: capability Directory,
+    config: capability Configuration, console: capability Console) -> Int64
+effects { filesystem.read<source>, filesystem.write<out>, configuration.read<config>,
+    console.write<console>, fails<FileError> } {
+    let name = match config.read("name") {
+        some(value) => value
+        none => "in.txt"
+    }
+    let text = try source.read_text(name) recover {
+        too_large(path) => {
+            console.write("too_large(" + path + ")\n")
+            return 3
+        }
+        error: FileError => { fail error }
+    }
+    try out.write_text("out.txt", text)
+    console.write(text)
+    return 0
+}

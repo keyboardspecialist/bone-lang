@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "rendered",
+      "args": [],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] text_rendered_controls/main.bone:11:5: unhandled failure: Problem.bad(\"\\u{1B}[0m\\u{0}\\u{7F}\\u{1F}\\t\\\"\\\\é\")\n"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+module parens
+
+/// Whether a span of days is empty.
+public function empty(days: Int64) -> Bool
+effects { pure }
+ensures { result == (days == 0) }
+{
+    return days == 0
+}

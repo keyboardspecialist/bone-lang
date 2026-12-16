@@ -59,6 +59,17 @@ typedef struct {
     BoneSpan trait_name;
     BoneTypeId implementation_type;
     BoneTraitMethodId first_trait_method;
+    /*
+     * A lambda (BONE_EXPR_LAMBDA) is a function item without a name or
+     * contract clauses, placed after the declaration that contains it:
+     * lambda_owner is that declaration, whose type and effect-row parameters
+     * its types use, and lambda_expression the expression that creates it.
+     * Its name is the span of its `function` keyword. Both are meaningful
+     * only when is_lambda is set.
+     */
+    bool is_lambda;
+    size_t lambda_owner;
+    BoneExprId lambda_expression;
 } BoneSyntaxItem;
 
 /*

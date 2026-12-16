@@ -1,0 +1,25 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "nested",
+      "args": [
+        "2",
+        "3"
+      ],
+      "status": 0,
+      "stdout": "28\n",
+      "stderr": ""
+    },
+    {
+      "name": "repeated_none",
+      "args": [
+        "5",
+        "0"
+      ],
+      "status": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    }
+  ]
+}

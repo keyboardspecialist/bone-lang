@@ -1,0 +1,12 @@
+module programs.ownership_rejected.moved_in_binding_test
+
+function taken(console: capability Console) -> Bool effects { pure } { true }
+
+// The conjuncts after a test that binds names run in its arm.
+@entry
+public function main(console: capability Console, values: List<Int64>) -> Int64 effects { console.write<console> } {
+    let first = if length(values) > 0 { Option.some(values[0]) } else { Option.none }
+    if first is some(value) && value > 2 && taken(console) { return 1 }
+    console.write("after\n")
+    return 0
+}

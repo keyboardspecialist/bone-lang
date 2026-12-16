@@ -45,39 +45,42 @@ Every Bone value is one Wasm `i64`.
 | `Bool` | `0` or `1` |
 | `()` | `0` |
 | `Text` | pointer to `[length: i64][bytes…]` (UTF-8, not validated) |
-| `List<T>` | pointer to `[owner: i64][length: i64][capacity: i64][elements…]`, one 8-byte slot per element |
-| `Map<K, V>` | pointer to `[owner: i64][count: i64][capacity: i64][key, value, key, value…]`, entries in insertion order |
+| `Bytes` | as `Text`: pointer to `[length: i64][bytes…]` |
+| `List<T>` | pointer to `[reserved: i64][length: i64][capacity: i64][elements…]`, one 8-byte slot per element |
+| `Map<K, V>` | pointer to `[index: i64][count: i64][capacity: i64][key, value, key, value…]`, entries in insertion order; `index` is 0 or the map's hash index (below) |
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
 | enum (`Option` is an ordinary one) | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1) |
 | distinct, refined | the representation of the underlying type |
 | capability | pointer to `[definition][payload]`: the definition is the capability the value was built as; the payload is the host's opaque handle for a capability the host supplied (entry capability parameters are numbered from 1 in parameter order), the source capability of a wrapper, or `0` for a capability built from nothing |
-| function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object |
+| function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object; a lambda's receiver is its environment (below) |
 
 Records, tuples and enum values are immutable once constructed, so copies,
 moves and shared borrows all pass the same `i64`. A record update
 (`base with { … }`) allocates a new record whose unnamed slots hold what the
 base's slots hold; on a refined value the type's predicate is then checked as
-at its construction. Lists and maps are
-immutable to everyone except the one `var` or `inout` local that owns them,
-which may write them in place, and a text is immutable except while it is held
-by the one text variable that may grow it (see In-place update); to every
-other holder they behave as immutable values too. A value without a payload (`none`, a
+at its construction. Every heap object has a reference count (see Memory),
+and an object is written in place only when its count is one, that is, when
+the place being written is the only holder (see In-place update); to every
+other holder all values behave as immutable. A value without a payload (`none`, a
 field-less enum variant) is one shared static object per tag. Mutation is
 expressed on locals:
 
 - `var` locals are Wasm locals.
 - Assigning through a place (`p.x = v`, `t.0 += 1`, `xs[i] = v`,
-  `m[k].count += 1`) walks the path from the local: each list or map on it is
-  written in place once the local owns it, and each record or tuple on it is
-  replaced by a copy with one slot changed. The new root is stored in the
-  local.
+  `m[k].count += 1`) walks the path from the local: each object on it is
+  written in place when the path holds it alone, and otherwise replaced by a
+  copy of one level first.
 - An `inout` argument is passed as a pointer to an 8-byte cell. The caller
   stores the current value of the argument place in the cell, calls, then
   assigns the cell's value back to the place. If the call fails, nothing is
   written back because the whole entry call is abandoned. The callee works on
   a local copy and stores it to the cell in its epilogue. A function allocates
   the cells for all its call sites once per activation, so a loop around an
-  `inout` call does not grow the heap.
+  `inout` call does not grow the heap. When the call cannot fail and the
+  argument is a whole local, the local gives its reference up once every
+  operand is evaluated, so the cell holds the only one and the callee writes
+  in place; the write-back stores it in the local again. A call that can fail
+  keeps the local's reference, so a failure leaves the local as it was.
 
 Equality is structural and type-directed: the backend emits one comparison
 helper per concrete type on demand. Two lists are equal when they have the
@@ -86,14 +89,31 @@ the same number of entries and every key of the left one is in the right one
 with an equal value, whatever the order. Two pointers that are the same
 object are equal without looking further.
 
+The helpers of a recursive type, one whose values can hold values of the same
+type (a chain whose links hold the rest of the chain, a node with a list of
+nodes), do not call each other once per level of nesting: equality, hashing
+and failure rendering on such a type are walks. A walk (`bone:equal_walk`,
+`bone:hash_walk`, `bone:render_walk`) pops frames `[type][a][b][c]` off a
+stack in linear memory and runs the helper of the frame's type, which
+handles the parts it can itself and pushes a frame for each part of a
+recursive type, after a frame for itself to resume where it left off when it
+has more to do. The stack (`bone:walk_push`, the `bone.walk` globals) grows
+by moving to a block twice the size and is dropped with the heap at the start
+of an entry call. A walk empties the stack back to where it found it, so a
+helper can start one in the middle of another. A value of any depth
+therefore compares, hashes and renders without Wasm stack, with 32 bytes of
+memory per pending frame. Map keys are looked up, hashed and rendered on
+their own, so only keys nested in keys nest walks. Types that are not recursive keep
+helpers that call each other directly, as deep as the types are nested.
+
 ## Text, lists and maps
 
 The data layer ([data-layer.md](data-layer.md)) is compiled from the same IR
 constructs the interpreter executes (`src/interpreter_data.c` defines what
 each operation means); the code is in `src/wasm_emit_data.c` (runtime
 routines and intrinsics), `src/wasm_emit_body.c` (literals, indexing, places,
-`for` and quantifiers) and `src/wasm_emit_types.c` (equality and the map
-helpers' key comparison).
+`for` and quantifiers) and `src/wasm_emit_types.c` (equality and the hash
+of keys).
 
 - **Text** keeps its representation. Every routine works on bytes, as the
   interpreter does, so text from the host that is not valid UTF-8 behaves the
@@ -101,32 +121,70 @@ helpers' key comparison).
   counts the bytes that are not continuation bytes, `bone:text_concat` joins
   bytes and returns the other operand unchanged when one is empty.
   `bone:int_to_text` and `bone:text_to_int` implement `to_text` and `to_int`.
-- **A list literal** `[a, b, c]` is one object with owner 0, length and
-  capacity equal to its element count. `xs + ys` (`bone:list_concat`) is a new
-  list with owner 0 and no spare capacity. `length` reads the length slot.
+- **Bytes** have the representation of text, so equality, ordering, `+`,
+  and the amortized `+=` use the text routines unchanged. A bytes
+  literal is allocated at its final size and each element goes through
+  `bone:byte_check`, which fails with `BONE-RUNTIME-BYTE-OUT-OF-RANGE` at the
+  element outside 0 to 255; `bytes[i]` is `bone:bytes_at`, which checks the
+  index as `bone:list_slot` does and loads one byte. `bytes += [a, b]` on a
+  local checks every element, then `bone:text_reserve` makes room as
+  `bone:text_append` does and the bytes are stored, so no literal is built.
+  `to_bytes` returns its argument and `to_text` returns it inside `some` when
+  `bone:utf8_valid` accepts it, with one more reference, so neither is
+  grown in place while the other holds it. `slice` and `find`
+  on bytes are `bone:slice` and `bone:find` without the boundary test.
+- **A list literal** `[a, b, c]` is one object with length and capacity
+  equal to its element count. `xs + ys` (`bone:list_concat`) is a new list
+  with no spare capacity. The first word of a list is reserved: it is
+  written 0 and never read, and stays so that module interface version 1 is
+  unchanged. `length` reads the length slot.
   `xs[i]` calls `bone:list_slot`, which compares the index with the length
   unsigned (so a negative index fails too) and returns the element's address;
   a failure goes through `bone:index_failure`, which builds the message
   `index N is out of range for a list of length M` and reports
   `INDEX_OUT_OF_RANGE` at the `xs[i]` span.
-- **A map** stores its entries in insertion order. Each concrete map type gets
-  four helpers, emitted when the type is used: `bone:map_find:<type>` (the
-  position of a key, or -1), `bone:map_slot:<type>` (the address of a key's
-  value; an absent key reports `KEY_NOT_FOUND`, "the map has no entry for this
-  key", at the `m[k]` span), `bone:map_insert:<type>` (adds an entry for a
-  key that has none, at the end) and `bone:map_remove:<type>` (a new map
-  without the key, owner 0, the others in order; the map itself when the key
-  is absent). Keys are compared with the key type's `==` helper, one key
-  after another, so lookup is linear in the number of entries; there is no
-  hashing. A map literal allocates a map with room for every entry and inserts
-  the entries one by one, so a key written twice keeps its first position and
-  its last value. `get(m, k)` builds `Option.some(value)` or returns the
+- **A map** stores its entries in insertion order and finds them through its
+  *index*, which its first word points to: a leaf object `[mask: i64][slot:
+  i32…]` of `mask + 1` slots (a power of two, at least 8), each 0 or one more
+  than the position of an entry, placed by the hash of the entry's key with
+  linear probing. Only the map refers to its index. A map built by the host,
+  a copy (`bone:copy` writes 0 there) and a map `remove` returns have none;
+  the first lookup in a map with entries builds one at most a quarter full.
+  An insertion adds the new entry to the index, or, when the index would be
+  more than half full, frees it so that the next lookup builds it twice as
+  large; so lookup, insertion and replacement take expected constant time.
+  When a map is freed, `bone:children` frees its index. A host writes 0 in
+  the first word and never reads it, so module interface version 1 is
+  unchanged.
+
+  Keys are hashed from their type: `Int64`, `Bool` and `()` by value, text and
+  bytes by `bone:text_hash` (FNV-1a over the bytes), and records, tuples, enum
+  values (tag, then that tag's payload), lists (length, then elements) and
+  maps (their count and the sum of their keys' hashes, which does not depend
+  on order) by a helper `bone:hash:<type>`, emitted when the type is used, as
+  equality's is. Equal values hash alike; the slot is the hash, mixed, under
+  the mask. Each concrete map type gets six helpers, emitted when the type is
+  used: `bone:map_index:<type>` (builds the index), `bone:map_probe:<type>`
+  (the slot of the index that holds a key's entry or that an entry for it
+  would take; keys are compared with the key type's `==` helper),
+  `bone:map_find:<type>` (the position of a key, or -1; a map without entries
+  gets no index), `bone:map_slot:<type>` (the address of a key's value; an
+  absent key reports `KEY_NOT_FOUND`, "the map has no entry for this key", at
+  the `m[k]` span), `bone:map_insert:<type>` (adds an entry for a key that
+  has none, at the end) and `bone:map_remove:<type>` (a new map without the
+  key, the others in order, in time linear in the entries; the map itself
+  when the key is absent). Map equality looks each key of the left map up in
+  the right one. A map literal allocates a map with room for every entry and
+  inserts the entries one by one, so a key written twice keeps its first
+  position and its last value. `get(m, k)` builds `Option.some(value)` or returns the
   shared `none`; `remove` calls the remove helper; `keys` and `get` on a list
   are ordinary Bone functions in the prelude.
 - **`for` and quantifiers** evaluate what they go through once, into locals,
   before the first iteration, which fixes the number of iterations: the
   length or count read at that point, or `end - start` for a non-empty range.
-  `all` and `any` leave the loop at the first element that decides them.
+  A byte of a `Bytes` source is loaded unsigned (`i64.load8_u`), so `0xFF`
+  is 255. `all` and `any` leave the loop at the first element that decides
+  them.
 
 ## In-place update
 
@@ -134,234 +192,269 @@ Value semantics says that changing a list in a `var` builds a new list. Built
 literally, `xs[i] = v` and `xs += [x]` would copy the whole list each time and
 a loop over them would be quadratic. The backend instead writes in place
 whenever no other holder of the object can see the write, and copies
-otherwise. Lists and maps are the only heap objects ever written in place; a
-text is grown in place in one case only (see Text growth). Records, tuples and
-enum values are never written after construction.
+otherwise, by the rule the interpreter uses: **an object may be written in
+place when its reference count is one** (see Memory for the counts). Records,
+tuples and enum values are written in place only as steps of a path; lists,
+maps, texts and bytes also grow in place.
 
-### Owner tokens
+### Writing through a place
 
-Every `var` local and every `inout` parameter whose type can hold a list or
-map (a list or map type, or a record, tuple, enum or distinct type with one
-somewhere inside) has a hidden Wasm local holding its *token*: a number taken
-from the global counter `bone.owner`, so no two locals ever hold the same
-token. Tokens start at 1; a new object that no local has taken yet has owner
-0. Declaring such a `var`, and entering a function for each such `inout`
-parameter, gives the local a fresh token, under which nothing is its to write
-yet.
+A write `root.a[i].b[k] = v` first evaluates `v` and any index or key, then
+walks the path from the local down to the written slot. At each object on the
+path, `bone:own(object, shape)` returns the object itself when its count is
+one, and otherwise a copy of one level (the slots, each referred-to object
+retained) with a count of one, releasing the reference the path held to the
+original; the copy is stored back into the slot it was read from. At a map
+step whose key the map lacks, the map's insert helper adds the key with room
+to spare. The new value is then stored and the slot's old value released.
 
-The rule: **an object may be written in place only through the local whose
-token is in the object's owner field.** A write `root.a[i].b[k] = v` walks the
-path from the local down to the written slot:
-
-- at each list or map on the path, `bone:list_own` or `bone:map_own` returns
-  the object itself when its owner is the local's token, and otherwise a
-  shallow copy (the element slots, not what they point to) stamped with the
-  token; the slot that pointed to the old object is updated on the way back
-  up;
-- each record or tuple on the path is rebuilt with the one slot changed,
-  unless the slot already holds what it held, in which case the record stays
-  the one it was;
-- the element (a list's, after its bounds check) or the map value is then
-  stored in place. `m[k] = v` with a key the map lacks first inserts the key
-  through the insert helper, which grows a full map into a copy the token
-  owns with twice the room.
-
-So the first write after a token change copies each list and map on the path
-once; the next writes through the same local find them owned and copy
-nothing.
-
-### Giving a value away
-
-Whenever a value that can hold a list or map is read out of such a local in a
-way that could let something else keep it (`let b = xs`, `r.items = xs`,
-`[xs]`, a `return`, passing it to a function that may return or store it,
-passing it as an `inout` argument, a `for` loop's source), the local takes a
-fresh token. Everything the local owned is thereby frozen: the old token is
-held by no local any more, so neither the local nor the new holder can ever
-write those objects in place again. Both see the same immutable objects, and
-the next write through either one copies first. A plain assignment of a new
-value to the local (`xs = ys`) needs no new token: the value came from
-somewhere else, and its objects carry another owner.
-
-### Lending
-
-A read that only looks at the value is *lent* and keeps the token, since the
-value cannot outlive the construct that reads it:
-
-- `==`, `!=` and the ordering operators;
-- list `+`, which always builds a new list and keeps neither operand;
-- the source of a quantifier, whose body is pure and cannot write the local;
-- an argument to a call that cannot keep it: one whose result type, error
-  types and `inout` arguments cannot hold a list or map (for example
-  `length(xs)`, or a predicate over a list). Enum and distinct constructors,
-  calls through an effect-row parameter, and method calls with an exclusive
-  receiver that can hold one are never lending calls. Functions have no state
-  of their own to keep a value in.
-
-A lend is not used when another operand evaluated alongside could assign to
-the same local (the IR answers that statically), since the lent value would
-then be read after a write. A `for` loop's source is not lent: the loop holds
-the list while the body may write the variable, so the first such write
-copies, once, and later writes in the body go to the copy.
+So the first write after a value was shared copies each object on the path
+once; the next writes find them held by the place alone and copy nothing.
 
 ### Appending
 
-`xs += more` reads the list first, saves the token, and puts a fresh *marker*
-token in the local while the right-hand side runs. Afterwards the token is
-still the marker only if nothing in the right-hand side wrote through the
-local or kept the list; then the saved token is restored. If, in addition,
-the place still holds the list read before, `bone:list_append` extends it: in
-place when the local owns it and it has room, otherwise into a new list the
-local owns with twice the room it needs (at least 4 elements), so appending
-one element at a time copies each element a bounded number of times
-(amortized constant time). In every other case the result is
-`bone:list_concat` of the list read before and the new elements, which is
-exactly `p = p + more` with `p` read first.
+`xs += more` on a list calls `bone:list_append(list, more)`, which takes over
+the place's reference to the list. When the list's count is one and its block
+has room, the new elements are stored after the old ones; otherwise the
+elements go into a new list with twice the room it needs (at least 4
+elements), and the old list is freed (count one, its elements moved) or
+released (shared, its elements retained). Appending one element at a time
+copies each element a bounded number of times (amortized constant time).
 
-### Text growth
+`p += more` on a text or bytes calls `bone:text_append`: in place when the
+count is one and the block of the text's size class has room for the new
+bytes, otherwise into a new text with room for twice the result (at least 16
+bytes). A size class is the room: there is no separate capacity field, and
+nothing about a text's room is kept outside the text. `bytes += [a, b]` checks
+every element, makes room with `bone:text_reserve` under the same rule and
+stores the bytes, so no literal is built.
 
-A `var` local or `inout` parameter of type `Text` has a hidden local holding
-the address its text may grow to, or 0 when it may not. `name += more` calls
-`bone:text_append`, which writes the new bytes after the old ones when they fit
-below that address and updates the length in place; otherwise it allocates a
-new text with room for twice the resulting length (at least 16 bytes) and
-records the new limit (passed back in the global `bone.text.spare`). Any read
-of the variable that could let something keep the text, and any other
-assignment to it, resets the address to 0. Lending follows the rules above,
-except that the `+` of texts is not a lending construct, because joining with
-an empty text returns the other operand itself. When the right-hand side of
-`+=` can assign to the variable, nothing is done in place and a new text is
-built. A text in a field, list element or map value is not grown in place:
-`record.body += "x"` builds a new text each time.
+These work for every place, including a field, a list element or a map value:
+`record.body += "x"` is as cheap as `body += "x"`. When the right-hand side
+can assign to the variable the place is in (the IR answers this statically),
+`p += more` is evaluated as `p = p + more` with `p` read first, as in the
+interpreter.
 
 ### Why in-place update is never observable
 
-The invariant is: *an object whose owner field equals a local's current token
-is reachable only through that local.* It holds when the object is stamped,
-because `own`, `append` and the insert helper stamp only an object they have
-just allocated, or one already owned by that token. It is kept, because every
-way a value leaves the local without being lent (a read that copies the
-pointer anywhere else, or an `inout` argument) first gives the local a fresh
-token, and no other local ever receives that old token, so it ceases to
-match any owner field anywhere. A lent read ends before anything can write
-through the local, and it was checked statically that nothing alongside it
-can. Objects built by literals, `+`, `remove` and the runtime routines start
-with owner 0, which no local holds.
-
-Texts follow the same argument with the spare-room address in place of the
-token: a text variable has a non-zero address only right after
-`bone:text_append` allocated or grew the text for that variable, and every read
-that could let the text be kept elsewhere, and every other assignment, resets
-the address before anything else can hold the text. Growing the text in place
-rewrites its length and writes bytes beyond it, which only that variable can
-see.
-
-So a write in place only ever changes an object that no other value refers
-to: no other variable, record field, list element, `old(...)` snapshot,
-contract copy of an argument or caller's value can see the change. Every
-other write goes to a copy. The result is exactly the semantics of immutable
-values, which is what the interpreter implements with reference-counted,
-copy-on-write storage, and the corpus checks the two against each other
-(`list_value_semantics_*`, `map_value_semantics_*`,
-`text_append_value_semantics`, among others).
+A value's count is the number of references to it from variables,
+parameters, `old(...)` snapshots, values under construction, pending results
+and other objects, so a count of one means that only the place being written
+can see the object. A value never refers to itself (Values: objects are
+built from values that exist, and a write in place stores only into an
+object nothing else holds, and the stored value was computed first). So a
+write in place only ever changes an object that no other value refers to: no
+other variable, record field, list element, `old(...)` snapshot, contract
+copy of an argument or caller's value can see the change. Every other write
+goes to a copy. This is exactly the interpreter's copy-on-write rule, and the
+corpus checks the two against each other (`list_value_semantics_*`,
+`map_value_semantics_*`, `text_append_value_semantics`,
+`memory_shared_survives`, among others).
 
 ### What it costs
 
-- A list or map passed as an `inout` argument: the callee's parameter takes a
-  fresh token on entry, so the callee copies the list before its first write,
-  in every call; the caller receives the callee's object back, owned by the
-  callee's token, and copies it again before its own next write. A function
-  that appends one element per call to an `inout` list is therefore
+- A list or map passed as an `inout` argument: the caller's variable keeps
+  its reference while the call runs, so the callee copies the list before its
+  first write, in every call; the caller receives the callee's object back. A
+  function that appends one element per call to an `inout` list is therefore
   quadratic; build the list inside one function, or return it. (The
   interpreter also copies once per call.)
 - A `for` loop over a variable that the body writes copies that variable's
-  list once.
-- Records, tuples and enum values on a written path are rebuilt (they are
-  small); the lists and maps below them are not copied again once owned.
+  list or bytes once, since the loop holds it.
+- A value passed to a function that changes it is copied first, unless the
+  caller's read was its last use of the variable (see Last uses below):
+  `state = step(state)` changes the state in place, while
+  `next = step(state)` followed by a read of `state` copies it once.
 
 ### Runtime routines
 
 The data layer adds these routines to the module, each only when the program
 uses it (a routine may pull in the ones it calls): `bone:copy_bytes`,
-`bone:text_concat`, `bone:text_compare`, `bone:text_length`, `bone:text_append`,
-`bone:int_to_text`, `bone:text_to_int`, `bone:index_failure`, `bone:list_slot`,
-`bone:list_own`, `bone:list_append`, `bone:list_concat` and `bone:map_own`, plus
-the four helpers and the equality helper of each map type used, and the
-equality helper of each list type compared. The globals `bone.owner` and
-`bone.text.spare` exist only in modules that hand out tokens or grow texts. A
-program that uses none of the data layer gets none of this.
-
-### Measured
-
-macOS x86-64, Debug build of the compiler, time and peak resident memory of
-`bone run`, `bone run --wasm` and `bone run --wasm -O`:
-
-| Program | Interpreter | Wasm | Wasm `-O` |
-| --- | --- | --- | --- |
-| build a 200,000-element `List<Int64>` with `+=`, then rewrite every element by index twice | 1.87 s / 23 MB | 0.15 s / 28 MB | 0.17 s / 30 MB |
-| 4,000 `Int64` keys inserted and each value updated, plus 1,000 `Text` keys | 0.29 s / 8 MB | 0.18 s / 17 MB | 0.23 s / 19 MB |
-| 400,000 text `+=` building 2.2 MB | 0.92 s / 19 MB | 0.15 s / 25 MB | 0.16 s / 27 MB |
-
-With 400,000 list elements the first case takes 0.18 s in Wasm (3.5 s in the
-interpreter): linear. The map case is quadratic in the number of entries,
-because lookup is linear. The corpus cases `list_large_build_and_update`,
-`map_large_build_and_update` and `text_large_build` time out or exceed the
-memory limit if in-place update regresses.
+`bone:text_concat`, `bone:text_compare`, `bone:text_length`,
+`bone:text_append`, `bone:text_reserve`, `bone:int_to_text`,
+`bone:text_to_int`, `bone:index_failure`, `bone:list_slot`,
+`bone:list_append`, `bone:list_concat` and `bone:text_hash`, plus the six
+helpers and the equality helper of each map type used, the equality helper
+of each list type compared, and the hash helper of each key type that needs
+one. The counting routines (Memory) are part of every module that
+allocates. A program that uses none of the data layer gets none of this.
 
 ### Limits
 
-- Map lookup is linear; there is no hashing.
 - An `inout` list or map is copied on each call that writes it (above).
-- A text in a field, list element or map value is rebuilt by each `+=`.
-- Nothing is freed during an entry call (see Memory).
-- A refinement predicate that constructs a value of its own type is rejected
-  with `BONE-WASM-001`; the interpreter reports the call-depth limit at run
-  time. No corpus case is rejected by the backend
-  (`tests/programs/wasm-unsupported.txt` is empty).
-- Equality and the rendering of an unhandled failure's value make one helper
-  call per level of nesting of the value, on the Wasm stack, which is sized
-  from the call-depth limit. With the default limit a value about 200,000
-  levels deep compares and renders; one much deeper than that, built by a
-  loop rather than by recursion, exhausts the stack, which is reported as an
-  internal error. The interpreter walks values without recursing and has no
-  such bound.
+- A refinement predicate is compiled in place where its type is
+  constructed, so predicates that construct values of other refined types
+  more than 16 deep are rejected with `BONE-WASM-001`. One that constructs its
+  own type, directly or through others, is rejected by the recursion check
+  (`BONE-CONTRACT-006`), in both back ends. No corpus case is rejected by the
+  backend (`tests/programs/wasm-unsupported.txt` is empty).
+- A map key whose type nests map keys of its own type (a key holding a map
+  keyed by such values) is compared, hashed and rendered with one walk per
+  level of that nesting, on the Wasm stack. Nesting through anything else takes no
+  stack (Equality).
+- Memory freed during an entry call is reused, but a Wasm memory never
+  shrinks: the module keeps the size its largest moment needed until the
+  instance is discarded.
 
 ## Memory
 
-The module defines and exports one linear memory, `memory`. Allocation is a
-bump pointer; nothing is freed during an entry call, and the heap is reset at
-the start of each exported entry call. Static data (text literals) lives below
-the heap base. `bone_alloc(size: i64) -> i64` is exported so a host can build
-values (for example a `Text` result) in guest memory. Exhausting the configured
-maximum memory is a runtime failure, not a trap without a code: it is reported
-as `VALUE_LIMIT` with the message "Wasm memory limit exceeded" and no source
-location, since the interpreter has no directly corresponding limit.
+The module defines and exports one linear memory, `memory`. The default
+maximum is 16,384 pages (1 GiB). Exhausting it is a runtime failure, not a
+trap without a code: it is reported as `VALUE_LIMIT` with the message "Wasm
+memory limit exceeded" and no source location, since the interpreter has no
+directly corresponding limit. The memory limit is the Wasm counterpart of the
+interpreter's value and text budgets, but it bounds what a run holds at once,
+where the budgets count what it builds.
 
-This is deliberately simple. Reclaiming memory inside a long-running entry call
-is future work; ownership information in the IR makes that possible without a
-tracing collector. The default maximum is 16,384 pages (1 GiB).
+### Header, size classes and shapes
 
-Since nothing is freed, what matters is how much a program allocates:
+Every heap object is preceded by an 8-byte header at `address - 8`,
+`[count: u32][class: u8][shape: u24]`, so the layouts above, which start at
+the address a value holds, are unchanged. `bone:alloc(size, shape)` rounds the
+object and its header up to a size class (16 and 24 bytes, then four classes
+per power of two, 116 classes up to the 4 GiB address space), takes a block
+of that class from the class's free list when it has one, and otherwise bumps
+the heap pointer, growing memory as needed. The free lists' heads begin
+static data; a free block is linked through the object's first slot. Blocks
+are never split or merged. A new object has a count of one.
 
-- literals, list `+`, `remove`, `to_text`, `get` on a map (an
-  `Option.some`) and text `+` (unless one side is empty) allocate a new object
-  each time;
-- a write through a `var` or `inout` local allocates a shallow copy of each
-  list or map on the path that the local does not own yet (see In-place
-  update), and a new record or tuple for each one on the path whose slot
-  changes;
-- appending to a list, inserting into a map and `+=` on a text variable
-  allocate only when the object is full or not the local's, and then double
-  the room, so the total allocated stays within a constant factor of the final
-  size;
-- the abandoned objects stay allocated until the entry call ends, so a loop
-  that keeps producing new texts or lists (for example `text = text + piece`,
-  or `+=` on a text held in a record field) grows memory with every
-  iteration.
+The *shape* is the address (divided by 8) of an entry in static data that
+says which slots of the object refer to other counted objects; shapes are
+shared between types that have the same one. A shape is a leaf (no counted
+slots: texts, bytes, lists of integers), a bitmask of slots (records, tuples,
+an enum's payload, function values, capabilities), a list whose elements are
+counted, a map whose keys, values or both are counted (a freed map frees its
+index too), or an enum, which names the slot shape of each variant's tag. Integers, Booleans and `()` are
+not counted; neither are host handles.
 
-The memory limit is the Wasm counterpart of the interpreter's value and text
-budgets; a program near the limit in Wasm need not be near those budgets in
-the interpreter, and the other way round.
+Static data (text literals, the shared payload-free enum values, plain
+function values) lives below the heap base, each object with a header whose
+count is `0xFFFFFFFF`: never counted or freed. `bone_alloc(size: i64) -> i64`
+is exported so a host can build values (for example a `Text` result) in guest
+memory; it returns such a never-freed object, so module interface version 1
+is unchanged. The heap is reset, and the free lists emptied, at the start of
+each exported entry call.
+
+### Retain and release
+
+`bone:retain(object)` adds one to the count of a counted object.
+`bone:release(object)` takes one away; at zero the object is dead and goes on
+the `bone.dead` stack, linked through its count word. Unless a release further
+out is already freeing (`bone.freeing`), the stack is then emptied: each dead
+object releases what its shape says it refers to, which may push more dead
+objects, and its block goes on its free list. Freeing a value of any depth
+(a list of a million nested enum values, say) therefore takes no Wasm stack,
+and time in proportion to the objects freed. Both routines ignore 0 and the
+never-freed count, so they can be applied to any value of a counted type.
+
+### References in generated code
+
+Every expression the emitter lowers yields a reference its consumer owns:
+constructing, calling and copying a value out of a variable retain, and every
+consumer either stores the reference (into a variable, a slot, a cell, the
+result) or releases it. Where an operand is only looked at (`==`, ordering,
+`length`, an index, an argument of a call), the emitter reads a variable or a
+part of one without retaining it, unless something evaluated alongside could
+assign to that variable (the IR answers this statically), in which case it
+takes a reference for the duration and releases it after.
+
+- *Parameters are borrowed* unless the function moves them on (below): the
+  caller keeps its reference while the call runs, and a callee that stores,
+  returns or changes a parameter retains or copies it as for any other
+  variable.
+- *Locals.* A `let` or `var` binding owns its value; assigning releases the
+  old value after storing the new one; the end of a block, a loop iteration,
+  a `match` arm, `break`, `continue`, `return` and every failure exit release
+  what the left scopes still own. The names a binding test in the condition
+  of an `if` or `while`, or in a guard, binds live until the then-branch, the
+  loop body or the arm is done, and are released on the way to `else`, out
+  of the loop or to the next arm when the condition turns out false; a name
+  that was not bound holds 0, which a release ignores. `old(...)` snapshots
+  and the entry copies of parameters for `ensures` are owned and released on
+  exit.
+- *`inout` arguments* go through a cell: the caller stores a reference to the
+  argument's value in it, the callee takes it on entry and stores its final
+  value back on a normal exit, and the caller writes the cell back to the
+  place, releasing the value it held.
+- *Failures.* `fail` moves the error into the failure globals; an arm of
+  `recover` that binds it releases it after the arm when its type is counted.
+
+### Last uses
+
+A read of a variable that nothing reads after it takes the variable's
+reference instead of adding one, and leaves 0 in the variable, which the
+releases at the end of its scope ignore (`src/wasm_emit_moves.c`). The rule is
+syntactic and errs toward no move. In a block, a read is the last use of a
+variable when it is the only mention of the variable in its statement, no
+later statement of the block mentions it, the variable's life ends with the
+block (it is bound in the block, by the `match` arm or loop the block is the
+body of, or it is a parameter and the block is the function's body), and no
+loop inside the statement can run the read twice. In `x = e`, a read of `x`
+that is the only mention of `x` in `e` is a last use when `e` contains no
+`break` or `continue`: `x` is overwritten as soon as `e` has a value, and if
+`e` fails, nothing reads `x` again, since a failure either leaves the
+function or is recovered by an arm inside `e`, which would be another
+mention. A mention is anything that names the variable: a read, a place
+written, an `inout` argument.
+
+A plain function (not a method or an operation) *owns* a parameter that its
+body moves on, unless it has `ensures` clauses, which read the parameters as
+they were passed: its callers pass such a parameter a reference of their own,
+by moving it on a last use or retaining it otherwise, and the function
+releases the parameter at every exit unless it moved it. A function value's
+unit, which callers reach without knowing the function, retains the
+arguments for the parameters the function owns. So in
+
+```bone
+function step(state: State, value: Int64) -> State effects { pure } {
+    var next = state
+    next.seen += [value]
+    return next
+}
+```
+
+`state = step(state, index)` hands `step` the only reference to the state,
+`var next = state` hands it on to `next`, and the append is in place: the
+loop is linear instead of quadratic.
+
+### What memory a program needs
+
+What a program holds at once, rounded up to size classes, plus the free
+blocks of classes it no longer uses: blocks are not merged, so memory freed
+as small objects is not reused for a large one. Appending, inserting and `+=`
+on a text grow into twice the room they need, and the outgrown block is
+freed. A loop whose live values stay bounded therefore runs in bounded
+memory: the corpus cases `memory_text_churn`, `memory_list_churn`,
+`memory_map_remove_churn`, `memory_recover_churn`, `memory_loop_rebinding`
+and `text_append_in_field` each build more than 1 GiB over their run and
+exceed the memory limit if reclamation regresses; `memory_deep_release` frees
+values nested hundreds of thousands of levels deep, and
+`memory_shared_survives` checks that a value shared before a write keeps its
+contents.
+
+### Measured
+
+macOS x86-64, Debug build of the compiler, median time of five runs and peak
+resident memory of `bone run --wasm` and `bone run --wasm -O`, before
+reclamation (`ef2470b`) and after; the programs are in `tests/stress/memory/`
+(run `tests/stress/memory/run.py`), and `lexer` is `examples/lexer` on 4 MB of
+input. "limit" is `Wasm memory limit exceeded`. The interpreter is unchanged
+(`lexer`: 42.7 s / 8.3 MB).
+
+| Program | Wasm before | Wasm after | Wasm `-O` before | Wasm `-O` after |
+| --- | --- | --- | --- | --- |
+| `list_build` | 0.06 s / 27.2 MB | 0.06 s / 21.7 MB | 0.08 s / 29.4 MB | 0.09 s / 24.2 MB |
+| `map_keys` | 0.08 s / 16.5 MB | 0.09 s / 17.3 MB | 0.13 s / 19.0 MB | 0.13 s / 20.0 MB |
+| `text_build` | 0.05 s / 20.7 MB | 0.05 s / 20.8 MB | 0.06 s / 22.3 MB | 0.07 s / 22.8 MB |
+| `text_churn` | limit | 1.44 s / 16.6 MB | limit | 1.34 s / 18.8 MB |
+| `field_append` | limit | 0.05 s / 22.1 MB | limit | 0.08 s / 24.6 MB |
+| `state_threading` | limit | 0.05 s / 18.9 MB | limit | 0.07 s / 21.4 MB |
+| `deep_chain` | 0.17 s / 255.4 MB | 0.29 s / 22.7 MB | 0.19 s / 257.0 MB | 0.29 s / 24.6 MB |
+| `lexer` | 0.47 s / 185.2 MB | 0.47 s / 30.8 MB | 0.51 s / 190.9 MB | 0.51 s / 36.5 MB |
+
+Without last uses, `state_threading` took 7.9 s: each call copied the list it
+was given. `deep_chain` spends its extra time freeing 10 million objects that
+were never freed before.
 
 ## Functions and calls
 
@@ -374,7 +467,14 @@ Contracts follow the interpreter: `requires` is checked on entry, then the
 guards of a `fails` clause are tried in written order (a guard that holds
 fails the call at once), `old(...)` snapshots are captured after that,
 `ensures` is checked on every normal exit, and a refined type's predicate is
-checked at construction. A loop's `invariant` is checked at the top of the
+checked at construction. A runtime error in the prelude's own code, a violated
+`requires` of a prelude function among them, is reported at the call that
+entered the prelude, as in the interpreter: a call from the program's code
+that can run the prelude's (a call of a prelude function or operation, or of
+an implementation of one, and any call of a function value) stores its span
+in the global `bone.call.span` (start * 2^32 + end) and restores the previous
+value when it returns, and `bone:fail` reports a span in the prelude at that
+span instead. A loop's `invariant` is checked at the top of the
 Wasm `loop`, before a `while` condition, so on entry and after every
 iteration; its `decreases` measure is evaluated after the condition, into a
 local that keeps the value from the body's previous run, with a second local
@@ -385,8 +485,9 @@ the measured body that is running (cycle 0 for none). Such a function copies
 them into locals on entry and clears the cycle while its contracts run,
 compares its own `decreases` measure with the caller's after the guards, sets
 the globals to its own cycle and measure around its body, and restores the
-caller's on every exit. A function on no cycle leaves them alone: anything it
-calls on the caller's cycle would put it on that cycle too. The interpreter evaluates
+caller's on every exit. A function on no cycle leaves them alone, so a call that
+comes back to the caller's cycle through it, such as `map` calling an open
+callback, is compared against the caller's measure. The interpreter evaluates
 contracts against a copy of the arguments taken on entry (refreshed for `inout`
 parameters after the body); the function keeps entry copies of its other
 parameters for its `ensures` clauses to the same effect.
@@ -404,6 +505,47 @@ call span) -> result`: for a function used as a value it is a small wrapper
 that makes the depth check and calls the body; for a bound operation it is the
 operation's dispatch function. The call span travels with the call because
 the callee, not the caller, knows whether the call counts toward the depth.
+
+A lambda is lowered to a function of its own, instantiated with the type
+arguments and evidence of the instance that evaluates the lambda expression,
+whose first parameter is its environment. Its value is
+`[table index][environment]`, and the environment is an immutable object
+`[captured values...]`: the captured values in the order they first occur
+in the body, each a reference the environment holds. A lambda with no
+captured values is one shared static object, as a named function's value is.
+A lambda is a node of the call graph of its own, and may lie on a cycle.
+For each cycle that a lambda is on, three more globals hold the cycle's most
+recent activation on the stack: `bone.cycle.N.measured`, whether it is
+running its body with a measure or is a lambda passing one on;
+`bone.cycle.N.measure`, that measure; and `bone.cycle.N.lambda`, the lambda
+it is, as its callable plus one, or 0 for a function. A function on such a
+cycle saves all three on entry, sets `lambda` to 0, clears `measured` while
+its contracts run, sets the measure around its body, and restores them on
+every exit; an entry point clears `measured` and `lambda`. The table entry of
+a lambda on a cycle makes the depth check, saves the measure globals and
+`lambda`, and stops with `BONE-RUNTIME-DECREASES-VIOLATION` at the lambda
+unless `lambda` is 0 or one of the lambdas of the cycle from which the call
+graph has a path to this one through lambdas alone. The recursion check
+stores that list in the IR (`BoneIrCallable.lambda_predecessors`), and the
+module compares `lambda` with each of its entries as constants, so nothing is
+searched at run time. A cycle with a lambda on a cycle of lambdas alone,
+which only a function that declares `diverge` may contain, also has
+`bone.cycle.N.base`, the value of `bone.depth` at its most recent function
+activation (0 when none is running), which such a function saves, sets and
+restores as it does `lambda`; and each such lambda has `bone.lambda.M.mark`,
+the cycle's `base` plus one while it runs. Its table entry also stops when its
+mark equals `base` plus one, since it is then running above the cycle's most
+recent function activation, and sets and restores the mark around the call.
+An entry point clears `base` and the marks. The table entry then sets
+`lambda` to itself, sets the measure globals to the cycle and its most recent
+measure when there is one, calls the lambda's function with the environment
+first, and restores them all. The table entry of a lambda on no cycle leaves the measure
+globals alone, as a function on none does. The lambda's body reads its
+captured values from the environment as borrowed values; they are released with the environment. No
+owner token is needed for a captured list or map: the environment holds a
+reference, so a later write to the captured local copies first under the
+reference-counting rule. The module interface does not change, since no
+function value crosses it.
 
 ## `fail`, `try` and `recover`
 
@@ -456,10 +598,10 @@ handling, as a *pending failure* that a failed call leaves behind:
   so the text is compiled from the static error types: one `bone:render:<type>`
   helper per error type and each type nested in one, chosen by the pending
   tag, over a few shared routines that append bytes, text, quoted text and
-  decimal integers to a `Text`. That `Text` is the last allocation and
-  rendering allocates nothing else, so it grows by allocating past its end
-  and holds the whole message; running out of memory while it grows is the
-  usual `VALUE_LIMIT`. The format is the one in `docs/failure.md`, byte for
+  decimal integers to a `Text`. When that `Text` fills its block it moves to
+  one twice the size (`bone:render_grow`), since rendering a recursive type
+  allocates its walk stack as it goes; running out of memory while it grows
+  is the usual `VALUE_LIMIT`. The format is the one in `docs/failure.md`, byte for
   byte the interpreter's.
 
 The globals are ordinary internal mutable globals, written and read only by
@@ -516,8 +658,9 @@ in module `bone`, named `<Capability>.<operation>`, taking the capability handle
 followed by the operation's arguments and returning its result, all as `i64`
 in the representation above. Only operations that are actually reachable are
 imported, so a pure program has no imports. The host supplies the prelude's
-`Console` and `Configuration` and nothing else, so a built module's imports
-are among the three listed in Module interface.
+`Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and `Directory`
+and nothing else, so a built module's imports are among those listed in
+Module interface.
 
 Each capability operation that is called gets one dispatch function, which
 does what the interpreter's `run_operation` does. An operation with a body
@@ -527,18 +670,27 @@ interface and calls that implementation's dispatch function, whose contract
 list checks the interface's clauses before its own; a receiver the host
 supplied calls the import, and the dispatch function checks the interface
 operation's `requires` and `ensures` around it. An interface the entry point
-takes no parameter of is never served by the host, so its dispatch function
-ends in `unreachable` rather than an import.
+takes no parameter of, and that no operation of a capability the host serves
+mints, is never served by the host, so its dispatch function ends in
+`unreachable` rather than an import.
 
-A host function reports failure by trapping. Before calling an import the
+A host function reports a defect by trapping. Before calling an import the
 dispatch function stores the call's span in the failure span globals, so the
-host only supplies the code and message.
+host only supplies the code and message. An operation whose row has
+`fails<E>` gets an outcome object back instead of its result (see Imports):
+on tag 0 the dispatch function goes on with the result; on any other tag it
+makes the error the pending failure at the call's span, as a `fail` there
+would, checks it against the operation's `fails` block and returns, so the
+failure propagates to the caller's `try` like any other. A tag of no error
+type of the row is `BONE-RUNTIME-TYPE-INVARIANT`.
 
 `bone run --wasm` builds the module `bone build` would write, in memory, and
 runs it exactly as `bone run module.wasm` runs a built one: through the
 module's description, without the compiler's view of the program. It serves
-`Console.write` and `Configuration.read` with the callbacks `bone run` gives
-the interpreter, and `bone:argument` with the values it read from the program
+`Console.write`, `ErrorConsole.write`, `Configuration.read` and the directory
+operations with the callbacks `bone run` gives the interpreter (the
+directories through `src/host_files.c`, so the two back ends agree by
+construction), and `bone:argument` with the values it read from the program
 arguments, by the description's types, with the reader the interpreter uses
 (`src/entry_arguments.c`); the module checks the refined values among them
 itself (see Arguments). Both back ends therefore accept and reject the same
@@ -547,8 +699,10 @@ arguments with the same messages.
 ## Module interface
 
 This is the stable interface of a module `bone build` writes: everything a host
-must provide and may rely on. It is version 1, the version recorded in the
-description below; a change a host could observe changes that number. `bone
+must provide and may rely on. It is version 2, the version recorded in the
+description below; a change a host could observe changes that number.
+Version 2 extends version 1 with outcome objects and the directory imports,
+and a host of version 2 runs modules of both versions. `bone
 run module.wasm` is one host of it, and needs neither the program's source nor
 the compiler's front end. A JavaScript host can implement it with the standard
 `WebAssembly` API and no WASI: the module uses WebAssembly 1.0 with exported
@@ -578,10 +732,37 @@ point can reach:
 | --- | --- | --- |
 | `bone:argument` | `(position: i64) -> i64` | the value of the entry's data parameter at `position` (counting every parameter from 0) |
 | `Console.write` | `(console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard output and returns `0` |
+| `ErrorConsole.write` | `(error_console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard error and returns `0` |
 | `Configuration.read` | `(configuration: i64, key: i64) -> i64` | the value configured for the `Text` key, as an `Option<Text>`: an object `[0]` for none or `[1][text]` for some, built with `bone_alloc` |
+| `ReadDirectory.<operation>`, `Directory.<operation>` | `(directory: i64, arguments: i64…) -> i64` | the operation of the specification's Files and directories on the directory, with its `Text` and `Bytes` arguments; returns an outcome object |
+
+The directory operations are `read_text`, `read_bytes`, `entries`, `kind`,
+`exists` and `subdirectory` of both capabilities, and `read_only`,
+`write_text`, `write_bytes` and `create_directory` of `Directory`. Each but
+`read_only` fails with `FileError`, so each returns an _outcome object_ built with `bone_alloc`: `[0][value]` when it
+returned `value`, or `[k][error]` when it failed with an error of the k-th
+error type of its row (here always `[1][FileError]`). `FileError`,
+`EntryKind`, `Entry`, `List<Entry>` and `Option<EntryKind>` use the
+representation of any enum, record, list and option (see Values), and
+`Bytes` that of `Text`. The module makes a failure the call's own, at the
+call's span. `subdirectory` and `read_only` return a capability the host
+mints: a handle it chooses, not 0 and not the handle of any other capability
+in the same entry call (`bone run` counts them up from 2^32), which the module
+boxes as a capability of the operation's result type. A handle is valid until
+the entry call returns. A handle that is not one the host gave for that
+capability fails with code 5.
 
 `bone build` refuses an entry point that takes any capability other than the
-prelude's `Console` and `Configuration`.
+prelude's `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and
+`Directory`. A root, a parameter of `ReadDirectory` or `Directory`, is bound
+by the parameter's `name` when the module runs (`bone run module.wasm
+--dir=NAME=PATH`).
+
+`ErrorConsole.write` was added to version 1 on 2026-12-14 without changing
+the version: a module that does not take an `ErrorConsole` is exactly what it
+was, and a module that does imports `ErrorConsole.write` like any other
+operation, so a host written before then refuses it when it instantiates the
+module (a missing import) rather than running it differently.
 
 ### Calling the entry
 
@@ -669,6 +850,7 @@ A call that does not return ends in a trap, and the failure globals say why:
 | 25 | `BONE-RUNTIME-KEY-NOT-FOUND` | module |
 | 26 | `BONE-RUNTIME-INVARIANT-VIOLATION` | module |
 | 27 | `BONE-RUNTIME-DECREASES-VIOLATION` | module |
+| 28 | `BONE-RUNTIME-BYTE-OUT-OF-RANGE` | module |
 
 `bone run` prints a failure as `bone: runtime error [<name>]
 <file>:<line>:<column>: <message>` and exits with status 1.
@@ -709,11 +891,12 @@ list(x)     := count x…
   (variants in declaration order; a value's tag is the variant's position), 9
   distinct type (member: the representation), 10 refined type that is not
   generic (member: the representation), 11 capability, 12 any other named type
-  (a generic refined type among them), 13 a function type.
+  (a generic refined type among them), 13 a function type, 14 `Bytes`.
   `written` is the type as source writes it (`Map<Text, Int64>`); `name` is a
   named type's own name, without type arguments, and empty otherwise. A
-  parameter of kind 11 is a capability parameter (`Console` or
-  `Configuration`); every other parameter is a data parameter.
+  parameter of kind 11 is a capability parameter (`Console`, `ErrorConsole`,
+  `Configuration`, `ReadDirectory` or `Directory`); every other parameter is a
+  data parameter.
 - `file` is one source file of the program: its path and the bytes
   `[start, end]` it occupies in the aggregated source. `source_length` is the
   length of that source. Each `line` is the distance from the previous line's
@@ -740,10 +923,13 @@ import { instantiate, BoneFailure } from './host/bone.mjs';
 
 const program = await instantiate(bytes, {
     write: (bytes) => { /* a Uint8Array: one Console.write */ },
+    writeError: (bytes) => { /* one ErrorConsole.write */ },
     configuration: { mode: 'test' },          // or a Map
+    directories: { source: 'notes', out: new Map() },  // paths (Node) or Maps
 });
 try {
-    const result = program.run([42n, 'Ada', { x: 1n, y: 2n }]);
+    const result = program.run([42n, 'Ada', { x: 1n, y: 2n }]);   // the entry's result
+    const status = program.main([42n, 'Ada', { x: 1n, y: 2n }]);  // or its exit status
 } catch (error) {
     if (error instanceof BoneFailure) console.error(String(error));
 }
@@ -751,28 +937,48 @@ try {
 
 - `instantiate(source, options)` compiles and instantiates the module (its
   bytes or a `WebAssembly.Module`) and reads its description. It resolves to
-  `{ description, instance, run }`; `description` is the decoded custom
+  `{ description, instance, run, main }`; `description` is the decoded custom
   section, with the fields named as above (`entryOffset`, `frameBytes`, and
   `lines` as absolute offsets). An instance serves any number of calls.
 - `options.write(bytes)` receives the bytes of each `Console.write`. Without
   it output goes to `process.stdout` in Node and to `console.log`, a line at a
   time, elsewhere. A `write` that throws fails the call with
   `BONE-RUNTIME-HOST-ERROR` and the exception's message.
+- `options.writeError(bytes)` receives the bytes of each `ErrorConsole.write`,
+  in the same way. Without it they go to `process.stderr` in Node and to
+  `console.error`, a line at a time, elsewhere.
 - `options.configuration` answers `Configuration.read`: a `Map` or plain
   object from keys to texts (strings, or `Uint8Array`s of bytes). An absent key
   reads `Option.none`.
+- `options.directories` grants the roots: a `Map` or plain object from root
+  parameter names to roots. A root is a path (Node only), served with
+  synchronous `fs` calls under the rules of `bone run`, `lstat` on each
+  component, or a `Map` from paths below the root (`'notes/a.txt'`) to
+  `Uint8Array`s (files) and `null` (directories), which the program's writes
+  update; a directory is also implied by any path below it. A `Map` holds no
+  symbolic links. A missing or extra root throws a `TypeError` with `bone
+  run`'s message when the entry is called. The Node path checks with `lstat`
+  before it opens, so a file swapped for a link in between is a race the C
+  host does not have.
 - `run(args)` calls the entry. `args` holds one JavaScript value per data
   parameter, in order; as with `bone run`, when the last data parameter is a
   `List`, it takes every value left over, one item each. Values are converted
   by the parameter's described type: `Int64` from a `BigInt` or a safe-integer
   number, `Bool` from a boolean, `Text` from a string (encoded as UTF-8) or a
-  `Uint8Array`, `()` from `null`, a tuple and a `List` from an array, a `Map`
+  `Uint8Array`, `Bytes` from a `Uint8Array`, `()` from `null`, a tuple and a `List` from an array, a `Map`
   from a `Map`, an array of pairs, or (for `Text` keys) a plain object, a
   record from an object with every field, an enum from its variant's name
   (`'none'`) or a one-key object holding the payload (`{ some: [5n] }`), and a
   distinct or refined value from its representation; the module checks the
   refined values (see Arguments). `run` returns the result as a `BigInt` for
   `-> Int64` and `undefined` for `-> ()`.
+- `main(args)` calls the entry as `run` does and returns the exit status `bone
+  run` would use, a number: 0 for `-> ()`, and the result for an `Int64` from
+  0 to 255. Any other `Int64` throws a `BoneFailure` with `code`
+  `BONE-RUN-002`, whose `String` is `bone run`'s line `bone: application
+  error [BONE-RUN-002] <program>: entrypoint Int64 result is outside 0 through
+  255`. A host that runs the module as a program exits with `main`'s result,
+  or with 1 on a `BoneFailure` and 2 on a `TypeError`, as `bone run` does.
 - A value that does not fit throws a `TypeError` with `bone run`'s message
   less the argument text it quotes (`argument 4 for 'point: Point': field 'y'
   of Point is missing`, or `launch takes 2 arguments, but 1 was given (a:
@@ -806,8 +1012,8 @@ again, and is then serialized; without it the module is written as emitted.
 - `trapsNeverHappen` stays off. A failure's stores to the exported failure
   globals are therefore kept and stay ordered before its `unreachable`, as do
   the call-depth accounting and the heap reset at entry. The corpus checks
-  this: `programs_wasm_optimized` (`run.py --wasm-optimized`, labels `cli wasm
-  slow`) compares `bone run --wasm -O` and `bone test --wasm -O` with the
+  this: `programs_wasm` (`run.py --wasm --wasm-optimized`, labels `cli wasm`)
+  compares `bone run --wasm -O` and `bone test --wasm -O` with the
   interpreter for every case.
 - Inlining merges frames, so the stack bound the emitter reports grows by the
   largest optimized function's locals.
@@ -819,14 +1025,13 @@ little to do (`tests/conformance/e6`: 3,060 → 2,651 bytes) and somewhat larger
 when checked arithmetic dominated (`examples/game_of_life`, then written
 without lists: 2,187 → 2,468 bytes). A loop of 300 million checked additions
 takes 0.31 s instead of 1.08 s, a recursive Fibonacci of 35 takes 0.25 s
-instead of 0.45 s, both including about 0.13 s of startup (see
-[ROADMAP.md](../ROADMAP.md), step 6). With the data layer, module bytes
+instead of 0.45 s, both including about 0.13 s of startup. With the data layer, module bytes
 without and with `-O` are 5,133 → 4,821 for `examples/game_of_life` (now over
 lists) and 13,393 → 12,587 for `examples/ledger`.
 
-`-O` keeps the in-place update and text growth described above unchanged: the
-owner tokens, the spare-room address and the global counter are ordinary
-locals and internal globals, so the optimizer sees every use. The corpus runs
+`-O` keeps the in-place update and reference counting described above
+unchanged: counts live in the objects' headers and are changed only by the
+runtime routines, which the optimizer may inline but not remove. The corpus runs
 under both modes.
 
 ## Commands
@@ -834,8 +1039,8 @@ under both modes.
 - `bone build [-O] <file.bone|package-directory> -o <out.wasm>` writes the
   module, followed by its description (see Module interface).
 - `bone run <out.wasm> …` runs such a module from its description alone: no
-  source, no front end and no Binaryen. A module whose description has
-  another version is refused.
+  source, no front end and no Binaryen. A module whose description has a
+  version other than 1 or 2 is refused.
 - `bone run --wasm [-O] …` builds the same module in memory and runs it the
   same way; it accepts the same arguments as `bone run`. A construct the
   backend does not support yet is a compile-time `BONE-WASM-001` diagnostic.
@@ -844,6 +1049,10 @@ under both modes.
   is compiled and instantiated once, and each test is called in turn on that
   instance with the output `bone test` would print. Tests stay independent
   because every exported call resets the module's state.
+  When a test is false, the interpreter evaluates it again to name the false
+  conjunct and the operands of a false comparison, so the module needs no
+  value printer; if the interpreter does not find it false, the report says
+  so.
 
 `-O` optimizes the module (see Optimization). With `bone run` or `bone test` it
 requires `--wasm`; elsewhere it is an unknown option.

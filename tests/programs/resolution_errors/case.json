@@ -1,0 +1,35 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "imports",
+      "program": "imports",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "generics",
+      "program": "generics",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "bodies",
+      "program": "bodies",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "identity",
+      "program": "identity",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "dependency",
+      "program": "dependency",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

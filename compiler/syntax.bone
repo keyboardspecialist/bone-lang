@@ -1,0 +1,305 @@
+module syntax
+
+use lexer.Kind
+
+/// The bytes of the source from start up to, not including, end.
+public record Span { start: Int64, end: Int64 }
+
+/// How a parameter receives its argument: by value, `borrow` or `inout`.
+public enum Mode { owned, shared, exclusive }
+
+/// A type as written.
+public enum Type {
+    /// `Name`, `a.b.Name<T, U>`, `capability Name`.
+    named(span: Span, is_capability: Bool, path: List<Span>, arguments: List<Type>),
+    /// `()`.
+    unit(span: Span),
+    /// `(A, B)`.
+    tuple(span: Span, elements: List<Type>),
+    /// `(A)`, which is A.
+    parenthesized(span: Span, inner: Type),
+    /// `function(A, inout B) -> R effects { … }` or `effects E`.
+    function_type(span: Span, parameters: List<(Mode, Type)>, result: Type, row: Row),
+    /// What stands for a type the parser could not read.
+    error(span: Span),
+}
+
+/// The effects of a function type: listed, or an effect-row parameter.
+public enum Row {
+    listed(entries: List<Effect>),
+    parameter(name: Span),
+}
+
+/// One entry of an effect row.
+public enum Effect {
+    /// `pure`.
+    pure_effect(span: Span),
+    /// `panic`.
+    panic_effect(span: Span),
+    /// `fails<E>`.
+    fails_effect(span: Span, error: Type),
+    /// `diverge`, `console.write<console>`, `E`.
+    named(span: Span, path: List<Span>, argument: Option<List<Span>>),
+}
+
+/// A pattern of `match`, `let`, `for`, `is`, `recover` and `fails`.
+public enum Pattern {
+    /// `_`.
+    wildcard(span: Span),
+    /// A name that binds the value.
+    binding(span: Span),
+    /// `true` or `false`.
+    boolean(span: Span, value: Bool),
+    /// `7`, `-1`, `0x7F`: the span covers the `-`.
+    integer(span: Span),
+    /// `"add"`.
+    text(span: Span),
+    /// `low .. high`, two integer patterns.
+    range(span: Span, low: Span, high: Span),
+    /// `name` where a name is a variant, or `name(p, …)`.
+    variant(span: Span, name: Span, payload: Option<List<Pattern>>),
+    /// `Name { field, field = p }`.
+    record_pattern(span: Span, name: Span, fields: List<FieldPattern>),
+    /// `(p, q)`.
+    tuple(span: Span, elements: List<Pattern>),
+    /// `p | q`.
+    alternatives(span: Span, alternatives: List<Pattern>),
+    /// In a `recover` arm, `name: Type`, or `()` with no name.
+    typed(span: Span, name: Option<Span>, written: Type),
+    /// What stands for a pattern the parser could not read.
+    error(span: Span),
+}
+
+/// `field` or `field = pattern` in a record pattern.
+public record FieldPattern { name: Span, pattern: Option<Pattern> }
+
+/// The four quantifiers.
+public enum Quantifier { all, any, count, sum }
+
+/// An argument of a call: `value`, `inout value`, `name = value`.
+public record Argument { name: Option<Span>, marked: Bool, value: Expr }
+
+/// `field = value`, or `field` for `field = field`, in a record literal or
+/// update.
+public record FieldValue { name: Span, value: Option<Expr> }
+
+/// An arm of `match` or `recover`: `pattern if guard => value`.
+public record Arm { pattern: Pattern, guard: Option<Expr>, value: Expr }
+
+/// An expression.
+public enum Expr {
+    integer(span: Span),
+    text(span: Span),
+    boolean(span: Span, value: Bool),
+    /// `()`.
+    unit(span: Span),
+    /// A name.
+    name(span: Span),
+    /// `result` in an `ensures` clause.
+    result(span: Span),
+    /// `old(e)` in an `ensures` clause.
+    old(span: Span, operand: Expr),
+    /// `-e`, `!e`.
+    unary(span: Span, operator: Kind, operand: Expr),
+    /// `a + b`, `a < b`, …
+    binary(span: Span, operator: Kind, left: Expr, right: Expr),
+    /// `e is pattern`.
+    is_test(span: Span, value: Expr, pattern: Pattern),
+    /// `f(a, b)`; `inout r.f(a)` marks the receiver.
+    call(span: Span, callee: Expr, arguments: List<Argument>, receiver_marked: Bool),
+    /// `base[index]`.
+    index(span: Span, base: Expr, index: Expr),
+    /// `base.name`, `base.0`.
+    field(span: Span, base: Expr, name: Span),
+    /// `name<T>`, before a call, a field or a record literal.
+    type_application(span: Span, base: Expr, arguments: List<Type>),
+    /// `(a, b)`.
+    tuple(span: Span, elements: List<Expr>),
+    /// `(e)`, which is e.
+    parenthesized(span: Span, inner: Expr),
+    /// `Name { field = value }`.
+    record_literal(span: Span, type_name: Expr, fields: List<FieldValue>),
+    /// `base with { field = value }`.
+    update(span: Span, base: Expr, fields: List<FieldValue>),
+    /// `[a, b]`, `[]`.
+    list(span: Span, elements: List<Expr>),
+    /// `[k: v]`, `[:]`.
+    map(span: Span, entries: List<(Expr, Expr)>),
+    /// `{ statements }`.
+    block(block: Block),
+    /// `if c { … } else …`; the else branch is a block or another `if`, and
+    /// only an `if` written as a statement may leave it out.
+    conditional(span: Span, condition: Expr, then_block: Block, else_branch: Option<Expr>),
+    /// `match value { arms }`.
+    match_expr(span: Span, value: Expr, arms: List<Arm>),
+    /// `all x in xs { … }` and the other quantifiers.
+    quantified(span: Span, quantifier: Quantifier, loop_header: Header),
+    /// `try call`, `try call recover { arms }`.
+    try_expr(span: Span, operation: Expr, recovery: Option<List<Arm>>),
+    /// `function(x: T) -> R effects { … } { body }`.
+    lambda(span: Span, parameters: List<Parameter>, result: Type, row: Option<List<Effect>>,
+        body: Block),
+    /// What stands for an expression the parser could not read, where the C
+    /// parser makes an error expression.
+    error(span: Span),
+}
+
+/// What a `for` loop or a quantifier goes through: `pattern in source { body }`
+/// or `pattern in source .. range_end { body }`.
+public record Header { pattern: Pattern, source: Expr, range_end: Option<Expr>, body: Block }
+
+/// `{ statements }`: a block's value is its last statement's when that is an
+/// expression.
+public record Block { span: Span, statements: List<Statement> }
+
+/// The clauses of a `while` or `loop`.
+public record LoopClauses { invariants: Option<List<Expr>>, measure: Option<Expr> }
+
+/// A statement of a block.
+public enum Statement {
+    /// `let p = e`, `let p: T = e`, `let p = e else { … }`.
+    let_binding(span: Span, pattern: Pattern, annotation: Option<Type>, value: Expr,
+        else_block: Option<Block>),
+    /// `var x = e`, `var x: T = e`. The parser accepts an `else` block, which
+    /// the checks reject.
+    var_binding(span: Span, name: Span, annotation: Option<Type>, value: Expr,
+        else_block: Option<Block>),
+    /// `place = e`, `place += e`, …
+    assignment(span: Span, operator: Kind, target: Expr, value: Expr),
+    /// `return e`.
+    return_statement(span: Span, value: Expr),
+    /// An expression, `if` without `else` included.
+    expression(value: Expr),
+    /// `while c invariant { … } decreases { … } { … }`.
+    while_loop(span: Span, condition: Expr, clauses: LoopClauses, body: Block),
+    /// `loop invariant { … } decreases { … } { … }`.
+    loop_forever(span: Span, clauses: LoopClauses, body: Block),
+    /// `for pattern in source { … }`.
+    for_loop(span: Span, loop_header: Header),
+    break_statement(span: Span),
+    continue_statement(span: Span),
+    /// `panic e`.
+    panic_statement(span: Span, message: Expr),
+    /// `require c else { … }`.
+    require_statement(span: Span, condition: Expr, else_block: Block),
+    unreachable_statement(span: Span),
+    /// `fail e`.
+    fail_statement(span: Span, error: Expr),
+}
+
+/// `name: mode Type`.
+public record Parameter { name: Span, mode: Mode, written: Type }
+
+/// `name`, `name: Trait` or `effects name` in a generic parameter list.
+public record GenericParameter { name: Span, row: Bool, bound: Option<Span> }
+
+/// A line of a `fails` clause: `error when condition`, or a pattern.
+public enum FailsLine {
+    guard(error: Expr, condition: Expr),
+    error_pattern(pattern: Pattern),
+}
+
+/// A clause of a function, in the order written.
+public enum Clause {
+    /// `authority { result derives_from source }`.
+    authority(span: Span, source: Span),
+    effect_row(span: Span, entries: List<Effect>),
+    precondition(span: Span, conditions: List<Expr>),
+    postcondition(span: Span, conditions: List<Expr>),
+    failure(span: Span, lines: List<FailsLine>),
+    measure(span: Span, measure: Expr),
+}
+
+/// A function, or an operation of a capability or a trait, or a method of an
+/// implementation. The body is absent in an interface, a trait and an
+/// intrinsic function.
+public record Function {
+    span: Span,
+    name: Span,
+    generics: List<GenericParameter>,
+    parameters: List<Parameter>,
+    result: Type,
+    clauses: List<Clause>,
+    body: Option<Block>,
+}
+
+/// `name: Type`, a field of a record or of a variant.
+public record Field { name: Span, written: Type }
+
+/// `name` or `name(fields)` in an enum.
+public record Variant { name: Span, fields: Option<List<Field>> }
+
+/// `type Name = distinct T` or `type Name = refined T where p fails e`.
+public enum Definition {
+    distinct_type(representation: Type),
+    refined_type(representation: Type, predicate: Expr, error: Option<Expr>),
+}
+
+/// What a declaration declares.
+public enum Item {
+    record_item(name: Span, generics: List<GenericParameter>, fields: List<Field>),
+    enum_item(name: Span, generics: List<GenericParameter>, variants: List<Variant>),
+    type_item(name: Span, generics: List<GenericParameter>, definition: Definition),
+    /// `type Name<T>` under `@intrinsic`.
+    intrinsic_type(name: Span, generics: List<GenericParameter>),
+    /// `capability Name: Interface from source: capability Type { … }`.
+    capability_item(name: Span, interface: Option<Span>, source: Option<Parameter>,
+        operations: List<Function>),
+    trait_item(name: Span, methods: List<Function>),
+    implementation_item(trait_name: Span, target: Type, methods: List<Function>),
+    function_item(declared: Function),
+    test_item(label: Span, body: Expr),
+}
+
+/// `@entry`, `@stable("token")`, `@intrinsic("name")`.
+public record Annotation { name: Span, argument: Option<Span> }
+
+/// `public`, `private`, or neither.
+public enum Visibility { unstated, exported, hidden }
+
+/// A top-level declaration.
+public record Declaration {
+    span: Span,
+    annotations: List<Annotation>,
+    visibility: Visibility,
+    item: Item,
+}
+
+/// `use a.b.C`, or `use a.b.{C, D}` with the names in the group.
+public record Import { path: List<Span>, group: Option<List<Span>> }
+
+/// A source file.
+public record File { module_path: List<Span>, imports: List<Import>, declarations: List<Declaration> }
+
+/// The span of an expression.
+public function expr_span(expression: Expr) -> Span effects { pure } {
+    return match expression {
+        integer(span) | text(span) | unit(span) | name(span) | result(span) | error(span) => span
+        boolean(span, _) | old(span, _) => span
+        unary(span, _, _) | binary(span, _, _, _) | is_test(span, _, _) => span
+        call(span, _, _, _) | index(span, _, _) | field(span, _, _) => span
+        type_application(span, _, _) | tuple(span, _) | parenthesized(span, _) => span
+        record_literal(span, _, _) | update(span, _, _) | list(span, _) | map(span, _) => span
+        block(inner) => inner.span
+        conditional(span, _, _, _) | match_expr(span, _, _) | quantified(span, _, _) => span
+        try_expr(span, _, _) | lambda(span, _, _, _, _) => span
+    }
+}
+
+/// The span of a pattern.
+public function pattern_span(pattern: Pattern) -> Span effects { pure } {
+    return match pattern {
+        wildcard(span) | binding(span) | integer(span) | text(span) | error(span) => span
+        boolean(span, _) | tuple(span, _) | alternatives(span, _) => span
+        range(span, _, _) | variant(span, _, _) | record_pattern(span, _, _) | typed(span, _, _) => span
+    }
+}
+
+/// The span of a type.
+public function type_span(written: Type) -> Span effects { pure } {
+    return match written {
+        unit(span) | error(span) => span
+        tuple(span, _) | parenthesized(span, _) => span
+        named(span, _, _, _) | function_type(span, _, _, _) => span
+    }
+}

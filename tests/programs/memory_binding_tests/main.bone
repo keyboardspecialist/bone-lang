@@ -1,0 +1,42 @@
+module programs.memory_binding_tests
+
+// Names bound by the tests of a condition hold a new value on every
+// iteration: in an `if` whose later conjunct is false, one whose block
+// leaves with `continue`, a guard that turns out false, and a `while` left
+// with `break`. The value of the iteration before is released each time.
+
+@entry
+public function main(console: capability Console, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var chunk = "x"
+    for doubling in 0 .. 18 {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    var round = 0
+    while true decreases { rounds - round } {
+        round += 1
+        let joined = chunk + to_text(round)
+        let held: Option<Text> = if round % 3 == 0 { Option.none } else { Option.some(joined) }
+        if held is some(text) && byte_length(text) > 0 && round % 5 == 0 { continue }
+        if held is some(text) && round % 2 == 0 {
+            total = (total + byte_length(text)) % 1000003
+        }
+        let size = match round {
+            0 => 0
+            _ if held is some(text) && round % 7 == 0 => byte_length(text)
+            _ => 0
+        }
+        total = (total + size) % 1000003
+        let queue = [held, held]
+        var at = 0
+        while get(queue, at) is some(some(text)) decreases { length(queue) - at } {
+            at += 1
+            if at == 2 { break }
+            total = (total + byte_length(text)) % 1000003
+        }
+        if round >= rounds { break }
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

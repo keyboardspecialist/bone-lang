@@ -1,0 +1,14 @@
+module programs.ownership_rejected.moved_in_while
+
+function take(console: capability Console) -> () effects { pure } {}
+
+// The second pass of the loop finds the capability moved by the first.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64 effects { console.write<console> } {
+    var left = count
+    while left > 0 decreases { left } {
+        left -= 1
+        take(console)
+    }
+    return 0
+}

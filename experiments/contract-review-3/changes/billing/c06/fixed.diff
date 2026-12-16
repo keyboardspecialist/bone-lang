@@ -1,0 +1,171 @@
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
+@@ -91,6 +91,8 @@
+     add_promo(code: Text, percent: Bool, value: Int64, minimum: Int64, first: Int64, last: Int64, stackable: Bool),
+     /// `invoice CUSTOMER DAY (SKU QUANTITY)... (with CODE)... end`
+     invoice(customer: Text, day: Int64, lines: List<(Text, Int64)>, promos: List<Text>),
++    /// `quote CUSTOMER DAY (SKU QUANTITY)... (with CODE)... end`
++    quote(customer: Text, day: Int64, lines: List<(Text, Int64)>, promos: List<Text>),
+     /// `pay CUSTOMER AMOUNT DAY`
+     pay(customer: Text, amount: Int64, day: Int64),
+     /// `credit NUMBER AMOUNT DAY`
+@@ -259,11 +261,15 @@
+             let stackable = try choice_at(words, index + 7, "stack", "solo")
+             commands += [Command.add_promo(code, percent, value, minimum, first, last, stackable)]
+             index += 8
+-        } else if word == "invoice" {
++        } else if word == "invoice" || word == "quote" {
+             let customer = try word_at(words, index + 1)
+             let day = try number_at(words, index + 2)
+             let body = try invoice_body(words, index + 3)
+-            commands += [Command.invoice(customer, day, body.0, body.1)]
++            if word == "invoice" {
++                commands += [Command.invoice(customer, day, body.0, body.1)]
++            } else {
++                commands += [Command.quote(customer, day, body.0, body.1)]
++            }
+             index = body.2
+         } else if word == "pay" || word == "refund" {
+             let customer = try word_at(words, index + 1)
+@@ -430,11 +436,10 @@
+     return order
+ }
+ 
+-/// Builds and issues customer's invoice on day, posts it, and uses any
+-/// credit the customer holds on it.
+-function invoice_command(books: inout Books, customer_id: Text, day: Int64, lines: List<(Text, Int64)>, codes: List<Text>) -> Text
++/// The customer, the order and the promotions of an invoice or a quote
++/// command, each looked up in books.
++function prepare_order(books: Books, customer_id: Text, lines: List<(Text, Int64)>, codes: List<Text>) -> (Customer, List<OrderLine>, List<Promo>)
+ effects { fails<InvoiceError> }
+-requires { consistent(books) }
+ {
+     let customer = try find_customer(books.customers, customer_id) recover {
+         found: Customer => found
+@@ -451,9 +456,19 @@
+                 }
+             }]
+     }
+-    let order = try order_of(lines)
++    return (customer, try order_of(lines), promos)
++}
++
++/// Builds and issues customer's invoice on day, posts it, and uses any
++/// credit the customer holds on it.
++function invoice_command(books: inout Books, customer_id: Text, day: Int64, lines: List<(Text, Int64)>, codes: List<Text>) -> Text
++effects { fails<InvoiceError> }
++requires { consistent(books) }
++{
++    let prepared = try prepare_order(books, customer_id, lines, codes)
++    let customer = prepared.0
+     let number = next_number(books.invoices)
+-    let draft = try build_invoice(number, customer, books.catalog, books.policy, books.taxes, order, promos, day)
++    let draft = try build_invoice(number, customer, books.catalog, books.policy, books.taxes, prepared.1, prepared.2, day)
+     let issued = try issue(draft, customer, exposure(books.invoices, customer_id))
+     books.invoices[number] = issued
+     record_entry(inout books, day, "invoice " + format_number(number), invoice_postings(issued))
+@@ -467,6 +482,30 @@
+     return text
+ }
+ 
++/// What customer's order would come to on day, priced exactly as an
++/// invoice, without numbering, issuing or posting anything: the lines, the
++/// tax by category and the totals. A customer on hold gets no quote; the
++/// credit limit is not checked, since nothing is owed yet.
++function quote_command(books: Books, customer_id: Text, day: Int64, lines: List<(Text, Int64)>, codes: List<Text>) -> List<Text>
++effects { fails<InvoiceError> }
++requires {
++    consistent(books)
++    day >= 0 && day <= 1_000_000
++}
++{
++    let prepared = try prepare_order(books, customer_id, lines, codes)
++    if prepared.0.value.on_hold {
++        fail InvoiceError.credit(CustomerError.on_hold(customer_id))
++    }
++    let draft = try build_invoice(next_number(books.invoices), prepared.0, books.catalog, books.policy, books.taxes, prepared.1, prepared.2, day)
++    let detail = invoice_detail(draft)
++    var text = ["quote for " + customer_id + " on day " + to_text(day) + ", due day " + to_text(draft.value.due_day) + " if issued"]
++    for i in 1 .. length(detail) {
++        text += [detail[i]]
++    }
++    return text
++}
++
+ /// Applies a payment from customer, oldest invoice first unless one
+ /// matches it exactly, keeps the rest as credit, and posts it.
+ function pay_command(books: inout Books, customer_id: Text, amount: Int64, day: Int64) -> Text
+@@ -589,6 +628,15 @@
+                     text: Text => text
+                     error: InvoiceError => "rejected invoice for " + customer + ": " + explain_invoice(error)
+                 }]
++        }
++        quote(customer, day, lines, codes) => {
++            if day < 0 || day > 1_000_000 {
++                return ["rejected quote for " + customer + ": day " + to_text(day) + " is too late"]
++            }
++            return try quote_command(books, customer, day, lines, codes) recover {
++                text: List<Text> => text
++                error: InvoiceError => ["rejected quote for " + customer + ": " + explain_invoice(error)]
++            }
+         }
+         pay(customer, amount, day) => {
+             return [try pay_command(inout books, customer, amount, day) recover {
+diff -ruN before/invoices.bone after/invoices.bone
+--- before/invoices.bone
++++ after/invoices.bone
+@@ -203,6 +203,29 @@
+     return highest + 1
+ }
+ 
++/// The product of every line of order and the line's gross amount, its
++/// product's unit price for its quantity times the quantity, in the order
++/// of the lines.
++function price_order(catalog: Map<Text, Product>, order: List<OrderLine>) -> (List<Product>, List<Int64>)
++effects { fails<InvoiceError> }
++ensures { length(result.0) == length(order) && length(result.1) == length(order) }
++fails { pricing(_) }
++{
++    var products: List<Product> = []
++    var grosses: List<Int64> = []
++    for line in order {
++        let product = try find_product(catalog, line.sku) recover {
++            found: Product => found
++            error: PricingError => {
++                fail InvoiceError.pricing(error)
++            }
++        }
++        products += [product]
++        grosses += [extended_price(product, line.quantity).value]
++    }
++    return (products, grosses)
++}
++
+ /// The draft invoice numbered number for customer's order, issued on
+ /// issue_day. Each line is priced at its product's unit price for its
+ /// quantity; the order discount is shared over the lines in proportion to
+@@ -228,19 +251,11 @@
+     too_large(_)
+ }
+ {
+-    var products: List<Product> = []
+-    var grosses: List<Int64> = []
++    let priced = try price_order(catalog, order)
++    let products = priced.0
++    let grosses = priced.1
+     var subtotal = 0
+-    for line in order {
+-        let product = try find_product(catalog, line.sku) recover {
+-            found: Product => found
+-            error: PricingError => {
+-                fail InvoiceError.pricing(error)
+-            }
+-        }
+-        products += [product]
+-        let gross = extended_price(product, line.quantity).value
+-        grosses += [gross]
++    for gross in grosses {
+         subtotal += gross
+     }
+     if subtotal > invoice_limit() {

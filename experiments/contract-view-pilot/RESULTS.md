@@ -263,3 +263,7 @@ Read against the verdicts:
 - Source is left out by default where the behavior is the same and no
   contract newly broken: for `by_priority` in `stock_allocation` r6, for
   example, the report is 17 lines instead of 52.
+
+The size of the `bone diff` report on these eighteen changes, against the
+text diff, before and after the report was made smaller (C3), is in
+[the contract-review results](../contract-review/RESULTS.md#after-the-experiment-report-size-c3).

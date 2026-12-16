@@ -137,6 +137,23 @@ typedef enum {
     BONE_HOST_VALUE_TEXT,
     BONE_HOST_VALUE_UNIT,
     BONE_HOST_VALUE_OPTION,
+    /* The prelude's Bytes, in as.text. */
+    BONE_HOST_VALUE_BYTES,
+    /* as.aggregate.items: a tuple's elements, a record's fields in
+       declaration order, a list's items. */
+    BONE_HOST_VALUE_TUPLE,
+    BONE_HOST_VALUE_RECORD,
+    BONE_HOST_VALUE_LIST,
+    /* A value of an enum other than Option: as.aggregate.variant is the
+       variant's position in the declaration, from 0, and items its payload. */
+    BONE_HOST_VALUE_ENUM,
+    /* A result only: a capability the host mints, which derives from the
+       operation's receiver; as.capability.handle is the host's choice, not 0
+       and not the handle of any other capability of the same entry call. */
+    BONE_HOST_VALUE_CAPABILITY,
+    /* A result only: the operation fails with as.failed.error, of the type of
+       the as.failed.index-th `fails<E>` of its row, counted from 1. */
+    BONE_HOST_VALUE_FAILED,
 } BoneHostValueKind;
 
 typedef struct BoneHostValue BoneHostValue;
@@ -154,18 +171,33 @@ struct BoneHostValue {
         struct {
             const BoneHostValue *value;
         } option;
+        struct {
+            size_t variant;
+            const BoneHostValue *items;
+            size_t count;
+        } aggregate;
+        struct {
+            uint64_t handle;
+        } capability;
+        struct {
+            size_t index;
+            const BoneHostValue *error;
+        } failed;
     } as;
 };
 
 /*
- * Safe host callback for one explicitly allowed root-capability operation.
- * Argument views are borrowed for the callback duration and the result may
- * alias them. Other storage referenced by the result remains host-owned and
- * valid through hosted interpretation.
+ * Safe host callback for one explicitly allowed host operation. receiver is
+ * the handle of the capability it is called on: an entrypoint root's is its
+ * parameter position plus 1, a minted capability's the handle the host gave
+ * it. Argument views are borrowed for the callback duration and the result
+ * may alias them. Other storage referenced by the result remains host-owned
+ * and valid through hosted interpretation.
  * No IR, mutable interpreter value, callable, root, or private source is exposed.
  */
 typedef bool (*BoneHostOperation)(
     void *context,
+    uint64_t receiver,
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
@@ -242,23 +274,7 @@ bool bone_compilation_inspection_render(
  */
 bool bone_compilation_contract_view_render(
     const BoneCompilationSession *session,
-    bool all,
-    BoneContractView *view
-);
-/* As above; with targets, each declaration has a target header comment. */
-bool bone_compilation_contract_view_render_targets(
-    const BoneCompilationSession *session,
-    bool all,
-    bool targets,
-    BoneContractView *view
-);
-/* As above, with a note above each declaration (see bone/contract_view.h). */
-bool bone_compilation_contract_view_render_noted(
-    const BoneCompilationSession *session,
-    bool all,
-    bool targets,
-    BoneContractViewNote note,
-    void *context,
+    const BoneContractViewOptions *options,
     BoneContractView *view
 );
 /*
@@ -326,10 +342,30 @@ BoneHostRegistry *bone_host_registry_create(const BoneValidatedIr *validated);
 void bone_host_registry_free(BoneHostRegistry *registry);
 /* Binds one exact entrypoint capability parameter to a fresh opaque root. */
 bool bone_host_registry_bind_root(BoneHostRegistry *registry, size_t parameter);
-/* Allows one bodyless data-only member on that exact root. */
+/*
+ * Allows one host operation on that exact root. A host operation is a bodyless
+ * member of a capability, not generic, with no `inout` parameter and only
+ * effects on Self and `fails<E>` in its row, possibly none. Its parameters,
+ * result and error types are data: Int64, Bool, Text, Bytes, (), and
+ * tuples, lists, Options, records and enums of those. Its result may instead
+ * be a capability that derives from Self (`authority { result derives_from
+ * Self }`), which the host mints.
+ */
 bool bone_host_registry_allow(
     BoneHostRegistry *registry,
     size_t parameter,
+    const char *operation,
+    BoneHostOperation callback,
+    void *context
+);
+/*
+ * Allows one host operation on every capability of the definition (an index
+ * as bone_validated_ir_definition_at counts them) that a host operation
+ * mints.
+ */
+bool bone_host_registry_allow_minted(
+    BoneHostRegistry *registry,
+    size_t definition,
     const char *operation,
     BoneHostOperation callback,
     void *context

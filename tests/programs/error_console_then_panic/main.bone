@@ -1,0 +1,11 @@
+module programs.error_console_then_panic
+
+@entry
+public function launch(errors: capability ErrorConsole, count: Int64) -> Int64
+effects { error_console.write<errors>, panic } {
+    errors.write("checking " + to_text(count) + " items\n")
+    if count > 2 {
+        panic "too many items"
+    }
+    return count
+}

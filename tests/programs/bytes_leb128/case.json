@@ -1,0 +1,10 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "encode",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

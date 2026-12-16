@@ -1,0 +1,147 @@
+module billing.change_tests
+
+use billing.commands.Books
+use billing.commands.Command
+use billing.commands.ParseError
+use billing.commands.default_books
+use billing.commands.execute
+use billing.commands.parse_commands
+use billing.commands.run_script
+use billing.customers.Customer
+use billing.customers.CustomerError
+use billing.customers.new_customer
+use billing.invoices.CreditNote
+use billing.invoices.Invoice
+use billing.invoices.InvoiceError
+use billing.invoices.OrderLine
+use billing.invoices.Status
+use billing.invoices.apply_payment
+use billing.invoices.build_invoice
+use billing.invoices.credit_invoice
+use billing.invoices.return_goods
+use billing.invoices.transition
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.pricing.DiscountPolicy
+use billing.pricing.PolicyRecord
+use billing.pricing.Product
+use billing.pricing.Quantity
+use billing.pricing.TaxCategory
+use billing.pricing.simple_product
+use billing.tax.standard_table
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+/// INV-000001 to acme in CA on day 10: 12 WID at 25.00 and 3 BOOK at 19.99,
+/// total 383.52.
+function setup() -> List<Text>
+effects { pure }
+{
+    return ["customer", "acme", "CA", "500000", "30", "taxable", "product", "WID", "standard", "2500", "product", "BOOK", "reduced", "1999", "invoice", "acme", "10", "WID", "12", "BOOK", "3", "end"]
+}
+
+/// An issued invoice for 4 WID and 1 BOOK, total 127.84 in CA (tax 7.25 and 0.60).
+function issued() -> Invoice
+effects { pure }
+{
+    let buyer = try new_customer("acme", "acme", "CA", Cents(10_000_000), 30, false) recover {
+        made: Customer => made
+        CustomerError => {
+            unreachable
+        }
+    }
+    let catalog: Map<Text, Product> = ["WID": simple_product("WID", "widget", TaxCategory.standard, Cents(2_500)), "BOOK": simple_product("BOOK", "book", TaxCategory.reduced, Cents(1_999))]
+    let policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) })
+    let order = [OrderLine { sku = "WID", quantity = Quantity(4) }, OrderLine { sku = "BOOK", quantity = Quantity(1) }]
+    let draft = try build_invoice(1, buyer, catalog, policy, standard_table(), order, [], 10) recover {
+        made: Invoice => made
+        InvoiceError => {
+            unreachable
+        }
+    }
+    return try transition(draft, Status.issued) recover {
+        made: Invoice => made
+        InvoiceError => {
+            unreachable
+        }
+    }
+}
+
+test "a return credits the units' share of net and tax" {
+    let returned = try return_goods(issued(), "WID", Quantity(1), 12)
+    returned.1.amount.value == 2_681 && returned.1.tax_part.value == 181 && returned.0.value.credited.value == 2_681 && returned.1.reason == "returned 1 WID" && returned.0.value.status == Status.issued
+}
+
+test "returning a whole invoice settles it" {
+    let first = try return_goods(issued(), "WID", Quantity(4), 12)
+    let second = try return_goods(first.0, "BOOK", Quantity(1), 12)
+    second.0.value.status == Status.paid && first.1.amount.value + second.1.amount.value == 12_784
+}
+
+test "a return of goods not on the invoice or too many units is refused" {
+    let missing = try return_goods(issued(), "NOPE", Quantity(1), 12) recover { made: (Invoice, CreditNote) => false, not_on_invoice(number, sku) => number == 1 && sku == "NOPE", InvoiceError => false }
+    let many = try return_goods(issued(), "BOOK", Quantity(2), 12) recover { made: (Invoice, CreditNote) => false, over_returned(_, sku, bought) => sku == "BOOK" && bought == 1, InvoiceError => false }
+    missing && many
+}
+
+test "a credit note on a settled invoice is refused as not open" {
+    let settled = try apply_payment(issued(), Cents(12_784))
+    try credit_invoice(settled, Cents(100), 12, "x") recover { made: (Invoice, CreditNote) => false, not_open(number) => number == 1, InvoiceError => false }
+}
+
+test "a return on a settled invoice is refused as not open" {
+    let settled = try apply_payment(issued(), Cents(12_784))
+    try return_goods(settled, "WID", Quantity(1), 12) recover { made: (Invoice, CreditNote) => false, not_open(number) => number == 1, InvoiceError => false }
+}
+
+test "a credit note over the balance of an open invoice is refused as before" {
+    let part = try apply_payment(issued(), Cents(12_000))
+    try credit_invoice(part, Cents(1_000), 12, "x") recover { made: (Invoice, CreditNote) => false, over_balance(_, left) => left == 784, InvoiceError => false }
+}
+
+test "a credit on a written-off invoice is refused as not open" {
+    let written = try transition(issued(), Status.written_off)
+    try credit_invoice(written, Cents(20_000), 12, "x") recover { made: (Invoice, CreditNote) => false, not_open(_) => true, InvoiceError => false }
+}
+
+test "the credit command still says a settled invoice is not open" {
+    let out = run(setup() + ["pay", "acme", "38352", "11", "credit", "1", "500", "12"])
+    out[5] == "rejected credit: INV-000001 is not open"
+}
+
+test "the credit command on a written-off invoice says it is not open" {
+    let out = run(setup() + ["writeoff", "1", "50", "credit", "1", "50000", "51"])
+    out[5] == "rejected credit: INV-000001 is not open"
+}
+
+test "returns via commands, posted to the ledger" {
+    let out = run(setup() + ["return", "1", "WID", "2", "12", "return", "1", "BOOK", "4", "13", "return", "1", "NOPE", "1", "13", "return", "9", "WID", "1", "13", "trial"])
+    out[4] == "returned 2 WID on INV-000001, credited 53.63, tax 3.63, balance 329.89" && out[5] == "rejected return: INV-000001 is for only 3 of BOOK" && out[6] == "rejected return: INV-000001 charges nothing for NOPE" && out[7] == "rejected return: no invoice 9" && out[length(out) - 1] == "total                 329.89      329.89"
+}
+
+test "a return on a paid invoice via commands is refused as not open" {
+    let out = run(setup() + ["pay", "acme", "38352", "11", "return", "1", "WID", "1", "12"])
+    out[5] == "rejected return: INV-000001 is not open"
+}
+
+test "the return command is parsed" {
+    let commands = try parse_commands(["return", "3", "WID", "2", "40", "trial"])
+    commands == [Command.return_goods(3, "WID", 2, 40), Command.trial]
+}
+
+test "a refused credit changes nothing" {
+    var books = default_books()
+    execute(inout books, Command.add_customer("acme", "NY", 100_000, 15, false))
+    execute(inout books, Command.add_product("WID", TaxCategory.standard, 1_000))
+    execute(inout books, Command.invoice("acme", 2, [("WID", 3)], []))
+    execute(inout books, Command.pay("acme", 3_266, 3))
+    let out = execute(inout books, Command.credit(1, 100, 4))
+    out == ["rejected credit: INV-000001 is not open"] && length(books.notes) == 0 && length(books.journal.entries) == 2
+}

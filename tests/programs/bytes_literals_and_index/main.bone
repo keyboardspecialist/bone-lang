@@ -1,0 +1,43 @@
+module programs.bytes_literals_and_index
+
+enum Problem {
+    bad(data: Bytes),
+}
+
+/// Writes the bytes as two-digit hexadecimal numbers.
+function hex(bytes: Bytes) -> Text effects { pure } {
+    var out = ""
+    for i in 0 .. length(bytes) {
+        let byte = bytes[i]
+        if byte < 16 { out += "0" }
+        out += to_text_base(byte, 16) + " "
+    }
+    return out
+}
+
+function fails_with(bytes: Bytes) -> () effects { fails<Problem> } {
+    fail Problem.bad(bytes)
+}
+
+/// Selects a case by its argument, so one program covers the failures too.
+@entry
+public function main(console: capability Console, which: Int64) -> ()
+effects { console.write<console>, fails<Problem> } {
+    let empty: Bytes = []
+    let greeting: Bytes = [0x68, 105, 0x0A, 0xff, 0]
+    let computed: Bytes = [which, which + 1]
+    console.write(to_text(length(empty)) + " " + to_text(length(greeting)) + "\n")
+    console.write(hex(greeting) + "\n")
+    console.write(hex(computed) + "\n")
+    match get(greeting, 3) {
+        some(byte) => console.write("get 3: " + to_text(byte) + "\n")
+        none => console.write("get 3: none\n")
+    }
+    match get(greeting, 5) {
+        some(byte) => console.write("get 5: " + to_text(byte) + "\n")
+        none => console.write("get 5: none\n")
+    }
+    if which == 1 { console.write(to_text(greeting[0 - 1]) + "\n") }
+    if which == 2 { console.write(to_text(greeting[length(greeting)]) + "\n") }
+    if which == 3 { try fails_with(greeting) }
+}

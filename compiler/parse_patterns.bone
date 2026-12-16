@@ -1,0 +1,220 @@
+module parser
+
+use lexer.Kind
+use syntax.{FieldPattern, Pattern, Span, pattern_span}
+
+/// In a `fails` clause, whether the token at index begins the next guard line
+/// rather than continuing what ended at previous_end: it starts a new line,
+/// and that line has a `when` outside brackets.
+function next_fails_guard(p: Parser, index: Int64, previous_end: Int64) -> Bool effects { pure }
+requires { index >= 0 && index < length(p.tokens) }
+{
+    if p.context != Context.failure { return false }
+    let first = p.tokens[index]
+    if !line_break(p, previous_end, first.start) { return false }
+    var at = index
+    var depth = 0
+    var end = first.start
+    while p.tokens[at].kind != Kind.eof decreases { length(p.tokens) - at } {
+        let token = p.tokens[at]
+        if depth == 0 && (token.kind == Kind.comma
+            || (end != first.start && line_break(p, end, token.start))) {
+            return false
+        }
+        if token.kind == Kind.when_ && depth == 0 { return true }
+        if token.kind is left_paren | left_brace | left_bracket {
+            depth += 1
+        } else if token.kind is right_paren | right_brace | right_bracket {
+            if depth == 0 { return false }
+            depth -= 1
+        }
+        end = token.end
+        at += 1
+    }
+    return false
+}
+
+function at_next_fails_guard(p: Parser, previous_end: Int64) -> Bool effects { pure } {
+    return next_fails_guard(p, p.at, previous_end)
+}
+
+/// A pattern: one alternative, or several separated by `|`. A bare name binds
+/// when bare is true, and is a variant otherwise. Every error abandons the
+/// parse.
+function pattern_depth(p: inout Parser, depth: Int64, bare: Bool) -> Pattern effects { pure }
+decreases { 2 * (64 - depth) + 1 }
+{
+    let first = alternative(inout p, depth, bare)
+    var alternatives = [first]
+    while !p.abandoned decreases { length(p.tokens) - p.at } {
+        let separator = current(p)
+        if separator.kind is dot_dot | dot_dot_equal {
+            abandon(inout p, found("BONE-PARSE-016", separator, "a range bound is an Int64 literal"))
+            break
+        }
+        if separator.kind != Kind.pipe { break }
+        if p.context == Context.failure {
+            abandon(inout p, found("BONE-PARSE-016", separator,
+                "a fails line is one pattern without alternatives; write one line for each alternative"))
+            break
+        }
+        advance(inout p)
+        alternatives += [alternative(inout p, depth, bare)]
+    }
+    if length(alternatives) == 1 { return first }
+    let last = alternatives[length(alternatives) - 1]
+    return Pattern.alternatives(
+        Span { start = pattern_span(first).start, end = pattern_span(last).end }, alternatives)
+}
+
+function pattern(p: inout Parser) -> Pattern effects { pure } {
+    return pattern_depth(inout p, 0, false)
+}
+
+/// One alternative of a pattern: a pattern without a `|` at its top.
+function alternative(p: inout Parser, depth: Int64, bare: Bool) -> Pattern effects { pure }
+decreases { 2 * (64 - depth) }
+{
+    let token = current(p)
+    let error = Pattern.error(span_of(token))
+    if depth >= 64 {
+        abandon(inout p, found("BONE-PARSE-016", token, "pattern nesting is too deep"))
+        return error
+    }
+    if token.kind is true_ | false_ {
+        advance(inout p)
+        return Pattern.boolean(span_of(token), token.kind == Kind.true_)
+    }
+    if token.kind == Kind.text {
+        advance(inout p)
+        return Pattern.text(span_of(token))
+    }
+    if token.kind is integer | character || (token.kind == Kind.minus && peek(p, 1) is integer | character) {
+        let low = integer_literal(inout p)
+        if !(kind(p) is dot_dot | dot_dot_equal) { return Pattern.integer(low) }
+        // A range, `low .. high` or `low ..= high`: both bounds are Int64 literals.
+        let range = advance(inout p)
+        let high = current(p)
+        if !(high.kind is integer | character || (high.kind == Kind.minus && peek(p, 1) is integer | character)) {
+            abandon(inout p, found("BONE-PARSE-016", high, "a range bound is an Int64 literal"))
+            return error
+        }
+        let upper = integer_literal(inout p)
+        if range.kind == Kind.dot_dot && previous(p).kind == Kind.character {
+            report(inout p, error_at("BONE-PARSE-016", range.start,
+                "a range written with '..' leaves out its high bound; write '..=' to include a character bound"))
+        }
+        return Pattern.range(Span { start = low.start, end = upper.end }, low, upper)
+    }
+    if token.kind == Kind.left_paren {
+        let opening = advance(inout p)
+        if kind(p) == Kind.right_paren {
+            let unit = advance(inout p)
+            abandon(inout p, found("BONE-PARSE-016", unit, "unit is not a pattern"))
+            return error
+        }
+        var elements: List<Pattern> = []
+        while !p.abandoned decreases { length(p.tokens) - p.at } {
+            elements += [pattern_depth(inout p, depth + 1, true)]
+            if kind(p) != Kind.right_paren {
+                need(inout p, Kind.comma, "expected ',' between tuple pattern elements")
+            }
+            if accept(inout p, Kind.right_paren) {
+                if length(elements) == 1 {
+                    abandon(inout p, found("BONE-PARSE-016", opening, "singleton tuple patterns are reserved"))
+                }
+                break
+            }
+        }
+        if length(elements) > 16 {
+            abandon(inout p, found("BONE-PARSE-016", opening, "tuple patterns support at most 16 elements"))
+        }
+        return Pattern.tuple(Span { start = opening.start, end = previous(p).end }, elements)
+    }
+    if token.kind != Kind.identifier {
+        advance(inout p)
+        abandon(inout p, found("BONE-PARSE-016", token, "expected a match pattern"))
+        return error
+    }
+    advance(inout p)
+    let name = span_of(token)
+    if is_word(p, token, "_") { return Pattern.wildcard(name) }
+    // A `(` or `{` that begins a line does not continue the pattern.
+    if line_break(p, token.end, current(p).start) {
+        return if bare { Pattern.binding(name) } else { Pattern.variant(name, name, Option.none) }
+    }
+    if !(depth == 0 && p.suppress_record_pattern) && accept(inout p, Kind.left_brace) {
+        var fields: List<FieldPattern> = []
+        while !p.abandoned && !accept(inout p, Kind.right_brace) decreases { length(p.tokens) - p.at } {
+            let field = span_of(need(inout p, Kind.identifier, "expected a record pattern field"))
+            let child = if accept(inout p, Kind.equal) {
+                Option.some(pattern_depth(inout p, depth + 1, true))
+            } else {
+                Option.none
+            }
+            fields += [FieldPattern { name = field, pattern = child }]
+            if accept(inout p, Kind.right_brace) { break }
+            need(inout p, Kind.comma, "expected ',' between record pattern fields")
+            if accept(inout p, Kind.right_brace) { break }
+        }
+        return Pattern.record_pattern(Span { start = token.start, end = previous(p).end }, name, fields)
+    }
+    if accept(inout p, Kind.left_paren) {
+        var payload: List<Pattern> = []
+        if !accept(inout p, Kind.right_paren) {
+            while !p.abandoned decreases { length(p.tokens) - p.at } {
+                payload += [pattern_depth(inout p, depth + 1, true)]
+                if accept(inout p, Kind.right_paren) { break }
+                need(inout p, Kind.comma, "expected ',' between pattern bindings")
+                if accept(inout p, Kind.right_paren) { break }
+            }
+        }
+        return Pattern.variant(Span { start = token.start, end = previous(p).end }, name,
+            Option.some(payload))
+    }
+    return if bare { Pattern.binding(name) } else { Pattern.variant(name, name, Option.none) }
+}
+
+/// An Int64 literal pattern, `7` or `-1`: its span, the `-` included.
+function integer_literal(p: inout Parser) -> Span effects { pure } {
+    let first = advance(inout p)
+    if first.kind == Kind.minus {
+        let literal = advance(inout p)
+        return Span { start = first.start, end = literal.end }
+    }
+    return span_of(first)
+}
+
+/// The first name a pattern binds, in written order.
+function first_binding(pattern: Pattern) -> Option<Span> effects { pure } {
+    return match pattern {
+        binding(span) => Option.some(span)
+        wildcard(_) | boolean(_, _) | integer(_) | text(_) | range(_, _, _) | typed(_, _, _)
+            | error(_) => Option.none
+        variant(_, _, payload) => match payload {
+            some(elements) => first_binding_of(elements)
+            none => Option.none
+        }
+        tuple(_, elements) | alternatives(_, elements) => first_binding_of(elements)
+        record_pattern(_, _, fields) => {
+            for field in fields {
+                match field.pattern {
+                    some(child) => {
+                        let found = first_binding(child)
+                        if found is some(_) { return found }
+                    }
+                    none => { return Option.some(field.name) }
+                }
+            }
+            Option.none
+        }
+    }
+}
+
+function first_binding_of(patterns: List<Pattern>) -> Option<Span> effects { pure } {
+    for child in patterns {
+        let found = first_binding(child)
+        if found is some(_) { return found }
+    }
+    return Option.none
+}

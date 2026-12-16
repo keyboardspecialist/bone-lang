@@ -442,6 +442,17 @@ static void test_contract_type_errors(void) {
     CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-003") == 2);
     free_compilation(&compilation);
 
+    /* A name a binding test binds does not exist on entry. */
+    static const char old_binding_test[] =
+        "module old_binding_test\n"
+        "enum Maybe { some(value: Int64), none }\n"
+        "function sample(value: Maybe) -> Int64 effects { pure }\n"
+        "ensures { value is some(n) && old(n) == result }\n"
+        "{ return 1 }\n";
+    CHECK(compile_source(&compilation, old_binding_test));
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-003") == 1);
+    free_compilation(&compilation);
+
     static const char result_requires[] =
         "module result_requires\n"
         "function sample() -> Int64 effects { pure }\n"
@@ -488,14 +499,14 @@ static void test_purity_and_effect_firewall(void) {
         "module forbidden\n"
         "enum Failure { invalid }\n"
         "function sample() -> Bool effects { pure }\n"
-        "requires { if true { true } else { return true } }\n"
-        "ensures { if result { true } else { return true } }\n"
+        "requires { if true { true } else { unreachable } }\n"
+        "ensures { if result { true } else { require false else { unreachable }\ntrue } }\n"
         "{ return true }\n";
     CHECK(compile_source(&compilation, forbidden));
-    if (diagnostic_count(&compilation, "BONE-CONTRACT-002") != 2) {
+    if (diagnostic_count(&compilation, "BONE-CONTRACT-002") != 3) {
         bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 3);
     free_compilation(&compilation);
 
     /* A predicate cannot fail: neither by calling something that can, in
@@ -947,13 +958,13 @@ static void test_quantifiers_and_for_loops(void) {
         "}\n"
         "function f(c: capability Console, xs: List<Text>) -> Bool "
         "effects { console.write<c> } { return all x in xs { c.write(x) } }\n",
-        "BONE-EFFECT-010") != 0);
+        "BONE-CONTRACT-002") != 0);
     CHECK(prelude_code_count(
         "module inout_call\n"
         "function g(xs: inout List<Int64>) -> Bool effects { pure } { return true }\n"
         "function f(xs: List<Int64>) -> Bool effects { pure } "
         "{ var ys = xs\nreturn any x in xs { g(inout ys) } }\n",
-        "BONE-EFFECT-010") != 0);
+        "BONE-CONTRACT-002") != 0);
     /* `old(...)` cannot read a name the quantifier binds. */
     CHECK(prelude_code_count(
         "module old_bound\n"

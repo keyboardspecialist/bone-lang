@@ -1,0 +1,137 @@
+module programs.map_hashed_many_entries
+
+/// Maps with many entries: integer and text keys inserted, read, overwritten,
+/// updated with `+=`, removed and iterated, and maps compared that were built
+/// in different orders. Finding a key does not look at the other entries, so
+/// each step takes about the same time however large the map is.
+
+/// The key of position `index`: scattered, some negative.
+function scattered(index: Int64) -> Int64
+effects { pure }
+{
+    return index * 7919 % 1000003 - 500000
+}
+
+/// Integer keys: build, read, overwrite, add to, remove some, then check that
+/// iteration and `keys` follow insertion order. -1 to -4 report a mismatch.
+function integers(count: Int64) -> Int64
+effects { pure }
+{
+    var values: Map<Int64, Int64> = [:]
+    var order: List<Int64> = []
+    for index in 0 .. count {
+        values[scattered(index)] = index
+        order += [scattered(index)]
+    }
+    var total = 0
+    for index in 0 .. count {
+        total = (total + values[scattered(index)]) % 1000003
+    }
+    for index in 0 .. count {
+        if index % 2 == 0 {
+            values[scattered(index)] = index * 3
+        } else {
+            values[scattered(index)] += 1
+        }
+    }
+    if get(values, 1000004) != Option.none { return -1 }
+    var removed = 0
+    for index in 0 .. count / 10000 {
+        values = remove(values, scattered(index * 7))
+        removed += 1
+    }
+    if length(values) != count - removed { return -2 }
+    var position = 0
+    for (key, value) in values {
+        while position < count / 10000 * 7 && position % 7 == 0 decreases { count - position } {
+            position += 1
+        }
+        let expected = if position % 2 == 0 { position * 3 } else { position + 1 }
+        if key != order[position] || value != expected { return -3 }
+        total = (total + value) % 1000003
+        position += 1
+    }
+    let listed = keys(values)
+    if length(listed) != length(values)
+        || count > 0 && listed[length(listed) - 1] != order[count - 1] {
+            return -4
+        }
+    return total
+}
+
+/// Text keys: some looked up that are absent, all overwritten, and a map
+/// built in reverse order compared with the first.
+function texts(count: Int64) -> Int64
+effects { pure }
+{
+    var names: Map<Text, Int64> = [:]
+    for index in 0 .. count {
+        names["name " + to_text(index)] = index
+    }
+    var reversed: Map<Text, Int64> = [:]
+    for step in 0 .. count {
+        let index = count - 1 - step
+        reversed["name " + to_text(index)] = index
+    }
+    if names != reversed { return -5 }
+    var total = 0
+    for index in 0 .. count {
+        let name = "name " + to_text(index)
+        names[name] = names[name] * 2
+        total = (total + names[name]) % 1000003
+        if get(names, "other " + to_text(index)) != Option.none { return -6 }
+    }
+    if count > 0 && names == reversed { return -7 }
+    reversed["name 0"] = -1
+    names["name 0"] = -1
+    for index in 1 .. count {
+        reversed["name " + to_text(index)] = index * 2
+    }
+    if names != reversed || keys(names) == keys(reversed) && count > 1 { return -8 }
+    return total
+}
+
+record Spot {
+    label: Text,
+    at: (Int64, Int64),
+}
+
+/// Structured keys: records with text and tuples, lists, and maps whose
+/// entries were given in another order.
+function structured(count: Int64) -> Int64
+effects { pure }
+{
+    var spots: Map<Spot, Int64> = [:]
+    var rows: Map<List<Int64>, Int64> = [:]
+    for index in 0 .. count {
+        spots[Spot { label = to_text(index % 10), at = (index, -index) }] = index
+        rows[[index, index % 3]] = index
+    }
+    var total = 0
+    for index in 0 .. count {
+        total = total + spots[Spot { label = to_text(index % 10), at = (index, -index) }]
+            + rows[[index, index % 3]]
+    }
+    var by_map: Map<Map<Text, Int64>, Int64> = [:]
+    for index in 0 .. count / 100 {
+        by_map[["a": index, "b": index + 1]] = index
+    }
+    for index in 0 .. count / 100 {
+        total = total + by_map[["b": index + 1, "a": index]]
+    }
+    return total % 1000003
+}
+
+/// The value main prints.
+public function launch(count: Int64) -> Int64
+effects { pure }
+{
+    return (integers(count) + 3 * texts(count / 4) + 5 * structured(count / 10)) % 1000003
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(count)) + "\n")
+    return 0
+}

@@ -1,0 +1,16 @@
+module programs.let_destructure_rejected.wrong_record_name
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+record Other {
+    x: Int64,
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    let Other { x } = Point { x = a, y = 1 }
+    return x
+}

@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "creates",
+      "dirs": {"out": null},
+      "written": {"out/new": null, "out/new/inner": null, "out/new/inner/file.txt": "inside\n", "out/missing": false},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

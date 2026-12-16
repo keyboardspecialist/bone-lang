@@ -246,14 +246,15 @@ static const char *bone_inspection_expr_kind(BoneExprKind kind) {
         "error", "integer", "string", "bool", "unit", "path", "unary",
         "binary", "call", "field", "tuple", "record", "if", "match", "block",
         "try", "result", "old", "type_application", "collection",
-        "iteration", "record_update"
+        "iteration", "record_update", "lambda"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }
 
 static const char *bone_inspection_pattern_kind(BonePatternKind kind) {
     static const char *const names[] = {
-        "wildcard", "variant", "bool", "binding", "record", "tuple", "integer", "text"
+        "wildcard", "variant", "bool", "binding", "record", "tuple", "integer", "text",
+        "alternatives", "range"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }
@@ -403,6 +404,10 @@ static void bone_inspection_syntax(BoneInspector *inspector) {
         if (item->stable_identity.start != item->stable_identity.end) {
             bone_inspection_source_span(inspector, item->stable_identity);
         } else bone_inspection_text(out, "null");
+        /* A lambda is a function of its own, written in another declaration. */
+        if (item->is_lambda) {
+            bone_inspection_format(out, ",\"lambdaIn\":\"declaration:%zu\"", item->lambda_owner);
+        }
         bone_inspection_text(out, "}");
     }
     bone_inspection_text(out, "],\"expressions\":[");
@@ -534,12 +539,12 @@ static void bone_inspection_hir(BoneInspector *inspector) {
         bone_inspection_format(out, ",\"syntaxDeclaration\":\"declaration:%zu\"}", definition->syntax_item);
     }
     bone_inspection_text(out, "],\"locals\":[");
-    static const char *const local_kinds[] = {"parameter", "binding", "pattern"};
+    static const char *const local_kinds[] = {"parameter", "binding", "pattern", "capture"};
     for (size_t index = 0; index < inspector->hir->local_count; ++index) {
         const BoneHirLocal *local = &inspector->hir->locals[index];
         if (index != 0) bone_inspection_text(out, ",");
         bone_inspection_format(out, "{\"id\":\"local:%zu\",\"kind\":", index);
-        bone_inspection_string(out, (size_t)local->kind < 3 ? local_kinds[local->kind] : "unknown");
+        bone_inspection_string(out, (size_t)local->kind < 4 ? local_kinds[local->kind] : "unknown");
         bone_inspection_text(out, ",\"name\":"); bone_inspection_source_span(inspector, local->name);
         bone_inspection_text(out, ",\"owner\":"); bone_inspection_semantic_id(inspector, local->owner);
         bone_inspection_text(out, ",\"access\":");

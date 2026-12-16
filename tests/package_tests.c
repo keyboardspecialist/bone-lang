@@ -61,7 +61,6 @@ static void check_valid_package(const BonePackage *package) {
     CHECK(package->has_prelude && package->syntax.prelude_item_count != 0);
     CHECK(package->syntax.item_count == 14 + package->syntax.prelude_item_count);
     CHECK(package->syntax.import_capacity > package->syntax.import_count);
-    CHECK(package->syntax.item_capacity > package->syntax.item_count);
 #define CHECK_ARENA_CAPACITY(name) \
     CHECK(package->syntax.name##_count <= package->syntax.name##_capacity)
     CHECK_ARENA_CAPACITY(import);

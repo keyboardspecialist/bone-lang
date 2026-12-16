@@ -1,0 +1,13 @@
+authority_rejected/main.bone:41:20: error[BONE-AUTHORITY-001]: returned capability does not derive from the declared authority source
+authority_rejected/main.bone:43:1: error[BONE-AUTHORITY-001]: function result does not derive from the declared authority parameter
+authority_rejected/main.bone:47:1: error[BONE-AUTHORITY-001]: function result does not derive from the declared authority parameter
+authority_rejected/main.bone:56:1: error[BONE-AUTHORITY-001]: function result does not derive from the declared authority parameter
+authority_rejected/main.bone:63:1: error[BONE-AUTHORITY-001]: function result does not derive from the declared authority parameter
+authority_rejected/main.bone:70:64: error[BONE-AUTHORITY-001]: whole assignment cannot replace untracked nested authority
+authority_rejected/main.bone:72:70: error[BONE-AUTHORITY-001]: projected assignment of authority-bearing values is unsupported
+authority_rejected/main.bone:76:5: error[BONE-AUTHORITY-001]: assignment changes the mutable local's authority provenance
+authority_rejected/main.bone:80:54: error[BONE-TYPE-015]: capability operation receiver has no known parameter authority
+authority_rejected/main.bone:86:90: error[BONE-TYPE-015]: derived capability source has no known root authority
+authority_rejected/main.bone:20:5: error[BONE-AUTHORITY-001]: capability member result does not derive from its source root
+authority_rejected/main.bone:26:24: error[BONE-AUTHORITY-001]: returned capability does not derive from the declared authority source
+authority_rejected/main.bone:83:17: error[BONE-TYPE-015]: capability operation has no known receiver authority

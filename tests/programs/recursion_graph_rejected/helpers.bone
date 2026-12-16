@@ -1,0 +1,49 @@
+module programs.recursion_graph_rejected.helpers
+
+enum Chain { empty, cons(head: Int64, tail: Chain) }
+
+/// A helper whose result is a part of its argument, not always a strict
+/// one: recursing on it is no smaller.
+function rest(l: Chain) -> Chain effects { pure } {
+    return match l {
+        empty => l
+        cons(_, t) => t
+    }
+}
+
+function count(l: Chain) -> Int64 effects { pure } {
+    if l is empty { return 0 }
+    return 1 + count(rest(l))
+}
+
+/// A `var` is never a part.
+function reassigned(l: Chain) -> Int64 effects { pure } {
+    var other = l
+    other = rest(other)
+    return reassigned(other)
+}
+
+/// A variant built around a strict part is a part, and no smaller.
+function rebuilt(l: Chain) -> Int64 effects { pure } {
+    return match l {
+        empty => 0
+        cons(h, t) => rebuilt(Chain.cons(h, rest(t)))
+    }
+}
+
+/// Recursing on a strict part through `let` needs no measure.
+function walk(l: Chain, n: Int64) -> Int64 effects { pure } {
+    let copy = l
+    return match copy {
+        empty => n
+        cons(h, t) => {
+            let inner = t
+            walk(inner, n + h)
+        }
+    }
+}
+
+@entry
+public function launch(console: capability Console, arguments: List<Text>) -> Int64 effects { console.write<console> } {
+    return walk(Chain.empty, 0) + count(Chain.empty)
+}

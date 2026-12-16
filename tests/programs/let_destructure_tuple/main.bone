@@ -1,0 +1,40 @@
+module programs.let_destructure_tuple
+
+// `let` with a tuple pattern binds each part; parts may be nested, `_`, and
+// hold lists and maps; an annotation gives the type of the whole value; the
+// value is evaluated once.
+
+function divide(a: Int64, b: Int64) -> (Int64, Text) effects { pure } {
+    return (a / b, "rest " + to_text(a % b))
+}
+
+function counted(calls: inout Int64) -> (Int64, Int64) effects { pure } {
+    calls += 1
+    return (calls * 10, calls * 100)
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    let (quotient, remainder) = divide(17, 5)
+    console.write(to_text(quotient) + " " + remainder + "\n")
+    let (a, (b, _)) = ("outer", (2, true))
+    console.write(a + " " + to_text(b) + "\n")
+    let (x, y): (Int64, Int64) = (3, 4)
+    console.write(to_text(x * y) + "\n")
+    let (items, prices) = ([1, 2, 3], ["pear": 30, "fig": 7])
+    let more = items + [4]
+    console.write(to_text(length(more)) + " " + to_text(prices["fig"]) + "\n")
+    var calls = 0
+    let (first, second) = counted(inout calls)
+    console.write(to_text(first) + " " + to_text(second) + " calls " + to_text(calls) + "\n")
+    let (_, _) = counted(inout calls)
+    console.write("calls " + to_text(calls) + "\n")
+    // Names bound in an inner block are not visible after it.
+    if quotient > 0 {
+        let (quotient, inner) = (0, 1)
+        console.write(to_text(quotient + inner) + "\n")
+    }
+    console.write(to_text(quotient) + "\n")
+}

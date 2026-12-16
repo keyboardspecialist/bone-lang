@@ -1,0 +1,377 @@
+# The front end in Bone
+
+The start of Bone's compiler written in Bone (ROADMAP, "Now: self-hosting",
+step 2): a lexer and a recursive-descent parser for the whole
+grammar, which build a syntax tree of Bone enums and records with byte spans,
+the name resolution that follows them, the type checker, the effect
+checker, the contract checks and the checks of IR lowering. They follow the
+C front end (`src/lexer.c`, `src/parser.c`, `src/package.c`, `src/hir.c`,
+`src/typecheck.c`, `src/effectcheck.c`, `src/contract.c`, `src/ir.c`,
+`src/ownership.c`, `src/ir_recursion.c`) closely, so that the two
+accept the same files and report the same errors.
+
+- `lexer.bone` (`lexer`): the token kinds of `include/bone/token.h`,
+  `token_at` and `lex`, which returns the tokens and every error of the
+  lexer.
+- `syntax.bone` (`syntax`): the tree.
+- `parser.bone` and `parse_*.bone` (`parser`): `parse`, which returns the
+  tree of a file or fails with all its errors, as the C compiler reports
+  them: those of the lexer first, then those of the parser. The parser
+  records an error in its state and goes on; where the C parser gives up on
+  a type, a pattern or a declaration header, it marks the parse abandoned,
+  which makes the next token read as the end of the file, so that the
+  functions in between return placeholders (`Expr.error`, `Pattern.error`,
+  `Type.error`) without reporting more, until the function that recovers
+  (at the next declaration, member, method or match arm) clears the mark
+  and skips tokens as the C parser does.
+- `format.bone` (`format`): `format_source`, the file as `bone fmt` prints
+  it. Like `src/formatter.c`, it lays out the source's tokens and comments
+  and takes from the tree what the tokens alone do not say: which lists may
+  end with a comma, which `-` and `!` are unary, which `<` and `>` compare,
+  where a list or an iteration pattern begins, and the names of import
+  groups, which it sorts.
+- `load.bone` (`load`): `load`, which reads a lone file, or a package
+  directory with its modules and the path dependencies its `bone.package`
+  names, and the prelude, in the order `bone check` reads them, and parses
+  each file.
+- `resolved.bone` (`resolved`): what resolution finds. Like the C HIR it is
+  a set of flat lists that refer to one another by index: the declarations,
+  the locals (parameters, bindings, pattern names, captures), and each name
+  written in the source with the declaration, local, builtin, type
+  parameter or `Self` it names.
+- `resolver.bone` and `resolve_bodies.bone` (`resolver`): `resolve`, which
+  runs the phases of `src/hir.c` in the same order and reports the same
+  `BONE-RESOLVE`, `BONE-ENTRY`, `BONE-IDENTITY` and `BONE-MATCH-003`
+  diagnostics. Names are looked up innermost binding first, then the
+  declarations of the module, the file's imports and the public prelude.
+- `types.bone` (`types`): `Ty`, the type of a value as the checker knows
+  it, and the operations on types that need no checker: substitution,
+  equality up to unknowns, effect atoms.
+- `typecheck.bone` (`typecheck`): `check_types`, which runs the phases of
+  `bone_type_check` in the same order: declarations, written types,
+  traits and implementations, contracts, bodies (callees first, then
+  reported in declaration order), inferred errors, and the checks after the
+  bodies. It returns the diagnostics and the type of each expression and
+  local. Beside it `type_rules.bone` (written types, assignability, traits,
+  method lookup), `type_expressions.bone` (expressions), `type_calls.bone`
+  (calls, constructions, error sets), `type_blocks.bone` (blocks, bindings,
+  `match`, patterns, `try`, contracts, settling errors),
+  `type_patterns.bone` (the analysis of patterns: exhaustiveness,
+  unreachable arms and alternatives, and whether a pattern matches every
+  value), `type_authority.bone` (where each capability value comes from:
+  the entry parameters it may derive from, and the checks of declared
+  authority) and `type_survey.bone` (the walk that finds lambdas, calls
+  and names before the bodies are checked). `type_effects.bone`:
+  `check_effects`, which checks the types and, when they check, runs
+  `bone_effect_check`: the rows functions, operations and methods declare,
+  the rows inferred for functions, lambdas and tests without an effects
+  clause (component by component of the call graph, as the C checker
+  orders them), the effects of each call and `panic` against the row of
+  its caller, function values given for callbacks, and calls of functions
+  with an effect parameter. `type_contracts.bone`: the checks of
+  `src/contract.c`, which `check_effects` runs at the end of the effect
+  checker (the guards of arms and the bodies of quantifiers) and, when the
+  effects check, after it (contract conditions and loops).
+  `lowering.bone`: `check_lowering`, which runs `check_effects` and, when
+  the effects and contracts check, what `bone_ir_lower_scoped` reports:
+  values dropped in statement position (`BONE-TYPE-043`) and calls that
+  take by `inout` what is not a local place, then
+  `ownership.bone` (`src/ownership.c`, `BONE-OWNERSHIP-001` to `-006`),
+  then, when both find nothing, `recursion.bone` (`src/ir_recursion.c`,
+  `BONE-CONTRACT-006` for recursion, `-007` when its search reaches the
+  compiler's limit).
+- `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
+  `--types`, `--typed`, `--effects` and `--ownership` modes of the entry.
+- `main.bone` (`main`): the entry. It reads each file named on the command
+  line below the directory `source` and prints `@@ path ok N` and the N
+  bytes of the formatted file, or `@@ path error N` and N lines
+  `line:col: error[CODE]: message`. After `--resolve` it loads and resolves
+  each named package directory or file instead and prints `@@ path load
+  MESSAGE`, `@@ path parse N` or `@@ path resolve N` and the errors;
+  `--references` adds `@@ path references N` and every resolved name.
+  `--types` checks the types of each build that resolves and prints `@@
+  path types N` and the errors; `--typed` adds `@@ path typed N` and the
+  type of each expression and local outside the prelude, and `--effects`,
+  when the types check, `@@ path effects N` and the errors of the effect
+  checker, then `@@ path rows N` and the row of each function, lambda and
+  test outside the prelude, and when the effects check `@@ path contracts
+  N` and the errors of the contract checks. `--ownership` is `--effects`
+  followed, when the contracts check too, by `@@ path ownership N` and the
+  errors of IR lowering.
+  The prelude is read from a second directory, `prelude`, which holds
+  `prelude.bone` (`src/` in this repository): the C compiler embeds the
+  prelude, but a Bone program can only read what it is granted.
+- `tests.bone`: the package's tests.
+
+`examples/lexer` uses the lexer as a dependency.
+
+## Running it
+
+```sh
+bone run compiler --dir=source=. --dir=prelude=src -- examples/json/main.bone
+bone run --wasm compiler --dir=source=. --dir=prelude=src -- compiler/parser.bone compiler/syntax.bone
+bone run --wasm compiler --dir=source=. --dir=prelude=src -- --resolve compiler examples/json
+bone run --wasm compiler --dir=source=. --dir=prelude=src -- --types compiler examples/json
+bone test compiler
+```
+
+`tests/compiler_front_end.py` (CTest `compiler_front_end`) runs it over every `.bone` file of the corpus, the examples, the prelude and
+this package, and over two altered copies of each, and compares the result
+with `bone fmt` and every diagnostic of the C compiler's lexer and parser,
+in order. On 989 files and their 1978 altered copies, every result agrees.
+With a Debug build on macOS x86-64 the 989 files take about 17 s of runs in
+WebAssembly (four runs, as a run takes at most 256 arguments). The two disagree on a
+file that is not UTF-8, of which the corpus has none: `parse` rejects it with
+one error, while the C lexer reports each invalid byte outside a literal
+and the parser goes on.
+
+`tests/compiler_resolver.py`, run by `tests/compiler_checks.py` (CTest
+`compiler_checks`), resolves every file of the same corpus on its own, and every package
+directory of `tests/programs`, `examples` and this package, and compares the
+verdict and the diagnostics with `bone check --diagnostic-format=json`: the
+stage that stops (loading, lexing and parsing, or resolution) and, for the
+first two stages after loading, every error in order. For each package that
+resolves it compares every resolved name with `bone inspect`. It does the
+same for two altered copies of the trees: with the first `use` line of each
+file removed, and with the last declaration of each file written twice. On
+907 files and 506 packages, and their altered copies, every result agrees,
+and the references of all 444 packages that resolve agree. With a Release
+build on macOS x86-64 resolving this package takes 0.33 s in WebAssembly and
+3.4 s in the interpreter; `bone check compiler` takes 0.04 s.
+
+What it does not compare: the messages of load errors (only that loading
+fails); the limit of 256 nested expressions on resolution
+(`BONE-RESOLVE-004` is reported only for lambdas nested more than 64 deep);
+and dependencies given as absolute paths or paths outside the directory
+`source`, which `load` cannot read.
+
+## The type checker
+
+`src/typecheck.c` is ported in four stages, each checked against the C
+compiler before the next begins:
+
+1. Types of declarations and expressions: written types, traits and
+   implementations, calls and inference, records and enums, blocks and
+   bindings, patterns as far as they bind and type their names, contracts,
+   and the errors a function can fail with (`fail`, `try`, recover arms,
+   `fails` clauses). Done.
+2. `match`: exhaustiveness, unreachable arms and alternatives, `is` tests
+   that always hold, and the limits of that analysis (`BONE-MATCH-001`
+   for those, `BONE-MATCH-002`, `BONE-MATCH-004`, `BONE-FAIL-005`). Done.
+3. Effects and capabilities: where a failure may occur and whether it is
+   declared or handled (`BONE-FAIL-001` to `-004`, `-008`, `-009`), and the
+   authority of capability values (`BONE-AUTHORITY-001` and the
+   `BONE-TYPE-015` authority messages); then `src/effectcheck.c`. Done.
+4. Contracts and ownership: (a) `src/contract.c`, done; (b) what
+   `src/ir.c` checks: dropped values, ownership and recursion. Done.
+
+Stages 1 to 4 report everything the C type checker, effect checker,
+contract checks and IR lowering report. Not ported: the effect checker's limit of 256 nested expressions
+(`BONE-EFFECT-004`), and its rule that an expression is visited once per
+walk, which only matters to a tree that shares nodes. Failure sites are
+recorded as the C checker records them, call by call with the `try`
+written before it, and judged once every function's errors are known.
+The authority of a capability is the list of entry parameters it may
+derive from, joined across the branches of `if` and `match`, kept for
+each expression and local. `type_patterns.bone` follows `bone_type_match_useful`
+step for step, with the same limits (64 levels, 8192 steps and cells), so
+that it gives up where the C analysis does. Its matrix holds the patterns of
+the syntax tree, a wildcard being none; a variant pattern's constructor is
+found by its name in the enum of its column's type, where the C checker
+keeps the variant it resolved, and an alternative is known by its span.
+
+`tests/compiler_typecheck.py`, run by `tests/compiler_checks.py` (CTest
+`compiler_checks`), checks every file and package of the corpus, and four altered copies of
+the trees (the first `use` line removed, the first `Int64` written `Bool`,
+the first `true` written as a text, the last arm of the first `match` whose
+arms each take a line removed), with both checkers. Of the units the C
+compiler resolves: (a) when the C type checker reports nothing, the Bone one
+must report nothing: 3709 of 3709 agree; (b) when the C type checker reports
+errors, the Bone checker must report the same errors in order: 2544 of 2544
+agree; (c) no unit has errors of a later stage. For each of the 455
+packages the C compiler accepts, the type of each of 158039 expressions and
+16271 locals agrees with `bone inspect` (which shows type parameters,
+operations and trait methods by kind only). Then, on each of the 987 units
+of the corpus whose types check, the effect checkers report the same errors
+(`tests/programs/effects_rejected` holds 21 of them), and in each of the 455
+packages the C compiler accepts, the 3100 rows of functions, lambdas and
+tests outside the prelude agree with `bone inspect`: whether each is
+inferred, whether it ends in an effect parameter, and its atoms in order.
+`tests/programs/authority_rejected` holds the authority errors, of which
+the rest of the corpus has none. With a Release build on macOS x86-64,
+loading, resolving and checking the types of this package takes 1.26 s in
+WebAssembly (1.22 s before stage 3), and with its effects 1.38 s;
+`bone check compiler` takes 0.1 s for every phase.
+
+Stage 4a, `type_contracts.bone`, checks what `src/contract.c` checks, in
+the C order. A predicate written in another (a guard, a contract
+condition, a loop invariant or measure, or the body of a quantifier) is
+walked once, with the outermost; the body of a lambda is a function body,
+not part of the predicate it is written in, so the walks do not enter it,
+and the predicates and loops in it are checked on their own. At the end of
+the effect checker, the guard of each arm, then the body of each
+quantifier, not written in another predicate, is walked as a contract
+predicate, and what it may not do is reported with the codes of any
+other predicate. When the effects check, each contract condition (requires, ensures, the guard
+lines of `fails`, a function's `decreases`, a refinement and its error) is
+walked, then each `while` and `loop` outside a predicate: `BONE-CONTRACT-006`
+when it can repeat, has no measure and its function's row lacks `diverge`,
+then its invariants and measure. The walks report impure calls and calls of
+functions with an `inout` parameter, `try`, statements a predicate may not
+hold, `result` and `old` where they mean nothing, `old` of a name the
+contract binds (`BONE-CONTRACT-002`, `-003`), and the limit of 256 nested
+expressions (`BONE-CONTRACT-004`). The arms, quantifiers and loops are
+gathered by a walk of every body and ordered as the C parser numbers them,
+by where they end. The type checker records for each loop whether its body
+can run again (`reachable_backedge`), and the effect checker the row each
+call of an effect-polymorphic function performs. `BONE-CONTRACT-001` and
+`-004` of this phase cannot be reached through the C compiler: the type
+checker reports a predicate that is not Bool, and the parser and the type
+checker the depth, first.
+
+`compiler_checks` compares, on each of the 982 units of the corpus whose
+effects check, the contract errors with those of `bone check`, in order:
+971 of 971 units the C compiler accepts are accepted alike, and 11 of 11
+units it rejects are rejected alike; the effect errors of the 991 units
+whose types check, guards and quantifiers included, agree too. The corpus
+had only a few of these errors, so `tests/programs/contracts_rejected`
+holds the rest: impure, `inout` and polymorphic calls in contracts and
+refinements, statements in contract blocks, loops that need a measure in
+functions, operations, methods, lambdas (one written in a contract
+included) and tests, invariants and measures, guards and quantifier bodies,
+predicates nested in predicates and in lambdas, and the block of
+`let … else`. The comparison of the types still holds
+(3720 of 3720 units accepted alike, 2553 of 2553 rejected alike, 162185
+expressions and 16909 locals). With a Release build on macOS x86-64,
+checking this package with its effects and contracts takes 1.09 s in
+WebAssembly, against 1.06 s for the effects alone before stage 4a (best
+of six runs on a loaded machine).
+
+Stage 4b ports what IR lowering reports to users; the C compiler numbers
+expressions as its parser makes them, each after those inside it, so
+`lowering.bone` walks every body in that order. Dropped values are all
+reported, then the first call that takes by `inout` what is not a local
+place ends the phase; a `borrow` argument or receiver may be any value, and
+the call takes its place only when it is one that is not an element of a list
+or map, which is copied. `ownership.bone` follows `src/ownership.c`:
+a value is move-only when its type holds a capability or it is an
+operation bound to one; moves are tracked per body, the places a call
+takes per call, loops are walked again until the moved locals settle, and
+the first error ends the phase. `recursion.bone` builds the call graph of
+`src/ir_recursion.c` over every callable, the prelude's included, in the C
+order, each lambda a node of its own after the declaration that contains
+it: direct calls, function values (a call through a name known to hold a
+lambda, and a lambda passed as an open callback, reach that lambda, and a
+lambda whose row is the effect-row parameter is reached where it is
+created; any other call through one that is not an open callback reaches
+every function named as a value, every operation taken as a value and
+every lambda whose type matches the value's, with type parameters, `Self`
+and `Never` matching any type and rows not compared; a name a lambda
+captures counts as the `let` it copies), the predicate of each refined
+type, a node after the callables reached from every construction and
+record update of the type and from an entry point whose arguments can hold
+it, capability operations taken as values, with the type their declaration
+gives them, and through interfaces, methods through their implementation, through `Self` in a
+trait's clauses or through a type parameter (every implementation a call or
+a generic call's type argument selects, for which the type checker now
+records the type arguments of generic calls). It numbers the components as
+Tarjan's algorithm does, reports a cycle of lambdas alone at the function
+that contains them and a cycle through a predicate at its type, and for a cycle of functions without measures, or one
+a contract calls into, computes the helper summaries and searches for an
+input of each member that every call passes a part of, as the C check
+does; a cycle through a lambda never passes one. Neither has a limit on the depth of
+an expression or a type, the number of a helper's inputs, or the length of
+a chain of calls; the search may take exponential time, so both stop it
+after 100000 steps and report that the compiler's limit was reached
+(`BONE-CONTRACT-007`). The
+bookkeeping that only the
+interpreter reads (the use of each local, as copy, move, borrow or update)
+is not ported, nor are the lambdas each lambda on a cycle may be entered on
+top of at run time, which `src/ir_recursion.c` stores in the IR for both back
+ends and no diagnostic depends on.
+
+`compiler_checks` compares, on each of the 1055 units of the corpus whose
+contracts check, the errors of IR lowering with those of `bone check`, in
+order: 989 of 989 units the C compiler accepts are accepted alike, and 66
+of 66 units it rejects are rejected alike, 28 of them for recursion. The
+corpus had few of these errors, so `tests/programs/ownership_rejected`
+holds 19 programs with dropped values and each ownership error,
+`tests/programs/recursion_graph_rejected` 9 with recursion through
+separate cycles, contracts, methods, function values, lambdas, names known
+to hold a lambda, trait clauses and helpers, and a cycle whose search
+reaches the limit, `tests/programs/recursion_lambda_nodes_rejected` 7
+with cycles of lambdas alone, a lambda an open callback may hold, and
+capability operations taken as values, and
+`tests/programs/recursion_predicate_rejected` 5 with cycles through
+predicates: through a function, a lambda, a record update, its own type and
+two types. The other comparisons still hold
+(3979 of 3979 units accepted alike, 2639 of 2639 rejected alike, 185071
+expressions and 19852 locals in 470 packages). With a Release build on macOS x86-64, checking this package
+with `--ownership` takes 1.54 s in WebAssembly, against 1.30 s with
+`--effects` (contracts included); `compiler_checks` takes 46 s.
+
+In a Wasm build the CTest fixture `compiler_module` builds this package once
+with `bone build -O` into the build directory, and `compiler_front_end` and
+`compiler_checks` run that module, about 250 units to a run, with the runs,
+`bone check` and `bone inspect` in parallel. One `--types` run serves both
+the resolver's and the type checker's comparison, since it prints the
+resolver's verdict first. Without the Wasm backend they run the package in
+the interpreter and are labeled `slow`.
+
+## Notes on writing it in Bone
+
+- Keywords cannot name a variant, a field, a parameter or a local, so the
+  token kinds end in `_` (`Kind.if_`), and the tree says `recovery`,
+  `declared`, `invariants`, `effect_row` where `recover`, `function`,
+  `invariant`, `effects` would read best.
+- Every recursive function needs a measure. The functions of the expression
+  parser call one another through a cycle that each token can enter again,
+  so each takes a depth `d`, passes `d + 1` to every call in the cycle, and
+  declares `decreases { deepest() - d }`. A `diverge` effect would be the
+  alternative, and would spread to every caller. The tree walk in
+  `format.bone` recurses on parts of its argument and needs no measure.
+- The parser does not fail, so it needs no `try`; an abandoned parse reads
+  as the end of the file, and loops test `p.abandoned` so that their measure
+  decreases.
+- A binding test, `if e is some(x) { … }`, or `let some(x) = e else { … }`
+  where the other case leaves the function, takes an option apart.
+- Bytes are compared with character literals, `source[at] == '"'`, and
+  classes of them with closed ranges, `'a' ..= 'z'`; the UTF-8 table is
+  written in hexadecimal, as the Unicode standard writes it.
+- The formatter keeps one `List<Bool>` per fact where the C formatter keeps
+  one byte of flags per token.
+- The value of an `if` used as a statement must be `()`, so a call made for
+  its effect on an `inout` parser whose result is not needed is written
+  `let _ = advance(inout p)` when it ends such a block.
+- A recursive function without a measure must pass a part of one chosen
+  parameter on each call of its cycle, and a strict part on some call of
+  every cycle (specification, Recursion). The resolver walks expressions,
+  conditions, lambdas and loop clauses; where two of these called one
+  another with the same value, they are merged into one function
+  (`expression` takes a flag that says whether a condition keeps its
+  bindings) or take the whole record (`loop_clauses`). The type checker's
+  cycle through expressions, blocks and statements needs no measure either:
+  a function that would recurse on two parts of a node (`match_type`,
+  `try_type`, `binding_effect`) takes the node and binds its parts with
+  `let … else` or a `match`; a block is checked through `block_expected`,
+  not as a new `Expr.block`; a lambda's body is taken from its node, not
+  from the checker's tables; the elements of a map are visited in place
+  rather than gathered in a list; and `&&` and `is` are checked on the tree
+  itself: the C parser makes a test that binds names take the conjuncts
+  after it into its first arm, so that test, and each `&&` on the way to it,
+  stays open in a list until the conjunction ends.
+- A call may not read a field of a value it also takes `inout`, so the
+  resolver binds `r.top` and the like to a `let` before such a call.
+- The C compiler numbers a lambda's item right after the declaration it is
+  written in, while the resolver numbers lambdas after every other
+  declaration; the effect checker walks declarations in the C order, since
+  that order decides the components of the call graph, the order of the
+  atoms of inferred rows, and the order of the errors.
+- The syntax tree keeps no argument for `pure` and `panic` in an effect row,
+  so the checkers read it from between the angle brackets.
+- The type checker keys what it learns of an expression by its file and
+  the span the C compiler gives it, which leaves out parentheses and starts
+  a call, a field or an index at its left operand, so that diagnostics and
+  inspected types line up with the C compiler's.
+- Bindings cannot be named like a variant of the type matched on, so a
+  pattern over `Ty` binds `failure` where `error` would read best.

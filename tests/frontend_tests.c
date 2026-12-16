@@ -137,7 +137,8 @@ static void check_ast_links(const BoneSyntaxTree *tree) {
             CHECK(statement->as.loop_statement.decreases == BONE_AST_NONE
                 || statement->as.loop_statement.decreases < tree->expression_count);
         } else if (statement->kind == BONE_STATEMENT_BREAK
-            || statement->kind == BONE_STATEMENT_CONTINUE) {
+            || statement->kind == BONE_STATEMENT_CONTINUE
+            || statement->kind == BONE_STATEMENT_UNREACHABLE) {
             CHECK(statement->as.expression == BONE_AST_NONE);
         } else if (statement->kind == BONE_STATEMENT_FAIL) {
             CHECK(statement->as.fail_statement.error < tree->expression_count);
@@ -854,6 +855,13 @@ static void test_contract_diagnostics_and_recovery(void) {
     }
     CHECK(contextual >= 4);
     CHECK(duplicates == 1);
+    for (size_t index = 0; index < diagnostics.count; ++index) {
+        if (strcmp(diagnostics.items[index].code, "BONE-PARSE-008") == 0) {
+            CHECK(strcmp(diagnostics.items[index].message,
+                "a function has one requires clause; "
+                "write each condition on its own line in it") == 0);
+        }
+    }
     CHECK(tree.items[0].first_contract == 0);
     CHECK(tree.contract_clauses[0].next == 1);
     check_ast_links(&tree);
@@ -861,6 +869,72 @@ static void test_contract_diagnostics_and_recovery(void) {
     bone_diagnostics_free(&diagnostics);
     bone_tokens_free(&tokens);
     bone_source_free(&source);
+}
+
+/* A bare `return` returns `()`: its value begins on the line of `return`,
+   so `return` before a line break or `}` has none. */
+static void test_bare_return(void) {
+    static const char source_text[] =
+        "module bare\n"
+        "function f(flag: Bool) -> () {\n"
+        "    if flag { return }\n"
+        "    return\n"
+        "    f(true)\n"
+        "}\n";
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "bare.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(diagnostics.count == 0);
+    size_t returns = 0;
+    for (size_t index = 0; index < tree.statement_count; ++index) {
+        const BoneStatement *statement = &tree.statements[index];
+        if (statement->kind != BONE_STATEMENT_RETURN) continue;
+        ++returns;
+        CHECK(tree.expressions[statement->as.expression].kind == BONE_EXPR_UNIT);
+        /* The statement after the bare return is its own statement. */
+        if (returns == 2) {
+            CHECK(statement->next != BONE_AST_NONE);
+        }
+    }
+    CHECK(returns == 2);
+    check_ast_links(&tree);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
+}
+
+static size_t parse_diagnostic_count(const char *text, const char *code);
+static bool parse_has_code(const char *text, const char *code);
+
+/* A test whose pattern binds names is a binding test, accepted as a
+   conjunct of a condition and rejected as the operand of another operator. */
+static void test_binding_tests(void) {
+    static const char accepted[] =
+        "module binding\n"
+        "function f(a: Option<Int64>, b: Option<Int64>) -> Bool {\n"
+        "    if a is some(x) && (b is some(y)) && x < y { return true }\n"
+        "    return a is some(x) && x > 0\n"
+        "}\n";
+    CHECK(parse_diagnostic_count(accepted, "BONE-PARSE-034") == 0);
+    CHECK(parse_has_code(accepted, NULL));
+    CHECK(parse_diagnostic_count(
+        "module binding\nfunction f(a: Option<Int64>) -> Bool { return !(a is some(x)) }\n",
+        "BONE-PARSE-034") == 1);
+    CHECK(parse_diagnostic_count(
+        "module binding\nfunction f(a: Option<Int64>) -> Bool {\n"
+        "    return a is some(x) && x > 0 || a is none\n}\n",
+        "BONE-PARSE-034") == 1);
+    CHECK(parse_diagnostic_count(
+        "module binding\nfunction f(a: Option<Int64>) -> Int64 { return (a is some(x)) + 1 }\n",
+        "BONE-PARSE-034") == 1);
 }
 
 static void test_contract_rollback(void) {
@@ -1361,36 +1435,6 @@ static void test_failed_function_parameter_rollback(void) {
         CHECK(tree.items[0].first_parameter == 0);
     }
     check_ast_links(&tree);
-
-    bone_syntax_tree_free(&tree);
-    bone_diagnostics_free(&diagnostics);
-    bone_tokens_free(&tokens);
-    bone_source_free(&source);
-}
-
-static void test_multiline_record_return_rejected(void) {
-    static const char source_text[] =
-        "module multiline_record\n"
-        "record Pair {}\n"
-        "function make() -> Pair {\n"
-        "    return Pair\n"
-        "    {}\n"
-        "}\n";
-    BoneSource source;
-    BoneTokens tokens;
-    BoneDiagnostics diagnostics;
-    BoneSyntaxTree tree;
-    CHECK(bone_source_from_text(&source, "multiline_record.bone", source_text));
-    bone_tokens_init(&tokens);
-    bone_diagnostics_init(&diagnostics);
-    bone_syntax_tree_init(&tree);
-    CHECK(bone_lex(&source, &tokens, &diagnostics));
-    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
-    bool found = false;
-    for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-015") == 0;
-    }
-    CHECK(found);
 
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
@@ -3036,6 +3080,54 @@ static void test_failure_effect_diagnostics(void) {
         CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 1);
     }
 
+    /* A malformed hexadecimal literal is one token and one diagnostic. */
+    static const char *const malformed[] = {"0x", "0xg", "0x_1", "0x1_", "0x1__2", "0x12z"};
+    for (size_t index = 0; index < sizeof(malformed) / sizeof(malformed[0]); ++index) {
+        char text[128];
+        (void)snprintf(text, sizeof(text),
+            "module hex\nfunction f() -> Int64 { return %s }\n", malformed[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-LEX-004") == 1);
+    }
+    CHECK(parse_diagnostic_count(
+        "module hex\nfunction f() -> Int64 { return 0x0 + 0xFF_ff + 0x1_2_3 }\n",
+        "BONE-LEX-004") == 0);
+
+    /* A literal's bytes are well-formed UTF-8: no stray continuation byte,
+       overlong encoding, surrogate or truncated sequence. */
+    static const char *const ill_formed[] = {"a\xff", "\x80", "\xc0\xaf", "\xed\xa0\x80",
+        "\xe2\x82", "\xf4\x90\x80\x80"};
+    for (size_t index = 0; index < sizeof(ill_formed) / sizeof(ill_formed[0]); ++index) {
+        char text[128];
+        (void)snprintf(text, sizeof(text),
+            "module utf\nfunction f() -> Text { return \"%s\" }\n", ill_formed[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-LEX-007") >= 1);
+    }
+    CHECK(parse_diagnostic_count(
+        "module utf\nfunction f() -> Text { return \"\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\" }\n",
+        "BONE-LEX-007") == 0);
+
+    /* A raw text literal is well-formed UTF-8 too, and ends at `)`, its
+       delimiter and `"`; `R` before anything but `"` is a name. */
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f() -> Text { return R\"x(\xff)\")x\" }\n", "BONE-LEX-007") == 1);
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f() -> Text { return R\"x(a)\" }\n", "BONE-LEX-002") == 1);
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f(R: Text) -> Text { return R + R\"(\")\" + R }\n", "BONE-LEX-002")
+        == 0);
+
+    /* A character literal holds one character or escape. */
+    static const char *const characters[] = {"''", "'ab'", "'a", "'e\xcc\x81'"};
+    for (size_t index = 0; index < sizeof(characters) / sizeof(characters[0]); ++index) {
+        char text[128];
+        (void)snprintf(text, sizeof(text),
+            "module character\nfunction f() -> Int64 { return %s }\n", characters[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-LEX-005") == 1);
+    }
+    CHECK(parse_diagnostic_count(
+        "module character\nfunction f() -> Int64 { return '\\'' + '\"' + '\xc3\xa9' + '\\u{1F600}' }\n",
+        "BONE-LEX-005") == 0);
+
     /* `?` is no token any more. */
     static const char question[] =
         "module question\nfunction f(x: Int64) -> Int64 { return x? }\n";
@@ -3346,6 +3438,101 @@ static void test_index_syntax(void) {
     data_parse_close(&parse);
 }
 
+/* The diagnostic with a code, or NULL. */
+static const BoneDiagnostic *data_diagnostic(const DataParse *parse, const char *code) {
+    for (size_t index = 0; index < parse->diagnostics.count; ++index) {
+        if (strcmp(parse->diagnostics.items[index].code, code) == 0) {
+            return &parse->diagnostics.items[index];
+        }
+    }
+    return NULL;
+}
+
+/* A `(` or `{` that begins a line never continues the expression before it. */
+static void test_newline_before_paren_and_brace(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module lines\n"
+        "function f(g: Int64) -> (Int64, Int64) {\n"
+        "    g\n"
+        "    (1, 2)\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BoneStatement *first = data_statement(&parse, 0);
+    const BoneStatement *second = data_statement(&parse, 1);
+    CHECK(first != NULL && first->kind == BONE_STATEMENT_EXPRESSION
+        && data_is_path(&parse, first->as.expression, "g"));
+    CHECK(second != NULL && second->kind == BONE_STATEMENT_EXPRESSION
+        && second->as.expression < parse.tree.expression_count
+        && parse.tree.expressions[second->as.expression].kind == BONE_EXPR_TUPLE);
+    data_parse_close(&parse);
+
+    /* Inside brackets too: the `(` does not continue `g` as a call. */
+    static const char inside[] =
+        "module lines\n"
+        "function f(g: Int64) -> Int64 {\n"
+        "    return f(g\n"
+        "    (1))\n"
+        "}\n";
+    data_parse_open(&parse, inside);
+    const BoneDiagnostic *separator = data_diagnostic(&parse, "BONE-PARSE-001");
+    CHECK(separator != NULL && separator->span.start == (size_t)(strstr(inside, "(1)") - inside));
+    data_parse_close(&parse);
+
+    /* A block statement may follow a statement that ends in a name. */
+    data_parse_open(&parse,
+        "module lines\n"
+        "function f(y: Int64) -> () {\n"
+        "    var x = 0\n"
+        "    x = y\n"
+        "    {\n"
+        "        x += 1\n"
+        "    }\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BoneStatement *assignment = data_statement(&parse, 1);
+    const BoneStatement *block = data_statement(&parse, 2);
+    CHECK(assignment != NULL && assignment->kind == BONE_STATEMENT_ASSIGNMENT
+        && data_is_path(&parse, assignment->as.assignment.value, "y"));
+    CHECK(block != NULL && block->kind == BONE_STATEMENT_EXPRESSION
+        && block->as.expression < parse.tree.expression_count
+        && parse.tree.expressions[block->as.expression].kind == BONE_EXPR_BLOCK);
+    data_parse_close(&parse);
+
+    /* A `{` on the line after a type name is a block, not a record literal. */
+    data_parse_open(&parse,
+        "module lines\n"
+        "function make() -> Pair {\n"
+        "    return Pair\n"
+        "    {}\n"
+        "}\n"
+        "record Pair {}\n");
+    CHECK(parse.clean);
+    const BoneStatement *returned = data_statement(&parse, 0);
+    const BoneStatement *after = data_statement(&parse, 1);
+    CHECK(returned != NULL && returned->kind == BONE_STATEMENT_RETURN
+        && data_is_path(&parse, returned->as.expression, "Pair"));
+    CHECK(after != NULL && after->kind == BONE_STATEMENT_EXPRESSION
+        && after->as.expression < parse.tree.expression_count
+        && parse.tree.expressions[after->as.expression].kind == BONE_EXPR_BLOCK);
+    data_parse_close(&parse);
+
+    /* In a pattern, a `(` on the next line does not continue a variant. */
+    static const char arm[] =
+        "module lines\n"
+        "function f(o: Option<Int64>) -> Int64 {\n"
+        "    return match o {\n"
+        "        some\n"
+        "        (x) => x\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    data_parse_open(&parse, arm);
+    const BoneDiagnostic *arrow = data_diagnostic(&parse, "BONE-PARSE-001");
+    CHECK(arrow != NULL && arrow->span.start == (size_t)(strstr(arm, "(x)") - arm));
+    data_parse_close(&parse);
+}
+
 /* The iteration of a `for` statement at a position in the first item's body. */
 static const BoneExpr *data_for_iteration(const DataParse *parse, size_t position) {
     const BoneStatement *statement = data_statement(parse, position);
@@ -3442,18 +3629,64 @@ static void test_quantifier_syntax(void) {
     }
     data_parse_close(&parse);
 
-    /* A quantifier body is one pure expression: no loop or exit statements. */
+    /* A quantifier body and a contract clause are predicates: the statements
+       the specification lists are rejected at any depth in them, once, but
+       not in the body of a lambda written there. */
     static const char *const statements[] = {
-        "break", "continue", "while true { }", "loop { }", "for y in xs { }",
-        "panic \"no\"", "fail E.bad",
+        "return false", "break", "continue", "while true { }", "loop { }",
+        "for y in xs { }", "panic \"no\"", "fail E.bad",
     };
     for (size_t index = 0; index < sizeof(statements) / sizeof(statements[0]); ++index) {
         char text[256];
         snprintf(text, sizeof(text),
             "module bad\nfunction f(xs: List<Int64>) -> Bool "
             "{ return all x in xs { %s\nx > 0 } }\n", statements[index]);
-        CHECK(parse_has_code(text, "BONE-PARSE-022"));
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 1);
+        snprintf(text, sizeof(text),
+            "module bad\nfunction f(xs: List<Int64>) -> Bool "
+            "{ return all x in xs { if x > 0 { match x { _ => { %s } } }\nx > 0 } }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 0);
+        snprintf(text, sizeof(text),
+            "module bad\nfunction f(xs: List<Int64>) -> Bool "
+            "requires { { if true { %s }\ntrue } } { return true }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 0);
+        snprintf(text, sizeof(text),
+            "module good\nfunction f(xs: List<Int64>) -> Bool "
+            "requires { function() -> Bool { while true { %s } }() } { return true }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 0);
+        snprintf(text, sizeof(text),
+            "module good\nfunction f(xs: List<Int64>) -> Bool "
+            "{ return all x in xs { function() -> Bool { while true { %s } }() } }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 0);
+        /* A guard and a loop's own clauses are predicates too, also inside
+           a loop, where `break` and `continue` would otherwise be allowed. */
+        static const char *const places[] = {
+            "while true { let y = match 1 { _ if { if true { %s }\ntrue } => 1 } }",
+            "while true { let y = try g() recover { _: E if { if true { %s }\ntrue } => 1 } }",
+            "while true invariant { { if true { %s }\ntrue } } { }",
+            "while true decreases { { if true { %s }\n1 } } { }",
+            "while true { let y = match 1 { _ if function() -> Bool { while true { %s } }() => 1 } }",
+            "while true invariant { function() -> Bool { while true { %s } }() } { }",
+        };
+        for (size_t place = 0; place < sizeof(places) / sizeof(places[0]); ++place) {
+            char body[160];
+            snprintf(body, sizeof(body), places[place], statements[index]);
+            snprintf(text, sizeof(text),
+                "module m\nfunction f(xs: List<Int64>) -> () { %s }\n", body);
+            CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == (place < 4 ? 1 : 0));
+            CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 0);
+        }
     }
+    /* Every other impure statement is left to the contract checks. */
+    CHECK(parse_diagnostic_count("module checked\nfunction f() -> Bool "
+        "requires { { if true { unreachable }\nrequire true else { }\ntrue } } "
+        "{ return true }\n", "BONE-PARSE-022") == 0);
     /* `break` inside a quantifier inside a `for` does not reach the loop. */
     CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () "
         "{ for y in xs { let b = any x in xs { break\nx > 0 } } }\n", "BONE-PARSE-022"));
@@ -3490,6 +3723,129 @@ static void test_iteration_words_are_names(void) {
     data_parse_close(&parse);
 }
 
+/* The pattern of the `let` at a position in the body of the first item. */
+static const BonePattern *data_let_pattern(const DataParse *parse, size_t position) {
+    const BoneStatement *statement = data_statement(parse, position);
+    if (statement == NULL || statement->kind != BONE_STATEMENT_LET
+        || statement->as.let_statement.pattern >= parse->tree.pattern_count) return NULL;
+    return &parse->tree.patterns[statement->as.let_statement.pattern];
+}
+
+static void test_destructuring_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module shapes\n"
+        "function f(p: (Int64, Int64), q: Point, o: Wrapped) -> () {\n"
+        "    let (a, b) = p\n"
+        "    let Point { x, y = _ } = q\n"
+        "    let wrapped(v): Wrapped = o\n"
+        "    let c = a\n"
+        "    let some(d) = o else { return () }\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BonePattern *tuple = data_let_pattern(&parse, 0);
+    CHECK(tuple != NULL && tuple->kind == BONE_PATTERN_TUPLE);
+    if (tuple != NULL) {
+        CHECK(span_text_equal(&parse.source, tuple->span, "(a, b)"));
+        const BonePattern *first = &parse.tree.patterns[
+            parse.tree.pattern_bindings[tuple->first_binding].pattern];
+        CHECK(first->kind == BONE_PATTERN_BINDING);
+    }
+    const BonePattern *record = data_let_pattern(&parse, 1);
+    CHECK(record != NULL && record->kind == BONE_PATTERN_RECORD);
+    const BonePattern *variant = data_let_pattern(&parse, 2);
+    CHECK(variant != NULL && variant->kind == BONE_PATTERN_VARIANT);
+    const BoneStatement *typed = data_statement(&parse, 2);
+    CHECK(typed != NULL && typed->as.let_statement.type_id != BONE_AST_NONE);
+    const BoneStatement *plain = data_statement(&parse, 3);
+    CHECK(plain != NULL && plain->as.let_statement.pattern == BONE_AST_NONE);
+    CHECK(plain != NULL && span_text_equal(&parse.source, plain->as.let_statement.name, "c"));
+    CHECK(plain != NULL && plain->as.let_statement.else_block == BONE_AST_NONE);
+    const BoneStatement *otherwise = data_statement(&parse, 4);
+    CHECK(otherwise != NULL && otherwise->as.let_statement.else_block != BONE_AST_NONE);
+    CHECK(otherwise != NULL && span_text_equal(&parse.source, otherwise->span,
+        "let some(d) = o else { return () }"));
+    data_parse_close(&parse);
+
+    CHECK(parse_has_code("module bad\nfunction f(p: (Int64, Int64)) -> () { var (a, b) = p }\n",
+        "BONE-PARSE-032"));
+    CHECK(parse_has_code("module bad\nfunction f(q: Point) -> () { var Point { x } = q }\n",
+        "BONE-PARSE-032"));
+
+    /* Loop and quantifier headers take tuple and variant patterns. */
+    CHECK(parse_has_code("module loops\nfunction f(m: Map<Text, (Int64, Int64)>) -> Bool {\n"
+        "    for (k, (a, _)) in m { }\n"
+        "    return all some(x) in [Option.some(1)] { x > 0 }\n}\n", NULL));
+    CHECK(parse_has_code("module bad\nfunction f(cells: List<Cell>) -> () {\n"
+        "    for Cell { row } in cells { }\n}\n", "BONE-PARSE-030"));
+    CHECK(parse_diagnostic_count("module bad\nfunction f(cells: List<Cell>) -> () {\n"
+        "    for Cell { row } in cells { }\n}\n", "BONE-PARSE-030") == 1);
+}
+
+static void test_alternative_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module shapes\n"
+        "function f(p: (Int64, Int64)) -> () {\n"
+        "    let (a, 0) | (0, a)\n"
+        "        | (a, _) = p\n"
+        "    let (b, some(1 | 2)) = q\n"
+        "    let (-5 .. -1, c) = r\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BonePattern *top = data_let_pattern(&parse, 0);
+    CHECK(top != NULL && top->kind == BONE_PATTERN_OR);
+    if (top != NULL) {
+        /* One node for the whole line, its alternatives in source order. */
+        const char *texts[] = {"(a, 0)", "(0, a)", "(a, _)"};
+        size_t count = 0;
+        for (BonePatternBindingId child = top->first_binding; child != BONE_AST_NONE;
+            child = parse.tree.pattern_bindings[child].next) {
+            const BonePattern *alternative
+                = &parse.tree.patterns[parse.tree.pattern_bindings[child].pattern];
+            CHECK(count < 3 && alternative->kind == BONE_PATTERN_TUPLE
+                && span_text_equal(&parse.source, alternative->span, texts[count]));
+            ++count;
+        }
+        CHECK(count == 3);
+    }
+    const BonePattern *nested = data_let_pattern(&parse, 1);
+    CHECK(nested != NULL && nested->kind == BONE_PATTERN_TUPLE);
+    /* A range holds its two bounds, each a literal with its sign. */
+    const BonePattern *ranged = data_let_pattern(&parse, 2);
+    CHECK(ranged != NULL && ranged->kind == BONE_PATTERN_TUPLE);
+    if (ranged != NULL) {
+        const BonePattern *range = &parse.tree.patterns[
+            parse.tree.pattern_bindings[ranged->first_binding].pattern];
+        CHECK(range->kind == BONE_PATTERN_RANGE
+            && span_text_equal(&parse.source, range->span, "-5 .. -1"));
+        BonePatternBindingId low = range->first_binding;
+        CHECK(low != BONE_AST_NONE);
+        if (low != BONE_AST_NONE) {
+            BonePatternBindingId high = parse.tree.pattern_bindings[low].next;
+            const BonePattern *low_pattern
+                = &parse.tree.patterns[parse.tree.pattern_bindings[low].pattern];
+            CHECK(low_pattern->kind == BONE_PATTERN_INTEGER
+                && span_text_equal(&parse.source, low_pattern->span, "-5"));
+            CHECK(high != BONE_AST_NONE && span_text_equal(&parse.source,
+                parse.tree.patterns[parse.tree.pattern_bindings[high].pattern].span, "-1"));
+        }
+    }
+    data_parse_close(&parse);
+
+    CHECK(parse_has_code("module bad\nfunction f(c: Color) -> Int64 {\n"
+        "    return match c { red || green => 0\n _ => 1 }\n}\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64, n: Int64) -> Int64 {\n"
+        "    return match v { 0 .. n => 0\n _ => 1 }\n}\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module ok\nfunction f(c: Color, d: Color) -> Bool {\n"
+        "    return c is red || d is green | blue\n}\n", NULL));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64) -> Int64 effects { fails<E> }\n"
+        "fails {\n    a | b\n}\n{ return v }\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64) -> Int64 {\n"
+        "    return try g(v) recover {\n        e: Problem | other => 0\n    }\n}\n",
+        "BONE-PARSE-016"));
+}
+
 int main(void) {
     test_type_declaration_syntax();
     test_refined_fails_syntax();
@@ -3509,6 +3865,8 @@ int main(void) {
     test_clause_order();
     test_structured_contract_syntax();
     test_contract_diagnostics_and_recovery();
+    test_bare_return();
+    test_binding_tests();
     test_contract_rollback();
     test_capability_contract_rollback();
     test_carriage_return_positions();
@@ -3523,7 +3881,6 @@ int main(void) {
     test_derived_capability_syntax();
     test_derived_capability_requires_member_bodies();
     test_failed_function_parameter_rollback();
-    test_multiline_record_return_rejected();
     test_function_types();
     test_function_type_requires_effects();
     test_function_type_recovery_skips_nested_function();
@@ -3546,9 +3903,12 @@ int main(void) {
     test_recursive_pattern_syntax();
     test_collection_literal_syntax();
     test_index_syntax();
+    test_newline_before_paren_and_brace();
     test_for_statement_syntax();
     test_quantifier_syntax();
     test_iteration_words_are_names();
+    test_destructuring_syntax();
+    test_alternative_syntax();
     if (failures != 0) {
         fprintf(stderr, "%d frontend test failure(s)\n", failures);
         return 1;

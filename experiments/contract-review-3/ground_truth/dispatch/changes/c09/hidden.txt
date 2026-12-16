@@ -1,0 +1,5 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 110 of 112 passed
+  failed: change_tests.bone: a vehicle loaded by weight alone is as full as its weight says (requires contract was not satisfied)
+  failed: change_tests.bone: the day summary shows how full a vehicle loaded by weight alone is (requires contract was not satisfied)

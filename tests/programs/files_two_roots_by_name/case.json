@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "in_order",
+      "dirs": {"source": "tree", "target": null},
+      "written": {"target/out.txt": "copied\n", "source/out.txt": false},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "swapped",
+      "dirs": {"target": null, "source": "tree"},
+      "written": {"target/out.txt": "copied\n", "source/out.txt": false},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

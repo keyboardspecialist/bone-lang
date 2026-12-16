@@ -1,0 +1,5 @@
+check: ok
+visible tests: 42 of 42 passed
+hidden tests: 109 of 111 passed
+  failed: change_tests.bone: each vehicle's route delivers what was loaded on it (None)
+  failed: hidden_tests.bone: first fit decreasing keeps a load per vehicle and respects bikes (None) [superseded by the intent]

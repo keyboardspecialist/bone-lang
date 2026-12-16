@@ -1,0 +1,71 @@
+module programs.lambda_sibling_entry
+
+record Tree {
+    children: List<Tree>,
+}
+
+record Ring {
+    first: function(Ring, Int64) -> Int64 effects { diverge },
+    second: function(Ring, Int64) -> Int64 effects { diverge },
+}
+
+// The lambda passed to `map` calls `one`, which it does not contain: the
+// graph has an edge from it to `one`, a lambda, so `one` may be entered on
+// top of it, and passes on the measure of `size`.
+function size(t: Tree) -> Int64 effects { pure } decreases { depth(t) } {
+    let one = function(c: Tree) -> Int64 { size(c) }
+    var total = 1
+    for s in map(t.children, function(c: Tree) -> Int64 { one(c) }) {
+        total += s
+    }
+    return total
+}
+
+// Three lambdas in a chain, each calling the one declared before it.
+function leaves(t: Tree) -> Int64 effects { pure } decreases { depth(t) } {
+    if length(t.children) == 0 {
+        return 1
+    }
+    let one = function(c: Tree) -> Int64 { leaves(c) }
+    let two = function(c: Tree) -> Int64 { one(c) }
+    return fold(t.children, 0, function(sum: Int64, c: Tree) -> Int64 { sum + two(c) })
+}
+
+function depth(t: Tree) -> Int64 effects { pure } {
+    var d = 0
+    for c in t.children {
+        let k = depth(c)
+        if k > d {
+            d = k
+        }
+    }
+    return d + 1
+}
+
+// Each lambda calls the other through the record, so they form a cycle of
+// lambdas alone, accepted because `ring` declares `diverge`. One may be
+// entered on top of the other, but neither again before a function of the
+// cycle is.
+function ring(n: Int64) -> Int64 effects { diverge } {
+    let r = Ring {
+        first = function(r: Ring, k: Int64) -> Int64 {
+            if k <= 0 { 0 } else { 1 + r.second(r, k - 1) }
+        },
+        second = function(r: Ring, k: Int64) -> Int64 {
+            if k <= 0 { 0 } else { 1 + r.first(r, k - 1) }
+        },
+    }
+    return r.first(r, n)
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, diverge } {
+    let leaf = Tree { children = [] }
+    let t = Tree { children = [leaf, Tree { children = [leaf, Tree { children = [leaf] }] }] }
+    console.write(to_text(size(t)) + " " + to_text(leaves(t)) + " " + to_text(ring(1)) + "\n")
+    if mode == 1 {
+        console.write(to_text(ring(2)) + "\n")
+    }
+    return 0
+}

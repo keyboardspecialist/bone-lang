@@ -1,0 +1,18 @@
+changed public enum dispatch.cli::InputError
+  variant added: unknown_order(position: Int64, text: Text)
+changed public record dispatch.cli::Request (documentation)
+  field added: credits: Map<Text, Int64>
+added public function dispatch.cli::apply_credits
+changed public function dispatch.cli::explain_input (body)
+changed public function dispatch.cli::launch (body)
+changed public function dispatch.cli::parse_parcel (body)
+changed public function dispatch.cli::parse_request (body, documentation)
+  ensures added: all (id, cents) in result.credits { cents > 0 && any o in result.orders { o.id == id } }
+  contract: guarantees more / demands less (compatible for callers)
+added function dispatch.cli::read_flags
+added function dispatch.cli::read_tariff
+
+summary
+  public API: 1 added, 0 removed, 2 changed in signature or shape
+  contracts: 1 compatible, 0 may break callers, 0 unknown
+  behavior: unknown (not analyzed)

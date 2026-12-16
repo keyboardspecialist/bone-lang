@@ -1,0 +1,10 @@
+module programs.range_patterns_rejected.covered_closed
+
+function f(value: Int64) -> Int64 effects { pure } {
+    return match value {
+        0 ..= 4 => 1
+        5 ..= 9 => 2
+        3 .. 10 => 3
+        _ => 0
+    }
+}

@@ -1,0 +1,73 @@
+// What the guard of an arm and the body of a quantifier may not do: they
+// are checked as contract predicates, by the effect checker.
+module programs.contracts_rejected.guards
+
+record Counter { value: Int64 }
+
+function bump(counter: inout Counter) -> Int64 effects { pure } {
+    counter.value += 1
+    return counter.value
+}
+
+function noisy(x: Int64) -> Int64 effects { panic } {
+    if x < 0 { panic "negative" }
+    return x
+}
+
+function checked(x: Int64) -> Int64 effects { fails<Text> } {
+    if x < 0 { fail "negative" }
+    return x
+}
+
+function guards(x: Int64, xs: List<Int64>) -> Int64 effects { panic, fails<Text>, diverge } {
+    let a = match x {
+        0 if noisy(x) > 0 => 1
+        1 if {
+            var counter = Counter { value = x }
+            counter.value = 2
+            counter.value += 1
+            bump(inout counter) > 0
+        } => 2
+        2 if {
+            if x > 1 { unreachable }
+            require x > 4 else { unreachable }
+            true
+        } => 3
+        3 if {
+            let some(y) = Option.some(x) else { unreachable }
+            y > 0
+        } => 4
+        _ => 0
+    }
+    let b = try checked(x) recover {
+        _: Text if noisy(x) > 0 => 1
+        _: Text => 0
+    }
+    return a + b
+}
+
+function quantifiers(xs: List<Int64>) -> Bool effects { panic } {
+    let some = any x in xs { noisy(x) > 0 }
+    let every = all x in xs {
+        var counter = Counter { value = x }
+        bump(inout counter) > 0 && all y in xs { noisy(y) > 0 }
+    }
+    let total = sum x in xs { if x > 0 { unreachable }
+        x }
+    let counted = count x in xs { match x {
+        0 if all y in xs { noisy(y) > 0 } => true
+        _ => false
+    } }
+    return some && every && total + counted > 0
+}
+
+function measured(xs: List<Int64>) -> Bool effects { panic }
+requires { all x in xs { noisy(x) > 0 } }
+{
+    return true
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

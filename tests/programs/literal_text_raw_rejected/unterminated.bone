@@ -1,0 +1,5 @@
+module programs.literal_text_raw_rejected.unterminated
+
+function f() -> Text effects { pure } {
+    return R"x(text)"
+}

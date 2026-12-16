@@ -445,6 +445,11 @@ static void bone_package_relocate_items(
         item->trait_name = bone_relocate_optional_span(item->trait_name, base);
         item->implementation_type = bone_relocate_id(item->implementation_type, offsets.types);
         item->first_trait_method = bone_relocate_id(item->first_trait_method, offsets.trait_methods);
+        if (item->is_lambda) {
+            item->lambda_owner += offsets.items;
+            item->lambda_expression = bone_relocate_id(
+                item->lambda_expression, offsets.expressions);
+        }
     }
     (void)local;
 }
@@ -552,6 +557,10 @@ static void bone_package_relocate_expressions(
                     expression->as.old_expression, offsets.expressions
                 );
                 break;
+            case BONE_EXPR_LAMBDA:
+                expression->as.lambda_item = bone_relocate_id(
+                    expression->as.lambda_item, offsets.items);
+                break;
             case BONE_EXPR_COLLECTION:
                 expression->as.collection.first_element = bone_relocate_id(
                     expression->as.collection.first_element, offsets.arguments
@@ -613,8 +622,12 @@ static void bone_package_relocate_arenas(BoneSyntaxTree *tree, BoneArenaOffsets 
         entry->span = bone_relocate_span(entry->span, base);
         entry->next = bone_relocate_id(entry->next, o.statements);
         if (entry->kind == BONE_STATEMENT_LET || entry->kind == BONE_STATEMENT_VAR) {
-            entry->as.let_statement.name = bone_relocate_span(
+            entry->as.let_statement.name = bone_relocate_optional_span(
                 entry->as.let_statement.name, base);
+            entry->as.let_statement.pattern = bone_relocate_id(
+                entry->as.let_statement.pattern, o.patterns);
+            entry->as.let_statement.else_block = bone_relocate_id(
+                entry->as.let_statement.else_block, o.expressions);
             entry->as.let_statement.value = bone_relocate_id(
                 entry->as.let_statement.value, o.expressions
             );

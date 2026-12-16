@@ -1,0 +1,96 @@
+module dispatch.change_tests
+
+use dispatch.cli.explain_pricing
+use dispatch.geo.Zone
+use dispatch.geo.point
+use dispatch.parcels.Grams
+use dispatch.parcels.Liters
+use dispatch.parcels.Order
+use dispatch.parcels.Parcel
+use dispatch.parcels.Priority
+use dispatch.pricing.PricingError
+use dispatch.pricing.Quote
+use dispatch.pricing.check_service
+use dispatch.pricing.quote
+use dispatch.pricing.quote_all
+use dispatch.pricing.same_day_served
+use dispatch.pricing.standard_tariff
+use dispatch.time.window
+
+function send(id: Text, order: Text, x: Int64, priority: Priority) -> Parcel
+effects { pure }
+requires { x >= 0 && x <= 500 }
+{
+    return Parcel { id = id, order = order, weight = Grams(1000), volume = Liters(2), priority = priority, destination = point(x, 100), window = window(600, 900), fragile = false, signature = false }
+}
+
+test "same-day goes to every zone but the remote one" {
+    same_day_served(Zone.central) && same_day_served(Zone.inner) && same_day_served(Zone.outer) && !same_day_served(Zone.remote)
+}
+
+test "a same-day parcel to the remote zone is refused, others are not" {
+    let depot = point(100, 100)
+    let refused = try check_service(depot, send("p1", "o1", 301, Priority.same_day)) recover {
+        () => false
+        same_day_out_of_area(order, parcel, zone) => order == "o1" && parcel == "p1" && zone == Zone.remote
+        PricingError => false
+    }
+    let edge = try check_service(depot, send("p2", "o1", 300, Priority.same_day)) recover {
+        () => true
+        PricingError => false
+    }
+    let express = try check_service(depot, send("p3", "o1", 400, Priority.express)) recover {
+        () => true
+        PricingError => false
+    }
+    refused && edge && express
+}
+
+test "an order with a same-day parcel to the remote zone cannot be priced" {
+    let order = Order { id = "o7", customer = "c", parcels = [send("a", "o7", 110, Priority.same_day), send("b", "o7", 450, Priority.same_day)] }
+    try quote(standard_tariff(), point(100, 100), order) recover {
+        q: Quote => false
+        same_day_out_of_area(o, parcel, zone) => o == "o7" && parcel == "b" && zone == Zone.remote
+        PricingError => false
+    }
+}
+
+test "an empty order is still refused as empty" {
+    let none: List<Parcel> = []
+    try quote(standard_tariff(), point(100, 100), Order { id = "o1", customer = "c", parcels = none }) recover {
+        q: Quote => false
+        empty_order(id) => id == "o1"
+        PricingError => false
+    }
+}
+
+test "orders that can be served are priced as before" {
+    let order = Order { id = "o1", customer = "c", parcels = [send("a", "o1", 110, Priority.same_day), send("b", "o1", 450, Priority.express)] }
+    let price = try quote(standard_tariff(), point(100, 100), order)
+    price.value.lines[0].total == 450 + 800 && price.value.lines[1].total == 1500 + 750 && price.value.subtotal == 3500 && price.value.discount == 175 && price.value.fuel == 266 && price.value.total == 3590
+}
+
+test "all orders are quoted in turn, or the first that cannot be" {
+    let depot = point(100, 100)
+    let good = Order { id = "o1", customer = "c", parcels = [send("a", "o1", 110, Priority.standard)] }
+    let far = Order { id = "o2", customer = "c", parcels = [send("b", "o2", 450, Priority.same_day)] }
+    let empty = Order { id = "o3", customer = "c", parcels = [] }
+    let quotes = try quote_all(standard_tariff(), depot, [good, good])
+    let first_bad = try quote_all(standard_tariff(), depot, [good, far, empty]) recover {
+        q: List<Quote> => false
+        same_day_out_of_area(order, parcel, zone) => order == "o2" && parcel == "b"
+        PricingError => false
+    }
+    let empty_first = try quote_all(standard_tariff(), depot, [empty, far]) recover {
+        q: List<Quote> => false
+        empty_order(id) => id == "o3"
+        PricingError => false
+    }
+    let none: List<Order> = []
+    let nothing = try quote_all(standard_tariff(), depot, none)
+    length(quotes) == 2 && quotes[0].value.total == 500 && first_bad && empty_first && length(nothing) == 0
+}
+
+test "pricing errors are explained" {
+    explain_pricing(PricingError.same_day_out_of_area("o2", "b", Zone.remote)) == "parcel b of order o2 cannot go same-day to the remote zone" && explain_pricing(PricingError.empty_order("o3")) == "order o3 cannot be priced" && explain_pricing(PricingError.credit_too_large(901, 900)) == "a credit of 9.01 is more than the total of 9.00"
+}

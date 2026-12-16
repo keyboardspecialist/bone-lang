@@ -1,0 +1,47 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "hexadecimal",
+      "args": ["[0x00, 0x61]"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "2 97\n"
+    },
+    {
+      "name": "decimal_and_empty_spacing",
+      "args": ["[1,255, 7]"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "3 263\n"
+    },
+    {
+      "name": "empty",
+      "args": ["[]"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "0 0\n"
+    },
+    {
+      "name": "byte_too_big",
+      "args": ["[0x100]"],
+      "status": 2,
+      "stderr": "bone: argument 1 ('[0x100]') for 'data: Bytes': the number at offset 1 is not a byte (0 to 255)\n",
+      "stdout": ""
+    },
+    {
+      "name": "negative_byte",
+      "args": ["[-1]"],
+      "status": 2,
+      "stderr": "bone: argument 1 ('[-1]') for 'data: Bytes': the number at offset 1 is not a byte (0 to 255)\n",
+      "stdout": ""
+    },
+    {
+      "name": "not_a_list",
+      "args": ["0x61"],
+      "status": 2,
+      "stderr": "bone: argument 1 ('0x61') for 'data: Bytes': expected '[' at offset 0\n",
+      "stdout": ""
+    }
+  ]
+}

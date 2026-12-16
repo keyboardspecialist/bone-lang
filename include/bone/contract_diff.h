@@ -22,9 +22,12 @@
  * - source: BONE_DIFF_SOURCE_ALL follows an added declaration by its source,
  *   and a changed one whose implementation, documentation or comments changed
  *   by its changed lines. BONE_DIFF_SOURCE_WHERE_NEEDED leaves out the changed
- *   lines of a function when all that the facet lines do not spell out is its
- *   body, and the body was seen to honor its contract and to behave as the
- *   old one did; without behavior it is the same as BONE_DIFF_SOURCE_ALL;
+ *   lines of a function's body when the body was seen to behave as the old
+ *   one did without newly breaking a contract (showing its changed
+ *   documentation alone), and leaves out the whole entry of such a function
+ *   when it broke no contract and nothing else about it changed: the summary
+ *   names it. Without behavior it is the same as BONE_DIFF_SOURCE_ALL.
+ *   BONE_DIFF_SOURCE_NONE prints no source and leaves out the same entries;
  * - behavior, opened on the programs the two indexes were built from: when
  *   any declaration differs, a changed or added function is run in the new
  *   version on generated inputs with its contracts checked (`contract
@@ -58,8 +61,11 @@ bool bone_contract_diff_render(
 
 /*
  * Appends the facet lines `bone diff` prints under a "changed" entry for one
- * declaration of old_index compared with one of new_index, without the entry
- * header, the contract check, behavior and source lines or the summary. Returns false only when memory runs out.
+ * declaration of old_index compared with one of new_index, followed by a
+ * `changed:` line naming what the entry header would put in parentheses
+ * (body, documentation, comments), without the header, the contract check,
+ * behavior and source lines or the summary. Returns false only when memory
+ * runs out.
  */
 bool bone_contract_diff_render_declaration(
     BoneText *out,

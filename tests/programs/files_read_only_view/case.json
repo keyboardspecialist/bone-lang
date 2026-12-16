@@ -1,0 +1,12 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "view",
+      "dirs": {"out": "tree"},
+      "written": {"out/c.txt": "three\nfour\n", "out/d/e.txt": "five\n"},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

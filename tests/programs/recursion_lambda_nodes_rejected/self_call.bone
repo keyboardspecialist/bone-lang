@@ -1,0 +1,18 @@
+module programs.recursion_lambda_nodes_rejected.self_call
+
+/// The lambda calls itself through the record it is given. Only the lambda
+/// runs, so the measure of `f` would never be checked: a cycle of lambdas
+/// alone, reported at `f`, which contains it.
+record Box {
+    run: function(Box, Int64) -> Int64 effects { pure },
+}
+
+function f(n: Int64) -> Int64 effects { pure } decreases { n } {
+    let l = Box { run = function(x: Box, k: Int64) -> Int64 { x.run(x, k) } }
+    return l.run(l, n)
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return f(5)
+}

@@ -7,8 +7,9 @@ name's total in the order the names first appear, then the overall total and
 the names in alphabetical order.
 
 It shows text operations (`+`, `length`, `to_text`, `to_int`, ordering with
-`<`), a `List` and a `Map`, `for` loops, quantifiers in contracts, and a
-`fails<LedgerError>` path for bad input that the entry point recovers from.
+`<`), a `List` and a `Map`, `for` loops, a lambda passed to `sort_by`,
+quantifiers in contracts, and a `fails<LedgerError>` path for bad input that
+the entry point recovers from.
 
 - `book.bone` holds the ledger logic: parsing, totals, formatting, the report.
   Every function is pure except the two parsers, which can fail.
@@ -111,7 +112,7 @@ effects { pure }
 ensures {
     length(result) <= length(entries)
     all entry in entries { get(result, entry.name) != Option.none }
-    sum(_, total) in result { total } == sum entry in entries { entry.amount }
+    sum (_, total) in result { total } == sum entry in entries { entry.amount }
 }
 ```
 

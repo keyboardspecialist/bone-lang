@@ -1,0 +1,160 @@
+// What a contract or refinement predicate may not do.
+module programs.contracts_rejected.predicates
+
+capability Console {
+    function write(text: Text) -> () effects { panic }
+    function size() -> Int64 effects { pure }
+}
+
+record Counter { value: Int64 }
+
+function bump(counter: inout Counter) -> Int64 effects { pure } {
+    counter.value += 1
+    return counter.value
+}
+
+function noisy(x: Int64) -> Int64 effects { panic } {
+    if x < 0 { panic "negative" }
+    return x
+}
+
+function checked(x: Int64) -> Int64 effects { fails<Text> } {
+    if x < 0 { fail "negative" }
+    return x
+}
+
+type Small = refined Int64 where noisy(self) < 10 fails "too big"
+
+type Tiny = refined Int64 where { var n = self
+    n < 3 } fails "too big"
+
+function loops(xs: List<Int64>) -> Bool
+effects { pure }
+requires {
+    {
+        var total = 0
+        total += length(xs)
+        total = total + 1
+        total >= 0
+    }
+}
+{
+    return true
+}
+
+function statements(x: Int64) -> Int64
+effects { pure }
+ensures {
+    {
+        let some(y) = Option.some(result) else { unreachable }
+        y == x
+    }
+}
+{
+    return x
+}
+
+function calls(x: Int64, counter: Counter) -> Int64
+effects { pure }
+requires { noisy(x) > 0 }
+ensures { result == old(x) }
+{
+    return x
+}
+
+function writes(x: Int64, counter: Counter) -> Int64
+effects { pure }
+requires {
+    {
+        var copy = counter
+        bump(inout copy) > 0
+    }
+}
+{
+    return x
+}
+
+function operations(console: borrow capability Console) -> Int64
+effects { panic }
+requires { console.size() >= 0, { console.write("x")
+    true } }
+{
+    return 0
+}
+
+function measured(n: Int64) -> Int64
+effects { panic }
+decreases { noisy(n) }
+{
+    if n <= 0 { return 0 }
+    return measured(n - 1)
+}
+
+function guarded(x: Int64) -> Int64
+effects { fails<Text> }
+fails { "big" when noisy(x) > 10 }
+{
+    if x > 10 { fail "big" }
+    return x
+}
+
+function early(x: Int64) -> Bool
+effects { pure }
+requires {
+    {
+        if x > 100 { unreachable }
+        x >= 0
+    }
+}
+{
+    return true
+}
+
+function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 effects { E } {
+    return f(x)
+}
+
+function double(x: Int64) -> Int64 effects { pure } {
+    return x * 2
+}
+
+trait Measure {
+    function measure(self: Self) -> Int64 effects { pure }
+    function loud(self: Self) -> Int64 effects { panic }
+}
+
+record Box { content: Int64 }
+
+implementation Measure for Box {
+    function measure(self: Self) -> Int64 effects { pure } { self.content }
+    function loud(self: Self) -> Int64 effects { panic } {
+        if self.content < 0 { panic "negative" }
+        self.content
+    }
+}
+
+enum Shape { dot, line(length: Int64) }
+
+type Meters = distinct Int64
+
+function callbacks(f: function(Int64) -> Int64 effects { pure }, g: function(Int64) -> Int64 effects { panic },
+    box: Box, x: Int64) -> Int64
+effects { panic }
+requires {
+    apply(double, x) == x * 2,
+    apply(noisy, x) >= 0,
+    f(x) >= 0,
+    g(x) >= 0,
+    box.measure() >= 0,
+    box.loud() >= 0,
+    Shape.line(x) != Shape.dot,
+    Meters(x) == Meters(x),
+}
+{
+    return x
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

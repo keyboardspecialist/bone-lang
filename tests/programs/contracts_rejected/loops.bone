@@ -1,0 +1,111 @@
+// Loops that need a measure, and what a loop invariant or measure may not do.
+module programs.contracts_rejected.loops
+
+capability Clock {
+    function tick() -> Int64 effects { pure } {
+        var n = 0
+        while n < 3 { n += 1 }
+        n
+    }
+    function wait() -> Int64 effects { diverge } {
+        var n = 0
+        while n < 3 { n += 1 }
+        n
+    }
+}
+
+trait Steps {
+    function steps(self: Self) -> Int64 effects { pure }
+}
+
+record Walker { length: Int64 }
+
+implementation Steps for Walker {
+    function steps(self: Self) -> Int64 effects { pure } {
+        var n = 0
+        loop {
+            if n >= self.length { break }
+            n += 1
+        }
+        n
+    }
+}
+
+function noisy(x: Int64) -> Int64 effects { panic } {
+    if x < 0 { panic "negative" }
+    return x
+}
+
+function forever() -> Int64 effects { diverge } {
+    var n = 0
+    while true { n += 1 }
+    return n
+}
+
+function counts(limit: Int64) -> Int64 effects { pure } {
+    var n = 0
+    while n < limit { n += 1 }
+    return n
+}
+
+function inferred(limit: Int64) -> Int64 {
+    var n = 0
+    while n < limit { n += 1 }
+    return n + forever()
+}
+
+function exits(limit: Int64) -> Int64 effects { pure } {
+    while limit > 0 { return 1 }
+    loop { break }
+    return 0
+    while true {}
+}
+
+function continues(limit: Int64) -> Int64 effects { pure } {
+    var n = 0
+    while n < limit {
+        n += 1
+        if n > 2 { continue }
+        return n
+    }
+    return n
+}
+
+function nested(limit: Int64) -> Int64 effects { pure } {
+    var n = 0
+    var m = 0
+    while n < limit decreases { limit - n } {
+        while m < n { m += 1 }
+        n += 1
+    }
+    let f = function(k: Int64) -> Int64 effects { pure } {
+        var i = 0
+        loop { i += 1
+            if i > k { break } }
+        i
+    }
+    return m + f(n)
+}
+
+function specified(limit: Int64) -> Int64 effects { panic } {
+    var n = 0
+    while n < limit invariant { noisy(n) >= 0, { var k = n
+        k >= 0 } } decreases { noisy(limit - n) } {
+        n += 1
+    }
+    while n > 0 invariant { {
+        if n > limit { unreachable }
+        n >= 0
+    } } decreases { {
+        require n > 0 else { unreachable }
+        n
+    } } {
+        n -= 1
+    }
+    return n
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

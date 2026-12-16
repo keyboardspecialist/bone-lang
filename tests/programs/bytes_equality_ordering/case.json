@@ -1,0 +1,10 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "compare",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

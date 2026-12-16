@@ -1,0 +1,14 @@
+module memory.text_build
+
+/// `count` appends to a text variable.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var out = ""
+    for index in 0 .. count {
+        out += "line-item "
+        out += "\n"
+    }
+    console.write(to_text(length(out)) + "\n")
+    return 0
+}

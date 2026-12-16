@@ -1,0 +1,90 @@
+module programs.bytes_leb128
+
+// LEB128, the variable-length integers of the WebAssembly binary format:
+// seven bits per byte, low bits first, the high bit set on every byte but the
+// last.
+
+/// Appends value as unsigned LEB128.
+function put_unsigned(out: inout Bytes, value: Int64) -> () effects { pure }
+requires { value >= 0 }
+{
+    var rest = value
+    loop decreases { rest } {
+        let low = rest % 128
+        rest = rest / 128
+        if rest == 0 {
+            out += [low]
+            break
+        }
+        out += [low + 0x80]
+    }
+}
+
+/// Appends value as signed LEB128.
+function put_signed(out: inout Bytes, value: Int64) -> () effects { pure } {
+    var rest = value
+    var more = true
+    var steps = 0
+    while more decreases { 10 - steps } {
+        // The low seven bits, as a byte, whatever the sign.
+        var low = rest % 128
+        if low < 0 { low += 128 }
+        rest = (rest - low) / 128
+        more = !((rest == 0 && low < 0x40) || (rest == -1 && low >= 0x40))
+        out += [if more { low + 0x80 } else { low }]
+        steps += 1
+    }
+}
+
+record Read { value: Int64, next: Int64 }
+
+/// The unsigned value at offset and the offset after it.
+function read_unsigned(bytes: Bytes, offset: Int64) -> Read effects { pure } {
+    var value = 0
+    var scale = 1
+    var at = offset
+    while at < length(bytes) decreases { length(bytes) - at } {
+        let byte = bytes[at]
+        at += 1
+        value += (byte % 128) * scale
+        if byte < 0x80 { return Read { value = value, next = at } }
+        scale *= 128
+    }
+    return Read { value = value, next = at }
+}
+
+function hex(bytes: Bytes) -> Text effects { pure } {
+    var out = ""
+    for i in 0 .. length(bytes) {
+        if i > 0 { out += " " }
+        if bytes[i] < 16 { out += "0" }
+        out += to_text_base(bytes[i], 16)
+    }
+    return out
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    var out: Bytes = [0x00, 0x61, 0x73, 0x6d]
+    put_unsigned(inout out, 0)
+    put_unsigned(inout out, 127)
+    put_unsigned(inout out, 128)
+    put_unsigned(inout out, 624485)
+    console.write(hex(out) + "\n")
+    var signed: Bytes = []
+    put_signed(inout signed, 2)
+    put_signed(inout signed, -2)
+    put_signed(inout signed, 63)
+    put_signed(inout signed, -64)
+    put_signed(inout signed, 64)
+    put_signed(inout signed, -123456)
+    console.write(hex(signed) + "\n")
+    var offset = 4
+    var values = ""
+    while offset < length(out) decreases { length(out) - offset } {
+        let read = read_unsigned(out, offset)
+        values += to_text(read.value) + " "
+        offset = read.next
+    }
+    console.write(values + "\n")
+}

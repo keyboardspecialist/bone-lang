@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "decimal_argument",
+      "args": ["32"],
+      "status": 0,
+      "stdout": "0 255 65535\n9223372036854775807\n-9223372036854775808\n20 256\nunreachable end local.get minus one local.get\n",
+      "stderr": ""
+    },
+    {
+      "name": "hexadecimal_argument",
+      "args": ["0x0b"],
+      "status": 0,
+      "stdout": "0 255 65535\n9223372036854775807\n-9223372036854775808\n20 256\nunreachable end local.get minus one end\n",
+      "stderr": ""
+    }
+  ]
+}

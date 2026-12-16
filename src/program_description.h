@@ -44,6 +44,8 @@ typedef enum {
     BONE_DESCRIBED_OTHER,
     /* A function type, which no argument can give either. */
     BONE_DESCRIBED_FUNCTION,
+    /* The prelude's Bytes. */
+    BONE_DESCRIBED_BYTES,
 } BoneDescribedKind;
 
 /* A field, element or parameter: a name (NULL for an element) and a type. */

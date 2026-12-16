@@ -1,0 +1,23 @@
+module programs.memory_map_remove_churn
+
+// Removes a key from a 1,000-entry map and puts it back, over and over:
+// every `remove` returns a new map, and the old one is released when the
+// variable is assigned.
+
+@entry
+public function main(console: capability Console, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var counts: Map<Int64, Int64> = [:]
+    for key in 0 .. 1000 {
+        counts[key] = key
+    }
+    for round in 0 .. rounds {
+        let key = round % 1000
+        let value = counts[key]
+        counts = remove(counts, key)
+        counts[key] = value + 1
+    }
+    console.write(to_text(length(counts)) + " " + to_text(sum (key, value) in counts { value })
+        + "\n")
+    return 0
+}

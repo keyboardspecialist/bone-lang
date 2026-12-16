@@ -1,16 +1,21 @@
 module programs.control_block_value_trailing_statement
 
-function g(a: Int64) -> Int64 effects { pure } {
-    return a + 1
+/// A call whose value may be dropped: it changes `calls`.
+function g(calls: inout Int64, a: Int64) -> Int64 effects { pure } {
+    let next = a + 1
+    calls += 1
+    return next
 }
 
 function ends_in_let(a: Int64) -> () effects { pure } {
-    g(a)
+    var calls = 0
+    g(inout calls, a)
     let y = 1
 }
 
 function ends_in_var(a: Int64) -> () effects { pure } {
-    g(a)
+    var calls = 0
+    g(inout calls, a)
     var y = a
 }
 
@@ -18,43 +23,44 @@ function ends_in_var(a: Int64) -> () effects { pure } {
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     ends_in_let(a)
     ends_in_var(b)
+    var calls = 0
     var count = 0
     let after_let = {
-        g(a)
+        g(inout calls, a)
         let y = 2
     }
     let after_var = {
-        g(b)
+        g(inout calls, b)
         var z = 3
     }
     let after_assignment = {
-        g(a)
-        count = g(a)
+        g(inout calls, a)
+        count = g(inout calls, a)
     }
     let after_loop = {
-        g(a)
+        g(inout calls, a)
         while count < b decreases { b - count } {
             count += 1
         }
     }
     let nested = {
-        g(a)
+        g(inout calls, a)
         {
-            g(b)
+            g(inout calls, b)
             let w = 4
         }
     }
     let inner_value = {
         let outer = 5
         {
-            let x = g(a)
+            let x = g(inout calls, a)
             x * 10
         }
     }
     if after_let == () && after_var == () && after_assignment == () && after_loop == ()
-    && nested == () {
-        return inner_value + count
-    } else {
+        && nested == () {
+            return inner_value + count
+        } else {
         return 0
     }
 }

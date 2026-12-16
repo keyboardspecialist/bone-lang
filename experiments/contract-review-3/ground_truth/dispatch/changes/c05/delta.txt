@@ -1,0 +1,112 @@
+added function dispatch.tracking::append_event
+  contract honored: on 213 inputs (13 from the tests)
++/// Adds event at the end of the events of parcel id, starting its list when
++/// it has none, so that every change to the history is made in one place
++/// and the events of a parcel stay in time order. The other parcels keep
++/// their events.
++function append_event(history: inout History, id: Text, event: Event) -> ()
++effects { fails<TrackingError> }
++ensures {
++    last_of(history.value[id]) == event
++    length(history.value) == length(old(history).value) || get(old(history).value, id) == Option.none
++}
++{
++    var events = history.value
++    var past: List<Event> = []
++    match get(events, id) {
++        some(known) => {
++            past = known
++        }
++        none => {}
++    }
++    try check_order(id, past, event.at)
++    events[id] = past + [event]
++    history = History(events)
++}
+changed public function dispatch.tracking::attempts (body)
+  ensures added: result == count e in history.value[id] { e.status == Status.out_for_delivery }
+  ensures removed: result >= 0
+  contract: changed (unknown)
+  contract honored: on 200 generated inputs
+  behavior: same on 200 generated inputs, 33 of which returned
+added function dispatch.tracking::attempts_in
+  contract honored: on 205 inputs (5 from the tests)
++/// How many times parcel id has gone out for delivery among events.
++function attempts_in(events: List<Event>) -> Int64
++effects { pure }
++ensures { result >= 0 && result <= length(events) }
++{
++    return count e in events { e.status == Status.out_for_delivery }
++}
+added function dispatch.tracking::check_order
++/// Refuses an event of parcel id at minute at that would come before the
++/// latest of past.
++function check_order(id: Text, past: List<Event>, at: Minute) -> ()
++effects { fails<TrackingError> }
++{
++    if length(past) > 0 && at.value < last_of(past).at.value {
++        fail TrackingError.out_of_order(id, at.value)
++    }
++}
+changed public function dispatch.tracking::current_status (body)
+  ensures added: result == last_of(history.value[id]).status
+  contract: guarantees more / demands less (compatible for callers)
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: same on 201 inputs (1 from the tests), 26 of which returned
+changed public function dispatch.tracking::history_lines (body, documentation)
+  contract honored: on 200 generated inputs
+  behavior: differs on 14 of 200 generated inputs; all allowed by the contract
+    with: history = History(["p1": [Event { status = Status.out_for_delivery, at = Minute(0), note = "" }]]), id = "p1"
+    was: returned ["00:00 out-for-delivery"]
+    now: returned ["00:00 out-for-delivery 1"]
+-/// The events of parcel id as lines, `09:05 loaded`, with the note after
+-/// a dash when there is one.
++/// The events of parcel id as lines, `09:05 loaded`, with the number of
++/// the attempt after a delivery run, `10:15 out-for-delivery 2`, and the
++/// note after a dash when there is one.
+ public function history_lines(history: History, id: Text) -> List<Text>
+ effects { fails<TrackingError> }
+ ensures { length(result) == length(history.value[id]) }
+ fails { TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none }
+ {
+     var lines: List<Text> = []
++    var runs = 0
+     for event in history.value[id] {
+         var line = format_clock(event.at.value) + " " + status_name(event.status)
++        if event.status == Status.out_for_delivery {
++            runs += 1
++            line += " " + to_text(runs)
++        }
+         if event.note != "" {
+             line += " - " + event.note
+         }
+  (4 unchanged lines)
+added function dispatch.tracking::last_of
+  contract honored: on 213 inputs (13 from the tests)
++/// The latest of events, which must not be empty.
++function last_of(events: List<Event>) -> Event
++effects { pure }
++requires { length(events) > 0 }
++ensures { result == events[length(events) - 1] }
++{
++    return events[length(events) - 1]
++}
+changed public function dispatch.tracking::register (body)
+  fails added: out_of_order(_, _)
+  failure: fails more (may break callers)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: same on 202 inputs (2 from the tests), 160 of which returned
+changed public function dispatch.tracking::with_status (body)
+  ensures added: length(result) == count (_, events) in history.value { last_of(events).status == status }
+  ensures added: all id in result { last_of(history.value[id]).status == status }
+  ensures removed: length(result) <= length(history.value)
+  contract: changed (unknown)
+  contract honored: on 200 generated inputs
+  behavior: same on 200 generated inputs
+
+summary
+  contracts: 1 compatible, 0 may break callers, 2 unknown
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  honored: 9 functions honor their contracts, 1 states no ensures
+  behavior: 1 function differs (1 only where the contract is silent), 147 same, 1 not compared
+  same behavior, contract kept, not listed: dispatch.tracking::advance

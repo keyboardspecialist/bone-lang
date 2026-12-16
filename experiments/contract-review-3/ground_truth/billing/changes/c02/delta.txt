@@ -1,0 +1,158 @@
+changed public enum billing.commands::Command
+  variant added: prices(sku: Text)
+changed public function billing.commands::execute (body)
+  contract honored: on 217 inputs (17 from the tests)
+  behavior: differs on 1 of 217 inputs (17 from the tests); allowed by the contract
+    with: books = Books { customers = [:], catalog = ["WID": Product(ProductRecord { sku = "D", name = "", category = TaxCategory.standard, list_cents = Cents(1), breaks = [] })], promos = [:], policy = DiscountPolicy(PolicyRecord { tiers = [], cap =...
+    was: returned ["rejected break for WID: it must lower the price of at least 2 units"]; books = Books { customers = [:], cat...
+    now: returned ["rejected break for WID: the quantity must be from 2 to 100000"]; books = Books { customers = [:], cat...
+  (36 unchanged lines)
+                     return ["rejected break: " + explain_pricing(error)]
+                 }
+             }
+-            if quantity < 2 || quantity > 10_000 || price < 0 || price >= unit_price(product, Quantity(quantity)).value {
++            if quantity < 2 || quantity > 100_000 {
++                return ["rejected break for " + sku + ": the quantity must be from 2 to 100000"]
++            }
++            if price < 0 || price >= unit_price(product, Quantity(quantity)).value {
+                 return ["rejected break for " + sku + ": it must lower the price of at least 2 units"]
+             }
+             books.catalog[sku] = with_break(product, quantity, Cents(price))
+  (6 unchanged lines)
+             let kind = if percent { PromoKind.percent_off(BasisPoints(value)) } else { PromoKind.amount_off(Cents(value)) }
+             books.promos[code] = Promo(PromoRecord { code = code, kind = kind, min_subtotal = Cents(minimum), first_day = first, last_day = last, stackable = stackable })
+             return ["promotion " + code]
++        }
++        prices(sku) => {
++            return try find_product(books.catalog, sku) recover {
++                product: Product => price_list(product)
++                error: PricingError => ["rejected prices: " + explain_pricing(error)]
++            }
+         }
+         invoice(customer, day, lines, codes) => {
+             if day < 0 || day > 1_000_000 {
+  (112 unchanged lines)
+changed function billing.commands::invoice_command (body, documentation)
+  contract broken: on 1 of 205 inputs (5 from the tests), as before the change
+  behavior: same on 205 inputs (5 from the tests), 3 of which returned
+ /// Builds and issues customer's invoice on day, posts it, and uses any
+-/// credit the customer holds on it.
++/// credit the customer holds on it. When lines for the same SKU were
++/// combined, it says how many.
+changed function billing.commands::order_of (body, documentation)
+  behavior: differs on 147 of 204 inputs (4 from the tests); no ensures to tell them apart
+    with: lines = [("b", 1), ("b", 1)]
+    was: ...[OrderLine { sku = "b", quantity = Quantity(1) }, OrderLine { sku = "b", quantity = Quantity(1) }]
+    now: ...[OrderLine { sku = "b", quantity = Quantity(2) }]
+-/// The order of an invoice command, with quantities checked.
++/// The order of an invoice command. Lines for the same SKU are combined
++/// into one line, where the SKU first appears, so that price breaks apply to
++/// all the units of it ordered. Every quantity, and every combined
++/// quantity, must be from 1 to 100,000.
+ function order_of(lines: List<(Text, Int64)>) -> List<OrderLine>
+ effects { fails<InvoiceError> }
+ {
+-    var order: List<OrderLine> = []
++    var skus: List<Text> = []
++    var quantities: Map<Text, Int64> = [:]
+     for line in lines {
+-        if line.1 < 1 || line.1 > 10_000 {
+-            fail InvoiceError.too_large(line.1)
++        if line.1 < 1 || line.1 > 100_000 {
++            fail InvoiceError.bad_quantity(line.0, line.1)
+         }
+-        order += [OrderLine { sku = line.0, quantity = Quantity(line.1) }]
++        match get(quantities, line.0) {
++            some(earlier) => {
++                if earlier + line.1 > 100_000 {
++                    fail InvoiceError.bad_quantity(line.0, earlier + line.1)
++                }
++                quantities[line.0] = earlier + line.1
++            }
++            none => {
++                quantities[line.0] = line.1
++                skus += [line.0]
++            }
++        }
++    }
++    var order: List<OrderLine> = []
++    for sku in skus {
++        order += [OrderLine { sku = sku, quantity = Quantity(quantities[sku]) }]
+     }
+     return order
+ }
+changed public function billing.commands::parse_commands (body)
+  contract honored: on 211 inputs (11 from the tests)
+  behavior: differs on 1 of 211 inputs (11 from the tests); allowed by the contract
+    with: words = ["prices", ""]
+    was: failed with ParseError.unknown_command(1, "prices")
+    now: returned [Command.prices("")]
+  (45 unchanged lines)
+             let stackable = try choice_at(words, index + 7, "stack", "solo")
+             commands += [Command.add_promo(code, percent, value, minimum, first, last, stackable)]
+             index += 8
++        } else if word == "prices" {
++            commands += [Command.prices(try word_at(words, index + 1))]
++            index += 2
+         } else if word == "invoice" {
+             let customer = try word_at(words, index + 1)
+             let day = try number_at(words, index + 2)
+  (50 unchanged lines)
+changed public enum billing.invoices::InvoiceError
+  variant added: bad_quantity(sku: Text, quantity: Int64)
+changed public type billing.pricing::Quantity (documentation)
+  predicate was: self > 0 && self <= 10_000
+  predicate now: self > 0 && self <= 100_000
+-/// A quantity on one line of an order.
+-public type Quantity = refined Int64 where self > 0 && self <= 10_000
++/// A quantity on one line of an order: up to 100,000 units, enough for
++/// wholesale orders of small parts.
++public type Quantity = refined Int64 where self > 0 && self <= 100_000
+changed public function billing.pricing::with_break
+  requires added: min_quantity > 1 && min_quantity <= 100_000
+  requires removed: min_quantity > 1 && min_quantity <= 10_000
+  contract: changed (unknown)
+  contract honored: on 180 inputs (3 from the tests)
+  behavior: same on 146 inputs (3 from the tests)
+added public function billing.statements::price_list
+  contract honored: on 141 of 142 generated inputs; stopped on a defect on the other 1
+    with: product = Product(ProductRecord { sku = "1", name = "", category = TaxCategory.standard, list_cents = Cents(13), breaks = [PriceBreak { min_quantity = 768614336404564651, unit_cents = Cents(12) }] })
+    result: stopped: checked Int64 arithmetic overflow
++/// The price list of product: a heading with its SKU, name and tax
++/// category, then a line for the list price from one unit and a line for
++/// every price break from its quantity. Each line gives the unit price and
++/// what that many units come to; a break also gives what it takes off the
++/// list price, rounded half up to a hundredth of a percent:
++/// `  from     10       22.00          220.00  12.00% off`. A last line gives
++/// the most units one invoice line may have.
++public function price_list(product: Product) -> List<Text>
++effects { pure }
++ensures { length(result) == length(product.value.breaks) + 3 }
++{
++    let fields = product.value
++    var lines = [fields.sku + " " + fields.name + " (" + category_name(fields.category) + ")"]
++    lines += ["  from " + pad_left("1", 6) + money_column(fields.list_cents.value) + pad_left(format_cents(fields.list_cents.value), 16)]
++    for price_break in fields.breaks {
++        let unit = price_break.unit_cents.value
++        let saved = fields.list_cents.value - unit
++        let off = divide(saved * 10_000, fields.list_cents.value, Rounding.half_up)
++        var line = "  from " + pad_left(to_text(price_break.min_quantity), 6) + money_column(unit)
++        line += pad_left(format_cents(unit * price_break.min_quantity), 16) + "  " + format_cents(off) + "% off"
++        lines += [line]
++    }
++    lines += ["  at most 100000 units on one invoice line"]
++    return lines
++}
+affected function billing.tests::line
+  contract broken: on 49 of 205 inputs (5 from the tests), as before the change
+  behavior: differs on 14 of 205 inputs (5 from the tests); no ensures to tell them apart
+    with: sku = "", quantity = 10001
+    was: stopped: refined type predicate was not satisfied
+    now: returned OrderLine { sku = "", quantity = Quantity(10001) }
+
+summary
+  public API: 1 added, 0 removed, 3 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  honored: 3 functions honor their contracts, 2 break one as before, 2 state no ensures, 1 stops on a defect
+  behavior: 4 functions differ (4 only where the contract is silent), 127 same, 1 not compared
+  same behavior, contract kept, not listed: billing.commands::explain_invoice

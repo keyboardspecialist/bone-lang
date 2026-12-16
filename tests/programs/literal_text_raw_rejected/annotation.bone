@@ -1,0 +1,6 @@
+module programs.literal_text_raw_rejected.annotation
+
+@stable(R"(id)")
+function f() -> Text effects { pure } {
+    return "a"
+}

@@ -1,0 +1,14 @@
+module programs.ownership_rejected.argument_assigns_loaned
+
+function add(total: inout Int64, amount: Int64) -> () effects { pure } { total += amount }
+
+// An argument may not assign to a place its call takes as inout.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    var total = count
+    add(inout total, {
+        total = 3
+        4
+    })
+    return total
+}

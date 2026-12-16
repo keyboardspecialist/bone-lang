@@ -1,0 +1,6 @@
+check: ok
+visible tests: 42 of 42 passed
+hidden tests: 110 of 113 passed
+  failed: change_tests.bone: flags are read in either order (None)
+  failed: change_tests.bone: a request with both flags in either order reads its next parcel (unhandled failure: InputError.bad_word(27, "fragile"))
+  failed: hidden_tests.bone: a parcel is read with its flags and the index after it (None)

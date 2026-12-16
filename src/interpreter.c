@@ -53,7 +53,7 @@ void bone_value_walk_free(BoneValueWalk *walk) {
     walk->capacity = 0;
 }
 
-/* The pointers a value is made of, to tell that none is reached twice. */
+/* The nodes of a value a walk has reached. */
 typedef struct {
     const void **slots;
     size_t count;
@@ -66,6 +66,16 @@ static size_t pointer_hash(const void *pointer, size_t capacity) {
     bits *= UINT64_C(0xff51afd7ed558ccd);
     bits ^= bits >> 33;
     return (size_t)bits & (capacity - 1);
+}
+
+static bool pointer_set_has(const PointerSet *set, const void *pointer) {
+    if (set->capacity == 0) return false;
+    size_t at = pointer_hash(pointer, set->capacity);
+    while (set->slots[at] != NULL) {
+        if (set->slots[at] == pointer) return true;
+        at = (at + 1) & (set->capacity - 1);
+    }
+    return false;
 }
 
 /* False when the pointer is there already or there is no room for it. */
@@ -96,18 +106,26 @@ static bool pointer_set_add(PointerSet *set, const void *pointer) {
     return true;
 }
 
-/* Whether one node is well formed and reached for the first time; what it
-   holds is pushed to be checked in turn. */
-static bool shape_node_valid(const BoneInterpreterValue *value, PointerSet *seen,
-    BoneValueWalk *walk) {
-    if (!pointer_set_add(seen, value)
-        || (int)value->kind < 0 || value->kind > BONE_INTERPRETER_VALUE_MAP) return false;
+/* A node of a value to check, or to leave once what it holds is checked. */
+typedef struct {
+    const BoneInterpreterValue *value;
+    bool leaving;
+} ShapeStep;
+
+static bool shape_push(BoneValueWalk *walk, const BoneInterpreterValue *value) {
+    ShapeStep step = {value, false};
+    return bone_value_walk_push(walk, &step);
+}
+
+/* Whether one node is well formed; what it holds is pushed to be checked in
+   turn. */
+static bool shape_node_valid(const BoneInterpreterValue *value, BoneValueWalk *walk) {
+    if ((int)value->kind < 0 || value->kind > BONE_INTERPRETER_VALUE_BYTES) return false;
     const BoneInterpreterValue *child = NULL;
     switch (value->kind) {
         case BONE_INTERPRETER_VALUE_INVALID: return false;
         case BONE_INTERPRETER_VALUE_TEXT:
-            return value->as.text.bytes != NULL
-                && pointer_set_add(seen, value->as.text.bytes);
+        case BONE_INTERPRETER_VALUE_BYTES: return value->as.text.bytes != NULL;
         case BONE_INTERPRETER_VALUE_TUPLE:
             if (value->as.aggregate.definition != BONE_IR_NONE
                 || value->as.aggregate.variant != BONE_IR_NONE
@@ -119,8 +137,7 @@ static bool shape_node_valid(const BoneInterpreterValue *value, PointerSet *seen
             if ((value->as.aggregate.field_count == 0)
                 != (value->as.aggregate.fields == NULL)) return false;
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                const BoneInterpreterValue *field = &value->as.aggregate.fields[index];
-                if (!bone_value_walk_push(walk, &field)) return false;
+                if (!shape_push(walk, &value->as.aggregate.fields[index])) return false;
             }
             return true;
         case BONE_INTERPRETER_VALUE_DISTINCT:
@@ -142,25 +159,36 @@ static bool shape_node_valid(const BoneInterpreterValue *value, PointerSet *seen
             return value->as.collection != NULL && value->as.collection->references != 0;
         default: return true;
     }
-    return child == NULL || bone_value_walk_push(walk, &child);
+    return child == NULL || shape_push(walk, child);
 }
 
 /*
  * Whether a value given from outside the program (an entry argument or a
- * host operation's result) is a tree: well-formed nodes, none reached twice,
- * so that no part is shared or contains itself. The program's own values
- * are trees by construction.
+ * host operation's result) is well formed and contains no part of itself.
+ * Its parts may be shared, as those of a value the interpreter built are.
  */
 static bool value_shape_valid(const BoneInterpreterValue *value) {
-    PointerSet seen = {0};
-    BoneValueWalk walk = {.size = sizeof(value)};
-    bool valid = value != NULL;
-    while (valid) {
-        valid = shape_node_valid(value, &seen, &walk);
-        if (!bone_value_walk_pop(&walk, &value)) break;
-    }
+    if (value == NULL) return false;
+    /* Nodes being checked, and nodes checked with all they hold. */
+    PointerSet open = {0};
+    PointerSet done = {0};
+    BoneValueWalk walk = {.size = sizeof(ShapeStep)};
+    ShapeStep step = {value, false};
+    bool valid = true;
+    do {
+        if (step.leaving) {
+            valid = pointer_set_add(&done, step.value);
+            continue;
+        }
+        if (pointer_set_has(&done, step.value)) continue;
+        /* A node still open is one that contains itself. */
+        ShapeStep leave = {step.value, true};
+        valid = pointer_set_add(&open, step.value) && bone_value_walk_push(&walk, &leave)
+            && shape_node_valid(step.value, &walk);
+    } while (valid && bone_value_walk_pop(&walk, &step));
     bone_value_walk_free(&walk);
-    free(seen.slots);
+    free(open.slots);
+    free(done.slots);
     return valid;
 }
 
@@ -168,7 +196,73 @@ void bone_interpreter_value_init(BoneInterpreterValue *value) {
     if (value != NULL) value_clear(value);
 }
 
-/* A value whose storage is still to be released, and a block to free after it. */
+/*
+ * The blocks values share (see BoneInterpreterText): a header that counts
+ * the values referring to the block, followed by its parts or bytes.
+ */
+typedef union {
+    size_t references;
+    max_align_t align;
+} BlockHeader;
+
+static BlockHeader *block_header(const void *payload) {
+    return (BlockHeader *)(uintptr_t)((const unsigned char *)payload - sizeof(BlockHeader));
+}
+
+/* A block of `bytes` bytes, referred to once; NULL when memory runs out. */
+static void *block_new(size_t bytes, bool zeroed) {
+    if (bytes > SIZE_MAX - sizeof(BlockHeader)) return NULL;
+    BlockHeader *header = zeroed ? calloc(1, sizeof(BlockHeader) + bytes)
+        : malloc(sizeof(BlockHeader) + bytes);
+    if (header == NULL) return NULL;
+    header->references = 1;
+    return header + 1;
+}
+
+static bool block_shared(const void *payload) {
+    return payload != NULL && block_header(payload)->references > 1;
+}
+
+/* One more value refers to the block; false when the count would overflow. */
+static bool block_retain(const void *payload) {
+    if (payload == NULL) return true;
+    BlockHeader *header = block_header(payload);
+    if (header->references == SIZE_MAX) return false;
+    ++header->references;
+    return true;
+}
+
+/* One value fewer refers to the block: true when it was the last, and the
+   block is to be freed with what it holds. */
+static bool block_drop(const void *payload) {
+    return payload != NULL && --block_header(payload)->references == 0;
+}
+
+BoneInterpreterValue *bone_interpreter_parts_new(size_t count) {
+    if (count == 0 || count > SIZE_MAX / sizeof(BoneInterpreterValue)) return NULL;
+    return block_new(count * sizeof(BoneInterpreterValue), true);
+}
+
+char *bone_interpreter_text_block(size_t bytes) {
+    return block_new(bytes, false);
+}
+
+char *bone_interpreter_text_block_resize(char *bytes, size_t capacity) {
+    if (capacity > SIZE_MAX - sizeof(BlockHeader)) return NULL;
+    BlockHeader *header = realloc(block_header(bytes), sizeof(BlockHeader) + capacity);
+    return header == NULL ? NULL : (char *)(header + 1);
+}
+
+bool bone_interpreter_text_shared(const BoneInterpreterText *text) {
+    return block_shared(text->bytes);
+}
+
+void bone_interpreter_text_drop(BoneInterpreterText *text) {
+    if (block_drop(text->bytes)) free(block_header(text->bytes));
+    text->bytes = NULL;
+}
+
+/* A value whose parts are still to be released, and a block to free after it. */
 typedef struct {
     BoneInterpreterValue *value;
     void *block;
@@ -183,47 +277,48 @@ static void free_later(BoneValueWalk *walk, BoneInterpreterValue *value, void *b
     free(block);
 }
 
-/* Frees an array of values once the walk has released each of them. */
+/* Frees an array of values once the walk has released each of them; the
+   allocation to free is `block`. */
 static void free_values_later(BoneValueWalk *walk, BoneInterpreterValue *values,
-    size_t count) {
+    size_t count, void *block) {
     if (values == NULL) return;
-    FreeItem block = {NULL, values};
-    if (!bone_value_walk_push(walk, &block)) {
+    FreeItem item = {NULL, block};
+    if (!bone_value_walk_push(walk, &item)) {
         for (size_t index = 0; index < count; ++index) {
             bone_interpreter_value_free(&values[index]);
         }
-        free(values);
+        free(block);
         return;
     }
     for (size_t index = 0; index < count; ++index) free_later(walk, &values[index], NULL);
+}
+
+/* Drops a reference to a block of parts, releasing them at the last. */
+static void parts_release(BoneValueWalk *walk, BoneInterpreterValue *parts, size_t count) {
+    if (block_drop(parts)) free_values_later(walk, parts, count, block_header(parts));
 }
 
 /* Releases what a value owns directly and defers the values inside it. */
 static void value_release(BoneInterpreterValue *value, BoneValueWalk *walk) {
     switch (value->kind) {
         case BONE_INTERPRETER_VALUE_TEXT:
-            free(value->as.text.bytes);
+        case BONE_INTERPRETER_VALUE_BYTES:
+            bone_interpreter_text_drop(&value->as.text);
             break;
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
         case BONE_INTERPRETER_VALUE_ENUM:
-            free_values_later(walk, value->as.aggregate.fields,
-                value->as.aggregate.field_count);
+            parts_release(walk, value->as.aggregate.fields, value->as.aggregate.field_count);
             break;
         case BONE_INTERPRETER_VALUE_DISTINCT:
-            if (value->as.distinct.value != NULL) {
-                free_later(walk, value->as.distinct.value, value->as.distinct.value);
-            }
+            parts_release(walk, value->as.distinct.value, 1);
             break;
         case BONE_INTERPRETER_VALUE_CAPABILITY:
-            if (value->as.capability.source != NULL) {
-                free_later(walk, value->as.capability.source, value->as.capability.source);
-            }
+            parts_release(walk, value->as.capability.source, 1);
             break;
+        case BONE_INTERPRETER_VALUE_FUNCTION:
         case BONE_INTERPRETER_VALUE_BOUND_OPERATION:
-            if (value->as.callable.receiver != NULL) {
-                free_later(walk, value->as.callable.receiver, value->as.callable.receiver);
-            }
+            parts_release(walk, value->as.callable.receiver, 1);
             break;
         case BONE_INTERPRETER_VALUE_LIST:
         case BONE_INTERPRETER_VALUE_MAP: {
@@ -233,8 +328,9 @@ static void value_release(BoneInterpreterValue *value, BoneValueWalk *walk) {
             BoneInterpreterValue *items = collection->items;
             size_t count = value->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * collection->count : collection->count;
+            free(collection->index);
             free(collection);
-            free_values_later(walk, items, count);
+            free_values_later(walk, items, count, items);
             break;
         }
         default: break;
@@ -254,82 +350,141 @@ void bone_interpreter_value_free(BoneInterpreterValue *value) {
     bone_value_walk_free(&walk);
 }
 
-typedef struct {
-    BoneInterpreterValue *destination;
-    const BoneInterpreterValue *source;
-} ClonePair;
-
-/* Room for one value to be copied into, deferred until the walk reaches it. */
-static bool clone_into(BoneValueWalk *walk, BoneInterpreterValue **destination,
-    const BoneInterpreterValue *source) {
-    *destination = NULL;
-    if (source == NULL) return true;
-    *destination = calloc(1, sizeof(**destination));
-    ClonePair pair = {*destination, source};
-    return *destination != NULL && bone_value_walk_push(walk, &pair);
-}
-
-/* Copies one node; what it holds is pushed to be copied in turn. On failure
-   the destination is still a value that can be freed. */
-static bool clone_node(BoneValueWalk *walk, BoneInterpreterValue *destination,
-    const BoneInterpreterValue *source) {
-    bone_interpreter_value_init(destination);
-    switch (source->kind) {
-        case BONE_INTERPRETER_VALUE_TEXT:
-            return bone_interpreter_value_text(destination, source->as.text.bytes,
-                source->as.text.length);
+/* The block of parts a value holds, and how many; NULL when it holds none. */
+static BoneInterpreterValue *value_parts(const BoneInterpreterValue *value, size_t *count) {
+    *count = 1;
+    switch (value->kind) {
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
-        case BONE_INTERPRETER_VALUE_ENUM: {
-            size_t count = source->as.aggregate.field_count;
-            BoneInterpreterValue *fields = count == 0 ? NULL : calloc(count, sizeof(*fields));
-            if (count != 0 && fields == NULL) return false;
-            destination->kind = source->kind;
-            destination->as.aggregate = source->as.aggregate;
-            destination->as.aggregate.fields = fields;
-            for (size_t index = 0; index < count; ++index) {
-                ClonePair pair = {&fields[index], &source->as.aggregate.fields[index]};
-                if (!bone_value_walk_push(walk, &pair)) return false;
-            }
-            return true;
-        }
-        case BONE_INTERPRETER_VALUE_DISTINCT:
-            destination->kind = source->kind;
-            destination->as.distinct.definition = source->as.distinct.definition;
-            return clone_into(walk, &destination->as.distinct.value,
-                source->as.distinct.value);
-        case BONE_INTERPRETER_VALUE_CAPABILITY:
-            destination->kind = source->kind;
-            destination->as.capability = source->as.capability;
-            return clone_into(walk, &destination->as.capability.source,
-                source->as.capability.source);
+        case BONE_INTERPRETER_VALUE_ENUM:
+            *count = value->as.aggregate.field_count;
+            return value->as.aggregate.fields;
+        case BONE_INTERPRETER_VALUE_DISTINCT: return value->as.distinct.value;
+        case BONE_INTERPRETER_VALUE_CAPABILITY: return value->as.capability.source;
         case BONE_INTERPRETER_VALUE_FUNCTION:
-        case BONE_INTERPRETER_VALUE_BOUND_OPERATION:
-            destination->kind = source->kind;
-            destination->as.callable.callable = source->as.callable.callable;
-            return clone_into(walk, &destination->as.callable.receiver,
-                source->as.callable.receiver);
-        case BONE_INTERPRETER_VALUE_LIST:
-        case BONE_INTERPRETER_VALUE_MAP:
-            /* A list or map is shared, not copied; see BoneInterpreterCollection. */
-            if (source->as.collection->references == SIZE_MAX) return false;
-            *destination = *source;
-            ++destination->as.collection->references;
-            return true;
+        case BONE_INTERPRETER_VALUE_BOUND_OPERATION: return value->as.callable.receiver;
         default:
-            *destination = *source;
-            return true;
+            *count = 0;
+            return NULL;
+    }
+}
+
+static void value_set_parts(BoneInterpreterValue *value, BoneInterpreterValue *parts) {
+    switch (value->kind) {
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM: value->as.aggregate.fields = parts; break;
+        case BONE_INTERPRETER_VALUE_DISTINCT: value->as.distinct.value = parts; break;
+        case BONE_INTERPRETER_VALUE_CAPABILITY: value->as.capability.source = parts; break;
+        default: value->as.callable.receiver = parts; break;
     }
 }
 
 bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
     const BoneInterpreterValue *source) {
     if (destination == NULL || source == NULL || destination == source) return false;
+    size_t count = 0;
+    bool shared = true;
+    if (source->kind == BONE_INTERPRETER_VALUE_TEXT
+        || source->kind == BONE_INTERPRETER_VALUE_BYTES) {
+        shared = block_retain(source->as.text.bytes);
+    } else if (source->kind == BONE_INTERPRETER_VALUE_LIST
+        || source->kind == BONE_INTERPRETER_VALUE_MAP) {
+        shared = source->as.collection->references != SIZE_MAX;
+        if (shared) ++source->as.collection->references;
+    } else {
+        shared = block_retain(value_parts(source, &count));
+    }
+    if (!shared) {
+        bone_interpreter_value_init(destination);
+        return false;
+    }
+    *destination = *source;
+    return true;
+}
+
+bool bone_interpreter_value_own(BoneInterpreterValue *value) {
+    if (value == NULL) return false;
+    if (value->kind == BONE_INTERPRETER_VALUE_TEXT
+        || value->kind == BONE_INTERPRETER_VALUE_BYTES) {
+        BoneInterpreterText *text = &value->as.text;
+        if (!block_shared(text->bytes)) return true;
+        char *bytes = bone_interpreter_text_block(text->length + 1);
+        if (bytes == NULL) return false;
+        memcpy(bytes, text->bytes, text->length + 1);
+        bone_interpreter_text_drop(text);
+        text->bytes = bytes;
+        text->capacity = 0;
+        return true;
+    }
+    size_t count = 0;
+    BoneInterpreterValue *parts = value_parts(value, &count);
+    if (!block_shared(parts)) return true;
+    BoneInterpreterValue *own = bone_interpreter_parts_new(count);
+    if (own == NULL) return false;
+    for (size_t index = 0; index < count; ++index) {
+        if (!bone_interpreter_value_clone(&own[index], &parts[index])) {
+            for (size_t made = 0; made < index; ++made) bone_interpreter_value_free(&own[made]);
+            free(block_header(own));
+            return false;
+        }
+    }
+    (void)block_drop(parts);
+    value_set_parts(value, own);
+    return true;
+}
+
+typedef struct {
+    BoneInterpreterValue *destination;
+    const BoneInterpreterValue *source;
+} ClonePair;
+
+/* Copies one node of a borrowed value into blocks of its own; what it holds
+   is pushed to be copied in turn. On failure the destination is still a
+   value that can be freed. */
+static bool import_node(BoneValueWalk *walk, BoneInterpreterValue *destination,
+    const BoneInterpreterValue *source) {
+    bone_interpreter_value_init(destination);
+    switch (source->kind) {
+        case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
+            if (!bone_interpreter_value_text(destination, source->as.text.bytes,
+                    source->as.text.length)) return false;
+            destination->kind = source->kind;
+            return true;
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP:
+            /* The storage of a list or map is shared as it is. */
+            return bone_interpreter_value_clone(destination, source);
+        default: break;
+    }
+    size_t count = 0;
+    const BoneInterpreterValue *parts = value_parts(source, &count);
+    *destination = *source;
+    if (parts == NULL) return true;
+    BoneInterpreterValue *own = bone_interpreter_parts_new(count);
+    value_set_parts(destination, own);
+    if (own == NULL) {
+        bone_interpreter_value_init(destination);
+        return false;
+    }
+    for (size_t index = 0; index < count; ++index) {
+        ClonePair pair = {&own[index], &parts[index]};
+        if (!bone_value_walk_push(walk, &pair)) return false;
+    }
+    return true;
+}
+
+/* A value of shared blocks equal to a borrowed one, which may be made of any
+   memory. Its parts are copied, and shared parts copied once for each place
+   that refers to them. */
+static bool value_import(BoneInterpreterValue *destination,
+    const BoneInterpreterValue *source) {
     BoneValueWalk walk = {.size = sizeof(ClonePair)};
     ClonePair pair = {destination, source};
     bool copied = true;
     do {
-        copied = clone_node(&walk, pair.destination, pair.source);
+        copied = import_node(&walk, pair.destination, pair.source);
     } while (copied && bone_value_walk_pop(&walk, &pair));
     if (!copied) {
         /* What was not reached yet is still zeroed, and frees as nothing. */
@@ -338,7 +493,6 @@ bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
     bone_value_walk_free(&walk);
     return copied;
 }
-
 bool bone_interpreter_value_int64(BoneInterpreterValue *value, int64_t integer) {
     if (value == NULL) return false;
     bone_interpreter_value_init(value);
@@ -358,7 +512,7 @@ bool bone_interpreter_value_bool(BoneInterpreterValue *value, bool boolean) {
 bool bone_interpreter_value_text(BoneInterpreterValue *value,
     const char *bytes, size_t length) {
     if (value == NULL || (length != 0 && bytes == NULL) || length == SIZE_MAX) return false;
-    char *copy = malloc(length + 1);
+    char *copy = bone_interpreter_text_block(length + 1);
     if (copy == NULL) return false;
     if (length != 0) memcpy(copy, bytes, length);
     copy[length] = '\0';
@@ -385,7 +539,7 @@ bool bone_interpreter_value_option(BoneInterpreterValue *value, const BoneIr *ir
     value->as.aggregate.definition = option.definition;
     value->as.aggregate.variant = payload == NULL ? option.none : option.some;
     if (payload == NULL) return true;
-    value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
+    value->as.aggregate.fields = bone_interpreter_parts_new(1);
     if (value->as.aggregate.fields == NULL) {
         bone_interpreter_value_init(value);
         return false;
@@ -407,11 +561,9 @@ bool bone_interpreter_value_capability(BoneInterpreterValue *value,
     value->as.capability.definition = definition;
     value->as.capability.root = root;
     if (private_source == NULL) return true;
-    value->as.capability.source = malloc(sizeof(*value->as.capability.source));
+    value->as.capability.source = bone_interpreter_parts_new(1);
     if (value->as.capability.source == NULL
         || !bone_interpreter_value_clone(value->as.capability.source, private_source)) {
-        free(value->as.capability.source);
-        value->as.capability.source = NULL;
         bone_interpreter_value_free(value);
         return false;
     }
@@ -477,6 +629,18 @@ static Flow flow_new(FlowKind kind) {
     return flow;
 }
 
+/* Index of the line holding offset: the last line start at or before it. */
+static size_t bone_interpreter_line_of(const BoneIr *ir, size_t offset) {
+    size_t low = 0;
+    size_t high = ir->line_count;
+    while (low + 1 < high) {
+        size_t middle = low + (high - low) / 2;
+        if (ir->line_starts[middle] <= offset) low = middle;
+        else high = middle;
+    }
+    return low;
+}
+
 void bone_interpreter_diagnostic_locate(const BoneIr *ir, BoneSpan span,
     BoneInterpreterDiagnostic *diagnostic) {
     const char *file = ir != NULL ? ir->source_path : NULL;
@@ -493,7 +657,13 @@ void bone_interpreter_diagnostic_locate(const BoneIr *ir, BoneSpan span,
                 break;
             }
         }
-        if (ir->source_bytes != NULL && span.start <= ir->source_length) {
+        if (ir->line_starts != NULL && span.start <= ir->source_length) {
+            size_t line = bone_interpreter_line_of(ir, span.start);
+            size_t first = bone_interpreter_line_of(ir, file_start);
+            size_t line_start = ir->line_starts[line];
+            diagnostic->line = line - first + 1;
+            diagnostic->column = span.start - (line_start > file_start ? line_start : file_start) + 1;
+        } else if (ir->source_bytes != NULL && span.start <= ir->source_length) {
             /* Same line rules as bone_source_position: LF, CR, or CRLF. */
             size_t line_start = file_start;
             diagnostic->line = 1;
@@ -530,10 +700,28 @@ const char *bone_interpreter_host_failure_message(const BoneInterpreterHostFailu
     return message;
 }
 
+/*
+ * Where a runtime error at span is reported: span itself in the program's
+ * code, and in the prelude's the innermost call the program made that is
+ * still running, the call that entered the prelude (specification, Runtime
+ * errors).
+ */
+static BoneSpan program_span(const Interpreter *interpreter, BoneSpan span) {
+    const BoneIr *ir = interpreter->request->ir;
+    if (!bone_ir_offset_in_prelude(ir, span.start)) return span;
+    for (const Frame *frame = interpreter->frame; frame != NULL; frame = frame->parent) {
+        if (frame->called && !bone_ir_offset_in_prelude(ir, frame->call.start)) {
+            return frame->call;
+        }
+    }
+    return span;
+}
+
 void bone_interpreter_fail(Interpreter *interpreter, BoneInterpreterCode code,
     BoneSpan span, const char *format, ...) {
     BoneInterpreterDiagnostic *output = &interpreter->result->diagnostic;
     if (output->code != BONE_INTERPRETER_OK) return;
+    span = program_span(interpreter, span);
     output->code = code;
     output->call_depth = interpreter->depth;
     bone_interpreter_diagnostic_locate(interpreter->request->ir, span, output);
@@ -559,70 +747,75 @@ static bool new_value(Interpreter *interpreter, BoneSpan span) {
         span, "value node");
 }
 
-/* The nodes and text bytes of a value; false when they cannot be counted. */
-static bool value_metrics(const BoneInterpreterValue *value,
-    size_t *nodes, size_t *text_bytes) {
+/*
+ * Whether copying a borrowed value takes at most `nodes` value nodes and
+ * `text_bytes` bytes of text, counted as a tree: a part it refers to from two
+ * places is copied twice. Each is reduced by what the copy takes; the count
+ * stops at the first bound it would exceed, and `*text` tells which one.
+ */
+static bool value_fits(const BoneInterpreterValue *value, size_t *nodes,
+    size_t *text_bytes, bool *text) {
     BoneValueWalk walk = {.size = sizeof(value)};
-    bool counted = true;
+    bool fits = true;
+    *text = false;
     do {
-        if (*nodes == SIZE_MAX) {
-            counted = false;
+        if (*nodes == 0) {
+            fits = false;
             break;
         }
-        ++*nodes;
-        const BoneInterpreterValue *child = NULL;
-        switch (value->kind) {
-            case BONE_INTERPRETER_VALUE_TEXT:
-                counted = value->as.text.length <= SIZE_MAX - *text_bytes;
-                if (counted) *text_bytes += value->as.text.length;
+        --*nodes;
+        if (value->kind == BONE_INTERPRETER_VALUE_TEXT
+            || value->kind == BONE_INTERPRETER_VALUE_BYTES) {
+            if (value->as.text.length > *text_bytes) {
+                *text = true;
+                fits = false;
                 break;
-            case BONE_INTERPRETER_VALUE_TUPLE:
-            case BONE_INTERPRETER_VALUE_RECORD:
-            case BONE_INTERPRETER_VALUE_ENUM:
-                for (size_t index = 0; counted
-                    && index < value->as.aggregate.field_count; ++index) {
-                    const BoneInterpreterValue *field = &value->as.aggregate.fields[index];
-                    counted = bone_value_walk_push(&walk, &field);
-                }
-                break;
-            case BONE_INTERPRETER_VALUE_DISTINCT: child = value->as.distinct.value; break;
-            case BONE_INTERPRETER_VALUE_CAPABILITY: child = value->as.capability.source; break;
-            case BONE_INTERPRETER_VALUE_BOUND_OPERATION:
-                child = value->as.callable.receiver;
-                break;
-            default: break;
+            }
+            *text_bytes -= value->as.text.length;
+            continue;
         }
-        if (counted && child != NULL) counted = bone_value_walk_push(&walk, &child);
-    } while (counted && bone_value_walk_pop(&walk, &value));
+        size_t count = 0;
+        const BoneInterpreterValue *parts = value->kind == BONE_INTERPRETER_VALUE_LIST
+            || value->kind == BONE_INTERPRETER_VALUE_MAP ? NULL : value_parts(value, &count);
+        for (size_t index = 0; fits && parts != NULL && index < count; ++index) {
+            const BoneInterpreterValue *part = &parts[index];
+            fits = bone_value_walk_push(&walk, &part);
+        }
+    } while (fits && bone_value_walk_pop(&walk, &value));
     bone_value_walk_free(&walk);
-    return counted;
+    return fits;
 }
 
-static bool reserve_clone(Interpreter *interpreter, BoneSpan span,
-    const BoneInterpreterValue *value) {
-    size_t nodes = 0;
-    size_t bytes = 0;
-    if (!value_metrics(value, &nodes, &bytes)
-        || nodes > interpreter->request->limits.value_nodes
-            - interpreter->result->used.value_nodes) {
-        bone_interpreter_fail(interpreter, BONE_INTERPRETER_VALUE_LIMIT, span,
-            "value node limit exceeded");
+/* Copies a borrowed value for the program to hold, charging every node and
+   text byte the copy takes. */
+static bool import_runtime(Interpreter *interpreter, BoneSpan span,
+    BoneInterpreterValue *destination, const BoneInterpreterValue *source) {
+    size_t nodes = interpreter->request->limits.value_nodes
+        - interpreter->result->used.value_nodes;
+    size_t bytes = interpreter->request->limits.text_bytes
+        - interpreter->result->used.text_bytes;
+    bool text = false;
+    if (!value_fits(source, &nodes, &bytes, &text)) {
+        bone_interpreter_fail(interpreter,
+            text ? BONE_INTERPRETER_TEXT_LIMIT : BONE_INTERPRETER_VALUE_LIMIT, span,
+            text ? "text byte limit exceeded" : "value node limit exceeded");
         return false;
     }
-    if (bytes > interpreter->request->limits.text_bytes
-            - interpreter->result->used.text_bytes) {
-        bone_interpreter_fail(interpreter, BONE_INTERPRETER_TEXT_LIMIT, span,
-            "text byte limit exceeded");
+    interpreter->result->used.value_nodes = interpreter->request->limits.value_nodes - nodes;
+    interpreter->result->used.text_bytes = interpreter->request->limits.text_bytes - bytes;
+    if (!value_import(destination, source)) {
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+            "runtime value allocation failed");
         return false;
     }
-    interpreter->result->used.value_nodes += nodes;
-    interpreter->result->used.text_bytes += bytes;
     return true;
 }
 
+/* Another holder of a value the program has: it shares the value's parts and
+   counts as one value node. */
 static bool clone_runtime(Interpreter *interpreter, BoneSpan span,
     BoneInterpreterValue *destination, const BoneInterpreterValue *source) {
-    if (!reserve_clone(interpreter, span, source)) return false;
+    if (!new_value(interpreter, span)) return false;
     if (!bone_interpreter_value_clone(destination, source)) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
             "runtime value allocation failed");
@@ -671,18 +864,35 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
             && value->as.integer == pattern->integer;
     }
     if (pattern->kind == BONE_IR_PATTERN_TEXT) {
-        size_t length = strlen(pattern->text);
+        size_t length = pattern->text.length;
         return value->kind == BONE_INTERPRETER_VALUE_TEXT
             && value->as.text.length == length
             && (length == 0
-                || memcmp(value->as.text.bytes, pattern->text, length) == 0);
+                || memcmp(value->as.text.bytes, pattern->text.bytes, length) == 0);
     }
     if (pattern->kind == BONE_IR_PATTERN_BINDING) {
-        if (*leaf_count >= leaf_capacity) return -1;
-        leaves[(*leaf_count)++] = value;
+        if (pattern->slot >= leaf_capacity) return -1;
+        leaves[pattern->slot] = value;
+        ++*leaf_count;
         return 1;
     }
     if (pattern->kind == BONE_IR_PATTERN_WILDCARD) return 1;
+    if (pattern->kind == BONE_IR_PATTERN_RANGE) {
+        const BoneIrPatternChild *bounds = &ir->pattern_children[pattern->children.offset];
+        return pattern->children.count == 2 && value->kind == BONE_INTERPRETER_VALUE_INT64
+            && value->as.integer >= ir->patterns[bounds[0].pattern].integer
+            && value->as.integer <= ir->patterns[bounds[1].pattern].integer;
+    }
+    if (pattern->kind == BONE_IR_PATTERN_OR) {
+        /* The first alternative that matches binds; the rest are not tried. */
+        for (size_t index = 0; index < pattern->children.count; ++index) {
+            int matched = match_pattern(interpreter,
+                ir->pattern_children[pattern->children.offset + index].pattern,
+                value, leaves, leaf_count, leaf_capacity, depth + 1);
+            if (matched != 0) return matched;
+        }
+        return 0;
+    }
     const BoneInterpreterValue *fields = NULL;
     size_t field_count = 0;
     if (pattern->kind == BONE_IR_PATTERN_VARIANT) {
@@ -725,8 +935,8 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
 
 static void cleanup_local(Interpreter *interpreter, Frame *frame,
     BoneIrLocalId local) {
-    if (local >= interpreter->request->ir->local_count || !frame->bound[local]) return;
-    bone_interpreter_value_free(&frame->locals[local]);
+    if (local >= interpreter->request->ir->local_count) return;
+    if (frame->bound[local]) bone_interpreter_value_free(&frame->locals[local]);
     frame->bound[local] = false;
     frame->authority_roots[local] = NULL;
     frame->authority_known[local] = false;
@@ -786,11 +996,21 @@ static BoneInterpreterValue *place_field(Interpreter *interpreter,
     return &base->as.aggregate.fields[projection->field - fields.offset];
 }
 
+/*
+ * The slot a place reached through fields alone selects in a local, about to
+ * be written or moved from: each value on the way is made the only holder of
+ * its parts first. NULL, with the failure recorded, when memory runs out.
+ */
 static BoneInterpreterValue *local_place_slot(Interpreter *interpreter,
     const BoneIrPlace *place, Frame **owner) {
     BoneInterpreterValue *slot = lookup_local(interpreter, place->local, owner);
     const BoneIr *ir = interpreter->request->ir;
     for (size_t index = 0; index < place->projections.count; ++index) {
+        if (!bone_interpreter_value_own(slot)) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+                place->root_span, "runtime value allocation failed");
+            return NULL;
+        }
         slot = place_field(interpreter, slot,
             &ir->projections[place->projections.offset + index]);
     }
@@ -802,21 +1022,23 @@ static const BoneIrPlace *runtime_expression_place(const BoneIr *ir,
     return &ir->places[ir->expressions[expression].as.place];
 }
 
-static void update_place(Interpreter *interpreter, const BoneIrPlace *place,
+/* Stores a value, which is taken, in a local or a part of one; false when
+   memory ran out on the way. */
+static bool update_place(Interpreter *interpreter, const BoneIrPlace *place,
     BoneInterpreterValue *value) {
     if (place->projections.count == 0) {
         update_local(interpreter, place->local, value);
-        return;
+        return true;
     }
-    BoneInterpreterValue *slot = lookup_local(interpreter, place->local, NULL);
-    const BoneIr *ir = interpreter->request->ir;
-    for (size_t index = 0; index < place->projections.count; ++index) {
-        slot = place_field(interpreter, slot,
-            &ir->projections[place->projections.offset + index]);
+    BoneInterpreterValue *slot = local_place_slot(interpreter, place, NULL);
+    if (slot == NULL) {
+        bone_interpreter_value_free(value);
+        return false;
     }
-    if (slot->kind != BONE_INTERPRETER_VALUE_INVALID) bone_interpreter_value_free(slot);
+    bone_interpreter_value_free(slot);
     *slot = *value;
     bone_interpreter_value_init(value);
+    return true;
 }
 
 static bool charge_place_update(Interpreter *interpreter, const BoneIrPlace *place,
@@ -831,17 +1053,96 @@ static bool charge_place_update(Interpreter *interpreter, const BoneIrPlace *pla
     return true;
 }
 
+/* Mixes one more word into a hash. */
+static uint64_t hash_mix(uint64_t hash, uint64_t word) {
+    hash = (hash ^ word) * UINT64_C(0x9E3779B97F4A7C15);
+    return hash ^ (hash >> 32);
+}
+
+bool bone_interpreter_value_hash(const BoneInterpreterValue *value, uint64_t *hash) {
+    BoneValueWalk walk = {.size = sizeof(const BoneInterpreterValue *)};
+    uint64_t result = 0;
+    bool hashed = true;
+    const BoneInterpreterValue *node = value;
+    do {
+        result = hash_mix(result, (uint64_t)node->kind);
+        switch (node->kind) {
+            case BONE_INTERPRETER_VALUE_INT64:
+                result = hash_mix(result, (uint64_t)node->as.integer);
+                break;
+            case BONE_INTERPRETER_VALUE_BOOL:
+                result = hash_mix(result, node->as.boolean);
+                break;
+            case BONE_INTERPRETER_VALUE_TEXT:
+            case BONE_INTERPRETER_VALUE_BYTES: {
+                /* FNV-1a over the bytes. */
+                uint64_t bytes = UINT64_C(0xCBF29CE484222325);
+                for (size_t index = 0; index < node->as.text.length; ++index) {
+                    bytes = (bytes ^ (unsigned char)node->as.text.bytes[index])
+                        * UINT64_C(0x100000001B3);
+                }
+                result = hash_mix(result, bytes);
+                break;
+            }
+            case BONE_INTERPRETER_VALUE_TUPLE:
+            case BONE_INTERPRETER_VALUE_RECORD:
+            case BONE_INTERPRETER_VALUE_ENUM:
+                result = hash_mix(result, node->as.aggregate.variant);
+                for (size_t index = 0; hashed && index < node->as.aggregate.field_count;
+                    ++index) {
+                    const BoneInterpreterValue *part = &node->as.aggregate.fields[index];
+                    hashed = bone_value_walk_push(&walk, &part);
+                }
+                break;
+            case BONE_INTERPRETER_VALUE_DISTINCT:
+                if (node->as.distinct.value != NULL) {
+                    hashed = bone_value_walk_push(&walk, &node->as.distinct.value);
+                }
+                break;
+            case BONE_INTERPRETER_VALUE_LIST: {
+                const BoneInterpreterCollection *list = node->as.collection;
+                result = hash_mix(result, list->count);
+                for (size_t index = 0; hashed && index < list->count; ++index) {
+                    const BoneInterpreterValue *part = &list->items[index];
+                    hashed = bone_value_walk_push(&walk, &part);
+                }
+                break;
+            }
+            case BONE_INTERPRETER_VALUE_MAP: {
+                /* Equal maps hold the same keys in whatever order: the sum
+                   of the keys' hashes does not depend on the order. */
+                const BoneInterpreterCollection *map = node->as.collection;
+                uint64_t keys = 0;
+                for (size_t index = 0; hashed && index < map->count; ++index) {
+                    uint64_t key = 0;
+                    hashed = bone_interpreter_value_hash(&map->items[2 * index], &key);
+                    keys += key;
+                }
+                result = hash_mix(hash_mix(result, map->count), keys);
+                break;
+            }
+            default:
+                break;
+        }
+    } while (hashed && bone_value_walk_pop(&walk, &node));
+    bone_value_walk_free(&walk);
+    *hash = result;
+    return hashed;
+}
+
 /*
  * One step of structural equality: two values to compare, or a search of the
- * map `right` for the key of entry `index` of the map `left`, at the entry
- * `probe` places after the same position. A searching step is `trying` while
- * the comparison of the two keys runs above it on the stack.
+ * map `right` for the key of entry `index` of the map `left`, whose hash is
+ * `hash`, at the slot of the right map's index `probe` places after the first
+ * the hash points at. A searching step is `trying` while the comparison of
+ * the two keys runs above it on the stack.
  */
 typedef struct {
     const BoneInterpreterValue *left;
     const BoneInterpreterValue *right;
     size_t index;
     size_t probe;
+    uint64_t hash;
     bool search;
     bool trying;
 } EqualStep;
@@ -860,9 +1161,11 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
         case BONE_INTERPRETER_VALUE_INT64: return left->as.integer == right->as.integer;
         case BONE_INTERPRETER_VALUE_BOOL: return left->as.boolean == right->as.boolean;
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
             return left->as.text.length == right->as.text.length
-                && memcmp(left->as.text.bytes, right->as.text.bytes,
-                    left->as.text.length) == 0;
+                && (left->as.text.bytes == right->as.text.bytes
+                    || memcmp(left->as.text.bytes, right->as.text.bytes,
+                        left->as.text.length) == 0);
         case BONE_INTERPRETER_VALUE_UNIT: return true;
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
@@ -872,17 +1175,20 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
                 || left->as.aggregate.field_count != right->as.aggregate.field_count) {
                 return false;
             }
+            /* Shared parts are equal to themselves. */
+            if (left->as.aggregate.fields == right->as.aggregate.fields) return true;
             /* Pushed last to first, so they are compared first to last. */
             for (size_t index = left->as.aggregate.field_count; index-- > 0;) {
                 if (!equal_push(walk, (EqualStep){&left->as.aggregate.fields[index],
-                    &right->as.aggregate.fields[index], 0, 0, false, false},
+                    &right->as.aggregate.fields[index], 0, 0, 0, false, false},
                     supported)) return false;
             }
             return true;
         case BONE_INTERPRETER_VALUE_DISTINCT:
-            return left->as.distinct.definition == right->as.distinct.definition
-                && equal_push(walk, (EqualStep){left->as.distinct.value,
-                    right->as.distinct.value, 0, 0, false, false}, supported);
+            if (left->as.distinct.definition != right->as.distinct.definition) return false;
+            return left->as.distinct.value == right->as.distinct.value
+                || equal_push(walk, (EqualStep){left->as.distinct.value,
+                    right->as.distinct.value, 0, 0, 0, false, false}, supported);
         case BONE_INTERPRETER_VALUE_LIST: {
             const BoneInterpreterCollection *a = left->as.collection;
             const BoneInterpreterCollection *b = right->as.collection;
@@ -890,7 +1196,7 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
             if (a->count != b->count) return false;
             for (size_t index = a->count; index-- > 0;) {
                 if (!equal_push(walk, (EqualStep){&a->items[index], &b->items[index],
-                    0, 0, false, false}, supported)) return false;
+                    0, 0, 0, false, false}, supported)) return false;
             }
             return true;
         }
@@ -899,7 +1205,7 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
                in the other mean the same associations. */
             if (left->as.collection == right->as.collection) return true;
             if (left->as.collection->count != right->as.collection->count) return false;
-            return equal_push(walk, (EqualStep){left, right, 0, 0, true, false}, supported);
+            return equal_push(walk, (EqualStep){left, right, 0, 0, 0, true, false}, supported);
         default:
             *supported = false;
             return false;
@@ -908,36 +1214,50 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
 
 /* Structural equality of values of any depth, without recursing. Two maps are
    equal when they hold the same keys with equal values, in whatever order;
-   the entry at the same position is tried first, which makes maps built in
-   the same order cheap to compare. */
+   each key of the left map is looked up in the right one's index. */
 static bool value_equal(const BoneInterpreterValue *left,
-    const BoneInterpreterValue *right, bool *supported) {
+    const BoneInterpreterValue *right, bool *supported, size_t *compared, size_t bound) {
     BoneValueWalk walk = {.size = sizeof(EqualStep)};
-    EqualStep step = {left, right, 0, 0, false, false};
+    EqualStep step = {left, right, 0, 0, 0, false, false};
     bool result = equal_push(&walk, step, supported);
+    *compared = 0;
     while (result && bone_value_walk_pop(&walk, &step)) {
         bool equal = true;
+        if (!step.search && *compared == bound) {
+            /* Comparing further would exceed the budget the caller has. */
+            ++*compared;
+            result = false;
+            break;
+        }
         if (!step.search) {
+            ++*compared;
             equal = equal_node(&walk, step.left, step.right, supported);
         } else {
             const BoneInterpreterCollection *a = step.left->as.collection;
-            const BoneInterpreterCollection *b = step.right->as.collection;
-            size_t other = (step.index + step.probe) % (b->count == 0 ? 1 : b->count);
-            if (step.trying) {
+            BoneInterpreterCollection *b = step.right->as.collection;
+            if (step.index == a->count) continue;
+            if (!step.trying && step.probe == 0
+                && (!bone_interpreter_map_index(b)
+                    || !bone_interpreter_value_hash(&a->items[2 * step.index], &step.hash))) {
+                *supported = false;
+            }
+            size_t other = *supported
+                ? b->index[(step.hash + step.probe) & (b->index_size - 1)] : 0;
+            if (!*supported) {
+                equal = false;
+            } else if (step.trying) {
                 /* The keys are equal: the values must be too. */
                 equal = equal_push(&walk, (EqualStep){step.left, step.right,
-                        step.index + 1, 0, true, false}, supported)
+                        step.index + 1, 0, 0, true, false}, supported)
                     && equal_push(&walk, (EqualStep){&a->items[2 * step.index + 1],
-                        &b->items[2 * other + 1], 0, 0, false, false}, supported);
-            } else if (step.index == a->count) {
-                continue;
-            } else if (step.probe == b->count) {
+                        &b->items[2 * (other - 1) + 1], 0, 0, 0, false, false}, supported);
+            } else if (other == 0) {
                 equal = false;
             } else {
                 step.trying = true;
                 equal = equal_push(&walk, step, supported)
                     && equal_push(&walk, (EqualStep){&a->items[2 * step.index],
-                        &b->items[2 * other], 0, 0, false, false}, supported);
+                        &b->items[2 * (other - 1)], 0, 0, 0, false, false}, supported);
             }
         }
         if (!*supported) {
@@ -960,7 +1280,8 @@ static bool value_equal(const BoneInterpreterValue *left,
 
 bool bone_interpreter_values_equal(const BoneInterpreterValue *left,
     const BoneInterpreterValue *right, bool *supported) {
-    return value_equal(left, right, supported);
+    size_t compared = 0;
+    return value_equal(left, right, supported, &compared, SIZE_MAX);
 }
 
 /*
@@ -1180,6 +1501,10 @@ static bool type_check_node(Interpreter *interpreter, BoneValueWalk *checks,
                         value->as.capability.definition)
                     && capability_value_valid(ir, value, 0);
             }
+            if (definition->intrinsic == BONE_INTRINSIC_BYTES) {
+                return value->kind == BONE_INTERPRETER_VALUE_BYTES
+                    && value->as.text.bytes != NULL;
+            }
             if (definition->intrinsic == BONE_INTRINSIC_LIST
                 || definition->intrinsic == BONE_INTRINSIC_MAP) {
                 /* The elements were checked when the collection was built. */
@@ -1239,7 +1564,7 @@ static bool value_matches_type(Interpreter *interpreter,
 static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id);
 
 static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable,
-    const BoneInterpreterValue *receiver, const BoneInterpreterValue *arguments,
+    const BoneInterpreterValue *receiver, BoneInterpreterValue *arguments,
     size_t argument_count, const BoneIrTypeId *type_arguments,
     size_t type_argument_count, const BoneIrDispatchEvidence *evidence,
     size_t evidence_count, BoneInterpreterValue *receiver_writeback,
@@ -1249,30 +1574,81 @@ static bool validate_authority(Interpreter *interpreter,
     const BoneInterpreterValue *result, BoneSpan span);
 static void free_values(BoneInterpreterValue *values, size_t count);
 
+/*
+ * The per-local arrays of a frame, indexed by local. Every frame has room for
+ * every local of the program, so they are not cleared when they are made: a
+ * local's value and authority root are read only while it is bound. The
+ * arrays of frames that have ended are kept for the next frame of the run:
+ * frame_release leaves `bound`, `registered` and `authority_known` false
+ * again, since every local a frame binds is registered and cleaned up.
+ */
+struct FrameStorage {
+    FrameStorage *next;
+    BoneInterpreterValue *locals;
+    bool *bound;
+    bool *registered;
+    void **authority_roots;
+    bool *authority_known;
+    BoneIrLocalId *binding_order;
+};
+
+static void frame_storage_free(FrameStorage *storage) {
+    if (storage == NULL) return;
+    free(storage->locals);
+    free(storage->bound);
+    free(storage->registered);
+    free(storage->authority_roots);
+    free(storage->authority_known);
+    free(storage->binding_order);
+    free(storage);
+}
+
+static FrameStorage *frame_storage_new(size_t locals) {
+    FrameStorage *storage = calloc(1, sizeof(*storage));
+    if (storage == NULL) return NULL;
+    storage->locals = malloc(locals * sizeof(*storage->locals));
+    storage->bound = calloc(locals, sizeof(*storage->bound));
+    storage->registered = calloc(locals, sizeof(*storage->registered));
+    storage->authority_roots = malloc(locals * sizeof(*storage->authority_roots));
+    storage->authority_known = calloc(locals, sizeof(*storage->authority_known));
+    storage->binding_order = malloc(locals * sizeof(*storage->binding_order));
+    if (storage->locals != NULL && storage->bound != NULL && storage->registered != NULL
+        && storage->authority_roots != NULL && storage->authority_known != NULL
+        && storage->binding_order != NULL) return storage;
+    frame_storage_free(storage);
+    return NULL;
+}
+
+/* Frees the arrays kept for frames to come, at the end of a run. */
+static void frame_storage_release_spare(Interpreter *interpreter) {
+    while (interpreter->spare != NULL) {
+        FrameStorage *next = interpreter->spare->next;
+        frame_storage_free(interpreter->spare);
+        interpreter->spare = next;
+    }
+}
+
 static bool frame_allocate(Interpreter *interpreter, Frame *frame, BoneSpan span) {
     const BoneIr *ir = interpreter->request->ir;
     if (ir->local_count == 0) return true;
-    frame->locals = calloc(ir->local_count, sizeof(*frame->locals));
-    frame->bound = calloc(ir->local_count, sizeof(*frame->bound));
-    frame->registered = calloc(ir->local_count, sizeof(*frame->registered));
-    frame->authority_roots = calloc(ir->local_count,
-        sizeof(*frame->authority_roots));
-    frame->authority_known = calloc(ir->local_count,
-        sizeof(*frame->authority_known));
-    frame->binding_order = malloc(ir->local_count * sizeof(*frame->binding_order));
-    if (frame->locals != NULL && frame->bound != NULL && frame->registered != NULL
-        && frame->authority_roots != NULL && frame->authority_known != NULL
-        && frame->binding_order != NULL) return true;
-    free(frame->locals);
-    free(frame->bound);
-    free(frame->registered);
-    free(frame->authority_roots);
-    free(frame->authority_known);
-    free(frame->binding_order);
-    memset(frame, 0, sizeof(*frame));
-    bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
-        "frame allocation failed");
-    return false;
+    FrameStorage *storage = interpreter->spare;
+    if (storage != NULL) interpreter->spare = storage->next;
+    else storage = frame_storage_new(ir->local_count);
+    if (storage == NULL) {
+        memset(frame, 0, sizeof(*frame));
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+            "frame allocation failed");
+        return false;
+    }
+    storage->next = NULL;
+    frame->storage = storage;
+    frame->locals = storage->locals;
+    frame->bound = storage->bound;
+    frame->registered = storage->registered;
+    frame->authority_roots = storage->authority_roots;
+    frame->authority_known = storage->authority_known;
+    frame->binding_order = storage->binding_order;
+    return true;
 }
 
 static void frame_release(Interpreter *interpreter, Frame *frame) {
@@ -1282,12 +1658,10 @@ static void frame_release(Interpreter *interpreter, Frame *frame) {
     }
     free_values(frame->contract_snapshots,
         interpreter->request->ir->snapshot_count);
-    free(frame->locals);
-    free(frame->bound);
-    free(frame->registered);
-    free(frame->authority_roots);
-    free(frame->authority_known);
-    free(frame->binding_order);
+    if (frame->storage != NULL) {
+        frame->storage->next = interpreter->spare;
+        interpreter->spare = frame->storage;
+    }
 }
 
 /* The index-th obligation a call to the callable checks, in checking order. */
@@ -1316,7 +1690,7 @@ static bool bind_requirement_inputs(Interpreter *interpreter, Frame *contract,
         if (from >= ir->local_count || to >= ir->local_count || !contract->bound[from]) {
             continue;
         }
-        bone_interpreter_value_free(&contract->locals[to]);
+        if (contract->bound[to]) bone_interpreter_value_free(&contract->locals[to]);
         contract->bound[to] = false;
         if (!clone_runtime(interpreter, span, &contract->locals[to],
             &contract->locals[from])) return false;
@@ -1337,14 +1711,18 @@ static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
     memset(contract, 0, sizeof(*contract));
     contract->contract_callable = callable_id;
     contract->parent = source->parent;
+    contract->call = source->call;
+    contract->called = source->called;
     contract->type_arguments = source->type_arguments;
     contract->type_argument_count = source->type_argument_count;
     contract->type_parameter_offset = source->type_parameter_offset;
     contract->evidence = source->evidence;
     contract->evidence_count = source->evidence_count;
     if (!frame_allocate(interpreter, contract, span)) return false;
-    for (size_t local = 0; local < ir->local_count; ++local) {
-        if (!source->bound[local]) continue;
+    /* Every bound local is registered, and found in the binding order. */
+    for (size_t index = 0; index < source->binding_count; ++index) {
+        BoneIrLocalId local = source->binding_order[index];
+        if (!source->bound[local] || contract->bound[local]) continue;
         if (!clone_runtime(interpreter, span, &contract->locals[local],
             &source->locals[local])) {
             frame_release(interpreter, contract);
@@ -1426,6 +1804,45 @@ static bool check_recursion_measure(Interpreter *interpreter, Frame *contract,
     return true;
 }
 
+/* Whether the lambda `upper` may be entered on top of the lambda `lower`
+   of its cycle: the graph has a path from `lower` to it through lambdas
+   alone (specification, Recursion). */
+static bool lambda_follows(const BoneIr *ir, BoneIrCallableId lower, BoneIrCallableId upper) {
+    BoneIrSlice predecessors = ir->callables[upper].lambda_predecessors;
+    size_t low = 0;
+    size_t high = predecessors.count;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        BoneIrCallableId candidate = ir->lambda_predecessors[predecessors.offset + middle];
+        if (candidate == lower) return true;
+        if (candidate < lower) low = middle + 1;
+        else high = middle;
+    }
+    return false;
+}
+
+/* The entry for `cycle` in the table of each cycle's most recent measure,
+   which is allocated on first use; NULL when memory runs out. */
+static CycleMeasure *cycle_measure(Interpreter *interpreter, size_t cycle, BoneSpan span) {
+    if (interpreter->cycle_measures == NULL) {
+        const BoneIr *ir = interpreter->request->ir;
+        size_t count = 0;
+        for (size_t index = 0; index < ir->callable_count; ++index) {
+            if (ir->callables[index].cycle > count) count = ir->callables[index].cycle;
+        }
+        interpreter->cycle_measures = calloc(count + 1, sizeof(CycleMeasure));
+        interpreter->lambda_marks = calloc(ir->callable_count + 1, sizeof(size_t));
+        if (interpreter->cycle_measures == NULL || interpreter->lambda_marks == NULL) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+                "runtime value allocation failed");
+            return NULL;
+        }
+        interpreter->cycle_count = count + 1;
+    }
+    return cycle < interpreter->cycle_count ? &interpreter->cycle_measures[cycle] : NULL;
+}
+
+/* A violated clause is reported at the clause. */
 static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
     const BoneIrObligation *obligation, const BoneInterpreterValue *result) {
     const BoneIr *ir = interpreter->request->ir;
@@ -1557,7 +1974,7 @@ static bool check_postconditions(Interpreter *interpreter, Frame *contract,
 
 static bool refresh_contract_local(Interpreter *interpreter, Frame *contract,
     const Frame *body, BoneIrLocalId local, BoneSpan span) {
-    bone_interpreter_value_free(&contract->locals[local]);
+    if (contract->bound[local]) bone_interpreter_value_free(&contract->locals[local]);
     contract->bound[local] = false;
     if (!clone_runtime(interpreter, span, &contract->locals[local],
         &body->locals[local])) return false;
@@ -1783,6 +2200,8 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
     const BoneIrCallable *operation = &ir->callables[callable];
     memset(operation_frame, 0, sizeof(*operation_frame));
     operation_frame->parent = interpreter->frame;
+    operation_frame->call = span;
+    operation_frame->called = true;
     if (!frame_allocate(interpreter, operation_frame, span)) return false;
     interpreter->frame = operation_frame;
     bool bound = operation->receiver == BONE_IR_NONE
@@ -1828,11 +2247,47 @@ static void release_operation_contracts(Interpreter *interpreter,
     frame_release(interpreter, operation_frame);
 }
 
+/* The type of the index-th `fails<E>` of the operation's row, from 1, or
+   BONE_IR_NONE. */
+static BoneIrTypeId host_error_type(const BoneIr *ir, const BoneIrCallable *operation,
+    size_t index) {
+    for (size_t effect = 0; effect < operation->effects.count; ++effect) {
+        BoneIrTypeId error = ir->effects[operation->effects.offset + effect].error_type;
+        if (error != BONE_IR_NONE && --index == 0) return error;
+    }
+    return BONE_IR_NONE;
+}
+
+/* A list a host operation returned counts one value and one step for each
+   item, and the texts and bytes in it count against the text budget. */
+static bool charge_host_list(Interpreter *interpreter, const BoneInterpreterValue *value,
+    BoneSpan span) {
+    if (value->kind != BONE_INTERPRETER_VALUE_LIST) return true;
+    const BoneInterpreterLimits *limits = &interpreter->request->limits;
+    BoneInterpreterLimits *used = &interpreter->result->used;
+    for (size_t index = 0; index < value->as.collection->count; ++index) {
+        size_t nodes = limits->value_nodes - used->value_nodes;
+        size_t bytes = limits->text_bytes - used->text_bytes;
+        bool text = false;
+        if (!consume(interpreter, &used->steps, limits->steps, BONE_INTERPRETER_STEP_LIMIT,
+                span, "step")) return false;
+        if (!value_fits(&value->as.collection->items[index], &nodes, &bytes, &text)) {
+            bone_interpreter_fail(interpreter,
+                text ? BONE_INTERPRETER_TEXT_LIMIT : BONE_INTERPRETER_VALUE_LIMIT, span,
+                text ? "text byte limit exceeded" : "value node limit exceeded");
+            return false;
+        }
+        used->value_nodes = limits->value_nodes - nodes;
+        used->text_bytes = limits->text_bytes - bytes;
+    }
+    return true;
+}
+
 /* An operation with a body is called like a function: it may lie on a cycle
    of measured callables, through an interface. A host operation is not. */
 static Flow invoke_operation(Interpreter *interpreter,
     const BoneInterpreterValue *receiver, BoneIrCallableId callable,
-    const BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterValue *arguments, size_t argument_count,
     BoneInterpreterValue *argument_writebacks, BoneSpan span) {
     Flow error = flow_new(FLOW_ERROR);
     const BoneIr *ir = interpreter->request->ir;
@@ -1879,7 +2334,7 @@ static Flow invoke_operation(Interpreter *interpreter,
     }
     if (interpreter->request->host_allows != NULL
         && !interpreter->request->host_allows(interpreter->request->host_context,
-            interpreter->request->ir, callable, receiver->as.capability.root)) {
+            interpreter->request->ir, callable, &receiver->as.capability)) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_UNBOUND_OPERATION, span,
             "capability operation '%s' is not allowed for this root", operation->name);
         goto host_done;
@@ -1891,8 +2346,8 @@ static Flow invoke_operation(Interpreter *interpreter,
     bone_interpreter_value_init(&borrowed);
     BoneInterpreterHostFailure failure = {0};
     bool ok = interpreter->request->host_operation(interpreter->request->host_context,
-        interpreter->request->ir, callable, receiver->as.capability.root,
-        receiver->as.capability.source, arguments, argument_count, &borrowed, &failure);
+        interpreter->request->ir, callable, &receiver->as.capability,
+        arguments, argument_count, &borrowed, &failure);
     if (!ok) {
         size_t length = 0;
         const char *message = bone_interpreter_host_failure_message(&failure, &length);
@@ -1900,14 +2355,33 @@ static Flow invoke_operation(Interpreter *interpreter,
             (int)length, message);
         goto host_done;
     }
-    if (!value_shape_valid(&borrowed)
-        || !value_matches_type(interpreter, &borrowed, operation->result, receiver)) {
+    /* What the host returned, or the error it raised: the call then ends as
+       if the operation's body had failed at the call. */
+    BoneIrTypeId type = failure.error_index == 0 ? operation->result
+        : host_error_type(ir, operation, failure.error_index);
+    if (type == BONE_IR_NONE || !value_shape_valid(&borrowed)
+        || !value_matches_type(interpreter, &borrowed, type, receiver)) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_TYPE_INVARIANT, span,
-            "host operation result does not match its IR type");
+            failure.error_index == 0 ? "host operation result does not match its IR type"
+                : "host operation error is not of a type the operation fails with");
         goto host_done;
     }
-    Flow flow = flow_new(FLOW_VALUE);
-    if (!clone_runtime(interpreter, span, &flow.value, &borrowed)) goto host_done;
+    Flow flow = flow_new(failure.error_index == 0 ? FLOW_VALUE : FLOW_FAIL);
+    if (!import_runtime(interpreter, span, &flow.value, &borrowed)
+        || !charge_host_list(interpreter, &flow.value, span)) {
+        bone_interpreter_value_free(&flow.value);
+        goto host_done;
+    }
+    if (failure.error_index != 0) {
+        flow.error_type = type;
+        flow.fail_span = span;
+        if (!check_fails_failed(interpreter, callable, &flow)) {
+            bone_interpreter_value_free(&flow.value);
+            goto host_done;
+        }
+        error = flow;
+        goto host_done;
+    }
     if (!validate_authority(interpreter, operation, receiver, &flow.value, span)) {
         bone_interpreter_value_free(&flow.value);
         goto host_done;
@@ -2089,7 +2563,7 @@ static Flow invoke_intrinsic(Interpreter *interpreter, const BoneIrCallable *cal
 }
 
 static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
-    const BoneInterpreterValue *receiver, const BoneInterpreterValue *arguments,
+    const BoneInterpreterValue *receiver, BoneInterpreterValue *arguments,
     size_t argument_count, const BoneIrTypeId *type_arguments,
     size_t type_argument_count, const BoneIrDispatchEvidence *evidence,
     size_t evidence_count, BoneInterpreterValue *receiver_writeback,
@@ -2105,6 +2579,8 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     Frame frame;
     memset(&frame, 0, sizeof(frame));
     frame.parent = interpreter->frame;
+    frame.call = span;
+    frame.called = true;
     frame.type_arguments = type_arguments;
     frame.type_argument_count = type_argument_count;
     frame.type_parameter_offset = callable->generic_parameters.offset;
@@ -2113,10 +2589,35 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     if (!frame_allocate(interpreter, &frame, span)) return error;
     interpreter->frame = &frame;
     ++interpreter->depth;
-    /* What called this: a measured body on a cycle, or nothing to check. */
+    /* What called this: a measured body on a cycle, or nothing to check. A
+       callable on no cycle keeps it: a callback it calls may lie on the
+       cycle of the body that called it (specification, Recursion). */
     size_t caller_cycle = interpreter->measure_cycle;
     int64_t caller_measure = interpreter->measure;
-    interpreter->measure_cycle = 0;
+    bool lambda = callable->kind == BONE_IR_CALLABLE_LAMBDA;
+    bool keeps_measure = callable->cycle == 0;
+    if (!keeps_measure) interpreter->measure_cycle = 0;
+    /* This activation is now its cycle's most recent. A function has no
+       measure until its own has been checked; a lambda passes on the
+       measure of the activation it was entered on, once it is let in. */
+    CycleMeasure *latest = NULL;
+    CycleMeasure enclosing = {0};
+    if (callable->cycle != 0) {
+        latest = cycle_measure(interpreter, callable->cycle, span);
+        if (latest == NULL) {
+            frame_release(interpreter, &frame);
+            --interpreter->depth;
+            interpreter->frame = frame.parent;
+            interpreter->measure_cycle = caller_cycle;
+            return error;
+        }
+        enclosing = *latest;
+        if (!lambda) {
+            latest->measured = false;
+            latest->lambda = 0;
+            latest->base = interpreter->depth;
+        }
+    }
     if (interpreter->depth > interpreter->result->used.call_depth) {
         interpreter->result->used.call_depth = interpreter->depth;
     }
@@ -2126,8 +2627,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     for (size_t index = 0; bound && interpreter->depth == 1 && index < argument_count;
         ++index) {
         BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
-        if (!value_shape_valid(&arguments[index])
-            || !value_matches_type(interpreter, &arguments[index],
+        if (!value_matches_type(interpreter, &arguments[index],
                 ir->locals[local].type, receiver)) {
             bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 span, "call argument does not match its substituted IR type");
@@ -2140,6 +2640,24 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     if (bound && callable->capability_source != BONE_IR_NONE) {
         bound = bind_local(interpreter, &frame, callable->capability_source,
             receiver->as.capability.source, span);
+    }
+    /* A lambda's captured values, which were counted when it was created. */
+    const BoneInterpreterValue *environment = callable->kind == BONE_IR_CALLABLE_LAMBDA
+        && receiver != NULL && receiver->as.callable.receiver != NULL
+        ? receiver->as.callable.receiver : NULL;
+    for (size_t index = 0; bound && environment != NULL
+        && index < callable->captures.count; ++index) {
+        BoneIrLocalId local = ir->roots[callable->captures.offset + index];
+        if (!bone_interpreter_value_clone(&frame.locals[local],
+                &environment->as.aggregate.fields[index])) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+                "runtime value allocation failed");
+            bound = false;
+            break;
+        }
+        frame.bound[local] = true;
+        frame.registered[local] = true;
+        frame.binding_order[frame.binding_count++] = local;
     }
     for (size_t index = 0; bound && index < argument_count; ++index) {
         BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
@@ -2175,12 +2693,58 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         bound = capture_contract_snapshots(interpreter, &contract, callable_id);
     }
     int64_t measure = 0;
-    if (bound && !guarded && callable->cycle != 0) {
+    if (bound && !guarded && callable->cycle != 0 && !lambda) {
         bound = check_recursion_measure(interpreter, &contract, callable_id,
             caller_cycle, caller_measure, &measure);
         if (bound && bone_ir_callable_measure(ir, callable_id) != NULL) {
             interpreter->measure_cycle = callable->cycle;
             interpreter->measure = measure;
+            latest->measured = true;
+            latest->measure = measure;
+        }
+    }
+    /* A lambda on a cycle may be entered on top of a lambda of its cycle
+       only when the graph has a path from that lambda to it through lambdas
+       alone, and one on a cycle of lambdas alone only when it is not running
+       since the cycle's most recent function activation; its calls into the
+       cycle are then compared with the measure of the cycle's most recent
+       activation. */
+    size_t *mark = NULL;
+    size_t enclosing_mark = 0;
+    if (bound && lambda && latest != NULL) {
+        if ((enclosing.lambda != 0 && !lambda_follows(ir, enclosing.lambda - 1, callable_id))
+            || (callable->lambda_reenters
+                && interpreter->lambda_marks[callable_id] == latest->base + 1)) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_LOOP_MEASURE_VIOLATION,
+                callable->span, "decreases measure did not get smaller");
+            bound = false;
+        } else {
+            if (callable->lambda_reenters) {
+                mark = &interpreter->lambda_marks[callable_id];
+                enclosing_mark = *mark;
+                *mark = latest->base + 1;
+            }
+            latest->lambda = callable_id + 1;
+            if (latest->measured) {
+                interpreter->measure_cycle = callable->cycle;
+                interpreter->measure = latest->measure;
+            }
+        }
+    }
+    /* While the body runs it alone holds each `inout` parameter: the
+       argument and the contract frame's copy, which requires, the guards,
+       the snapshots and the measure have read, are let go, and
+       refresh_contract_writebacks binds the final value for ensures. When
+       the caller handed its local over (hand_over_inout_locals), the body
+       holds the only reference and changes the value in place. */
+    for (size_t index = 0; bound && !guarded && index < argument_count; ++index) {
+        BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
+        if (ir->locals[local].access != BONE_ACCESS_EXCLUSIVE) continue;
+        bone_interpreter_value_free(&arguments[index]);
+        (void)bone_interpreter_value_unit(&arguments[index]);
+        if (contract_ready && contract.bound[local]) {
+            bone_interpreter_value_free(&contract.locals[local]);
+            (void)bone_interpreter_value_unit(&contract.locals[local]);
         }
     }
     Flow result = error;
@@ -2192,7 +2756,8 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         result = invoke_intrinsic(interpreter, callable, &frame, span);
     } else if (bound) bone_interpreter_fail(interpreter, BONE_INTERPRETER_UNBOUND_OPERATION, span,
         "bodyless callable '%s' cannot execute directly", callable->name);
-    interpreter->measure_cycle = 0;
+    if (!keeps_measure) interpreter->measure_cycle = 0;
+    if (latest != NULL && !lambda) latest->measured = false;
     /* A failed call returns no value, checks no postcondition and writes
        nothing back: its `inout` arguments stay as they were. What its body
        fails with must be an error its `fails` clause allows. */
@@ -2235,12 +2800,45 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     interpreter->frame = frame.parent;
     interpreter->measure_cycle = caller_cycle;
     interpreter->measure = caller_measure;
+    if (latest != NULL) *latest = enclosing;
+    if (mark != NULL) *mark = enclosing_mark;
     if (result.kind == FLOW_RETURN) result.kind = FLOW_VALUE;
     return result;
 }
 
 /* Every Int64 result outside the type's range, whatever the operator. */
 static const char overflow_message[] = "checked Int64 arithmetic overflow";
+
+static const char *comparison_text(BoneTokenKind operator_kind) {
+    switch (operator_kind) {
+        case BONE_TOKEN_EQUAL_EQUAL: return "==";
+        case BONE_TOKEN_BANG_EQUAL: return "!=";
+        case BONE_TOKEN_LESS: return "<";
+        case BONE_TOKEN_LESS_EQUAL: return "<=";
+        case BONE_TOKEN_GREATER: return ">";
+        case BONE_TOKEN_GREATER_EQUAL: return ">=";
+        default: return NULL;
+    }
+}
+
+/* A comparison that is a conjunct of a test being explained and is the first
+   to be false: keeps its operands, written as diagnostics write values. */
+static void explain_comparison(Interpreter *interpreter, const BoneIrExpression *expression,
+    const BoneInterpreterValue *left, const BoneInterpreterValue *right,
+    const BoneInterpreterValue *output) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneInterpreterExplanation *explain = interpreter->request->explain;
+    const char *text = comparison_text(expression->as.binary.operator_kind);
+    if (!interpreter->conjuncts[expression - ir->expressions] || text == NULL
+        || explain->conjunct != BONE_IR_NONE || output->kind != BONE_INTERPRETER_VALUE_BOOL
+        || output->as.boolean) return;
+    size_t length = 0;
+    free(explain->left);
+    free(explain->right);
+    explain->operator_text = text;
+    explain->left = bone_interpreter_value_render(ir, left, &length);
+    explain->right = bone_interpreter_value_render(ir, right, &length);
+}
 
 static Flow evaluate_binary(Interpreter *interpreter,
     const BoneIrExpression *expression) {
@@ -2262,10 +2860,18 @@ static Flow evaluate_binary(Interpreter *interpreter,
     bool valid = new_value(interpreter, expression->span);
     if (valid && (operator_kind == BONE_TOKEN_EQUAL_EQUAL
         || operator_kind == BONE_TOKEN_BANG_EQUAL)) {
+        /* A step for each pair of parts compared below the values. */
         bool supported = true;
-        bool equal = value_equal(&left.value, &right.value, &supported);
-        bone_interpreter_value_bool(&output.value,
-            operator_kind == BONE_TOKEN_EQUAL_EQUAL ? equal : !equal);
+        size_t compared = 0;
+        size_t room = interpreter->request->limits.steps - interpreter->result->used.steps;
+        bool equal = value_equal(&left.value, &right.value, &supported, &compared,
+            room == SIZE_MAX ? room : room + 1);
+        valid = bone_interpreter_charge_steps(interpreter, expression->span,
+            compared == 0 ? 0 : compared - 1);
+        if (valid) {
+            bone_interpreter_value_bool(&output.value,
+                operator_kind == BONE_TOKEN_EQUAL_EQUAL ? equal : !equal);
+        }
     } else if (valid && left.value.kind == BONE_INTERPRETER_VALUE_BOOL
         && right.value.kind == BONE_INTERPRETER_VALUE_BOOL
         && (operator_kind == BONE_TOKEN_AMP_AMP || operator_kind == BONE_TOKEN_PIPE_PIPE)) {
@@ -2329,8 +2935,16 @@ static Flow evaluate_binary(Interpreter *interpreter,
         valid = bone_interpreter_list_concat(interpreter, &left.value, &right.value,
             expression->span, &output.value);
     } else if (valid) {
+        /* Text, or bytes, which are compared and joined as text is. */
         valid = bone_interpreter_text_binary(interpreter, operator_kind,
             &left.value.as.text, &right.value.as.text, expression->span, &output.value);
+        if (valid && left.value.kind == BONE_INTERPRETER_VALUE_BYTES
+            && operator_kind == BONE_TOKEN_PLUS) {
+            output.value.kind = BONE_INTERPRETER_VALUE_BYTES;
+        }
+    }
+    if (valid && interpreter->conjuncts != NULL) {
+        explain_comparison(interpreter, expression, &left.value, &right.value, &output.value);
     }
     bone_interpreter_value_free(&left.value);
     bone_interpreter_value_free(&right.value);
@@ -2384,6 +2998,174 @@ static bool compound_integer(Interpreter *interpreter, BoneTokenKind operator_ki
     return valid;
 }
 
+/*
+ * A lambda's value (see BoneInterpreterCallableValue). In a generic function
+ * the captured values are followed by the number of type arguments, the type
+ * arguments, and per piece of evidence its fields, resolved to what the
+ * calls below the creating function would resolve them to: the lambda may
+ * run after that function has returned.
+ */
+enum { LAMBDA_EVIDENCE_FIELDS = 7 };
+
+static Flow create_lambda(Interpreter *interpreter, const BoneIrExpression *expression) {
+    const BoneIr *ir = interpreter->request->ir;
+    const BoneIrCallable *lambda = &ir->callables[expression->as.lambda.callable];
+    Frame *frame = interpreter->frame;
+    size_t captures = expression->as.lambda.captures.count;
+    bool generic = lambda->generic_parameters.count != 0 && frame != NULL;
+    size_t types = generic ? frame->type_argument_count : 0;
+    size_t evidence = generic ? frame->evidence_count : 0;
+    size_t total = captures + (generic ? 1 + types + LAMBDA_EVIDENCE_FIELDS * evidence : 0);
+    Flow output = flow_new(FLOW_VALUE);
+    output.value.kind = BONE_INTERPRETER_VALUE_FUNCTION;
+    output.value.as.callable.callable = expression->as.lambda.callable;
+    if (total != 0) {
+        BoneInterpreterValue *environment = bone_interpreter_parts_new(1);
+        BoneInterpreterValue *fields = bone_interpreter_parts_new(total);
+        if (environment == NULL || fields == NULL) {
+            if (environment != NULL) free(block_header(environment));
+            if (fields != NULL) free(block_header(fields));
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+                expression->span, "runtime value allocation failed");
+            return flow_new(FLOW_ERROR);
+        }
+        environment->kind = BONE_INTERPRETER_VALUE_TUPLE;
+        environment->as.aggregate.definition = BONE_IR_NONE;
+        environment->as.aggregate.variant = BONE_IR_NONE;
+        environment->as.aggregate.fields = fields;
+        environment->as.aggregate.field_count = total;
+        output.value.as.callable.receiver = environment;
+        /* Each captured value is copied as a tuple's element is. */
+        for (size_t index = 0; index < captures; ++index) {
+            BoneIrLocalId local = ir->roots[expression->as.lambda.captures.offset + index];
+            if (!consume(interpreter, &interpreter->result->used.steps,
+                    interpreter->request->limits.steps, BONE_INTERPRETER_STEP_LIMIT,
+                    expression->span, "step")
+                || !clone_runtime(interpreter, expression->span, &fields[index],
+                    lookup_local(interpreter, local, NULL))) {
+                bone_interpreter_value_free(&output.value);
+                return flow_new(FLOW_ERROR);
+            }
+        }
+        if (generic) {
+            size_t at = captures;
+            bone_interpreter_value_int64(&fields[at++], (int64_t)types);
+            for (size_t index = 0; index < types; ++index) {
+                BoneIrTypeId type = substituted_type(interpreter, NULL, NO_SCOPE,
+                    frame->type_arguments[index]);
+                bone_interpreter_value_int64(&fields[at++], type == BONE_IR_NONE
+                    ? (int64_t)frame->type_arguments[index] : (int64_t)type);
+            }
+            for (size_t index = 0; index < evidence; ++index) {
+                BoneIrDispatchEvidence entry = frame->evidence[index];
+                if (entry.forwarded && entry.parameter != BONE_IR_NONE) {
+                    const BoneIrDispatchEvidence *resolved = resolve_parameter_evidence(
+                        frame->parent, entry.parameter, entry.trait, entry.requirement);
+                    if (resolved != NULL) {
+                        BoneIrGenericParameterId binding = entry.binding;
+                        entry = *resolved;
+                        entry.binding = binding;
+                    }
+                }
+                const size_t values[LAMBDA_EVIDENCE_FIELDS] = {entry.trait, entry.requirement,
+                    entry.implementation, entry.method, entry.type, entry.binding,
+                    entry.forwarded ? entry.parameter : BONE_IR_NONE};
+                for (size_t field = 0; field < LAMBDA_EVIDENCE_FIELDS; ++field) {
+                    bone_interpreter_value_int64(&fields[at++], (int64_t)values[field]);
+                }
+            }
+        }
+    }
+    if (!new_value(interpreter, expression->span)) {
+        bone_interpreter_value_free(&output.value);
+        return flow_new(FLOW_ERROR);
+    }
+    return output;
+}
+
+/* Calls a lambda's value with the type arguments and evidence it holds. */
+static Flow invoke_lambda(Interpreter *interpreter, const BoneInterpreterValue *closure,
+    BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterValue *writebacks, BoneSpan span) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneIrCallableId callable = closure->as.callable.callable;
+    const BoneInterpreterValue *environment = closure->as.callable.receiver;
+    size_t captures = ir->callables[callable].captures.count;
+    size_t types = 0;
+    size_t evidence = 0;
+    const BoneInterpreterValue *fields = NULL;
+    if (environment != NULL && environment->as.aggregate.field_count > captures) {
+        fields = environment->as.aggregate.fields + captures;
+        types = (size_t)fields[0].as.integer;
+        evidence = (environment->as.aggregate.field_count - captures - 1 - types)
+            / LAMBDA_EVIDENCE_FIELDS;
+    }
+    BoneIrTypeId *type_arguments = types == 0 ? NULL : malloc(types * sizeof(*type_arguments));
+    BoneIrDispatchEvidence *entries = evidence == 0 ? NULL
+        : malloc(evidence * sizeof(*entries));
+    if ((types != 0 && type_arguments == NULL) || (evidence != 0 && entries == NULL)) {
+        free(type_arguments);
+        free(entries);
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+            "runtime value allocation failed");
+        return flow_new(FLOW_ERROR);
+    }
+    for (size_t index = 0; index < types; ++index) {
+        type_arguments[index] = (BoneIrTypeId)fields[1 + index].as.integer;
+    }
+    for (size_t index = 0; index < evidence; ++index) {
+        const BoneInterpreterValue *entry = fields + 1 + types + index * LAMBDA_EVIDENCE_FIELDS;
+        entries[index] = (BoneIrDispatchEvidence){
+            .trait = (size_t)entry[0].as.integer,
+            .requirement = (size_t)entry[1].as.integer,
+            .implementation = (size_t)entry[2].as.integer,
+            .method = (size_t)entry[3].as.integer,
+            .type = (size_t)entry[4].as.integer,
+            .binding = (size_t)entry[5].as.integer,
+            .parameter = (size_t)entry[6].as.integer,
+            .forwarded = (size_t)entry[6].as.integer != BONE_IR_NONE,
+        };
+    }
+    Flow output = invoke(interpreter, callable, closure, arguments, argument_count,
+        type_arguments, types, entries, evidence, NULL, writebacks, span);
+    free(type_arguments);
+    free(entries);
+    return output;
+}
+
+/* Whether a call can fail: its effect row has a `fails<E>`, or is open. */
+static bool call_may_fail(const BoneIr *ir, const BoneIrExpression *expression) {
+    if (expression->as.call.effect_parameter != BONE_IR_NONE) return true;
+    for (size_t index = 0; index < expression->as.call.effects.count; ++index) {
+        if (ir->effects[expression->as.call.effects.offset + index].error_type
+            != BONE_IR_NONE) return true;
+    }
+    return false;
+}
+
+/*
+ * A call that cannot fail writes every `inout` argument back, so a whole
+ * local passed `inout` gives its value to the call instead of sharing it:
+ * the callee holds the only reference and changes it in place, and the
+ * write-back stores it in the local again. A call that can fail must leave
+ * its `inout` arguments as they were, so they stay shared. Done once every
+ * argument has been evaluated, when nothing but the call can read the local.
+ */
+static void hand_over_inout_locals(Interpreter *interpreter, const BoneIrExpression *expression) {
+    const BoneIr *ir = interpreter->request->ir;
+    for (size_t index = 0; index < expression->as.call.operands.count; ++index) {
+        const BoneIrOperand *operand = &ir->operands[expression->as.call.operands.offset + index];
+        if (operand->access != BONE_ACCESS_EXCLUSIVE
+            || ir->expressions[operand->value].kind != BONE_IR_EXPR_PLACE) continue;
+        const BoneIrPlace *place = runtime_expression_place(ir, operand->value);
+        if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->projections.count != 0) continue;
+        BoneInterpreterValue *held = lookup_local(interpreter, place->local, NULL);
+        if (held->kind == BONE_INTERPRETER_VALUE_CAPABILITY) continue;
+        bone_interpreter_value_free(held);
+        (void)bone_interpreter_value_unit(held);
+    }
+}
+
 static Flow evaluate_call(Interpreter *interpreter,
     const BoneIrExpression *expression) {
     const BoneIr *ir = interpreter->request->ir;
@@ -2432,17 +3214,22 @@ static Flow evaluate_call(Interpreter *interpreter,
         }
         arguments[index] = argument.value;
     }
+    if (!call_may_fail(ir, expression)) hand_over_inout_locals(interpreter, expression);
     Flow output = flow_new(FLOW_ERROR);
     switch (expression->as.call.kind) {
         case BONE_IR_CALL_ENUM_CONSTRUCTOR:
             if (new_value(interpreter, expression->span)) {
+                BoneInterpreterValue *fields = count == 0 ? NULL
+                    : bone_interpreter_parts_new(count);
+                if (count != 0 && fields == NULL) break;
+                if (count != 0) memcpy(fields, arguments, count * sizeof(*fields));
+                memset(arguments, 0, count * sizeof(*arguments));
                 output.kind = FLOW_VALUE;
                 output.value.kind = BONE_INTERPRETER_VALUE_ENUM;
                 output.value.as.aggregate.definition = expression->as.call.definition;
                 output.value.as.aggregate.variant = expression->as.call.variant;
-                output.value.as.aggregate.fields = arguments;
+                output.value.as.aggregate.fields = fields;
                 output.value.as.aggregate.field_count = count;
-                arguments = NULL;
             }
             break;
         case BONE_IR_CALL_DISTINCT_CONSTRUCTOR: {
@@ -2455,7 +3242,7 @@ static Flow evaluate_call(Interpreter *interpreter,
                 output.kind = FLOW_VALUE;
                 output.value.kind = BONE_INTERPRETER_VALUE_DISTINCT;
                 output.value.as.distinct.definition = expression->as.call.definition;
-                output.value.as.distinct.value = malloc(sizeof(*output.value.as.distinct.value));
+                output.value.as.distinct.value = bone_interpreter_parts_new(1);
                 if (output.value.as.distinct.value == NULL) output.kind = FLOW_ERROR;
                 else {
                     *output.value.as.distinct.value = arguments[0];
@@ -2465,6 +3252,13 @@ static Flow evaluate_call(Interpreter *interpreter,
             break;
         }
         case BONE_IR_CALL_CALLBACK:
+            if (callee.value.kind == BONE_INTERPRETER_VALUE_FUNCTION
+                && ir->callables[callee.value.as.callable.callable].kind
+                    == BONE_IR_CALLABLE_LAMBDA) {
+                output = invoke_lambda(interpreter, &callee.value, arguments, count,
+                    writebacks, expression->span);
+                break;
+            }
             if (callee.value.kind == BONE_INTERPRETER_VALUE_FUNCTION) {
                 output = invoke(interpreter, callee.value.as.callable.callable, NULL,
                     arguments, count, NULL, 0, NULL, 0, NULL, writebacks,
@@ -2533,16 +3327,21 @@ static Flow evaluate_call(Interpreter *interpreter,
         }
     }
     if (output.kind != FLOW_ERROR
-        && receiver_writeback.kind != BONE_INTERPRETER_VALUE_INVALID) {
-        update_place(interpreter, runtime_expression_place(ir,
-            expression->as.call.receiver), &receiver_writeback);
+        && receiver_writeback.kind != BONE_INTERPRETER_VALUE_INVALID
+        && !update_place(interpreter, runtime_expression_place(ir,
+            expression->as.call.receiver), &receiver_writeback)) {
+        bone_interpreter_value_free(&output.value);
+        output = flow_new(FLOW_ERROR);
     }
     for (size_t index = 0; output.kind != FLOW_ERROR && index < count; ++index) {
         if (writebacks[index].kind == BONE_INTERPRETER_VALUE_INVALID) continue;
         BoneIrExpressionId actual = ir->operands[
             expression->as.call.operands.offset + index].value;
-        update_place(interpreter, runtime_expression_place(ir, actual),
-            &writebacks[index]);
+        if (!update_place(interpreter, runtime_expression_place(ir, actual),
+                &writebacks[index])) {
+            bone_interpreter_value_free(&output.value);
+            output = flow_new(FLOW_ERROR);
+        }
     }
     free_values(arguments, count);
     free_values(writebacks, count);
@@ -2709,10 +3508,19 @@ static Flow evaluate_record_update(Interpreter *interpreter,
     Flow output = evaluate(interpreter, expression->as.record.base);
     if (output.kind != FLOW_VALUE) return output;
     BoneIrSlice fields = ir->definitions[expression->as.record.definition].fields;
+    /* The base may share its parts with other values; the update changes
+       a copy of them that it alone holds. */
     BoneInterpreterValue *record = &output.value;
-    if (expression->as.record.wrapper != BONE_IR_NONE) {
-        record = output.value.kind == BONE_INTERPRETER_VALUE_DISTINCT
-            ? output.value.as.distinct.value : NULL;
+    bool owned = bone_interpreter_value_own(record);
+    if (owned && expression->as.record.wrapper != BONE_IR_NONE) {
+        record = output.value.as.distinct.value;
+        owned = bone_interpreter_value_own(record);
+    }
+    if (!owned) {
+        bone_interpreter_value_free(&output.value);
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+            expression->span, "runtime value allocation failed");
+        return flow_new(FLOW_ERROR);
     }
     for (size_t index = 0; index < expression->as.record.fields.count; ++index) {
         const BoneIrOperand *operand
@@ -2740,6 +3548,44 @@ static Flow evaluate_record_update(Interpreter *interpreter,
         return failure;
     }
     return output;
+}
+
+/*
+ * A destructuring `let`: matches the value against the statement's pattern
+ * and binds what it names. Unit when it matched.
+ */
+static Flow bind_pattern(Interpreter *interpreter, const BoneIrStatement *statement,
+    const BoneInterpreterValue *value) {
+    const BoneIr *ir = interpreter->request->ir;
+    size_t count = statement->bindings.count;
+    const BoneInterpreterValue **leaves = count == 0 ? NULL
+        : calloc(count, sizeof(*leaves));
+    if (count != 0 && leaves == NULL) return flow_new(FLOW_ERROR);
+    size_t leaf_count = 0;
+    int matched = match_pattern(interpreter, statement->pattern, value,
+        leaves, &leaf_count, count, 0);
+    if (matched == 0 && statement->else_block != BONE_IR_NONE) {
+        /* The else block leaves; it has the never type. */
+        free(leaves);
+        Flow left = evaluate(interpreter, statement->else_block);
+        if (left.kind != FLOW_VALUE) return left;
+        bone_interpreter_value_free(&left.value);
+    }
+    if (matched == 0) {
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_NO_MATCH, statement->span,
+            "let pattern did not match");
+        if (statement->else_block != BONE_IR_NONE) return flow_new(FLOW_ERROR);
+    }
+    for (size_t index = 0; matched == 1 && index < count; ++index) {
+        if (!bind_local(interpreter, interpreter->frame,
+                ir->roots[statement->bindings.offset + index], leaves[index],
+                statement->span)) matched = -1;
+    }
+    free(leaves);
+    if (matched != 1) return flow_new(FLOW_ERROR);
+    Flow done = flow_new(FLOW_VALUE);
+    bone_interpreter_value_unit(&done.value);
+    return done;
 }
 
 static Flow evaluate_block(Interpreter *interpreter,
@@ -2833,6 +3679,11 @@ static Flow evaluate_block(Interpreter *interpreter,
                 if (statement->kind == BONE_IR_STATEMENT_WHILE) {
                     bone_interpreter_value_free(&loop.value);
                     loop = evaluate(interpreter, statement->condition);
+                    /* What the condition's binding tests bound lives until
+                       the body is done. */
+                    if (loop.kind != FLOW_VALUE || !loop.value.as.boolean) {
+                        cleanup_arm_slice(interpreter, statement->cleanup);
+                    }
                     if (loop.kind == FLOW_BREAK) {
                         bone_interpreter_value_free(&loop.value);
                         loop = flow_new(FLOW_VALUE);
@@ -2857,10 +3708,12 @@ static Flow evaluate_block(Interpreter *interpreter,
                     bone_interpreter_value_free(&loop.value);
                 }
                 if (!loop_measure_decreases(interpreter, statement, &measure, &begun)) {
+                    cleanup_arm_slice(interpreter, statement->cleanup);
                     loop = flow_new(FLOW_ERROR);
                     break;
                 }
                 loop = evaluate(interpreter, statement->expression);
+                cleanup_arm_slice(interpreter, statement->cleanup);
                 if (loop.kind == FLOW_BREAK) {
                     bone_interpreter_value_free(&loop.value);
                     loop = flow_new(FLOW_VALUE);
@@ -2901,7 +3754,17 @@ static Flow evaluate_block(Interpreter *interpreter,
             cleanup_slice(interpreter, expression->as.block.cleanup);
             return value;
         }
-        if (statement->kind == BONE_IR_STATEMENT_LET) {
+        if (statement->kind == BONE_IR_STATEMENT_LET
+            && statement->pattern != BONE_IR_NONE) {
+            Flow bound = bind_pattern(interpreter, statement, &value.value);
+            bone_interpreter_value_free(&value.value);
+            bone_interpreter_value_free(&last.value);
+            if (bound.kind != FLOW_VALUE) {
+                cleanup_slice(interpreter, expression->as.block.cleanup);
+                return bound;
+            }
+            last = bound;
+        } else if (statement->kind == BONE_IR_STATEMENT_LET) {
             if (!bind_local(interpreter, interpreter->frame, statement->local,
                 &value.value, statement->span)) {
                 bone_interpreter_value_free(&value.value);
@@ -2922,7 +3785,18 @@ static Flow evaluate_block(Interpreter *interpreter,
     return last;
 }
 
-static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id) {
+/* A block, `if`, `match` or `try` in statement position has type () and
+   drops the value of the branch that ran (bone_ir_drops_value). */
+static Flow dropped(const BoneIr *ir, const BoneIrExpression *construct, Flow flow) {
+    if (flow.kind == FLOW_VALUE && ir->types[construct->type].kind == BONE_IR_TYPE_UNIT
+        && flow.value.kind != BONE_INTERPRETER_VALUE_UNIT) {
+        bone_interpreter_value_free(&flow.value);
+        bone_interpreter_value_unit(&flow.value);
+    }
+    return flow;
+}
+
+static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId expression_id) {
     const BoneIr *ir = interpreter->request->ir;
     const BoneIrExpression *expression = &ir->expressions[expression_id];
     if (!consume(interpreter, &interpreter->result->used.steps,
@@ -2949,16 +3823,16 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             bone_interpreter_value_bool(&output.value, expression->as.boolean);
             return output;
         case BONE_IR_EXPR_STRING:
-            if (strlen(expression->as.string) > interpreter->request->limits.text_bytes
+            if (expression->as.string.length > interpreter->request->limits.text_bytes
                     - interpreter->result->used.text_bytes) {
                 bone_interpreter_fail(interpreter, BONE_INTERPRETER_TEXT_LIMIT, expression->span,
                     "text byte limit exceeded");
                 return flow_new(FLOW_ERROR);
             }
             if (!new_value(interpreter, expression->span)
-                || !bone_interpreter_value_text(&output.value, expression->as.string,
-                    strlen(expression->as.string))) return flow_new(FLOW_ERROR);
-            interpreter->result->used.text_bytes += strlen(expression->as.string);
+                || !bone_interpreter_value_text(&output.value, expression->as.string.bytes,
+                    expression->as.string.length)) return flow_new(FLOW_ERROR);
+            interpreter->result->used.text_bytes += expression->as.string.length;
             return output;
         case BONE_IR_EXPR_UNIT:
             if (!new_value(interpreter, expression->span)) return flow_new(FLOW_ERROR);
@@ -2988,20 +3862,33 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
                 for (size_t index = 0; index < place->projections.count; ++index) {
                     const BoneIrProjection *projection
                         = &ir->projections[place->projections.offset + index];
-                    BoneInterpreterValue *slot = place_field(interpreter,
-                        &output.value, projection);
-                    BoneInterpreterValue selected = *slot;
-                    bone_interpreter_value_init(slot);
+                    /* The part is shared with whatever else holds the
+                       value, which is then released. */
+                    BoneInterpreterValue selected;
+                    bool shared = bone_interpreter_value_clone(&selected,
+                        place_field(interpreter, &output.value, projection));
                     bone_interpreter_value_free(&output.value);
+                    if (!shared) {
+                        bone_interpreter_fail(interpreter,
+                            BONE_INTERPRETER_INTERNAL_INVARIANT, projection->span,
+                            "runtime value allocation failed");
+                        return flow_new(FLOW_ERROR);
+                    }
                     output.value = selected;
                 }
                 return output;
             } else {
                 Frame *owner = NULL;
-                BoneInterpreterValue *value = place->projections.count == 0
-                    ? lookup_local(interpreter, place->local, &owner)
-                    : local_place_slot(interpreter, place, &owner);
                 bool move = expression->local_use == BONE_IR_LOCAL_USE_MOVE;
+                BoneInterpreterValue *value = lookup_local(interpreter, place->local, &owner);
+                if (move && place->projections.count != 0) {
+                    value = local_place_slot(interpreter, place, &owner);
+                    if (value == NULL) return flow_new(FLOW_ERROR);
+                }
+                for (size_t index = 0; !move && index < place->projections.count; ++index) {
+                    value = place_field(interpreter, value,
+                        &ir->projections[place->projections.offset + index]);
+                }
                 if (move) {
                     output.value = *value;
                     bone_interpreter_value_init(value);
@@ -3013,6 +3900,8 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
                 return output;
             }
         }
+        case BONE_IR_EXPR_LAMBDA:
+            return create_lambda(interpreter, expression);
         case BONE_IR_EXPR_DEFINITION: {
             BoneIrCallableId callable = ir->definitions[expression->as.definition].callable;
             if (!new_value(interpreter, expression->span)) return flow_new(FLOW_ERROR);
@@ -3029,7 +3918,7 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             }
             output.value.kind = BONE_INTERPRETER_VALUE_BOUND_OPERATION;
             output.value.as.callable.callable = expression->as.operation.callable;
-            output.value.as.callable.receiver = malloc(sizeof(*output.value.as.callable.receiver));
+            output.value.as.callable.receiver = bone_interpreter_parts_new(1);
             if (output.value.as.callable.receiver == NULL) {
                 bone_interpreter_value_free(&receiver.value);
                 return flow_new(FLOW_ERROR);
@@ -3063,73 +3952,69 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
                 return evaluate_record_update(interpreter, expression);
             }
             size_t count = expression->as.record.fields.count;
-            BoneInterpreterValue *fields = count == 0 ? NULL : calloc(count, sizeof(*fields));
+            BoneInterpreterValue *fields = count == 0 ? NULL : bone_interpreter_parts_new(count);
             if (count != 0 && fields == NULL) return flow_new(FLOW_ERROR);
+            output.value.kind = BONE_INTERPRETER_VALUE_RECORD;
+            output.value.as.aggregate.definition = expression->as.record.definition;
+            output.value.as.aggregate.variant = BONE_IR_NONE;
+            output.value.as.aggregate.fields = fields;
+            output.value.as.aggregate.field_count = count;
             for (size_t index = 0; index < count; ++index) {
                 Flow field = evaluate(interpreter, ir->operands[
                     expression->as.record.fields.offset + index
                 ].value);
                 if (field.kind != FLOW_VALUE) {
-                    free_values(fields, index);
+                    bone_interpreter_value_free(&output.value);
                     return field;
                 }
                 fields[index] = field.value;
             }
             if (!new_value(interpreter, expression->span)) {
-                free_values(fields, count);
+                bone_interpreter_value_free(&output.value);
                 return flow_new(FLOW_ERROR);
             }
             if (ir->definitions[expression->as.record.definition].kind
                 == BONE_IR_DEFINITION_CAPABILITY) {
                 /* A capability built on no source holds no authority root. */
+                BoneInterpreterValue record = output.value;
+                bone_interpreter_value_init(&output.value);
                 output.value.kind = BONE_INTERPRETER_VALUE_CAPABILITY;
                 output.value.as.capability.definition = expression->as.record.definition;
-                if (count == 0) {
-                    output.value.as.capability.root = NULL;
-                    output.value.as.capability.source = NULL;
-                    return output;
-                }
+                if (count == 0) return output;
                 output.value.as.capability.root = fields[0].as.capability.root;
-                output.value.as.capability.source = malloc(
-                    sizeof(*output.value.as.capability.source));
+                output.value.as.capability.source = bone_interpreter_parts_new(1);
                 if (output.value.as.capability.source == NULL) {
-                    free_values(fields, count);
+                    bone_interpreter_value_free(&record);
                     return flow_new(FLOW_ERROR);
                 }
                 *output.value.as.capability.source = fields[0];
                 bone_interpreter_value_init(&fields[0]);
-                free_values(fields, count);
-            } else {
-                output.value.kind = BONE_INTERPRETER_VALUE_RECORD;
-                output.value.as.aggregate.definition = expression->as.record.definition;
-                output.value.as.aggregate.variant = BONE_IR_NONE;
-                output.value.as.aggregate.fields = fields;
-                output.value.as.aggregate.field_count = count;
+                bone_interpreter_value_free(&record);
             }
             return output;
         }
         case BONE_IR_EXPR_TUPLE: {
             size_t count = expression->as.tuple.operands.count;
-            BoneInterpreterValue *elements = calloc(count, sizeof(*elements));
+            BoneInterpreterValue *elements = bone_interpreter_parts_new(count);
             if (elements == NULL) return flow_new(FLOW_ERROR);
-            for (size_t index = 0; index < count; ++index) {
-                Flow element = evaluate(interpreter, ir->operands[
-                    expression->as.tuple.operands.offset + index].value);
-                if (element.kind != FLOW_VALUE) {
-                    free_values(elements, index);
-                    return element;
-                }
-                elements[index] = element.value;
-            }
-            if (!new_value(interpreter, expression->span)) {
-                free_values(elements, count);
-                return flow_new(FLOW_ERROR);
-            }
             output.value.kind = BONE_INTERPRETER_VALUE_TUPLE;
             output.value.as.aggregate.definition = BONE_IR_NONE;
             output.value.as.aggregate.variant = BONE_IR_NONE;
             output.value.as.aggregate.fields = elements;
             output.value.as.aggregate.field_count = count;
+            for (size_t index = 0; index < count; ++index) {
+                Flow element = evaluate(interpreter, ir->operands[
+                    expression->as.tuple.operands.offset + index].value);
+                if (element.kind != FLOW_VALUE) {
+                    bone_interpreter_value_free(&output.value);
+                    return element;
+                }
+                elements[index] = element.value;
+            }
+            if (!new_value(interpreter, expression->span)) {
+                bone_interpreter_value_free(&output.value);
+                return flow_new(FLOW_ERROR);
+            }
             return output;
         }
         case BONE_IR_EXPR_VARIANT:
@@ -3140,12 +4025,23 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             output.value.as.aggregate.variant = expression->as.variant.variant;
             return output;
         case BONE_IR_EXPR_IF: {
+            /* What the condition's binding tests bound lives until the
+               then-branch is done. */
             Flow condition = evaluate(interpreter, expression->as.if_expr.condition);
-            if (condition.kind != FLOW_VALUE) return condition;
+            if (condition.kind != FLOW_VALUE) {
+                cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
+                return condition;
+            }
             bool choice = condition.value.as.boolean;
             bone_interpreter_value_free(&condition.value);
-            return evaluate(interpreter, choice ? expression->as.if_expr.then_branch
-                : expression->as.if_expr.else_branch);
+            if (!choice) {
+                cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
+                return dropped(ir, expression,
+                    evaluate(interpreter, expression->as.if_expr.else_branch));
+            }
+            Flow value = evaluate(interpreter, expression->as.if_expr.then_branch);
+            cleanup_arm_slice(interpreter, expression->as.if_expr.cleanup);
+            return dropped(ir, expression, value);
         }
         case BONE_IR_EXPR_MATCH: {
             Flow scrutinee = evaluate(interpreter, expression->as.match_expr.scrutinee);
@@ -3153,7 +4049,7 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             bool selected = false;
             Flow value = evaluate_arms(interpreter, expression->as.match_expr.arms,
                 &scrutinee.value, BONE_IR_NONE, BONE_IR_NONE, false, &selected);
-            if (selected) return value;
+            if (selected) return dropped(ir, expression, value);
             bone_interpreter_value_free(&scrutinee.value);
             bone_interpreter_fail(interpreter, BONE_INTERPRETER_NO_MATCH, expression->span,
                 "match has no runtime arm");
@@ -3171,18 +4067,20 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             BoneIrArmId success = expression->as.try_expr.success;
             bool selected = false;
             if (call.kind == FLOW_VALUE && success != BONE_IR_NONE) {
-                return evaluate_arms(interpreter, expression->as.try_expr.arms,
-                    &call.value, BONE_IR_NONE, success, true, &selected);
+                return dropped(ir, expression, evaluate_arms(interpreter,
+                    expression->as.try_expr.arms, &call.value, BONE_IR_NONE, success, true,
+                    &selected));
             }
             if (call.kind != FLOW_FAIL || expression->as.try_expr.arms.count == 0
                 || call.failed_call != &ir->expressions[expression->as.try_expr.call]) {
-                return call;
+                return dropped(ir, expression, call);
             }
             Flow value = evaluate_arms(interpreter, expression->as.try_expr.arms,
                 &call.value, call.error_type, success, false, &selected);
-            return selected ? value : call;
+            return selected ? dropped(ir, expression, value) : call;
         }
-        case BONE_IR_EXPR_BLOCK: return evaluate_block(interpreter, expression);
+        case BONE_IR_EXPR_BLOCK:
+            return dropped(ir, expression, evaluate_block(interpreter, expression));
         case BONE_IR_EXPR_RESULT:
             if (!clone_runtime(interpreter, expression->span, &output.value,
                     interpreter->frame->contract_result)) return flow_new(FLOW_ERROR);
@@ -3301,10 +4199,29 @@ static void render_node(const BoneIr *ir, const BoneInterpreterValue *value,
                 const char *escape = byte == '"' ? "\\\"" : byte == '\\' ? "\\\\"
                     : byte == '\n' ? "\\n" : byte == '\r' ? "\\r"
                     : byte == '\t' ? "\\t" : NULL;
-                if (escape != NULL) render_text(out, escape);
-                else render_bytes(out, &byte, 1);
+                if (escape != NULL) {
+                    render_text(out, escape);
+                } else if ((unsigned char)byte < 32 || byte == 127) {
+                    /* Another control character, as the escape that reads
+                       back as it: "\u{1B}". */
+                    char code[8];
+                    (void)snprintf(code, sizeof(code), "\\u{%X}", (unsigned int)byte);
+                    render_text(out, code);
+                } else {
+                    render_bytes(out, &byte, 1);
+                }
             }
             render_text(out, "\"");
+            return;
+        case BONE_INTERPRETER_VALUE_BYTES:
+            render_text(out, "[");
+            for (size_t index = 0; index < value->as.text.length; ++index) {
+                char byte[8];
+                (void)snprintf(byte, sizeof(byte), "%s0x%02x", index == 0 ? "" : ", ",
+                    (unsigned int)(unsigned char)value->as.text.bytes[index]);
+                render_text(out, byte);
+            }
+            render_text(out, "]");
             return;
         case BONE_INTERPRETER_VALUE_TUPLE:
             render_text(out, "(");
@@ -3418,9 +4335,9 @@ BoneInterpreterValue *bone_interpreter_place_part(Interpreter *interpreter,
     return place_field(interpreter, base, projection);
 }
 
-void bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
+bool bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
     BoneInterpreterValue *value) {
-    update_place(interpreter, place, value);
+    return update_place(interpreter, place, value);
 }
 
 bool bone_interpreter_charge_place(Interpreter *interpreter, const BoneIrPlace *place,
@@ -3459,6 +4376,91 @@ static BoneInterpreterLimits default_limits(void) {
 }
 
 /* Runs the request; `entry_point` checks the refined values among its arguments first. */
+static bool interpret_run(Interpreter *interpreter, const BoneInterpreterRequest *request,
+    BoneInterpreterResult *result, bool entry_point);
+
+static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id) {
+    Flow flow = evaluate_expression(interpreter, expression_id);
+    if (interpreter->conjuncts != NULL && interpreter->conjuncts[expression_id]
+        && flow.kind == FLOW_VALUE && flow.value.kind == BONE_INTERPRETER_VALUE_BOOL
+        && !flow.value.as.boolean
+        && interpreter->request->explain->conjunct == BONE_IR_NONE) {
+        interpreter->request->explain->conjunct = expression_id;
+    }
+    return flow;
+}
+
+void bone_interpreter_explanation_free(BoneInterpreterExplanation *explanation) {
+    if (explanation == NULL) return;
+    free(explanation->source);
+    free(explanation->left);
+    free(explanation->right);
+    memset(explanation, 0, sizeof(*explanation));
+    explanation->conjunct = BONE_IR_NONE;
+}
+
+/* Marks the conjuncts of the final expression `id` (see
+   BoneInterpreterExplanation), and the blocks, `&&` and tests that hold them:
+   those are false only after a conjunct in them is. */
+static void mark_conjuncts(const BoneIr *ir, BoneIrExpressionId id, bool *marks,
+    size_t depth) {
+    while (id != BONE_IR_NONE && id < ir->expression_count && depth < 4096) {
+        marks[id] = true;
+        const BoneIrExpression *expression = &ir->expressions[id];
+        if (expression->kind == BONE_IR_EXPR_BLOCK) {
+            BoneIrSlice statements = expression->as.block.statements;
+            if (statements.count == 0) return;
+            const BoneIrStatement *last = &ir->statements[
+                ir->statement_ids[statements.offset + statements.count - 1]];
+            if (last->kind != BONE_IR_STATEMENT_EXPRESSION) return;
+            id = last->expression;
+        } else if (expression->kind == BONE_IR_EXPR_BINARY
+            && expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+            mark_conjuncts(ir, expression->as.binary.left, marks, depth + 1);
+            id = expression->as.binary.right;
+        } else if (expression->kind == BONE_IR_EXPR_MATCH && expression->as.match_expr.test
+            && expression->as.match_expr.arms.count != 0) {
+            id = ir->arms[ir->arm_ids[expression->as.match_expr.arms.offset]].body;
+        } else {
+            return;
+        }
+        ++depth;
+    }
+}
+
+/* Writes where the false conjunct is, and its source on one line. */
+static void explain_locate(const BoneIr *ir, BoneInterpreterExplanation *explain) {
+    if (explain->conjunct == BONE_IR_NONE) return;
+    const BoneIrExpression *conjunct = &ir->expressions[explain->conjunct];
+    BoneSpan span = conjunct->span;
+    if (conjunct->kind == BONE_IR_EXPR_MATCH && conjunct->as.match_expr.test
+        && conjunct->as.match_expr.arms.count != 0) {
+        /* A binding test's span takes in the conjuncts after it. */
+        const BoneIrArm *arm = &ir->arms[ir->arm_ids[conjunct->as.match_expr.arms.offset]];
+        if (arm->pattern != BONE_IR_NONE) span.end = ir->patterns[arm->pattern].span.end;
+    }
+    bone_interpreter_diagnostic_locate(ir, span, &explain->location);
+    if (ir->source_bytes == NULL || span.end > ir->source_length || span.end < span.start) return;
+    char *source = malloc(span.end - span.start + 1);
+    if (source == NULL) return;
+    size_t length = 0;
+    for (size_t index = span.start; index < span.end; ++index) {
+        char byte = ir->source_bytes[index];
+        if (byte == '\n' || byte == '\r') {
+            while (length != 0 && (source[length - 1] == ' ' || source[length - 1] == '\t')) {
+                --length;
+            }
+            while (index + 1 < span.end && (ir->source_bytes[index + 1] == ' '
+                || ir->source_bytes[index + 1] == '\t' || ir->source_bytes[index + 1] == '\n'
+                || ir->source_bytes[index + 1] == '\r')) ++index;
+            byte = ' ';
+        }
+        source[length++] = byte;
+    }
+    source[length] = '\0';
+    explain->source = source;
+}
+
 static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResult *result,
     bool entry_point) {
     if (result == NULL) return false;
@@ -3477,11 +4479,27 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     Interpreter interpreter = {
         .request = &normalized, .result = result, .stack_base = stack_position(),
     };
+    BoneInterpreterExplanation *explain = request->test_entry ? request->explain : NULL;
+    if (explain != NULL) {
+        memset(explain, 0, sizeof(*explain));
+        explain->conjunct = BONE_IR_NONE;
+    }
+    bool done = interpret_run(&interpreter, request, result, entry_point);
+    if (explain != NULL) explain_locate(request->ir, explain);
+    free(interpreter.conjuncts);
+    free(interpreter.cycle_measures);
+    free(interpreter.lambda_marks);
+    frame_storage_release_spare(&interpreter);
+    return done;
+}
+
+static bool interpret_run(Interpreter *interpreter, const BoneInterpreterRequest *request,
+    BoneInterpreterResult *result, bool entry_point) {
     BoneIrCallableId callable = request->callable;
     bool selected_definition = callable == BONE_IR_NONE;
     if (callable == BONE_IR_NONE) {
         if (request->definition >= request->ir->definition_count) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 (BoneSpan){0}, "request selects no valid callable or definition");
             return false;
         }
@@ -3491,7 +4509,7 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
         || (request->argument_count != 0 && request->arguments == NULL)
         || (request->type_argument_count != 0 && request->type_arguments == NULL)
         || (request->evidence.count != 0 && request->evidence.items == NULL)) {
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
             (BoneSpan){0}, "request argument or callable domain is malformed");
         return false;
     }
@@ -3503,14 +4521,14 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
             ? BONE_IR_DEFINITION_TEST : BONE_IR_DEFINITION_FUNCTION;
         if (definition->kind != expected
             || request->ir->callables[callable].owner != request->definition) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 (BoneSpan){0}, "definition does not own the requested entry kind");
             return false;
         }
     }
     if ((!request->test_entry && kind != BONE_IR_CALLABLE_FUNCTION)
         || (request->test_entry && kind != BONE_IR_CALLABLE_TEST)) {
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
             (BoneSpan){0}, request->test_entry
                 ? "test request must select a test callable"
                 : "request must select a free-function callable");
@@ -3519,33 +4537,62 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     const BoneIrCallable *entry = &request->ir->callables[callable];
     if (request->argument_count != entry->parameters.count
         || request->type_argument_count != entry->generic_parameters.count) {
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
             "request argument count does not match the callable");
         return false;
     }
-    if (!validate_invocation_evidence(&interpreter, entry, request->type_arguments,
+    if (!validate_invocation_evidence(interpreter, entry, request->type_arguments,
             request->type_argument_count, request->evidence.items, request->evidence.count,
             entry->span)) return false;
     for (size_t index = 0; index < entry->parameters.count; ++index) {
         BoneIrLocalId local = request->ir->roots[entry->parameters.offset + index];
         if (request->ir->locals[local].access == BONE_ACCESS_EXCLUSIVE
             && request->argument_writebacks == NULL) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 entry->span,
                 "top-level exclusive parameters require a mutable argument ABI");
             return false;
         }
     }
-    if (entry_point && !entry_arguments_hold(&interpreter, callable, request->arguments)) {
+    /* The arguments are borrowed: the run holds copies of its own. */
+    BoneInterpreterValue *arguments = entry->parameters.count == 0 ? NULL
+        : calloc(entry->parameters.count, sizeof(*arguments));
+    if (entry->parameters.count != 0 && arguments == NULL) {
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, entry->span,
+            "argument allocation failed");
         return false;
     }
-    Flow flow = invoke(&interpreter, callable, NULL, request->arguments,
+    bool imported = true;
+    for (size_t index = 0; imported && index < entry->parameters.count; ++index) {
+        imported = value_shape_valid(&request->arguments[index]);
+        if (!imported) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
+                "call argument does not match its substituted IR type");
+        } else {
+            imported = import_runtime(interpreter, entry->span, &arguments[index],
+                &request->arguments[index]);
+        }
+    }
+    if (!imported || (entry_point
+            && !entry_arguments_hold(interpreter, callable, arguments))) {
+        free_values(arguments, entry->parameters.count);
+        return false;
+    }
+    if (request->test_entry && request->explain != NULL) {
+        interpreter->conjuncts = calloc(request->ir->expression_count, sizeof(bool));
+        if (interpreter->conjuncts != NULL) {
+            mark_conjuncts(request->ir, request->ir->callables[callable].body,
+                interpreter->conjuncts, 0);
+        }
+    }
+    Flow flow = invoke(interpreter, callable, NULL, arguments,
         request->argument_count, request->type_arguments, request->type_argument_count,
         request->evidence.items, request->evidence.count, NULL,
         request->argument_writebacks, request->ir->callables[callable].span);
+    free_values(arguments, entry->parameters.count);
     if (flow.kind == FLOW_ERROR) {
         if (result->diagnostic.code == BONE_INTERPRETER_OK) {
-            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
                 request->ir->callables[callable].span,
                 "execution failed without a more specific diagnostic");
         }
@@ -3555,7 +4602,7 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
         /* Nothing recovered the failure: the run ends with it. */
         size_t length = 0;
         char *rendered = bone_interpreter_value_render(request->ir, &flow.value, &length);
-        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
             "unhandled failure: %s", rendered == NULL ? no_memory_message : rendered);
         free(rendered);
         result->value = flow.value;
@@ -3634,23 +4681,33 @@ bool bone_validated_ir_refinement_holds(
     const BoneIrDefinition *refined = &validated->ir.definitions[definition];
     Flow failure = flow_new(FLOW_ERROR);
     bool failed = false;
-    return check_refinement(&interpreter, definition, refined->declared_type,
+    bool holds = check_refinement(&interpreter, definition, refined->declared_type,
         refined->span, value, false, &failure, &failed, NULL);
+    free(interpreter.cycle_measures);
+    free(interpreter.lambda_marks);
+    frame_storage_release_spare(&interpreter);
+    return holds;
 }
 
+/*
+ * The grant for an operation on a host capability: the root's own, for the
+ * capability the entrypoint received (whose handle is its position plus 1),
+ * or the one for capabilities of its definition that the host mints.
+ */
 static const BoneHostGrant *host_registry_grant(
     const BoneHostRegistry *registry,
-    void *root,
+    const BoneInterpreterCapability *receiver,
     BoneIrCallableId callable
 ) {
     size_t parameter = SIZE_MAX;
     for (size_t index = 0; index < registry->root_count; ++index) {
-        if (root == &registry->roots[index]) {
+        if (receiver->root == &registry->roots[index]) {
             parameter = index;
             break;
         }
     }
-    if (parameter == SIZE_MAX) return NULL;
+    if (parameter == SIZE_MAX || receiver->source != NULL || receiver->handle == 0) return NULL;
+    if (receiver->handle != (uint64_t)parameter + 1) parameter = BONE_HOST_MINTED;
     for (size_t index = 0; index < registry->grant_count; ++index) {
         if (registry->grants[index].parameter == parameter
             && registry->grants[index].callable == callable) return &registry->grants[index];
@@ -3661,7 +4718,6 @@ static const BoneHostGrant *host_registry_grant(
 typedef struct {
     const BoneHostRegistry *registry;
     BoneInterpreterValue pending_result;
-    bool has_pending_result;
 } BoneHostExecution;
 
 static void host_value_view_free(BoneHostValue *value) {
@@ -3670,17 +4726,39 @@ static void host_value_view_free(BoneHostValue *value) {
         host_value_view_free((BoneHostValue *)value->as.option.value);
         free((BoneHostValue *)value->as.option.value);
     }
+    if (value->kind == BONE_HOST_VALUE_TUPLE || value->kind == BONE_HOST_VALUE_RECORD
+        || value->kind == BONE_HOST_VALUE_LIST || value->kind == BONE_HOST_VALUE_ENUM) {
+        BoneHostValue *items = (BoneHostValue *)value->as.aggregate.items;
+        for (size_t index = 0; index < value->as.aggregate.count; ++index) {
+            host_value_view_free(&items[index]);
+        }
+        free(items);
+    }
     memset(value, 0, sizeof(*value));
 }
 
-static bool host_value_view_child(
+static bool host_value_view(
     const BoneIr *ir,
     const BoneInterpreterValue *source,
     BoneHostValue *output,
     size_t depth
 );
 
-/* A host sees the prelude's Option<T> as BONE_HOST_VALUE_OPTION. */
+/* Views of count values as the items of an aggregate view. */
+static bool host_value_view_items(const BoneIr *ir, const BoneInterpreterValue *values,
+    size_t count, BoneHostValue *output, size_t depth) {
+    BoneHostValue *items = count == 0 ? NULL : calloc(count, sizeof(*items));
+    if (count != 0 && items == NULL) return false;
+    output->as.aggregate.items = items;
+    for (size_t index = 0; index < count; ++index) {
+        output->as.aggregate.count = index + 1;
+        if (!host_value_view(ir, &values[index], &items[index], depth + 1)) return false;
+    }
+    return true;
+}
+
+/* A host sees the prelude's Option<T> as BONE_HOST_VALUE_OPTION. On failure
+   output holds what was made so far, for host_value_view_free. */
 static bool host_value_view(
     const BoneIr *ir,
     const BoneInterpreterValue *source,
@@ -3699,135 +4777,216 @@ static bool host_value_view(
             output->as.boolean = source->as.boolean;
             return true;
         case BONE_INTERPRETER_VALUE_TEXT:
-            output->kind = BONE_HOST_VALUE_TEXT;
+        case BONE_INTERPRETER_VALUE_BYTES:
+            output->kind = source->kind == BONE_INTERPRETER_VALUE_TEXT
+                ? BONE_HOST_VALUE_TEXT : BONE_HOST_VALUE_BYTES;
             output->as.text.bytes = source->as.text.bytes;
             output->as.text.length = source->as.text.length;
             return true;
         case BONE_INTERPRETER_VALUE_UNIT:
             output->kind = BONE_HOST_VALUE_UNIT;
             return true;
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+            output->kind = source->kind == BONE_INTERPRETER_VALUE_TUPLE
+                ? BONE_HOST_VALUE_TUPLE : BONE_HOST_VALUE_RECORD;
+            return host_value_view_items(ir, source->as.aggregate.fields,
+                source->as.aggregate.field_count, output, depth);
+        case BONE_INTERPRETER_VALUE_LIST:
+            output->kind = BONE_HOST_VALUE_LIST;
+            return host_value_view_items(ir, source->as.collection->items,
+                source->as.collection->count, output, depth);
         case BONE_INTERPRETER_VALUE_ENUM: {
             BoneIrOption option;
-            if (!bone_ir_prelude_option(ir, &option)
-                || source->as.aggregate.definition != option.definition) return false;
-            output->kind = BONE_HOST_VALUE_OPTION;
-            if (source->as.aggregate.variant == option.none) {
-                return source->as.aggregate.field_count == 0;
+            if (bone_ir_prelude_option(ir, &option)
+                && source->as.aggregate.definition == option.definition) {
+                output->kind = BONE_HOST_VALUE_OPTION;
+                if (source->as.aggregate.variant == option.none) return true;
+                BoneHostValue *payload = calloc(1, sizeof(*payload));
+                output->as.option.value = payload;
+                return payload != NULL && source->as.aggregate.field_count == 1
+                    && host_value_view(ir, &source->as.aggregate.fields[0], payload, depth + 1);
             }
-            return source->as.aggregate.variant == option.some
-                && source->as.aggregate.field_count == 1
-                && host_value_view_child(
-                    ir, &source->as.aggregate.fields[0], output, depth);
+            const BoneIrDefinition *definition
+                = &ir->definitions[source->as.aggregate.definition];
+            output->kind = BONE_HOST_VALUE_ENUM;
+            output->as.aggregate.variant
+                = source->as.aggregate.variant - definition->variants.offset;
+            return host_value_view_items(ir, source->as.aggregate.fields,
+                source->as.aggregate.field_count, output, depth);
         }
         default:
             return false;
     }
-}
-
-static bool host_value_view_child(
-    const BoneIr *ir,
-    const BoneInterpreterValue *source,
-    BoneHostValue *output,
-    size_t depth
-) {
-    output->as.option.value = calloc(1, sizeof(*output->as.option.value));
-    if (output->as.option.value == NULL
-        || !host_value_view(ir, source,
-            (BoneHostValue *)output->as.option.value, depth + 1)) {
-        host_value_view_free(output);
-        return false;
-    }
-    return true;
 }
 
 static bool host_value_result(
     const BoneIr *ir,
     BoneIrTypeId type_id,
     const BoneHostValue *source,
+    const BoneInterpreterCapability *receiver,
+    BoneInterpreterValue *output,
+    size_t depth
+);
+
+/* The values of count items of the given types, in fresh parts of output. */
+static bool host_value_result_items(const BoneIr *ir, const BoneIrTypeId *types,
+    const BoneIrField *fields, size_t count, const BoneHostValue *source,
+    BoneInterpreterValue *output, size_t depth) {
+    if (source->as.aggregate.count != count
+        || (count != 0 && source->as.aggregate.items == NULL)) return false;
+    if (count == 0) return true;
+    BoneInterpreterValue *parts = bone_interpreter_parts_new(count);
+    if (parts == NULL) return false;
+    output->as.aggregate.fields = parts;
+    output->as.aggregate.field_count = count;
+    for (size_t index = 0; index < count; ++index) {
+        if (!host_value_result(ir, types != NULL ? types[index] : fields[index].type,
+                &source->as.aggregate.items[index], NULL, &parts[index], depth + 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
+ * The value of a host result of the given type, built of shared blocks;
+ * false when it is not one. On failure output holds what was made so far,
+ * which bone_interpreter_value_free releases. A capability is one the host
+ * mints from receiver.
+ */
+static bool host_value_result(
+    const BoneIr *ir,
+    BoneIrTypeId type_id,
+    const BoneHostValue *source,
+    const BoneInterpreterCapability *receiver,
     BoneInterpreterValue *output,
     size_t depth
 ) {
-    static char empty_text;
-    if (type_id >= ir->type_count || source == NULL || output == NULL
-        || depth > ir->type_count) return false;
+    bone_interpreter_value_init(output);
+    if (type_id >= ir->type_count || source == NULL || depth > 256) return false;
     const BoneIrType *type = &ir->types[type_id];
+    BoneIrTypeId element = BONE_IR_NONE;
+    BoneIrOption option;
     switch (type->kind) {
         case BONE_IR_TYPE_INT64:
-            if (source->kind != BONE_HOST_VALUE_INT64) return false;
-            output->kind = BONE_INTERPRETER_VALUE_INT64;
-            output->as.integer = source->as.integer;
-            return true;
+            return source->kind == BONE_HOST_VALUE_INT64
+                && bone_interpreter_value_int64(output, source->as.integer);
         case BONE_IR_TYPE_BOOL:
-            if (source->kind != BONE_HOST_VALUE_BOOL) return false;
-            output->kind = BONE_INTERPRETER_VALUE_BOOL;
-            output->as.boolean = source->as.boolean;
-            return true;
+            return source->kind == BONE_HOST_VALUE_BOOL
+                && bone_interpreter_value_bool(output, source->as.boolean);
         case BONE_IR_TYPE_TEXT:
-            if (source->kind != BONE_HOST_VALUE_TEXT
-                || (source->as.text.length != 0 && source->as.text.bytes == NULL)) return false;
-            output->kind = BONE_INTERPRETER_VALUE_TEXT;
-            output->as.text.bytes = source->as.text.bytes == NULL
-                ? &empty_text : (char *)source->as.text.bytes;
-            output->as.text.length = source->as.text.length;
-            return true;
+            return source->kind == BONE_HOST_VALUE_TEXT
+                && bone_interpreter_value_text(output, source->as.text.bytes,
+                    source->as.text.length);
         case BONE_IR_TYPE_UNIT:
-            if (source->kind != BONE_HOST_VALUE_UNIT) return false;
-            output->kind = BONE_INTERPRETER_VALUE_UNIT;
-            return true;
-        case BONE_IR_TYPE_NOMINAL: {
-            BoneIrOption option;
-            BoneIrTypeId payload = BONE_IR_NONE;
-            if (!bone_ir_prelude_option(ir, &option)
-                || !bone_ir_type_option_payload(ir, type_id, &payload)
-                || source->kind != BONE_HOST_VALUE_OPTION) {
-                return false;
-            }
-            output->kind = BONE_INTERPRETER_VALUE_ENUM;
-            output->as.aggregate.definition = option.definition;
-            output->as.aggregate.variant = source->as.option.value == NULL
-                ? option.none : option.some;
-            if (source->as.option.value == NULL) return true;
-            output->as.aggregate.fields = calloc(1, sizeof(*output->as.aggregate.fields));
-            if (output->as.aggregate.fields == NULL) return false;
-            output->as.aggregate.field_count = 1;
-            return host_value_result(ir, payload, source->as.option.value,
-                &output->as.aggregate.fields[0], depth + 1);
-        }
+            return source->kind == BONE_HOST_VALUE_UNIT && bone_interpreter_value_unit(output);
+        case BONE_IR_TYPE_TUPLE:
+            if (source->kind != BONE_HOST_VALUE_TUPLE) return false;
+            output->kind = BONE_INTERPRETER_VALUE_TUPLE;
+            output->as.aggregate.definition = BONE_IR_NONE;
+            output->as.aggregate.variant = BONE_IR_NONE;
+            return host_value_result_items(ir, ir->type_ids + type->argument_offset, NULL,
+                type->argument_count, source, output, depth);
+        case BONE_IR_TYPE_NOMINAL:
+            break;
         default:
             return false;
     }
-}
-
-/* Releases the containers of a converted host result; its text is the host's. */
-static void host_borrowed_result_free(BoneInterpreterValue *value) {
-    if (value == NULL) return;
-    if (value->kind == BONE_INTERPRETER_VALUE_ENUM) {
-        for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-            host_borrowed_result_free(&value->as.aggregate.fields[index]);
-        }
-        free(value->as.aggregate.fields);
+    if (bone_ir_type_is_bytes(ir, type_id)) {
+        if (source->kind != BONE_HOST_VALUE_BYTES
+            || !bone_interpreter_value_text(output, source->as.text.bytes,
+                source->as.text.length)) return false;
+        output->kind = BONE_INTERPRETER_VALUE_BYTES;
+        return true;
     }
-    bone_interpreter_value_init(value);
+    if (bone_ir_type_option_payload(ir, type_id, &element)) {
+        if (source->kind != BONE_HOST_VALUE_OPTION || !bone_ir_prelude_option(ir, &option)) {
+            return false;
+        }
+        output->kind = BONE_INTERPRETER_VALUE_ENUM;
+        output->as.aggregate.definition = option.definition;
+        output->as.aggregate.variant = source->as.option.value == NULL
+            ? option.none : option.some;
+        if (source->as.option.value == NULL) return true;
+        output->as.aggregate.fields = bone_interpreter_parts_new(1);
+        if (output->as.aggregate.fields == NULL) return false;
+        output->as.aggregate.field_count = 1;
+        return host_value_result(ir, element, source->as.option.value, NULL,
+            &output->as.aggregate.fields[0], depth + 1);
+    }
+    if (bone_ir_type_list_element(ir, type_id, &element)) {
+        size_t count = source->as.aggregate.count;
+        if (source->kind != BONE_HOST_VALUE_LIST
+            || (count != 0 && source->as.aggregate.items == NULL)
+            || count > SIZE_MAX / sizeof(BoneInterpreterValue)) return false;
+        BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
+        BoneInterpreterValue *items = count == 0 ? NULL : calloc(count, sizeof(*items));
+        if (collection == NULL || (count != 0 && items == NULL)) {
+            free(collection);
+            free(items);
+            return false;
+        }
+        *collection = (BoneInterpreterCollection){
+            .references = 1, .count = count, .capacity = count, .items = items,
+        };
+        output->kind = BONE_INTERPRETER_VALUE_LIST;
+        output->as.collection = collection;
+        for (size_t index = 0; index < count; ++index) {
+            if (!host_value_result(ir, element, &source->as.aggregate.items[index], NULL,
+                    &items[index], depth + 1)) return false;
+        }
+        return true;
+    }
+    if (type->definition >= ir->definition_count || type->argument_count != 0) return false;
+    const BoneIrDefinition *definition = &ir->definitions[type->definition];
+    if (definition->kind == BONE_IR_DEFINITION_CAPABILITY) {
+        if (source->kind != BONE_HOST_VALUE_CAPABILITY || receiver == NULL
+            || source->as.capability.handle == 0) return false;
+        output->kind = BONE_INTERPRETER_VALUE_CAPABILITY;
+        output->as.capability.definition = type->definition;
+        output->as.capability.root = receiver->root;
+        output->as.capability.handle = source->as.capability.handle;
+        return true;
+    }
+    if (definition->kind == BONE_IR_DEFINITION_RECORD) {
+        if (source->kind != BONE_HOST_VALUE_RECORD) return false;
+        output->kind = BONE_INTERPRETER_VALUE_RECORD;
+        output->as.aggregate.definition = type->definition;
+        output->as.aggregate.variant = BONE_IR_NONE;
+        return host_value_result_items(ir, NULL, ir->fields + definition->fields.offset,
+            definition->fields.count, source, output, depth);
+    }
+    if (definition->kind == BONE_IR_DEFINITION_ENUM) {
+        if (source->kind != BONE_HOST_VALUE_ENUM
+            || source->as.aggregate.variant >= definition->variants.count) return false;
+        BoneIrVariantId variant = definition->variants.offset + source->as.aggregate.variant;
+        output->kind = BONE_INTERPRETER_VALUE_ENUM;
+        output->as.aggregate.definition = type->definition;
+        output->as.aggregate.variant = variant;
+        return host_value_result_items(ir, NULL, ir->fields + ir->variants[variant].fields.offset,
+            ir->variants[variant].fields.count, source, output, depth);
+    }
+    return false;
 }
 
 static bool host_registry_allows(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root
+    const BoneInterpreterCapability *receiver
 ) {
     const BoneHostExecution *execution = context;
     const BoneHostRegistry *registry = execution == NULL ? NULL : execution->registry;
     return registry != NULL && ir == &registry->validated->ir
-        && host_registry_grant(registry, root, operation) != NULL;
+        && host_registry_grant(registry, receiver, operation) != NULL;
 }
 
 static bool host_registry_dispatch(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root,
-    const BoneInterpreterValue *private_source,
+    const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments,
     size_t argument_count,
     BoneInterpreterValue *result,
@@ -3836,31 +4995,30 @@ static bool host_registry_dispatch(
     BoneHostExecution *execution = context;
     const BoneHostRegistry *registry = execution == NULL ? NULL : execution->registry;
     const BoneHostGrant *grant = registry == NULL || ir != &registry->validated->ir
-        || private_source != NULL
-        ? NULL : host_registry_grant(registry, root, operation);
+        ? NULL : host_registry_grant(registry, receiver, operation);
     if (grant == NULL) return false;
-    if (execution->has_pending_result) {
-        host_borrowed_result_free(&execution->pending_result);
-        execution->has_pending_result = false;
-    }
+    bone_interpreter_value_free(&execution->pending_result);
     BoneHostValue *views = argument_count == 0
         ? NULL : calloc(argument_count, sizeof(*views));
     if (views == NULL && argument_count != 0) return false;
     bool valid = true;
-    for (size_t index = 0; index < argument_count; ++index) {
-        if (!host_value_view(ir, &arguments[index], &views[index], 0)) {
-            valid = false;
-            break;
-        }
+    for (size_t index = 0; valid && index < argument_count; ++index) {
+        valid = host_value_view(ir, &arguments[index], &views[index], 0);
     }
     BoneHostValue host_result = {0};
     bool succeeded = valid && grant->callback(
-        grant->context, views, argument_count, &host_result, failure);
+        grant->context, receiver->handle, views, argument_count, &host_result, failure);
     bool converted = false;
-    if (succeeded) {
-        bone_interpreter_value_init(&execution->pending_result);
+    if (succeeded && host_result.kind == BONE_HOST_VALUE_FAILED) {
+        const BoneIrCallable *callable = &ir->callables[operation];
+        BoneIrTypeId error = host_result.as.failed.index == 0 ? BONE_IR_NONE
+            : host_error_type(ir, callable, host_result.as.failed.index);
+        failure->error_index = host_result.as.failed.index;
+        converted = error != BONE_IR_NONE && host_value_result(ir, error,
+            host_result.as.failed.error, NULL, &execution->pending_result, 0);
+    } else if (succeeded) {
         converted = host_value_result(ir, ir->callables[operation].result,
-            &host_result, &execution->pending_result, 0);
+            &host_result, receiver, &execution->pending_result, 0);
     }
     for (size_t index = 0; index < argument_count; ++index) {
         host_value_view_free(&views[index]);
@@ -3868,33 +5026,22 @@ static bool host_registry_dispatch(
     free(views);
     if (!succeeded) return false;
     if (!converted) {
-        host_borrowed_result_free(&execution->pending_result);
-        return false;
+        /* Reported as a result or error that does not match its type. */
+        bone_interpreter_value_free(&execution->pending_result);
+        *result = (BoneInterpreterValue){.kind = BONE_INTERPRETER_VALUE_INVALID};
+        return true;
     }
-    execution->has_pending_result = true;
     *result = execution->pending_result;
     return true;
-}
-
-static bool host_entry_effect_matches(
-    const BoneIr *ir,
-    const BoneIrCallable *entry,
-    size_t parameter,
-    const BoneIrEffect *operation_effect
-) {
-    BoneIrLocalId root = ir->roots[entry->parameters.offset + parameter];
-    for (size_t index = 0; index < entry->effects.count; ++index) {
-        const BoneIrEffect *effect = &ir->effects[entry->effects.offset + index];
-        if (effect->authority_kind == BONE_IR_AUTHORITY_LOCAL
-            && effect->authority == root
-            && strcmp(effect->name, operation_effect->name) == 0) return true;
-    }
-    return false;
 }
 
 static bool host_invalid_result(BoneInterpreterResult *result, const char *format, ...)
     __attribute__((format(printf, 2, 3)));
 
+/*
+ * Every root is bound, and every host operation that performs an effect the
+ * entrypoint declares on a root is a host operation and allowed on it.
+ */
 static bool host_registry_preflight(
     const BoneHostRegistry *registry,
     const BoneIrCallable *entry,
@@ -3905,16 +5052,6 @@ static bool host_registry_preflight(
         if (registry->roots[index].capability != BONE_IR_NONE && !registry->roots[index].bound) {
             return host_invalid_result(result,
                 "entrypoint capability parameter %zu has no bound host root", index);
-        }
-    }
-    for (size_t index = 0; index < registry->grant_count; ++index) {
-        const BoneHostGrant *grant = &registry->grants[index];
-        const BoneIrCallable *operation = &ir->callables[grant->callable];
-        const BoneIrEffect *effect = &ir->effects[operation->effects.offset];
-        if (!host_entry_effect_matches(ir, entry, grant->parameter, effect)) {
-            return host_invalid_result(result,
-                "allowed host operation '%s' is not declared by the entrypoint",
-                operation->name);
         }
     }
     for (size_t effect_index = 0; effect_index < entry->effects.count; ++effect_index) {
@@ -3931,42 +5068,42 @@ static bool host_registry_preflight(
                 break;
             }
         }
-        if (parameter == SIZE_MAX) {
+        if (parameter == SIZE_MAX || registry->roots[parameter].capability == BONE_IR_NONE) {
             return host_invalid_result(result,
                 "entrypoint effect refers to undeclared authority");
         }
         const BoneIrDefinition *capability
             = &ir->definitions[registry->roots[parameter].capability];
-        BoneIrCallableId required = BONE_IR_NONE;
+        BoneInterpreterCapability root = {
+            .definition = registry->roots[parameter].capability,
+            .root = (void *)&registry->roots[parameter],
+            .handle = (uint64_t)parameter + 1,
+        };
+        bool named = false;
         for (size_t member = 0; member < capability->members.count; ++member) {
             BoneIrCallableId callable
                 = ir->members[capability->members.offset + member].callable;
             const BoneIrCallable *operation = &ir->callables[callable];
-            if (operation->body != BONE_IR_NONE || operation->effects.count != 1) continue;
-            const BoneIrEffect *operation_effect
-                = &ir->effects[operation->effects.offset];
-            if (strcmp(effect->name, operation_effect->name) != 0) continue;
+            bool performs = false;
+            for (size_t index = 0; index < operation->effects.count; ++index) {
+                performs = performs || strcmp(effect->name,
+                    ir->effects[operation->effects.offset + index].name) == 0;
+            }
+            if (operation->body != BONE_IR_NONE || !performs) continue;
+            named = true;
             if (!bone_host_operation_supported_internal(ir, callable)) {
                 return host_invalid_result(result,
                     "entrypoint effect '%s' names an unsupported host operation",
                     effect->name);
             }
-            if (required != BONE_IR_NONE) {
+            if (host_registry_grant(registry, &root, callable) == NULL) {
                 return host_invalid_result(result,
-                    "entrypoint effect '%s' ambiguously names multiple host operations",
-                    effect->name);
+                    "entrypoint host operation '%s' is not allowed", operation->name);
             }
-            required = callable;
         }
-        if (required == BONE_IR_NONE) {
+        if (!named) {
             return host_invalid_result(result,
                 "entrypoint effect '%s' names no host operation", effect->name);
-        }
-        if (host_registry_grant(
-                registry, (void *)&registry->roots[parameter], required
-            ) == NULL) {
-            return host_invalid_result(result,
-                "entrypoint host operation '%s' is not allowed", ir->callables[required].name);
         }
     }
     return true;
@@ -4052,6 +5189,10 @@ bool bone_validated_ir_interpret_entrypoint(
             initialized = false;
             break;
         }
+        /* A root's handle is its position, counted from 1. */
+        if (root->capability != BONE_IR_NONE) {
+            arguments[index].as.capability.handle = (uint64_t)index + 1;
+        }
     }
     if (!initialized) {
         free_values(arguments, entrypoint.parameter_count);
@@ -4074,9 +5215,7 @@ bool bone_validated_ir_interpret_entrypoint(
     bone_interpreter_value_init(&execution.pending_result);
     hosted.host_context = &execution;
     bool executed = interpret(&hosted, result, true);
-    if (execution.has_pending_result) {
-        host_borrowed_result_free(&execution.pending_result);
-    }
+    bone_interpreter_value_free(&execution.pending_result);
     free_values(arguments, entrypoint.parameter_count);
     return executed;
 }

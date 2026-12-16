@@ -10,7 +10,7 @@
       "name": "json",
       "json": true,
       "status": 0,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"LiMuLi4KLi4jLi4KIyMjLi4KLi4uLi4KLi4uLi4KCi4uLi4uCiMuIy4uCi4jIy4uCi4jLi4uCi4uLi4uCgouLi4uLgouLiMuLgojLiMuLgouIyMuLgouLi4uLgoKLi4uLi4KLiMuLi4KLi4jIy4KLiMjLi4KLi4uLi4KCi4uLi4uCi4uIy4uCi4uLiMuCi4jIyMuCi4uLi4uCg==\"},\"exit_status\":0,\"diagnostic\":null}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"LiMuLi4KLi4jLi4KIyMjLi4KLi4uLi4KLi4uLi4KCi4uLi4uCiMuIy4uCi4jIy4uCi4jLi4uCi4uLi4uCgouLi4uLgouLiMuLgojLiMuLgouIyMuLgouLi4uLgoKLi4uLi4KLiMuLi4KLi4jIy4KLiMjLi4KLi4uLi4KCi4uLi4uCi4uIy4uCi4uLiMuCi4jIyMuCi4uLi4uCg==\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":0,\"diagnostic\":null}\n",
       "stderr": ""
     }
   ]

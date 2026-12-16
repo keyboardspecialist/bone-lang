@@ -29,7 +29,7 @@ effects { console.write<console> }
     console.write("primes below 30 inline: " + to_text(count n in 2 .. 30 { all d in 2 .. n { n % d != 0 } }) + "\n")
     // Quantifiers inside the source of another quantifier.
     console.write("source is a call: " + to_text(sum x in evens(sum i in 0 .. 5 { i }) { x }) + "\n")
-    console.write("range bounds are quantifiers: " + to_text(count i in (count x in [1, 2, 3] { x > 1 }) .. (sum x in [1, 2, 3] { x }) { true }) + "\n")
+    console.write("range bounds are quantifiers: " + to_text(count i in(count x in [1, 2, 3] { x > 1 }) .. (sum x in [1, 2, 3] { x }) { true }) + "\n")
     console.write("literal source: " + to_text(sum x in [sum y in [1, 2] { y }, count y in [1, 2] { y > 5 }, 4] { x }) + "\n")
     let table = ["a": [1, 2], "b": [], "c": [3]]
     console.write("map of lists: " + to_text(sum (_, values) in table { sum v in values { v } })

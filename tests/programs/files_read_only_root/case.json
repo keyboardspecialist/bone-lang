@@ -1,0 +1,11 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "root",
+      "dirs": {"source": "tree"},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

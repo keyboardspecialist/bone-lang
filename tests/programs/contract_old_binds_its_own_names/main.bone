@@ -1,0 +1,23 @@
+module programs.contract_old_binds_its_own_names
+
+// A name bound inside old(...) is evaluated with the snapshot, on entry.
+function grow(xs: inout List<Int64>, pair: (Int64, Int64), choice: Option<Int64>) -> ()
+effects { pure }
+ensures {
+    sum x in xs { x } == old(sum x in xs { x }) + length(xs)
+    old({ let (a, b) = pair
+        a + b }) == pair.0 + pair.1
+    old(match choice { some(c) => c, none => 0 }) >= 0
+}
+{
+    for i in 0 .. length(xs) { xs[i] += 1 }
+}
+
+@entry
+public function main(console: capability Console, n: Int64) -> Int64
+effects { console.write<console> } {
+    var xs = [n, n + 1, n + 2]
+    grow(inout xs, (n, 2), Option.some(n))
+    console.write(to_text(xs[0] + xs[1] + xs[2]) + "\n")
+    return 0
+}

@@ -1,0 +1,37 @@
+module programs.literal_text_raw
+
+use programs.literal_text_raw.crlf.lines
+
+/// A raw text literal is a pattern like a quoted one.
+function name(text: Text) -> Text effects { pure } {
+    return match text {
+        R"(\n)" => "backslash n"
+        "\n" => "line feed"
+        _ => "other"
+    }
+}
+
+function yes(value: Bool) -> Text effects { pure } {
+    return if value { "yes" } else { "no" }
+}
+
+/// Prints what raw text literals hold: every byte between the parentheses.
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let json = R"({"a": [1, "\n"]})"
+    console.write(yes(json == "{\"a\": [1, \"\\n\"]}") + " " + json + "\n")
+    let closing = R"end(a )" b)end"
+    console.write(yes(closing == "a )\" b") + "\n")
+    let source = R"(module demo
+
+function answer() -> Int64 effects { pure } {
+    return 42
+})"
+    console.write(source + "|\n")
+    console.write(to_text(byte_length(R"()")) + " " + to_text(length(R"(é)")) + "\n")
+    console.write(yes(lines() == "first\nsecond\n") + " " + to_text(byte_length(lines())) + "\n")
+    console.write(name(R"(\n)") + ", " + name(R"(
+)") + "\n")
+    let R = 2
+    console.write(to_text(R + R) + "\n")
+}

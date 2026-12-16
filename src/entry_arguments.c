@@ -1,4 +1,5 @@
 #include "bone/compilation.h"
+#include "bone/lexer.h"
 
 #include "host_internal.h"
 #include "interpreter_internal.h"
@@ -86,22 +87,36 @@ static bool is_name(const char *start, size_t length, const char *name) {
     return strlen(name) == length && memcmp(start, name, length) == 0;
 }
 
-/* An optional `-` and decimal digits, as the prelude's to_int reads them. */
+/* The value of a digit in base 10 or 16, or -1. */
+static int digit_value(char byte, unsigned int base) {
+    if (byte >= '0' && byte <= '9') return byte - '0';
+    if (base == 16 && byte >= 'a' && byte <= 'f') return byte - 'a' + 10;
+    if (base == 16 && byte >= 'A' && byte <= 'F') return byte - 'A' + 10;
+    return -1;
+}
+
+/* An optional `-` and decimal digits, as the prelude's to_int reads them, or
+   `0x` and hexadecimal digits, as a literal is written. */
 static bool read_integer(Reader *reader, int64_t *value) {
     skip_space(reader);
     const char *text = reader->text + reader->at;
     bool negative = *text == '-';
     if (negative) ++text;
+    unsigned int base = 10;
+    if (text[0] == '0' && text[1] == 'x') {
+        base = 16;
+        text += 2;
+    }
     uint64_t limit = negative ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
     uint64_t magnitude = 0;
     size_t digits = 0;
-    while (text[digits] >= '0' && text[digits] <= '9') {
-        unsigned int digit = (unsigned int)(text[digits] - '0');
-        if (magnitude > (limit - digit) / 10) {
+    while (digit_value(text[digits], base) >= 0) {
+        unsigned int digit = (unsigned int)digit_value(text[digits], base);
+        if (magnitude > (limit - digit) / base) {
             return reject(reader, "the number at offset %zu is out of the range of Int64",
                 reader->at);
         }
-        magnitude = magnitude * 10 + digit;
+        magnitude = magnitude * base + digit;
         ++digits;
     }
     if (digits == 0) return reject(reader, "expected an Int64 at offset %zu", reader->at);
@@ -111,7 +126,7 @@ static bool read_integer(Reader *reader, int64_t *value) {
     return true;
 }
 
-/* A text in double quotes, with `\"`, `\\`, `\n`, `\r` and `\t`. */
+/* A text in double quotes, with the escapes of a text literal. */
 static bool read_text(Reader *reader, BoneInterpreterValue *value) {
     skip_space(reader);
     if (reader->text[reader->at] != '"') {
@@ -126,22 +141,27 @@ static bool read_text(Reader *reader, BoneInterpreterValue *value) {
         length += reader->text[start + length] == '\\' && reader->text[start + length + 1]
             != '\0' ? 2 : 1;
     }
+    /* An escape is never shorter than its UTF-8 encoding. */
     char *bytes = malloc(length + 1);
     if (bytes == NULL) return exhausted(reader);
     size_t written = 0;
-    for (size_t index = 0; index < length; ++index) {
-        char byte = reader->text[start + index];
-        if (byte == '\\') {
-            char escaped = reader->text[start + ++index];
-            byte = escaped == 'n' ? '\n' : escaped == 'r' ? '\r' : escaped == 't' ? '\t'
-                : escaped == '"' || escaped == '\\' ? escaped : '\0';
-            if (byte == '\0') {
-                free(bytes);
-                return reject(reader, "unknown escape '\\%c' at offset %zu", escaped,
-                    start + index - 1);
-            }
+    for (size_t index = 0; index < length;) {
+        if (reader->text[start + index] != '\\') {
+            bytes[written++] = reader->text[start + index++];
+            continue;
         }
-        bytes[written++] = byte;
+        size_t escape = index;
+        uint32_t code_point = 0;
+        BoneEscape read = bone_escape_read(reader->text + start, length, &index, &code_point);
+        if (read != BONE_ESCAPE_VALID) {
+            free(bytes);
+            return read == BONE_ESCAPE_UNKNOWN
+                ? reject(reader, "unknown escape '\\%c' at offset %zu",
+                    reader->text[start + escape + 1], start + escape)
+                : reject(reader, "malformed '\\u' escape at offset %zu: write \\u{h} with "
+                    "one to six hexadecimal digits naming a Unicode scalar value", start + escape);
+        }
+        written += bone_utf8_encode(code_point, bytes + written);
     }
     reader->at = start + length + 1;
     bool built = bone_interpreter_value_text(value, bytes, written);
@@ -161,7 +181,7 @@ static bool read_fields(Reader *reader, size_t first, size_t count, size_t depth
     BoneInterpreterValue *aggregate) {
     aggregate->as.aggregate.field_count = count;
     if (count == 0) return true;
-    aggregate->as.aggregate.fields = calloc(count, sizeof(BoneInterpreterValue));
+    aggregate->as.aggregate.fields = bone_interpreter_parts_new(count);
     if (aggregate->as.aggregate.fields == NULL) return exhausted(reader);
     for (size_t index = 0; index < count; ++index) {
         if (index != 0 && !expect(reader, ',')) return false;
@@ -220,6 +240,38 @@ static bool read_collection(Reader *reader, size_t key, size_t element, size_t d
     return expect(reader, ']');
 }
 
+/* Bytes, written as a list of bytes: `[0x00, 0x61]`, `[]`. */
+static bool read_bytes(Reader *reader, BoneInterpreterValue *value) {
+    if (!expect(reader, '[')) return false;
+    char *bytes = NULL;
+    size_t length = 0;
+    size_t capacity = 0;
+    bool read = true;
+    if (!take(reader, ']')) {
+        do {
+            skip_space(reader);
+            size_t start = reader->at;
+            int64_t byte = 0;
+            read = read_integer(reader, &byte);
+            if (read && (byte < 0 || byte > 255)) {
+                read = reject(reader, "the number at offset %zu is not a byte (0 to 255)", start);
+            }
+            if (read && length == capacity) {
+                capacity = capacity == 0 ? 16 : 2 * capacity;
+                char *grown = realloc(bytes, capacity);
+                if (grown == NULL) read = exhausted(reader);
+                else bytes = grown;
+            }
+            if (read) bytes[length++] = (char)byte;
+        } while (read && take(reader, ','));
+        read = read && expect(reader, ']');
+    }
+    read = read && (bone_interpreter_value_text(value, bytes, length) || exhausted(reader));
+    if (read) value->kind = BONE_INTERPRETER_VALUE_BYTES;
+    free(bytes);
+    return read;
+}
+
 static bool read_named(Reader *reader, size_t type_index, size_t depth,
     BoneInterpreterValue *value) {
     const BoneProgramDescription *description = reader->description;
@@ -246,7 +298,7 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
             size_t count = type->count;
             value->as.aggregate.field_count = count;
             if (count != 0) {
-                value->as.aggregate.fields = calloc(count, sizeof(BoneInterpreterValue));
+                value->as.aggregate.fields = bone_interpreter_parts_new(count);
                 if (value->as.aggregate.fields == NULL) return exhausted(reader);
             }
             if (!expect(reader, '{')) return false;
@@ -312,7 +364,7 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
         case BONE_DESCRIBED_REFINED:
             value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
             value->as.distinct.definition = type->definition;
-            value->as.distinct.value = calloc(1, sizeof(BoneInterpreterValue));
+            value->as.distinct.value = bone_interpreter_parts_new(1);
             if (value->as.distinct.value == NULL) return exhausted(reader);
             return expect(reader, '(') && read_value(reader,
                 description->members[type->first].type, depth + 1, value->as.distinct.value)
@@ -346,6 +398,8 @@ static bool read_value(Reader *reader, size_t type_index, size_t depth,
         }
         case BONE_DESCRIBED_TEXT:
             return read_text(reader, value);
+        case BONE_DESCRIBED_BYTES:
+            return read_bytes(reader, value);
         case BONE_DESCRIBED_UNIT:
             return expect(reader, '(') && expect(reader, ')')
                 && (bone_interpreter_value_unit(value) || exhausted(reader));

@@ -1,0 +1,5 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 126 of 128 passed
+  failed: change_tests.bone: build_invoice builds a draft for a customer on hold; issuing refuses it (execution reached an unreachable statement)
+  failed: change_tests.bone: an unknown product on a held customer's invoice is still reported as unknown (None)

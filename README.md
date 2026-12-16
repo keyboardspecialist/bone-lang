@@ -1,6 +1,9 @@
 # Bone
 
-**Explicit intent, safe implementation, reliable change.**
+**Read the bones, not the body.**
+
+*Bare bones. Hard guarantees.* Explicit intent, safe implementation, reliable
+change.
 
 Bone is an experimental programming language and a C17 compiler for it. The
 language makes assumptions that usually live in conventions explicit in the
@@ -32,9 +35,12 @@ effects { console.write<console> } {
 
 The entry point receives console authority as a parameter; nothing in the
 program can write to the console without being handed that capability.
-`Console` and `Configuration`, the capabilities `bone run` supplies, are
-declared in the standard prelude, so programs use them without declaring
-them. The
+`Console`, `ErrorConsole` (standard error), `Configuration`, and the
+directories `ReadDirectory` and `Directory`, the capabilities `bone run`
+supplies, are declared in the standard prelude, so programs use them without
+declaring them. A directory is granted to the entry parameter it names
+(`bone run tool.bone --dir=source=notes`); its paths cannot leave it, and
+symbolic links below it are never followed. The
 `effects` row says which operations the function may perform and on which
 capability. The entry point's other parameters are the program's inputs: each
 takes one program argument, given after `--`, as a value of its type
@@ -133,12 +139,17 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/bone run tests/run_cli/console.bone        # prints "hello world"
 ./build/bone run examples/unit_price_recovery -- 1000 4   # arguments bind to the entry's parameters
 ./build/bone check tests/valid.bone                # type, effect and ownership checks
-./build/bone test examples/expense_policy         # run authored tests
+./build/bone test examples/expense_policy         # run authored tests; a false one names its false part
+./build/bone run examples/lexer -- "$(cat compiler/lexer.bone)" 1  # the Bone lexer of compiler/ counts its own tokens
+./build/bone run examples/word_count --dir=source=docs  # lines, words and bytes of every file below a directory
+./build/bone run examples/json --dir=source=tests/programs/example_json/files -- document.json  # formats JSON, or says where it is wrong
 ./build/bone fmt --check tests/valid.bone          # canonical formatting
 ./build/bone contracts examples/expense_policy    # declarations without bodies
 ./build/bone contracts --targets examples/expense_policy  # with identities and fingerprints
 ./build/bone contracts --evidence examples/expense_policy # with whether each contract held when run
 ./build/bone contracts --evidence --seed 7 examples/expense_policy  # the same on other generated inputs; a broken contract is shown with a shrunk input
+./build/bone contracts examples/expense_policy expense_policy.policy::decide  # one function and the contracts it depends on
+./build/bone contracts --calls examples/expense_policy expense_policy.policy::decide  # and the contracts of what its body calls
 ./build/bone diff old-package new-package         # how the contracts changed, whether the new code honors them and behaves as before on the calls the tests make and on generated inputs, and source where that leaves a question
 ./build/bone show examples/expense_policy expense_policy.policy::decide  # one declaration
 ./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta and whether the patched functions honor their contracts and behave as before, and rejects a patch that newly breaks a contract
@@ -162,11 +173,13 @@ A built module also runs in Node.js or a browser through
 ```js
 import { instantiate, BoneFailure } from './host/bone.mjs';
 const program = await instantiate(bytes, { configuration: { mode: 'test' } });
-const status = program.run([42n, 'text']);   // Console output goes to stdout
+const result = program.run([42n, 'text']);   // Console output goes to stdout
+const status = program.main([42n, 'text']);  // the exit status `bone run` would use
 ```
 
-`run` takes JavaScript values for the entry point's data parameters and throws
-a `BoneFailure` with the code, message and source location `bone run` reports
+`run` takes JavaScript values for the entry point's data parameters and returns
+the entry point's result, and `main` returns the exit status. Both throw a
+`BoneFailure` with the code, message and source location `bone run` reports
 ([docs/wasm-backend.md](docs/wasm-backend.md), "JavaScript host").
 
 A directory is a package: all `.bone` files in it are compiled together. A
@@ -184,7 +197,7 @@ driver ([docs/merging.md](docs/merging.md)).
 Programs to read:
 
 - [examples/game_of_life](examples/game_of_life) — a board as a list of lists, `for` loops, quantifiers in contracts, console output
-- [examples/ledger](examples/ledger) — text, lists, maps, `for` loops, quantifiers in contracts, and a `fails<E>` path for bad input that the entry point recovers from
+- [examples/ledger](examples/ledger) — text, lists, maps, `for` loops, a lambda passed to `sort_by`, quantifiers in contracts, and a `fails<E>` path for bad input that the entry point recovers from
 - [examples/expense_policy](examples/expense_policy) — records, enums, contracts, authored tests
 - [examples/unit_price_recovery](examples/unit_price_recovery) — refined types and failure
 - [tests/conformance/e6](tests/conformance/e6) — a three-module program using most of the language
@@ -193,21 +206,21 @@ Programs to read:
 
 | Area | Status |
 | --- | --- |
+| Literals | decimal and hexadecimal integers, character literals that are `Int64` code points (`'{'`, `'é'`, `'\u{1F600}'`), text with the escapes `\n \r \t \\ \" \'` and `\u{h}`, and raw text that may span lines (`R"(…)"`, `R"delim(…)delim"`) |
 | Values | `Int64`, `Bool`, `Text`, `()`, records and record update (`with`), enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
-| Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
-| Control | `if`, `match` with exhaustive nested patterns, `Int64` and `Text` literal patterns (`0`, `-1`, `"add"`) and guards, variant tests (`shape is circle(_)`, `command is "add"`), `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
+| Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`, byte offsets, `slice`, `find`, `split`, `join`, `trim`, `replace`, `to_text_base`, `to_int_base`, `pad_start`, `ascii_upper`; `min`, `max`, `abs`, `clamp`, and the bit operations `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`; code points; `Bytes` with literals, indexing, `+=`, `slice`, `find`, `to_bytes`, `to_text` and ordering; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
+| Control | `if`, `match` with exhaustive nested patterns, `Int64` and `Text` literal patterns (`0`, `-1`, `"add"`), alternatives (`red | green`), `Int64` ranges (`0 .. 10`, `'a' ..= 'z'`) and guards, variant tests (`shape is circle(_)`, `command is "add"`) and binding tests (`if get(xs, 0) is some(x) && x > 0 { … }`), destructuring `let (a, b) = pair` and `let some(x) = e else { … }`, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
 | Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles, path dependencies between packages (`bone.package`), with implementations kept in the package of their trait or type |
-| Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
+| Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values, lambdas that capture values when created, and the prelude's `map`, `filter`, `fold` and `sort_by` |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability interfaces implemented in Bone (dynamic dispatch, contracts binding every implementation), capability wrappers |
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
-| Hosting | console output, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
+| Hosting | standard output and standard error, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
-| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
+| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, freeing memory by reference counting as they run, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: closures, and text slicing, searching, splitting and
-interpolation. Contracts
+Not implemented yet: text interpolation, and lambdas that use capabilities. Contracts
 are checked at run time, so they establish a property for the executions that
 ran, not for all executions; static proof is not planned.
 

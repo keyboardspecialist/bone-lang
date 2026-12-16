@@ -1,0 +1,7 @@
+module programs.let_destructure_rejected.names_not_visible_in_the_value
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    let (x, y) = (a, x)
+    return y
+}

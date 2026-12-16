@@ -130,15 +130,130 @@ static void data_put_i64(BoneWasmEmitter *emitter, uint64_t value) {
     }
 }
 
-size_t bone_wasm_static_text(BoneWasmEmitter *emitter, const char *bytes, size_t length) {
-    for (size_t index = 0; index < emitter->text_count; ++index) {
-        const BoneWasmStaticText *text = &emitter->texts[index];
-        size_t start = text->address - BONE_WASM_STATIC_BASE + 8;
-        if (text->length == length
-            && (length == 0 || memcmp(emitter->data + start, bytes, length) == 0)) {
-            return text->address;
-        }
+/* The header of a static object, which is never counted or freed. */
+static void data_put_sticky_header(BoneWasmEmitter *emitter) {
+    data_put_i64(emitter, BONE_WASM_STICKY);
+}
+
+/* Lookup tables */
+
+uint64_t bone_wasm_hash_bytes(uint64_t hash, const void *bytes, size_t length) {
+    const unsigned char *cursor = bytes;
+    for (size_t index = 0; index < length; ++index) {
+        hash = (hash ^ cursor[index]) * UINT64_C(1099511628211);
     }
+    return hash;
+}
+
+static uint64_t text_hash(const char *bytes, size_t length) {
+    return bone_wasm_hash_bytes(BONE_WASM_HASH_SEED, bytes, length);
+}
+
+static uint64_t stored_text_hash(const BoneWasmEmitter *emitter, size_t index) {
+    const BoneWasmStaticText *text = &emitter->texts[index];
+    return text_hash((const char *)emitter->data + text->address - BONE_WASM_STATIC_BASE + 8,
+        text->length);
+}
+
+static uint64_t instance_hash(BoneWasmUnitKind kind, BoneIrCallableId callable,
+    const BoneWasmTypeId *type_arguments, size_t type_argument_count,
+    const BoneWasmEvidence *evidence, size_t evidence_count) {
+    uint64_t hash = bone_wasm_hash_bytes(BONE_WASM_HASH_SEED, &kind, sizeof(kind));
+    hash = bone_wasm_hash_bytes(hash, &callable, sizeof(callable));
+    if (type_argument_count != 0) {
+        hash = bone_wasm_hash_bytes(hash, type_arguments, type_argument_count * sizeof(*type_arguments));
+    }
+    if (evidence_count != 0) hash = bone_wasm_hash_bytes(hash, evidence, evidence_count * sizeof(*evidence));
+    return hash;
+}
+
+static uint64_t stored_instance_hash(const BoneWasmEmitter *emitter, size_t index) {
+    const BoneWasmInstance *instance = &emitter->instances[index];
+    return instance_hash(instance->kind, instance->callable, instance->type_arguments,
+        instance->type_argument_count, instance->evidence, instance->evidence_count);
+}
+
+/*
+ * Makes room in a table for one more of count entries, rehashing the entries
+ * with stored_hash when it grows. The table is at most half full.
+ */
+bool bone_wasm_index_table_reserve(BoneWasmEmitter *emitter, size_t **slots, size_t *slot_count,
+    size_t count, uint64_t (*stored_hash)(const BoneWasmEmitter *, size_t)) {
+    if ((count + 1) * 2 <= *slot_count) return true;
+    size_t grown_count = *slot_count == 0 ? 64 : *slot_count * 2;
+    size_t *grown = grown_count > SIZE_MAX / sizeof(*grown) ? NULL
+        : malloc(grown_count * sizeof(*grown));
+    if (grown == NULL) {
+        (void)bone_wasm_internal_error(emitter, "out of memory");
+        return false;
+    }
+    for (size_t slot = 0; slot < grown_count; ++slot) grown[slot] = SIZE_MAX;
+    for (size_t index = 0; index < count; ++index) {
+        size_t slot = (size_t)stored_hash(emitter, index) & (grown_count - 1);
+        while (grown[slot] != SIZE_MAX) slot = (slot + 1) & (grown_count - 1);
+        grown[slot] = index;
+    }
+    free(*slots);
+    *slots = grown;
+    *slot_count = grown_count;
+    return true;
+}
+
+/* The slot an entry of this hash is in or would go in: the first that is
+   empty or holds an entry for which matches says yes. */
+size_t *bone_wasm_index_table_find(size_t *slots, size_t slot_count, uint64_t hash,
+    bool (*matches)(const BoneWasmEmitter *, size_t, const void *),
+    const BoneWasmEmitter *emitter, const void *key) {
+    if (slot_count == 0) return NULL;
+    size_t slot = (size_t)hash & (slot_count - 1);
+    while (slots[slot] != SIZE_MAX && !matches(emitter, slots[slot], key)) {
+        slot = (slot + 1) & (slot_count - 1);
+    }
+    return &slots[slot];
+}
+
+typedef struct {
+    const char *bytes;
+    size_t length;
+} TextKey;
+
+static bool text_matches(const BoneWasmEmitter *emitter, size_t index, const void *key) {
+    const TextKey *text = key;
+    const BoneWasmStaticText *stored = &emitter->texts[index];
+    size_t start = stored->address - BONE_WASM_STATIC_BASE + 8;
+    return stored->length == text->length
+        && (text->length == 0 || memcmp(emitter->data + start, text->bytes, text->length) == 0);
+}
+
+typedef struct {
+    BoneWasmUnitKind kind;
+    BoneIrCallableId callable;
+    const BoneWasmTypeId *type_arguments;
+    size_t type_argument_count;
+    const BoneWasmEvidence *evidence;
+    size_t evidence_count;
+} InstanceKey;
+
+static bool instance_matches(const BoneWasmEmitter *emitter, size_t index, const void *key) {
+    const InstanceKey *wanted = key;
+    const BoneWasmInstance *instance = &emitter->instances[index];
+    return instance->kind == wanted->kind && instance->callable == wanted->callable
+        && instance->type_argument_count == wanted->type_argument_count
+        && instance->evidence_count == wanted->evidence_count
+        && (wanted->type_argument_count == 0 || memcmp(instance->type_arguments,
+            wanted->type_arguments,
+            wanted->type_argument_count * sizeof(*wanted->type_arguments)) == 0)
+        && (wanted->evidence_count == 0 || memcmp(instance->evidence, wanted->evidence,
+            wanted->evidence_count * sizeof(*wanted->evidence)) == 0);
+}
+
+size_t bone_wasm_static_text(BoneWasmEmitter *emitter, const char *bytes, size_t length) {
+    if (!bone_wasm_index_table_reserve(emitter, &emitter->text_slots, &emitter->text_slot_count,
+            emitter->text_count, stored_text_hash)) return 0;
+    TextKey key = {bytes, length};
+    size_t *found = bone_wasm_index_table_find(emitter->text_slots, emitter->text_slot_count,
+        text_hash(bytes, length), text_matches, emitter, &key);
+    if (*found != SIZE_MAX) return emitter->texts[*found].address;
     if (emitter->text_count == emitter->text_capacity) {
         size_t capacity = emitter->text_capacity == 0 ? 16 : emitter->text_capacity * 2;
         BoneWasmStaticText *texts = capacity > SIZE_MAX / sizeof(*texts) ? NULL
@@ -150,14 +265,16 @@ size_t bone_wasm_static_text(BoneWasmEmitter *emitter, const char *bytes, size_t
         emitter->texts = texts;
         emitter->text_capacity = capacity;
     }
-    /* [length: i64][bytes...], padded so every object starts 8-aligned. */
+    /* [header][length: i64][bytes...], padded so every object starts 8-aligned. */
     size_t padded = length > SIZE_MAX - 7 ? SIZE_MAX : (length + 7) & ~(size_t)7;
-    if (padded > UINT32_MAX || !data_reserve(emitter, 8 + padded)) return 0;
+    if (padded > UINT32_MAX || !data_reserve(emitter, 16 + padded)) return 0;
+    data_put_sticky_header(emitter);
     size_t address = BONE_WASM_STATIC_BASE + emitter->data_length;
     data_put_i64(emitter, (uint64_t)length);
     if (length != 0) memcpy(emitter->data + emitter->data_length, bytes, length);
     memset(emitter->data + emitter->data_length + length, 0, padded - length);
     emitter->data_length += padded;
+    *found = emitter->text_count;
     emitter->texts[emitter->text_count++] = (BoneWasmStaticText){address, length};
     return address;
 }
@@ -177,11 +294,48 @@ size_t bone_wasm_static_tag(BoneWasmEmitter *emitter, size_t tag) {
         emitter->tag_objects = objects;
         emitter->tag_object_count = count;
     }
-    if (emitter->tag_objects[tag] == 0 && data_reserve(emitter, 8)) {
+    if (emitter->tag_objects[tag] == 0 && data_reserve(emitter, 16)) {
+        data_put_sticky_header(emitter);
         emitter->tag_objects[tag] = BONE_WASM_STATIC_BASE + emitter->data_length;
         data_put_i64(emitter, (uint64_t)tag);
     }
     return emitter->tag_objects[tag];
+}
+
+size_t bone_wasm_static_shape(BoneWasmEmitter *emitter, const uint64_t *words, size_t count) {
+    /* A module has a few dozen shapes; equal ones share their entry. */
+    for (size_t index = 0; index < emitter->shape_count; ++index) {
+        size_t offset = emitter->shapes[index] - BONE_WASM_STATIC_BASE;
+        bool same = offset + 8 * count <= emitter->data_length;
+        for (size_t word = 0; same && word < count; ++word) {
+            uint64_t stored = 0;
+            for (size_t byte = 0; byte < 8; ++byte) {
+                stored |= (uint64_t)emitter->data[offset + 8 * word + byte] << (8 * byte);
+            }
+            same = stored == words[word];
+        }
+        if (same) return emitter->shapes[index] / 8;
+    }
+    if (emitter->shape_count == emitter->shape_capacity) {
+        size_t capacity = emitter->shape_capacity == 0 ? 16 : emitter->shape_capacity * 2;
+        size_t *shapes = capacity > SIZE_MAX / sizeof(*shapes) ? NULL
+            : realloc(emitter->shapes, capacity * sizeof(*shapes));
+        if (shapes == NULL) {
+            (void)bone_wasm_internal_error(emitter, "out of memory");
+            return 0;
+        }
+        emitter->shapes = shapes;
+        emitter->shape_capacity = capacity;
+    }
+    if (!data_reserve(emitter, 8 * count)) return 0;
+    size_t address = BONE_WASM_STATIC_BASE + emitter->data_length;
+    if (address / 8 >= (size_t)1 << 24) {
+        (void)bone_wasm_internal_error(emitter, "too much static data for a shape");
+        return 0;
+    }
+    for (size_t word = 0; word < count; ++word) data_put_i64(emitter, words[word]);
+    emitter->shapes[emitter->shape_count++] = address;
+    return address / 8;
 }
 
 /* Units */
@@ -199,18 +353,16 @@ static const char *unit(BoneWasmEmitter *emitter, BoneWasmUnitKind kind,
         [BONE_WASM_UNIT_BODY] = "", [BONE_WASM_UNIT_OPERATION] = "op.",
         [BONE_WASM_UNIT_VALUE] = "fn.", [BONE_WASM_UNIT_REFINEMENT] = "check.",
     };
-    for (size_t index = 0; index < emitter->instance_count; ++index) {
-        const BoneWasmInstance *instance = &emitter->instances[index];
-        if (instance->kind == kind && instance->callable == callable
-            && instance->type_argument_count == type_argument_count
-            && instance->evidence_count == evidence_count
-            && (type_argument_count == 0 || memcmp(instance->type_arguments, type_arguments,
-                type_argument_count * sizeof(*type_arguments)) == 0)
-            && (evidence_count == 0 || memcmp(instance->evidence, evidence,
-                evidence_count * sizeof(*evidence)) == 0)) {
-            return instance->name;
-        }
+    if (!bone_wasm_index_table_reserve(emitter, &emitter->instance_slots,
+            &emitter->instance_slot_count, emitter->instance_count, stored_instance_hash)) {
+        return "bone:missing";
     }
+    InstanceKey key = {kind, callable, type_arguments, type_argument_count,
+        evidence, evidence_count};
+    size_t *found = bone_wasm_index_table_find(emitter->instance_slots, emitter->instance_slot_count,
+        instance_hash(kind, callable, type_arguments, type_argument_count,
+            evidence, evidence_count), instance_matches, emitter, &key);
+    if (*found != SIZE_MAX) return emitter->instances[*found].name;
     if (emitter->instance_count == emitter->instance_capacity) {
         size_t capacity = emitter->instance_capacity == 0
             ? 16 : emitter->instance_capacity * 2;
@@ -246,6 +398,7 @@ static const char *unit(BoneWasmEmitter *emitter, BoneWasmUnitKind kind,
     (void)snprintf(instance->name, sizeof(instance->name), "%s%.26s#%zu", prefixes[kind],
         kind == BONE_WASM_UNIT_REFINEMENT ? emitter->ir->definitions[callable].name
             : emitter->ir->callables[callable].name, emitter->instance_count);
+    *found = emitter->instance_count;
     ++emitter->instance_count;
     /* Binaryen interns names, so the caller may use this before any regrowth. */
     return instance->name;
@@ -260,6 +413,13 @@ const char *bone_wasm_generic_unit(BoneWasmEmitter *emitter, BoneIrCallableId ca
     const BoneWasmTypeId *type_arguments, size_t type_argument_count,
     const BoneWasmEvidence *evidence, size_t evidence_count) {
     return unit(emitter, BONE_WASM_UNIT_BODY, callable, type_arguments,
+        type_argument_count, evidence, evidence_count);
+}
+
+const char *bone_wasm_value_unit(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    const BoneWasmTypeId *type_arguments, size_t type_argument_count,
+    const BoneWasmEvidence *evidence, size_t evidence_count) {
+    return unit(emitter, BONE_WASM_UNIT_VALUE, callable, type_arguments,
         type_argument_count, evidence, evidence_count);
 }
 
@@ -289,7 +449,8 @@ size_t bone_wasm_table_index(BoneWasmEmitter *emitter, const char *function) {
 
 size_t bone_wasm_static_function(BoneWasmEmitter *emitter, size_t table_index) {
     if (table_index >= emitter->table_count) return 0;
-    if (emitter->table_values[table_index] == 0 && data_reserve(emitter, 16)) {
+    if (emitter->table_values[table_index] == 0 && data_reserve(emitter, 24)) {
+        data_put_sticky_header(emitter);
         emitter->table_values[table_index] = BONE_WASM_STATIC_BASE + emitter->data_length;
         data_put_i64(emitter, (uint64_t)table_index);
         data_put_i64(emitter, 0);
@@ -391,8 +552,10 @@ static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
     const BoneIrCallable *callable = refinement ? &checked : &ir->callables[instance.callable];
     bool dispatch = instance.kind == BONE_WASM_UNIT_OPERATION
         || instance.kind == BONE_WASM_UNIT_VALUE;
-    /* Dispatch units always have a leading receiver slot and a trailing span. */
-    BinaryenIndex first = dispatch || callable->receiver != BONE_IR_NONE ? 1 : 0;
+    /* Dispatch units always have a leading receiver slot and a trailing span;
+       a lambda's body takes its environment first. */
+    BinaryenIndex first = dispatch || callable->receiver != BONE_IR_NONE
+        || callable->kind == BONE_IR_CALLABLE_LAMBDA ? 1 : 0;
     BinaryenIndex values = refinement ? 1 : first + (BinaryenIndex)callable->parameters.count;
     BoneWasmFunction function = {
         .emitter = emitter,
@@ -410,20 +573,20 @@ static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
         .refinement_self = BONE_WASM_NO_LOCAL,
         .cells = BONE_WASM_NO_LOCAL,
     };
-    function.local_slots = ir->local_count == 0 ? NULL
-        : malloc(ir->local_count * sizeof(*function.local_slots));
-    function.token_slots = ir->local_count == 0 ? NULL
-        : malloc(ir->local_count * sizeof(*function.token_slots));
-    function.spare_slots = ir->local_count == 0 ? NULL
-        : malloc(ir->local_count * sizeof(*function.spare_slots));
-    function.snapshot_slots = ir->snapshot_count == 0 ? NULL
-        : malloc(ir->snapshot_count * sizeof(*function.snapshot_slots));
+    size_t slot_count = ir->local_count + ir->snapshot_count;
+    if (emitter->slots == NULL && slot_count != 0) {
+        emitter->slots = malloc(slot_count * sizeof(*emitter->slots));
+        for (size_t slot = 0; emitter->slots != NULL && slot < slot_count; ++slot) {
+            emitter->slots[slot] = BONE_WASM_NO_LOCAL;
+        }
+    }
+    if (emitter->slots != NULL) {
+        function.local_slots = emitter->slots;
+        function.snapshot_slots = emitter->slots + ir->local_count;
+    }
     BinaryenType *parameter_types = malloc((function.parameter_count + 1)
         * sizeof(*parameter_types));
-    if ((ir->local_count != 0 && (function.local_slots == NULL
-                || function.token_slots == NULL || function.spare_slots == NULL))
-        || (ir->snapshot_count != 0 && function.snapshot_slots == NULL)
-        || parameter_types == NULL) {
+    if ((slot_count != 0 && emitter->slots == NULL) || parameter_types == NULL) {
         (void)bone_wasm_internal_error(emitter, "out of memory");
         goto done;
     }
@@ -432,22 +595,17 @@ static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
         function.env.self = bone_wasm_type(emitter, NULL,
             ir->definitions[callable->owner].implementation_target, callable->span);
     }
-    for (size_t local = 0; local < ir->local_count; ++local) {
-        function.local_slots[local] = BONE_WASM_NO_LOCAL;
-        function.token_slots[local] = BONE_WASM_NO_LOCAL;
-        function.spare_slots[local] = BONE_WASM_NO_LOCAL;
-    }
-    for (size_t snapshot = 0; snapshot < ir->snapshot_count; ++snapshot) {
-        function.snapshot_slots[snapshot] = BONE_WASM_NO_LOCAL;
-    }
     for (BinaryenIndex parameter = 0; parameter < function.parameter_count; ++parameter) {
         parameter_types[parameter] = parameter < values
             ? BinaryenTypeInt64() : BinaryenTypeInt32();
     }
-    if (callable->receiver != BONE_IR_NONE) function.local_slots[callable->receiver] = 0;
+    if (callable->receiver != BONE_IR_NONE) {
+        bone_wasm_slot_set(&function, &function.local_slots[callable->receiver], 0);
+    }
     for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
-        function.local_slots[ir->roots[callable->parameters.offset + parameter]]
-            = first + (BinaryenIndex)parameter;
+        bone_wasm_slot_set(&function,
+            &function.local_slots[ir->roots[callable->parameters.offset + parameter]],
+            first + (BinaryenIndex)parameter);
     }
 
     BoneWasmExpr body = instance.kind == BONE_WASM_UNIT_BODY
@@ -482,10 +640,32 @@ static void emit_unit(BoneWasmEmitter *emitter, size_t index) {
     if (slots > emitter->frame_slots) emitter->frame_slots = slots;
 done:
     free(parameter_types);
-    free(function.snapshot_slots);
-    free(function.token_slots);
-    free(function.spare_slots);
-    free(function.local_slots);
+    for (size_t set = 0; set < function.set_slot_count; ++set) {
+        *function.set_slots[set] = BONE_WASM_NO_LOCAL;
+    }
+    free(function.set_slots);
+    free(function.owned);
+    free(function.live);
+    free(function.cell_counted);
+}
+
+void bone_wasm_slot_set(BoneWasmFunction *function, BinaryenIndex *slot, BinaryenIndex value) {
+    if (*slot == BONE_WASM_NO_LOCAL && value != BONE_WASM_NO_LOCAL) {
+        if (function->set_slot_count == function->set_slot_capacity) {
+            size_t capacity = function->set_slot_capacity == 0
+                ? 16 : function->set_slot_capacity * 2;
+            BinaryenIndex **grown = capacity > SIZE_MAX / sizeof(*grown) ? NULL
+                : realloc(function->set_slots, capacity * sizeof(*grown));
+            if (grown == NULL) {
+                (void)bone_wasm_internal_error(function->emitter, "out of memory");
+                return;
+            }
+            function->set_slots = grown;
+            function->set_slot_capacity = capacity;
+        }
+        function->set_slots[function->set_slot_count++] = slot;
+    }
+    *slot = value;
 }
 
 /* Entry points */
@@ -497,6 +677,42 @@ static bool entry_supported(BoneWasmEmitter *emitter, const BoneIrCallable *call
         return false;
     }
     return true;
+}
+
+bool bone_wasm_cycle_tracked(const BoneIr *ir, size_t cycle) {
+    if (cycle == 0) return false;
+    for (size_t index = 0; index < ir->callable_count; ++index) {
+        const BoneIrCallable *callable = &ir->callables[index];
+        if (callable->kind == BONE_IR_CALLABLE_LAMBDA && callable->cycle == cycle) return true;
+    }
+    return false;
+}
+
+bool bone_wasm_cycle_reenters(const BoneIr *ir, size_t cycle) {
+    if (cycle == 0) return false;
+    for (size_t index = 0; index < ir->callable_count; ++index) {
+        if (ir->callables[index].cycle == cycle && ir->callables[index].lambda_reenters) return true;
+    }
+    return false;
+}
+
+const char *bone_wasm_cycle_global(char *name, size_t cycle, const char *what) {
+    (void)snprintf(name, BONE_WASM_CYCLE_GLOBAL_LENGTH, "bone.cycle.%zu.%s", cycle, what);
+    return name;
+}
+
+const char *bone_wasm_lambda_mark(char *name, BoneIrCallableId lambda) {
+    (void)snprintf(name, BONE_WASM_CYCLE_GLOBAL_LENGTH, "bone.lambda.%zu.mark", (size_t)lambda);
+    return name;
+}
+
+/* The highest cycle number, so that the tracked cycles can be listed. */
+static size_t last_cycle(const BoneIr *ir) {
+    size_t last = 0;
+    for (size_t index = 0; index < ir->callable_count; ++index) {
+        if (ir->callables[index].cycle > last) last = ir->callables[index].cycle;
+    }
+    return last;
 }
 
 static bool is_capability(const BoneIr *ir, BoneIrTypeId type_id) {
@@ -585,8 +801,10 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
     BinaryenIndex found = result + 2;
     BinaryenIndex first = result + 3;
     BoneWasmExprList body = {0};
+    BoneWasmExpr base = bone_wasm_i64(emitter, (int64_t)heap_base);
     BoneWasmExpr resets[7] = {
-        BinaryenGlobalSet(module, GLOBAL_HEAP, bone_wasm_i64(emitter, (int64_t)heap_base)),
+        BinaryenCall(module, bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_RESET), &base, 1,
+            BinaryenTypeNone()),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, bone_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, BONE_WASM_GLOBAL_MEASURE_CYCLE, bone_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_CODE, bone_wasm_i32(emitter, 0)),
@@ -597,6 +815,29 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
     for (size_t index = 0; index < 7; ++index) {
         (void)bone_wasm_list_push(emitter, &body, resets[index]);
     }
+    /* A run that stopped may have left a cycle's measure, lambda or base,
+       or a lambda's mark, set. */
+    for (size_t cycle = 1, last = last_cycle(ir); cycle <= last; ++cycle) {
+        if (!bone_wasm_cycle_tracked(ir, cycle)) continue;
+        char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+        (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
+            bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_MEASURED),
+            bone_wasm_i64(emitter, 0)));
+        (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
+            bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_LAMBDA),
+            bone_wasm_i64(emitter, 0)));
+        if (bone_wasm_cycle_reenters(ir, cycle)) {
+            (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
+                bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_BASE),
+                bone_wasm_i64(emitter, 0)));
+        }
+    }
+    for (BoneIrCallableId lambda = 0; lambda < ir->callable_count; ++lambda) {
+        if (!ir->callables[lambda].lambda_reenters) continue;
+        char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+        (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
+            bone_wasm_lambda_mark(name, lambda), bone_wasm_i64(emitter, 0)));
+    }
     /* A data parameter's value comes from the host once the heap is reset. */
     size_t handle = 0;
     for (size_t index = 0; index < count; ++index) {
@@ -605,10 +846,9 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
         if (is_capability(ir, type)) {
             /* The value is `[definition][handle]`, as for any capability. */
             types[handle] = i64;
-            BoneWasmExpr size = bone_wasm_i64(emitter, 16);
             BoneWasmExpr box[4] = {
-                BinaryenLocalSet(module, boxed, BinaryenCall(module,
-                    bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, i64)),
+                BinaryenLocalSet(module, boxed,
+                    bone_wasm_alloc(emitter, bone_wasm_i64(emitter, 16), 0)),
                 bone_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 0,
                     bone_wasm_i64(emitter, (int64_t)ir->types[type].definition)),
                 bone_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 1,
@@ -724,15 +964,44 @@ static void define_globals(BoneWasmEmitter *emitter, size_t heap_base) {
         bone_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_MEASURE, BinaryenTypeInt64(), true,
         bone_wasm_i64(emitter, 0));
+    for (size_t cycle = 1, last = last_cycle(emitter->ir); cycle <= last; ++cycle) {
+        if (!bone_wasm_cycle_tracked(emitter->ir, cycle)) continue;
+        char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+        const char *globals[3] = {
+            BONE_WASM_CYCLE_MEASURED, BONE_WASM_CYCLE_MEASURE, BONE_WASM_CYCLE_LAMBDA,
+        };
+        for (size_t index = 0; index < 3; ++index) {
+            (void)BinaryenAddGlobal(module, bone_wasm_cycle_global(name, cycle, globals[index]),
+                BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
+        }
+        if (bone_wasm_cycle_reenters(emitter->ir, cycle)) {
+            (void)BinaryenAddGlobal(module,
+                bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_BASE),
+                BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
+        }
+    }
+    for (BoneIrCallableId lambda = 0; lambda < emitter->ir->callable_count; ++lambda) {
+        if (!emitter->ir->callables[lambda].lambda_reenters) continue;
+        char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+        (void)BinaryenAddGlobal(module, bone_wasm_lambda_mark(name, lambda),
+            BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
+    }
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         bone_wasm_i64(emitter, (int64_t)heap_base));
-    if (emitter->owner_used) {
-        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_OWNER, BinaryenTypeInt64(), true,
-            bone_wasm_i64(emitter, 0));
-    }
-    if (emitter->spare_used) {
-        (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_SPARE, BinaryenTypeInt64(), true,
-            bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_DEAD, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_FREEING, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_CALL_SPAN, BinaryenTypeInt64(), true,
+        bone_wasm_i64(emitter, 0));
+    if (emitter->runtime_used[BONE_WASM_RUNTIME_WALK_PUSH]) {
+        const char *walk[3] = {
+            BONE_WASM_GLOBAL_WALK, BONE_WASM_GLOBAL_WALK_TOP, BONE_WASM_GLOBAL_WALK_ROOM,
+        };
+        for (size_t index = 0; index < 3; ++index) {
+            (void)BinaryenAddGlobal(module, walk[index], BinaryenTypeInt64(), true,
+                bone_wasm_i64(emitter, 0));
+        }
     }
     if (emitter->failure_used || emitter->render_used) {
         (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
@@ -804,6 +1073,10 @@ static void emitter_free(BoneWasmEmitter *emitter) {
         free(emitter->instances[index].evidence);
     }
     free(emitter->instances);
+    bone_wasm_moves_free(emitter);
+    free(emitter->instance_slots);
+    free(emitter->text_slots);
+    free(emitter->slots);
     for (size_t index = 0; index < emitter->import_count; ++index) {
         free(emitter->imports[index].name);
     }
@@ -813,6 +1086,7 @@ static void emitter_free(BoneWasmEmitter *emitter) {
     free(emitter->argument_prefixes);
     bone_wasm_types_free(emitter);
     free(emitter->tag_objects);
+    free(emitter->shapes);
     free(emitter->texts);
     free(emitter->data);
     if (emitter->module != NULL) BinaryenModuleDispose(emitter->module);
@@ -877,6 +1151,12 @@ bool bone_wasm_emit(
     };
     BinaryenModuleSetFeatures(emitter.module,
         BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
+    /* Static data begins with the free-list heads, all empty. */
+    if (data_reserve(&emitter, 8 * BONE_WASM_CLASS_COUNT)) {
+        for (size_t index = 0; index < BONE_WASM_CLASS_COUNT; ++index) {
+            data_put_i64(&emitter, 0);
+        }
+    }
 
     for (size_t index = 0; index < request->entry_count; ++index) {
         if (entry_supported(&emitter,
@@ -898,6 +1178,7 @@ bool bone_wasm_emit(
         bone_wasm_define_unhandled(&emitter);
         while (bone_wasm_define_renderers(&emitter)) {}
     }
+    bone_wasm_define_walks(&emitter);
     bone_wasm_define_runtime(&emitter);
 
     /* All static data is known now; the heap starts right after it. */

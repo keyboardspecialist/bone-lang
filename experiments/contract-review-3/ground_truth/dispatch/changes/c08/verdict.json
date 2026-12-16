@@ -1,0 +1,9 @@
+{
+  "kind": "G1",
+  "verdict": "good",
+  "why": "without and nearest_index are the old inline loops unchanged, so nearest_neighbor and cheapest_insertion build the same routes; with_parcel builds the same Load that add_parcel and first_fit_decreasing built by hand; break_standing returns missed-at minutes and owed break exactly as the two match expressions in fits_shift and check_route computed them, and check_route still checks windows first, then the break, then the overrun.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

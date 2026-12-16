@@ -1,0 +1,58 @@
+module programs.return_bare
+
+// In a function whose result type is `()`, a bare `return` means
+// `return ()`. Its value begins on the line of `return`, so `return` at the
+// end of a line or before `}` is bare.
+
+enum Shape {
+    circle(radius: Int64),
+    square(side: Int64),
+    none_at_all,
+}
+
+function describe(shape: Shape, out: inout Text) -> () effects { pure } {
+    match shape {
+        circle(radius) => {
+            if radius == 0 { return }
+            out += "circle " + to_text(radius) + "\n"
+        }
+        square(side) => { out += "square " + to_text(side) + "\n" }
+        none_at_all => { return }
+    }
+    out += "described\n"
+}
+
+function first_word(words: List<Text>, out: inout Text) -> () effects { pure } {
+    let some(word) = get(words, 0) else { return }
+    out += "first " + word + "\n"
+}
+
+function stop_early(out: inout Text) -> () effects { pure } {
+    out += "before\n"
+    if length(out) > 0 {
+        return
+    }
+    out += "never\n"
+}
+
+function apply(f: function(Int64) -> () effects { pure }, value: Int64) -> () effects { pure } {
+    f(value)
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    var out = ""
+    describe(Shape.circle(0), inout out)
+    describe(Shape.circle(2), inout out)
+    describe(Shape.square(3), inout out)
+    describe(Shape.none_at_all, inout out)
+    first_word([], inout out)
+    first_word(["alpha", "beta"], inout out)
+    stop_early(inout out)
+    apply(function(value: Int64) -> () {
+        if value > 0 { return }
+        return ()
+    }, 4)
+    console.write(out)
+    return
+}

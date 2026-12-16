@@ -1,0 +1,9 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "why": "The new read_flags replaces the loop that accepted the parcel flags in any order with two fixed checks, `fragile` then `signature`, following the grammar in parse_parcel's documentation. A parcel written with `signature fragile` now gets its signature but not its fragile flag, and the word `fragile` is left unread, so parse_parcel returns the wrong flags and next index and parse_request then fails with bad_word on `fragile`. Only commands of nine or more words reach the flags, so no generated call shows it.",
+  "at_fault": ["dispatch.cli::read_flags", "dispatch.cli::parse_parcel"],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

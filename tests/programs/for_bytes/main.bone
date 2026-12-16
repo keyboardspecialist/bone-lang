@@ -1,0 +1,70 @@
+module programs.for_bytes
+
+// `for` over Bytes visits each byte in order as an Int64 from 0 to 255.
+
+function total(bytes: Bytes) -> Int64 effects { pure } {
+    var sum = 0
+    for byte in bytes { sum += byte }
+    return sum
+}
+
+function listed(bytes: Bytes) -> Text effects { pure } {
+    var out = ""
+    for byte in bytes {
+        if out != "" { out += " " }
+        out += to_text(byte)
+    }
+    return out
+}
+
+/// The first byte at or above 0x80, or -1; a return from inside the loop.
+function first_high(bytes: Bytes) -> Int64 effects { pure } {
+    for byte in bytes {
+        if byte >= 0x80 { return byte }
+    }
+    return -1
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let empty: Bytes = []
+    console.write("empty " + to_text(total(empty)) + " [" + listed(empty) + "]\n")
+    console.write("abc " + to_text(total(to_bytes("abc"))) + "\n")
+    console.write("e-acute " + listed(to_bytes("\u{E9}")) + "\n")
+    let high: Bytes = [0xff, 0x80, 0x7f, 0x00]
+    console.write("high " + listed(high) + " sum " + to_text(total(high)) + "\n")
+    console.write("first high " + to_text(first_high(to_bytes("ab\u{E9}"))) + " "
+        + to_text(first_high(to_bytes("ab"))) + "\n")
+
+    var visits = 0
+    for _ in high { visits += 1 }
+    console.write("visits " + to_text(visits) + "\n")
+
+    // break and continue.
+    var kept = ""
+    for byte in to_bytes("a b,c d") {
+        if byte == ',' { break }
+        if byte == ' ' { continue }
+        kept += to_text(byte) + " "
+    }
+    console.write("kept " + kept + "\n")
+
+    // A nested loop over a List<Bytes>.
+    let lines: List<Bytes> = [to_bytes("hi"), [], [0xfe]]
+    var sums = ""
+    for line in lines {
+        var sum = 0
+        for byte in line { sum += byte }
+        sums += to_text(sum) + " "
+    }
+    console.write("sums " + sums + "\n")
+
+    // The source is evaluated once: appending inside the loop doubles out.
+    var out: Bytes = [1, 2, 3]
+    let before = out
+    for byte in out { out += [byte] }
+    console.write("out " + listed(out) + " before " + listed(before) + "\n")
+
+    // A loop over a slice.
+    console.write("slice " + listed(slice(to_bytes("hello"), 1, 4)) + "\n")
+}

@@ -1,0 +1,255 @@
+diff -ruN before/collections.bone after/collections.bone
+--- before/collections.bone
++++ after/collections.bone
+@@ -129,6 +129,30 @@
+     }
+ }
+ 
++/// Every bucket, from current to over 90 days, in the order reports print
++/// them.
++public function buckets() -> List<Bucket>
++effects { pure }
++ensures { length(result) == 5 && result[0] == Bucket.current }
++{
++    return [Bucket.current, Bucket.days_1_30, Bucket.days_31_60, Bucket.days_61_90, Bucket.over_90]
++}
++
++/// What row holds in bucket.
++public function bucket_amount(row: AgingRow, bucket: Bucket) -> Int64
++effects { pure }
++ensures { result >= 0 && result <= row.value.total }
++{
++    let fields = row.value
++    return match bucket {
++        current => fields.current
++        days_1_30 => fields.days_1_30
++        days_31_60 => fields.days_31_60
++        days_61_90 => fields.days_61_90
++        over_90 => fields.over_90
++    }
++}
++
+ /// An aging row for customer with nothing in it.
+ public function empty_row(customer: Text) -> AgingRow
+ effects { pure }
+@@ -201,16 +225,13 @@
+ requires { sum row in rows { row.value.total } <= 100_000_000_000 }
+ ensures { result.value.total == sum row in rows { row.value.total } }
+ {
+-    var fields = empty_row("TOTAL").value
++    var total = empty_row("TOTAL")
+     for row in rows {
+-        fields.current += row.value.current
+-        fields.days_1_30 += row.value.days_1_30
+-        fields.days_31_60 += row.value.days_31_60
+-        fields.days_61_90 += row.value.days_61_90
+-        fields.over_90 += row.value.over_90
+-        fields.total += row.value.total
++        for bucket in buckets() {
++            total = add_to_bucket(total, bucket, bucket_amount(row, bucket))
++        }
+     }
+-    return AgingRow(fields)
++    return total
+ }
+ 
+ /// The position of level in the order of escalation, from 0 for none to 4
+@@ -317,6 +338,29 @@
+     return Cents(min_of(fee, room))
+ }
+ 
++/// reminders with reminder placed before the first one it comes before:
++/// the more overdue first and, among equally overdue ones, the lower
++/// invoice number first.
++function insert_reminder(reminders: List<Reminder>, reminder: Reminder) -> List<Reminder>
++effects { pure }
++ensures { length(result) == length(reminders) + 1 }
++{
++    var placed: List<Reminder> = []
++    var done = false
++    for existing in reminders {
++        let before = reminder.days_overdue > existing.days_overdue || reminder.days_overdue == existing.days_overdue && reminder.invoice < existing.invoice
++        if !done && before {
++            placed += [reminder]
++            done = true
++        }
++        placed += [existing]
++    }
++    if !done {
++        placed += [reminder]
++    }
++    return placed
++}
++
+ /// A dunning run on today: for every open invoice that is not itself a late
+ /// fee, the next reminder level and any late fee, kept in state. Returns a
+ /// reminder for every invoice whose level rose or that was charged a fee,
+@@ -355,20 +399,7 @@
+                 state.fee_days[number] = today
+             }
+             if level != previous || fee.value > 0 {
+-                let reminder = Reminder { invoice = number, customer = invoice.value.customer, level = level, days_overdue = days, balance = balance_due(invoice), fee = fee }
+-                var placed: List<Reminder> = []
+-                var done = false
+-                for existing in reminders {
+-                    if !done && (days > existing.days_overdue || days == existing.days_overdue && number < existing.invoice) {
+-                        placed += [reminder]
+-                        done = true
+-                    }
+-                    placed += [existing]
+-                }
+-                if !done {
+-                    placed += [reminder]
+-                }
+-                reminders = placed
++                reminders = insert_reminder(reminders, Reminder { invoice = number, customer = invoice.value.customer, level = level, days_overdue = days, balance = balance_due(invoice), fee = fee })
+             }
+         }
+     }
+diff -ruN before/invoices.bone after/invoices.bone
+--- before/invoices.bone
++++ after/invoices.bone
+@@ -390,6 +390,34 @@
+     return invoices[number]
+ }
+ 
++/// invoices in the order they fall due, the one due first first, by
++/// due_before. Invoices that tie keep the order they came in.
++public function sort_by_due(invoices: List<Invoice>) -> List<Invoice>
++effects { pure }
++ensures {
++    length(result) == length(invoices)
++    all i in 1 .. length(result) { !due_before(result[i], result[i - 1]) }
++}
++{
++    var sorted: List<Invoice> = []
++    for invoice in invoices {
++        var placed: List<Invoice> = []
++        var done = false
++        for existing in sorted {
++            if !done && due_before(invoice, existing) {
++                placed += [invoice]
++                done = true
++            }
++            placed += [existing]
++        }
++        if !done {
++            placed += [invoice]
++        }
++        sorted = placed
++    }
++    return sorted
++}
++
+ /// customer's open invoices, the one that falls due first first.
+ public function open_invoices(invoices: Map<Int64, Invoice>, customer: Text) -> List<Invoice>
+ effects { pure }
+@@ -402,22 +430,10 @@
+     var found: List<Invoice> = []
+     for (_, invoice) in invoices {
+         if invoice.value.customer == customer && is_open(invoice) {
+-            var placed: List<Invoice> = []
+-            var done = false
+-            for existing in found {
+-                if !done && due_before(invoice, existing) {
+-                    placed += [invoice]
+-                    done = true
+-                }
+-                placed += [existing]
+-            }
+-            if !done {
+-                placed += [invoice]
+-            }
+-            found = placed
++            found += [invoice]
+         }
+     }
+-    return found
++    return sort_by_due(found)
+ }
+ 
+ /// What customer owes on open invoices.
+diff -ruN before/statements.bone after/statements.bone
+--- before/statements.bone
++++ after/statements.bone
+@@ -5,15 +5,17 @@
+ use billing.collections.Reminder
+ use billing.collections.aging_row
+ use billing.collections.aging_totals
++use billing.collections.bucket_amount
+ use billing.collections.bucket_name
++use billing.collections.buckets
+ use billing.collections.days_overdue
+ use billing.collections.level_name
+ use billing.customers.Customer
+ use billing.invoices.Invoice
+ use billing.invoices.Status
+ use billing.invoices.balance_due
+-use billing.invoices.due_before
+ use billing.invoices.format_number
++use billing.invoices.sort_by_due
+ use billing.invoices.status_name
+ use billing.ledger.TrialBalance
+ use billing.ledger.account_name
+@@ -96,11 +98,11 @@
+ public function aging_line(row: AgingRow) -> Text
+ effects { pure }
+ {
+-    let fields = row.value
+-    var line = pad_right(fields.customer, 10)
+-    line += money_column(fields.current) + money_column(fields.days_1_30) + money_column(fields.days_31_60)
+-    line += money_column(fields.days_61_90) + money_column(fields.over_90) + money_column(fields.total)
+-    return line
++    var line = pad_right(row.value.customer, 10)
++    for bucket in buckets() {
++        line += money_column(bucket_amount(row, bucket))
++    }
++    return line + money_column(row.value.total)
+ }
+ 
+ /// The aging report: a heading, a line per row, and a line of totals.
+@@ -134,25 +136,14 @@
+     let fields = customer.value
+     var lines = ["STATEMENT " + fields.name + " (" + fields.id + ") on " + format_day(today)]
+     lines += ["terms net " + to_text(fields.terms_days) + ", credit limit " + format_cents(fields.credit_limit.value)]
+-    var shown: List<Invoice> = []
++    var listed: List<Invoice> = []
+     for (_, invoice) in invoices {
+         let status = invoice.value.status
+         if invoice.value.customer == fields.id && status != Status.draft && status != Status.void {
+-            var placed: List<Invoice> = []
+-            var done = false
+-            for existing in shown {
+-                if !done && due_before(invoice, existing) {
+-                    placed += [invoice]
+-                    done = true
+-                }
+-                placed += [existing]
+-            }
+-            if !done {
+-                placed += [invoice]
+-            }
+-            shown = placed
++            listed += [invoice]
+         }
+     }
++    let shown = sort_by_due(listed)
+     if length(shown) == 0 {
+         lines += ["no invoices"]
+     } else {
+@@ -167,7 +158,14 @@
+         }
+     }
+     let row = aging_row(invoices, fields.id, today)
+-    lines += ["aging current " + format_cents(row.value.current) + " | 1-30 " + format_cents(row.value.days_1_30) + " | 31-60 " + format_cents(row.value.days_31_60) + " | 61-90 " + format_cents(row.value.days_61_90) + " | 90+ " + format_cents(row.value.over_90)]
++    var aging = "aging"
++    for bucket in buckets() {
++        if bucket != Bucket.current {
++            aging += " |"
++        }
++        aging += " " + bucket_name(bucket) + " " + format_cents(bucket_amount(row, bucket))
++    }
++    lines += [aging]
+     lines += ["credit on account " + format_cents(credit)]
+     let due = row.value.total - credit
+     if due > 0 {

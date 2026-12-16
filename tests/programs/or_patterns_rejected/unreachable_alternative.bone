@@ -1,0 +1,15 @@
+module programs.or_patterns_rejected.unreachable_alternative
+
+enum Color {
+    red,
+    green,
+    blue,
+}
+
+function warm(color: Color) -> Bool effects { pure } {
+    return match color {
+        red => true
+        green | red => true
+        blue => false
+    }
+}

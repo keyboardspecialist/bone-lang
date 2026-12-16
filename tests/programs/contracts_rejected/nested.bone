@@ -1,0 +1,46 @@
+// Predicates written in predicates are checked once, with the outermost; a
+// lambda's body is a function body, so a predicate written in it is checked
+// on its own.
+module programs.contracts_rejected.nested
+
+function noisy(x: Int64) -> Int64 effects { panic } {
+    if x < 0 { panic "negative" }
+    return x
+}
+
+function guarded(x: Int64, xs: List<Int64>) -> Int64 effects { panic } {
+    let counted = count y in xs {
+        match y {
+            0 if noisy(y) > 0 => true
+            _ => false
+        }
+    }
+    let nested = match x {
+        0 if match x {
+            1 if noisy(x) > 1 => true
+            _ => false
+        } => 1
+        _ => 0
+    }
+    let inner = match x {
+        0 if function(k: Int64) -> Bool {
+            match k {
+                2 if noisy(k) > 2 => true
+                _ => false
+            }
+        }(x) => 1
+        _ => 0
+    }
+    return counted + nested + inner
+}
+
+function lambda_quantifier(xs: List<Int64>) -> Bool effects { panic }
+ensures {
+    function() -> Bool { all y in xs { noisy(y) > 0 } }()
+}
+{
+    return true
+}
+
+@entry
+public function main() -> Int64 effects { pure } { 0 }

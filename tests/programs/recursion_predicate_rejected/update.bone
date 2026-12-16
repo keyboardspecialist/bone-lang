@@ -1,0 +1,26 @@
+module programs.recursion_predicate_rejected.update
+
+record Node {
+    low: Int64,
+    high: Int64,
+    rest: List<Ordered>,
+}
+
+/// The predicate calls `still_ordered`, whose record update of an
+/// `Ordered` checks the predicate again: the only edge to it is the update.
+type Ordered = refined Node where self.low <= self.high && still_ordered(self.rest)
+
+function still_ordered(rest: List<Ordered>) -> Bool effects { pure } {
+    for item in rest {
+        let moved = item with { high = item.value.high }
+        if moved.value.high < moved.value.low {
+            return false
+        }
+    }
+    return true
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return Ordered(Node { low = 1, high = 2, rest = [] }).value.high
+}

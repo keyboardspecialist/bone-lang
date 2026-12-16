@@ -1,0 +1,132 @@
+changed public function dispatch.cli::parse_vehicle (body, documentation)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: same on 201 inputs (1 from the tests), 1 of which returned
+ /// Reads `vehicle ID KIND KG LITERS SPEED FROM TO CENTS_PER_KM
+-/// CENTS_PER_HOUR` starting at the word after `vehicle`.
++/// CENTS_PER_HOUR` starting at the word after `vehicle`. LITERS may be 0,
++/// or the word `any`, for a vehicle that is loaded by weight alone.
+changed public record dispatch.fleet::RawVehicle (documentation)
+-/// A vehicle as it is described, before it is checked.
++/// A vehicle as it is described, before it is checked. A max_liters of 0
++/// describes a vehicle that is loaded by weight alone, such as a flatbed
++/// truck or a cargo bike with a trailer, whose volume nobody measures.
+ public record RawVehicle {
+     id: Text,
+     kind: Kind,
+     max_grams: Int64,
++    // 0 for a vehicle loaded by weight alone
+     max_liters: Int64,
+     speed: Speed,
+     cents_per_km: Int64,
+  (3 unchanged lines)
+changed public type dispatch.fleet::Vehicle (documentation)
+  predicate was: self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters > 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
+  predicate now: self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters >= 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
+-/// A vehicle of the fleet: it carries something, carries no more than a
+-/// truck can, and costs nothing negative to run. Built with `try`, a
+-/// description that is not a vehicle fails with `invalid_vehicle`.
+-public type Vehicle = refined RawVehicle where self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters > 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
++/// A vehicle of the fleet: it carries some weight, carries no more than a
++/// truck can, and costs nothing negative to run. Its volume is either
++/// given, or 0 when the vehicle is loaded by weight alone: such a vehicle
++/// is never refused a parcel for its volume, and its loads are checked
++/// against the most any vehicle may hold (see volume_limit). Built with
++/// `try`, a description that is not a vehicle fails with
++/// `invalid_vehicle`.
++public type Vehicle = refined RawVehicle where self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters >= 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
+changed public function dispatch.fleet::can_carry (body, documentation)
+  ensures added: !result || (parcel.weight.value <= vehicle.value.max_grams && parcel.volume.value <= volume_limit(vehicle))
+  contract: guarantees more / demands less (compatible for callers)
+  contract honored: on 213 inputs (13 from the tests)
+  behavior: same on 211 inputs (11 from the tests)
+ /// Whether vehicle may carry parcel at all, ignoring what it already
+-/// carries: the parcel must fit the empty vehicle, and a bike takes no
+-/// fragile parcel and none above its parcel limit.
++/// carries: the parcel must fit the empty vehicle, by weight and, when the
++/// vehicle has a volume limit, by volume, and a bike takes no fragile
++/// parcel and none above its parcel limit.
+changed function dispatch.fleet::fill_before (body, documentation)
+  behavior: same on 189 inputs (1 from the tests)
+ /// Whether first should be filled before second: the one that carries
+-/// more weight, then more volume, then the cheaper per kilometer, then the
+-/// smaller id.
++/// more weight, then more volume (a vehicle loaded by weight alone counts
++/// as holding the most), then the cheaper per kilometer, then the smaller
++/// id.
+added public function dispatch.fleet::has_volume_limit
+  contract honored: on 158 inputs (7 from the tests)
++/// Whether vehicle has a volume limit of its own. A vehicle described with
++/// 0 liters has none and is loaded by weight alone.
++public function has_volume_limit(vehicle: Vehicle) -> Bool
++effects { pure }
++ensures { result == (vehicle.value.max_liters > 0) }
++{
++    return vehicle.value.max_liters > 0
++}
+added public function dispatch.fleet::volume_limit
+  contract honored: on 152 inputs (7 from the tests)
++/// The liters vehicle may hold: its own limit, or, for a vehicle loaded by
++/// weight alone, the 20000 liters that are the most any vehicle may hold,
++/// so that volume never stops it before weight does.
++public function volume_limit(vehicle: Vehicle) -> Int64
++effects { pure }
++ensures {
++    result > 0 && result <= 20000
++    !has_volume_limit(vehicle) || result == vehicle.value.max_liters
++    has_volume_limit(vehicle) || result == 20000
++}
++{
++    if has_volume_limit(vehicle) {
++        return vehicle.value.max_liters
++    }
++    return 20000
++}
+changed public function dispatch.loading::remaining_liters (body, documentation)
+  ensures added: result == volume_limit(vehicle) - load.value.liters
+  ensures removed: result == vehicle.value.max_liters - load.value.liters
+  contract: changed (unknown)
+  contract honored: on 37 inputs (6 from the tests)
+  behavior: same on 34 inputs (5 from the tests)
+-/// The liters vehicle can still take on top of load.
++/// The liters vehicle can still take on top of load: what is left of its
++/// volume limit, or of the most any vehicle may hold for a vehicle loaded
++/// by weight alone.
+changed public function dispatch.loading::within_capacity (body, documentation)
+  ensures added: result == (load.value.grams <= vehicle.value.max_grams && load.value.liters <= volume_limit(vehicle))
+  contract: guarantees more / demands less (compatible for callers)
+  contract honored: on 200 generated inputs
+  behavior: same on 161 generated inputs
+-/// Whether load stays within vehicle's capacity.
++/// Whether load stays within vehicle's capacity: its weight, and its
++/// volume limit when it has one.
+changed public function dispatch.reports::manifest (body, documentation)
+  contract honored: on 83 inputs (1 from the tests)
+  behavior: same on 117 inputs (1 from the tests), 116 of which returned
+ /// The manifest for the driver of vehicle on route: a heading, the times
+ /// of the day, the order to load the parcels, one line per stop and the
+-/// break. parcels are the parcels the route delivers.
++/// break. The heading says when the vehicle is loaded by weight alone, so
++/// that the driver does not expect the load to be checked for volume.
++/// parcels are the parcels the route delivers.
+added test dispatch.tests::"a vehicle given with any liters is read as loaded by weight"
++test "a vehicle given with any liters is read as loaded by weight" {
++    let words = ["depot", "100", "100", "vehicle", "f1", "truck", "800", "any", "30", "800", "1700", "35", "1500", "show", "quotes"]
++    let request = try parse_request(words)
++    request.fleet[0].value.max_liters == 0
++}
+added test dispatch.tests::"a vehicle loaded by weight alone takes any volume"
++test "a vehicle loaded by weight alone takes any volume" {
++    var bulky = parcel("bulky", 0, 0, 3000, Priority.standard, 480, 600)
++    bulky.volume = Liters(300)
++    let flatbed = vehicle("f1", Kind.truck, 800, 200)
++    let open = Vehicle(RawVehicle { id = "f2", kind = Kind.truck, max_grams = 800000, max_liters = 0, speed = Speed(30), cents_per_km = 35, cents_per_hour = 1500, shift = window(480, 1020) })
++    var load = empty_load(open)
++    try add_parcel(inout load, open, bulky)
++    !can_carry(flatbed, bulky) && can_carry(open, bulky) && load.value.liters == 300
++}
+
+summary
+  public API: 2 added, 0 removed, 1 changed in signature or shape
+  contracts: 2 compatible, 0 may break callers, 1 unknown
+  honored: 7 functions honor their contracts, 1 states no ensures
+  behavior: 0 functions differ, 148 same, 1 not compared

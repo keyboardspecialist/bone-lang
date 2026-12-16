@@ -1,0 +1,20 @@
+module programs.ownership_rejected.inout_receiver_temporary
+
+trait Grown {
+    function grow(self: inout Self) -> () effects { pure }
+}
+
+record Box { size: Int64 }
+
+implementation Grown for Box {
+    function grow(self: inout Self) -> () effects { pure } { self.size += 1 }
+}
+
+function boxed(size: Int64) -> Box effects { pure } { Box { size } }
+
+// An inout receiver must be a place; a call's result is not one.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    inout boxed(count).grow()
+    return count
+}

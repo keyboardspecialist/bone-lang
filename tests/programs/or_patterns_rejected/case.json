@@ -1,0 +1,82 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "different_names",
+      "program": "different_names.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/different_names.bone:11:21: error[BONE-MATCH-003]: every alternative binds the same names, but this one does not bind 'r'\n"
+    },
+    {
+      "name": "different_types",
+      "program": "different_types.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/different_types.bone:11:27: error[BONE-MATCH-003]: every alternative binds a name with one type, but 'x' has type Text here and Int64 in the first alternative\n"
+    },
+    {
+      "name": "unreachable_alternative",
+      "program": "unreachable_alternative.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/unreachable_alternative.bone:12:17: error[BONE-MATCH-001]: this alternative is unreachable: every value it matches is matched before it\n"
+    },
+    {
+      "name": "unreachable_nested_alternative",
+      "program": "unreachable_nested_alternative.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/unreachable_nested_alternative.bone:11:22: error[BONE-MATCH-001]: this alternative is unreachable: every value it matches is matched before it\n"
+    },
+    {
+      "name": "not_exhaustive",
+      "program": "not_exhaustive.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/not_exhaustive.bone:10:12: error[BONE-MATCH-001]: match expression is not exhaustive\n"
+    },
+    {
+      "name": "recover_across_error_types",
+      "program": "recover_across_error_types.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/recover_across_error_types.bone:20:18: error[BONE-FAIL-007]: every alternative of an error pattern is about one error type, but this one is about another; write one arm for each type\n"
+    },
+    {
+      "name": "recover_type_name_alternative",
+      "program": "recover_type_name_alternative.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/recover_type_name_alternative.bone:20:9: error[BONE-PARSE-016]: a type name is not an alternative: it stands for every error of the type; write one arm for each type\n"
+    },
+    {
+      "name": "alternatives_in_a_fails_line",
+      "program": "alternatives_in_a_fails_line.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/alternatives_in_a_fails_line.bone:10:12: error[BONE-PARSE-016]: a fails line is one pattern without alternatives; write one line for each alternative; found |\n"
+    },
+    {
+      "name": "double_bar",
+      "program": "double_bar.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/double_bar.bone:11:13: error[BONE-PARSE-016]: '||' is not a pattern; separate alternatives with '|'; found ||\n"
+    },
+    {
+      "name": "recursive_unreachable",
+      "program": "recursive_unreachable.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/recursive_unreachable.bone:11:20: error[BONE-MATCH-001]: this alternative is unreachable: every value it matches is matched before it\n"
+    },
+    {
+      "name": "recursive_not_exhaustive",
+      "program": "recursive_not_exhaustive.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/recursive_not_exhaustive.bone:9:12: error[BONE-MATCH-001]: match expression is not exhaustive\n"
+    }
+  ]
+}

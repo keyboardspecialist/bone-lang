@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values_handed_on",
+      "args": ["6"],
+      "status": 0,
+      "stdout": "012345 012\n0-12-34\n12212\n7891 789\n23\n",
+      "stderr": ""
+    }
+  ]
+}

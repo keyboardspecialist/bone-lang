@@ -1,0 +1,105 @@
+module tests
+
+use format.format_source
+use lexer.{Diagnostic, Kind, Token, lex}
+use main.{describe, line_and_column}
+use parser.parse
+use syntax.{Declaration, File}
+
+function kinds(source: Text) -> List<Kind> effects { pure } {
+    return map(lex(to_bytes(source)).tokens, function(token: Token) -> Kind effects { pure } {
+        token.kind
+    })
+}
+
+/// source formatted, or the errors in it as the C compiler prints them, one
+/// on each line.
+function formatted(source: Text) -> Text effects { pure } {
+    let bytes = to_bytes(source)
+    let result = try format_source(bytes) recover {
+        diagnostics: List<Diagnostic> => {
+            var lines: List<Text> = []
+            for diagnostic in diagnostics { lines += [describe(bytes, diagnostic)] }
+            return join(lines, "\n")
+        }
+    }
+    let some(text) = to_text(result) else { unreachable }
+    return text
+}
+
+test "keywords, identifiers and punctuation" {
+    lex(to_bytes("let x2 = y")).tokens == [
+        Token { kind = Kind.let_, start = 0, end = 3 },
+        Token { kind = Kind.whitespace, start = 3, end = 4 },
+        Token { kind = Kind.identifier, start = 4, end = 6 },
+        Token { kind = Kind.whitespace, start = 6, end = 7 },
+        Token { kind = Kind.equal, start = 7, end = 8 },
+        Token { kind = Kind.whitespace, start = 8, end = 9 },
+        Token { kind = Kind.identifier, start = 9, end = 10 },
+    ]
+}
+
+test "multi-byte operators, literals and comments" {
+    kinds("a->b ..= 0x1F \"q\\\"\" // c\r\n/* /* */ */") == [
+        Kind.identifier, Kind.arrow, Kind.identifier, Kind.whitespace, Kind.dot_dot_equal,
+        Kind.whitespace, Kind.integer, Kind.whitespace, Kind.text,
+        Kind.whitespace, Kind.line_comment, Kind.newline, Kind.block_comment,
+    ]
+}
+
+test "the errors of the lexer, where the C lexer reports them" {
+    lex(to_bytes("let a = \"x\\q\" & 0x")).errors == [
+        Diagnostic { code = "BONE-LEX-003", start = 10, message = "unsupported escape" },
+        Diagnostic { code = "BONE-LEX-001", start = 14, message = "invalid source byte 0x26" },
+        Diagnostic { code = "BONE-LEX-004", start = 16, message = "malformed hexadecimal literal" },
+    ]
+}
+
+test "lines end at \\n, \\r\\n and \\r; columns count bytes" {
+    let source = to_bytes("a\r\nb\rc\né x")
+    line_and_column(source, 0) == (1, 1) && line_and_column(source, 3) == (2, 1)
+        && line_and_column(source, 5) == (3, 1) && line_and_column(source, 10) == (4, 4)
+}
+
+test "the tree of a function" {
+    let source = to_bytes("module m\n\nfunction f(x: Int64) -> Int64 effects { pure } {\n    return -x + 1\n}\n")
+    let file = try parse(source) recover { _: List<Diagnostic> => { return false } }
+    let File { module_path, imports, declarations } = file
+    require length(declarations) == 1 else { return false }
+    let Declaration { span, annotations, visibility = _, item = function_item(declared) }
+        = declarations[0] else { return false }
+    let some(body) = declared.body else { return false }
+    require length(body.statements) == 1 else { return false }
+    let return_statement(_, binary(_, operator, unary(_, negation, name(_)), integer(_)))
+        = body.statements[0] else { return false }
+    length(module_path) == 1 && imports == [] && annotations == [] && span.start == 10
+        && operator == Kind.plus && negation == Kind.minus
+}
+
+test "a source formatted as bone fmt formats it" {
+    let source = "module m\nuse a.b.{z, Y, x}\nfunction f(xs: List<Int64>,\n)->Bool effects{pure}{\nlet n=[1,\n2]\n\n\n\nreturn xs[0]<-n[1]&&!(xs == [])\n}\n"
+    formatted(source) == "module m\nuse a.b.{Y, x, z}\nfunction f(xs: List<Int64>,\n) -> Bool effects { pure } {\n    let n = [1,\n        2]\n\n    return xs[0] < -n[1] && !(xs == [])\n}\n"
+}
+
+test "a list is not a pattern, and the parse goes on after it" {
+    formatted("module m\nfunction f(xs: List<Int64>) -> Bool effects { pure } { xs is [] }")
+        == "2:62: error[BONE-PARSE-016]: expected a match pattern; found [\n"
+        + "2:63: error[BONE-PARSE-011]: expected an expression; found ]"
+}
+
+test "a parse error, as the C compiler reports it" {
+    formatted("module m\n\nfunction f() -> Int64 effects { pure } {\n    return 1 +\n}\n")
+        == "5:1: error[BONE-PARSE-011]: expected an expression; found }"
+}
+
+test "the errors of the lexer come before those of the parser" {
+    formatted("module m\nfunction ( ? {") == "2:12: error[BONE-LEX-001]: invalid source byte 0x3f\n"
+        + "2:10: error[BONE-PARSE-001]: expected a function name; found ("
+}
+
+test "after an error, the parse goes on at the next declaration" {
+    formatted("module m\nrecord R { x: }\nfunction f() -> Int64 effects { pure } { 1 + }\nenum E { a b }")
+        == "2:15: error[BONE-PARSE-001]: expected a type name; found }\n"
+        + "3:46: error[BONE-PARSE-011]: expected an expression; found }\n"
+        + "4:12: error[BONE-PARSE-001]: expected ',' between enum variants; found identifier"
+}

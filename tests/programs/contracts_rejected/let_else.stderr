@@ -1,0 +1,3 @@
+contracts_rejected/let_else.bone:13:9: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/let_else.bone:13:40: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/let_else.bone:24:14: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations

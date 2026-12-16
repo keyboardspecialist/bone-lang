@@ -1,0 +1,159 @@
+changed public enum billing.commands::Command
+  variant added: account(customer: Text, day: Int64)
+changed function billing.commands::invoice_command (documentation)
+  behavior: same on 205 inputs (5 from the tests), 3 of which returned
+ /// Builds and issues customer's invoice on day, posts it, and uses any
+-/// credit the customer holds on it.
++/// credit the customer holds on it. The credit check counts what the
++/// customer owes for goods; late fees they owe do not count.
+ function invoice_command(books: inout Books, customer_id: Text, day: Int64, lines: List<(Text, Int64)>, codes: List<Text>) -> Text
+ effects { fails<InvoiceError> }
+ requires { consistent(books) }
+  (31 unchanged lines)
+changed public function billing.commands::parse_commands (body)
+  contract honored: on 211 inputs (11 from the tests)
+  behavior: differs on 1 of 211 inputs (11 from the tests); allowed by the contract
+    with: words = ["account", ""]
+    was: failed with ParseError.unknown_command(1, "account")
+    now: failed with ParseError.missing_value(3)
+  (86 unchanged lines)
+                 commands += [Command.aging(day)]
+             }
+             index += 2
+-        } else if word == "statement" {
+-            commands += [Command.statement(try word_at(words, index + 1), try number_at(words, index + 2))]
++        } else if word == "statement" || word == "account" {
++            let customer = try word_at(words, index + 1)
++            let day = try number_at(words, index + 2)
++            if word == "statement" {
++                commands += [Command.statement(customer, day)]
++            } else {
++                commands += [Command.account(customer, day)]
++            }
+             index += 3
+         } else if word == "trial" {
+             commands += [Command.trial]
+  (7 unchanged lines)
+added public function billing.customers::available_credit
+  contract honored: on 200 generated inputs
++/// How much more customer may be invoiced when they already owe exposure:
++/// what is left of their credit limit, or nothing for a customer on hold
++/// or one who already owes their limit or more.
++public function available_credit(customer: Customer, exposure: Int64) -> Int64
++effects { pure }
++requires { exposure >= 0 && exposure <= 1_000_000_000_000 }
++ensures {
++    result >= 0 && result <= customer.value.credit_limit.value
++    !customer.value.on_hold || result == 0
++    customer.value.on_hold || exposure + result >= customer.value.credit_limit.value
++}
++{
++    let limit = customer.value.credit_limit.value
++    if customer.value.on_hold || exposure >= limit {
++        return 0
++    }
++    return limit - exposure
++}
+changed public function billing.invoices::exposure (body, documentation)
+  ensures added: result == sum (_, invoice) in invoices { if invoice.value.customer == customer && is_open(invoice) && !is_fee_invoice(invoice) { balance_due(invoice) } else { 0 } }
+  ensures removed: result == sum (_, invoice) in invoices { if invoice.value.customer == customer && is_open(invoice) { balance_due(invoice) } else { 0 } }
+  contract: changed (unknown)
+  contract honored: on 213 inputs (13 from the tests)
+  behavior: differs on 1 of 213 inputs (13 from the tests); allowed by the contract
+    with: invoices = [2: Invoice(InvoiceRecord { number = 1, customer = "acme", issue_day = 0, due_day = 0, lines = [InvoiceLine(LineRecord { sku = "LATE-FEE", description = "", category = TaxCategory.exempt, quantity = Quantity(1), unit_cents = Cent...
+    was: returned 500
+    now: returned 0
+-/// What customer owes on open invoices.
++/// What customer owes on open invoices for goods, which is what their credit
++/// limit is checked against. Late fee invoices are left out: a fee must not
++/// stop a customer from ordering.
+ public function exposure(invoices: Map<Int64, Invoice>, customer: Text) -> Int64
+ effects { pure }
+-ensures { result == sum (_, invoice) in invoices { if invoice.value.customer == customer && is_open(invoice) { balance_due(invoice) } else { 0 } } }
++ensures { result == sum (_, invoice) in invoices { if invoice.value.customer == customer && is_open(invoice) && !is_fee_invoice(invoice) { balance_due(invoice) } else { 0 } } }
+ {
+     var owed = 0
+     for (_, invoice) in invoices {
+-        if invoice.value.customer == customer && is_open(invoice) {
++        if invoice.value.customer == customer && is_open(invoice) && !is_fee_invoice(invoice) {
+             owed += balance_due(invoice)
+         }
+     }
+  (2 unchanged lines)
+added public function billing.invoices::fees_owed
+  contract honored: on 201 inputs (1 from the tests)
++/// What customer owes on open late fee invoices.
++public function fees_owed(invoices: Map<Int64, Invoice>, customer: Text) -> Int64
++effects { pure }
++ensures { result == sum (_, invoice) in invoices { if invoice.value.customer == customer && is_open(invoice) && is_fee_invoice(invoice) { balance_due(invoice) } else { 0 } } }
++{
++    var owed = 0
++    for (_, invoice) in invoices {
++        if invoice.value.customer == customer && is_open(invoice) && is_fee_invoice(invoice) {
++            owed += balance_due(invoice)
++        }
++    }
++    return owed
++}
+added public function billing.statements::account_lines
+  contract honored: on 200 generated inputs
++/// customer's credit position on today: what they owe for goods, which is
++/// what their credit limit is checked against, what they owe in late fees,
++/// which is not, how much more they may be invoiced, and the credit they
++/// hold.
++public function account_lines(customer: Customer, goods: Int64, fees: Int64, credit: Int64, today: Int64) -> List<Text>
++effects { pure }
++requires {
++    goods >= 0 && goods <= 1_000_000_000_000
++    fees >= 0 && fees <= 1_000_000_000_000
++    credit >= 0 && credit <= 100_000_000_000
++}
++ensures { length(result) == 6 }
++{
++    let fields = customer.value
++    var lines = ["ACCOUNT " + fields.name + " (" + fields.id + ") on " + format_day(today)]
++    lines += [pad_right("owed for goods", 20) + money_column(goods)]
++    lines += [pad_right("owed in late fees", 20) + money_column(fees)]
++    lines += [pad_right("credit limit", 20) + money_column(fields.credit_limit.value)]
++    let room = available_credit(customer, goods)
++    if fields.on_hold {
++        lines += [pad_right("available", 20) + money_column(room) + "  on hold"]
++    } else {
++        lines += [pad_right("available", 20) + money_column(room)]
++    }
++    lines += [pad_right("credit on account", 20) + money_column(credit)]
++    return lines
++}
+changed public function billing.statements::statement (body, documentation)
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: differs on 14 of 201 inputs (1 from the tests); all allowed by the contract
+    with: customer = Customer(CustomerRecord { id = "acme", name = "", region = "A", credit_limit = Cents(0), terms_days = 0, tax_exempt = false, on_hold = false }), invoices = [0: Invoice(InvoiceRecord { number = 1, customer = "acme", issue_day = 0,...
+    was: ...| 31-60 0.00 | 61-90 0.00 | 90+ 0.00", "credit on account 0.00", "amount due 5.0...
+    now: ...| 31-60 0.00 | 61-90 0.00 | 90+ 0.00", "late fees included 5.00", "credit on account 0.00", "amount due 5.0...
+ /// customer's statement on today: their invoices other than drafts and
+ /// void ones, the one that falls due first first; their payments; their
+-/// aging; credit on account; and the amount due.
++/// aging; the late fees among what is due, when there are any; credit on
++/// account; and the amount due.
+ public function statement(customer: Customer, invoices: Map<Int64, Invoice>, payments: List<Payment>, credit: Int64, today: Int64) -> List<Text>
+ effects { pure }
+ requires {
+  (39 unchanged lines)
+     }
+     let row = aging_row(invoices, fields.id, today)
+     lines += ["aging current " + format_cents(row.value.current) + " | 1-30 " + format_cents(row.value.days_1_30) + " | 31-60 " + format_cents(row.value.days_31_60) + " | 61-90 " + format_cents(row.value.days_61_90) + " | 90+ " + format_cents(row.value.over_90)]
++    let fees = fees_owed(invoices, fields.id)
++    if fees > 0 {
++        lines += ["late fees included " + format_cents(fees)]
++    }
+     lines += ["credit on account " + format_cents(credit)]
+     let due = row.value.total - credit
+     if due > 0 {
+  (6 unchanged lines)
+
+summary
+  public API: 3 added, 0 removed, 1 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  honored: 7 functions honor their contracts, 1 states no ensures
+  behavior: 3 functions differ (3 only where the contract is silent), 128 same, 1 not compared
+  same behavior, contract kept, not listed: billing.commands::execute

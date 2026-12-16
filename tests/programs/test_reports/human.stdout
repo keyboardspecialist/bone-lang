@@ -1,0 +1,24 @@
+PASS "passes" (test_reports/main.bone)
+FAIL "texts differ" (test_reports/main.bone): 21:5 is false: shout("hi") == "HI?\n"
+  left:  "HI!"
+  right: "HI?\n"
+FAIL "records differ" (test_reports/main.bone): 26:5 is false: a == Point { x = 1, y = 3 }
+  left:  Point { x = 1, y = 2 }
+  right: Point { x = 1, y = 3 }
+FAIL "integers out of order" (test_reports/main.bone): 31:5 is false: small < 2 + 1
+  left:  3
+  right: 3
+FAIL "variant does not match" (test_reports/main.bone): 36:25 is false: found is none
+FAIL "binding test does not match" (test_reports/main.bone): 41:5 is false: get(empty, 0) is some(head)
+FAIL "conjunct after a binding test" (test_reports/main.bone): 45:49 is false: head == 5
+  left:  4
+  right: 5
+FAIL "not a comparison" (test_reports/main.bone): 49:14 is false: is_even(3)
+FAIL "nested blocks" (test_reports/main.bone): 57:13 is false: a + b != 3
+  left:  3
+  right: 3
+FAIL "spans lines" (test_reports/main.bone): 64:12 is false: shout("b") == "b!"
+  left:  "B!"
+  right: "b!"
+FAIL "runtime error" (test_reports/main.bone): runtime at test_reports/main.bone:70:5: integer division by zero
+11 tests, 1 passed, 10 failed

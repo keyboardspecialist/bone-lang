@@ -1,0 +1,18 @@
+module memory.field_append
+
+record Report {
+    title: Text,
+    body: Text,
+}
+
+/// `count` appends to a text held in a record field.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var report = Report { title = "report", body = "" }
+    for index in 0 .. count {
+        report.body += "piece"
+    }
+    console.write(to_text(length(report.body)) + "\n")
+    return 0
+}

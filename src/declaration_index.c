@@ -338,6 +338,8 @@ static bool bone_index_collect(
     const BoneSyntaxTree *tree = &file->tree;
     for (size_t item_index = 0; item_index < tree->item_count; ++item_index) {
         const BoneSyntaxItem *item = &tree->items[item_index];
+        /* A lambda is part of the declaration it is written in. */
+        if (item->is_lambda) continue;
         BoneIndexDeclaration *declaration = &index->declarations[index->declaration_count++];
         *declaration = (BoneIndexDeclaration){
             .file = file_index,
@@ -675,5 +677,44 @@ void bone_declaration_append_candidates(
             bone_index_append_candidate(text, declaration);
             ++listed;
         }
+    }
+}
+
+void bone_declaration_append_unresolved(
+    BoneText *text,
+    const BoneDeclarationIndex *index,
+    const char *target,
+    const size_t *matches,
+    size_t count,
+    size_t capacity
+) {
+    if (count == 0) {
+        bone_text_appendf(text, "bone: no declaration matches target '%s'\n", target);
+        if (strstr(target, "::") == NULL && strncmp(target, "stable:", 7) != 0
+            && strncmp(target, "sem:1:", 6) != 0) {
+            bone_text_append_string(text, "bone: a target is [kind] module.path::name, "
+                "stable:<token> or sem:1:<32 hex digits>\n");
+        }
+        BoneText candidates = {0};
+        bone_declaration_append_candidates(&candidates, index, target);
+        if (bone_text_finish(&candidates) && candidates.length != 0) {
+            bone_text_append_string(text, "candidates:\n");
+            bone_text_append(text, candidates.text, candidates.length);
+        } else if (candidates.failed) {
+            text->failed = true;
+        }
+        bone_text_free(&candidates);
+        return;
+    }
+    bone_text_appendf(text, "bone: target '%s' is ambiguous; candidates:\n", target);
+    for (size_t position = 0; position < count && position < capacity; ++position) {
+        const BoneIndexDeclaration *declaration = &index->declarations[matches[position]];
+        bone_text_appendf(text, "  %s ", bone_declaration_kind_word(declaration->kind));
+        bone_declaration_append_path(text, declaration);
+        if (declaration->has_id) {
+            bone_text_append_string(text, "  ");
+            bone_declaration_append_id(text, declaration->id);
+        }
+        bone_text_append_string(text, "\n");
     }
 }

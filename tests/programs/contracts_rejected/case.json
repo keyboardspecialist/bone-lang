@@ -1,0 +1,41 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "guards",
+      "program": "guards.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "lambdas",
+      "program": "lambdas.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "let_else",
+      "program": "let_else.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "loops",
+      "program": "loops.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "nested",
+      "program": "nested.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "predicates",
+      "program": "predicates.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

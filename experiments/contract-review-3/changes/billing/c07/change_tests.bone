@@ -1,0 +1,142 @@
+module billing.change_tests
+
+use billing.commands.Command
+use billing.commands.ParseError
+use billing.commands.parse_commands
+use billing.commands.run_script
+use billing.customers.Customer
+use billing.customers.CustomerError
+use billing.customers.new_customer
+use billing.invoices.Invoice
+use billing.invoices.InvoiceError
+use billing.invoices.OrderLine
+use billing.invoices.build_invoice
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.pricing.Discount
+use billing.pricing.DiscountPolicy
+use billing.pricing.PolicyRecord
+use billing.pricing.PricingError
+use billing.pricing.Product
+use billing.pricing.Promo
+use billing.pricing.PromoKind
+use billing.pricing.PromoRecord
+use billing.pricing.Quantity
+use billing.pricing.TaxCategory
+use billing.pricing.check_promos
+use billing.pricing.describe_promo
+use billing.pricing.order_discount
+use billing.pricing.simple_product
+use billing.tax.standard_table
+
+function policy() -> DiscountPolicy
+effects { pure }
+{
+    return DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(10_000) })
+}
+
+function promo(code: Text, rate: Int64, minimum: Int64, last: Int64, stackable: Bool) -> Promo
+effects { pure }
+{
+    return Promo(PromoRecord { code = code, kind = PromoKind.percent_off(BasisPoints(rate)), min_subtotal = Cents(minimum), first_day = 1, last_day = last, stackable = stackable })
+}
+
+function reason(promos: List<Promo>, subtotal: Int64, day: Int64) -> Option<PricingError>
+effects { pure }
+{
+    return try order_discount(policy(), Cents(subtotal), promos, day) recover {
+        found: Discount => Option.none
+        error: PricingError => Option.some(error)
+    }
+}
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+test "an expired code is reported before a code that cannot be combined" {
+    reason([promo("SOLO", 1_000, 0, 30, false), promo("OLD", 500, 0, 3, true)], 10_000, 5) == Option.some(PricingError.promo_expired("OLD", 5))
+}
+
+test "an expired code is reported before a minimum that is not reached" {
+    reason([promo("BIG", 1_000, 50_000, 30, true), promo("OLD", 500, 0, 3, true)], 10_000, 5) == Option.some(PricingError.promo_expired("OLD", 5))
+}
+
+test "a code that cannot be combined is still reported before a minimum" {
+    reason([promo("BIG", 1_000, 50_000, 30, true), promo("SOLO", 500, 0, 30, false)], 10_000, 5) == Option.some(PricingError.promo_not_stackable("SOLO"))
+}
+
+test "the first code in the list that breaks a rule is reported" {
+    let expired = reason([promo("A", 1_000, 0, 3, true), promo("B", 500, 0, 4, true)], 10_000, 5) == Option.some(PricingError.promo_expired("A", 5))
+    let solo = reason([promo("S", 1_000, 0, 30, false), promo("T", 500, 0, 30, false)], 10_000, 5) == Option.some(PricingError.promo_not_stackable("S"))
+    let minimum = reason([promo("M", 1_000, 20_000, 30, true), promo("N", 500, 20_000, 30, true)], 10_000, 5) == Option.some(PricingError.promo_below_minimum("M", 20_000))
+    expired && solo && minimum
+}
+
+test "a code given twice is refused, after an expired code and before stacking" {
+    let twice = reason([promo("A", 1_000, 0, 30, true), promo("A", 1_000, 0, 30, true)], 10_000, 5) == Option.some(PricingError.promo_repeated("A"))
+    let solo_twice = reason([promo("S", 1_000, 0, 30, false), promo("S", 1_000, 0, 30, false)], 10_000, 5) == Option.some(PricingError.promo_repeated("S"))
+    let with_expired = reason([promo("A", 1_000, 0, 30, true), promo("A", 1_000, 0, 30, true), promo("OLD", 1, 0, 3, true)], 10_000, 5) == Option.some(PricingError.promo_expired("OLD", 5))
+    twice && solo_twice && with_expired
+}
+
+test "a minimum is still checked on what earlier promotions left" {
+    let first = reason([promo("A", 5_000, 0, 30, true), promo("M", 1_000, 6_000, 30, true)], 10_000, 5) == Option.some(PricingError.promo_below_minimum("M", 6_000))
+    let fine = try order_discount(policy(), Cents(10_000), [promo("A", 5_000, 0, 30, true), promo("M", 1_000, 5_000, 30, true)], 5)
+    first && fine.value.promo.value == 5_500
+}
+
+test "valid promotions are taken as before" {
+    let one = try order_discount(policy(), Cents(10_000), [promo("S", 1_000, 0, 30, false)], 5)
+    let two = try order_discount(policy(), Cents(10_000), [promo("A", 500, 0, 30, true), promo("B", 500, 0, 30, true)], 5)
+    let none = try order_discount(policy(), Cents(10_000), [], 99)
+    one.value.promo.value == 1_000 && two.value.promo.value == 975 && none.value.total.value == 0
+}
+
+test "check_promos on its own" {
+    let fine = try check_promos([promo("A", 1, 0, 30, true), promo("B", 1, 0, 30, true)], 30) recover { () => true, PricingError => false }
+    let early = try check_promos([promo("A", 1, 0, 30, true)], 0) recover { () => false, promo_expired(code, day) => code == "A" && day == 0, PricingError => false }
+    fine && early && try check_promos([], 0) recover { () => true, PricingError => false }
+}
+
+test "an invoice reports the expired code" {
+    let buyer = try new_customer("acme", "acme", "CA", Cents(1_000_000), 30, false) recover {
+        made: Customer => made
+        CustomerError => {
+            unreachable
+        }
+    }
+    let catalog: Map<Text, Product> = ["WID": simple_product("WID", "widget", TaxCategory.standard, Cents(2_500))]
+    try build_invoice(1, buyer, catalog, policy(), standard_table(), [OrderLine { sku = "WID", quantity = Quantity(4) }], [promo("SOLO", 1_000, 0, 30, false), promo("OLD", 500, 0, 3, true)], 5) recover {
+        made: Invoice => false
+        pricing(error) => error == PricingError.promo_expired("OLD", 5)
+        InvoiceError => false
+    }
+}
+
+test "promotion descriptions" {
+    let percent = describe_promo(Promo(PromoRecord { code = "SPRING", kind = PromoKind.percent_off(BasisPoints(1_250)), min_subtotal = Cents(5_000), first_day = 0, last_day = 100, stackable = false }))
+    let amount = describe_promo(Promo(PromoRecord { code = "FIVE", kind = PromoKind.amount_off(Cents(500)), min_subtotal = Cents(0), first_day = 3, last_day = 3, stackable = true }))
+    percent == "SPRING 12.50% off orders from 50.00, days 0 to 100, alone only" && amount == "FIVE 5.00 off, days 3 to 3, stacks"
+}
+
+test "the promos command lists the promotions valid on a day" {
+    let out = run(["promo", "SPRING", "percent", "1000", "5000", "0", "100", "solo", "promo", "OLD", "amount", "500", "0", "0", "3", "stack", "promos", "3", "promos", "4", "promos", "101"])
+    out[2] == "promotion SPRING 10.00% off orders from 50.00, days 0 to 100, alone only" && out[3] == "promotion OLD 5.00 off, days 0 to 3, stacks" && out[4] == "promotion SPRING 10.00% off orders from 50.00, days 0 to 100, alone only" && out[5] == "no promotions on day 101" && length(out) == 6
+}
+
+test "invoice commands report the problem to fix first" {
+    let setup = ["customer", "acme", "CA", "500000", "30", "taxable", "product", "WID", "standard", "2500", "promo", "SOLO", "percent", "1000", "0", "0", "100", "solo", "promo", "OLD", "amount", "500", "0", "0", "3", "stack", "promo", "FIVE", "amount", "500", "0", "0", "100", "stack"]
+    let out = run(setup + ["invoice", "acme", "10", "WID", "4", "with", "SOLO", "with", "OLD", "end", "invoice", "acme", "10", "WID", "4", "with", "FIVE", "with", "FIVE", "end", "invoice", "acme", "10", "WID", "4", "with", "FIVE", "with", "SOLO", "end"])
+    out[5] == "rejected invoice for acme: promotion OLD is not valid on day 10" && out[6] == "rejected invoice for acme: promotion FIVE is given more than once" && out[7] == "rejected invoice for acme: promotion SOLO cannot be combined"
+}
+
+test "the promos command is parsed" {
+    let commands = try parse_commands(["promos", "7", "trial"])
+    commands == [Command.promos(7), Command.trial]
+}

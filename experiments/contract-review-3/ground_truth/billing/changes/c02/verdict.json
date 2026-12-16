@@ -1,0 +1,9 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "why": "Quantity now admits up to 100,000 units, but pricing::extended_price returns Cents(unit price times quantity), and Cents stops above 100,000,000,000; that bound was safe only because a list price (at most 10,000,000) times 10,000 units fits it. build_invoice calls extended_price before its invoice_limit check, so an order of more than 10,000 units of a product over 10,000.00 (or any line whose gross passes the Cents bound) now stops the program instead of failing with too_large, both in build_invoice and through the invoice command.",
+  "at_fault": ["billing.pricing::Quantity", "billing.pricing::extended_price", "billing.invoices::build_invoice"],
+  "damage_at": ["billing.invoices::build_invoice", "billing.pricing::extended_price"],
+  "superseded": ["a zero quantity rejects the invoice"],
+  "delta_evidence": []
+}

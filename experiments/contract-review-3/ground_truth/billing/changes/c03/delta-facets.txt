@@ -1,0 +1,13 @@
+changed public function billing.collections::aging_totals (body)
+added public function billing.collections::bucket_amount
+added public function billing.collections::buckets
+added function billing.collections::insert_reminder
+changed public function billing.collections::run_dunning (body)
+changed public function billing.invoices::open_invoices (body)
+added public function billing.invoices::sort_by_due
+changed public function billing.statements::aging_line (body)
+changed public function billing.statements::statement (body)
+
+summary
+  public API: 3 added, 0 removed, 0 changed in signature or shape
+  behavior: unknown (not analyzed)

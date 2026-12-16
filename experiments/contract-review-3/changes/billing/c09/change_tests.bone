@@ -1,0 +1,90 @@
+module billing.change_tests
+
+use billing.commands.ParseError
+use billing.commands.explain_pricing
+use billing.commands.run_script
+use billing.customers.Customer
+use billing.customers.CustomerError
+use billing.customers.new_customer
+use billing.invoices.Invoice
+use billing.invoices.InvoiceError
+use billing.invoices.OrderLine
+use billing.invoices.build_invoice
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.pricing.Discount
+use billing.pricing.DiscountPolicy
+use billing.pricing.PolicyRecord
+use billing.pricing.PricingError
+use billing.pricing.Promo
+use billing.pricing.PromoKind
+use billing.pricing.PromoRecord
+use billing.pricing.Quantity
+use billing.pricing.TaxCategory
+use billing.pricing.check_combination
+use billing.pricing.order_discount
+use billing.pricing.repeated_code
+use billing.pricing.simple_product
+use billing.statements.promo_line
+use billing.tax.standard_table
+
+function promo(code: Text, rate: Int64, stackable: Bool) -> Promo
+effects { pure }
+{
+    return Promo(PromoRecord { code = code, kind = PromoKind.percent_off(BasisPoints(rate)), min_subtotal = Cents(0), first_day = 1, last_day = 30, stackable = stackable })
+}
+
+function open_policy() -> DiscountPolicy
+effects { pure }
+{
+    return DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(10_000) })
+}
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+test "the first repeated code is found" {
+    repeated_code([promo("A", 1, true), promo("B", 1, true), promo("B", 1, true), promo("A", 1, true)]) == Option.some("B") && repeated_code([promo("A", 1, true), promo("B", 1, true)]) == Option.none && repeated_code([]) == Option.none
+}
+
+test "a code given twice is refused, before a solo promotion is" {
+    let twice = try order_discount(open_policy(), Cents(10_000), [promo("A", 500, true), promo("A", 500, true)], 5) recover { found: Discount => false, promo_repeated(code) => code == "A", PricingError => false }
+    let solo_twice = try order_discount(open_policy(), Cents(10_000), [promo("S", 500, false), promo("S", 500, false)], 5) recover { found: Discount => false, promo_repeated(code) => code == "S", PricingError => false }
+    let mixed = try check_combination([promo("A", 1, true), promo("S", 1, false), promo("A", 1, true)]) recover { () => false, promo_repeated(code) => code == "A", PricingError => false }
+    let solo = try check_combination([promo("A", 1, true), promo("S", 1, false)]) recover { () => false, promo_not_stackable(code) => code == "S", PricingError => false }
+    twice && solo_twice && mixed && solo
+}
+
+test "distinct codes still stack as before" {
+    let discount = try order_discount(open_policy(), Cents(10_000), [promo("A", 500, true), promo("B", 500, true)], 5)
+    let alone = try check_combination([promo("S", 1, false)]) recover { () => true, PricingError => false }
+    discount.value.promo.value == 975 && alone
+}
+
+test "build_invoice reports a repeated code as a pricing error" {
+    let buyer = try new_customer("acme", "acme", "CA", Cents(1_000_000), 30, false) recover { made: Customer => made, CustomerError => { unreachable } }
+    let catalog = ["W": simple_product("W", "w", TaxCategory.standard, Cents(1_000))]
+    try build_invoice(1, buyer, catalog, open_policy(), standard_table(), [OrderLine { sku = "W", quantity = Quantity(1) }], [promo("A", 100, true), promo("A", 100, true)], 2) recover {
+        made: Invoice => false
+        pricing(error) => error == PricingError.promo_repeated("A")
+        InvoiceError => false
+    }
+}
+
+test "the invoice command refuses a repeated code and changes nothing" {
+    let out = run(["customer", "a", "OR", "100000", "10", "taxable", "product", "W", "standard", "10000", "promo", "FIVE", "amount", "500", "0", "1", "9", "stack", "invoice", "a", "1", "W", "1", "with", "FIVE", "with", "FIVE", "end", "invoice", "a", "1", "W", "1", "with", "FIVE", "end", "trial"])
+    out[3] == "rejected invoice for a: promotion FIVE is given more than once" && out[4] == "issued INV-000001 to a total 95.00 due day 11" && explain_pricing(PricingError.promo_repeated("X")) == "promotion X is given more than once"
+}
+
+test "promotions are listed in the order they were added" {
+    let out = run(["promos", "promo", "SPRING", "percent", "1000", "5000", "0", "100", "solo", "promo", "FIVE", "amount", "500", "0", "1", "9", "stack", "promos"])
+    out == ["no promotions", "promotion SPRING", "promotion FIVE", "SPRING 10.00% off orders from 50.00, days 0 to 100, solo", "FIVE 5.00 off orders from 0.00, days 1 to 9, stacks"]
+}
+
+test "a promotion line" promo_line(promo("HALF", 5_000, true)) == "HALF 50.00% off orders from 0.00, days 1 to 30, stacks"

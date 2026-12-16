@@ -1,0 +1,27 @@
+module programs.recursion_graph_rejected.separate_cycles
+
+/// Two cycles without a measure, each reported once per function, the cycle
+/// the call graph completes first first; a function with the `diverge`
+/// effect needs none.
+@entry
+public function launch(console: capability Console, arguments: List<Text>) -> Int64 effects { console.write<console> } {
+    return later(3) + earlier(2)
+}
+
+function earlier(n: Int64) -> Int64 effects { pure } {
+    if n <= 0 { return 0 }
+    return earlier(n - 1)
+}
+
+public function later(n: Int64) -> Int64 effects { pure } {
+    if n <= 0 { return 0 }
+    return other(n - 1)
+}
+
+function other(n: Int64) -> Int64 effects { pure } {
+    return later(n)
+}
+
+function spin(n: Int64) -> Int64 effects { diverge } {
+    return spin(n)
+}

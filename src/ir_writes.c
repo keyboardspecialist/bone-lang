@@ -1,15 +1,26 @@
 #include "bone/ir.h"
 
+#include <stdlib.h>
+
 /*
  * Whether evaluating an expression can change what a local holds: by an
  * assignment statement whose target is a place in the local, or by a call
  * that takes a place in it as an `inout` argument. Nothing else can: a
  * callee reaches a caller's local only through such an argument. The answer
  * is static and errs toward yes.
+ *
+ * The walk keeps the expressions still to visit on a stack of its own, so
+ * that no depth of nesting changes the answer.
  */
 
-static bool expression_assigns(const BoneIr *ir, BoneIrExpressionId id, BoneIrLocalId local,
-    size_t depth);
+typedef struct {
+    const BoneIr *ir;
+    BoneIrLocalId local;
+    BoneIrExpressionId *pending;
+    size_t count;
+    size_t capacity;
+    bool failed;
+} Writes;
 
 /* Whether the expression is a place in the local. */
 static bool rooted_in(const BoneIr *ir, BoneIrExpressionId id, BoneIrLocalId local) {
@@ -20,102 +31,131 @@ static bool rooted_in(const BoneIr *ir, BoneIrExpressionId id, BoneIrLocalId loc
     return place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && place->local == local;
 }
 
-static bool operands_assign(const BoneIr *ir, BoneIrSlice operands, BoneIrLocalId local,
-    size_t depth) {
+static void push(Writes *writes, BoneIrExpressionId id) {
+    if (id == BONE_IR_NONE || writes->failed) return;
+    if (writes->count == writes->capacity) {
+        size_t capacity = writes->capacity == 0 ? 64 : writes->capacity * 2;
+        BoneIrExpressionId *pending = realloc(writes->pending, capacity * sizeof(*pending));
+        if (pending == NULL) {
+            writes->failed = true;
+            return;
+        }
+        writes->pending = pending;
+        writes->capacity = capacity;
+    }
+    writes->pending[writes->count++] = id;
+}
+
+/* Pushes the operands' values; whether one is a place in the local that the
+   call takes `inout`, whose value the callee leaves is written back. */
+static bool push_operands(Writes *writes, BoneIrSlice operands) {
+    const BoneIr *ir = writes->ir;
     for (size_t index = 0; index < operands.count; ++index) {
         const BoneIrOperand *operand = &ir->operands[operands.offset + index];
-        /* What the callee leaves in an `inout` argument is written back. */
-        if (operand->access == BONE_ACCESS_EXCLUSIVE && rooted_in(ir, operand->value, local)) {
-            return true;
-        }
-        if (expression_assigns(ir, operand->value, local, depth)) return true;
+        if (operand->access == BONE_ACCESS_EXCLUSIVE
+            && rooted_in(ir, operand->value, writes->local)) return true;
+        push(writes, operand->value);
     }
     return false;
 }
 
-static bool arms_assign(const BoneIr *ir, BoneIrSlice arms, BoneIrLocalId local, size_t depth) {
+static void push_arms(Writes *writes, BoneIrSlice arms) {
+    const BoneIr *ir = writes->ir;
     for (size_t index = 0; index < arms.count; ++index) {
         const BoneIrArm *arm = &ir->arms[ir->arm_ids[arms.offset + index]];
-        if ((arm->guard != BONE_IR_NONE && expression_assigns(ir, arm->guard, local, depth))
-            || expression_assigns(ir, arm->body, local, depth)) return true;
+        push(writes, arm->guard);
+        push(writes, arm->body);
     }
-    return false;
 }
 
-static bool expression_assigns(const BoneIr *ir, BoneIrExpressionId id, BoneIrLocalId local,
-    size_t depth) {
-    if (id >= ir->expression_count || depth >= 256) return id < ir->expression_count;
+/* Whether the expression itself writes the local; pushes its parts. */
+static bool visit(Writes *writes, BoneIrExpressionId id) {
+    const BoneIr *ir = writes->ir;
+    if (id >= ir->expression_count) return false;
     const BoneIrExpression *expression = &ir->expressions[id];
-#define ASSIGNS(child) expression_assigns(ir, (child), local, depth + 1)
     switch (expression->kind) {
         case BONE_IR_EXPR_PLACE: {
             const BoneIrPlace *place = &ir->places[expression->as.place];
-            if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY
-                && ASSIGNS(place->temporary)) return true;
+            if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY) push(writes, place->temporary);
             for (size_t index = 0; index < place->projections.count; ++index) {
                 const BoneIrProjection *projection
                     = &ir->projections[place->projections.offset + index];
-                if (projection->kind == BONE_IR_PROJECTION_INDEX
-                    && ASSIGNS(projection->index)) return true;
+                if (projection->kind == BONE_IR_PROJECTION_INDEX) push(writes, projection->index);
             }
             return false;
         }
-        case BONE_IR_EXPR_UNARY: return ASSIGNS(expression->as.unary.operand);
+        case BONE_IR_EXPR_UNARY:
+            push(writes, expression->as.unary.operand);
+            return false;
         case BONE_IR_EXPR_BINARY:
-            return ASSIGNS(expression->as.binary.left) || ASSIGNS(expression->as.binary.right);
+            push(writes, expression->as.binary.left);
+            push(writes, expression->as.binary.right);
+            return false;
         case BONE_IR_EXPR_CALL:
-            return ((expression->as.call.kind == BONE_IR_CALL_CALLBACK
-                        || expression->as.call.kind == BONE_IR_CALL_CAPABILITY)
-                    && ASSIGNS(expression->as.call.callee))
-                || (expression->as.call.kind == BONE_IR_CALL_METHOD
-                    && (ASSIGNS(expression->as.call.receiver)
-                        || (expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE
-                            && rooted_in(ir, expression->as.call.receiver, local))))
-                || operands_assign(ir, expression->as.call.operands, local, depth + 1);
-        case BONE_IR_EXPR_BOUND_OPERATION: return ASSIGNS(expression->as.operation.receiver);
+            if (expression->as.call.kind == BONE_IR_CALL_CALLBACK
+                || expression->as.call.kind == BONE_IR_CALL_CAPABILITY) {
+                push(writes, expression->as.call.callee);
+            }
+            if (expression->as.call.kind == BONE_IR_CALL_METHOD) {
+                if (expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE
+                    && rooted_in(ir, expression->as.call.receiver, writes->local)) return true;
+                push(writes, expression->as.call.receiver);
+            }
+            return push_operands(writes, expression->as.call.operands);
+        case BONE_IR_EXPR_BOUND_OPERATION:
+            push(writes, expression->as.operation.receiver);
+            return false;
         case BONE_IR_EXPR_RECORD:
-            return (expression->as.record.base != BONE_IR_NONE
-                    && ASSIGNS(expression->as.record.base))
-                || operands_assign(ir, expression->as.record.fields, local, depth + 1);
+            push(writes, expression->as.record.base);
+            return push_operands(writes, expression->as.record.fields);
         case BONE_IR_EXPR_TUPLE:
-            return operands_assign(ir, expression->as.tuple.operands, local, depth + 1);
+            return push_operands(writes, expression->as.tuple.operands);
         case BONE_IR_EXPR_COLLECTION:
-            return operands_assign(ir, expression->as.collection.operands, local, depth + 1);
+            return push_operands(writes, expression->as.collection.operands);
         case BONE_IR_EXPR_IF:
-            return ASSIGNS(expression->as.if_expr.condition)
-                || ASSIGNS(expression->as.if_expr.then_branch)
-                || (expression->as.if_expr.else_branch != BONE_IR_NONE
-                    && ASSIGNS(expression->as.if_expr.else_branch));
+            push(writes, expression->as.if_expr.condition);
+            push(writes, expression->as.if_expr.then_branch);
+            push(writes, expression->as.if_expr.else_branch);
+            return false;
         case BONE_IR_EXPR_MATCH:
-            return ASSIGNS(expression->as.match_expr.scrutinee)
-                || arms_assign(ir, expression->as.match_expr.arms, local, depth + 1);
+            push(writes, expression->as.match_expr.scrutinee);
+            push_arms(writes, expression->as.match_expr.arms);
+            return false;
         case BONE_IR_EXPR_TRY:
-            return ASSIGNS(expression->as.try_expr.call)
-                || arms_assign(ir, expression->as.try_expr.arms, local, depth + 1);
+            push(writes, expression->as.try_expr.call);
+            push_arms(writes, expression->as.try_expr.arms);
+            return false;
         case BONE_IR_EXPR_ITERATION:
-            return ASSIGNS(expression->as.iteration.source)
-                || (expression->as.iteration.range_end != BONE_IR_NONE
-                    && ASSIGNS(expression->as.iteration.range_end))
-                || ASSIGNS(expression->as.iteration.body);
+            push(writes, expression->as.iteration.source);
+            push(writes, expression->as.iteration.range_end);
+            push(writes, expression->as.iteration.body);
+            return false;
         case BONE_IR_EXPR_BLOCK:
             for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
                 const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
                     expression->as.block.statements.offset + index]];
                 if (statement->kind == BONE_IR_STATEMENT_ASSIGNMENT) {
-                    if (rooted_in(ir, statement->target, local)
-                        || ASSIGNS(statement->target)) return true;
+                    if (rooted_in(ir, statement->target, writes->local)) return true;
+                    push(writes, statement->target);
                 }
-                if ((statement->condition != BONE_IR_NONE && ASSIGNS(statement->condition))
-                    || (statement->expression != BONE_IR_NONE
-                        && ASSIGNS(statement->expression))) return true;
+                push(writes, statement->condition);
+                push(writes, statement->else_block);
+                push(writes, statement->expression);
             }
             return false;
         default: return false;
     }
-#undef ASSIGNS
 }
 
 bool bone_ir_expression_assigns(const BoneIr *ir, BoneIrExpressionId expression,
-    BoneIrLocalId local) {
-    return expression_assigns(ir, expression, local, 0);
+    BoneIrLocalId local, bool *failed) {
+    Writes writes = {.ir = ir, .local = local};
+    push(&writes, expression);
+    bool assigns = false;
+    while (!assigns && !writes.failed && writes.count != 0) {
+        assigns = visit(&writes, writes.pending[--writes.count]);
+    }
+    free(writes.pending);
+    if (writes.failed && failed != NULL) *failed = true;
+    return assigns || writes.failed;
 }

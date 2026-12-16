@@ -1,0 +1,2 @@
+literal_text_raw_rejected/unterminated.bone:4:12: error[BONE-LEX-002]: unterminated raw text literal
+literal_text_raw_rejected/unterminated.bone:6:1: error[BONE-PARSE-001]: expected '}' after block; found end of file

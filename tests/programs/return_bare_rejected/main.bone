@@ -1,0 +1,15 @@
+module programs.return_bare_rejected
+
+// A bare `return` returns `()`, so it is rejected where the result is not.
+
+function half(value: Int64) -> Int64 effects { pure } {
+    if value < 0 {
+        return
+    }
+    return value / 2
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    console.write(to_text(half(4)) + "\n")
+}

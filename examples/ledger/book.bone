@@ -77,7 +77,7 @@ effects { pure }
 ensures {
     length(result) <= length(entries)
     all entry in entries { get(result, entry.name) != Option.none }
-    sum(_, total) in result { total } == sum entry in entries { entry.amount }
+    sum (_, total) in result { total } == sum entry in entries { entry.amount }
 }
 {
     var by_name: Map<Text, Int64> = [:]
@@ -97,7 +97,7 @@ effects { pure }
     return all index in 1 .. length(names) { names[index - 1] <= names[index] }
 }
 
-/// names in alphabetical (Unicode code point) order, by insertion.
+/// names in alphabetical (Unicode code point) order.
 public function alphabetical(names: List<Text>) -> List<Text>
 effects { pure }
 ensures {
@@ -106,23 +106,7 @@ ensures {
     all name in names { any other in result { other == name } }
 }
 {
-    var ordered: List<Text> = []
-    for name in names {
-        var placed: List<Text> = []
-        var inserted = false
-        for other in ordered {
-            if !inserted && name < other {
-                placed += [name]
-                inserted = true
-            }
-            placed += [other]
-        }
-        if !inserted {
-            placed += [name]
-        }
-        ordered = placed
-    }
-    return ordered
+    return sort_by(names, function(left: Text, right: Text) -> Bool { left < right })
 }
 
 /// cents as dollars and cents: 1250 is `12.50`, -5 is `-0.05`.
@@ -219,7 +203,7 @@ ensures { length(result) == length(totals(entries)) + 2 }
     var summary = "total " + format_cents(grand_total) + " from " + to_text(length(entries)) + " entries"
     match limit {
         some(cents) => {
-            let over = count(_, total) in by_name { total > cents }
+            let over = count (_, total) in by_name { total > cents }
             summary += ", " + to_text(over) + " over the limit of " + format_cents(cents)
         }
         none => {}

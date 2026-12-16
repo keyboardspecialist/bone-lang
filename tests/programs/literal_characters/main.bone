@@ -1,0 +1,45 @@
+module programs.literal_characters
+
+/// What kind of character a code point is.
+function classify(code: Int64) -> Text effects { pure } {
+    return match code {
+        'a' | 'e' | 'i' | 'o' | 'u' => "vowel"
+        '{' | '[' => "open"
+        '\n' => "line feed"
+        '\'' => "quote"
+        'é' => "e acute"
+        '\u{1F600}' => "smile"
+        -'a' => "minus a"
+        _ => "other"
+    }
+}
+
+/// The value of a decimal digit.
+function digit_value(code: Int64) -> Int64 effects { pure }
+requires { code >= '0' && code <= '9' }
+{
+    return code - '0'
+}
+
+function yes(value: Bool) -> Text effects { pure } {
+    return if value { "yes" } else { "no" }
+}
+
+/// Prints the values of character literals; which selects a digit, and
+/// one past '9' violates digit_value's precondition.
+@entry
+public function main(console: capability Console, which: Int64) -> ()
+effects { console.write<console> } {
+    console.write(to_text('a') + " " + to_text('\'') + " " + to_text('"') + " " + to_text('\\')
+        + " " + to_text('é') + " " + to_text('\u{1F600}') + " " + to_text('\u{0}') + "\n")
+    console.write(yes(['\u{0}', 'a', 's', 'm'] == to_bytes("\u{0}asm")) + "\n")
+    let input = to_bytes("{\"k\": 7}")
+    console.write(yes(input[0] == '{' && input[1] == '"' && input[6] - '0' == 7) + "\n")
+    console.write(yes(input[2] is 'k' | 'K') + " " + yes(code_point_at("é", 0) == 'é') + "\n")
+    let 'k' = input[2] else { return () }
+    let codes = ['a', 'b', '{', '\n', '\'', 'é', '\u{1F600}', -97]
+    var names = ""
+    for code in codes { names += classify(code) + " " }
+    console.write(names + "\n")
+    console.write(to_text(digit_value('0' + which)) + "\n")
+}

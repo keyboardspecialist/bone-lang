@@ -12,6 +12,18 @@ typedef enum {
     BONE_PARSER_CONTRACT_FAILS,
 } BoneParserContractContext;
 
+/* The predicate outside a contract clause being parsed, innermost first: the
+   body of a quantifier, a `match` or `recover` guard, or a loop's `invariant`
+   or `decreases` clause. */
+typedef enum {
+    BONE_PARSER_PREDICATE_NONE,
+    BONE_PARSER_PREDICATE_QUANTIFIER,
+    BONE_PARSER_PREDICATE_MATCH_GUARD,
+    BONE_PARSER_PREDICATE_RECOVER_GUARD,
+    BONE_PARSER_PREDICATE_INVARIANT,
+    BONE_PARSER_PREDICATE_DECREASES,
+} BoneParserPredicate;
+
 typedef struct {
     const BoneSource *source;
     const BoneTokens *tokens;
@@ -32,9 +44,9 @@ typedef struct {
     /* Parsing the pattern of an `is` test where a record literal is
        suppressed: a `{` after its name is the block that follows. */
     bool suppress_record_pattern;
-    /* Parsing the body of a quantifier, which is as pure as a contract
-       predicate: the statements that stop or repeat are not allowed there. */
-    bool quantifier_body;
+    /* Parsing a predicate other than a contract clause, which is as pure
+       as one: the statements that stop or repeat are not allowed there. */
+    BoneParserPredicate predicate;
     /* The declaration being parsed is annotated @intrinsic: the compiler
        supplies its implementation, so a function has no body. */
     bool intrinsic_declaration;
@@ -47,6 +59,14 @@ typedef struct {
     size_t argument_start;
     BoneExprId marked_argument;
     BoneSpan argument_marker;
+    /* The lambdas of the declaration being parsed, which become items after
+       it (see BoneSyntaxItem.is_lambda), innermost first. */
+    BoneSyntaxItem *lambdas;
+    size_t lambda_count;
+    size_t lambda_capacity;
+    /* Parsing a lambda written in a contract clause, whose body cannot read
+       the clause's `result` or `old(...)`. */
+    bool lambda_in_contract;
     bool allocation_failed;
 } BoneParser;
 
@@ -142,6 +162,14 @@ static BoneToken bone_parser_advance(BoneParser *parser) {
         ++parser->cursor;
     }
     return token;
+}
+
+/* The end of the last token consumed: a parenthesized expression's own span
+   leaves out its parentheses, so source text is cut at tokens instead. */
+static size_t bone_parser_consumed_end(const BoneParser *parser) {
+    size_t index = parser->cursor;
+    while (index > 0 && bone_token_is_trivia(parser->tokens->items[index - 1].kind)) --index;
+    return index == 0 ? 0 : parser->tokens->items[index - 1].span.end;
 }
 
 static bool bone_parser_match(BoneParser *parser, BoneTokenKind kind) {
@@ -1333,9 +1361,9 @@ static BonePatternId bone_parser_pattern_depth(
 /*
  * In a `fails` clause, whether the token at the cursor begins the next guard
  * line rather than continuing the expression that ended at `previous_end`:
- * it starts a new line, and that line has a `when`. A `(` or `-` there would
- * otherwise be read as a call or a subtraction (`(1, "low") when …` and
- * `-1 when …` are guards whose errors are a tuple and a negative number).
+ * it starts a new line, and that line has a `when`. A `-` there would
+ * otherwise be read as a subtraction (`-1 when …` is a guard whose error is a
+ * negative number).
  */
 static bool bone_parser_at_next_fails_guard(BoneParser *parser, size_t previous_end);
 
@@ -1424,7 +1452,14 @@ static bool bone_parser_pattern_child(
     return true;
 }
 
-static BonePatternId bone_parser_pattern_depth(
+/* Whether a token is an Int64 literal: decimal, hexadecimal or a
+   character, `'a'`. */
+static bool bone_parser_integer_literal(BoneTokenKind kind) {
+    return kind == BONE_TOKEN_INTEGER || kind == BONE_TOKEN_CHARACTER;
+}
+
+/* One alternative of a pattern: a pattern without a `|` at its top. */
+static BonePatternId bone_parser_alternative(
     BoneParser *parser,
     size_t depth,
     bool bare_binding
@@ -1445,16 +1480,58 @@ static BonePatternId bone_parser_pattern_depth(
         });
     }
     /* A literal pattern; `-` belongs to the literal, as in `-1`. */
-    if (token.kind == BONE_TOKEN_STRING || token.kind == BONE_TOKEN_INTEGER
+    if (token.kind == BONE_TOKEN_STRING || bone_parser_integer_literal(token.kind)
         || (token.kind == BONE_TOKEN_MINUS
-            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_INTEGER)) {
+            && bone_parser_integer_literal(bone_parser_peek_kind(parser, 1)))) {
         bone_parser_advance(parser);
         BoneToken literal = token;
         if (token.kind == BONE_TOKEN_MINUS) literal = bone_parser_advance(parser);
-        return bone_parser_add_pattern(parser, (BonePattern){
+        BonePatternId low = bone_parser_add_pattern(parser, (BonePattern){
             .kind = token.kind == BONE_TOKEN_STRING ? BONE_PATTERN_TEXT : BONE_PATTERN_INTEGER,
             .span = {.start = token.span.start, .end = literal.span.end},
             .first_binding = BONE_AST_NONE,
+        });
+        BoneTokenKind separator = bone_parser_kind(parser);
+        if (token.kind == BONE_TOKEN_STRING || low == BONE_AST_NONE
+            || (separator != BONE_TOKEN_DOT_DOT && separator != BONE_TOKEN_DOT_DOT_EQUAL)) {
+            return low;
+        }
+        /* A range, `low .. high` or `low ..= high`: both bounds are Int64
+           literals. */
+        BoneToken range = bone_parser_advance(parser);
+        BoneToken high = bone_parser_current(parser);
+        bool negative = high.kind == BONE_TOKEN_MINUS
+            && bone_parser_integer_literal(bone_parser_peek_kind(parser, 1));
+        if (!bone_parser_integer_literal(high.kind) && !negative) {
+            bone_parser_error(parser, "BONE-PARSE-016", high,
+                "a range bound is an Int64 literal");
+            return BONE_AST_NONE;
+        }
+        bone_parser_advance(parser);
+        BoneToken high_literal = negative ? bone_parser_advance(parser) : high;
+        if (separator == BONE_TOKEN_DOT_DOT && high_literal.kind == BONE_TOKEN_CHARACTER) {
+            /* `'a' .. 'z'` would leave out `'z'`. */
+            bone_diagnostics_add(parser->diagnostics, "BONE-PARSE-016", BONE_SEVERITY_ERROR,
+                range.span, "a range written with '..' leaves out its high bound; "
+                "write '..=' to include a character bound");
+        }
+        BonePatternId upper = bone_parser_add_pattern(parser, (BonePattern){
+            .kind = BONE_PATTERN_INTEGER,
+            .span = {.start = high.span.start, .end = high_literal.span.end},
+            .first_binding = BONE_AST_NONE,
+        });
+        BonePatternBindingId first = BONE_AST_NONE;
+        BonePatternBindingId last = BONE_AST_NONE;
+        if (upper == BONE_AST_NONE
+            || !bone_parser_pattern_child(parser, &first, &last, low, (BoneSpan){0})
+            || !bone_parser_pattern_child(parser, &first, &last, upper, (BoneSpan){0})) {
+            return BONE_AST_NONE;
+        }
+        return bone_parser_add_pattern(parser, (BonePattern){
+            .kind = BONE_PATTERN_RANGE,
+            .span = {.start = token.span.start, .end = high_literal.span.end},
+            .first_binding = first,
+            .bool_value = separator == BONE_TOKEN_DOT_DOT_EQUAL,
         });
     }
     if (token.kind == BONE_TOKEN_LEFT_PAREN) {
@@ -1522,9 +1599,9 @@ static BonePatternId bone_parser_pattern_depth(
     BonePatternBindingId first_binding = BONE_AST_NONE;
     BonePatternBindingId last_binding = BONE_AST_NONE;
     size_t end = token.span.end;
-    /* A bare name ends a `fails` pattern line when the next line is a guard,
-       although that line begins with a bracket. */
-    if (depth == 0 && bone_parser_at_next_fails_guard(parser, token.span.end)) {
+    /* A `(` or `{` that begins a line does not continue the pattern. */
+    if (bone_parser_has_line_break(
+            parser, token.span.end, bone_parser_current(parser).span.start)) {
         return bone_parser_add_pattern(parser, (BonePattern){
             .kind = bare_binding ? BONE_PATTERN_BINDING : BONE_PATTERN_VARIANT,
             .span = token.span,
@@ -1591,6 +1668,54 @@ static BonePatternId bone_parser_pattern_depth(
         .span = {.start = token.span.start, .end = end},
         .name = token.span,
         .first_binding = first_binding,
+    });
+}
+
+/*
+ * A pattern: one alternative, or several separated by `|`, `p | q`, which
+ * stand together for one pattern wherever a pattern may. A `fails` line is
+ * one pattern without alternatives.
+ */
+static BonePatternId bone_parser_pattern_depth(
+    BoneParser *parser,
+    size_t depth,
+    bool bare_binding
+) {
+    BonePatternId first = bone_parser_alternative(parser, depth, bare_binding);
+    BonePatternBindingId first_child = BONE_AST_NONE;
+    BonePatternBindingId last_child = BONE_AST_NONE;
+    BonePatternId last = first;
+    while (last != BONE_AST_NONE) {
+        BoneToken separator = bone_parser_current(parser);
+        if (separator.kind == BONE_TOKEN_DOT_DOT || separator.kind == BONE_TOKEN_DOT_DOT_EQUAL) {
+            bone_parser_error(parser, "BONE-PARSE-016", separator,
+                "a range bound is an Int64 literal");
+            return BONE_AST_NONE;
+        }
+        if (separator.kind != BONE_TOKEN_PIPE) break;
+        if (parser->contract_context == BONE_PARSER_CONTRACT_FAILS) {
+            bone_parser_error(parser, "BONE-PARSE-016", separator,
+                "a fails line is one pattern without alternatives; write one line "
+                "for each alternative");
+            return BONE_AST_NONE;
+        }
+        if (first_child == BONE_AST_NONE && !bone_parser_pattern_child(
+                parser, &first_child, &last_child, first, (BoneSpan){0})) {
+            return BONE_AST_NONE;
+        }
+        bone_parser_advance(parser);
+        last = bone_parser_alternative(parser, depth, bare_binding);
+        if (!bone_parser_pattern_child(parser, &first_child, &last_child, last,
+                (BoneSpan){0})) return BONE_AST_NONE;
+    }
+    if (first_child == BONE_AST_NONE) return first;
+    return bone_parser_add_pattern(parser, (BonePattern){
+        .kind = BONE_PATTERN_OR,
+        .span = {
+            .start = parser->tree->patterns[first].span.start,
+            .end = parser->tree->patterns[last].span.end,
+        },
+        .first_binding = first_child,
     });
 }
 
@@ -1702,8 +1827,22 @@ static BoneMatchArmId bone_parser_arms(BoneParser *parser, bool recover) {
         size_t cursor_mark = parser->cursor;
         size_t pattern_mark = parser->tree->pattern_count;
         size_t binding_mark = parser->tree->pattern_binding_count;
-        BonePatternId pattern = recover && bone_parser_at_typed_pattern(parser)
+        bool typed = recover && bone_parser_at_typed_pattern(parser);
+        BonePatternId pattern = typed
             ? bone_parser_typed_pattern(parser) : bone_parser_pattern(parser);
+        if (typed && pattern != BONE_AST_NONE
+            && bone_parser_kind(parser) == BONE_TOKEN_PIPE) {
+            bone_parser_error(parser, "BONE-PARSE-016", bone_parser_current(parser),
+                "'name: Type' and '()' name a whole type and are not alternatives; "
+                "write one arm for each");
+            pattern = BONE_AST_NONE;
+        }
+        /* After `is` a `||` is the Boolean operator; in an arm it is not. */
+        if (pattern != BONE_AST_NONE && bone_parser_kind(parser) == BONE_TOKEN_PIPE_PIPE) {
+            bone_parser_error(parser, "BONE-PARSE-016", bone_parser_current(parser),
+                "'||' is not a pattern; separate alternatives with '|'");
+            pattern = BONE_AST_NONE;
+        }
         if (pattern == BONE_AST_NONE) {
             parser->tree->pattern_count = pattern_mark;
             parser->tree->pattern_binding_count = binding_mark;
@@ -1713,7 +1852,11 @@ static BoneMatchArmId bone_parser_arms(BoneParser *parser, bool recover) {
         }
         BoneExprId guard = BONE_AST_NONE;
         if (bone_parser_match(parser, BONE_TOKEN_IF)) {
+            BoneParserPredicate outer_predicate = parser->predicate;
+            parser->predicate = recover
+                ? BONE_PARSER_PREDICATE_RECOVER_GUARD : BONE_PARSER_PREDICATE_MATCH_GUARD;
             guard = bone_parser_expression(parser, 1);
+            parser->predicate = outer_predicate;
         }
         if (!bone_parser_expect(parser, BONE_TOKEN_FAT_ARROW,
                 "expected '=>' after match pattern")) {
@@ -1898,16 +2041,28 @@ static BoneExprId bone_parser_collection_expression(BoneParser *parser) {
 /*
  * The rest of a `for` loop or a quantifier after its first word:
  * `pattern in source { body }` or `pattern in from .. to { body }`. The
- * pattern is a name, `_`, or `(key, value)`. `in` is a word with meaning only
- * here. The body of a quantifier is one pure expression.
+ * pattern is a name, `_`, a tuple of patterns such as `(key, value)`, or a
+ * variant with its payload; the type checker requires it to match every
+ * element. `in` is a word with meaning only here. The body of a quantifier
+ * is one pure expression.
  */
 static BoneExprId bone_parser_iteration(
     BoneParser *parser, BoneIterationKind kind, BoneToken keyword
 ) {
     BonePatternId pattern = BONE_AST_NONE;
+    bool rejected = false;
     BoneToken binding = bone_parser_current(parser);
-    if (binding.kind == BONE_TOKEN_LEFT_PAREN) {
+    if (binding.kind == BONE_TOKEN_LEFT_PAREN
+        || (binding.kind == BONE_TOKEN_IDENTIFIER
+            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_LEFT_PAREN)) {
+        pattern = bone_parser_alternative(parser, 1, true);
+    } else if (binding.kind == BONE_TOKEN_IDENTIFIER
+        && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_LEFT_BRACE) {
+        bone_parser_error(parser, "BONE-PARSE-030", binding,
+            "a record pattern does not name the elements of a loop; write a name "
+            "and destructure it with 'let' in the body");
         pattern = bone_parser_pattern_depth(parser, 1, true);
+        rejected = true;
     } else if (binding.kind == BONE_TOKEN_IDENTIFIER) {
         bone_parser_advance(parser);
         bool wildcard = bone_token_text_equal(parser->source, binding, "_");
@@ -1919,7 +2074,8 @@ static BoneExprId bone_parser_iteration(
         });
     } else {
         bone_parser_error(parser, "BONE-PARSE-030", binding,
-            "expected a name, '_' or '(key, value)' for what each element is called");
+            "expected a name, '_' or a tuple pattern such as '(key, value)' for "
+            "what each element is called");
     }
     BoneToken in_token = bone_parser_current(parser);
     if (in_token.kind == BONE_TOKEN_IDENTIFIER
@@ -1935,25 +2091,31 @@ static BoneExprId bone_parser_iteration(
     BoneExprId source = pattern == BONE_AST_NONE ? BONE_AST_NONE
         : bone_parser_expression(parser, 1);
     BoneExprId range_end = BONE_AST_NONE;
-    if (source != BONE_AST_NONE && bone_parser_match(parser, BONE_TOKEN_DOT_DOT)) {
+    if (source != BONE_AST_NONE && bone_parser_kind(parser) == BONE_TOKEN_DOT_DOT_EQUAL) {
+        bone_parser_error(parser, "BONE-PARSE-030", bone_parser_current(parser),
+            "a range to go through is written 'low .. high'; '..=' only closes a range pattern");
+    }
+    if (source != BONE_AST_NONE && (bone_parser_match(parser, BONE_TOKEN_DOT_DOT)
+            || bone_parser_match(parser, BONE_TOKEN_DOT_DOT_EQUAL))) {
         range_end = bone_parser_expression(parser, 1);
     }
     parser->suppress_record_literal = previous_suppression;
     size_t outer_loops = parser->loop_depth;
-    bool outer_quantifier = parser->quantifier_body;
+    BoneParserPredicate outer_predicate = parser->predicate;
     if (kind == BONE_ITERATION_FOR) {
         ++parser->loop_depth;
     } else {
         /* `break` and `continue` do not reach a loop around a quantifier. */
         parser->loop_depth = 0;
-        parser->quantifier_body = true;
+        parser->predicate = BONE_PARSER_PREDICATE_QUANTIFIER;
     }
     BoneExprId body = bone_parser_block_expression(parser);
     parser->loop_depth = outer_loops;
-    parser->quantifier_body = outer_quantifier;
+    parser->predicate = outer_predicate;
     size_t end = body == BONE_AST_NONE ? keyword.span.end
         : parser->tree->expressions[body].span.end;
-    if (pattern == BONE_AST_NONE || source == BONE_AST_NONE || body == BONE_AST_NONE
+    if (rejected || pattern == BONE_AST_NONE || source == BONE_AST_NONE
+        || body == BONE_AST_NONE
         || parser->tree->expressions[body].kind != BONE_EXPR_BLOCK) {
         return bone_parser_add_expression(parser, (BoneExpr){
             .kind = BONE_EXPR_ERROR,
@@ -1975,8 +2137,9 @@ static BoneExprId bone_parser_iteration(
 
 /*
  * Whether the current identifier begins a quantifier: `all`, `any`, `count`
- * or `sum`, then a name or `(a, b)`, then `in`. None of the words is
- * reserved; elsewhere each is an ordinary name.
+ * or `sum`, then a name, a tuple pattern such as `(a, b)` or a variant with
+ * its payload, then `in`. None of the words is reserved; elsewhere each is an
+ * ordinary name.
  */
 static bool bone_parser_at_quantifier(BoneParser *parser, BoneIterationKind *kind) {
     BoneToken token = bone_parser_current(parser);
@@ -1985,13 +2148,17 @@ static bool bone_parser_at_quantifier(BoneParser *parser, BoneIterationKind *kin
     else if (bone_token_text_equal(parser->source, token, "count")) *kind = BONE_ITERATION_COUNT;
     else if (bone_token_text_equal(parser->source, token, "sum")) *kind = BONE_ITERATION_SUM;
     else return false;
+    size_t first = 1;
     if (bone_parser_peek_kind(parser, 1) == BONE_TOKEN_IDENTIFIER) {
-        return bone_parser_peek_word(parser, 2, "in");
+        if (bone_parser_peek_kind(parser, 2) != BONE_TOKEN_LEFT_PAREN) {
+            return bone_parser_peek_word(parser, 2, "in");
+        }
+        first = 2;
     }
-    if (bone_parser_peek_kind(parser, 1) != BONE_TOKEN_LEFT_PAREN) return false;
+    if (bone_parser_peek_kind(parser, first) != BONE_TOKEN_LEFT_PAREN) return false;
     /* `(a, b) in`: the word after the closing parenthesis decides. */
     size_t depth = 0;
-    for (size_t distance = 1; distance < 64; ++distance) {
+    for (size_t distance = first; distance < 64; ++distance) {
         BoneTokenKind next = bone_parser_peek_kind(parser, distance);
         if (next == BONE_TOKEN_EOF) return false;
         if (next == BONE_TOKEN_LEFT_PAREN) ++depth;
@@ -2002,9 +2169,174 @@ static bool bone_parser_at_quantifier(BoneParser *parser, BoneIterationKind *kin
     return false;
 }
 
+static bool bone_parser_parameters(BoneParser *parser, bool retain,
+    BoneParameterId *first_parameter);
+
+/*
+ * `function(x: Int64) -> Int64 effects { ... } { body }`, from `function`:
+ * an anonymous function. Every parameter has a type, the result type is
+ * written, and there is no name and no contract clause (BONE-PARSE-033).
+ * Its item is kept until the declaration it is written in is added.
+ */
+/* After an error in a lambda, skips the rest of it: up to and including the
+   block that ends it, or to the end of the line. */
+static BoneExprId bone_parser_lambda_error(BoneParser *parser, BoneSpan span, size_t depth) {
+    for (;;) {
+        BoneTokenKind kind = bone_parser_kind(parser);
+        if (kind == BONE_TOKEN_EOF || (depth == 0 && (kind == BONE_TOKEN_NEWLINE
+                || kind == BONE_TOKEN_RIGHT_PAREN || kind == BONE_TOKEN_RIGHT_BRACKET
+                || kind == BONE_TOKEN_RIGHT_BRACE || kind == BONE_TOKEN_COMMA))) break;
+        bone_parser_advance(parser);
+        if (kind == BONE_TOKEN_LEFT_PAREN || kind == BONE_TOKEN_LEFT_BRACKET) ++depth;
+        else if (kind == BONE_TOKEN_LEFT_BRACE) ++depth;
+        else if ((kind == BONE_TOKEN_RIGHT_PAREN || kind == BONE_TOKEN_RIGHT_BRACKET)
+            && depth != 0) --depth;
+        else if (kind == BONE_TOKEN_RIGHT_BRACE && depth != 0 && --depth == 0) break;
+    }
+    return bone_parser_add_expression(parser, (BoneExpr){.kind = BONE_EXPR_ERROR, .span = span});
+}
+
+static BoneExprId bone_parser_lambda(BoneParser *parser) {
+    BoneToken keyword = bone_parser_advance(parser);
+    BoneExpr error = {.kind = BONE_EXPR_ERROR, .span = keyword.span};
+    if (bone_parser_kind(parser) == BONE_TOKEN_IDENTIFIER) {
+        bone_parser_error(parser, "BONE-PARSE-033", bone_parser_current(parser),
+            "a lambda has no name: declare a named function at the top level, "
+            "or write 'function(' for a lambda");
+        return bone_parser_lambda_error(parser, keyword.span, 0);
+    }
+    if (!bone_parser_expect(parser, BONE_TOKEN_LEFT_PAREN, "expected '(' after 'function'")) {
+        return bone_parser_add_expression(parser, error);
+    }
+    for (size_t index = 0;; ++index) {
+        BoneTokenKind kind = bone_parser_peek_kind(parser, index);
+        if (kind != BONE_TOKEN_IDENTIFIER) break;
+        BoneTokenKind next = bone_parser_peek_kind(parser, index + 1);
+        if (next == BONE_TOKEN_COMMA || next == BONE_TOKEN_RIGHT_PAREN) {
+            bone_parser_error(parser, "BONE-PARSE-033", bone_parser_current(parser),
+                "every parameter of a lambda has a type: write 'name: Type'");
+            return bone_parser_lambda_error(parser, keyword.span, 1);
+        }
+        break;
+    }
+    BoneParameterId first_parameter = BONE_AST_NONE;
+    if (!bone_parser_parameters(parser, true, &first_parameter)) {
+        return bone_parser_add_expression(parser, error);
+    }
+    if (bone_parser_kind(parser) != BONE_TOKEN_ARROW) {
+        bone_parser_error(parser, "BONE-PARSE-033", bone_parser_current(parser),
+            "a lambda writes its result type: 'function(...) -> Type { ... }'");
+        return bone_parser_lambda_error(parser, keyword.span, 0);
+    }
+    bone_parser_advance(parser);
+    BoneSpan return_type = {0};
+    BoneTypeId return_type_id = BONE_AST_NONE;
+    if (!bone_parser_type(parser, &return_type, &return_type_id)) {
+        return bone_parser_add_expression(parser, error);
+    }
+    BoneEffectId first_effect = BONE_AST_NONE;
+    bool has_effect_clause = false;
+    if (bone_parser_kind(parser) == BONE_TOKEN_EFFECTS) {
+        bone_parser_advance(parser);
+        has_effect_clause = true;
+        /* Its effects may name the row parameter of the declaration around it. */
+        if (!bone_parser_effect_clause(parser, BONE_EFFECT_OWNER_ITEM,
+                parser->tree->item_count, &first_effect)) {
+            return bone_parser_add_expression(parser, error);
+        }
+    }
+    BoneToken clause = bone_parser_current(parser);
+    if (clause.kind == BONE_TOKEN_REQUIRES || clause.kind == BONE_TOKEN_ENSURES
+        || clause.kind == BONE_TOKEN_FAILS || clause.kind == BONE_TOKEN_DECREASES
+        || clause.kind == BONE_TOKEN_EFFECTS
+        || (clause.kind == BONE_TOKEN_IDENTIFIER
+            && bone_token_text_equal(parser->source, clause, "authority"))) {
+        bone_parser_error(parser, "BONE-PARSE-033", clause,
+            "a lambda has no contract, authority or decreases clause: declare a "
+            "named function for one");
+        return bone_parser_lambda_error(parser, keyword.span, 0);
+    }
+    /* The body is a function body of its own: loops, arms and contract
+       clauses around the lambda do not reach into it. */
+    size_t loop_depth = parser->loop_depth;
+    size_t statement_if = parser->statement_if;
+    size_t arm_value_start = parser->arm_value_start;
+    size_t argument_start = parser->argument_start;
+    bool suppress_record_literal = parser->suppress_record_literal;
+    bool suppress_record_pattern = parser->suppress_record_pattern;
+    BoneParserPredicate predicate = parser->predicate;
+    bool lambda_in_contract = parser->lambda_in_contract;
+    BoneParserContractContext contract_context = parser->contract_context;
+    parser->lambda_in_contract = lambda_in_contract
+        || contract_context != BONE_PARSER_CONTRACT_NONE;
+    parser->contract_context = BONE_PARSER_CONTRACT_NONE;
+    parser->loop_depth = 0;
+    parser->statement_if = 0;
+    parser->arm_value_start = 0;
+    parser->argument_start = SIZE_MAX;
+    parser->suppress_record_literal = false;
+    parser->suppress_record_pattern = false;
+    parser->predicate = BONE_PARSER_PREDICATE_NONE;
+    BoneExprId body = bone_parser_kind(parser) == BONE_TOKEN_LEFT_BRACE
+        ? bone_parser_block_expression(parser) : BONE_AST_NONE;
+    if (body == BONE_AST_NONE) {
+        bone_parser_error(parser, "BONE-PARSE-001", bone_parser_current(parser),
+            "expected the body of the lambda");
+    }
+    parser->loop_depth = loop_depth;
+    parser->statement_if = statement_if;
+    parser->arm_value_start = arm_value_start;
+    parser->argument_start = argument_start;
+    parser->suppress_record_literal = suppress_record_literal;
+    parser->suppress_record_pattern = suppress_record_pattern;
+    parser->predicate = predicate;
+    parser->lambda_in_contract = lambda_in_contract;
+    parser->contract_context = contract_context;
+    if (body == BONE_AST_NONE) return bone_parser_add_expression(parser, error);
+    BoneSpan span = {keyword.span.start, parser->tree->expressions[body].span.end};
+    BoneExprId expression = bone_parser_add_expression(parser, (BoneExpr){
+        .kind = BONE_EXPR_LAMBDA,
+        .span = span,
+        .as.lambda_item = BONE_AST_NONE,
+    });
+    if (expression == BONE_AST_NONE) return BONE_AST_NONE;
+    if (parser->lambda_count == parser->lambda_capacity) {
+        BoneSyntaxItem *lambdas = bone_parser_grow(parser, parser->lambdas,
+            &parser->lambda_capacity, sizeof(*lambdas));
+        if (lambdas == NULL) return BONE_AST_NONE;
+        parser->lambdas = lambdas;
+    }
+    parser->lambdas[parser->lambda_count++] = (BoneSyntaxItem){
+        .kind = BONE_ITEM_FUNCTION,
+        .name = keyword.span,
+        .span = span,
+        .body = body,
+        .first_parameter = first_parameter,
+        .return_type = return_type,
+        .return_type_id = return_type_id,
+        .first_field = BONE_AST_NONE,
+        .first_variant = BONE_AST_NONE,
+        .first_effect = first_effect,
+        .has_effect_clause = has_effect_clause,
+        .first_contract = BONE_AST_NONE,
+        .representation_type = BONE_AST_NONE,
+        .first_member = BONE_AST_NONE,
+        .result_authority_parameter = BONE_AST_NONE,
+        .capability_source = BONE_AST_NONE,
+        .first_type_parameter = BONE_AST_NONE,
+        .first_effect_parameter = BONE_AST_NONE,
+        .implementation_type = BONE_AST_NONE,
+        .first_trait_method = BONE_AST_NONE,
+        .is_lambda = true,
+        .lambda_owner = parser->tree->item_count,
+        .lambda_expression = expression,
+    };
+    return expression;
+}
+
 static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
     BoneToken token = bone_parser_current(parser);
-    if (token.kind == BONE_TOKEN_INTEGER) {
+    if (bone_parser_integer_literal(token.kind)) {
         bone_parser_advance(parser);
         return bone_parser_add_expression(parser, (BoneExpr){
             .kind = BONE_EXPR_INTEGER,
@@ -2081,6 +2413,22 @@ static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
     }
     if (token.kind == BONE_TOKEN_LEFT_BRACKET) {
         return bone_parser_collection_expression(parser);
+    }
+    if (token.kind == BONE_TOKEN_FUNCTION) {
+        return bone_parser_lambda(parser);
+    }
+    if (token.kind == BONE_TOKEN_IDENTIFIER && parser->lambda_in_contract
+        && (bone_token_text_equal(parser->source, token, "result")
+            || bone_token_text_equal(parser->source, token, "old"))) {
+        bone_diagnostics_add(parser->diagnostics, "BONE-CONTRACT-003", BONE_SEVERITY_ERROR,
+            token.span, "'%.*s' is not available inside a lambda, even one written in a "
+            "contract", (int)(token.span.end - token.span.start),
+            parser->source->text + token.span.start);
+        bone_parser_advance(parser);
+        return bone_parser_add_expression(parser, (BoneExpr){
+            .kind = BONE_EXPR_ERROR,
+            .span = token.span,
+        });
     }
     if (token.kind == BONE_TOKEN_IDENTIFIER) {
         bone_parser_advance(parser);
@@ -2206,23 +2554,13 @@ static BoneExprId bone_parser_postfix_expression(BoneParser *parser) {
                     .first_argument = first_argument,
                 },
             });
-        } else if (kind == BONE_TOKEN_LEFT_PAREN) {
-            /* A line that begins `() =>` is the next arm of a recover block,
-               the one about the unit type, not a call of what precedes it:
-               no expression continues with `=>`. */
-            if (bone_parser_peek_kind(parser, 1) == BONE_TOKEN_RIGHT_PAREN
-                && bone_parser_peek_kind(parser, 2) == BONE_TOKEN_FAT_ARROW
-                && bone_parser_has_line_break(
-                    parser,
-                    parser->tree->expressions[expression].span.end,
-                    bone_parser_current(parser).span.start
-                )) {
-                break;
-            }
-            if (bone_parser_at_next_fails_guard(
-                    parser, parser->tree->expressions[expression].span.end)) {
-                break;
-            }
+        } else if (kind == BONE_TOKEN_LEFT_PAREN
+            /* On a new line `(` begins a parenthesized expression, not a call. */
+            && !bone_parser_has_line_break(
+                parser,
+                parser->tree->expressions[expression].span.end,
+                bone_parser_current(parser).span.start
+            )) {
             bone_parser_advance(parser);
             BoneParsedArguments arguments = bone_parser_argument_list(parser, BONE_TOKEN_RIGHT_PAREN);
             if (!arguments.closed) {
@@ -2432,6 +2770,8 @@ static BoneExprId bone_parser_try_expression(BoneParser *parser) {
     });
 }
 
+static void bone_parser_reject_binding_tests(BoneParser *parser, BoneExprId id);
+
 static BoneExprId bone_parser_unary_expression(BoneParser *parser) {
     BoneToken operator_token = bone_parser_current(parser);
     if (operator_token.kind == BONE_TOKEN_TRY) return bone_parser_try_expression(parser);
@@ -2441,6 +2781,7 @@ static BoneExprId bone_parser_unary_expression(BoneParser *parser) {
     }
     bone_parser_advance(parser);
     BoneExprId operand = bone_parser_expression(parser, 7);
+    bone_parser_reject_binding_tests(parser, operand);
     size_t end = operand == BONE_AST_NONE
         ? operator_token.span.end
         : parser->tree->expressions[operand].span.end;
@@ -2453,8 +2794,8 @@ static BoneExprId bone_parser_unary_expression(BoneParser *parser) {
 
 /*
  * `value is pattern`, at the cursor's `is`: a match whose first arm is the
- * pattern with the value true and whose second is `_` with false. The
- * pattern binds no names.
+ * pattern with the value true and whose second is `_` with false. A pattern
+ * that binds names makes a binding test (see bone_parser_conjoin).
  */
 static BoneExprId bone_parser_is_test(BoneParser *parser, BoneExprId value) {
     BoneToken is_token = bone_parser_advance(parser);
@@ -2471,23 +2812,9 @@ static BoneExprId bone_parser_is_test(BoneParser *parser, BoneExprId value) {
             .span = {.start = start, .end = is_token.span.end},
         });
     }
+    bool binds = false;
     for (size_t index = pattern_mark; index < parser->tree->pattern_count; ++index) {
-        const BonePattern *binding = &parser->tree->patterns[index];
-        if (binding->kind != BONE_PATTERN_BINDING) continue;
-        int length = (int)(binding->name.end - binding->name.start);
-        bone_diagnostics_add(
-            parser->diagnostics,
-            "BONE-PARSE-016",
-            BONE_SEVERITY_ERROR,
-            binding->span,
-            "an 'is' pattern cannot bind '%.*s'; use 'match' to bind names "
-            "(a payloadless variant inside a pattern is written 'name()')",
-            length, parser->source->text + binding->name.start
-        );
-        return bone_parser_add_expression(parser, (BoneExpr){
-            .kind = BONE_EXPR_ERROR,
-            .span = {.start = start, .end = parser->tree->patterns[pattern].span.end},
-        });
+        binds = binds || parser->tree->patterns[index].kind == BONE_PATTERN_BINDING;
     }
     BoneSpan pattern_span = parser->tree->patterns[pattern].span;
     BoneExprId matched = bone_parser_add_expression(parser, (BoneExpr){
@@ -2526,8 +2853,94 @@ static BoneExprId bone_parser_is_test(BoneParser *parser, BoneExprId value) {
     return bone_parser_add_expression(parser, (BoneExpr){
         .kind = BONE_EXPR_MATCH,
         .span = {.start = start, .end = pattern_span.end},
-        .as.match_expr = {.scrutinee = value, .first_arm = first_arm, .is_test = true},
+        .as.match_expr = {
+            .scrutinee = value, .first_arm = first_arm, .is_test = true, .binds = binds,
+        },
     });
+}
+
+/* Whether the last conjunct of an `&&` chain is a binding test, or a binding
+   test absorbs the conjuncts after it: then a conjunct added to the chain
+   goes into that test's first arm. */
+static bool bone_parser_ends_in_binding_test(const BoneParser *parser, BoneExprId id) {
+    while (id != BONE_AST_NONE) {
+        const BoneExpr *expression = &parser->tree->expressions[id];
+        if (expression->kind == BONE_EXPR_MATCH && expression->as.match_expr.binds) {
+            return true;
+        }
+        if (expression->kind != BONE_EXPR_BINARY
+            || expression->as.binary.operator_kind != BONE_TOKEN_AMP_AMP) return false;
+        id = expression->as.binary.right;
+    }
+    return false;
+}
+
+/*
+ * `left && right`. When the chain `left` ends in a binding test, `right`
+ * becomes part of the value of the test's first arm, after the conjuncts it
+ * already absorbed: `a is some(x) && x > 0` is `match a { some(x) => true &&
+ * x > 0, _ => false }`, so the names a test binds are visible in the
+ * conjuncts after it, which are evaluated only when it matched.
+ */
+static BoneExprId bone_parser_conjoin(BoneParser *parser, BoneExprId left,
+    BoneToken operator_token, BoneExprId right) {
+    size_t end = right == BONE_AST_NONE
+        ? operator_token.span.end : parser->tree->expressions[right].span.end;
+    if (left == BONE_AST_NONE || right == BONE_AST_NONE
+        || !bone_parser_ends_in_binding_test(parser, left)) {
+        return bone_parser_add_expression(parser, (BoneExpr){
+            .kind = BONE_EXPR_BINARY,
+            .span = {
+                .start = left == BONE_AST_NONE
+                    ? operator_token.span.start
+                    : parser->tree->expressions[left].span.start,
+                .end = end,
+            },
+            .as.binary = {
+                .left = left,
+                .operator_kind = operator_token.kind,
+                .right = right,
+            },
+        });
+    }
+    BoneExpr *expression = &parser->tree->expressions[left];
+    if (expression->kind == BONE_EXPR_BINARY) {
+        BoneExprId inner = bone_parser_conjoin(parser, expression->as.binary.right,
+            operator_token, right);
+        expression = &parser->tree->expressions[left];
+        expression->as.binary.right = inner;
+        expression->span.end = end;
+        return left;
+    }
+    BoneMatchArmId arm = expression->as.match_expr.first_arm;
+    BoneExprId value = bone_parser_conjoin(parser, parser->tree->match_arms[arm].value,
+        operator_token, right);
+    expression = &parser->tree->expressions[left];
+    expression->span.end = end;
+    parser->tree->match_arms[arm].value = value;
+    return left;
+}
+
+/* A binding test whose names could be unbound where they are read: one that
+   is a conjunct of the operand of an operator other than `&&`. */
+static void bone_parser_reject_binding_tests(BoneParser *parser, BoneExprId id) {
+    while (id != BONE_AST_NONE) {
+        const BoneExpr *expression = &parser->tree->expressions[id];
+        if (expression->kind == BONE_EXPR_BINARY
+            && expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+            bone_parser_reject_binding_tests(parser, expression->as.binary.left);
+            id = expression->as.binary.right;
+            continue;
+        }
+        if (expression->kind != BONE_EXPR_MATCH || !expression->as.match_expr.binds) return;
+        bone_diagnostics_add(parser->diagnostics, "BONE-PARSE-034", BONE_SEVERITY_ERROR,
+            parser->tree->patterns[parser->tree->match_arms[
+                expression->as.match_expr.first_arm].pattern].span,
+            "a test that binds names must be a condition or a conjunct of one, "
+            "not the operand of '!', '||' or another operator; use 'match' or "
+            "'let ... else'");
+        id = parser->tree->match_arms[expression->as.match_expr.first_arm].value;
+    }
 }
 
 static BoneExprId bone_parser_expression(BoneParser *parser, unsigned int minimum_precedence) {
@@ -2579,6 +2992,12 @@ static BoneExprId bone_parser_expression(BoneParser *parser, unsigned int minimu
         }
         bone_parser_advance(parser);
         BoneExprId right = bone_parser_expression(parser, precedence + 1);
+        if (operator_token.kind == BONE_TOKEN_AMP_AMP) {
+            left = bone_parser_conjoin(parser, left, operator_token, right);
+            continue;
+        }
+        bone_parser_reject_binding_tests(parser, left);
+        bone_parser_reject_binding_tests(parser, right);
         size_t end = right == BONE_AST_NONE
             ? operator_token.span.end
             : parser->tree->expressions[right].span.end;
@@ -2600,27 +3019,6 @@ static BoneExprId bone_parser_expression(BoneParser *parser, unsigned int minimu
 
     --parser->expression_depth;
     return left;
-}
-
-static void bone_parser_check_multiline_record(BoneParser *parser, BoneExprId value) {
-    if (value != BONE_AST_NONE
-        && bone_parser_kind(parser) == BONE_TOKEN_LEFT_BRACE
-        && (parser->tree->expressions[value].kind == BONE_EXPR_PATH
-            || parser->tree->expressions[value].kind == BONE_EXPR_FIELD
-            || parser->tree->expressions[value].kind == BONE_EXPR_TYPE_APPLICATION)
-        && bone_parser_has_line_break(
-            parser,
-            parser->tree->expressions[value].span.end,
-            bone_parser_current(parser).span.start
-        )) {
-        bone_diagnostics_add(
-            parser->diagnostics,
-            "BONE-PARSE-015",
-            BONE_SEVERITY_ERROR,
-            bone_parser_current(parser).span,
-            "a record literal's opening brace must be on the same line as its type"
-        );
-    }
 }
 
 static bool bone_parser_assignment_operator(BoneTokenKind kind) {
@@ -2736,18 +3134,52 @@ static BoneSpan bone_parser_loop_decreases_clause(
     };
 }
 
+/*
+ * Whether what follows `let` or `var` is a pattern rather than one name: a
+ * tuple, a literal, or a name followed by the payload of a variant, the
+ * fields of a record or another alternative.
+ */
+static bool bone_parser_at_let_pattern(BoneParser *parser) {
+    BoneTokenKind first = bone_parser_kind(parser);
+    if (first == BONE_TOKEN_IDENTIFIER) {
+        BoneTokenKind second = bone_parser_peek_kind(parser, 1);
+        return second == BONE_TOKEN_LEFT_PAREN || second == BONE_TOKEN_LEFT_BRACE;
+    }
+    return first == BONE_TOKEN_LEFT_PAREN || bone_parser_integer_literal(first)
+        || first == BONE_TOKEN_STRING || first == BONE_TOKEN_TRUE
+        || first == BONE_TOKEN_FALSE || first == BONE_TOKEN_MINUS;
+}
+
 static BoneStatementId bone_parser_statement(BoneParser *parser) {
     BoneToken start = bone_parser_current(parser);
-    if ((parser->contract_context != BONE_PARSER_CONTRACT_NONE || parser->quantifier_body)
-        && (start.kind == BONE_TOKEN_FAIL || start.kind == BONE_TOKEN_PANIC
-            || start.kind == BONE_TOKEN_UNREACHABLE || start.kind == BONE_TOKEN_REQUIRE
-            || start.kind == BONE_TOKEN_LOOP || start.kind == BONE_TOKEN_WHILE
-            || start.kind == BONE_TOKEN_FOR
-            || start.kind == BONE_TOKEN_BREAK || start.kind == BONE_TOKEN_CONTINUE)) {
+    /* The statements the specification's Contract purity rejects in every
+       predicate: a contract clause, a refinement, the body of a quantifier, a
+       `match` or `recover` guard and a loop's `invariant` and `decreases`, at
+       any depth; a lambda's body is a function body of its own and clears
+       them. Every other impure statement is left to the contract checks. A
+       statement reported here is reported once: a `break` outside a loop, or
+       in a loop's own clauses, is not also BONE-PARSE-001. The message names
+       the innermost predicate; a contract clause holds the others. */
+    BoneParserPredicate predicate = parser->predicate;
+    bool forbidden = (parser->contract_context != BONE_PARSER_CONTRACT_NONE
+            || predicate != BONE_PARSER_PREDICATE_NONE)
+        && (start.kind == BONE_TOKEN_RETURN || start.kind == BONE_TOKEN_FAIL
+            || start.kind == BONE_TOKEN_PANIC || start.kind == BONE_TOKEN_LOOP
+            || start.kind == BONE_TOKEN_WHILE || start.kind == BONE_TOKEN_FOR
+            || start.kind == BONE_TOKEN_BREAK || start.kind == BONE_TOKEN_CONTINUE);
+    if (forbidden) {
         bone_parser_error(parser, "BONE-PARSE-022", start,
-            parser->contract_context != BONE_PARSER_CONTRACT_NONE
-                ? "this statement is not allowed in contract or refinement predicates"
-                : "this statement is not allowed in the body of a quantifier");
+            predicate == BONE_PARSER_PREDICATE_QUANTIFIER
+                ? "this statement is not allowed in the body of a quantifier"
+            : predicate == BONE_PARSER_PREDICATE_MATCH_GUARD
+                ? "this statement is not allowed in a match guard"
+            : predicate == BONE_PARSER_PREDICATE_RECOVER_GUARD
+                ? "this statement is not allowed in a recover guard"
+            : predicate == BONE_PARSER_PREDICATE_INVARIANT
+                ? "this statement is not allowed in a loop invariant"
+            : predicate == BONE_PARSER_PREDICATE_DECREASES
+                ? "this statement is not allowed in a loop's decreases clause"
+                : "this statement is not allowed in contract or refinement predicates");
     }
     BoneStatement statement = {
         .next = BONE_AST_NONE,
@@ -2756,11 +3188,26 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
     if (bone_parser_kind(parser) == BONE_TOKEN_LET
         || bone_parser_kind(parser) == BONE_TOKEN_VAR) {
         bool mutable = bone_parser_kind(parser) == BONE_TOKEN_VAR;
-        bone_parser_advance(parser);
+        BoneToken keyword = bone_parser_advance(parser);
         BoneToken name = bone_parser_current(parser);
-        bone_parser_expect(parser, BONE_TOKEN_IDENTIFIER,
-            mutable ? "expected a binding name after 'var'"
-                    : "expected a binding name after 'let'");
+        BonePatternId pattern = BONE_AST_NONE;
+        if (bone_parser_at_let_pattern(parser)) {
+            /* At the top of a `let` pattern a bare name binds. */
+            pattern = bone_parser_pattern_depth(parser, 0, true);
+            if (mutable && pattern != BONE_AST_NONE) {
+                bone_diagnostics_add(parser->diagnostics, "BONE-PARSE-032",
+                    BONE_SEVERITY_ERROR,
+                    (BoneSpan){keyword.span.start,
+                        parser->tree->patterns[pattern].span.end},
+                    "'var' declares one name; destructure with 'let' and copy "
+                    "the parts into a 'var'");
+            }
+            name.span = (BoneSpan){0};
+        } else {
+            bone_parser_expect(parser, BONE_TOKEN_IDENTIFIER,
+                mutable ? "expected a binding name after 'var'"
+                        : "expected a binding name after 'let'");
+        }
         BoneExprId value = BONE_AST_NONE;
         BoneTypeId type_id = BONE_AST_NONE;
         BoneSpan type_span = {0};
@@ -2774,20 +3221,27 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                 : type_id != BONE_AST_NONE ? "expected '=' after the binding's type"
                 : "expected '=' after binding name");
         value = bone_parser_expression(parser, 1);
-        bone_parser_check_multiline_record(parser, value);
+        BoneExprId else_block = BONE_AST_NONE;
+        if (bone_parser_match(parser, BONE_TOKEN_ELSE)) {
+            else_block = bone_parser_block_expression(parser);
+        }
         statement.kind = mutable ? BONE_STATEMENT_VAR : BONE_STATEMENT_LET;
         statement.as.let_statement.name = name.span;
         statement.as.let_statement.value = value;
         statement.as.let_statement.type_id = type_id;
+        statement.as.let_statement.pattern = pattern;
+        statement.as.let_statement.else_block = else_block;
         statement.span = (BoneSpan){
             .start = start.span.start,
-            .end = value != BONE_AST_NONE ? parser->tree->expressions[value].span.end
+            .end = else_block != BONE_AST_NONE
+                ? parser->tree->expressions[else_block].span.end
+                : value != BONE_AST_NONE ? parser->tree->expressions[value].span.end
                 : type_id != BONE_AST_NONE ? type_span.end
+                : pattern != BONE_AST_NONE ? parser->tree->patterns[pattern].span.end
                 : name.span.end,
         };
     } else if (bone_parser_match(parser, BONE_TOKEN_PANIC)) {
         BoneExprId message = bone_parser_expression(parser, 1);
-        bone_parser_check_multiline_record(parser, message);
         statement.kind = BONE_STATEMENT_PANIC;
         statement.as.panic_statement.message = message;
         statement.span = (BoneSpan){
@@ -2797,7 +3251,6 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
         };
     } else if (bone_parser_match(parser, BONE_TOKEN_FAIL)) {
         BoneExprId error = bone_parser_expression(parser, 1);
-        bone_parser_check_multiline_record(parser, error);
         statement.kind = BONE_STATEMENT_FAIL;
         statement.as.fail_statement.error = error;
         statement.span = (BoneSpan){
@@ -2825,8 +3278,20 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                 : parser->tree->expressions[fallback].span.end,
         };
     } else if (bone_parser_match(parser, BONE_TOKEN_RETURN)) {
-        BoneExprId value = bone_parser_expression(parser, 1);
-        bone_parser_check_multiline_record(parser, value);
+        /* The value begins on the line of `return`; a bare `return` (at the
+           end of a line or before `}`) returns `()`, written as a unit with
+           an empty span after the keyword. */
+        BoneToken next = bone_parser_current(parser);
+        BoneExprId value;
+        if (next.kind == BONE_TOKEN_RIGHT_BRACE || next.kind == BONE_TOKEN_EOF
+            || bone_parser_has_line_break(parser, start.span.end, next.span.start)) {
+            value = bone_parser_add_expression(parser, (BoneExpr){
+                .kind = BONE_EXPR_UNIT,
+                .span = {.start = start.span.end, .end = start.span.end},
+            });
+        } else {
+            value = bone_parser_expression(parser, 1);
+        }
         statement.kind = BONE_STATEMENT_RETURN;
         statement.as.expression = value;
         statement.span = (BoneSpan){
@@ -2871,7 +3336,10 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                         "invariant must precede decreases");
                 }
                 BoneLoopInvariantId parsed = BONE_AST_NONE;
+                BoneParserPredicate outer_predicate = parser->predicate;
+                parser->predicate = BONE_PARSER_PREDICATE_INVARIANT;
                 BoneSpan span = bone_parser_loop_invariant_clause(parser, clause, &parsed);
+                parser->predicate = outer_predicate;
                 if (!saw_invariant) {
                     first_invariant = parsed;
                     invariant_span = span;
@@ -2883,7 +3351,10 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                         "a loop may have at most one decreases clause");
                 }
                 BoneExprId parsed = BONE_AST_NONE;
+                BoneParserPredicate outer_predicate = parser->predicate;
+                parser->predicate = BONE_PARSER_PREDICATE_DECREASES;
                 BoneSpan span = bone_parser_loop_decreases_clause(parser, clause, &parsed);
+                parser->predicate = outer_predicate;
                 if (!saw_decreases) {
                     decreases = parsed;
                     decreases_span = span;
@@ -2911,7 +3382,7 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
         bone_parser_advance(parser);
         statement.kind = is_break ? BONE_STATEMENT_BREAK : BONE_STATEMENT_CONTINUE;
         statement.span = start.span;
-        if (parser->loop_depth == 0) {
+        if (parser->loop_depth == 0 && !forbidden) {
             bone_parser_error(
                 parser,
                 "BONE-PARSE-001",
@@ -2933,12 +3404,10 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
         parser->statement_if = bone_parser_kind(parser) == BONE_TOKEN_IF
             ? bone_parser_significant_index(parser) + 1 : 0;
         BoneExprId value = bone_parser_expression(parser, 1);
-        bone_parser_check_multiline_record(parser, value);
         BoneTokenKind operator_kind = bone_parser_kind(parser);
         if (bone_parser_assignment_operator(operator_kind)) {
             bone_parser_advance(parser);
             BoneExprId rhs = bone_parser_expression(parser, 1);
-            bone_parser_check_multiline_record(parser, rhs);
             statement.kind = BONE_STATEMENT_ASSIGNMENT;
             statement.as.assignment.target = value;
             statement.as.assignment.value = rhs;
@@ -3050,7 +3519,8 @@ static bool bone_parser_at_fails_guard(BoneParser *parser) {
         bool list = first.kind == BONE_TOKEN_LEFT_PAREN
             || (first.kind == BONE_TOKEN_IDENTIFIER
                 && (opening == BONE_TOKEN_LEFT_PAREN || opening == BONE_TOKEN_LEFT_BRACE)
-                && !bone_parser_at_next_fails_guard(parser, first.span.end));
+                && !bone_parser_has_line_break(
+                    parser, first.span.end, bone_parser_current(parser).span.start));
         size_t depth = 0;
         while (list) {
             BoneToken token = bone_parser_current(parser);
@@ -3070,7 +3540,7 @@ static bool bone_parser_at_fails_guard(BoneParser *parser) {
     BoneToken next = bone_parser_current(parser);
     bool guard = !shaped || next.kind == BONE_TOKEN_WHEN
         || (next.kind != BONE_TOKEN_COMMA && next.kind != BONE_TOKEN_RIGHT_BRACE
-            && next.kind != BONE_TOKEN_EOF
+            && next.kind != BONE_TOKEN_EOF && next.kind != BONE_TOKEN_PIPE
             && !bone_parser_has_line_break(parser, end, next.span.start));
     parser->cursor = mark;
     return guard;
@@ -3137,7 +3607,7 @@ static bool bone_parser_contract_clause(
                 parser->contract_context = previous_context;
                 return false;
             }
-            line_end = parser->tree->expressions[error].span.end;
+            line_end = bone_parser_consumed_end(parser);
             conditioned = bone_parser_expect(parser, BONE_TOKEN_WHEN,
                 "expected 'when' and a condition after the error of a fails line");
             if (!conditioned) {
@@ -3150,14 +3620,14 @@ static bool bone_parser_contract_clause(
                 parser->contract_context = previous_context;
                 return false;
             }
-            line_end = parser->tree->patterns[pattern].span.end;
+            line_end = bone_parser_consumed_end(parser);
         }
         BoneExprId expression = conditioned ? bone_parser_expression(parser, 1) : BONE_AST_NONE;
         if (conditioned && expression == BONE_AST_NONE) {
             parser->contract_context = previous_context;
             return false;
         }
-        if (conditioned) line_end = parser->tree->expressions[expression].span.end;
+        if (conditioned) line_end = bone_parser_consumed_end(parser);
         BoneContractConditionId condition = bone_parser_add_contract_condition(
             parser,
             (BoneContractCondition){
@@ -3787,7 +4257,13 @@ static bool bone_parser_function(
                 "BONE-PARSE-008",
                 BONE_SEVERITY_ERROR,
                 clause_token.span,
-                "duplicate function clause"
+                clause == 2
+                    ? "a function has one requires clause; "
+                      "write each condition on its own line in it"
+                : clause == 3
+                    ? "a function has one ensures clause; "
+                      "write each condition on its own line in it"
+                    : "duplicate function clause"
             );
         }
         if (clause < last_clause) {
@@ -3949,13 +4425,14 @@ static bool bone_parser_type_declaration(
         }
         BoneParserContractContext previous_context = parser->contract_context;
         parser->contract_context = BONE_PARSER_CONTRACT_REQUIRES;
+        size_t predicate_start = bone_parser_current(parser).span.start;
         BoneExprId predicate = bone_parser_expression(parser, 1);
         parser->contract_context = previous_context;
         if (predicate == BONE_AST_NONE
             || parser->tree->expressions[predicate].kind == BONE_EXPR_ERROR) {
             return false;
         }
-        end = parser->tree->expressions[predicate].span.end;
+        end = bone_parser_consumed_end(parser);
         /* `fails error`: what `try Type(value)` fails with when the
            predicate does not hold. */
         BoneExprId error = BONE_AST_NONE;
@@ -3977,7 +4454,7 @@ static bool bone_parser_type_declaration(
                 || parser->tree->expressions[error].kind == BONE_EXPR_ERROR) {
                 return false;
             }
-            end = parser->tree->expressions[error].span.end;
+            end = bone_parser_consumed_end(parser);
         }
         BoneContractClauseId clause = bone_parser_add_contract_clause(
             parser,
@@ -3997,7 +4474,7 @@ static bool bone_parser_type_declaration(
                 .pattern = BONE_AST_NONE,
                 .error = error,
                 .span = {
-                    .start = parser->tree->expressions[predicate].span.start,
+                    .start = predicate_start,
                     .end = end,
                 },
                 .expression = predicate,
@@ -4567,6 +5044,12 @@ static BoneParsedAnnotation bone_parser_annotation(BoneParser *parser) {
     if (!bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a string annotation argument")) {
         return (BoneParsedAnnotation){0};
     }
+    if (parser->source->text[argument.span.start] == 'R') {
+        /* An identity or intrinsic name is read as written. */
+        bone_parser_error(parser, "BONE-PARSE-001", argument,
+            "an annotation argument is a text in double quotes, not a raw text");
+        return (BoneParsedAnnotation){0};
+    }
     if (!bone_parser_expect(parser, BONE_TOKEN_RIGHT_PAREN, "expected ')' after annotation")) {
         return (BoneParsedAnnotation){0};
     }
@@ -4850,7 +5333,15 @@ static void bone_parser_declaration(BoneParser *parser) {
             .implementation_type = implementation_type,
             .first_trait_method = first_trait_method,
         });
+        for (size_t index = 0; index < parser->lambda_count; ++index) {
+            BoneSyntaxItem lambda = parser->lambdas[index];
+            parser->tree->expressions[lambda.lambda_expression].as.lambda_item
+                = parser->tree->item_count;
+            if (!bone_parser_add_item(parser, lambda)) break;
+        }
+        parser->lambda_count = 0;
     } else {
+        parser->lambda_count = 0;
         parser->tree->parameter_count = parameter_mark;
         parser->tree->type_count = type_mark;
         parser->tree->type_argument_count = type_argument_mark;
@@ -4967,6 +5458,7 @@ bool bone_parse(
     while (bone_parser_kind(&parser) != BONE_TOKEN_EOF && !parser.allocation_failed) {
         bone_parser_declaration(&parser);
     }
+    free(parser.lambdas);
     if (parser.allocation_failed) {
         bone_diagnostics_add(
             diagnostics,

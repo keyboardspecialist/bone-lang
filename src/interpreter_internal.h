@@ -28,9 +28,16 @@ typedef struct {
 } Flow;
 
 typedef struct Frame Frame;
+typedef struct FrameStorage FrameStorage;
 
 struct Frame {
     Frame *parent;
+    /* The call that made the frame, when a call made it: a function's or an
+       operation's frame, and the frame that checks their contracts. */
+    BoneSpan call;
+    bool called;
+    /* Where the arrays below are kept (interpreter.c). */
+    FrameStorage *storage;
     BoneInterpreterValue *locals;
     bool *bound;
     bool *registered;
@@ -51,6 +58,17 @@ struct Frame {
     BoneInterpreterValue *contract_snapshots;
 };
 
+/* A cycle's most recent activation on the call stack: whether it runs, or
+   passes on, a measure, that measure, the lambda it is plus one, or 0 when
+   it is a function, and the call depth of the cycle's most recent function
+   activation, or 0 when none is running. */
+typedef struct {
+    bool measured;
+    int64_t measure;
+    BoneIrCallableId lambda;
+    size_t base;
+} CycleMeasure;
+
 typedef struct {
     const BoneInterpreterRequest *request;
     BoneInterpreterResult *result;
@@ -65,6 +83,23 @@ typedef struct {
        measure, and while contracts are evaluated. */
     size_t measure_cycle;
     int64_t measure;
+    /* For each cycle of calls (indexed by BoneIrCallable.cycle), its most
+       recent activation on the call stack: a function's measure, if it has
+       one and is running its body, or the measure a lambda passes on, which
+       the lambda's calls into the cycle are compared against. Allocated
+       when the first callable on a cycle is called. */
+    CycleMeasure *cycle_measures;
+    size_t cycle_count;
+    /* For each lambda that lies on a cycle of lambdas alone, the `base`
+       plus one of its cycle when the lambda's most recent activation began,
+       or 0 when it is not running: it may not be entered again before a
+       function of its cycle is. Allocated with cycle_measures. */
+    size_t *lambda_marks;
+    /* Arrays of frames that have ended, for the frames to come. */
+    FrameStorage *spare;
+    /* When the request asks why a test is false: which expressions are the
+       conjuncts of its final expression (see BoneInterpreterExplanation). */
+    bool *conjuncts;
 } Interpreter;
 
 /*
@@ -97,7 +132,7 @@ bool bone_interpreter_charge_text(Interpreter *interpreter, BoneSpan span, size_
 /* The evaluator, for the data layer. */
 Flow bone_interpreter_evaluate(Interpreter *interpreter, BoneIrExpressionId expression);
 Flow bone_interpreter_flow(FlowKind kind);
-/* A copy of a value for the program to hold, charged to the budgets. */
+/* Another holder of a value, sharing its parts, charged as one value node. */
 bool bone_interpreter_clone(Interpreter *interpreter, BoneSpan span,
     BoneInterpreterValue *destination, const BoneInterpreterValue *source);
 /* The slot of a bound local in the innermost frame that binds it, or NULL. */
@@ -106,8 +141,8 @@ BoneInterpreterValue *bone_interpreter_local(Interpreter *interpreter, BoneIrLoc
 BoneInterpreterValue *bone_interpreter_place_part(Interpreter *interpreter,
     BoneInterpreterValue *base, const BoneIrProjection *projection);
 /* Stores a value, which is taken, in a local or in a part of one reached
-   through fields alone. */
-void bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
+   through fields alone; false when the run failed. */
+bool bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
     BoneInterpreterValue *value);
 /* One step per projection of a place that is about to be written. */
 bool bone_interpreter_charge_place(Interpreter *interpreter, const BoneIrPlace *place,
@@ -118,6 +153,9 @@ bool bone_interpreter_compound_integer(Interpreter *interpreter, BoneTokenKind o
    equal values, in whatever order. */
 bool bone_interpreter_values_equal(const BoneInterpreterValue *left,
     const BoneInterpreterValue *right, bool *supported);
+/* A hash of a value that agrees with structural equality: equal values have
+   equal hashes. False when memory ran out. */
+bool bone_interpreter_value_hash(const BoneInterpreterValue *value, uint64_t *hash);
 /* 1 when the pattern matches, with the values its bindings take appended to
    `leaves` in binding order; 0 when it does not; -1 when the run failed. */
 int bone_interpreter_match(Interpreter *interpreter, BoneIrPatternId pattern,
@@ -127,8 +165,23 @@ bool bone_interpreter_bind(Interpreter *interpreter, BoneIrLocalId local,
     const BoneInterpreterValue *value, BoneSpan span);
 void bone_interpreter_unbind(Interpreter *interpreter, BoneIrSlice cleanup);
 
+/* The shared blocks text bytes are kept in (see BoneInterpreterText). */
+
+/* A block for `bytes` bytes of text, referred to once; NULL when memory runs out. */
+char *bone_interpreter_text_block(size_t bytes);
+/* The block of a text referred to once, grown or shrunk to `capacity` bytes;
+   NULL, with the block as it was, when memory runs out. */
+char *bone_interpreter_text_block_resize(char *bytes, size_t capacity);
+/* Whether another value refers to the bytes of the text too. */
+bool bone_interpreter_text_shared(const BoneInterpreterText *text);
+/* Drops the text's reference to its bytes, freeing them at the last. */
+void bone_interpreter_text_drop(BoneInterpreterText *text);
+
 /* Lists and maps (interpreter_data.c). */
 
+/* Builds the index of a map that has none (see BoneInterpreterCollection);
+   false when memory ran out. */
+bool bone_interpreter_map_index(BoneInterpreterCollection *map);
 /* Drops one reference to a storage, freeing it with its items at the last. */
 void bone_interpreter_collection_release(BoneInterpreterCollection *collection, bool map);
 bool bone_interpreter_list_concat(Interpreter *interpreter, const BoneInterpreterValue *left,

@@ -1,0 +1,9 @@
+module programs.files_unhandled_not_found
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console) -> ()
+effects { filesystem.read<source>, console.write<console>, fails<FileError> } {
+    console.write("before\n")
+    console.write(try source.read_text("absent.txt"))
+    console.write("never\n")
+}

@@ -1,0 +1,23 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "depth_four",
+      "args": [
+        "4"
+      ],
+      "status": 0,
+      "stdout": "4 4 4 18\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty",
+      "args": [
+        "0"
+      ],
+      "status": 0,
+      "stdout": "0 0 0 0\n",
+      "stderr": ""
+    }
+  ]
+}

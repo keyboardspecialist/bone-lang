@@ -1,0 +1,33 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "in_range",
+      "args": ["0"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "3\n"
+    },
+    {
+      "name": "start_negative",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "3\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] list_slice_contract/main.bone:11:38: requires contract was not satisfied\n"
+    },
+    {
+      "name": "start_after_end",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "3\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] list_slice_contract/main.bone:14:38: requires contract was not satisfied\n"
+    },
+    {
+      "name": "end_past_length",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "3\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] list_slice_contract/main.bone:17:38: requires contract was not satisfied\n"
+    }
+  ]
+}

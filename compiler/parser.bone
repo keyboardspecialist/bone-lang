@@ -1,0 +1,275 @@
+module parser
+
+use lexer.{Diagnostic, Kind, Lexed, Token, is_trivia, kind_name, lex}
+use syntax.{File, Span}
+
+/// Which contract clause is being parsed, which decides where `result` and
+/// `old` may be written and how a `fails` line reads.
+enum Context { outside, precondition, postcondition, failure }
+
+/// The predicate outside a contract clause being parsed, the innermost: the
+/// body of a quantifier, a `match` or `recover` guard, or a loop's
+/// `invariant` or `decreases` clause.
+enum Predicate { outside, quantifier, match_guard, recover_guard, loop_invariant, loop_measure }
+
+/// The state of a parse. The parser reads the significant tokens of a source,
+/// layout and comments left out, the last one `eof`. The rest says where the
+/// parse is, as the fields of the C parser's state (`src/parser.c`) do.
+record Parser {
+    text: Text,
+    source: Bytes,
+    tokens: List<Token>,
+    /// The index of the current token.
+    at: Int64,
+    context: Context,
+    /// One past the index of an `if` that begins an expression statement and
+    /// may therefore leave out `else`; 0 when there is none.
+    statement_if: Int64,
+    /// One past the index of the first token of the value of the `match` or
+    /// `recover` arm being parsed; 0 outside an arm value.
+    arm_value_start: Int64,
+    suppress_record_literal: Bool,
+    /// Parsing the pattern of an `is` test where a record literal is
+    /// suppressed: a `{` after its name is the block that follows.
+    suppress_record_pattern: Bool,
+    /// In a predicate other than a contract clause, which is as pure as one,
+    /// the statements that stop or repeat are not allowed.
+    predicate: Predicate,
+    /// The declaration is annotated `@intrinsic`: a function has no body.
+    intrinsic: Bool,
+    /// Inside a capability that implements an interface.
+    implementing_interface: Bool,
+    /// The index of the first token of the call argument being parsed, and
+    /// the span of the operand of an `inout` written there with the span of
+    /// its marker.
+    argument_start: Int64,
+    marked: Option<Span>,
+    marker: Span,
+    /// Parsing a lambda written in a contract clause.
+    lambda_in_contract: Bool,
+    loop_depth: Int64,
+    expression_depth: Int64,
+    type_depth: Int64,
+    /// The errors so far, in the order the C parser reports them.
+    diagnostics: List<Diagnostic>,
+    /// An error has abandoned what is being parsed, where the C parser stops
+    /// and returns a failure: a type, a pattern, a declaration's header.
+    /// Until the caller that recovers from it clears this, every token reads
+    /// as the end of the file, so the functions in between return at once
+    /// in effect: they neither consume tokens nor report.
+    abandoned: Bool,
+}
+
+/// A bound on how deep the parser's functions call one another, far above
+/// what the nesting limits on expressions, types and patterns allow: the
+/// measure of every recursive function is `deepest() - depth`.
+function deepest() -> Int64 effects { pure } {
+    return 1_000_000
+}
+
+function new_parser(text: Text, source: Bytes, tokens: List<Token>) -> Parser effects { pure } {
+    var significant: List<Token> = []
+    for token in tokens {
+        if !is_trivia(token.kind) { significant += [token] }
+    }
+    significant += [Token { kind = Kind.eof, start = length(source), end = length(source) }]
+    return Parser {
+        text,
+        source,
+        tokens = significant,
+        at = 0,
+        context = Context.outside,
+        statement_if = 0,
+        arm_value_start = 0,
+        suppress_record_literal = false,
+        suppress_record_pattern = false,
+        predicate = Predicate.outside,
+        intrinsic = false,
+        implementing_interface = false,
+        argument_start = -1,
+        marked = Option.none,
+        marker = Span { start = 0, end = 0 },
+        lambda_in_contract = false,
+        loop_depth = 0,
+        expression_depth = 0,
+        type_depth = 0,
+        diagnostics = [],
+        abandoned = false,
+    }
+}
+
+/// Parses a source file, or fails with its errors as the C compiler reports
+/// them: those of the lexer, then those of the parser, which reads an
+/// invalid byte as a token of its own.
+public function parse(source: Bytes) -> File
+effects { fails<List<Diagnostic>> }
+{
+    let some(text) = to_text(source) else {
+        fail [Diagnostic { code = "BONE-LEX-001", start = 0, message = "the source is not UTF-8" }]
+    }
+    let Lexed { tokens, errors } = lex(source)
+    var p = new_parser(text, source, tokens)
+    let file = parse_file(inout p)
+    let all = errors + p.diagnostics
+    if length(all) > 0 { fail all }
+    return file
+}
+
+// The tokens. Once a parse is abandoned, every token reads as the end.
+
+function current(p: Parser) -> Token effects { pure } {
+    if p.abandoned { return p.tokens[length(p.tokens) - 1] }
+    return p.tokens[p.at]
+}
+
+function kind(p: Parser) -> Kind effects { pure } {
+    return current(p).kind
+}
+
+/// The kind of the token distance after the current one.
+function peek(p: Parser, distance: Int64) -> Kind effects { pure } {
+    let index = p.at + distance
+    if p.abandoned || index >= length(p.tokens) { return Kind.eof }
+    return p.tokens[index].kind
+}
+
+/// The token before the current one: the last one consumed, or an empty
+/// one at the start.
+function previous(p: Parser) -> Token effects { pure } {
+    if p.at == 0 { return Token { kind = Kind.eof, start = 0, end = 0 } }
+    return p.tokens[p.at - 1]
+}
+
+function advance(p: inout Parser) -> Token effects { pure } {
+    let token = current(p)
+    if token.kind != Kind.eof { p.at += 1 }
+    return token
+}
+
+/// Consumes the current token when it is of kind k.
+function accept(p: inout Parser, k: Kind) -> Bool effects { pure } {
+    if kind(p) != k { return false }
+    p.at += 1
+    return true
+}
+
+/// Whether token is the identifier word.
+function is_word(p: Parser, token: Token, word: Text) -> Bool effects { pure } {
+    return token.kind == Kind.identifier && token.end - token.start == byte_length(word)
+        && matches_at(p.text, token.start, word)
+}
+
+/// Whether the token distance after the current one is the identifier word.
+function peek_word(p: Parser, distance: Int64, word: Text) -> Bool effects { pure } {
+    let index = p.at + distance
+    return !p.abandoned && index < length(p.tokens) && is_word(p, p.tokens[index], word)
+}
+
+function span_of(token: Token) -> Span effects { pure } {
+    return Span { start = token.start, end = token.end }
+}
+
+/// Whether a line break lies between the offsets start and end.
+function line_break(p: Parser, start: Int64, end: Int64) -> Bool effects { pure } {
+    var at = start
+    while at < end decreases { end - at } {
+        if p.source[at] is '\n' | '\r' { return true }
+        at += 1
+    }
+    return false
+}
+
+// Errors.
+
+/// An error at token, whose message names what was found there.
+function found(code: Text, token: Token, message: Text) -> Diagnostic effects { pure } {
+    return Diagnostic { code, start = token.start, message = message + "; found " + kind_name(token.kind) }
+}
+
+/// An error at an offset, whose message is as given.
+function error_at(code: Text, start: Int64, message: Text) -> Diagnostic effects { pure } {
+    return Diagnostic { code, start, message }
+}
+
+/// Records an error, unless the parse is abandoned.
+function report(p: inout Parser, diagnostic: Diagnostic) -> () effects { pure } {
+    if !p.abandoned { p.diagnostics += [diagnostic] }
+}
+
+/// Records an error and abandons the parse.
+function abandon(p: inout Parser, diagnostic: Diagnostic) -> () effects { pure } {
+    report(inout p, diagnostic)
+    p.abandoned = true
+}
+
+/// Records an error at the current token.
+function report_current(p: inout Parser, code: Text, message: Text) -> () effects { pure } {
+    report(inout p, found(code, current(p), message))
+}
+
+/// Records an error at the token before the current one.
+function report_previous(p: inout Parser, code: Text, message: Text) -> () effects { pure } {
+    report(inout p, found(code, previous(p), message))
+}
+
+/// Records an error at the current token and abandons the parse.
+function abandon_current(p: inout Parser, code: Text, message: Text) -> () effects { pure } {
+    report_current(inout p, code, message)
+    p.abandoned = true
+}
+
+/// Consumes a token of kind k, or reports BONE-PARSE-001 with message.
+function expect(p: inout Parser, k: Kind, message: Text) -> Bool effects { pure } {
+    if accept(inout p, k) { return true }
+    report_current(inout p, "BONE-PARSE-001", message)
+    return false
+}
+
+/// Consumes a token of kind k, or abandons the parse with BONE-PARSE-001 and
+/// message. The token, or the one found instead.
+function need(p: inout Parser, k: Kind, message: Text) -> Token effects { pure } {
+    let token = current(p)
+    if !expect(inout p, k, message) { p.abandoned = true }
+    return token
+}
+
+/// Consumes the identifier word, or reports BONE-PARSE-016 and skips the
+/// token found instead.
+function expect_word(p: inout Parser, word: Text, message: Text) -> Bool effects { pure } {
+    let token = current(p)
+    if is_word(p, token, word) {
+        p.at += 1
+        return true
+    }
+    report(inout p, found("BONE-PARSE-016", token, message))
+    advance(inout p)
+    return false
+}
+
+/// A path, `a.b.c`: its components. Without a first component the parse is
+/// abandoned; a missing later one is only reported.
+function path(p: inout Parser, description: Text) -> List<Span> effects { pure } {
+    var components = [span_of(need(inout p, Kind.identifier, description))]
+    while accept(inout p, Kind.dot) decreases { length(p.tokens) - p.at } {
+        let component = current(p)
+        if !expect(inout p, Kind.identifier, "expected a path component after '.'") { break }
+        components += [span_of(component)]
+    }
+    return components
+}
+
+/// Whether the item at the current token was not separated from the one
+/// before it, and so is reported at start; only while there has been no
+/// other error since a sequence began, when there were errors_before.
+function require_separator(p: inout Parser, separated: Bool, errors_before: Int64, start: Token,
+    message: Text) -> () effects { pure } {
+    if !separated && length(p.diagnostics) == errors_before {
+        report(inout p, found("BONE-PARSE-001", start, message))
+    }
+}
+
+/// Whether a kind begins a declaration.
+function is_declaration_start(k: Kind) -> Bool effects { pure } {
+    return k is at | public_ | private_ | record_ | enum_ | type_ | capability_ | trait_
+        | implementation_ | function_ | test_
+}

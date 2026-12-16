@@ -1,0 +1,12 @@
+module programs.for_rejected.record_pattern_header
+
+record Cell {
+    row: Int64,
+    column: Int64,
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    for Cell { row, column } in [Cell { row = a, column = 1 }] { }
+    return a
+}

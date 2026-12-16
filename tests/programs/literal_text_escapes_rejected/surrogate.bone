@@ -1,0 +1,5 @@
+module programs.literal_text_escapes_rejected.surrogate
+
+function f() -> Text effects { pure } {
+    return "\u{41}\u{D800}"
+}

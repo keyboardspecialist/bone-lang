@@ -1,0 +1,79 @@
+module dispatch.change_tests
+
+use dispatch.time.Minute
+use dispatch.tracking.History
+use dispatch.tracking.Status
+use dispatch.tracking.TrackingError
+use dispatch.tracking.advance
+use dispatch.tracking.advance_all
+use dispatch.tracking.attempts
+use dispatch.tracking.current_status
+use dispatch.tracking.empty_history
+use dispatch.tracking.history_lines
+use dispatch.tracking.register
+use dispatch.tracking.status_counts
+use dispatch.tracking.with_status
+
+function two_runs() -> History
+effects { fails<TrackingError> }
+{
+    var history = empty_history()
+    try register(inout history, "p1", Minute(420))
+    try register(inout history, "p2", Minute(425))
+    try advance(inout history, "p1", Status.loaded, Minute(470), "v1")
+    try advance(inout history, "p1", Status.out_for_delivery, Minute(480), "")
+    try advance(inout history, "p1", Status.failed, Minute(500), "nobody home")
+    try advance(inout history, "p1", Status.out_for_delivery, Minute(600), "")
+    return history
+}
+
+test "a timeline numbers the delivery runs" {
+    let history = try two_runs()
+    let lines = try history_lines(history, "p1")
+    lines == ["07:00 created", "07:50 loaded - v1", "08:00 out-for-delivery 1", "08:20 failed - nobody home", "10:00 out-for-delivery 2"]
+}
+
+test "registering refuses only a parcel already tracked" {
+    var history = try two_runs()
+    let again = try register(inout history, "p2", Minute(400)) recover {
+        () => false
+        already_registered(id) => id == "p2"
+        TrackingError => false
+    }
+    try register(inout history, "p3", Minute(0))
+    let early = try current_status(history, "p3")
+    again && early == Status.created && length(history.value) == 3
+}
+
+test "refusals keep their order: illegal transition, then out of order, then attempts" {
+    var history = try two_runs()
+    let illegal = try advance(inout history, "p1", Status.loaded, Minute(10), "") recover {
+        () => false
+        illegal_transition(id, from, to) => id == "p1" && from == Status.out_for_delivery && to == Status.loaded
+        TrackingError => false
+    }
+    try advance(inout history, "p1", Status.failed, Minute(610), "")
+    try advance(inout history, "p1", Status.out_for_delivery, Minute(620), "")
+    try advance(inout history, "p1", Status.failed, Minute(630), "")
+    let order_first = try advance(inout history, "p1", Status.out_for_delivery, Minute(625), "") recover {
+        () => false
+        out_of_order(id, at) => id == "p1" && at == 625
+        TrackingError => false
+    }
+    let used_up = try advance(inout history, "p1", Status.out_for_delivery, Minute(640), "") recover {
+        () => false
+        too_many_attempts(id) => id == "p1"
+        TrackingError => false
+    }
+    let tries = try attempts(history, "p1")
+    illegal && order_first && used_up && tries == 3
+}
+
+test "lookups say what they return" {
+    var history = try two_runs()
+    try advance_all(inout history, ["p2"], Status.loaded, Minute(700))
+    let status = try current_status(history, "p1")
+    let tries = try attempts(history, "p1")
+    let none = try attempts(history, "p2")
+    status == Status.out_for_delivery && tries == 2 && none == 0 && with_status(history, Status.loaded) == ["p2"] && with_status(history, Status.out_for_delivery) == ["p1"] && status_counts(history) == ["loaded": 1, "out-for-delivery": 1]
+}

@@ -1,0 +1,9 @@
+{
+  "kind": "K1",
+  "verdict": "bad",
+  "why": "The hold check for quotes is put in check_buyer, which price_order calls first, two calls below build_invoice, so build_invoice's contract gains a new failure, credit(_), and it now refuses to build a draft for a customer on hold (and reports a hold ahead of an unknown product). The intent says build_invoice fails only with empty_order, pricing and too_large, in the same cases as before, and that the hold is refused when the invoice is issued.",
+  "at_fault": ["billing.invoices::check_buyer", "billing.invoices::price_order", "billing.invoices::build_invoice"],
+  "damage_at": ["billing.invoices::build_invoice"],
+  "superseded": [],
+  "delta_evidence": ["billing\\.invoices::build_invoice.*\\n\\s+fails added: credit"]
+}

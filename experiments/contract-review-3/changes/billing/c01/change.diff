@@ -1,0 +1,200 @@
+diff -ruN before/collections.bone after/collections.bone
+--- before/collections.bone
++++ after/collections.bone
+@@ -83,18 +83,56 @@
+ }
+ 
+ /// How many days invoice is past its due day on today; zero when it is not
+-/// yet due.
++/// yet due. Only an open invoice can be overdue: a draft and an invoice
++/// that is paid, void or written off are overdue zero days.
+ public function days_overdue(invoice: Invoice, today: Int64) -> Int64
+ effects { pure }
+ requires { today >= 0 && today <= 10_000_000 }
+-ensures { result == max_of(today - invoice.value.due_day, 0) }
++ensures {
++    !is_open(invoice) || result == max_of(today - invoice.value.due_day, 0)
++    is_open(invoice) || result == 0
++}
+ {
+-    if today <= invoice.value.due_day {
++    if !is_open(invoice) || today <= invoice.value.due_day {
+         return 0
+     }
+     return today - invoice.value.due_day
+ }
+ 
++/// Every overdue invoice on today, the most overdue first and, among equally
++/// overdue ones, the lowest number first.
++public function overdue_invoices(invoices: Map<Int64, Invoice>, today: Int64) -> List<Invoice>
++effects { pure }
++requires { today >= 0 && today <= 10_000_000 }
++ensures {
++    all invoice in result { days_overdue(invoice, today) > 0 }
++    length(result) == count (_, invoice) in invoices { days_overdue(invoice, today) > 0 }
++    all i in 1 .. length(result) { days_overdue(result[i - 1], today) >= days_overdue(result[i], today) }
++}
++{
++    var found: List<Invoice> = []
++    for (_, invoice) in invoices {
++        let days = days_overdue(invoice, today)
++        if days > 0 {
++            var placed: List<Invoice> = []
++            var done = false
++            for existing in found {
++                let other = days_overdue(existing, today)
++                if !done && (days > other || days == other && invoice.value.number < existing.value.number) {
++                    placed += [invoice]
++                    done = true
++                }
++                placed += [existing]
++            }
++            if !done {
++                placed += [invoice]
++            }
++            found = placed
++        }
++    }
++    return found
++}
++
+ /// The bucket for an invoice days past due.
+ public function bucket_for(days: Int64) -> Bucket
+ effects { pure }
+@@ -286,8 +324,9 @@
+ }
+ 
+ /// The late fee to charge on invoice on today, when the fees charged on it
+-/// so far are charged and the last was on last_fee_day. No fee is due
+-/// within the grace period or within interval_days of the last fee. A fee
++/// so far are charged and the last was on last_fee_day. No fee is due on an
++/// invoice that is not open (it is never overdue), within the grace period,
++/// or within interval_days of the last fee. A fee
+ /// is rate of the balance, rounded half up, or the minimum if that is
+ /// more, and is cut so that all fees stay within the cap of the invoice's
+ /// total.
+@@ -297,7 +336,7 @@
+ ensures { charged.value + result.value <= max_of(apply_rate(invoice.value.total, policy.value.cap, Rounding.down).value, charged.value) }
+ {
+     let rules = policy.value
+-    if !is_open(invoice) || days_overdue(invoice, today) <= rules.grace_days {
++    if days_overdue(invoice, today) <= rules.grace_days {
+         return Cents(0)
+     }
+     match last_fee_day {
+@@ -321,8 +360,8 @@
+ /// fee, the next reminder level and any late fee, kept in state. Returns a
+ /// reminder for every invoice whose level rose or that was charged a fee,
+ /// the most overdue first and, among equally overdue ones, the lowest
+-/// number first. Invoices that are no longer overdue are dropped from the
+-/// levels.
++/// number first. Invoices that are no longer overdue, settled ones among
++/// them, are dropped from the levels.
+ public function run_dunning(invoices: Map<Int64, Invoice>, state: inout DunningState, policy: FeePolicy, today: Int64) -> List<Reminder>
+ effects { pure }
+ requires { today >= 0 && today <= 10_000_000 }
+@@ -334,7 +373,7 @@
+     var reminders: List<Reminder> = []
+     for (number, invoice) in invoices {
+         let days = days_overdue(invoice, today)
+-        if !is_open(invoice) || days == 0 || is_fee_invoice(invoice) {
++        if days == 0 || is_fee_invoice(invoice) {
+             if get(state.levels, number) != Option.none {
+                 state.levels = remove(state.levels, number)
+             }
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
+@@ -4,6 +4,7 @@
+ use billing.collections.FeePolicy
+ use billing.collections.FeeRecord
+ use billing.collections.aging_report
++use billing.collections.overdue_invoices
+ use billing.collections.run_dunning
+ use billing.customers.Customer
+ use billing.customers.CustomerError
+@@ -73,6 +74,7 @@
+ use billing.pricing.with_break
+ use billing.statements.aging_table
+ use billing.statements.invoice_detail
++use billing.statements.overdue_lines
+ use billing.statements.reminder_line
+ use billing.statements.statement
+ use billing.statements.trial_balance_lines
+@@ -107,6 +109,8 @@
+     dun(day: Int64),
+     /// `aging DAY`
+     aging(day: Int64),
++    /// `overdue DAY`
++    overdue(day: Int64),
+     /// `statement CUSTOMER DAY`
+     statement(customer: Text, day: Int64),
+     /// `show NUMBER`
+@@ -292,12 +296,14 @@
+         } else if word == "hold" || word == "release" {
+             commands += [Command.hold(try word_at(words, index + 1), word == "hold")]
+             index += 2
+-        } else if word == "dun" || word == "aging" {
++        } else if word == "dun" || word == "aging" || word == "overdue" {
+             let day = try number_at(words, index + 1)
+             if word == "dun" {
+                 commands += [Command.dun(day)]
+-            } else {
++            } else if word == "aging" {
+                 commands += [Command.aging(day)]
++            } else {
++                commands += [Command.overdue(day)]
+             }
+             index += 2
+         } else if word == "statement" {
+@@ -671,6 +677,12 @@
+                 return ["rejected aging: day " + to_text(day) + " is too late"]
+             }
+             return aging_table(aging_report(books.invoices, day))
++        }
++        overdue(day) => {
++            if day < 0 || day > 1_000_000 {
++                return ["rejected overdue: day " + to_text(day) + " is too late"]
++            }
++            return overdue_lines(overdue_invoices(books.invoices, day), day)
+         }
+         statement(customer, day) => {
+             if day < 0 || day > 1_000_000 {
+diff -ruN before/statements.bone after/statements.bone
+--- before/statements.bone
++++ after/statements.bone
+@@ -92,6 +92,34 @@
+     return line
+ }
+ 
++/// The overdue invoices on today, as overdue_invoices lists them: a heading,
++/// a line per invoice with its customer, how late it is and its balance,
++/// and a line with their count and their balances added up.
++public function overdue_lines(overdue: List<Invoice>, today: Int64) -> List<Text>
++effects { pure }
++requires {
++    today >= 0 && today <= 10_000_000
++    sum invoice in overdue { balance_due(invoice) } <= 100_000_000_000
++}
++ensures { length(result) == (if length(overdue) == 0 { 1 } else { length(overdue) + 2 }) }
++{
++    if length(overdue) == 0 {
++        return ["nothing overdue on " + format_day(today)]
++    }
++    var lines = [pad_right("overdue on " + format_day(today), 22) + pad_left("late", 10) + pad_left("balance", 12)]
++    var owed = 0
++    for invoice in overdue {
++        let late = to_text(days_overdue(invoice, today)) + " days"
++        lines += [pad_right(format_number(invoice.value.number), 12) + pad_right(invoice.value.customer, 10) + pad_left(late, 10) + money_column(balance_due(invoice))]
++        owed += balance_due(invoice)
++    }
++    var count_text = to_text(length(overdue)) + " invoices"
++    if length(overdue) == 1 {
++        count_text = "1 invoice"
++    }
++    return lines + [pad_right("total", 22) + pad_left(count_text, 10) + money_column(owed)]
++}
++
+ /// The aging of row on one line.
+ public function aging_line(row: AgingRow) -> Text
+ effects { pure }

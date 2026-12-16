@@ -1,0 +1,10 @@
+: directory, exists yes
+a.txt: file, exists yes
+d: directory, exists yes
+d/inner.txt: file, exists yes
+absent: nothing, exists no
+absent/deeper: nothing, exists no
+link: link, exists yes
+link_to_d: link, exists yes
+link_to_d/inner.txt: symbolic_link(link_to_d/inner.txt)
+a.txt/inner: not_a_directory(a.txt/inner)

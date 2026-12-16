@@ -1,0 +1,164 @@
+changed function billing.commands::dun_command (body, documentation)
+  behavior: differs on 22 of 202 inputs (2 from the tests); no ensures to tell them apart
+    with: books = Books { customers = [:], catalog = [:], promos = [:], policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) }), taxes = TaxTable(TableRecord { rules = [] }), fees = FeePolicy(FeeRecord { grace_days = 0, rate = Basi...
+    was: ...INV-000001 friendly 1 days, balance 53.63"]; books = Books { customers = [:], cata...
+    now: ...INV-000001 friendly 1 days, balance 53.63", "dunning on day 1: 1 reminder, no late fees"]; books = Books { customers = [:], cata...
+-/// Runs dunning on day, raising a late fee invoice for every fee charged.
++/// Runs dunning on day and raises one late fee invoice for each customer
++/// charged any fees, with a line for every fee, in the order the customers
++/// were first reminded. Says what was reminded and raised, and sums it up.
+ function dun_command(books: inout Books, day: Int64) -> List<Text>
+ effects { pure }
+ requires {
+  (3 unchanged lines)
+ {
+     let reminders = run_dunning(books.invoices, inout books.dunning, books.fees, day)
+     var lines: List<Text> = []
++    var raised = 0
++    var fees_total = 0
++    var charged: List<(Text, List<(Int64, Cents)>)> = []
+     for reminder in reminders {
+         lines += [reminder_line(reminder)]
+         if reminder.fee.value > 0 {
+-            let number = next_number(books.invoices)
+-            books.invoices[number] = fee_invoice(number, reminder.customer, day, reminder.invoice, reminder.fee)
+-            record_entry(inout books, day, "late fee " + format_number(number), late_fee_postings(reminder.fee))
++            let fee = (reminder.invoice, reminder.fee)
++            let last = length(charged) - 1
++            if last >= 0 && charged[last].0 == reminder.customer {
++                charged[last] = (reminder.customer, charged[last].1 + [fee])
++            } else {
++                charged += [(reminder.customer, [fee])]
++            }
+         }
+     }
+-    if length(lines) == 0 {
+-        lines = ["no reminders on day " + to_text(day)]
++    for group in charged {
++        let number = next_number(books.invoices)
++        let invoice = fee_invoice_for(number, group.0, day, group.1)
++        books.invoices[number] = invoice
++        record_entry(inout books, day, "late fees " + format_number(number), late_fee_postings(invoice.value.total))
++        lines += [fee_invoice_line(invoice)]
++        raised += 1
++        fees_total += invoice.value.total.value
+     }
+-    return lines
++    if length(reminders) == 0 {
++        return ["no reminders on day " + to_text(day)]
++    }
++    return lines + [dunning_summary(day, length(reminders), raised, fees_total)]
+ }
+affected public function billing.commands::execute
+  contract honored: on 217 inputs (17 from the tests)
+  behavior: differs on 3 of 217 inputs (17 from the tests); all allowed by the contract
+    with: books = Books { customers = [:], catalog = [:], promos = [:], policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) }), taxes = TaxTable(TableRecord { rules = [] }), fees = FeePolicy(FeeRecord { grace_days = 0, rate = Basi...
+    was: ...INV-000001 friendly 1 days, balance 107.25"]; books = Books { customers = [:], cata...
+    now: ...INV-000001 friendly 1 days, balance 107.25", "dunning on day 1: 1 reminder, no late fees"]; books = Books { customers = [:], cata...
+affected public function billing.commands::run_script
+  behavior: differs on 2 of 209 inputs (9 from the tests); no ensures to tell them apart
+    with: words = ["customer", "acme", "A", "100", "0", "taxable", "product", "WID", "standard", "5", "invoice", "acme", "1", "WID", "4", "end", "dun", "4"]
+    was: ...INV-000001 friendly 3 days, balance 0.21"]
+    now: ...INV-000001 friendly 3 days, balance 0.21", "dunning on day 4: 1 reminder, no late fees"]
+added public function billing.invoices::fee_invoice_for
+  contract honored: on 201 inputs (1 from the tests)
++/// An issued invoice numbered number that charges customer, on day, the
++/// late fees of one dunning run: a line for each overdue invoice and its
++/// fee, in the order given, due at once. Late fees are not taxed.
++public function fee_invoice_for(number: Int64, customer: Text, day: Int64, fees: List<(Int64, Cents)>) -> Invoice
++effects { pure }
++requires {
++    number > 0 && length(fees) > 0
++    all fee in fees { fee.0 > 0 && fee.1.value > 0 }
++    sum fee in fees { fee.1.value } <= 2_000_000_000
++}
++ensures {
++    is_fee_invoice(result) && is_open(result)
++    result.value.total.value == sum fee in fees { fee.1.value } && result.value.due_day == day
++    length(result.value.lines) == length(fees)
++}
++{
++    var lines: List<InvoiceLine> = []
++    var total = 0
++    for fee in fees {
++        lines += [InvoiceLine(LineRecord {
++                    sku = "LATE-FEE",
++                    description = "late fee on " + format_number(fee.0),
++                    category = TaxCategory.exempt,
++                    quantity = Quantity(1),
++                    unit_cents = fee.1,
++                    gross = fee.1,
++                    discount = Cents(0),
++                    net = fee.1,
++                    tax = Cents(0),
++                })]
++        total += fee.1.value
++    }
++    return Invoice(InvoiceRecord {
++            number = number,
++            customer = customer,
++            issue_day = day,
++            due_day = day,
++            lines = lines,
++            taxes = [],
++            subtotal = Cents(total),
++            discount = Cents(0),
++            tax = Cents(0),
++            total = Cents(total),
++            paid = Cents(0),
++            credited = Cents(0),
++            status = Status.issued,
++        })
++}
+changed public function billing.invoices::is_fee_invoice (body, documentation)
+  behavior: same on 59 inputs (2 from the tests)
+-/// Whether invoice charges a late fee rather than goods.
++/// Whether invoice charges late fees rather than goods: every line of it is
++/// a late fee.
+added public function billing.statements::dunning_summary
++/// The last line of a dunning run on day that sent reminders reminders and
++/// raised invoices late fee invoices charging fees in all.
++public function dunning_summary(day: Int64, reminders: Int64, invoices: Int64, fees: Int64) -> Text
++effects { pure }
++requires { reminders > 0 && invoices >= 0 && fees >= 0 }
++{
++    var text = "dunning on " + format_day(day) + ": " + to_text(reminders) + " reminder"
++    if reminders > 1 {
++        text += "s"
++    }
++    if fees == 0 {
++        return text + ", no late fees"
++    }
++    text += ", " + format_cents(fees) + " in late fees on " + to_text(invoices) + " invoice"
++    if invoices > 1 {
++        text += "s"
++    }
++    return text
++}
+added public function billing.statements::fee_invoice_line
++/// A late fee invoice on one line: its number, the customer, its total and
++/// the invoices its fees are for.
++public function fee_invoice_line(invoice: Invoice) -> Text
++effects { pure }
++{
++    let fields = invoice.value
++    var overdue = ""
++    for line in fields.lines {
++        if length(overdue) > 0 {
++            overdue += ", "
++        }
++        overdue += line.value.description
++    }
++    return "raised " + format_number(fields.number) + " to " + fields.customer + " for " + format_cents(fields.total.value) + ": " + overdue
++}
+affected function billing.tests::script
+  behavior: differs on 2 of 208 inputs (8 from the tests); no ensures to tell them apart
+    with: words = ["dun", "40"]
+    was: ...friendly 9 days, balance 107.25, fee 5.00"]
+    now: ...friendly 9 days, balance 107.25, fee 5.00", "raised INV-000002 to acme for 5.00: late fee on INV-000001", "dunning on day 40: 1 reminder, 5.00 in late fees on 1 invoice"]
+
+summary
+  public API: 3 added, 0 removed, 0 changed in signature or shape
+  honored: 3 functions honor their contracts, 6 state no ensures
+  behavior: 4 functions differ (4 only where the contract is silent), 127 same, 1 not compared
+  same behavior, contract kept, not listed: billing.invoices::fee_invoice

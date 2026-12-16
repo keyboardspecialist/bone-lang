@@ -12,7 +12,9 @@
 
 /* Enough for any entry point a person writes; stops a runaway generic type. */
 #define TYPE_LIMIT 65536u
-#define FORMAT_VERSION 1u
+/* Version 2 adds directories and host-raised failure to the module interface;
+   the description itself is unchanged, so version 1 is still read. */
+#define FORMAT_VERSION 2u
 
 static char *copy_text(const char *text) {
     size_t length = strlen(text);
@@ -253,7 +255,9 @@ static size_t describe_nominal(Builder *builder, BoneIrTypeId type_id, const Sco
     BoneDescribedKind kind = BONE_DESCRIBED_OTHER;
     size_t first = 0;
     size_t count = 0;
-    if (bone_ir_type_list_element(ir, type_id, &element)
+    if (bone_ir_type_is_bytes(ir, type_id)) {
+        kind = BONE_DESCRIBED_BYTES;
+    } else if (bone_ir_type_list_element(ir, type_id, &element)
         || bone_ir_type_map_entry(ir, type_id, &key, &element)) {
         kind = key == BONE_IR_NONE ? BONE_DESCRIBED_LIST : BONE_DESCRIBED_MAP;
         count = key == BONE_IR_NONE ? 1 : 2;
@@ -659,7 +663,7 @@ static bool indices_valid(const BoneProgramDescription *out) {
         size_t needed = type->kind == BONE_DESCRIBED_LIST || type->kind == BONE_DESCRIBED_DISTINCT
             || type->kind == BONE_DESCRIBED_REFINED ? 1 : type->kind == BONE_DESCRIBED_MAP ? 2
             : SIZE_MAX;
-        if (type->kind > BONE_DESCRIBED_FUNCTION || type->written == NULL
+        if (type->kind > BONE_DESCRIBED_BYTES || type->written == NULL
             || (needed != SIZE_MAX && type->count != needed)) return false;
         bool named = type->kind >= BONE_DESCRIBED_RECORD && type->kind <= BONE_DESCRIBED_OTHER;
         if (named && type->name == NULL) return false;
@@ -674,7 +678,8 @@ const char *bone_program_description_decode(const uint8_t *bytes, size_t length,
     BoneProgramDescription *out) {
     memset(out, 0, sizeof(*out));
     Reader reader = {.data = bytes, .length = length};
-    if (take_number(&reader) != FORMAT_VERSION || reader.failed) {
+    size_t version = take_number(&reader);
+    if ((version != 1 && version != FORMAT_VERSION) || reader.failed) {
         return "the module was written by an incompatible version of bone build";
     }
     out->program = take_text(&reader, false);
@@ -847,10 +852,29 @@ static void render(const BoneProgramDescription *description, size_t type_index,
                 const char *escape = byte == '"' ? "\\\"" : byte == '\\' ? "\\\\"
                     : byte == '\n' ? "\\n" : byte == '\r' ? "\\r"
                     : byte == '\t' ? "\\t" : NULL;
-                if (escape != NULL) puts_text(out, escape);
-                else put(out, &byte, 1);
+                if (escape != NULL) {
+                    puts_text(out, escape);
+                } else if ((unsigned char)byte < 32 || byte == 127) {
+                    /* Another control character, as the escape that reads
+                       back as it: "\u{1B}". */
+                    char code[8];
+                    (void)snprintf(code, sizeof(code), "\\u{%X}", (unsigned int)byte);
+                    puts_text(out, code);
+                } else {
+                    put(out, &byte, 1);
+                }
             }
             puts_text(out, "\"");
+            return;
+        case BONE_INTERPRETER_VALUE_BYTES:
+            puts_text(out, "[");
+            for (size_t index = 0; index < value->as.text.length; ++index) {
+                char byte[8];
+                (void)snprintf(byte, sizeof(byte), "%s0x%02x", index == 0 ? "" : ", ",
+                    (unsigned int)(unsigned char)value->as.text.bytes[index]);
+                puts_text(out, byte);
+            }
+            puts_text(out, "]");
             return;
         case BONE_INTERPRETER_VALUE_TUPLE:
             puts_text(out, "(");

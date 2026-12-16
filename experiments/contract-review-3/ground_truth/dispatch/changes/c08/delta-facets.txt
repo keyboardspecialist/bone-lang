@@ -1,0 +1,13 @@
+changed public function dispatch.loading::add_parcel (body)
+changed public function dispatch.loading::first_fit_decreasing (body)
+added function dispatch.loading::with_parcel
+changed public function dispatch.routing::cheapest_insertion (body)
+added function dispatch.routing::nearest_index
+changed public function dispatch.routing::nearest_neighbor (body)
+added function dispatch.routing::without
+added function dispatch.schedule::break_standing
+changed public function dispatch.schedule::check_route (body)
+changed public function dispatch.schedule::fits_shift (body)
+
+summary
+  behavior: unknown (not analyzed)

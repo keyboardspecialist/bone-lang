@@ -1,0 +1,6 @@
+module programs.let_else_rejected.names_not_visible_in_else
+
+function f(value: Option<Int64>) -> Int64 effects { pure } {
+    let some(inner) = value else { return inner }
+    return inner
+}
