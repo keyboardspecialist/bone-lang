@@ -57,7 +57,7 @@ function quantifiers(xs: List<Int64>) -> Bool effects { panic } {
         var counter = Counter { value = x }
         bump(inout counter) > 0 && all y in xs { noisy(y) > 0 }
     }
-    let total = sum x in xs { if x > 0 { return false }
+    let total = sum x in xs { if x > 0 { unreachable }
         x }
     let counted = count x in xs { match x {
         0 if all y in xs { noisy(y) > 0 } => true

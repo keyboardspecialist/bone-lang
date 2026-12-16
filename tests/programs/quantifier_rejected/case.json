@@ -118,6 +118,12 @@
       "stderr": "quantifier_rejected/map_named_once.bone:5:18: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
+      "name": "nested_statements",
+      "program": "nested_statements.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "old_of_bound_map_value",
       "program": "old_of_bound_map_value.bone",
       "status": 1,
@@ -164,7 +170,7 @@
       "program": "return_inside.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/return_inside.bone:6:37: error[BONE-EFFECT-010]: return is not allowed in a contract predicate\n"
+      "stderr": "quantifier_rejected/return_inside.bone:6:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return\n"
     },
     {
       "name": "source_is_a_function",
