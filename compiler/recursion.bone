@@ -7,19 +7,24 @@ use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses
 use types.Ty
 
 // The recursion check of `src/ir_recursion.c`, run once the dropped values
-// and ownership check. The call graph has a node for each callable, as the
-// C compiler numbers them, and an edge from a callable to each callable its
-// body, its contracts or its loop clauses may call: a direct call, a method
-// whose implementation is known, every implementation of a method called
-// through a type parameter, a capability operation with a body and every
-// operation that implements an interface's, a function named as a value,
-// and, from a call through a function value that is neither a name known to
-// hold a lambda nor an open callback, every function named as a value
-// anywhere and every function that contains a lambda, whose type matches
-// the type of the value called. A lambda's body belongs to the callable it
-// is written in. Every callable on a cycle needs `decreases` or
-// the `diverge` effect, unless the cycle recurses only on parts of one
-// parameter of each callable, or a contract calls into the cycle: then a
+// and ownership check. The call graph has a node for each callable, each
+// lambda included, as the C compiler numbers them, and an edge from a
+// callable to each callable its body, its contracts or its loop clauses may
+// call: a direct call, a method whose implementation is known, every
+// implementation of a method called through a type parameter, a capability
+// operation with a body and every operation that implements an interface's,
+// a function named as a value, a capability operation taken as a value (and
+// every operation with a body that implements it), the lambda a name known
+// to hold one holds, the lambda passed as an open callback, the lambda whose
+// row is the effect-row parameter where it is created, and, from a call
+// through a function value that is neither a name known to hold a lambda
+// nor an open callback, every function named as a value, operation taken
+// as a value and lambda anywhere whose type matches the type of the value
+// called. A cycle of lambdas alone is an error at the function that
+// contains them unless it declares `diverge`. Every other callable on a
+// cycle needs `decreases` or the `diverge` effect, unless the cycle
+// recurses only on parts of one parameter of each callable, which a cycle
+// through a lambda never does, or a contract calls into the cycle: then a
 // measure does not do.
 
 /// What a value is to the chosen input of a callable: not a part, a part,
@@ -33,12 +38,17 @@ function strict_part() -> Int64 effects { pure } { return 2 }
 function self_receiver() -> Int64 effects { pure } { return -2 }
 
 /// A callable of the C compiler (`BoneIrCallable`): a function or a test
-/// (kind 0, 1), a capability operation (3), a trait method (4) or an
-/// implementation method (5). Lambdas are left out: no edge leads to one.
-/// Its inputs are the locals of its parameters, then its receiver's.
+/// (kind 0, 1), a lambda (2), a capability operation (3), a trait method (4)
+/// or an implementation method (5). Its inputs are the locals of its
+/// parameters, then its receiver's.
 record Callable {
     kind: Int64,
     declaration: Int64,
+    /// The declaration whose effect-row parameter the callable's rows name:
+    /// for a lambda the function that contains it, else its own.
+    owner: Int64,
+    /// For a capability operation, its type as a value; unknown otherwise.
+    signature: Ty,
     member: Int64,
     source: Int64,
     start: Int64,
@@ -55,8 +65,8 @@ record Callable {
     requirement: Int64,
 }
 
-/// A function a call through a function value may run: one named as a
-/// value, or the function that contains a lambda, with the type of that
+/// A callable a call through a function value may run: a function named as
+/// a value, an operation taken as one, or a lambda, with the type of that
 /// value.
 record Holder { callable: Int64, ty: Ty }
 
@@ -108,162 +118,162 @@ function least(a: Int64, b: Int64) -> Int64 effects { pure } {
 
 // Reaching.
 
-function reach_expression(c: Checker, rows: Rows, r: inout Reach, expression: Expr, lambdas: Bool) -> () effects { pure } {
+function reach_expression(c: Checker, rows: Rows, r: inout Reach, expression: Expr) -> () effects { pure } {
     if expression is parenthesized(_, _) {
-        reach_inner(c, rows, inout r, expression, lambdas)
+        reach_inner(c, rows, inout r, expression)
         return
     }
     r.expressions += [expression]
     match expression {
-        old(_, operand) | unary(_, _, operand) => reach_expression(c, rows, inout r, operand, lambdas)
+        old(_, operand) | unary(_, _, operand) => reach_expression(c, rows, inout r, operand)
         binary(_, _, left, right) | index(_, left, right) => {
-            reach_expression(c, rows, inout r, left, lambdas)
-            reach_expression(c, rows, inout r, right, lambdas)
+            reach_expression(c, rows, inout r, left)
+            reach_expression(c, rows, inout r, right)
         }
-        is_test(_, value, _) => reach_expression(c, rows, inout r, value, lambdas)
+        is_test(_, value, _) => reach_expression(c, rows, inout r, value)
         call(_, callee, arguments, _) => {
+            // The operation a capability call is bound to is called, not
+            // taken as a value: only its receiver is reached.
             let kind = shape_of(c, rows, expression).kind
-            if kind == 1 || kind == 2 { reach_expression(c, rows, inout r, callee, lambdas) }
-            if kind == 3 { reach_receiver(c, rows, inout r, callee, lambdas) }
-            for argument in arguments { reach_expression(c, rows, inout r, argument.value, lambdas) }
+            if kind == 1 { reach_expression(c, rows, inout r, callee) }
+            if kind == 2 || kind == 3 { reach_receiver(c, rows, inout r, callee) }
+            for argument in arguments { reach_expression(c, rows, inout r, argument.value) }
         }
         field(_, base, _) => {
-            if projects(c, expression) || bound_operation(c, expression) { reach_expression(c, rows, inout r, base, lambdas) }
+            if projects(c, expression) || bound_operation(c, expression) { reach_expression(c, rows, inout r, base) }
         }
         tuple(_, elements) | list(_, elements) => {
-            for element in elements { reach_expression(c, rows, inout r, element, lambdas) }
+            for element in elements { reach_expression(c, rows, inout r, element) }
         }
         map(_, entries) => {
             for (entry_key, entry_value) in entries {
-                reach_expression(c, rows, inout r, entry_key, lambdas)
-                reach_expression(c, rows, inout r, entry_value, lambdas)
+                reach_expression(c, rows, inout r, entry_key)
+                reach_expression(c, rows, inout r, entry_value)
             }
         }
         record_literal(_, _, fields) => {
             for field in fields {
                 match field.value {
-                    some(value) => reach_expression(c, rows, inout r, value, lambdas)
+                    some(value) => reach_expression(c, rows, inout r, value)
                     none => { r.expressions += [Expr.name(field.name)] }
                 }
             }
         }
         update(_, base, fields) => {
-            reach_expression(c, rows, inout r, base, lambdas)
+            reach_expression(c, rows, inout r, base)
             for field in fields {
                 match field.value {
-                    some(value) => reach_expression(c, rows, inout r, value, lambdas)
+                    some(value) => reach_expression(c, rows, inout r, value)
                     none => { r.expressions += [Expr.name(field.name)] }
                 }
             }
         }
-        block(inner) => reach_block(c, rows, inout r, inner, lambdas)
+        block(inner) => reach_block(c, rows, inout r, inner)
         conditional(_, condition, then_block, else_branch) => {
-            reach_expression(c, rows, inout r, condition, lambdas)
-            reach_block(c, rows, inout r, then_block, lambdas)
-            if else_branch is some(other) { reach_expression(c, rows, inout r, other, lambdas) }
+            reach_expression(c, rows, inout r, condition)
+            reach_block(c, rows, inout r, then_block)
+            if else_branch is some(other) { reach_expression(c, rows, inout r, other) }
         }
         match_expr(_, value, arms) => {
-            reach_expression(c, rows, inout r, value, lambdas)
-            reach_arms(c, rows, inout r, arms, lambdas)
+            reach_expression(c, rows, inout r, value)
+            reach_arms(c, rows, inout r, arms)
         }
         quantified(_, _, loop_header) => {
-            reach_expression(c, rows, inout r, loop_header.source, lambdas)
-            if loop_header.range_end is some(end) { reach_expression(c, rows, inout r, end, lambdas) }
-            reach_block(c, rows, inout r, loop_header.body, lambdas)
+            reach_expression(c, rows, inout r, loop_header.source)
+            if loop_header.range_end is some(end) { reach_expression(c, rows, inout r, end) }
+            reach_block(c, rows, inout r, loop_header.body)
         }
         try_expr(_, operation, recovery) => {
-            reach_expression(c, rows, inout r, operation, lambdas)
-            if recovery is some(arms) { reach_arms(c, rows, inout r, arms, lambdas) }
-        }
-        lambda(_, _, _, _, body) => {
-            if lambdas { reach_block(c, rows, inout r, body, lambdas) }
+            reach_expression(c, rows, inout r, operation)
+            if recovery is some(arms) { reach_arms(c, rows, inout r, arms) }
         }
         _ => ()
     }
 }
 
-function reach_inner(c: Checker, rows: Rows, r: inout Reach, expression: Expr, lambdas: Bool) -> () effects { pure } {
+function reach_inner(c: Checker, rows: Rows, r: inout Reach, expression: Expr) -> () effects { pure } {
     match expression {
-        parenthesized(_, inner) => reach_expression(c, rows, inout r, inner, lambdas)
+        parenthesized(_, inner) => reach_expression(c, rows, inout r, inner)
         _ => ()
     }
 }
 
-function reach_receiver(c: Checker, rows: Rows, r: inout Reach, callee: Expr, lambdas: Bool) -> () effects { pure } {
+function reach_receiver(c: Checker, rows: Rows, r: inout Reach, callee: Expr) -> () effects { pure } {
     match callee {
-        parenthesized(_, inner) => reach_receiver(c, rows, inout r, inner, lambdas)
-        field(_, base, _) => reach_expression(c, rows, inout r, base, lambdas)
+        parenthesized(_, inner) => reach_receiver(c, rows, inout r, inner)
+        field(_, base, _) => reach_expression(c, rows, inout r, base)
         _ => ()
     }
 }
 
-function reach_arms(c: Checker, rows: Rows, r: inout Reach, arms: List<Arm>, lambdas: Bool) -> () effects { pure } {
+function reach_arms(c: Checker, rows: Rows, r: inout Reach, arms: List<Arm>) -> () effects { pure } {
     for arm in arms {
-        if arm.guard is some(guard) { reach_expression(c, rows, inout r, guard, lambdas) }
-        reach_expression(c, rows, inout r, arm.value, lambdas)
+        if arm.guard is some(guard) { reach_expression(c, rows, inout r, guard) }
+        reach_expression(c, rows, inout r, arm.value)
     }
 }
 
-function reach_block(c: Checker, rows: Rows, r: inout Reach, block: Block, lambdas: Bool) -> () effects { pure } {
-    for statement in block.statements { reach_statement(c, rows, inout r, statement, lambdas) }
+function reach_block(c: Checker, rows: Rows, r: inout Reach, block: Block) -> () effects { pure } {
+    for statement in block.statements { reach_statement(c, rows, inout r, statement) }
 }
 
-function reach_clauses(c: Checker, rows: Rows, r: inout Reach, clauses: LoopClauses, lambdas: Bool) -> () effects { pure } {
+function reach_clauses(c: Checker, rows: Rows, r: inout Reach, clauses: LoopClauses) -> () effects { pure } {
     if clauses.invariants is some(conditions) {
-        for condition in conditions { reach_expression(c, rows, inout r, condition, lambdas) }
+        for condition in conditions { reach_expression(c, rows, inout r, condition) }
     }
-    if clauses.measure is some(measure) { reach_expression(c, rows, inout r, measure, lambdas) }
+    if clauses.measure is some(measure) { reach_expression(c, rows, inout r, measure) }
 }
 
-function reach_statement(c: Checker, rows: Rows, r: inout Reach, statement: Statement, lambdas: Bool) -> () effects { pure } {
+function reach_statement(c: Checker, rows: Rows, r: inout Reach, statement: Statement) -> () effects { pure } {
     r.statements += [statement]
     match statement {
         let_binding(_, _, _, value, else_block) | var_binding(_, _, _, value, else_block) => {
-            reach_expression(c, rows, inout r, value, lambdas)
-            if else_block is some(other) { reach_block(c, rows, inout r, other, lambdas) }
+            reach_expression(c, rows, inout r, value)
+            if else_block is some(other) { reach_block(c, rows, inout r, other) }
         }
         assignment(_, _, target, value) => {
-            reach_expression(c, rows, inout r, target, lambdas)
-            reach_expression(c, rows, inout r, value, lambdas)
+            reach_expression(c, rows, inout r, target)
+            reach_expression(c, rows, inout r, value)
         }
         return_statement(_, value) | expression(value) | panic_statement(_, value) | fail_statement(_, value) => {
-            reach_expression(c, rows, inout r, value, lambdas)
+            reach_expression(c, rows, inout r, value)
         }
         while_loop(_, condition, clauses, body) => {
-            reach_expression(c, rows, inout r, condition, lambdas)
-            reach_clauses(c, rows, inout r, clauses, lambdas)
-            reach_block(c, rows, inout r, body, lambdas)
+            reach_expression(c, rows, inout r, condition)
+            reach_clauses(c, rows, inout r, clauses)
+            reach_block(c, rows, inout r, body)
         }
         loop_forever(_, clauses, body) => {
-            reach_clauses(c, rows, inout r, clauses, lambdas)
-            reach_block(c, rows, inout r, body, lambdas)
+            reach_clauses(c, rows, inout r, clauses)
+            reach_block(c, rows, inout r, body)
         }
         for_loop(_, loop_header) => {
-            reach_expression(c, rows, inout r, loop_header.source, lambdas)
-            if loop_header.range_end is some(end) { reach_expression(c, rows, inout r, end, lambdas) }
-            reach_block(c, rows, inout r, loop_header.body, lambdas)
+            reach_expression(c, rows, inout r, loop_header.source)
+            if loop_header.range_end is some(end) { reach_expression(c, rows, inout r, end) }
+            reach_block(c, rows, inout r, loop_header.body)
         }
         require_statement(_, condition, else_block) => {
-            reach_expression(c, rows, inout r, condition, lambdas)
-            reach_block(c, rows, inout r, else_block, lambdas)
+            reach_expression(c, rows, inout r, condition)
+            reach_block(c, rows, inout r, else_block)
         }
         _ => ()
     }
 }
 
-/// The expressions of a callable's contracts.
+/// The expressions of a callable's contracts, lambdas left out: each is a
+/// callable of its own.
 function reach_contract(c: Checker, rows: Rows, r: inout Reach, clauses: List<Clause>) -> () effects { pure } {
     for clause in clauses {
         match clause {
             precondition(_, conditions) | postcondition(_, conditions) => {
-                for condition in conditions { reach_expression(c, rows, inout r, condition, true) }
+                for condition in conditions { reach_expression(c, rows, inout r, condition) }
             }
             failure(_, lines) => {
                 for line in lines {
                     if line is guard(_, _) { reach_guard(c, rows, inout r, line) }
                 }
             }
-            measure(_, measure) => reach_expression(c, rows, inout r, measure, true)
+            measure(_, measure) => reach_expression(c, rows, inout r, measure)
             _ => ()
         }
     }
@@ -272,8 +282,8 @@ function reach_contract(c: Checker, rows: Rows, r: inout Reach, clauses: List<Cl
 function reach_guard(c: Checker, rows: Rows, r: inout Reach, line: FailsLine) -> () effects { pure } {
     match line {
         guard(raised, condition) => {
-            reach_expression(c, rows, inout r, condition, true)
-            reach_expression(c, rows, inout r, raised, true)
+            reach_expression(c, rows, inout r, condition)
+            reach_expression(c, rows, inout r, raised)
         }
         _ => ()
     }
@@ -458,9 +468,9 @@ function callable_body(declared: Function) -> Option<Expr> effects { pure } {
     }
 }
 
-/// The callables in the order the C compiler makes them: functions and
-/// tests, then capability operations, then trait and implementation
-/// methods.
+/// The callables in the order the C compiler makes them: functions, tests
+/// and lambdas, each lambda after the declaration that contains it, then
+/// capability operations, then trait and implementation methods.
 function callables_of(c: Checker, rows: Rows) -> (List<Callable>, Map<Int64, Int64>, Map<(Int64, Int64), Int64>)
 effects { pure }
 {
@@ -469,16 +479,26 @@ effects { pure }
     var members: Map<(Int64, Int64), Int64> = [:]
     for index in c_order(c) {
         let entry = c.entries[index]
-        if entry.declared.lambda || !(kind_of(c, index) is function_ | test_) { continue }
+        if !entry.declared.lambda && !(kind_of(c, index) is function_ | test_) { continue }
         let source = entry.declared.source
         items[index] = length(callables)
+        if entry.declared.lambda {
+            let declared = function_of(c, index)
+            callables += [Callable {
+                kind = 2, declaration = index, owner = entry.owner, signature = Ty.unknown, member = -1, source,
+                start = entry.declared.whole.start, body = callable_body(declared), clauses = [],
+                inputs = locals_of(c, source, declared.parameters), parameter_count = length(declared.parameters),
+                receiver_mode = Mode.owned, capability_source = -1, row = rows.functions[index], requirement = -1,
+            }]
+            continue
+        }
         if kind_of(c, index) == DeclarationKind.test_ {
             let body = match entry.tree.item {
                 test_item(_, value) => Option.some(value)
                 _ => Option.none
             }
             callables += [Callable {
-                kind = 1, declaration = index, member = -1, source, start = entry.declared.whole.start, body, clauses = [],
+                kind = 1, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body, clauses = [],
                 inputs = [], parameter_count = 0, receiver_mode = Mode.owned, capability_source = -1,
                 row = rows.functions[index], requirement = -1,
             }]
@@ -486,7 +506,7 @@ effects { pure }
         }
         let declared = function_of(c, index)
         callables += [Callable {
-            kind = 0, declaration = index, member = -1, source, start = entry.declared.whole.start, body = callable_body(declared),
+            kind = 0, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body = callable_body(declared),
             clauses = [(source, declared.clauses)], inputs = locals_of(c, source, declared.parameters),
             parameter_count = length(declared.parameters), receiver_mode = Mode.owned, capability_source = -1,
             row = rows.functions[index], requirement = -1,
@@ -517,7 +537,7 @@ effects { pure }
                 }
                 let parameters = locals_of(c, source, member.parameters)
                 var callable = Callable {
-                    kind = 3, declaration = index, member = at, source, start = member.span.start, body = callable_body(member),
+                    kind = 3, declaration = index, owner = index, signature = Ty.unknown, member = at, source, start = member.span.start, body = callable_body(member),
                     clauses = [(source, member.clauses)], inputs = parameters, parameter_count = length(parameters),
                     receiver_mode = Mode.shared, capability_source = wrapped, row, requirement = -1,
                 }
@@ -612,9 +632,9 @@ function add_call_edge(g: inout Graph, to: Int64, call: Option<Expr>, source: In
 }
 
 /// Whether a function type's row is the effect-row parameter of the
-/// callable.
+/// callable, which a lambda shares with the function that contains it.
 function open_row(c: Checker, g: Graph, ty: Ty, callable: Int64) -> Bool effects { pure } {
-    let declaration = g.callables[callable].declaration
+    let declaration = g.callables[callable].owner
     return match ty {
         signature(_, _, _, _, tail) => tail >= 0 && tail == declaration
         function_value(lambda) => {
@@ -638,60 +658,98 @@ function named_function(c: Checker, g: Graph, expression: Expr) -> Int64 effects
     }
 }
 
-/// Whether a value passed for an open callback is one whose calls the
-/// graph has: a lambda or a function's name, or a `let` bound to one (also
-/// where a lambda captures it), or an open callback of the caller.
-function known_callback(c: Checker, g: Graph, value: Expr) -> Bool effects { pure } {
-    var expression = bare(value)
-    if is_place(c, expression) {
-        var local = match expression {
-            name(span) => local_of(target_at(c, span))
-            _ => -1
-        }
-        // A name a lambda captures is the name it copies.
-        for _ in 0 .. length(c.resolution.locals) {
-            if local < 0 || c.resolution.locals[local].kind != LocalKind.capture { break }
-            local = c.resolution.locals[local].copies
-        }
-        let some(initializer) = get(g.initializers, local) else {
-            return open_row(c, g, type_at(c, key_of(c, expression)), g.from)
-        }
-        expression = bare(initializer)
+/// The lambda node of a lambda expression, or -1.
+function lambda_node(c: Checker, g: Graph, expression: Expr) -> Int64 effects { pure } {
+    if !(bare(expression) is lambda(_, _, _, _, _)) { return -1 }
+    let function_value(declaration) = type_at(c, key_of(c, bare(expression))) else { return -1 }
+    return match get(g.items, declaration) {
+        some(node) => node
+        none => -1
     }
-    return expression is lambda(_, _, _, _, _) || named_function(c, g, expression) >= 0
 }
 
-/// Whether a name is known to hold a lambda (`known_lambda`): a `let` bound
-/// to a lambda, or a name a lambda captures from one.
-function known_lambda(c: Checker, g: Graph, callee: Expr) -> Bool effects { pure } {
-    let name(span) = bare(callee) else { return false }
+/// The value a `let` binds a name to, when the name is a place bound by an
+/// immutable `let`, or a name a lambda captures from one.
+function let_value(c: Checker, g: Graph, expression: Expr) -> Option<Expr> effects { pure } {
+    let name(span) = bare(expression) else { return Option.none }
     var local = local_of(target_at(c, span))
+    // A name a lambda captures is the name it copies.
     for _ in 0 .. length(c.resolution.locals) {
         if local < 0 || c.resolution.locals[local].kind != LocalKind.capture { break }
         local = c.resolution.locals[local].copies
     }
-    let some(initializer) = get(g.initializers, local) else { return false }
-    return bare(initializer) is lambda(_, _, _, _, _)
+    return get(g.initializers, local)
 }
 
-/// The types of the values a direct call passes, for parameters whose
-/// type's row is the callee's row parameter, whose calls the graph does not
-/// have.
-function passes_unknown_value(c: Checker, g: Graph, callee: Int64, arguments: List<Argument>) -> List<Ty> effects { pure } {
+/// The lambda node a value holds when it is known (`held_lambda`): a
+/// lambda, or a name known to hold one; -1 otherwise.
+function held_lambda(c: Checker, g: Graph, value: Expr) -> Int64 effects { pure } {
+    return match let_value(c, g, value) {
+        some(initializer) => lambda_node(c, g, initializer)
+        none => lambda_node(c, g, value)
+    }
+}
+
+/// Whether a value passed for an open callback is one whose calls the
+/// graph has, apart from a lambda: a function's name, an operation taken as
+/// a value, or a `let` bound to one (also where a lambda captures it), or
+/// an open callback of the caller.
+function known_callback(c: Checker, g: Graph, value: Expr) -> Bool effects { pure } {
+    var expression = bare(value)
+    if is_place(c, expression) {
+        let some(initializer) = let_value(c, g, expression) else {
+            return open_row(c, g, type_at(c, key_of(c, expression)), g.from)
+        }
+        expression = bare(initializer)
+    }
+    return operation_value(c, expression) || named_function(c, g, expression) >= 0
+}
+
+/// Whether the expression takes a capability operation as a value.
+function operation_value(c: Checker, expression: Expr) -> Bool effects { pure } {
+    return bare(expression) is field(_, _, _) && type_at(c, key_of(c, bare(expression))) is operation(_, _)
+}
+
+/// For each parameter whose type's row is the callee's row parameter: an
+/// edge to the lambda passed for it, when it is known, or else, when the
+/// value passed is not one whose calls the graph has, the edges of a call
+/// through a value of its type.
+function passes_callbacks(c: Checker, g: inout Graph, callee: Int64, arguments: List<Argument>) -> () effects { pure } {
     let target = g.callables[callee]
-    var found: List<Ty> = []
     var index = 0
     for argument in arguments {
         let at = index
         index += 1
         if at >= target.parameter_count { continue }
         let local = target.inputs[at]
-        if local < 0 || local >= length(c.locals) { continue }
-        if open_row(c, g, c.locals[local], callee) && !known_callback(c, g, argument.value) {
-            found += [type_at(c, key_of(c, argument.value))]
+        if local < 0 || local >= length(c.locals) || !open_row(c, g, c.locals[local], callee) { continue }
+        let lambda = held_lambda(c, g, argument.value)
+        if lambda >= 0 {
+            add_call_edge(inout g, lambda, Option.none, c.source)
+        } else if !known_callback(c, g, argument.value) {
+            g.value_calls += [ValueCall { from = g.from, ty = type_at(c, key_of(c, argument.value)), contract = g.contract }]
         }
     }
-    return found
+}
+
+/// A capability operation taken as a value: like a function named as a
+/// value, it gets a naming edge, and a call through a value of its type
+/// may run it; through an interface, so may every operation with a body
+/// that implements it.
+function name_operation(c: Checker, g: inout Graph, expression: Expr) -> () effects { pure } {
+    let operation(capability_id, index) = type_at(c, key_of(c, bare(expression))) else { return }
+    let some(operation) = get(g.members, (capability_id, index)) else { return }
+    let ty = g.callables[operation].signature
+    if g.callables[operation].body is some(_) {
+        g.holders += [Holder { callable = operation, ty }]
+        add_call_edge(inout g, operation, Option.none, c.source)
+    }
+    if get(g.implementers, operation) is some(others) {
+        for other in others {
+            g.holders += [Holder { callable = other, ty }]
+            add_call_edge(inout g, other, Option.none, c.source)
+        }
+    }
 }
 
 /// The parameters, their modes and the result of a function type: a
@@ -798,10 +856,13 @@ function self_method(g: Graph, requirement: Int64) -> Int64 effects { pure } {
 }
 
 function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { pure } {
-    // A call through a function value of a matching type may run a lambda,
-    // so it may call the function that contains one.
+    // A node of its own, whose body is reached as one. Creating it adds no
+    // edge, unless its row is the effect-row parameter of the callable
+    // creating it: an open callback may then hold it.
     if expression is lambda(_, _, _, _, _) {
-        g.holders += [Holder { callable = g.from, ty = type_at(c, key_of(c, expression)) }]
+        if open_row(c, g, type_at(c, key_of(c, expression)), g.from) {
+            add_call_edge(inout g, lambda_node(c, g, expression), Option.none, c.source)
+        }
         return
     }
     let named = named_function(c, g, expression)
@@ -810,21 +871,23 @@ function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { p
         add_call_edge(inout g, named, Option.none, c.source)
         return
     }
+    if operation_value(c, expression) {
+        name_operation(c, inout g, expression)
+        return
+    }
     let call(_, callee, arguments, _) = expression else { return }
     let key = key_of(c, expression)
     let shape = shape_of(c, g.rows, expression)
     if shape.kind == 0 {
         let target = called_function(c, g, callee)
         add_call_edge(inout g, target, Option.some(expression), c.source)
-        if target >= 0 {
-            for ty in passes_unknown_value(c, g, target, arguments) {
-                g.value_calls += [ValueCall { from = g.from, ty, contract = g.contract }]
-            }
-        }
+        if target >= 0 { passes_callbacks(c, inout g, target, arguments) }
     } else if shape.kind == 1 {
-        // A lambda the name is known to hold: its edges are this callable's
-        // already.
-        if known_lambda(c, g, callee) { return }
+        let lambda = held_lambda(c, g, callee)
+        if lambda >= 0 {
+            add_call_edge(inout g, lambda, Option.some(expression), c.source)
+            return
+        }
         let ty = type_at(c, key_of(c, callee))
         if !open_row(c, g, ty, g.from) { g.value_calls += [ValueCall { from = g.from, ty, contract = g.contract }] }
     } else if shape.kind == 2 {
@@ -1225,7 +1288,7 @@ function bodies_reached(c: inout Checker, g: Graph) -> List<Reach> effects { pur
     for callable in g.callables {
         var r = Reach { expressions = [], statements = [] }
         c.source = callable.source
-        if callable.body is some(body) { reach_expression(c, g.rows, inout r, body, false) }
+        if callable.body is some(body) { reach_expression(c, g.rows, inout r, body) }
         reached += [r]
     }
     return reached
@@ -1461,10 +1524,45 @@ effects { pure }
 
 // The check.
 
+/// Per node, whether it is a lambda on a cycle of the graph with only the
+/// edges from a lambda to a lambda (`lambda_cycles`).
+function lambda_cycles(g: Graph) -> List<Bool> effects { pure } {
+    var outgoing: List<List<Int64>> = []
+    for _ in g.callables { outgoing += [[]] }
+    for edge in g.edges {
+        if g.callables[edge.from].kind == 2 && g.callables[edge.to].kind == 2 { outgoing[edge.from] += [edge.to] }
+    }
+    let (component, count) = strong_components(outgoing)
+    var cyclic: List<Bool> = []
+    for _ in 0 .. count + 1 { cyclic += [false] }
+    for from in 0 .. length(outgoing) {
+        for to in outgoing[from] {
+            if component[from] == component[to] { cyclic[component[from]] = true }
+        }
+    }
+    var found: List<Bool> = []
+    for node in 0 .. length(outgoing) { found += [g.callables[node].kind == 2 && cyclic[component[node]]] }
+    return found
+}
+
 /// The recursion errors (`bone_ir_check_recursion`), by cycle in the order
 /// the components are numbered, and by callable in order inside one.
 function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
-    let (callables, items, members) = callables_of(c, rows)
+    let (made, items, members) = callables_of(c, rows)
+    var callables = made
+    // A capability operation's type as a value.
+    for index in 0 .. length(callables) {
+        let callable = callables[index]
+        if callable.kind != 3 { continue }
+        let member = members_of(c, callable.declaration)[callable.member]
+        var types: List<Ty> = []
+        var modes: List<Mode> = []
+        for parameter in member.parameters {
+            types += [written_in(inout c, callable.source, parameter.written)]
+            modes += [parameter.mode]
+        }
+        callables[index].signature = Ty.signature(types, modes, written_in(inout c, callable.source, member.result), [], -1)
+    }
     var implementers: Map<Int64, List<Int64>> = [:]
     for index in 0 .. length(callables) {
         let callable = callables[index]
@@ -1478,14 +1576,14 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         callables, items, members, evidence = evidence_of(c, members), implementers, initializers = [:], rows,
         edges = [], holders = [], value_calls = [], from = 0, contract = false,
     }
-    // What the bodies, lambdas included, and the contracts reach.
+    // What the bodies and the contracts reach, each lambda's in its own.
     var bodies: List<Reach> = []
     var contracts: List<List<(Int64, Reach)>> = []
     var initializers: Map<Int64, Expr> = [:]
     for callable in callables {
         c.source = callable.source
         var r = Reach { expressions = [], statements = [] }
-        if callable.body is some(body) { reach_expression(c, rows, inout r, body, true) }
+        if callable.body is some(body) { reach_expression(c, rows, inout r, body) }
         initializers_of(c, r, inout initializers)
         bodies += [r]
         var clauses: List<(Int64, Reach)> = []
@@ -1513,7 +1611,12 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
     }
     // The value calls were recorded callable by callable.
     let value_calls = g.value_calls
-    let holders = g.holders
+    // A call through a function value of a matching type may run a lambda.
+    var holders: List<Holder> = []
+    for index in 0 .. length(callables) {
+        if callables[index].kind == 2 { holders += [Holder { callable = index, ty = Ty.function_value(callables[index].declaration) }] }
+    }
+    holders += g.holders
     var linked: Map<(Int64, Bool), ()> = [:]
     for index in 0 .. length(value_calls) {
         let call = value_calls[index]
@@ -1539,6 +1642,8 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
     for edge in g.edges {
         if component[edge.from] == component[edge.to] { cyclic[component[edge.from]] = true }
     }
+    let lambda_only = lambda_cycles(g)
+    var reported: Map<Int64, ()> = [:]
     var found: List<Located> = []
     var summary: Option<List<List<Bool>>> = Option.none
     var reached: List<Reach> = []
@@ -1546,10 +1651,31 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         if !cyclic[cycle] { continue }
         var cycle_members: List<Int64> = []
         var unmeasured = false
+        var through_lambda = false
         for node in 0 .. length(callables) {
             if component[node] != cycle { continue }
             cycle_members += [node]
+            if callables[node].kind == 2 {
+                through_lambda = true
+                continue
+            }
             unmeasured = unmeasured || (!diverges(callables[node]) && !measured(callables[node]))
+        }
+        // A lambda has no measure: a cycle of lambdas alone is reported at
+        // the function whose body contains them, unless it may diverge.
+        for node in cycle_members {
+            if !lambda_only[node] { continue }
+            let some(outer) = get(items, callables[node].owner) else { continue }
+            if get(reported, outer) is some(_) || diverges(callables[outer]) { continue }
+            reported[outer] = ()
+            found += [Located {
+                source = callables[outer].source,
+                diagnostic = Diagnostic {
+                    code = "BONE-CONTRACT-006", start = callables[outer].start,
+                    message = "lambdas that call each other in a cycle with no function on it need "
+                        + "the 'diverge' effect on the function that contains them",
+                },
+            }]
         }
         var inside: List<CallEdge> = []
         var through_contract = false
@@ -1560,16 +1686,21 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             }
         }
         if !unmeasured && !through_contract { continue }
-        if summary is none {
-            reached = bodies_reached(inout c, g)
-            summary = Option.some(summarize(inout c, g, component, count, reached))
+        // A call through a function value never passes a part.
+        let choice = if through_lambda { choice_none() } else {
+            if summary is none {
+                reached = bodies_reached(inout c, g)
+                summary = Option.some(summarize(inout c, g, component, count, reached))
+            }
+            match summary {
+                some(helpers) => structural(inout c, g, cycle_members, inside, component, helpers, reached)
+                none => choice_none()
+            }
         }
-        let some(helpers) = summary else { continue }
-        let choice = structural(inout c, g, cycle_members, inside, component, helpers, reached)
         if choice == choice_found() { continue }
         for node in cycle_members {
             let callable = callables[node]
-            if diverges(callable) || (measured(callable) && !through_contract) { continue }
+            if callable.kind == 2 || diverges(callable) || (measured(callable) && !through_contract) { continue }
             // The limit has a code of its own: it says nothing of the program.
             let code = if choice == choice_limit() { "BONE-CONTRACT-007" } else { "BONE-CONTRACT-006" }
             let message = if choice == choice_limit() {
