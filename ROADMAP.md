@@ -32,9 +32,10 @@ built in both back ends with programs in `tests/programs`.
    front end reports is ported and agrees on the corpus (stages in
    `compiler/README.md`); the IR itself is not built in Bone yet.
 3. **A back end in Bone** that writes Wasm directly, without Binaryen
-   (draft: `docs/design/bone-wasm-backend.md` on `backend-design`, awaiting the owner).
-   Bootstrap: the C compiler builds the Bone compiler, which rebuilds itself
-   until the output stops changing.
+   ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md),
+   decided 2026-12-16; its section 9 gives the stages, starting with
+   `BoneIr` in Bone and module interface version 3). Bootstrap from a
+   committed seed `compiler.wasm`, rebuilding until the output stops changing.
 4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
    `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
    system tool on the same inputs. First a host design: streaming standard
@@ -122,5 +123,9 @@ address that). Open:
   order; a bad argument exits 2 before the program starts.
 - After the bootstrap the C compiler stays only as a benchmark to measure the
   Bone compiler against (owner, 2026-12-15); the Bone compiler is the product.
+- Everything is rewritten in Bone eventually: `check`, `fmt`, `inspect`, the
+  interpreter and the command line; the C left is the host that embeds the
+  compiler (owner, 2026-12-16). No Wasm GC; an optimizer waits until the
+  language is feature complete (design doc, section 10).
 - The specification's version is the language's (v0.1). Work happens on
   `v0.1-dev`; `master` moves with the owner's agreement.
