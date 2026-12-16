@@ -11,9 +11,10 @@ compiler/, as `bone check DIRECTORY` takes it, goes through the compiler in
 compiler/ and through `bone check`, in these trees:
 
     corpus      the files as they are: resolver, type checker, effect
-                checker, contract checks and the checks of IR lowering, with the references, types and effect rows of
-                every package `bone check` accepts against those `bone
-                inspect` lists
+                checker, contract checks and the checks of IR lowering,
+                with the references, types and effect rows of every
+                package `bone check` accepts against those `bone inspect`
+                lists
     unimported  each file without its first `use` line: both
     doubled     each file with its last declaration written twice: resolver
     retyped     each file with its first Int64 written Bool: type checker
@@ -24,9 +25,9 @@ compiler/ and through `bone check`, in these trees:
 compiler_resolver.py says what the resolver's comparison requires, and
 compiler_typecheck.py the type checker's; their lines and failures are
 prefixed `resolver:`, `types:`, `effects:`, `contracts:` and
-`ownership:`. The compiler runs from --module, a
-module `bone build` made of compiler/, else in the interpreter; with many
-units to each run and the runs and `bone check` in parallel.
+`ownership:`. The compiler runs from --module, a module `bone build` made
+of compiler/, else in the interpreter; with many units to each run and the
+runs and `bone check` in parallel.
 """
 
 import argparse

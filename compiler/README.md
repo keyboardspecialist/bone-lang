@@ -3,10 +3,11 @@
 The start of Bone's compiler written in Bone (ROADMAP, "Now: self-hosting",
 step 2): a lexer and a recursive-descent parser for the whole
 grammar, which build a syntax tree of Bone enums and records with byte spans,
-the name resolution that follows them, the first three stages of the type
-checker and the effect checker. They follow the C front end (`src/lexer.c`,
-`src/parser.c`, `src/package.c`, `src/hir.c`, `src/typecheck.c`,
-`src/effectcheck.c`) closely, so that the two
+the name resolution that follows them, the type checker, the effect
+checker, the contract checks and the checks of IR lowering. They follow the
+C front end (`src/lexer.c`, `src/parser.c`, `src/package.c`, `src/hir.c`,
+`src/typecheck.c`, `src/effectcheck.c`, `src/contract.c`, `src/ir.c`,
+`src/ownership.c`, `src/ir_recursion.c`) closely, so that the two
 accept the same files and report the same errors.
 
 - `lexer.bone` (`lexer`): the token kinds of `include/bone/token.h`,
@@ -71,8 +72,15 @@ accept the same files and report the same errors.
   `src/contract.c`, which `check_effects` runs at the end of the effect
   checker (the guards of arms and the bodies of quantifiers) and, when the
   effects check, after it (contract conditions and loops).
+  `lowering.bone`: `check_lowering`, which runs `check_effects` and, when
+  the effects and contracts check, what `bone_ir_lower_scoped` reports:
+  values dropped in statement position (`BONE-TYPE-043`) and calls that
+  take by `inout` or `borrow` what is not a local place, then
+  `ownership.bone` (`src/ownership.c`, `BONE-OWNERSHIP-001` to `-005`),
+  then, when both find nothing, `recursion.bone` (`src/ir_recursion.c`,
+  `BONE-CONTRACT-006` for recursion).
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
-  `--types`, `--typed` and `--effects` modes of the entry.
+  `--types`, `--typed`, `--effects` and `--ownership` modes of the entry.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines
@@ -85,7 +93,10 @@ accept the same files and report the same errors.
   type of each expression and local outside the prelude, and `--effects`,
   when the types check, `@@ path effects N` and the errors of the effect
   checker, then `@@ path rows N` and the row of each function, lambda and
-  test outside the prelude.
+  test outside the prelude, and when the effects check `@@ path contracts
+  N` and the errors of the contract checks. `--ownership` is `--effects`
+  followed, when the contracts check too, by `@@ path ownership N` and the
+  errors of IR lowering.
   The prelude is read from a second directory, `prelude`, which holds
   `prelude.bone` (`src/` in this repository): the C compiler embeds the
   prelude, but a Bone program can only read what it is granted.
@@ -151,10 +162,10 @@ compiler before the next begins:
    authority of capability values (`BONE-AUTHORITY-001` and the
    `BONE-TYPE-015` authority messages); then `src/effectcheck.c`. Done.
 4. Contracts and ownership: (a) `src/contract.c`, done; (b) what
-   `src/ir.c` checks, such as `BONE-TYPE-043`.
+   `src/ir.c` checks: dropped values, ownership and recursion. Done.
 
-Stages 1 to 3 and 4a report everything the C type checker, effect checker
-and contract checks report. Not ported: the effect checker's limit of 256 nested expressions
+Stages 1 to 4 report everything the C type checker, effect checker,
+contract checks and IR lowering report. Not ported: the effect checker's limit of 256 nested expressions
 (`BONE-EFFECT-004`), and its rule that an expression is visited once per
 walk, which only matters to a tree that shares nodes. Failure sites are
 recorded as the C checker records them, call by call with the `try`
@@ -229,6 +240,42 @@ expressions and 16909 locals). With a Release build on macOS x86-64,
 checking this package with its effects and contracts takes 1.09 s in
 WebAssembly, against 1.06 s for the effects alone before stage 4a (best
 of six runs on a loaded machine).
+
+Stage 4b ports what IR lowering reports to users; the C compiler numbers
+expressions as its parser makes them, each after those inside it, so
+`lowering.bone` walks every body in that order. Dropped values are all
+reported, then the first call that takes by `inout` or `borrow` what is not
+a local place ends the phase. `ownership.bone` follows `src/ownership.c`:
+a value is move-only when its type holds a capability or it is an
+operation bound to one; moves are tracked per body, the places a call
+takes per call, loops are walked again until the moved locals settle, and
+the first error ends the phase. `recursion.bone` builds the call graph of
+`src/ir_recursion.c` over every callable, the prelude's included, in the C
+order: direct calls, function values, operations through interfaces,
+methods through their implementation, through `Self` in a trait's clauses
+or through a type parameter (every implementation a call or a generic
+call's type argument selects, for which the type checker now records the
+type arguments of generic calls), with the bodies of lambdas in their
+function's. It numbers the components as Tarjan's algorithm does, and for
+a cycle without measures, or one a contract calls into, computes the
+helper summaries and searches for an input of each member that every call
+passes a part of, as the C check does. The bookkeeping that only the
+interpreter reads (the use of each local, as copy, move, borrow or update)
+is not ported.
+
+`compiler_checks` compares, on each of the 996 units of the corpus whose
+contracts check, the errors of IR lowering with those of `bone check`, in
+order: 950 of 950 units the C compiler accepts are accepted alike, and 46
+of 46 units it rejects are rejected alike, 9 of them for recursion. The
+corpus had few of these errors, so `tests/programs/ownership_rejected`
+holds 19 programs with dropped values and each ownership error, and
+`tests/programs/recursion_graph_rejected` 6 with recursion through
+separate cycles, contracts, methods, function values, trait clauses and
+helpers. The other comparisons still hold (3811 of 3811 units accepted
+alike, 2587 of 2587 rejected alike, 181711 expressions and 19445 locals in
+455 packages). With a Release build on macOS x86-64, checking this package
+with `--ownership` takes 1.54 s in WebAssembly, against 1.30 s with
+`--effects` (contracts included); `compiler_checks` takes 46 s.
 
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and
