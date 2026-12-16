@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "odd_operation_on_value",
+      "args": ["3"],
+      "status": 0,
+      "stdout": "[info] 7 8 14 7 5 12 \n",
+      "stderr": ""
+    },
+    {
+      "name": "even_borrowed_capability_value",
+      "args": ["4"],
+      "status": 0,
+      "stdout": "[info] 9 10 14 9 6 16 \n",
+      "stderr": ""
+    }
+  ]
+}

@@ -13,8 +13,8 @@ use types.Ty
 // dropped values and the places of calls in that order.
 
 /// What the walk over every expression finds: the values dropped that may
-/// not be, and the first call that takes by `inout` or `borrow` what is
-/// not a local place.
+/// not be, and the first call that takes by `inout` what is not a local
+/// place.
 record Lowering { dropped: List<Located>, invalid: List<Located>, rows: Rows, source: Int64 }
 
 function lower_error(w: inout Lowering, start: Int64, code: Text, message: Text) -> () effects { pure } {
@@ -66,21 +66,19 @@ function check_block_drops(c: Checker, w: inout Lowering, block: Block) -> () ef
     }
 }
 
-/// The places of a call's borrowed receiver and its `inout` and `borrow`
-/// arguments must be local places (`validate_borrow_places`).
+/// The places of a call's `inout` receiver and arguments must be local
+/// places (`validate_inout_places`); a `borrow` one may be any value.
 function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> () effects { pure } {
     if length(w.invalid) != 0 { return }
     let call(_, callee, arguments, _) = bare(expression) else { return }
     let shape = shape_of(c, w.rows, expression)
     let start = c_start(expression)
-    let message = if shape.kind == 3 && shape.receiver_mode != Mode.owned && !receiver_is_place(c, callee) {
-        "borrowed receiver must be a direct local place"
-    } else if (shape.kind == 1 || shape.kind == 2) && shape.bound && !receiver_is_place(c, callee) {
-        "borrowed capability receiver must be a direct local place"
+    let message = if shape.kind == 3 && shape.receiver_mode == Mode.exclusive && !receiver_is_place(c, callee) {
+        "an inout receiver must be a direct local place"
     } else if any position in shape.order {
-        shape.modes[position] != Mode.owned && place_of(c, arguments[position].value) is none
+        shape.modes[position] == Mode.exclusive && place_of(c, arguments[position].value) is none
     } {
-        "borrowed arguments must be direct local places"
+        "inout arguments must be direct local places"
     } else {
         ""
     }

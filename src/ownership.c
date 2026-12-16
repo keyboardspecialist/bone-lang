@@ -13,7 +13,9 @@
  * of its receiver: using one by value moves it out of its local, and the
  * local cannot be used again. A function value that is not bound to a
  * capability is data like any other. And the places passed to one call must
- * not overlap when one of them is `inout`.
+ * not overlap when one of them is `inout`. An `inout` argument must be a
+ * place; a `borrow` argument may be any value, and is a place the call takes
+ * only when it is a place in a local.
  */
 
 typedef struct OwnershipLoop OwnershipLoop;
@@ -379,39 +381,28 @@ static bool begin_loan(Ownership *analysis, BoneIrExpressionId id,
     return true;
 }
 
-static bool validate_borrow_places(Ownership *analysis) {
+/* An `inout` argument or receiver must be a place: a local, or a path of
+   fields, elements and keys in one. A `borrow` argument or receiver may be
+   any value: for data it is the same as by value (specification, Parameter
+   modes), and a value that is not a place is evaluated as one passed by
+   value is. */
+static bool validate_inout_places(Ownership *analysis) {
     for (size_t index = 0; index < analysis->ir->expression_count; ++index) {
         const BoneIrExpression *expression = &analysis->ir->expressions[index];
-        if (expression->kind == BONE_IR_EXPR_CALL) {
-            if (expression->as.call.kind == BONE_IR_CALL_METHOD
-                && expression->as.call.receiver_access != BONE_ACCESS_OWNED
-                && !local_place(analysis->ir,
-                    expression->as.call.receiver, NULL)) {
+        if (expression->kind != BONE_IR_EXPR_CALL) continue;
+        if (expression->as.call.kind == BONE_IR_CALL_METHOD
+            && expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE
+            && !local_place(analysis->ir, expression->as.call.receiver, NULL)) {
+            return ownership_error_code(analysis, expression->span,
+                "BONE-OWNERSHIP-004", "an inout receiver must be a direct local place");
+        }
+        for (size_t operand = 0; operand < expression->as.call.operands.count; ++operand) {
+            const BoneIrOperand *entry
+                = &analysis->ir->operands[expression->as.call.operands.offset + operand];
+            if (entry->access == BONE_ACCESS_EXCLUSIVE
+                && !local_place(analysis->ir, entry->value, NULL)) {
                 return ownership_error_code(analysis, expression->span,
-                    "BONE-OWNERSHIP-004", "borrowed receiver must be a direct local place");
-            }
-            if ((expression->as.call.kind == BONE_IR_CALL_CAPABILITY
-                    || expression->as.call.kind == BONE_IR_CALL_CALLBACK)
-                && analysis->ir->expressions[expression->as.call.callee].kind
-                    == BONE_IR_EXPR_BOUND_OPERATION) {
-                BoneIrExpressionId receiver = analysis->ir->expressions[
-                    expression->as.call.callee].as.operation.receiver;
-                if (!local_place(analysis->ir, receiver, NULL)) {
-                    return ownership_error_code(analysis, expression->span,
-                        "BONE-OWNERSHIP-004",
-                        "borrowed capability receiver must be a direct local place");
-                }
-            }
-            for (size_t operand = 0; operand < expression->as.call.operands.count;
-                ++operand) {
-                const BoneIrOperand *entry = &analysis->ir->operands[
-                    expression->as.call.operands.offset + operand];
-                if (entry->access != BONE_ACCESS_OWNED
-                    && !local_place(analysis->ir, entry->value, NULL)) {
-                    return ownership_error_code(analysis, expression->span,
-                        "BONE-OWNERSHIP-004",
-                        "borrowed arguments must be direct local places");
-                }
+                    "BONE-OWNERSHIP-004", "inout arguments must be direct local places");
             }
         }
     }
@@ -594,6 +585,13 @@ static bool analyze_arms(Ownership *analysis, const BoneIrExpression *expression
     return valid;
 }
 
+/* Whether the call takes the argument's place: it is `inout`, or `borrow`
+   and a place in a local. */
+static bool loaned_operand(const BoneIr *ir, const BoneIrOperand *operand) {
+    return operand->access == BONE_ACCESS_EXCLUSIVE
+        || (operand->access == BONE_ACCESS_SHARED && local_place(ir, operand->value, NULL));
+}
+
 /*
  * A call evaluates its arguments, then takes the places of its `inout` and
  * `borrow` arguments and receiver. The other arguments may read those places
@@ -607,32 +605,41 @@ static bool analyze_call(Ownership *analysis, const BoneIrExpression *expression
             || expression->as.call.kind == BONE_IR_CALL_CALLBACK)
         && expression->as.call.callee < ir->expression_count
         && ir->expressions[expression->as.call.callee].kind == BONE_IR_EXPR_BOUND_OPERATION;
-    bool borrowed_receiver = expression->as.call.kind == BONE_IR_CALL_METHOD
-        && expression->as.call.receiver_access != BONE_ACCESS_OWNED;
-    if (direct_operation && !begin_loan(analysis,
-            ir->expressions[expression->as.call.callee].as.operation.receiver, moved,
+    BoneIrExpressionId operation_receiver = direct_operation
+        ? ir->expressions[expression->as.call.callee].as.operation.receiver : BONE_IR_NONE;
+    /* A receiver or argument taken by `borrow` that is not a place in a local
+       is a value, evaluated with the arguments passed by value. */
+    bool loaned_operation = direct_operation && local_place(ir, operation_receiver, NULL);
+    bool loaned_receiver = expression->as.call.kind == BONE_IR_CALL_METHOD
+        && expression->as.call.receiver_access != BONE_ACCESS_OWNED
+        && (expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE
+            || local_place(ir, expression->as.call.receiver, NULL));
+    if (loaned_operation && !begin_loan(analysis, operation_receiver, moved,
             expression->as.call.kind == BONE_IR_CALL_CAPABILITY
                 ? expression->as.call.receiver_access : BONE_ACCESS_SHARED)) return false;
-    if (borrowed_receiver && !begin_loan(analysis, expression->as.call.receiver, moved,
+    if (loaned_receiver && !begin_loan(analysis, expression->as.call.receiver, moved,
             expression->as.call.receiver_access)) return false;
     for (size_t index = 0; index < expression->as.call.operands.count; ++index) {
         const BoneIrOperand *operand
             = &ir->operands[expression->as.call.operands.offset + index];
-        if (operand->access != BONE_ACCESS_OWNED
+        if (loaned_operand(ir, operand)
             && !begin_loan(analysis, operand->value, moved, operand->access)) return false;
     }
+    if (direct_operation && !loaned_operation
+        && !analyze_expression(analysis, operation_receiver,
+            moved, BONE_ACCESS_OWNED, reachable)) return false;
     if (!direct_operation && (expression->as.call.kind == BONE_IR_CALL_CALLBACK
             || expression->as.call.kind == BONE_IR_CALL_CAPABILITY)
         && !analyze_expression(analysis, expression->as.call.callee,
             moved, BONE_ACCESS_OWNED, reachable)) return false;
-    if (expression->as.call.kind == BONE_IR_CALL_METHOD && !borrowed_receiver
+    if (expression->as.call.kind == BONE_IR_CALL_METHOD && !loaned_receiver
         && !analyze_expression(analysis, expression->as.call.receiver,
             moved, BONE_ACCESS_OWNED, reachable)) return false;
     for (size_t index = 0; *reachable
         && index < expression->as.call.operands.count; ++index) {
         const BoneIrOperand *operand
             = &ir->operands[expression->as.call.operands.offset + index];
-        if (operand->access == BONE_ACCESS_OWNED
+        if (!loaned_operand(ir, operand)
             && !analyze_expression(analysis, operand->value, moved,
                 BONE_ACCESS_OWNED, reachable)) return false;
     }
@@ -915,7 +922,7 @@ static bool run_ownership(Ownership *analysis) {
         return ownership_allocation_error(analysis, (BoneSpan){0},
             "ownership state allocation failed");
     }
-    bool valid = validate_borrow_places(analysis);
+    bool valid = validate_inout_places(analysis);
     for (size_t index = 0; valid && index < ir->callable_count; ++index) {
         const BoneIrCallable *callable = &ir->callables[index];
         if (callable->body == BONE_IR_NONE) continue;
