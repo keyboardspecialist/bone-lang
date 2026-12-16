@@ -275,11 +275,8 @@ def compare(label, kind, units, bone, c, listing):
     return failures, counts
 
 
-# The effect checker (src/effectcheck.c) runs once the types check. Of the
-# BONE-EFFECT-010 errors it reports, only these are its own: the others come
-# from validating guards as contract predicates (src/contract.c).
-EFFECT_CHECKER_010 = ("effect requires an explicit lexical capability authority",
-                      "static authority is unavailable; use a lexical capability parameter")
+# The effect checker (src/effectcheck.c) runs once the types check; it
+# checks guards and the bodies of quantifiers as contract predicates too.
 
 
 def effects_in_c(output):
@@ -292,8 +289,7 @@ def effects_in_c(output):
     errors = [d for d in data if d["severity"] == "error"]
     if any(resolver.from_loader(d) or resolver.from_resolver(d) or from_type_checker(d) for d in errors):
         return None
-    return [resolver.describe(d) for d in errors if d["code"].startswith("BONE-EFFECT-")
-            and (d["code"] != "BONE-EFFECT-010" or d["message"] in EFFECT_CHECKER_010)]
+    return [resolver.describe(d) for d in errors if d["code"].startswith("BONE-EFFECT-")]
 
 
 def effect_rows(artifacts):
@@ -367,4 +363,45 @@ def compare_effects(label, kind, units, bone, c, listing):
           f"{counts['effects rejected alike']}/{counts['effects rejected']} rejected alike"
           + (f"; rows alike in {counts['row packages alike']}/{counts['row packages']} packages, "
              f"{counts['rows']} rows" if listing else ""))
+    return failures, counts
+
+
+# The contract checks (src/contract.c) run once the effects check. Later
+# phases report BONE-CONTRACT-006 too, for recursion (src/ir_recursion.c).
+LATER_CONTRACT_006 = ("a function that a contract calls back into", "a recursive function needs 'decreases'")
+
+
+def contracts_in_c(output):
+    """The errors of the C contract checks for a unit, from the output of
+    `bone check --diagnostic-format=json`: None when its effects do not
+    check, else the errors in order."""
+    effects = effects_in_c(output)
+    if effects is None or effects:
+        return None
+    data = json.loads(output.decode().splitlines()[0])
+    return [resolver.describe(d) for d in data if d["severity"] == "error" and d["code"].startswith("BONE-CONTRACT-")
+            and not d["message"].startswith(LATER_CONTRACT_006)]
+
+
+def compare_contracts(label, kind, units, bone, c):
+    """Compares the Bone contract checks with the C ones on units whose
+    effects check: the same errors in order. The failures and the counts."""
+    failures = []
+    counts = collections.Counter()
+    for unit in units:
+        errors = c[unit]["contracts"]
+        if errors is None:
+            continue
+        found = bone.get(unit, {}).get("contracts")
+        counts["contracts checked"] += 1
+        counts["contracts rejected"] += bool(errors)
+        if found != errors:
+            failures.append(f"{label} {unit}: contracts\n  C: {errors!r:.3000}\n  Bone: {found!r:.3000}")
+        elif errors:
+            counts["contracts rejected alike"] += 1
+        else:
+            counts["contracts accepted alike"] += 1
+    print(f"{label} {kind}: {counts['contracts checked']} units whose effects check, "
+          f"{counts['contracts accepted alike']}/{counts['contracts checked'] - counts['contracts rejected']} "
+          f"accepted alike, {counts['contracts rejected alike']}/{counts['contracts rejected']} rejected alike")
     return failures, counts

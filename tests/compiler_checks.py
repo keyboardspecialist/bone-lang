@@ -49,7 +49,7 @@ ROOT = resolver.ROOT
 # compiler prints the resolver's verdict before the type checker's, so a
 # `--types` run serves both.
 TREES = [
-    ("corpus", None, ["--effects"], ["--references", "--typed", "--effects"], ("resolver", "types", "effects")),
+    ("corpus", None, ["--effects"], ["--references", "--typed", "--effects"], ("resolver", "types", "effects", "contracts")),
     ("unimported", resolver.without_import, ["--types"], ["--types"], ("resolver", "types")),
     ("doubled", resolver.doubled, ["--resolve"], ["--resolve"], ("resolver",)),
     ("retyped", typecheck.retyped, ["--types"], ["--types"], ("types",)),
@@ -94,7 +94,8 @@ def in_c(bone, root, unit, listing):
     done = subprocess.run([bone, "check", "--diagnostic-format=json", unit], capture_output=True, cwd=root)
     result = {"resolver": resolver.in_c(done.stdout, done.returncode),
               "types": typecheck.in_c(done.stdout, done.returncode),
-              "effects": typecheck.effects_in_c(done.stdout)}
+              "effects": typecheck.effects_in_c(done.stdout),
+              "contracts": typecheck.contracts_in_c(done.stdout)}
     if listing and done.returncode == 0:
         artifacts = json.loads(bone_runs.run([bone, "inspect", unit], cwd=root))["artifacts"]
         result["references"] = resolver.inspected(artifacts)
@@ -159,6 +160,10 @@ def main():
                     print("effects: ", end="")
                     more, counts = typecheck.compare_effects(label, kind, units, bone_results, c, listing)
                     failures += ["effects: " + failure for failure in more]
+                if "contracts" in comparisons:
+                    print("contracts: ", end="")
+                    more, counts = typecheck.compare_contracts(label, kind, units, bone_results, c)
+                    failures += ["contracts: " + failure for failure in more]
             kinds.clear()
             runs.clear()
             checks.clear()

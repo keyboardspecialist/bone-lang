@@ -1,0 +1,23 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "guards",
+      "program": "guards.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "loops",
+      "program": "loops.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "predicates",
+      "program": "predicates.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

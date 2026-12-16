@@ -62,7 +62,7 @@ function statement_effect(c: inout Checker, statement: Statement, last: Bool, dr
 effects { pure }
 {
     return match statement {
-        while_loop(span, _, _, _) | loop_forever(span, _, _) => loop_effect(inout c, statement, span)
+        while_loop(span, _, _, _) | loop_forever(span, _, _) => loop_effect(inout c, statement, span, !terminated)
         for_loop(span, header) => {
             let ty = iteration_type(inout c, span, Option.none, header)
             c.expressions[(c.source, span.start, span.end)] = (c.pass, ty)
@@ -138,7 +138,7 @@ effects { pure }
 }
 
 /// `while` and `loop`.
-function loop_effect(c: inout Checker, statement: Statement, span: Span) -> (Ty, Bool) effects { pure } {
+function loop_effect(c: inout Checker, statement: Statement, span: Span, reachable: Bool) -> (Ty, Bool) effects { pure } {
     let clauses = match statement {
         while_loop(_, _, clauses, _) | loop_forever(_, clauses, _) => clauses
         _ => { return (Ty.error, true) }
@@ -183,15 +183,18 @@ function loop_effect(c: inout Checker, statement: Statement, span: Span) -> (Ty,
         }
     }
     if pushed { c.loops[length(c.loops) - 1] = (false, false) }
-    let _ = block_expected(inout c, body, Ty.unknown, true)
+    let body_type = block_expected(inout c, body, Ty.unknown, true)
     let body_transfers = if pushed { c.loops[length(c.loops) - 1] } else { (false, false) }
     if pushed {
         c.loops = slice(c.loops, 0, length(c.loops) - 1)
     } else {
         c.loop_overflow -= 1
     }
-    let (condition_breaks, _) = condition_transfers
-    let (body_breaks, _) = body_transfers
+    let (condition_breaks, condition_continues) = condition_transfers
+    let (body_breaks, body_continues) = body_transfers
+    let repeats = reachable && (condition_continues
+        || (condition_type != Ty.never && (body_type != Ty.never || body_continues)))
+    c.loop_facts[(c.source, span.start)] = (repeats, (c.current, c.member, c.trait_method))
     let falls_through = (statement is while_loop(_, _, _, _) && condition_type != Ty.never) || condition_breaks
         || (condition_type != Ty.never && body_breaks)
     return (if falls_through { Ty.unit } else { Ty.never }, true)

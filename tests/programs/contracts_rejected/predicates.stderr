@@ -1,0 +1,16 @@
+contracts_rejected/predicates.bone:26:34: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/predicates.bone:28:35: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+contracts_rejected/predicates.bone:35:9: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+contracts_rejected/predicates.bone:36:9: error[BONE-CONTRACT-002]: compound assignment is not allowed in contract or refinement predicates
+contracts_rejected/predicates.bone:37:9: error[BONE-CONTRACT-002]: assignment is not allowed in contract or refinement predicates
+contracts_rejected/predicates.bone:49:9: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/predicates.bone:59:12: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/predicates.bone:69:9: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+contracts_rejected/predicates.bone:70:9: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
+contracts_rejected/predicates.bone:79:35: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/predicates.bone:87:13: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/predicates.bone:95:20: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/predicates.bone:105:22: error[BONE-CONTRACT-002]: return is not allowed in a contract predicate
+contracts_rejected/predicates.bone:145:5: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/predicates.bone:147:5: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/predicates.bone:149:5: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
