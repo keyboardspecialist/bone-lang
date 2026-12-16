@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "word",
+      "args": ["four"],
+      "status": 0,
+      "stdout": "8 4,4\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty",
+      "args": [""],
+      "status": 0,
+      "stdout": "0 0,0\n",
+      "stderr": ""
+    }
+  ]
+}

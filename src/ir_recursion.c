@@ -13,11 +13,16 @@
  *   - a capability operation with a body, and a call through an interface:
  *     every capability's operation that implements the interface's;
  *   - naming a function as a value;
+ *   - a call through a name known to hold a lambda: a `let` bound to a
+ *     lambda, or a name a lambda captures from one: none, since the
+ *     lambda's edges are already its function's, and only that function
+ *     can call the name;
  *   - a call through a function value whose type's row is the effect-row
  *     parameter of the function making it (an open callback): none;
  *   - any other call through a function value: every function named as a
  *     value anywhere in the program, and every function that contains a
- *     lambda.
+ *     lambda, whose type matches the type of the value called (see
+ *     types_match).
  * A lambda belongs to the function whose body contains it: the edges of its
  * body, and of the lambdas inside it, are that function's, so a lambda is
  * never itself on a cycle.
@@ -28,12 +33,12 @@
  * chose the value is on the call stack, below the call. It passed, for that
  * parameter, one of:
  *   - a function's name: it has the naming edge to that function;
- *   - a lambda, or a `let` bound to a function's name or a lambda, also
- *     where a lambda captures that `let`: the lambda's edges are its own,
- *     as is the naming edge;
+ *   - a lambda, a name known to hold a lambda, or a `let` bound to a
+ *     function's name, also where a lambda captures that `let`: the
+ *     lambda's edges are its own, as is the naming edge;
  *   - an open callback of its own: the argument repeats one level down;
  *   - anything else: it gets the edges of a call through a function value
- *     (see passes_unknown_value).
+ *     of the type of the value passed (see passes_unknown_value).
  * Any infinite chain of calls through open callbacks therefore runs through
  * an edge of the graph from the function that chose the value to what the
  * value calls, and lies on a cycle of the graph.
@@ -58,6 +63,21 @@ typedef struct {
     bool contract;
 } Edge;
 
+/* A function a call through a function value may run: one named as a value,
+   or the function that contains a lambda, with the type of that value. */
+typedef struct {
+    BoneIrCallableId callable;
+    BoneIrTypeId type;
+} Holder;
+
+/* A call through a function value whose calls the graph does not have, made
+   by `from`, of a value of `type`. */
+typedef struct {
+    BoneIrCallableId from;
+    BoneIrTypeId type;
+    bool contract;
+} ValueCall;
+
 typedef struct {
     const BoneIr *ir;
     BoneIrCallableId from;
@@ -70,8 +90,12 @@ typedef struct {
     Edge *edges;
     size_t count;
     size_t capacity;
-    bool *named;
-    bool calls_value;
+    Holder *holders;
+    size_t holder_count;
+    size_t holder_capacity;
+    ValueCall *value_calls;
+    size_t value_call_count;
+    size_t value_call_capacity;
     bool in_contract;
     bool failed;
 } Graph;
@@ -227,6 +251,122 @@ static void add_edge(Graph *graph, BoneIrCallableId to, BoneIrExpressionId call)
     };
 }
 
+/* Makes room for one more item in an array that grows by doubling. */
+static bool reserve(void **items, size_t count, size_t *capacity, size_t size) {
+    if (count < *capacity) return true;
+    size_t grown = *capacity == 0 ? 64 : *capacity * 2;
+    void *larger = realloc(*items, grown * size);
+    if (larger == NULL) return false;
+    *items = larger;
+    *capacity = grown;
+    return true;
+}
+
+static void add_holder(Graph *graph, BoneIrCallableId callable, BoneIrTypeId type) {
+    if (graph->failed) return;
+    if (!reserve((void **)&graph->holders, graph->holder_count, &graph->holder_capacity,
+            sizeof(*graph->holders))) {
+        graph->failed = true;
+        return;
+    }
+    graph->holders[graph->holder_count++] = (Holder){.callable = callable, .type = type};
+}
+
+static void add_value_call(Graph *graph, BoneIrTypeId type) {
+    if (graph->failed) return;
+    if (!reserve((void **)&graph->value_calls, graph->value_call_count,
+            &graph->value_call_capacity, sizeof(*graph->value_calls))) {
+        graph->failed = true;
+        return;
+    }
+    graph->value_calls[graph->value_call_count++] = (ValueCall){
+        .from = graph->from, .type = type, .contract = graph->in_contract,
+    };
+}
+
+/* The parameters, their modes and the result of a function type: a
+   signature, or a function's own type, read from its callable. */
+typedef struct {
+    size_t count;
+    const BoneIrTypeId *types;
+    const BoneAccessMode *accesses;
+    const BoneIrLocalId *locals;
+    BoneIrTypeId result;
+} Signature;
+
+static bool signature_of(const BoneIr *ir, BoneIrTypeId id, Signature *signature) {
+    if (id >= ir->type_count || ir->types[id].kind != BONE_IR_TYPE_FUNCTION) return false;
+    const BoneIrType *type = &ir->types[id];
+    if (type->definition == BONE_IR_NONE) {
+        *signature = (Signature){
+            .count = type->parameter_count, .types = ir->type_ids + type->parameter_offset,
+            .accesses = ir->accesses + type->parameter_access_offset, .result = type->result,
+        };
+        return true;
+    }
+    if (type->definition >= ir->definition_count) return false;
+    BoneIrCallableId callable = ir->definitions[type->definition].callable;
+    if (callable >= ir->callable_count) return false;
+    BoneIrSlice parameters = ir->callables[callable].parameters;
+    *signature = (Signature){
+        .count = parameters.count, .locals = ir->roots + parameters.offset,
+        .result = ir->callables[callable].result,
+    };
+    return true;
+}
+
+static BoneIrTypeId parameter_type(const BoneIr *ir, const Signature *signature, size_t index) {
+    return signature->locals != NULL ? ir->locals[signature->locals[index]].type
+        : signature->types[index];
+}
+
+static BoneAccessMode parameter_access(const BoneIr *ir, const Signature *signature,
+    size_t index) {
+    return signature->locals != NULL ? ir->locals[signature->locals[index]].access
+        : signature->accesses[index];
+}
+
+/*
+ * Whether a value of one type may hold a function of the other
+ * (specification, Recursion, "matches"). A type parameter, `Self` and
+ * `Never` match any type; two function types match when they have as many
+ * parameters, with the same modes, and their parameter and result types
+ * match; other types match when they have the same constructor and their
+ * arguments match. Effect rows are not compared. The walk ends: a type is
+ * no deeper than the source that wrote it.
+ */
+static bool types_match(const BoneIr *ir, BoneIrTypeId left, BoneIrTypeId right) {
+    if (left == right) return true;
+    if (left >= ir->type_count || right >= ir->type_count) return true;
+    const BoneIrType *a = &ir->types[left];
+    const BoneIrType *b = &ir->types[right];
+    bool wild_a = a->kind == BONE_IR_TYPE_PARAMETER || a->kind == BONE_IR_TYPE_SELF
+        || a->kind == BONE_IR_TYPE_NEVER;
+    bool wild_b = b->kind == BONE_IR_TYPE_PARAMETER || b->kind == BONE_IR_TYPE_SELF
+        || b->kind == BONE_IR_TYPE_NEVER;
+    if (wild_a || wild_b) return true;
+    if (a->kind != b->kind) return false;
+    if (a->kind == BONE_IR_TYPE_FUNCTION) {
+        Signature x;
+        Signature y;
+        if (!signature_of(ir, left, &x) || !signature_of(ir, right, &y)) return true;
+        if (x.count != y.count) return false;
+        for (size_t index = 0; index < x.count; ++index) {
+            if (parameter_access(ir, &x, index) != parameter_access(ir, &y, index)
+                || !types_match(ir, parameter_type(ir, &x, index),
+                    parameter_type(ir, &y, index))) return false;
+        }
+        return types_match(ir, x.result, y.result);
+    }
+    if (a->kind != BONE_IR_TYPE_NOMINAL && a->kind != BONE_IR_TYPE_TUPLE) return true;
+    if (a->definition != b->definition || a->argument_count != b->argument_count) return false;
+    for (size_t index = 0; index < a->argument_count; ++index) {
+        if (!types_match(ir, ir->type_ids[a->argument_offset + index],
+                ir->type_ids[b->argument_offset + index])) return false;
+    }
+    return true;
+}
+
 /* The function a definition expression names as a value, or BONE_IR_NONE. */
 static BoneIrCallableId named_function(const BoneIr *ir, const BoneIrExpression *expression) {
     if (expression->kind != BONE_IR_EXPR_DEFINITION
@@ -267,21 +407,37 @@ static bool known_callback(const Graph *graph, BoneIrExpressionId id) {
         || named_function(ir, expression) != BONE_IR_NONE;
 }
 
-/* Whether a direct call passes, for a parameter whose type's row is the
-   callee's row parameter, a value whose calls the graph does not have. */
-static bool passes_unknown_value(const Graph *graph, const BoneIrExpression *call) {
+/* Whether a name is known to hold a lambda: a `let` bound to a lambda, or a
+   name a lambda captures from one. */
+static bool known_lambda(const Graph *graph, BoneIrExpressionId id) {
+    const BoneIr *ir = graph->ir;
+    if (id >= ir->expression_count || ir->expressions[id].kind != BONE_IR_EXPR_PLACE) return false;
+    const BoneIrPlace *place = &ir->places[ir->expressions[id].as.place];
+    if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->projections.count != 0) return false;
+    BoneIrLocalId local = place->local;
+    while (local < ir->local_count && graph->copies[local] != BONE_IR_NONE) {
+        local = graph->copies[local];
+    }
+    return local < ir->local_count && graph->initializers[local] != BONE_IR_NONE
+        && ir->expressions[graph->initializers[local]].kind == BONE_IR_EXPR_LAMBDA;
+}
+
+/* Records, for each parameter whose type's row is the callee's row
+   parameter, a value passed for it whose calls the graph does not have. */
+static void passes_unknown_value(Graph *graph, const BoneIrExpression *call) {
     const BoneIr *ir = graph->ir;
     BoneIrCallableId callee = call->as.call.callable;
-    if (callee >= ir->callable_count) return false;
+    if (callee >= ir->callable_count) return;
     BoneIrSlice parameters = ir->callables[callee].parameters;
     for (size_t index = 0; index < call->as.call.operands.count; ++index) {
         const BoneIrOperand *operand = &ir->operands[call->as.call.operands.offset + index];
         if (operand->formal >= parameters.count) continue;
         BoneIrLocalId parameter = ir->roots[parameters.offset + operand->formal];
         if (open_row(ir, ir->locals[parameter].type, callee)
-            && !known_callback(graph, operand->value)) return true;
+            && !known_callback(graph, operand->value)) {
+            add_value_call(graph, ir->expressions[operand->value].type);
+        }
     }
-    return false;
 }
 
 static void collect(void *context, BoneIrExpressionId id) {
@@ -290,8 +446,8 @@ static void collect(void *context, BoneIrExpressionId id) {
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->kind == BONE_IR_EXPR_LAMBDA) {
         /* The lambda's body is part of the function that creates it, and a
-           call through a function value may run it. */
-        graph->named[graph->from] = true;
+           call through a function value of a matching type may run it. */
+        add_holder(graph, graph->from, expression->type);
         BoneIrCallableId lambda = expression->as.lambda.callable;
         if (lambda < ir->callable_count) {
             BoneIrSlice outer = expression->as.lambda.captures;
@@ -308,7 +464,7 @@ static void collect(void *context, BoneIrExpressionId id) {
     BoneIrCallableId named = named_function(ir, expression);
     if (named != BONE_IR_NONE) {
         /* The callee of a direct call is not visited: this is a value. */
-        if (named < ir->callable_count) graph->named[named] = true;
+        add_holder(graph, named, expression->type);
         add_edge(graph, named, BONE_IR_NONE);
         return;
     }
@@ -316,13 +472,18 @@ static void collect(void *context, BoneIrExpressionId id) {
     switch (expression->as.call.kind) {
         case BONE_IR_CALL_FUNCTION:
             add_edge(graph, expression->as.call.callable, id);
-            if (passes_unknown_value(graph, expression)) graph->calls_value = true;
+            passes_unknown_value(graph, expression);
             break;
-        case BONE_IR_CALL_CALLBACK:
-            if (!open_row(ir, ir->expressions[expression->as.call.callee].type, graph->from)) {
-                graph->calls_value = true;
+        case BONE_IR_CALL_CALLBACK: {
+            /* A lambda the name is known to hold: its edges are this
+               function's already. */
+            BoneIrExpressionId callee = expression->as.call.callee;
+            if (known_lambda(graph, callee)) break;
+            if (!open_row(ir, ir->expressions[callee].type, graph->from)) {
+                add_value_call(graph, ir->expressions[callee].type);
             }
             break;
+        }
         case BONE_IR_CALL_CAPABILITY: {
             /* The operation itself, or through an interface: every
                capability's operation that implements it. */
@@ -1135,14 +1296,12 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     if (count == 0) return true;
     BoneIrExpressionId *initializers = malloc((ir->local_count + 1) * sizeof(*initializers));
     BoneIrLocalId *copies = malloc((ir->local_count + 1) * sizeof(*copies));
-    Graph graph = {
-        .ir = ir, .named = calloc(count, sizeof(bool)), .initializers = initializers,
-        .copies = copies,
-    };
-    bool *calls_value = calloc(count, sizeof(bool));
-    if (graph.named == NULL || calls_value == NULL || initializers == NULL || copies == NULL) {
-        free(graph.named);
-        free(calls_value);
+    Graph graph = {.ir = ir, .initializers = initializers, .copies = copies};
+    /* Per callable, whether a call through a value already reached it from
+       the body, and from a contract, of the callable being linked. */
+    bool *reached = calloc(2 * count, sizeof(bool));
+    if (reached == NULL || initializers == NULL || copies == NULL) {
+        free(reached);
         free(initializers);
         free(copies);
         return false;
@@ -1162,7 +1321,6 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         /* A lambda's body is walked with the function that contains it. */
         if (ir->callables[callable].kind == BONE_IR_CALLABLE_LAMBDA) continue;
         graph.from = callable;
-        graph.calls_value = false;
         if (!walk(ir, ir->callables[callable].body, collect, &graph)) graph.failed = true;
         graph.in_contract = true;
         BoneIrSlice contracts = ir->callables[callable].contracts;
@@ -1177,16 +1335,27 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
             }
         }
         graph.in_contract = false;
-        calls_value[callable] = graph.calls_value;
     }
-    for (BoneIrCallableId callable = 0; callable < count && !graph.failed; ++callable) {
-        if (!calls_value[callable]) continue;
-        graph.from = callable;
-        for (BoneIrCallableId target = 0; target < count; ++target) {
-            if (graph.named[target]) add_edge(&graph, target, BONE_IR_NONE);
+    /* The value calls were recorded callable by callable. */
+    for (size_t call = 0; call < graph.value_call_count && !graph.failed; ++call) {
+        const ValueCall *value_call = &graph.value_calls[call];
+        if (call == 0 || graph.value_calls[call - 1].from != value_call->from) {
+            memset(reached, 0, 2 * count * sizeof(*reached));
+        }
+        graph.from = value_call->from;
+        graph.in_contract = value_call->contract;
+        for (size_t holder = 0; holder < graph.holder_count; ++holder) {
+            BoneIrCallableId target = graph.holders[holder].callable;
+            bool *seen = &reached[(value_call->contract ? count : 0) + target];
+            if (*seen || !types_match(ir, value_call->type, graph.holders[holder].type)) continue;
+            *seen = true;
+            add_edge(&graph, target, BONE_IR_NONE);
         }
     }
-    free(calls_value);
+    graph.in_contract = false;
+    free(reached);
+    free(graph.holders);
+    free(graph.value_calls);
     free(initializers);
     free(copies);
     size_t *first = calloc(count + 2, sizeof(*first));
@@ -1269,7 +1438,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
                 if (diverges(ir, callable) || (measured && !through_contract)) continue;
                 if (choice == CHOICE_LIMIT) {
                     /* Not a verdict on the program: the compiler gave up. */
-                    if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006",
+                    if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-007",
                         BONE_SEVERITY_ERROR, callable->span,
                         "deciding whether this cycle recurses only on parts of a parameter "
                         "exceeds the compiler limit of %d search steps", SEARCH_LIMIT)) {
@@ -1289,7 +1458,6 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         }
     }
     free(graph.edges);
-    free(graph.named);
     free(first);
     free(index);
     free(low);

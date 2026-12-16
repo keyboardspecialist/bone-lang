@@ -15,7 +15,7 @@
  * capability is data like any other. And the places passed to one call must
  * not overlap when one of them is `inout`. An `inout` argument must be a
  * place; a `borrow` argument may be any value, and is a place the call takes
- * only when it is a place in a local.
+ * only when it is a place in a local that is not an element of a list or map.
  */
 
 typedef struct OwnershipLoop OwnershipLoop;
@@ -349,17 +349,16 @@ static bool begin_loan(Ownership *analysis, BoneIrExpressionId id,
     if (was_moved(analysis, moved, local)) {
         return used_after_move(analysis, local, expression->span);
     }
-    /* An element of a list or map is not a place a call can borrow: its
-       index would be evaluated for the call and again for the write-back. */
+    /* An element of a list or map cannot be passed `inout`: its index would
+       be evaluated for the call and again for the write-back. One passed by
+       `borrow` is copied, and never reaches here. */
     const BoneIrPlace *borrowed = expression_place(analysis->ir, id);
     for (size_t index = 0; index < borrowed->projections.count; ++index) {
         if (analysis->ir->projections[borrowed->projections.offset + index].kind
             == BONE_IR_PROJECTION_INDEX) {
             return ownership_error_code(analysis, expression->span, "BONE-OWNERSHIP-004",
-                access == BONE_ACCESS_EXCLUSIVE
-                    ? "an element of a list or map cannot be passed as inout: pass the "
-                        "list or map, or assign the element afterwards"
-                    : "an element of a list or map cannot be borrowed: pass it by value");
+                "an element of a list or map cannot be passed as inout: pass the "
+                "list or map, or assign the element afterwards");
         }
     }
     BoneAccessMode source = analysis->ir->locals[local].access;
@@ -617,11 +616,25 @@ static bool analyze_arms(Ownership *analysis, const BoneIrExpression *expression
     return valid;
 }
 
+/* Whether a `borrow` argument or receiver is a place the call takes: a
+   place in a local that is not, at any depth, an element of a list or map.
+   An element is copied, as a value that is not a place is (specification,
+   Parameter modes). */
+static bool borrowed_place(const BoneIr *ir, BoneIrExpressionId id) {
+    if (!local_place(ir, id, NULL)) return false;
+    const BoneIrPlace *place = expression_place(ir, id);
+    for (size_t index = 0; index < place->projections.count; ++index) {
+        if (ir->projections[place->projections.offset + index].kind
+            == BONE_IR_PROJECTION_INDEX) return false;
+    }
+    return true;
+}
+
 /* Whether the call takes the argument's place: it is `inout`, or `borrow`
-   and a place in a local. */
+   and a place borrowed_place accepts. */
 static bool loaned_operand(const BoneIr *ir, const BoneIrOperand *operand) {
     return operand->access == BONE_ACCESS_EXCLUSIVE
-        || (operand->access == BONE_ACCESS_SHARED && local_place(ir, operand->value, NULL));
+        || (operand->access == BONE_ACCESS_SHARED && borrowed_place(ir, operand->value));
 }
 
 /*
@@ -639,13 +652,14 @@ static bool analyze_call(Ownership *analysis, const BoneIrExpression *expression
         && ir->expressions[expression->as.call.callee].kind == BONE_IR_EXPR_BOUND_OPERATION;
     BoneIrExpressionId operation_receiver = direct_operation
         ? ir->expressions[expression->as.call.callee].as.operation.receiver : BONE_IR_NONE;
-    /* A receiver or argument taken by `borrow` that is not a place in a local
-       is a value, evaluated with the arguments passed by value. */
-    bool loaned_operation = direct_operation && local_place(ir, operation_receiver, NULL);
+    /* A receiver or argument taken by `borrow` that is not a place in a local,
+       or is an element of a list or map, is a value, evaluated with the
+       arguments passed by value. */
+    bool loaned_operation = direct_operation && borrowed_place(ir, operation_receiver);
     bool loaned_receiver = expression->as.call.kind == BONE_IR_CALL_METHOD
         && expression->as.call.receiver_access != BONE_ACCESS_OWNED
         && (expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE
-            || local_place(ir, expression->as.call.receiver, NULL));
+            || borrowed_place(ir, expression->as.call.receiver));
     if (loaned_operation && !begin_loan(analysis, operation_receiver, moved,
             expression->as.call.kind == BONE_IR_CALL_CAPABILITY
                 ? expression->as.call.receiver_access : BONE_ACCESS_SHARED)) return false;

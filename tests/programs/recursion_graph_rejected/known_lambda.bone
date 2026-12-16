@@ -1,0 +1,33 @@
+module programs.recursion_graph_rejected.known_lambda
+
+/// `step` is known to hold a lambda, so calling it gets the lambda's edges,
+/// which are `count`'s own: the lambda calls `count`, so `count` is
+/// recursive, and needs a measure.
+function count(n: Int64) -> Int64 effects { pure } {
+    let step = function(k: Int64) -> Int64 {
+        if k <= 0 {
+            0
+        } else {
+            1 + count(k - 1)
+        }
+    }
+    return step(n)
+}
+
+/// The same through a name a lambda captures from `step`.
+function count_captured(n: Int64) -> Int64 effects { pure } {
+    let step = function(k: Int64) -> Int64 {
+        if k <= 0 {
+            0
+        } else {
+            1 + count_captured(k - 1)
+        }
+    }
+    let twice = function(k: Int64) -> Int64 { step(k) + step(k) }
+    return twice(n)
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return count(3) + count_captured(2)
+}

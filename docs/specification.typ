@@ -1257,7 +1257,7 @@ Assignment targets a _place_: a `var` local or an `inout` parameter, or a path o
 
 *Evaluation order.* In `p = e`, the index expressions of `p` are evaluated first, from left to right, then `e`; then the place is checked (list bounds; map keys on the path) and written. In `p op= e`, the index expressions are evaluated, the place is read (bounds checked), then `e` is evaluated, and the place is written (bounds checked again). `p op= e` therefore means `p = p op e` with `p` read before `e` runs: if `e` itself changes `p`, the result is still the old `p` combined with `e`. A map place written with `=` inserts a missing key; every other step through a map needs the key to be present.
 
-An element of a list or map cannot be passed as an `inout` or `borrow` argument (`BONE-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. What else cannot be passed as `inout` is listed in @parameter-modes.
+An element of a list or map cannot be passed as an `inout` argument (`BONE-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. What else cannot be passed as `inout` is listed in @parameter-modes. An element passed as a `borrow` argument, or as a receiver a method takes by `borrow`, is copied, since `borrow` of data is the same as by value (@parameter-modes): the call does not take its place, so another argument of the call may change the list or map, and the callee receives the element as it was when the argument was evaluated. Decided by the owner on 2026-12-15.
 
 Record update, `p with { field = value }`, builds a new record equal to an existing one except for the named fields; it is the compact way for an `ensures` clause to say "everything else is unchanged" (@record-update).
 
@@ -1275,7 +1275,7 @@ Record update, `p with { field = value }`, builds a new record equal to an exist
 
 *What may be passed `inout`.* An `inout` argument, or the receiver of a method whose receiver is `inout`, MUST be a place that may be written: a `var` local or an `inout` parameter, or a path of record fields and tuple elements in one. Anything else is `BONE-OWNERSHIP-004`, and the message says which of these it is: an element of a list or map, at any depth of the path (its index would be evaluated for the call and again for the write-back); the `.value` of a distinct or refined value (@distinct); a name a lambda captures (@lambdas); a `let` binding or a name bound by a pattern, such as a loop variable; a by-value or `borrow` parameter; or a temporary value, such as a call's result or a literal. Decided by the owner on 2026-12-15.
 
-*The places a call takes.* A call evaluates its arguments from left to right; then it takes the places of its `inout` and `borrow` arguments and of an `inout` receiver, and runs. While the arguments are evaluated, any of them may read a place the call takes, wherever the `inout` argument is written: in `report(inout p, found(code, current(p), message))`, `found` receives the token `p` holds before the call. The read is a value (@value-semantics); nothing the callee does to `p` reaches it. A call inside an argument may also borrow the place, which reads it. A lambda written as an argument may capture the local, and receives the same value. An argument MUST NOT change or move a place the call takes: passing an overlapping place `inout` to a call inside an argument, as in `put(inout p, bump(inout p))` or `put(bump(inout p), inout p)`, is `BONE-OWNERSHIP-002`; assigning to an overlapping place inside an argument, or moving a capability out of it, is `BONE-OWNERSHIP-003`. Decided by the owner on 2026-12-15.
+*The places a call takes.* A call evaluates its arguments from left to right; then it takes the places of its `inout` and `borrow` arguments and of an `inout` receiver, and runs. An argument passed `borrow` that is not a place, or is an element of a list or map, is a copy, and the call takes no place for it (@mutation). While the arguments are evaluated, any of them may read a place the call takes, wherever the `inout` argument is written: in `report(inout p, found(code, current(p), message))`, `found` receives the token `p` holds before the call. The read is a value (@value-semantics); nothing the callee does to `p` reaches it. A call inside an argument may also borrow the place, which reads it. A lambda written as an argument may capture the local, and receives the same value. An argument MUST NOT change or move a place the call takes: passing an overlapping place `inout` to a call inside an argument, as in `put(inout p, bump(inout p))` or `put(bump(inout p), inout p)`, is `BONE-OWNERSHIP-002`; assigning to an overlapping place inside an argument, or moving a capability out of it, is `BONE-OWNERSHIP-003`. Decided by the owner on 2026-12-15.
 
 Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not, and neither is `f(inout p, inout p.at)` or `f(inout p, borrow p)`. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-006`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry. Decided by the owner on 2026-12-15.
 
@@ -2096,14 +2096,19 @@ A function is _recursive_ when it lies on a cycle of calls. The compiler finds t
 - a call of a trait method through a type parameter: every implementation of that method;
 - a call of a capability operation that has a body, and a call through a capability interface: every operation of that name in the program's capabilities that implement the interface (@interfaces);
 - naming a function as a value;
+- a call through a name known to hold a lambda (below): the edges of that lambda's body, as if the body were called there;
 - a call through a function value whose type's row is the effect-row parameter of the function making the call (an _open callback_): no edge, but see below;
-- any other call through a function value: every function the program names as a value, and every function that contains a lambda.
+- any other call through a function value: every function the program names as a value, and every function that contains a lambda, whose type matches the type of the value called (below).
 
 So a function that passes itself, or anything that calls it, as a value is recursive even when no call names it directly.
 
 *Lambdas.* A lambda (@lambdas) belongs to the function whose body contains it. The calls a lambda makes, the functions it names and the lambdas inside it are edges of that function, and a lambda is never itself on a cycle. A call made from a lambda's body is measured as a call from that function, with the measure the function had when it evaluated the lambda expression. The lambda carries that measure with its captured values. So a measured function that passes a lambda calling itself to `map` needs no other measure. Decided by the owner on 2026-12-14.
 
-*Open callbacks.* An open callback can only hold a value that the caller passed in, or a lambda the function created itself. So the edge for calling it is placed where the value is chosen. A function that passes, for a parameter whose type's row is the callee's effect-row parameter, a value that is not the name of a function, a lambda, a `let` bound to one of those, or an open callback of its own, gets the edges of a call through a function value. Higher-order functions written with `<effects E>` are therefore not recursive merely because the callbacks given to them call them again. Decided by the owner on 2026-12-14.
+*Names known to hold a lambda.* A name is _known to hold a lambda_ when a `let` binds it to a lambda, or when a lambda captures it from a name known to hold a lambda: a capture is an immutable copy (@lambdas), so it holds the same lambda. Calling such a name runs that lambda's body, so the call gets that lambda's edges and no others. The name is visible only in the function that contains the lambda, whose edges the lambda's already are, so the call adds no edge. Decided by the owner on 2026-12-15.
+
+*Matching types.* A call through any other function value can run only a function or lambda that was stored in a value of the called value's type, and a value of a function type holds only what is assignable to that type: the same number of parameters, each with the same mode and an equal type, and an equal result type; the row may be smaller. So the edges go only to the functions whose type matches. The type of a function named as a value, and of a lambda, is its parameters with their modes, its result type and its row. A function type _matches_ another when they have the same number of parameters, each parameter has the same mode in both, and the parameter types and the result types match in turn. Two other types match when they are the same type, or have the same constructor (the same declared type, or both tuples of the same length) and arguments that match in turn. A type parameter, `Self` and `Never` match any type, on either side: a lambda in a generic function may be called through a value whose type has the type argument in place of the parameter, and a function whose result is `Never` may be stored where any result is expected. Effect rows are not compared, so no edge depends on which effects, or which capabilities' effects, a row names. Matching keeps every edge a real call can follow, because whatever a value holds was assignable to its type where it was stored. Decided by the owner on 2026-12-15.
+
+*Open callbacks.* An open callback can only hold a value that the caller passed in, or a lambda the function created itself. So the edge for calling it is placed where the value is chosen. A function that passes, for a parameter whose type's row is the callee's effect-row parameter, a value that is not the name of a function, a lambda, a `let` bound to the name of a function or a name a lambda captures from such a `let`, a name known to hold a lambda, or an open callback of its own, gets the edges of a call through a function value of the type of the value it passes. Higher-order functions written with `<effects E>` are therefore not recursive merely because the callbacks given to them call them again. Decided by the owner on 2026-12-14.
 
 Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`BONE-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. A method of an `implementation` and a capability operation with a body declare one in the same place, and the same rules apply to them (@abstraction-contracts).
 
@@ -2176,6 +2181,8 @@ function statement_size(statement: Statement) -> Int64 effects { pure } {
 ```
 
 `field_value` is a helper: `value` is a strict part of `field`, and `Expr.name(field.name)` is a one-field variant around one, so each result is a part of `field`. A call `field_value(f)` with `f` an element of a list the caller was passed is a strict part. `Expr.block(body)` is a part of `statement`, since `body` is a strict part of it, and `expression_size` passes `statement_size` a strict part again, so every cycle through the two passes a strict part.
+
+*The compiler's limit.* Choosing a parameter of each function on a cycle is a search whose length can grow exponentially with the cycle. The compiler stops it after 100,000 steps and reports each function on the cycle that would otherwise need a measure with `BONE-CONTRACT-007`. That is not a verdict on the program, which may recurse only on parts of a parameter: it says the compiler's limit was reached. A measure or `diverge` on each function of the cycle avoids the search. Decided by the owner on 2026-12-15.
 
 *A cycle through a contract.* A measure does not bound a call that a contract makes, since measures are compared only for calls from bodies. A function's own `decreases` measure counts as one of its contracts here: the calls made while it is evaluated are not compared either. Decided by the owner on 2026-12-15. So when a contract calls back into a cycle its function is on, the cycle must recurse only on parts of a parameter (`BONE-CONTRACT-006`). A contract cannot call a function that may `diverge`.
 
@@ -3882,6 +3889,10 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Contract clauses, refinements and the bodies of quantifiers reject one list of statements, `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`, as `BONE-PARSE-022`, decided by the owner on 2026-12-15: `continue` in the body of a quantifier was `BONE-PARSE-001`, `return` in a contract clause `BONE-CONTRACT-002`, and `unreachable` and `require` there, `BONE-PARSE-022` before, now reach the contract checks (@purity).
 - `BONE-OWNERSHIP-004` reports only an argument passed `inout` that is not a place that may be written, and says which kind it is; moving a capability out of a `borrow` or `inout` parameter is `BONE-OWNERSHIP-006` (@parameter-modes).
 
+- An element of a list or map may be passed as a `borrow` argument or receiver, and is copied; it was `BONE-OWNERSHIP-004` (@mutation).
+- A call through a name known to hold a lambda gets only that lambda's edges in the recursion check, and any other call through a function value only edges to the functions whose type matches the value's; a program that calls a lambda it bound to a `let` no longer needs `diverge` (@recursion).
+- The recursion check reports reaching its search limit as `BONE-CONTRACT-007`, which `BONE-CONTRACT-006` reported (@recursion).
+
 == Removed
 
 - `handle … with` handlers, replaced by passing a capability that implements the same interface (@removed-forms).
@@ -3973,7 +3984,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-TYPE-038`], [A list or map written or matched as a record.]),
     ([`BONE-TYPE-041`], [An element of a bytes literal, or of `p += [...]` on bytes, that is not an `Int64`, a constant outside 0 to 255, or a character literal of 128 or more.]),
     ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
-    ([`BONE-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
+    ([`BONE-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout`, or the `.value` of a distinct or refined value passed as `inout`. No longer: an element passed as `borrow`, which is copied (decided by the owner on 2026-12-15).]),
     ([`BONE-CONTRACT-003`], [Also: `old(…)` that mentions a name the contract binds outside it, such as a quantifier's.]),
     ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [A list or bytes index outside `0 .. length - 1` (runtime).]),
     ([`BONE-RUNTIME-BYTE-OUT-OF-RANGE`], [A byte outside 0 to 255 in a bytes literal or append (runtime).]),
@@ -4047,6 +4058,16 @@ Predicates and the arguments a call takes `inout` (decided by the owner on 2026-
     ([`BONE-OWNERSHIP-006`], [A capability or bound capability operation moved out of a `borrow` or `inout` parameter.]),
     ([`BONE-PARSE-001`], [No longer: a `break` or `continue` outside a loop that is already `BONE-PARSE-022`, in a contract clause or the body of a quantifier.]),
     ([`BONE-PARSE-022`], [One of the statements the parser rejects in a predicate, `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`, in a contract clause, a refinement predicate or its error, or the body of a quantifier, at any depth outside a lambda (@purity). No longer: `unreachable` and `require` in a contract clause or refinement, which are `BONE-CONTRACT-002`.]),
+  ),
+)
+
+Reaching a limit of the compiler has a code of its own in each area, as `BONE-RESOLVE-004`, `BONE-EFFECT-004` and `BONE-CONTRACT-004` do for the depth of an expression. The recursion check (decided by the owner on 2026-12-15) has this code:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-CONTRACT-007`], [The search for a parameter of each function on a cycle that recursion passes only parts of exceeded the compiler's limit of 100,000 steps (@recursion). `BONE-CONTRACT-006` no longer reports it.]),
   ),
 )
 

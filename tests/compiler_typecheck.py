@@ -384,9 +384,9 @@ def compare_effects(label, kind, units, bone, c, listing):
 
 
 # The contract checks (src/contract.c) run once the effects check. Later
-# phases report BONE-CONTRACT-006 too, for recursion (src/ir_recursion.c).
-LATER_CONTRACT_006 = ("a function that a contract calls back into", "a recursive function needs 'decreases'",
-                      "deciding whether this cycle recurses")
+# phases report BONE-CONTRACT-006 too, for recursion (src/ir_recursion.c),
+# and BONE-CONTRACT-007 when its search reaches the compiler's limit.
+LATER_CONTRACT_006 = ("a function that a contract calls back into", "a recursive function needs 'decreases'")
 
 
 def contracts_in_c(output):
@@ -398,7 +398,7 @@ def contracts_in_c(output):
         return None
     data = json.loads(output.decode().splitlines()[0])
     return [resolver.describe(d) for d in data if d["severity"] == "error" and d["code"].startswith("BONE-CONTRACT-")
-            and not d["message"].startswith(LATER_CONTRACT_006)]
+            and d["code"] != "BONE-CONTRACT-007" and not d["message"].startswith(LATER_CONTRACT_006)]
 
 
 def compare_contracts(label, kind, units, bone, c):
@@ -427,14 +427,14 @@ def compare_contracts(label, kind, units, bone, c):
 
 # What IR lowering (src/ir.c) checks once the contracts check: values dropped
 # in statement position, ownership (src/ownership.c), then recursion
-# (src/ir_recursion.c), whose BONE-CONTRACT-006 errors have these messages.
-RECURSION_006 = ("a recursive function needs 'decreases'", "a function that a contract calls back into",
-                 "deciding whether this cycle recurses")
+# (src/ir_recursion.c), whose BONE-CONTRACT-006 errors have these messages,
+# and BONE-CONTRACT-007 when its search reaches the compiler's limit.
+RECURSION_006 = ("a recursive function needs 'decreases'", "a function that a contract calls back into")
 
 
 def from_lowering(diagnostic):
     code = diagnostic["code"]
-    return (code == "BONE-TYPE-043" or code.startswith("BONE-OWNERSHIP-")
+    return (code == "BONE-TYPE-043" or code.startswith("BONE-OWNERSHIP-") or code == "BONE-CONTRACT-007"
             or (code == "BONE-CONTRACT-006" and diagnostic["message"].startswith(RECURSION_006)))
 
 
@@ -468,7 +468,8 @@ def compare_ownership(label, kind, units, bone, c):
             failures.append(f"{label} {unit}: ownership\n  C: {errors!r:.3000}\n  Bone: {found!r:.3000}")
         elif errors:
             counts["rejected alike"] += 1
-            counts["recursion alike"] += any("BONE-CONTRACT-006" in error for error in errors)
+            counts["recursion alike"] += any("BONE-CONTRACT-006" in error or "BONE-CONTRACT-007" in error
+                                            for error in errors)
         else:
             counts["accepted alike"] += 1
     print(f"{label} {kind}: {counts['checked']} units whose contracts check, "

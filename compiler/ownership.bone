@@ -10,8 +10,9 @@ use types.{Ty, nominal_declaration}
 // check. Data is copied; capabilities, the values that hold one in a field,
 // and operations bound to a capability are move-only, so a local holding
 // one cannot be used once it was moved. And the places one call takes,
-// its `inout` arguments and its `borrow` arguments that are places, must
-// not overlap. The C checker stops at its first error, and so does this one.
+// its `inout` arguments and its `borrow` arguments that are places other
+// than elements of lists and maps, must not overlap. The C checker stops at
+// its first error, and so does this one.
 
 /// A step from a place to a part of it: a field of a record, an element
 /// of a tuple, an element of a list or a map (`base[index]`), or the
@@ -291,12 +292,10 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
         used_after_move(c, inout o, local, start)
         return
     }
+    // An element passed by `borrow` is copied, and never reaches here.
     if any step in steps { step is element } {
-        own_error(inout o, start, "BONE-OWNERSHIP-004", if mode == Mode.exclusive {
-            "an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards"
-        } else {
-            "an element of a list or map cannot be borrowed: pass it by value"
-        })
+        own_error(inout o, start, "BONE-OWNERSHIP-004",
+            "an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards")
         return
     }
     let root = c.resolution.locals[local]
@@ -510,18 +509,36 @@ function own_receiver(c: Checker, o: inout Own, callee: Expr) -> () effects { pu
     }
 }
 
+/// Whether a `borrow` argument or receiver is a place the call takes
+/// (`borrowed_place`): a place in a local that is not, at any depth, an
+/// element of a list or map. An element is copied, as a value that is not a
+/// place is.
+function borrowed_place(c: Checker, value: Expr) -> Bool effects { pure } {
+    let some((_, steps)) = place_of(c, value) else { return false }
+    return !any step in steps { step is element }
+}
+
 /// Whether a call takes the argument's place: it is `inout`, or `borrow`
-/// and a place in a local (`loaned_operand`).
+/// and a place borrowed_place accepts (`loaned_operand`).
 function loaned_argument(c: Checker, mode: Mode, value: Expr) -> Bool effects { pure } {
-    return mode == Mode.exclusive || (mode == Mode.shared && place_of(c, value) is some(_))
+    return mode == Mode.exclusive || (mode == Mode.shared && borrowed_place(c, value))
+}
+
+/// Whether a receiver taken by `borrow` is a place the call takes.
+function borrowed_receiver(c: Checker, callee: Expr) -> Bool effects { pure } {
+    return match callee {
+        parenthesized(_, inner) => borrowed_receiver(c, inner)
+        field(_, base, _) => borrowed_place(c, base)
+        _ => false
+    }
 }
 
 /// A call (`analyze_call`): it evaluates its arguments, then takes the
 /// places of its `inout` and `borrow` arguments and receiver. The other
 /// arguments may read those places but not change or move them, wherever
 /// they are written: so the loans begin first. A receiver or argument taken
-/// by `borrow` that is not a place in a local is a value, evaluated with the
-/// arguments passed by value.
+/// by `borrow` that is not a place in a local, or is an element of a list or
+/// map, is a value, evaluated with the arguments passed by value.
 function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
     let call(_, callee, arguments, _) = expression else { return }
     let shape = shape_of(c, o.rows, expression)
@@ -529,9 +546,9 @@ function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
     let enclosing = o.call_loans
     o.call_loans = loan_base
     let direct = (shape.kind == 1 || shape.kind == 2) && shape.bound
-    let loaned_operation = direct && receiver_is_place(c, callee)
+    let loaned_operation = direct && borrowed_receiver(c, callee)
     let loaned_receiver = shape.kind == 3 && shape.receiver_mode != Mode.owned
-        && (shape.receiver_mode == Mode.exclusive || receiver_is_place(c, callee))
+        && (shape.receiver_mode == Mode.exclusive || borrowed_receiver(c, callee))
     if loaned_operation { loan_receiver(c, inout o, callee, if shape.kind == 2 { shape.receiver_mode } else { Mode.shared }) }
     if loaned_receiver { loan_receiver(c, inout o, callee, shape.receiver_mode) }
     for position in shape.order {

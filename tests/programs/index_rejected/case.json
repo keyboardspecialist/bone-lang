@@ -114,13 +114,6 @@
       "stderr": "index_rejected/element_field_as_inout.bone:10:16: error[BONE-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
     },
     {
-      "name": "element_as_borrow",
-      "program": "element_as_borrow.bone",
-      "status": 1,
-      "stdout": "",
-      "stderr": "index_rejected/element_as_borrow.bone:8:17: error[BONE-OWNERSHIP-004]: an element of a list or map cannot be borrowed: pass it by value\n"
-    },
-    {
       "name": "two_indexes",
       "program": "two_indexes.bone",
       "status": 1,
