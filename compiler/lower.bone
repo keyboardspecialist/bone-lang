@@ -17,6 +17,7 @@ use ir.{
     IrLocalKind,
     IrType,
     IrVariant,
+    Snapshot,
     intern,
 }
 use load.{Build, Located}
@@ -54,6 +55,10 @@ record IrBuilder {
     instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,
     /// The source being lowered.
     source: Int64,
+    /// The callable whose body or contract is being lowered.
+    callable: Int64,
+    /// The snapshots of the obligation being lowered.
+    snapshots: List<Snapshot>,
 }
 
 /// The IR of a build that resolved without errors, or none when a check
@@ -115,6 +120,8 @@ effects { pure }
         rows,
         instantiations,
         source = 0,
+        callable = -1,
+        snapshots = [],
     }
     aggregate(c, inout l)
     generic_tables(c, inout l)
@@ -122,6 +129,8 @@ effects { pure }
     local_table(c, inout l)
     definition_table(c, inout l)
     callable_table(inout c, inout l, recursion)
+    lower_bodies(inout c, inout l)
+    lower_contracts(inout c, inout l)
     return l.ir
 }
 
@@ -186,6 +195,11 @@ function type_depth() -> Int64 effects { pure } { return 1000000 }
 /// The IR type of a checked type; -1 for a type the IR has none for.
 function ir_type(c: Checker, l: inout IrBuilder, ty: Ty) -> Int64 effects { pure } {
     return type_within(c, inout l, ty, type_depth())
+}
+
+/// The effects of a function type's row.
+function type_row_effects(c: Checker, l: inout IrBuilder, atoms: List<Atom>) -> List<IrEffect> effects { pure } {
+    return row_within(c, inout l, atoms, type_depth())
 }
 
 /// The effects of a row the effect checker found.
