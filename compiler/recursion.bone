@@ -1643,9 +1643,65 @@ function lambda_cycles(g: Graph) -> List<Bool> effects { pure } {
     return found
 }
 
+/// What the IR keeps of the recursion check: the callables as it made
+/// them, and per callable its cycle (0 when it is not recursive), the
+/// lambdas of its cycle it may be entered on top of, in increasing order,
+/// and whether it lies on a cycle of lambdas alone (`lambda_predecessors`).
+record Recursion {
+    callables: List<Callable>,
+    items: Map<Int64, Int64>,
+    members: Map<(Int64, Int64), Int64>,
+    cycles: List<Int64>,
+    predecessors: List<List<Int64>>,
+    reenters: List<Bool>,
+}
+
 /// The recursion errors (`bone_ir_check_recursion`), by cycle in the order
 /// the components are numbered, and by callable in order inside one.
 function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
+    return recursion_of(inout c, rows).0
+}
+
+/// For each lambda on a cycle, the lambdas of its cycle from which a path of
+/// edges from a lambda to a lambda reaches it, found by a walk back.
+function predecessors_of(g: Graph, cycles: List<Int64>) -> List<List<Int64>> effects { pure } {
+    let nodes = length(g.callables)
+    var incoming: List<List<Int64>> = []
+    for _ in 0 .. nodes { incoming += [[]] }
+    for edge in g.edges {
+        if edge.from >= nodes || edge.to >= nodes { continue }
+        if g.callables[edge.from].kind == 2 && g.callables[edge.to].kind == 2 && cycles[edge.from] != 0
+            && cycles[edge.from] == cycles[edge.to] {
+                incoming[edge.to] += [edge.from]
+            }
+    }
+    var found: List<List<Int64>> = []
+    for lambda in 0 .. nodes {
+        if g.callables[lambda].kind != 2 || cycles[lambda] == 0 {
+            found += [[]]
+            continue
+        }
+        var seen: Map<Int64, ()> = [:]
+        var queue = [lambda]
+        var head = 0
+        var reached: List<Int64> = []
+        while head < length(queue) decreases { 2 * nodes + 2 - head - length(queue) } {
+            let node = queue[head]
+            head += 1
+            for from in incoming[node] {
+                if get(seen, from) is some(_) { continue }
+                seen[from] = ()
+                if from != lambda { queue += [from] }
+                reached += [from]
+            }
+        }
+        found += [sort_by(reached, function(a: Int64, b: Int64) -> Bool effects { pure } { a < b })]
+    }
+    return found
+}
+
+/// The recursion errors and what the IR keeps of the check.
+function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion) effects { pure } {
     let (made, items, members) = callables_of(c, rows)
     var callables = made
     // A capability operation's type as a value.
@@ -1784,6 +1840,13 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         if component[edge.from] == component[edge.to] { cyclic[component[edge.from]] = true }
     }
     let lambda_only = lambda_cycles(g)
+    var cycles: List<Int64> = []
+    for node in 0 .. length(callables) { cycles += [if cyclic[component[node]] { component[node] } else { 0 }] }
+    var reenters: List<Bool> = []
+    for node in 0 .. length(callables) { reenters += [callables[node].kind == 2 && cycles[node] != 0 && lambda_only[node]] }
+    let recursion = Recursion {
+        callables, items, members, cycles, predecessors = predecessors_of(g, cycles), reenters,
+    }
     var reported: Map<Int64, ()> = [:]
     var reported_types: Map<Int64, ()> = [:]
     var found: List<Located> = []
@@ -1896,5 +1959,5 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             }]
         }
     }
-    return found
+    return (found, recursion)
 }

@@ -106,6 +106,7 @@ set(BONE_COMPILER_SOURCES
     src/ir.c
     src/ir_recursion.c
     src/ir_writes.c
+    src/ir_text.c
     src/interpreter.c
     src/interpreter_data.c
     src/lexer.c

@@ -176,6 +176,10 @@ record Checker {
     /// body can run again (`reachable_backedge`), and the declaration, the
     /// operation and the method it is written in.
     loop_facts: Map<(Int64, Int64), (Bool, (Int64, Int64, Int64))>,
+    /// The type each pattern matches, by its key, whether it tests the
+    /// type alone, and whether it is a `recover` arm's for the call's result
+    /// (`pattern_types`, `pattern_type_tests`, `pattern_results`).
+    patterns: Map<(Int64, Int64, Int64), (Ty, Bool, Bool)>,
 }
 
 /// The text of span in the source being checked.
@@ -608,6 +612,7 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         call_arguments = [:],
         coercions = [],
         loop_facts = [:],
+        patterns = [:],
     }
     for index in 0 .. count {
         if in_prelude(c, index) && !entries[index].declared.lambda {

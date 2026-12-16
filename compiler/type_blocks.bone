@@ -427,6 +427,8 @@ function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: I
         report(inout c, pattern_span(pattern).start, "BONE-MATCH-002", "pattern structure exceeds the semantic limit of 64")
         return false
     }
+    let span = pattern_span(pattern)
+    c.patterns[(c.source, span.start, span.end)] = (expected, false, false)
     let bytes = source_bytes(c)
     return match pattern {
         wildcard(_) | error(_) => true
@@ -574,7 +576,10 @@ function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: I
                     written_in(inout c, c.entries[definition].declared.source, declared_fields[found].written))
                 valid = match field.pattern {
                     some(inner) => pattern_type(inout c, inner, child_type, depth + 1)
-                    none => binding_pattern(inout c, field.name, field.name, false, child_type)
+                    none => {
+                        c.patterns[(c.source, field.name.start, field.name.end)] = (child_type, false, false)
+                        binding_pattern(inout c, field.name, field.name, false, child_type)
+                    }
                 } && valid
             }
             valid
@@ -826,6 +831,9 @@ effects { pure }
                     poison(inout c, pattern, 0)
                     return (-1, false)
                 }
+                c.patterns[(c.source, span.start, span.end)] = (result, false, true)
+            } else {
+                c.patterns[(c.source, span.start, span.end)] = (result, true, true)
             }
             return (-1, true)
         }
@@ -840,7 +848,10 @@ effects { pure }
         return (-1, false)
     }
     if candidates == 1 {
-        if type_test { return (found, false) }
+        if type_test {
+            c.patterns[(c.source, span.start, span.end)] = (errors[found], true, false)
+            return (found, false)
+        }
         if pattern_type(inout c, pattern, errors[found], 0) { return (found, false) }
         poison(inout c, pattern, 0)
         return (-1, false)

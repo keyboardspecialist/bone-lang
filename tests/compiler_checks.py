@@ -23,9 +23,13 @@ compiler/ and through `bone check`, in these trees:
                 type checker
 
 compiler_resolver.py says what the resolver's comparison requires, and
-compiler_typecheck.py the type checker's; their lines and failures are
-prefixed `resolver:`, `types:`, `effects:`, `contracts:` and
-`ownership:`. The compiler runs from --module, a module `bone build` made
+compiler_typecheck.py the type checker's, compiler_ir.py the IR's and
+compiler_description.py the program description's; their lines and
+failures are prefixed `resolver:`, `types:`, `effects:`, `contracts:`,
+`ownership:`, `ir:` and `description:`. The descriptions are compared,
+on the corpus tree, only with --module, which needs the C compiler's
+WebAssembly back end: each unit `bone build` builds against the Bone
+compiler's encoding. The compiler runs from --module, a module `bone build` made
 of compiler/, else in the interpreter; with many units to each run and the
 runs and `bone check` in parallel.
 """
@@ -41,18 +45,22 @@ import tempfile
 import time
 
 import bone_runs
+import compiler_description as description
+import compiler_ir as ir
 import compiler_resolver as resolver
 import compiler_typecheck as typecheck
 
 ROOT = resolver.ROOT
+# The unit whose IR is compared with the prelude's records too.
+PRELUDE_UNIT = "tests/programs/arith_add"
 
 # Each tree: its label, how its files are altered, the compiler's options
 # for its files and its packages, and the comparisons made on it. The
 # compiler prints the resolver's verdict before the type checker's, so a
 # `--types` run serves both.
 TREES = [
-    ("corpus", None, ["--ownership"], ["--references", "--typed", "--ownership"],
-     ("resolver", "types", "effects", "contracts", "ownership")),
+    ("corpus", None, ["--ownership", "--ir"], ["--references", "--typed", "--ownership", "--ir"],
+     ("resolver", "types", "effects", "contracts", "ownership", "ir")),
     ("unimported", resolver.without_import, ["--types"], ["--types"], ("resolver", "types")),
     ("doubled", resolver.doubled, ["--resolve"], ["--resolve"], ("resolver",)),
     ("retyped", typecheck.retyped, ["--types"], ["--types"], ("types",)),
@@ -89,11 +97,13 @@ def in_bone(program, root, option, units):
     return sections(output), time.monotonic() - start
 
 
-def in_c(bone, root, unit, listing):
+def in_c(bone, root, unit, listing, lowered, described):
     """What the C compiler makes of unit below root, reduced to what the
-    comparisons need: for the resolver, for the type checker, and with
-    listing, when it checks the unit without errors, the references and
-    types `bone inspect` lists."""
+    comparisons need: for the resolver, for the type checker, with listing,
+    when it checks the unit without errors, the references and types `bone
+    inspect` lists, with lowered its IR (see compiler_ir.py), and with
+    described the description of the module `bone build` makes of it (see
+    compiler_description.py)."""
     done = subprocess.run([bone, "check", "--diagnostic-format=json", unit], capture_output=True, cwd=root)
     result = {"resolver": resolver.in_c(done.stdout, done.returncode),
               "types": typecheck.in_c(done.stdout, done.returncode),
@@ -105,6 +115,10 @@ def in_c(bone, root, unit, listing):
         result["references"] = resolver.inspected(artifacts)
         result["typed"] = typecheck.inspected(artifacts)
         result["rows"] = typecheck.effect_rows(artifacts)
+    if lowered and done.returncode == 0:
+        result["ir"] = ir.in_c(bone, root, unit)
+    if described and done.returncode == 0:
+        result["description"] = description.in_c(bone, root, unit)
     return result
 
 
@@ -119,9 +133,17 @@ def main():
     print("wasm module" if options.module else "interpreter")
     started = time.monotonic()
 
+    trees = TREES
+    if options.module:
+        # `--description` prints the IR and then the description.
+        trees = [(label, change, [option if option != "--ir" else "--description" for option in file_options],
+                  [option if option != "--ir" else "--description" for option in package_options],
+                  comparisons + (("description",) if "ir" in comparisons else ()))
+                 for label, change, file_options, package_options, comparisons in TREES]
+
     with contextlib.ExitStack() as stack, bone_runs.pool(options.jobs) as pool:
         work = []
-        for label, change, file_options, package_options, comparisons in TREES:
+        for label, change, file_options, package_options, comparisons in trees:
             root = ROOT
             if change is not None:
                 root = stack.enter_context(tempfile.TemporaryDirectory(prefix="bone-" + label + "-"))
@@ -134,11 +156,17 @@ def main():
             work.append([label, comparisons, root, kinds, runs])
         # The compiler's runs are the longest, so they go first.
         for item in work:
-            item.append([{unit: pool.submit(in_c, bone, item[2], unit, listing) for unit in units}
+            item.append([{unit: pool.submit(in_c, bone, item[2], unit, listing, "ir" in item[1],
+                                              "description" in item[1]) for unit in units}
                          for _, units, _, listing in item[3]])
+        # The prelude's records, which `--ir` leaves out, on one unit.
+        whole = (pool.submit(in_bone, program, ROOT, "--ir-all", [PRELUDE_UNIT]),
+                 pool.submit(ir.in_c, bone, ROOT, PRELUDE_UNIT, "--ir-all"))
 
         failures = []
         totals = collections.Counter()
+        lowered = collections.Counter()
+        described = collections.Counter()
         running = 0.0
         for label, comparisons, _, kinds, runs, checks in work:
             for (kind, units, _, listing), kind_runs, kind_checks in zip(kinds, runs, checks):
@@ -172,10 +200,32 @@ def main():
                     print("ownership: ", end="")
                     more, _ = typecheck.compare_ownership(label, kind, units, bone_results, c)
                     failures += ["ownership: " + failure for failure in more]
+                if "ir" in comparisons:
+                    print("ir: ", end="")
+                    more, counts = ir.compare(label, kind, units, bone_results, c)
+                    failures += ["ir: " + failure for failure in more]
+                    lowered.update(counts)
+                if "description" in comparisons:
+                    print("description: ", end="")
+                    more, counts = description.compare(label, kind, units, bone_results, c)
+                    failures += ["description: " + failure for failure in more]
+                    described.update(counts)
             kinds.clear()
             runs.clear()
             checks.clear()
 
+    found, elapsed = whole[0].result()
+    running += elapsed
+    expected = whole[1].result()
+    got = ir.in_bone(found.get(PRELUDE_UNIT))
+    if expected is None or got != expected:
+        failures.append(f"ir: {PRELUDE_UNIT} with the prelude: "
+                        + ("the C compiler built no IR" if expected is None else
+                           "the Bone compiler built no IR" if got is None else ir.first_difference(expected, got)))
+    print(f"ir: total: alike {lowered['alike']}/{lowered['built']}, "
+          f"with the prelude {'alike' if expected is not None and got == expected else 'different'}")
+    if options.module:
+        print(f"description: total: alike {described['alike']}/{described['built']}")
     print(f"types: total: (a) {totals['accepted alike']}/{totals['accepted']}, (b) {totals['in scope alike']}/"
           f"{totals['in scope']}, (c) {totals['out of scope']}, types {totals['typed alike']}/{totals['typed']}")
     print(f"{running:.2f} s in compiler runs, {time.monotonic() - started:.2f} s in all")

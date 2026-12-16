@@ -1,0 +1,302 @@
+module ir
+
+// The program description (`src/program_description.c`): what `bone build`
+// records in the custom section `bone` of the module it writes, so that a
+// host can read the entry point's arguments and say where a failure is. It
+// is built from the IR and encoded as unsigned LEB128 numbers and texts,
+// each its byte length and its UTF-8 bytes.
+
+/// The version of the description's format, its first number.
+public function description_version() -> Int64 effects { pure } { return 3 }
+
+/// What a described type is, by its number in the encoding
+/// (`BoneDescribedKind`).
+function described_int64() -> Int64 effects { pure } { return 0 }
+function described_bool() -> Int64 effects { pure } { return 1 }
+function described_text() -> Int64 effects { pure } { return 2 }
+function described_unit() -> Int64 effects { pure } { return 3 }
+function described_tuple() -> Int64 effects { pure } { return 4 }
+function described_list() -> Int64 effects { pure } { return 5 }
+function described_map() -> Int64 effects { pure } { return 6 }
+function described_record() -> Int64 effects { pure } { return 7 }
+function described_enum() -> Int64 effects { pure } { return 8 }
+function described_distinct() -> Int64 effects { pure } { return 9 }
+function described_refined() -> Int64 effects { pure } { return 10 }
+function described_capability() -> Int64 effects { pure } { return 11 }
+function described_other() -> Int64 effects { pure } { return 12 }
+function described_function() -> Int64 effects { pure } { return 13 }
+function described_bytes() -> Int64 effects { pure } { return 14 }
+
+/// How deeply describing may nest types inside types.
+function description_depth() -> Int64 effects { pure } { return 1000000 }
+
+/// How many types a description may hold; more stops a runaway generic type.
+function type_limit() -> Int64 effects { pure } { return 65536 }
+
+/// A member of a described type: a named field, or an unnamed element,
+/// variant field or representation (name ""), and its described type.
+record Member { name: Text, ty: Int64 }
+
+record DescribedVariant { name: Text, members: List<Member> }
+
+/// A described type: its kind, how source writes it, the name of its
+/// declaration ("" for none), and its members, or for an enum its variants.
+record DescribedType { kind: Int64, written: Text, name: Text, members: List<Member>, variants: List<DescribedVariant> }
+
+/// What makes two IR types the same described type: the kind of IR type
+/// (a simple kind, or a nominal, tuple or other type), the definition of a
+/// nominal type, and the described types of its arguments or elements.
+record TypeKey { kind: Int64, definition: Int64, arguments: List<Int64> }
+
+record Describer { types: List<DescribedType>, keys: List<TypeKey> }
+
+/// The type parameters of a definition in scope and the described types
+/// they stand for.
+record Frame { generics: List<Int64>, arguments: List<Int64> }
+
+/// The description of the IR's entry point, encoded, each byte a number
+/// from 0 to 255; none when the IR has
+/// no entry point or its parameter types cannot be described. frame_bytes
+/// is the size of the entry's frame, which the back end finds.
+public function description(ir: Ir, frame_bytes: Int64) -> Option<List<Int64>> effects { pure } {
+    var entry = -1
+    for definition in ir.definitions {
+        if definition.entry {
+            entry = definition.callable
+            break
+        }
+    }
+    if entry < 0 { return Option.none }
+    let callable = ir.callables[entry]
+    var d = Describer { types = [], keys = [] }
+    var parameters: List<Member> = []
+    for local in callable.parameters {
+        let ty = describe(ir, inout d, ir.locals[local].ty, [], description_depth())
+        if ty < 0 { return Option.none }
+        parameters += [Member { name = ir.locals[local].name, ty }]
+    }
+    var out: List<Int64> = []
+    put_number(inout out, description_version())
+    put_text(inout out, ir.source_path)
+    put_text(inout out, callable.name)
+    put_number(inout out, callable.span.start)
+    put_number(inout out, if ir.types[callable.result] is unit { 0 } else { 1 })
+    put_number(inout out, frame_bytes)
+    put_members(inout out, parameters)
+    put_number(inout out, length(d.types))
+    for ty in d.types {
+        put_number(inout out, ty.kind)
+        put_text(inout out, ty.written)
+        put_text(inout out, ty.name)
+        if ty.kind == described_enum() {
+            put_number(inout out, length(ty.variants))
+            for variant in ty.variants {
+                put_text(inout out, variant.name)
+                put_members(inout out, variant.members)
+            }
+        } else {
+            put_members(inout out, ty.members)
+        }
+    }
+    put_number(inout out, length(ir.files))
+    for file in ir.files {
+        put_text(inout out, file.path)
+        put_number(inout out, file.start)
+        put_number(inout out, file.end)
+    }
+    put_number(inout out, ir.source_length)
+    put_number(inout out, length(ir.line_starts))
+    var previous = 0
+    for start in ir.line_starts {
+        put_number(inout out, start - previous)
+        previous = start
+    }
+    return Option.some(out)
+}
+
+/// A number as unsigned LEB128: seven bits to a byte, the lowest first, each
+/// byte but the last with its high bit set.
+function put_number(out: inout List<Int64>, value: Int64) -> () effects { pure } {
+    var rest = value
+    while rest >= 128 decreases { rest } {
+        out += [bit_or(bit_and(rest, 127), 128)]
+        rest = shift_right_logical(rest, 7)
+    }
+    out += [rest]
+}
+
+/// A text: its byte length, then its bytes.
+function put_text(out: inout List<Int64>, text: Text) -> () effects { pure } {
+    let bytes = to_bytes(text)
+    put_number(inout out, length(bytes))
+    for at in 0 .. length(bytes) { out += [bytes[at]] }
+}
+
+function put_members(out: inout List<Int64>, members: List<Member>) -> () effects { pure } {
+    put_number(inout out, length(members))
+    for member in members {
+        put_text(inout out, member.name)
+        put_number(inout out, member.ty)
+    }
+}
+
+/// The index of the described type with this key, and whether it is new; a
+/// new one is added empty, for the caller to fill in. -1 when there are too
+/// many.
+function find_or_add(d: inout Describer, key: TypeKey) -> (Int64, Bool) effects { pure } {
+    for index in 0 .. length(d.keys) {
+        let known = d.keys[index]
+        if known.kind == key.kind && known.definition == key.definition && known.arguments == key.arguments {
+            return (index, false)
+        }
+    }
+    if length(d.types) >= type_limit() { return (-1, false) }
+    d.keys += [key]
+    d.types += [DescribedType { kind = described_other(), written = "", name = "", members = [], variants = [] }]
+    return (length(d.types) - 1, true)
+}
+
+/// How source writes a named type with its arguments: `Name<A, B>`, or
+/// `(A, B)` for a tuple, whose name is "".
+function written_name(d: Describer, name: Text, open: Text, arguments: List<Int64>, close: Text) -> Text effects { pure } {
+    if length(arguments) == 0 && name != "" { return name }
+    var parts: List<Text> = []
+    for argument in arguments { parts += [d.types[argument].written] }
+    return name + open + join(parts, ", ") + close
+}
+
+/// The described types of the IR types, in order; none when one cannot be
+/// described.
+function describe_all(ir: Ir, d: inout Describer, types: List<Int64>, scope: List<Frame>, depth: Int64) -> Option<List<Int64>> effects { pure }
+decreases { depth }
+{
+    if depth <= 0 { return Option.none }
+    var described: List<Int64> = []
+    for ty in types {
+        let index = describe(ir, inout d, ty, scope, depth - 1)
+        if index < 0 { return Option.none }
+        described += [index]
+    }
+    return Option.some(described)
+}
+
+/// The members of the fields, named or not, described in scope.
+function describe_fields(ir: Ir, d: inout Describer, fields: List<Int64>, named: Bool, scope: List<Frame>, depth: Int64) -> Option<List<Member>> effects { pure }
+decreases { depth }
+{
+    if depth <= 0 { return Option.none }
+    var members: List<Member> = []
+    for field in fields {
+        let index = describe(ir, inout d, ir.fields[field].ty, scope, depth - 1)
+        if index < 0 { return Option.none }
+        members += [Member { name = if named { ir.fields[field].name } else { "" }, ty = index }]
+    }
+    return Option.some(members)
+}
+
+/// The index of the described type of an IR type, adding it and every type
+/// it is made of that is new; -1 when it cannot be described. scope holds
+/// the type parameters of the definitions being described, innermost last.
+function describe(ir: Ir, d: inout Describer, ty: Int64, scope: List<Frame>, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
+    if depth <= 0 { return -1 }
+    if ty < 0 || ty >= length(ir.types) { return -1 }
+    match ir.types[ty] {
+        int64 => { return simple(inout d, 0, described_int64(), "Int64") }
+        boolean => { return simple(inout d, 1, described_bool(), "Bool") }
+        text => { return simple(inout d, 2, described_text(), "Text") }
+        unit => { return simple(inout d, 3, described_unit(), "()") }
+        parameter(generic) => {
+            var level = length(scope)
+            while level > 0 decreases { level } {
+                level -= 1
+                let frame = scope[level]
+                for position in 0 .. length(frame.arguments) {
+                    if position < length(frame.generics) && frame.generics[position] == generic {
+                        return frame.arguments[position]
+                    }
+                }
+            }
+            return -1
+        }
+        nominal(definition, arguments) => {
+            if definition >= 0 && definition < length(ir.definitions) {
+                return describe_nominal(ir, inout d, definition, arguments, scope, depth - 1)
+            }
+        }
+        tuple(elements) => {
+            let some(described) = describe_all(ir, inout d, elements, scope, depth - 1) else { return -1 }
+            let (index, added) = find_or_add(inout d, TypeKey { kind = 6, definition = -1, arguments = described })
+            if added {
+                var members: List<Member> = []
+                for element in described { members += [Member { name = "", ty = element }] }
+                d.types[index] = DescribedType {
+                    kind = described_tuple(),
+                    written = written_name(d, "", "(", described, ")"),
+                    name = "",
+                    members,
+                    variants = [],
+                }
+            }
+            return index
+        }
+        _ => ()
+    }
+    return simple(inout d, 7, described_function(), "a function")
+}
+
+/// A type with no parts: Int64, Bool, Text, (), or one that stands for
+/// every other type no argument can give.
+function simple(d: inout Describer, key: Int64, kind: Int64, written: Text) -> Int64 effects { pure } {
+    let (index, added) = find_or_add(inout d, TypeKey { kind = key, definition = -1, arguments = [] })
+    if added { d.types[index] = DescribedType { kind, written, name = "", members = [], variants = [] } }
+    return index
+}
+
+/// A record, enum, distinct, refined or capability type, or a type of the
+/// prelude the compiler supplies.
+function describe_nominal(ir: Ir, d: inout Describer, id: Int64, arguments: List<Int64>, scope: List<Frame>, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
+    if depth <= 0 { return -1 }
+    let some(described) = describe_all(ir, inout d, arguments, scope, depth - 1) else { return -1 }
+    let (index, added) = find_or_add(inout d, TypeKey { kind = 5, definition = id, arguments = described })
+    if !added { return index }
+    let definition = ir.definitions[id]
+    d.types[index].written = written_name(d, definition.name, "<", described, ">")
+    d.types[index].name = definition.name
+    let inner = scope + [Frame { generics = definition.generics, arguments = described }]
+    let count = length(described)
+    if definition.intrinsic == Intrinsic.bytes && count == 0 {
+        d.types[index].kind = described_bytes()
+    } else if definition.intrinsic == Intrinsic.list && count == 1 {
+        d.types[index].kind = described_list()
+        d.types[index].members = [Member { name = "", ty = described[0] }]
+    } else if definition.intrinsic == Intrinsic.map && count == 2 {
+        d.types[index].kind = described_map()
+        d.types[index].members = [Member { name = "", ty = described[0] }, Member { name = "", ty = described[1] }]
+    } else if definition.kind == DefinitionKind.record_ {
+        d.types[index].kind = described_record()
+        let some(members) = describe_fields(ir, inout d, definition.fields, true, inner, depth - 1) else { return -1 }
+        d.types[index].members = members
+    } else if definition.kind == DefinitionKind.enum_ {
+        d.types[index].kind = described_enum()
+        var variants: List<DescribedVariant> = []
+        for variant in definition.variants {
+            let some(members) = describe_fields(ir, inout d, ir.variants[variant].fields, false, inner, depth - 1) else { return -1 }
+            variants += [DescribedVariant { name = ir.variants[variant].name, members }]
+        }
+        d.types[index].variants = variants
+    } else if definition.kind == DefinitionKind.distinct_ || (definition.kind == DefinitionKind.refined_ && count == 0) {
+        // A program checks the refined values among its arguments, but not
+        // those of a generic refined type, which no argument can give.
+        d.types[index].kind = if definition.kind == DefinitionKind.refined_ { described_refined() } else { described_distinct() }
+        let representation = describe(ir, inout d, definition.representation, inner, depth - 1)
+        if representation < 0 { return -1 }
+        d.types[index].members = [Member { name = "", ty = representation }]
+    } else if definition.kind == DefinitionKind.capability_ {
+        d.types[index].kind = described_capability()
+    }
+    return index
+}
