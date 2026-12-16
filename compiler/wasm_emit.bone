@@ -74,6 +74,9 @@ public function sticky() -> Int64 effects { pure } { return 0xFFFFFFFF }
 function default_call_depth_limit() -> Int64 effects { pure } { return 10000 }
 
 /// The most pages of 64 KiB the memory may grow to: 4 GiB.
+/// The most units a module may have.
+function unit_limit() -> Int64 effects { pure } { return 1000000 }
+
 function memory_page_limit() -> Int64 effects { pure } { return 65536 }
 
 /// What a unit of the module is (`BoneWasmUnitKind`): a callable's body,
@@ -545,16 +548,15 @@ public function build_module(ir: Ir) -> Built effects { pure } {
         }
     let entry_body = body_function(ir, inout e, entry)
     prepare_entry(ir, inout e, entry, written)
-    var defined = true
-    while defined decreases { 1000000 - length(e.units) } {
-        while e.next_unit < length(e.units) decreases { length(e.units) - e.next_unit } {
-            let index = e.next_unit
-            e.next_unit += 1
-            emit_unit(ir, inout e, index)
-        }
-        defined = define_argument_checks(ir, inout e)
-        if length(e.units) >= 1000000 { break }
+    // The argument checks are all requested by now; they request the
+    // checks of refined types, which the worklist writes with the rest.
+    let _ = define_argument_checks(ir, inout e)
+    while e.next_unit < length(e.units) && e.next_unit < unit_limit() decreases { unit_limit() - e.next_unit } {
+        let index = e.next_unit
+        e.next_unit += 1
+        emit_unit(ir, inout e, index)
     }
+    if e.next_unit < length(e.units) { return Built.internal("the program needs more than " + to_text(unit_limit()) + " functions") }
     define_runtime(ir, inout e)
     if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
     if length(e.internal) != 0 { return Built.internal(e.internal[0]) }
