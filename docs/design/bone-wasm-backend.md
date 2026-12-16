@@ -38,7 +38,7 @@ lowering (`compiler/README.md`, stage 4, done). It returns diagnostics and
 the type of each expression and local, keyed by span; it builds no IR. The C
 back end compiles `BoneIr`, which holds what the checked tree does not: each
 call's resolved callable and dispatch evidence, intrinsic ids, places as a
-root and projections, compound assignment and `for` desugared, obligations in
+root and projections, compound assignment kept with its operator and `for` as an iteration expression of its own, obligations in
 checking order, recursion cycles and `lambda_predecessors`, and which
 expressions can assign to which locals (`src/ir_writes.c`). Emitting from the
 tree would re-derive these while walking, which AGENTS.md rules out, and

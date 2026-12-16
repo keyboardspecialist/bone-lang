@@ -29,8 +29,8 @@ built in both back ends with programs in `tests/programs`.
    operand.
 2. **The front end in Bone** (`compiler/`), compared with the C compiler on
    every corpus file (`tests/compiler_front_end.py`). Every check the C
-   front end reports is ported and agrees on the corpus (stages in
-   `compiler/README.md`); the IR itself is not built in Bone yet.
+   front end reports is ported, and the IR is built in Bone; both agree with
+   C on the whole corpus (stages in `compiler/README.md`).
 3. **A back end in Bone** that writes Wasm directly, without Binaryen
    ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md),
    decided 2026-12-16; its section 9 gives the stages, starting with
