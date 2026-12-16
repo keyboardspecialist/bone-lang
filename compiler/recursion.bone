@@ -307,7 +307,7 @@ decreases { 257 - depth }
         }
         call(_, callee, arguments, _) => writes_call(c, rows, expression, callee, arguments, local, next)
         tuple(_, elements) | list(_, elements) => any element in elements { writes_local(c, rows, element, local, next) }
-        map(_, entries) => any (entry_key, entry_value) in entries {
+        map(_, entries) => any(entry_key, entry_value) in entries {
             writes_local(c, rows, entry_key, local, next) || writes_local(c, rows, entry_value, local, next)
         }
         record_literal(_, _, fields) => any field in fields {
@@ -1107,7 +1107,7 @@ function diverges(callable: Callable) -> Bool effects { pure } {
 }
 
 function measured(callable: Callable) -> Bool effects { pure } {
-    return any (_, clauses) in callable.clauses { any clause in clauses { clause is measure(_, _) } }
+    return any(_, clauses) in callable.clauses { any clause in clauses { clause is measure(_, _) } }
 }
 
 /// Whether every result of the callable for the input is a part of it.

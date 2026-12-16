@@ -70,7 +70,7 @@ function union(left: Map<Int64, ()>, right: Map<Int64, ()>) -> Map<Int64, ()> ef
 }
 
 function same_set(left: Map<Int64, ()>, right: Map<Int64, ()>) -> Bool effects { pure } {
-    return length(left) == length(right) && all (local, _) in left { get(right, local) is some(_) }
+    return length(left) == length(right) && all(local, _) in left { get(right, local) is some(_) }
 }
 
 // Which values are move-only.
@@ -281,8 +281,8 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
         own_error(inout o, start, "BONE-OWNERSHIP-004", if mode == Mode.exclusive {
             "an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards"
         } else {
-            "an element of a list or map cannot be borrowed: pass it by value"
-        })
+                "an element of a list or map cannot be borrowed: pass it by value"
+            })
         return
     }
     let root = c.resolution.locals[local]
@@ -886,7 +886,7 @@ function own_arms(c: Checker, o: inout Own, arms: List<Arm>, falls_through: Bool
             // The guard may be false, so it must leave everything in place.
             own_expression(c, inout o, guard)
             if o.failed { return }
-            if any (local, _) in o.moved { get(baseline, local) is none } {
+            if any(local, _) in o.moved { get(baseline, local) is none } {
                 own_error(inout o, c_start(guard), "BONE-OWNERSHIP-005",
                     "a capability or bound operation cannot be moved in a guard")
                 return

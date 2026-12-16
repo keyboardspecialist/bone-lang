@@ -3,7 +3,7 @@ module typecheck
 use lexer.{Diagnostic, Kind}
 use load.{Build, Located}
 use resolved.{DeclarationKind, Resolution}
-use syntax.{Arm, Block, Clause, Declaration, Definition, Expr, FailsLine, Function, LoopClauses, Mode, Statement, Span}
+use syntax.{Arm, Block, Clause, Declaration, Definition, Expr, FailsLine, Function, LoopClauses, Mode, Span, Statement}
 use types.Ty
 
 // What `bone_ir_lower_scoped` checks once the effects check: the values
@@ -47,7 +47,7 @@ function check_dropped(c: Checker, w: inout Lowering, value: Expr, dropped: Bool
     }
     lower_error(inout w, c_start(value), "BONE-TYPE-043",
         "unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; "
-            + "write 'let _ = …' to drop it" + if comparison { "; did you mean '='?" } else { "" })
+        + "write 'let _ = …' to drop it" + if comparison { "; did you mean '='?" } else { "" })
 }
 
 function drops_value(construct: Ty, branch: Ty) -> Bool effects { pure } {
@@ -146,7 +146,7 @@ function lower_expression(c: Checker, w: inout Lowering, expression: Expr) -> ()
                 if !(value_type is unit | never) {
                     lower_error(inout w, then_block.span.start, "BONE-TYPE-043",
                         "unused value: only () or the result of a call that passes 'inout' or has effects is dropped "
-                            + "silently; write 'let _ = …' to drop it")
+                        + "silently; write 'let _ = …' to drop it")
                 }
             }
             if else_branch is some(other) {
