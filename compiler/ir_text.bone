@@ -164,9 +164,10 @@ function joined(items: List<Text>) -> Text effects { pure } {
     return out
 }
 
-function effect_text(p: Printer, effect: IrEffect) -> Text effects { pure } {
+/// An effect, with its error type already written.
+function effect_text(p: Printer, effect: IrEffect, error: Text) -> Text effects { pure } {
     let name = escaped(effect.name)
-    if effect.error >= 0 { return name + "<" + type_text(p, effect.error) + ">" }
+    if effect.error >= 0 { return name + "<" + error + ">" }
     return match effect.authority {
         local(id) => name + "<" + local_key(p, id) + ">"
         receiver => name + "<self>"
@@ -175,13 +176,15 @@ function effect_text(p: Printer, effect: IrEffect) -> Text effects { pure } {
 }
 
 /// The effects of a row, in the order of their text.
-function effects_text(p: Printer, effects: List<IrEffect>) -> Text effects { pure } {
+function effects_text(p: Printer, performed: List<IrEffect>) -> Text effects { pure } {
     var texts: List<Text> = []
-    for effect in effects { texts += [effect_text(p, effect)] }
+    for effect in performed { texts += [effect_text(p, effect, type_text(p, effect.error))] }
     return "{" + joined(sort_by(texts, function(a: Text, b: Text) -> Bool effects { pure } { a < b })) + "}"
 }
 
-function type_text(p: Printer, id: Int64) -> Text effects { pure } {
+/// A type, structurally. A type is interned after the types it is made of,
+/// so their ids are smaller.
+function type_text(p: Printer, id: Int64) -> Text effects { pure } decreases { id + 1 } {
     if id < 0 { return "-" }
     return match p.ir.types[id] {
         int64 => "Int64"
@@ -195,17 +198,26 @@ function type_text(p: Printer, id: Int64) -> Text effects { pure } {
             if length(arguments) == 0 {
                 definition_key(p, definition)
             } else {
-                definition_key(p, definition) + "<" + types_text(p, arguments) + ">"
+                var written: List<Text> = []
+                for argument in arguments { written += [type_text(p, argument)] }
+                definition_key(p, definition) + "<" + joined(written) + ">"
             }
         }
-        tuple(elements) => "(" + types_text(p, elements) + ")"
-        function(definition, parameters, modes, result, effects, effect_parameter) => {
+        tuple(elements) => {
+            var written: List<Text> = []
+            for element in elements { written += [type_text(p, element)] }
+            "(" + joined(written) + ")"
+        }
+        signature(definition, parameters, modes, result, performed, effect_parameter) => {
             var written: List<Text> = []
             for index in 0 .. length(parameters) {
                 written += [mode_text(modes[index]) + ":" + type_text(p, parameters[index])]
             }
-            "fn:" + definition_key(p, definition) + "(" + joined(written) + ")->" + type_text(p, result)
-                + effects_text(p, effects) + "|" + effect_parameter_key(p, effect_parameter)
+            var texts: List<Text> = []
+            for effect in performed { texts += [effect_text(p, effect, type_text(p, effect.error))] }
+            "fn:" + definition_key(p, definition) + "(" + joined(written) + ")->" + type_text(p, result) + "{"
+                + joined(sort_by(texts, function(a: Text, b: Text) -> Bool effects { pure } { a < b })) + "}|"
+                + effect_parameter_key(p, effect_parameter)
         }
     }
 }
@@ -297,7 +309,7 @@ function place_text(p: Printer, out: inout Text, place: Place, depth: Int64) -> 
 function evidence_text(p: Printer, out: inout Text, evidence: List<Evidence>, depth: Int64) -> () effects { pure } {
     for entry in evidence {
         out += indent(depth) + "evidence trait=" + definition_key(p, entry.trait_id) + " requirement="
-            + callable_key(p, entry.requirement) + " implementation=" + definition_key(p, entry.implementation)
+            + callable_key(p, entry.requirement) + " implementation=" + definition_key(p, entry.implementation_)
             + " method=" + callable_key(p, entry.method) + " type=" + type_text(p, entry.ty) + " binding="
             + generic_key(p, entry.binding) + " parameter=" + generic_key(p, entry.parameter)
             + if entry.forwarded { " forwarded" } else { "" } + "\n"
@@ -327,7 +339,7 @@ function expression_kind(kind: ExprKind) -> Text effects { pure } {
         unary(_, _) => "unary"
         binary(_, _, _) => "binary"
         call(_) => "call"
-        record(_, _, _, _) => "record"
+        record_(_, _, _, _) => "record"
         tuple(_) => "tuple"
         variant(_) => "variant"
         conditional(_, _, _, _) => "if"
@@ -381,13 +393,13 @@ function expression_text(p: Printer, out: inout Text, label: Text, expression: I
             out += " " + call_name(call.kind) + " callable=" + callable_key(p, call.callable) + " receiver="
                 + mode_text(call.receiver_mode) + " variant=" + variant_key(p, call.variant) + " definition="
                 + definition_key(p, call.definition) + " arguments=[" + types_text(p, call.type_arguments) + "] effects="
-                + effects_text(p, call.effects) + "|" + effect_parameter_key(p, call.effect_parameter) + "\n"
+                + effects_text(p, call.effects_) + "|" + effect_parameter_key(p, call.effect_parameter) + "\n"
             evidence_text(p, inout out, call.evidence, depth + 1)
             expression_text(p, inout out, "callee", call.callee, depth + 1)
             if call.receiver is some(receiver) { expression_text(p, inout out, "receiver", receiver, depth + 1) }
             operands_text(p, inout out, call.operands, call.kind == CallKind.enum_constructor, depth + 1)
         }
-        record(definition, fields, base, wrapper) => {
+        record_(definition, fields, base, wrapper) => {
             out += " " + definition_key(p, definition) + " wrapper=" + definition_key(p, wrapper) + "\n"
             if base is some(value) { expression_text(p, inout out, "base", value, depth + 1) }
             let named = p.ir.definitions[definition].kind != DefinitionKind.capability_
@@ -408,8 +420,8 @@ function expression_text(p: Printer, out: inout Text, label: Text, expression: I
             expression_text(p, inout out, "then", then_branch, depth + 1)
             if else_branch is some(other) { expression_text(p, inout out, "else", other, depth + 1) }
         }
-        match_(scrutinee, arms, test) => {
-            out += if test { " test\n" } else { "\n" }
+        match_(scrutinee, arms, testing) => {
+            out += if testing { " test\n" } else { "\n" }
             expression_text(p, inout out, "scrutinee", scrutinee, depth + 1)
             arms_text(p, inout out, arms, depth + 1)
         }
@@ -448,7 +460,7 @@ function pattern_kind(kind: PatternKind) -> Text effects { pure } {
         boolean(_) => "bool"
         binding(_, _) => "binding"
         variant(_, _) => "variant"
-        record(_, _) => "record"
+        record_(_, _) => "record"
         tuple(_) => "tuple"
         integer(_) => "integer"
         text(_) => "text"
@@ -460,41 +472,39 @@ function pattern_kind(kind: PatternKind) -> Text effects { pure } {
 function pattern_text(p: Printer, out: inout Text, label: Text, pattern: IrPattern, depth: Int64) -> () effects { pure } {
     out += indent(depth) + label + "=" + pattern_kind(pattern.kind) + " " + span_text(p, pattern.span) + " "
         + type_text(p, pattern.ty)
-    let children = match pattern.kind {
+    match pattern.kind {
         boolean(value) => {
             out += if value { " true" } else { " false" }
-            []
         }
         integer(value) => {
             out += " " + to_text(value)
-            []
         }
         text(value) => {
             out += " \"" + escaped(value) + "\""
-            []
         }
-        variant(id, inner) => {
+        variant(id, _) => {
             out += " " + variant_key(p, id)
-            inner
         }
-        record(definition, inner) => {
+        record_(definition, _) => {
             out += " " + definition_key(p, definition)
-            inner
         }
         binding(local, slot) => {
             out += " " + local_key(p, local) + " slot=" + to_text(slot)
-            []
         }
-        tuple(inner) | alternatives(inner) | range(inner) => inner
-        wildcard => []
+        _ => {}
     }
     out += "\n"
-    for child in children {
-        out += indent(depth + 1) + "child"
-        if child.field >= 0 { out += " field=" + field_key(p, child.field) }
-        if child.ordinal >= 0 { out += " ordinal=" + to_text(child.ordinal) }
-        out += "\n"
-        pattern_text(p, inout out, "pattern", child.pattern, depth + 2)
+    match pattern.kind {
+        variant(_, children) | record_(_, children) | tuple(children) | alternatives(children) | range(children) => {
+            for child in children {
+                out += indent(depth + 1) + "child"
+                if child.field >= 0 { out += " field=" + field_key(p, child.field) }
+                if child.ordinal >= 0 { out += " ordinal=" + to_text(child.ordinal) }
+                out += "\n"
+                pattern_text(p, inout out, "pattern", child.pattern, depth + 2)
+            }
+        }
+        _ => {}
     }
 }
 
@@ -551,17 +561,17 @@ function statement_text(p: Printer, out: inout Text, statement: IrStatement, dep
         }
         break_ => { out += head + "break" + at + "\n" }
         continue_ => { out += head + "continue" + at + "\n" }
-        panic(message) => {
+        panic_(message) => {
             out += head + "panic" + at + "\n"
             expression_text(p, inout out, "value", message, inner)
         }
-        unreachable => { out += head + "unreachable" + at + "\n" }
-        require(condition, else_block) => {
+        unreachable_ => { out += head + "unreachable" + at + "\n" }
+        require_(condition, else_block) => {
             out += head + "require" + at + "\n"
             expression_text(p, inout out, "condition", condition, inner)
             expression_text(p, inout out, "value", else_block, inner)
         }
-        fail(error) => {
+        fail_(error) => {
             out += head + "fail" + at + "\n"
             expression_text(p, inout out, "value", error, inner)
         }
@@ -681,7 +691,7 @@ function callables(p: Printer, out: inout Text) -> () effects { pure } {
         out += "callable " + callable_key(p, id) + " " + callable_kind(entry.kind) + " owner=" + definition_key(p, entry.owner)
             + " parameters=" + locals_text(p, entry.parameters) + " receiver=" + local_key(p, entry.receiver) + ":"
             + mode_text(entry.receiver_mode) + " result=" + type_text(p, entry.result) + " effects="
-            + effects_text(p, entry.effects) + "|" + effect_parameter_key(p, entry.effect_parameter) + " generics="
+            + effects_text(p, entry.effects_) + "|" + effect_parameter_key(p, entry.effect_parameter) + " generics="
             + keys(p, entry.generics, generic_key) + " effect_parameters=" + keys(p, entry.effect_parameters, effect_parameter_key)
             + " source=" + local_key(p, entry.capability_source) + " authority=" + authority_text(p, entry.result_authority)
             + " requirement=" + callable_key(p, entry.requirement) + " contracts=[" + joined(contracts) + "] lambda_owner="

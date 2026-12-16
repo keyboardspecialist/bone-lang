@@ -5,7 +5,8 @@ use load.{Build, Loaded, Located, Read, load}
 use main.describe
 use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
 use resolver.resolve
-use typecheck.{EffectAtom, EffectRow, Effected, Typed, check_effects, check_lowering, check_types}
+use ir.ir_text
+use typecheck.{EffectAtom, EffectRow, Effected, Typed, build_ir, check_effects, check_lowering, check_types}
 use types.{Atom, Ty}
 
 /// Resolves each package directory or file named after the first of
@@ -19,7 +20,10 @@ use types.{Atom, Ty}
 /// `--types` a build that resolved is followed by `@@ path types N` and the
 /// N errors of the type checker, and with `--typed` also by `@@ path typed
 /// N` and N types outside the prelude (see describe_types). Exits with 3
-/// when a path is not below the directory.
+/// when a path is not below the directory. With `--ir` a build the
+/// compiler accepts is followed by `@@ path ir N` and the N lines of its IR
+/// in the canonical text of `bone inspect --ir` without the prelude, with
+/// `--ir-all` with it.
 public function check_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
@@ -30,6 +34,7 @@ effects {
 }
 {
     let references = arguments[0] == "--references"
+    let ir_wanted = arguments[0] == "--ir" || arguments[0] == "--ir-all"
     let typed = arguments[0] == "--typed"
     let ownership_wanted = arguments[0] == "--ownership"
     let effects_wanted = ownership_wanted || arguments[0] == "--effects"
@@ -64,6 +69,17 @@ effects {
                     let lines = describe_references(build, resolution)
                     report += "@@ " + path + " references " + to_text(length(lines)) + "\n"
                     for line in lines { report += line + "\n" }
+                }
+                if ir_wanted && length(resolution.diagnostics) == 0 {
+                    if build_ir(build, resolution, path) is some(lowered) {
+                        let text = ir_text(lowered, path, arguments[0] == "--ir-all")
+                        var count = 0
+                        let raw = to_bytes(text)
+                        for at in 0 .. length(raw) {
+                            if raw[at] == 10 { count += 1 }
+                        }
+                        report += "@@ " + path + " ir " + to_text(count) + "\n" + text
+                    }
                 }
                 if types_wanted && length(resolution.diagnostics) == 0 {
                     let (checked, effected, lowered) = if ownership_wanted {

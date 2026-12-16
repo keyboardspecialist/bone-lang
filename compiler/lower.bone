@@ -14,9 +14,9 @@ use ir.{
     IrFile,
     IrGeneric,
     IrLocal,
+    IrLocalKind,
     IrType,
     IrVariant,
-    IrLocalKind,
     intern,
 }
 use load.{Build, Located}
@@ -30,7 +30,7 @@ use types.{Atom, Ty, replace_self}
 // checkers found. It reports nothing: every check is made before it.
 
 /// What building the IR keeps besides the IR.
-record Lowerer {
+record IrBuilder {
     ir: Ir,
     /// Where each source begins in the aggregate source.
     starts: List<Int64>,
@@ -84,7 +84,7 @@ function lowered_ir(c: inout Checker, rows: Rows, instantiations: Map<(Int64, In
     recursion: Recursion, path: Text) -> Ir
 effects { pure }
 {
-    var l = Lowerer {
+    var l = IrBuilder {
         ir = Ir {
             source_path = path,
             source_length = 0,
@@ -121,7 +121,7 @@ effects { pure }
     member_tables(c, inout l)
     local_table(c, inout l)
     definition_table(c, inout l)
-    callable_table(c, inout l, recursion)
+    callable_table(inout c, inout l, recursion)
     return l.ir
 }
 
@@ -129,7 +129,7 @@ effects { pure }
 
 /// Where each source lies in the aggregate source, and where its lines
 /// begin: each file is followed by a newline, and the prelude comes last.
-function aggregate(c: Checker, l: inout Lowerer) -> () effects { pure } {
+function aggregate(c: Checker, l: inout IrBuilder) -> () effects { pure } {
     var at = 0
     var after_return = false
     let count = length(c.build.sources)
@@ -164,25 +164,40 @@ function aggregate(c: Checker, l: inout Lowerer) -> () effects { pure } {
 }
 
 /// A span of the source being lowered in the aggregate source.
-function at(l: Lowerer, span: Span) -> Span effects { pure } {
+function at(l: IrBuilder, span: Span) -> Span effects { pure } {
     let base = l.starts[l.source]
     return Span { start = base + span.start, end = base + span.end }
 }
 
-function in_source(l: Lowerer, source: Int64, span: Span) -> Span effects { pure } {
+function in_source(l: IrBuilder, source: Int64, span: Span) -> Span effects { pure } {
     let base = l.starts[source]
     return Span { start = base + span.start, end = base + span.end }
 }
 
 // Types.
 
-function interned(l: inout Lowerer, ty: IrType) -> Int64 effects { pure } {
+function interned(l: inout IrBuilder, ty: IrType) -> Int64 effects { pure } {
     return intern(inout l.ir, ty)
+}
+
+/// How deeply lowering may nest types inside types.
+function type_depth() -> Int64 effects { pure } { return 1000000 }
+
+/// The IR type of a checked type; -1 for a type the IR has none for.
+function ir_type(c: Checker, l: inout IrBuilder, ty: Ty) -> Int64 effects { pure } {
+    return type_within(c, inout l, ty, type_depth())
+}
+
+/// The effects of a row the effect checker found.
+function row_effects(c: Checker, l: inout IrBuilder, row: EffectRow) -> List<IrEffect> effects { pure } {
+    return effects_within(c, inout l, row, type_depth())
 }
 
 /// The IR type of a checked type; -1 for a type the IR has none for (an
 /// unknown, a variant or a method named as a value).
-function ir_type(c: Checker, l: inout Lowerer, ty: Ty) -> Int64 effects { pure } {
+function type_within(c: Checker, l: inout IrBuilder, ty: Ty, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
     return match ty {
         int64 => interned(inout l, IrType.int64)
         boolean => interned(inout l, IrType.boolean)
@@ -191,25 +206,25 @@ function ir_type(c: Checker, l: inout Lowerer, ty: Ty) -> Int64 effects { pure }
         never => interned(inout l, IrType.never)
         nominal(declaration) => interned(inout l, IrType.nominal(declaration, []))
         applied(declaration, arguments) => {
-            let lowered = ir_types(c, inout l, arguments)
+            let lowered = types_within(c, inout l, arguments, depth - 1)
             interned(inout l, IrType.nominal(declaration, lowered))
         }
         tuple(elements) => {
-            let lowered = ir_types(c, inout l, elements)
+            let lowered = types_within(c, inout l, elements, depth - 1)
             interned(inout l, IrType.tuple(lowered))
         }
         function_value(declaration) => {
             if c.entries[declaration].declared.lambda {
-                lambda_type(c, inout l, declaration)
+                lambda_within(c, inout l, declaration, depth - 1)
             } else {
-                interned(inout l, IrType.function(declaration, [], [], -1, [], -1))
+                interned(inout l, IrType.signature(declaration, [], [], -1, [], -1))
             }
         }
         signature(parameters, modes, result, row, tail) => {
-            let lowered = ir_types(c, inout l, parameters)
-            let result_type = ir_type(c, inout l, result)
-            let effects = type_row(c, inout l, row)
-            interned(inout l, IrType.function(-1, lowered, modes, result_type, effects, effect_parameter_of(l, tail)))
+            let lowered = types_within(c, inout l, parameters, depth - 1)
+            let result_type = type_within(c, inout l, result, depth - 1)
+            let performed = row_within(c, inout l, row, depth - 1)
+            interned(inout l, IrType.signature(-1, lowered, modes, result_type, performed, effect_parameter_of(l, tail)))
         }
         operation(declaration, index) => {
             let member = members_of(c, declaration)[index]
@@ -217,16 +232,16 @@ function ir_type(c: Checker, l: inout Lowerer, ty: Ty) -> Int64 effects { pure }
             var parameters: List<Int64> = []
             var modes: List<Mode> = []
             for parameter in member.parameters {
-                parameters += [ir_type(c, inout l, written_at(c, source, parameter.written))]
+                parameters += [type_within(c, inout l, written_at(c, source, parameter.written), depth - 1)]
                 modes += [parameter.mode]
             }
-            let result = ir_type(c, inout l, written_at(c, source, member.result))
+            let result = type_within(c, inout l, written_at(c, source, member.result), depth - 1)
             let row = match get(l.rows.members, (declaration, index)) {
                 some(found) => found
                 none => empty_row()
             }
-            let effects = row_effects(c, inout l, row)
-            interned(inout l, IrType.function(-1, parameters, modes, result, effects, -1))
+            let performed = effects_within(c, inout l, row, depth - 1)
+            interned(inout l, IrType.signature(-1, parameters, modes, result, performed, -1))
         }
         parameter(declaration, index) => {
             let generic = match get(l.generics, (declaration, index)) {
@@ -240,30 +255,34 @@ function ir_type(c: Checker, l: inout Lowerer, ty: Ty) -> Int64 effects { pure }
     }
 }
 
-function ir_types(c: Checker, l: inout Lowerer, types: List<Ty>) -> List<Int64> effects { pure } {
+function types_within(c: Checker, l: inout IrBuilder, types: List<Ty>, depth: Int64) -> List<Int64> effects { pure }
+decreases { depth }
+{
     var lowered: List<Int64> = []
-    for ty in types { lowered += [ir_type(c, inout l, ty)] }
+    for ty in types { lowered += [type_within(c, inout l, ty, depth - 1)] }
     return lowered
 }
 
 /// The function type of a lambda's values: its parameters, result and row.
-function lambda_type(c: Checker, l: inout Lowerer, lambda: Int64) -> Int64 effects { pure } {
+function lambda_within(c: Checker, l: inout IrBuilder, lambda: Int64, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
     let declared = function_of(c, lambda)
     let source = c.entries[lambda].declared.source
     var parameters: List<Int64> = []
     var modes: List<Mode> = []
     for parameter in declared.parameters {
-        parameters += [ir_type(c, inout l, written_at(c, source, parameter.written))]
+        parameters += [type_within(c, inout l, written_at(c, source, parameter.written), depth - 1)]
         modes += [parameter.mode]
     }
-    let result = ir_type(c, inout l, c.definitions[lambda])
+    let result = type_within(c, inout l, c.definitions[lambda], depth - 1)
     let row = l.rows.functions[lambda]
-    let effects = row_effects(c, inout l, row)
-    return interned(inout l, IrType.function(-1, parameters, modes, result, effects, effect_parameter_of(l, row.tail)))
+    let performed = effects_within(c, inout l, row, depth - 1)
+    return interned(inout l, IrType.signature(-1, parameters, modes, result, performed, effect_parameter_of(l, row.tail)))
 }
 
 /// The effect parameter of a declaration, or -1.
-function effect_parameter_of(l: Lowerer, declaration: Int64) -> Int64 effects { pure } {
+function effect_parameter_of(l: IrBuilder, declaration: Int64) -> Int64 effects { pure } {
     if declaration < 0 { return -1 }
     return match get(l.effect_parameters, declaration) {
         some(id) => id
@@ -272,26 +291,32 @@ function effect_parameter_of(l: Lowerer, declaration: Int64) -> Int64 effects { 
 }
 
 /// The effects of a function type's row.
-function type_row(c: Checker, l: inout Lowerer, atoms: List<Atom>) -> List<IrEffect> effects { pure } {
-    var effects: List<IrEffect> = []
+function row_within(c: Checker, l: inout IrBuilder, atoms: List<Atom>, depth: Int64) -> List<IrEffect> effects { pure }
+decreases { depth }
+{
+    var performed: List<IrEffect> = []
     for atom in atoms {
-        effects += [match atom {
+        performed += [match atom {
             named(name, _) => IrEffect { name, authority = Authority.none, error = -1 }
-            failing(error) => IrEffect { name = "fails", authority = Authority.none, error = ir_type(c, inout l, error) }
+            failing(failure) => IrEffect { name = "fails", authority = Authority.none, error = type_within(c, inout l, failure, depth - 1) }
         }]
     }
-    return effects
+    return performed
 }
 
 /// The effects of a row the effect checker found.
-function row_effects(c: Checker, l: inout Lowerer, row: EffectRow) -> List<IrEffect> effects { pure } {
-    var effects: List<IrEffect> = []
-    for atom in row.atoms { effects += [atom_effect(c, inout l, atom)] }
-    return effects
+function effects_within(c: Checker, l: inout IrBuilder, row: EffectRow, depth: Int64) -> List<IrEffect> effects { pure }
+decreases { depth }
+{
+    var performed: List<IrEffect> = []
+    for atom in row.atoms { performed += [atom_within(c, inout l, atom, depth - 1)] }
+    return performed
 }
 
-function atom_effect(c: Checker, l: inout Lowerer, atom: EffectAtom) -> IrEffect effects { pure } {
-    if atom.kind == 4 { return IrEffect { name = "fails", authority = Authority.none, error = ir_type(c, inout l, atom.failure) } }
+function atom_within(c: Checker, l: inout IrBuilder, atom: EffectAtom, depth: Int64) -> IrEffect effects { pure }
+decreases { depth }
+{
+    if atom.kind == 4 { return IrEffect { name = "fails", authority = Authority.none, error = type_within(c, inout l, atom.failure, depth - 1) } }
     let authority = if atom.kind == 2 {
         match get(c.local_at, atom.parameter) {
             some(local) => Authority.local(local)
@@ -318,7 +343,7 @@ function roots_of(c: Checker, origin: Option<List<(Int64, Int64)>>) -> List<Int6
 // The tables.
 
 /// The generic and effect parameters of each declaration.
-function generic_tables(c: Checker, l: inout Lowerer) -> () effects { pure } {
+function generic_tables(c: Checker, l: inout IrBuilder) -> () effects { pure } {
     for index in 0 .. length(c.entries) {
         let entry = c.entries[index]
         if entry.declared.lambda { continue }
@@ -342,7 +367,7 @@ function generic_tables(c: Checker, l: inout Lowerer) -> () effects { pure } {
 }
 
 /// The fields of records and of variants, and the variants of enums.
-function member_tables(c: Checker, l: inout Lowerer) -> () effects { pure } {
+function member_tables(c: Checker, l: inout IrBuilder) -> () effects { pure } {
     for index in 0 .. length(c.entries) {
         let entry = c.entries[index]
         if entry.declared.lambda { continue }
@@ -374,7 +399,7 @@ function member_tables(c: Checker, l: inout Lowerer) -> () effects { pure } {
     }
 }
 
-function add_field(c: Checker, l: inout Lowerer, owner: Int64, source: Int64, field: Field) -> () effects { pure } {
+function add_field(c: Checker, l: inout IrBuilder, owner: Int64, source: Int64, field: Field) -> () effects { pure } {
     l.fields[(source, field.name.start)] = length(l.ir.fields)
     let ty = ir_type(c, inout l, written_at(c, source, field.written))
     l.ir.fields += [IrField { owner, name = declared_text(c, owner, field.name), span = in_source(l, source, field.name), ty }]
@@ -390,7 +415,7 @@ function local_kind(kind: LocalKind) -> IrLocalKind effects { pure } {
 }
 
 /// The locals the resolver found, in its order.
-function local_table(c: Checker, l: inout Lowerer) -> () effects { pure } {
+function local_table(c: Checker, l: inout IrBuilder) -> () effects { pure } {
     for id in 0 .. length(c.resolution.locals) {
         let local = c.resolution.locals[id]
         let ty = ir_type(c, inout l, c.locals[id])
@@ -466,7 +491,7 @@ function definition_name(c: Checker, index: Int64) -> Text effects { pure } {
     return name_of(c, index)
 }
 
-function definition_table(c: Checker, l: inout Lowerer) -> () effects { pure } {
+function definition_table(c: Checker, l: inout IrBuilder) -> () effects { pure } {
     for index in 0 .. length(c.entries) {
         let entry = c.entries[index]
         let source = entry.declared.source
@@ -572,7 +597,7 @@ function routine_of(c: Checker, callable: Callable) -> Function effects { pure }
     return function_of(c, callable.declaration)
 }
 
-function callable_table(c: inout Checker, l: inout Lowerer, recursion: Recursion) -> () effects { pure } {
+function callable_table(c: inout Checker, l: inout IrBuilder, recursion: Recursion) -> () effects { pure } {
     // The lambdas of each declaration, numbered in the order the C compiler
     // makes their items.
     var ordinals: Map<Int64, Int64> = [:]
@@ -630,7 +655,7 @@ function callable_table(c: inout Checker, l: inout Lowerer, recursion: Recursion
         }
         if callable.kind == 5 { result = ir_type(c, inout l, replace_self(written_at(c, source, routine.result), c.targets[declaration])) }
         let row = callable.row
-        let effects = row_effects(c, inout l, row)
+        let performed = row_effects(c, inout l, row)
         let name = if callable.kind == 2 {
             let outer = lambda_function(c, l.graph, l.items, id)
             let base = definition_name(c, owner_definition)
@@ -676,7 +701,7 @@ function callable_table(c: inout Checker, l: inout Lowerer, recursion: Recursion
             parameters,
             result,
             body = Option.none,
-            effects,
+            effects_ = performed,
             effect_parameter = effect_parameter_of(l, row.tail),
             generics = definition.generics,
             effect_parameters = definition.effect_parameters,

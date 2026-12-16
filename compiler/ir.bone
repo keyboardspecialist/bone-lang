@@ -27,7 +27,7 @@ public enum IrType {
     /// A function type, or the type of a function named as a value
     /// (`definition`, with nothing else). An effect parameter is -1 for a
     /// closed row.
-    function(definition: Int64, parameters: List<Int64>, modes: List<Mode>, result: Int64, effects: List<IrEffect>,
+    signature(definition: Int64, parameters: List<Int64>, modes: List<Mode>, result: Int64, effects_: List<IrEffect>,
         effect_parameter: Int64),
     /// A type parameter, by its index in Ir.generics.
     parameter(generic: Int64),
@@ -115,7 +115,7 @@ public record IrCallable {
     parameters: List<Int64>,
     result: Int64,
     body: Option<IrExpr>,
-    effects: List<IrEffect>,
+    effects_: List<IrEffect>,
     effect_parameter: Int64,
     generics: List<Int64>,
     effect_parameters: List<Int64>,
@@ -170,7 +170,7 @@ public record IrEffectParameter { owner: Int64, name: Text, span: Span, ordinal:
 public record Evidence {
     trait_id: Int64,
     requirement: Int64,
-    implementation: Int64,
+    implementation_: Int64,
     method: Int64,
     ty: Int64,
     binding: Int64,
@@ -194,7 +194,7 @@ public record Call {
     definition: Int64,
     operands: List<Operand>,
     type_arguments: List<Int64>,
-    effects: List<IrEffect>,
+    effects_: List<IrEffect>,
     effect_parameter: Int64,
     evidence: List<Evidence>,
 }
@@ -243,11 +243,11 @@ public enum ExprKind {
     binary(operator: Kind, left: IrExpr, right: IrExpr),
     call(call: Call),
     /// A record from its fields; with a base, an update of it.
-    record(definition: Int64, fields: List<Operand>, base: Option<IrExpr>, wrapper: Int64),
+    record_(definition: Int64, fields: List<Operand>, base: Option<IrExpr>, wrapper: Int64),
     tuple(operands: List<Operand>),
     variant(id: Int64),
     conditional(condition: IrExpr, then_branch: IrExpr, else_branch: Option<IrExpr>, cleanup: List<Int64>),
-    match_(scrutinee: IrExpr, arms: List<IrArm>, test: Bool),
+    match_(scrutinee: IrExpr, arms: List<IrArm>, testing: Bool),
     block(statements: List<IrStatement>, cleanup: List<Int64>),
     /// `try call recover { arms }`: success is the index of the arm that
     /// takes a returned value, or -1.
@@ -288,10 +288,10 @@ public enum StatementKind {
     while_(condition: IrExpr, body: IrExpr, cleanup: List<Int64>, obligations: List<LoopObligation>),
     break_,
     continue_,
-    panic(message: IrExpr),
-    unreachable,
-    require(condition: IrExpr, else_block: IrExpr),
-    fail(error: IrExpr),
+    panic_(message: IrExpr),
+    unreachable_,
+    require_(condition: IrExpr, else_block: IrExpr),
+    fail_(error: IrExpr),
     /// A `for` loop: its iteration.
     for_(iteration: IrExpr),
 }
@@ -305,7 +305,7 @@ public enum PatternKind {
     boolean(value: Bool),
     binding(local: Int64, slot: Int64),
     variant(id: Int64, children: List<PatternChild>),
-    record(definition: Int64, children: List<PatternChild>),
+    record_(definition: Int64, children: List<PatternChild>),
     tuple(children: List<PatternChild>),
     integer(value: Int64),
     text(value: Text),
@@ -406,7 +406,7 @@ public function writes(expression: IrExpr, found: inout Map<Int64, ()>) -> () ef
             operands_write(call.operands, inout found)
         }
         operation(receiver, _) => writes(receiver, inout found)
-        record(_, fields, base, _) => {
+        record_(_, fields, base, _) => {
             if base is some(value) { writes(value, inout found) }
             operands_write(fields, inout found)
         }
@@ -468,13 +468,13 @@ function statement_writes(statement: IrStatement, found: inout Map<Int64, ()>) -
             writes(target, inout found)
             writes(value, inout found)
         }
-        return_(value) | expression(value) | panic(value) | fail(value) | for_(value) => writes(value, inout found)
+        return_(value) | expression(value) | panic_(value) | fail_(value) | for_(value) => writes(value, inout found)
         loop_(body, _) => writes(body, inout found)
         while_(condition, body, _, _) => {
             writes(condition, inout found)
             writes(body, inout found)
         }
-        require(condition, else_block) => {
+        require_(condition, else_block) => {
             writes(condition, inout found)
             writes(else_block, inout found)
         }

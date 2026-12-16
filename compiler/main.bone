@@ -47,9 +47,10 @@ effects {
     error_console.write<errors>,
 }
 {
-    if length(paths) > 0 && paths[0] is "--resolve" | "--references" | "--types" | "--typed" | "--effects" | "--ownership" {
-        return check_paths(source, prelude, console, errors, paths)
-    }
+    if length(paths) > 0 && paths[0] is "--resolve" | "--references" | "--types" | "--typed" | "--effects" | "--ownership" | "--ir"
+        | "--ir-all" {
+            return check_paths(source, prelude, console, errors, paths)
+        }
     for path in paths {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path to a file below the directory\n")
