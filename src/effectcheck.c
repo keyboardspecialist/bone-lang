@@ -1059,52 +1059,6 @@ static void bone_effect_panic(BoneEffectChecker *checker, const BoneStatement *s
     }
 }
 
-static bool bone_effect_span_within(BoneSpan inner, BoneSpan outer) {
-    return inner.start >= outer.start && inner.end <= outer.end;
-}
-
-/*
- * Whether the expression is written inside code that is already checked for
- * purity as a whole: a match or recover guard, a contract or refinement
- * predicate, the error of a `fails` line, or the body of another quantifier.
- */
-static bool bone_effect_span_checked_pure(const BoneSyntaxTree *syntax, BoneExprId expression) {
-    BoneSpan span = syntax->expressions[expression].span;
-    for (size_t arm = 0; arm < syntax->match_arm_count; ++arm) {
-        BoneExprId guard = syntax->match_arms[arm].guard;
-        if (guard < syntax->expression_count
-            && bone_effect_span_within(span, syntax->expressions[guard].span)) return true;
-    }
-    for (size_t index = 0; index < syntax->contract_condition_count; ++index) {
-        BoneExprId parts[2] = {
-            syntax->contract_conditions[index].expression,
-            syntax->contract_conditions[index].error,
-        };
-        for (size_t part = 0; part < 2; ++part) {
-            if (parts[part] < syntax->expression_count && bone_effect_span_within(
-                    span, syntax->expressions[parts[part]].span)) return true;
-        }
-    }
-    for (size_t index = 0; index < syntax->expression_count; ++index) {
-        const BoneExpr *outer = &syntax->expressions[index];
-        if (index != expression && outer->kind == BONE_EXPR_ITERATION
-            && outer->as.iteration.kind != BONE_ITERATION_FOR
-            && outer->as.iteration.body < syntax->expression_count
-            && bone_effect_span_within(span,
-                syntax->expressions[outer->as.iteration.body].span)) return true;
-    }
-    for (size_t index = 0; index < syntax->statement_count; ++index) {
-        const BoneStatement *loop = &syntax->statements[index];
-        if (loop->kind != BONE_STATEMENT_LOOP && loop->kind != BONE_STATEMENT_WHILE) continue;
-        /* Loop invariants and measures are predicates too. */
-        if (loop->as.loop_statement.decreases < syntax->expression_count
-            && bone_effect_span_within(span,
-                syntax->expressions[loop->as.loop_statement.decreases].span)) return true;
-        if (bone_effect_span_within(span, loop->as.loop_statement.invariant_span)) return true;
-    }
-    return false;
-}
-
 static void bone_effect_arguments(BoneEffectChecker *checker, BoneArgumentId argument_id) {
     while (argument_id != BONE_AST_NONE) {
         const BoneArgument *argument = &checker->syntax->arguments[argument_id];
@@ -1949,19 +1903,22 @@ bool bone_effect_check(
                 }
             }
             for (size_t arm = 0; arm < syntax->match_arm_count; ++arm) {
-                if (syntax->match_arms[arm].guard != BONE_AST_NONE
+                BoneExprId guard = syntax->match_arms[arm].guard;
+                if (guard != BONE_AST_NONE
+                    && !bone_contract_in_predicate(syntax,
+                        syntax->expressions[guard].span, guard)
                     && !bone_contract_validate_guard(source, syntax, hir, types,
                         effects, syntax->match_arms[arm].guard, diagnostics)) {
                     break;
                 }
             }
-            /* The body of a quantifier is as pure as a guard. One written in
-               a guard, a contract or another quantifier is checked with it. */
+            /* The body of a quantifier is as pure as a guard. */
             for (size_t index = 0; index < syntax->expression_count; ++index) {
                 const BoneExpr *quantifier = &syntax->expressions[index];
                 if (quantifier->kind != BONE_EXPR_ITERATION
                     || quantifier->as.iteration.kind == BONE_ITERATION_FOR
-                    || bone_effect_span_checked_pure(syntax, index)) continue;
+                    || bone_contract_in_predicate(syntax, quantifier->span,
+                        quantifier->as.iteration.body)) continue;
                 if (!bone_contract_validate_guard(source, syntax, hir, types, effects,
                         quantifier->as.iteration.body, diagnostics)) {
                     break;
