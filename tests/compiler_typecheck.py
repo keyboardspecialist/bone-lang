@@ -276,7 +276,24 @@ def compare(label, kind, units, bone, c, listing):
 
 
 # The effect checker (src/effectcheck.c) runs once the types check; it
-# checks guards and the bodies of quantifiers as contract predicates too.
+# checks guards and the bodies of quantifiers as contract predicates too, and
+# reports what they break with the contract codes. Its own errors are those
+# with effect codes; the others are compared with the contract checks'.
+
+
+def bone_effects(found):
+    """The errors of the Bone effect checker with an effect code, or None."""
+    effects = found.get("effects")
+    return None if effects is None else [e for e in effects if "error[BONE-CONTRACT-" not in e]
+
+
+def bone_contracts(found):
+    """The errors of the Bone contract checks, or, when the effect checker
+    reported only predicates it checks, those."""
+    effects = found.get("effects")
+    if found.get("contracts") is None and effects and not bone_effects(found):
+        return effects
+    return found.get("contracts")
 
 
 def effects_in_c(output):
@@ -345,7 +362,7 @@ def compare_effects(label, kind, units, bone, c, listing):
         found = bone.get(unit, {})
         counts["effects checked"] += 1
         counts["effects rejected"] += bool(errors)
-        if found.get("effects") != errors:
+        if bone_effects(found) != errors:
             failures.append(f"{label} {unit}: effects\n  C: {errors!r:.3000}\n  Bone: {found.get('effects')!r:.3000}")
         elif errors:
             counts["effects rejected alike"] += 1
@@ -392,7 +409,7 @@ def compare_contracts(label, kind, units, bone, c):
         errors = c[unit]["contracts"]
         if errors is None:
             continue
-        found = bone.get(unit, {}).get("contracts")
+        found = bone_contracts(bone.get(unit, {}))
         counts["contracts checked"] += 1
         counts["contracts rejected"] += bool(errors)
         if found != errors:

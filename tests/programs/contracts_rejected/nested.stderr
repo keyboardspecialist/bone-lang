@@ -1,4 +1,4 @@
-contracts_rejected/nested.bone:20:18: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations
-contracts_rejected/nested.bone:28:22: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations
-contracts_rejected/nested.bone:14:18: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations
-contracts_rejected/nested.bone:39:40: error[BONE-EFFECT-010]: contract predicates may only call pure functions or operations
+contracts_rejected/nested.bone:20:18: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/nested.bone:28:22: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/nested.bone:14:18: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/nested.bone:39:40: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations

@@ -10,8 +10,7 @@ use syntax.{Arm, Block, Expr, Function, Header, Mode, Span, Statement, pattern_s
 // not do (`BONE-CONTRACT-001` to `-004`) and the loops that need a measure
 // (`BONE-CONTRACT-006`). The effect checker applies the same rules to the
 // guards of arms and the bodies of quantifiers
-// (`bone_contract_validate_guard`), and reports what they break as
-// `BONE-EFFECT-010`.
+// (`bone_contract_validate_guard`), with the same codes.
 
 /// The state of a walk over a predicate (`BoneContractLowerer`).
 record Lowerer {
@@ -19,8 +18,8 @@ record Lowerer {
     source: Int64,
     depth: Int64,
     depth_reported: Bool,
-    /// Whether a guard or the body of a quantifier is being checked: every
-    /// error is then BONE-EFFECT-010.
+    /// Whether a guard or the body of a quantifier is being checked, where
+    /// `result` and `old` are not reported.
     guard: Bool,
     /// Whether a loop invariant or a loop measure is.
     loop_specification: Bool,
@@ -33,8 +32,7 @@ function lowerer(source: Int64, guard: Bool, loop_specification: Bool, refinemen
 }
 
 function contract_error(l: inout Lowerer, start: Int64, code: Text, message: Text) -> () effects { pure } {
-    let reported = if l.guard { "BONE-EFFECT-010" } else { code }
-    l.diagnostics += [Located { source = l.source, diagnostic = Diagnostic { code = reported, start, message } }]
+    l.diagnostics += [Located { source = l.source, diagnostic = Diagnostic { code, start, message } }]
 }
 
 /// Enters an expression of the C tree at start: false, after reporting it

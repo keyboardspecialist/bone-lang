@@ -1888,7 +1888,7 @@ A declaration has at most one `requires` and one `ensures` block (`BONE-PARSE-00
 
 == Contract purity <purity>
 
-A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument (`BONE-CONTRACT-002`), and MUST NOT assign, loop, `return`, `panic`, `fail` or `try`. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
+A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument, and MUST NOT declare a `var`, assign, loop, `return`, `fail`, `try`, or stop at a defect with `panic`, `require` or `unreachable` (@defects). Every violation of this rule is `BONE-CONTRACT-002`, wherever the predicate is written and however predicates nest: a guard inside the body of a quantifier inside a contract condition is held to it, and reported, as the condition is. Decided by the owner on 2026-12-15. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
 
 == Checking
 
@@ -1973,7 +1973,7 @@ Quantifiers let a contract, and ordinary code, speak about every element of a li
 
 - The source `s` is a list, bytes, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
 - *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
-- *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`BONE-EFFECT-010`), no `var` (`BONE-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`BONE-PARSE-022`), no call that takes an `inout` argument (`BONE-EFFECT-010`), and no call that can fail (`BONE-FAIL-008`). It may read the enclosing function's variables and parameters.
+- *Purity.* The body is one pure expression, a predicate, held to the rule of @purity and reported with its code, in ordinary code as in a contract; a call that can fail is `BONE-FAIL-008`. It may read the enclosing function's variables and parameters.
 - Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
 - *`old` and bound names.* In `ensures`, `old(…)` is evaluated once on entry, so it cannot mention a name a quantifier binds (`BONE-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
 

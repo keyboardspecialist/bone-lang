@@ -41,7 +41,7 @@ static void bone_contract_error(
 ) {
     bone_diagnostics_add(
         lowerer->diagnostics,
-        lowerer->validating_guard ? "BONE-EFFECT-010" : code,
+        code,
         BONE_SEVERITY_ERROR,
         span,
         "%s",
