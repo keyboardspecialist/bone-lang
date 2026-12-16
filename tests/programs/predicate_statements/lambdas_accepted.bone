@@ -37,7 +37,83 @@ requires {
     return small
 }
 
+function checked(x: Int64) -> Int64 effects { fails<Problem> } {
+    if x < 0 { fail Problem.bad }
+    return x
+}
+
+function guarded(xs: List<Int64>) -> Int64 effects { pure } {
+    var total = 0
+    for x in xs {
+        total += match x {
+            0 if {
+                let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+                    for y in ys {
+                        if y == 1 { continue }
+                        if y == 2 { break }
+                    }
+                    while false {}
+                    if length(ys) > 30 { panic "no" }
+                    if length(ys) > 20 { fail Problem.bad }
+                    loop { return 0 }
+                }
+                true
+            } => 1
+            _ => 0
+        }
+        total += try checked(x) recover {
+            _: Problem if {
+                let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+                    for y in ys {
+                        if y == 1 { continue }
+                        if y == 2 { break }
+                    }
+                    while false {}
+                    if length(ys) > 30 { panic "no" }
+                    if length(ys) > 20 { fail Problem.bad }
+                    loop { return 0 }
+                }
+                true
+            } => 1
+            _: Problem => 0
+        }
+    }
+    return total
+}
+
+function counted(limit: Int64) -> Int64 effects { pure } {
+    var n = 0
+    while n < limit invariant { {
+        let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+            for y in ys {
+                if y == 1 { continue }
+                if y == 2 { break }
+            }
+            while false {}
+            if length(ys) > 30 { panic "no" }
+            if length(ys) > 20 { fail Problem.bad }
+            loop { return 0 }
+        }
+        n >= 0
+    } } decreases { {
+        let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+            for y in ys {
+                if y == 1 { continue }
+                if y == 2 { break }
+            }
+            while false {}
+            if length(ys) > 30 { panic "no" }
+            if length(ys) > 20 { fail Problem.bad }
+            loop { return 0 }
+        }
+        limit - n
+    } } {
+        n += 1
+    }
+    return n
+}
+
 @entry
 public function launch(a: Int64) -> Int64 effects { pure } {
-    return first_small([a, 20, 3])
+    return first_small([a, 20, 3]) + guarded([0]) + counted(1)
 }

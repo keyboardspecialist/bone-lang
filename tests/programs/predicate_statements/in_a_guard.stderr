@@ -1,0 +1,16 @@
+predicate_statements/in_a_guard.bone:17:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found return
+predicate_statements/in_a_guard.bone:18:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found fail
+predicate_statements/in_a_guard.bone:19:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found panic
+predicate_statements/in_a_guard.bone:20:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found loop
+predicate_statements/in_a_guard.bone:21:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found while
+predicate_statements/in_a_guard.bone:22:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found for
+predicate_statements/in_a_guard.bone:23:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found break
+predicate_statements/in_a_guard.bone:24:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found continue
+predicate_statements/in_a_guard.bone:31:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found return
+predicate_statements/in_a_guard.bone:32:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found fail
+predicate_statements/in_a_guard.bone:33:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found panic
+predicate_statements/in_a_guard.bone:34:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found loop
+predicate_statements/in_a_guard.bone:35:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found while
+predicate_statements/in_a_guard.bone:36:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found for
+predicate_statements/in_a_guard.bone:37:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found break
+predicate_statements/in_a_guard.bone:38:28: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found continue

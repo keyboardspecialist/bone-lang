@@ -12,6 +12,18 @@ typedef enum {
     BONE_PARSER_CONTRACT_FAILS,
 } BoneParserContractContext;
 
+/* The predicate outside a contract clause being parsed, innermost first: the
+   body of a quantifier, a `match` or `recover` guard, or a loop's `invariant`
+   or `decreases` clause. */
+typedef enum {
+    BONE_PARSER_PREDICATE_NONE,
+    BONE_PARSER_PREDICATE_QUANTIFIER,
+    BONE_PARSER_PREDICATE_MATCH_GUARD,
+    BONE_PARSER_PREDICATE_RECOVER_GUARD,
+    BONE_PARSER_PREDICATE_INVARIANT,
+    BONE_PARSER_PREDICATE_DECREASES,
+} BoneParserPredicate;
+
 typedef struct {
     const BoneSource *source;
     const BoneTokens *tokens;
@@ -32,9 +44,9 @@ typedef struct {
     /* Parsing the pattern of an `is` test where a record literal is
        suppressed: a `{` after its name is the block that follows. */
     bool suppress_record_pattern;
-    /* Parsing the body of a quantifier, which is as pure as a contract
-       predicate: the statements that stop or repeat are not allowed there. */
-    bool quantifier_body;
+    /* Parsing a predicate other than a contract clause, which is as pure
+       as one: the statements that stop or repeat are not allowed there. */
+    BoneParserPredicate predicate;
     /* The declaration being parsed is annotated @intrinsic: the compiler
        supplies its implementation, so a function has no body. */
     bool intrinsic_declaration;
@@ -1840,7 +1852,11 @@ static BoneMatchArmId bone_parser_arms(BoneParser *parser, bool recover) {
         }
         BoneExprId guard = BONE_AST_NONE;
         if (bone_parser_match(parser, BONE_TOKEN_IF)) {
+            BoneParserPredicate outer_predicate = parser->predicate;
+            parser->predicate = recover
+                ? BONE_PARSER_PREDICATE_RECOVER_GUARD : BONE_PARSER_PREDICATE_MATCH_GUARD;
             guard = bone_parser_expression(parser, 1);
+            parser->predicate = outer_predicate;
         }
         if (!bone_parser_expect(parser, BONE_TOKEN_FAT_ARROW,
                 "expected '=>' after match pattern")) {
@@ -2085,17 +2101,17 @@ static BoneExprId bone_parser_iteration(
     }
     parser->suppress_record_literal = previous_suppression;
     size_t outer_loops = parser->loop_depth;
-    bool outer_quantifier = parser->quantifier_body;
+    BoneParserPredicate outer_predicate = parser->predicate;
     if (kind == BONE_ITERATION_FOR) {
         ++parser->loop_depth;
     } else {
         /* `break` and `continue` do not reach a loop around a quantifier. */
         parser->loop_depth = 0;
-        parser->quantifier_body = true;
+        parser->predicate = BONE_PARSER_PREDICATE_QUANTIFIER;
     }
     BoneExprId body = bone_parser_block_expression(parser);
     parser->loop_depth = outer_loops;
-    parser->quantifier_body = outer_quantifier;
+    parser->predicate = outer_predicate;
     size_t end = body == BONE_AST_NONE ? keyword.span.end
         : parser->tree->expressions[body].span.end;
     if (rejected || pattern == BONE_AST_NONE || source == BONE_AST_NONE
@@ -2248,7 +2264,7 @@ static BoneExprId bone_parser_lambda(BoneParser *parser) {
     size_t argument_start = parser->argument_start;
     bool suppress_record_literal = parser->suppress_record_literal;
     bool suppress_record_pattern = parser->suppress_record_pattern;
-    bool quantifier_body = parser->quantifier_body;
+    BoneParserPredicate predicate = parser->predicate;
     bool lambda_in_contract = parser->lambda_in_contract;
     BoneParserContractContext contract_context = parser->contract_context;
     parser->lambda_in_contract = lambda_in_contract
@@ -2260,7 +2276,7 @@ static BoneExprId bone_parser_lambda(BoneParser *parser) {
     parser->argument_start = SIZE_MAX;
     parser->suppress_record_literal = false;
     parser->suppress_record_pattern = false;
-    parser->quantifier_body = false;
+    parser->predicate = BONE_PARSER_PREDICATE_NONE;
     BoneExprId body = bone_parser_kind(parser) == BONE_TOKEN_LEFT_BRACE
         ? bone_parser_block_expression(parser) : BONE_AST_NONE;
     if (body == BONE_AST_NONE) {
@@ -2273,7 +2289,7 @@ static BoneExprId bone_parser_lambda(BoneParser *parser) {
     parser->argument_start = argument_start;
     parser->suppress_record_literal = suppress_record_literal;
     parser->suppress_record_pattern = suppress_record_pattern;
-    parser->quantifier_body = quantifier_body;
+    parser->predicate = predicate;
     parser->lambda_in_contract = lambda_in_contract;
     parser->contract_context = contract_context;
     if (body == BONE_AST_NONE) return bone_parser_add_expression(parser, error);
@@ -3136,23 +3152,34 @@ static bool bone_parser_at_let_pattern(BoneParser *parser) {
 
 static BoneStatementId bone_parser_statement(BoneParser *parser) {
     BoneToken start = bone_parser_current(parser);
-    /* The statements the specification's Contract purity rejects in a
-       predicate the parser sees: a contract clause, a refinement and the body
-       of a quantifier, at any depth; a lambda's body is a function body of
-       its own and clears both. Every other impure statement is left to the
-       contract checks. A statement reported here is reported once: a `break`
-       outside a loop is not also BONE-PARSE-001. */
+    /* The statements the specification's Contract purity rejects in every
+       predicate: a contract clause, a refinement, the body of a quantifier, a
+       `match` or `recover` guard and a loop's `invariant` and `decreases`, at
+       any depth; a lambda's body is a function body of its own and clears
+       them. Every other impure statement is left to the contract checks. A
+       statement reported here is reported once: a `break` outside a loop, or
+       in a loop's own clauses, is not also BONE-PARSE-001. The message names
+       the innermost predicate; a contract clause holds the others. */
+    BoneParserPredicate predicate = parser->predicate;
     bool forbidden = (parser->contract_context != BONE_PARSER_CONTRACT_NONE
-            || parser->quantifier_body)
+            || predicate != BONE_PARSER_PREDICATE_NONE)
         && (start.kind == BONE_TOKEN_RETURN || start.kind == BONE_TOKEN_FAIL
             || start.kind == BONE_TOKEN_PANIC || start.kind == BONE_TOKEN_LOOP
             || start.kind == BONE_TOKEN_WHILE || start.kind == BONE_TOKEN_FOR
             || start.kind == BONE_TOKEN_BREAK || start.kind == BONE_TOKEN_CONTINUE);
     if (forbidden) {
         bone_parser_error(parser, "BONE-PARSE-022", start,
-            parser->contract_context != BONE_PARSER_CONTRACT_NONE
-                ? "this statement is not allowed in contract or refinement predicates"
-                : "this statement is not allowed in the body of a quantifier");
+            predicate == BONE_PARSER_PREDICATE_QUANTIFIER
+                ? "this statement is not allowed in the body of a quantifier"
+            : predicate == BONE_PARSER_PREDICATE_MATCH_GUARD
+                ? "this statement is not allowed in a match guard"
+            : predicate == BONE_PARSER_PREDICATE_RECOVER_GUARD
+                ? "this statement is not allowed in a recover guard"
+            : predicate == BONE_PARSER_PREDICATE_INVARIANT
+                ? "this statement is not allowed in a loop invariant"
+            : predicate == BONE_PARSER_PREDICATE_DECREASES
+                ? "this statement is not allowed in a loop's decreases clause"
+                : "this statement is not allowed in contract or refinement predicates");
     }
     BoneStatement statement = {
         .next = BONE_AST_NONE,
@@ -3309,7 +3336,10 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                         "invariant must precede decreases");
                 }
                 BoneLoopInvariantId parsed = BONE_AST_NONE;
+                BoneParserPredicate outer_predicate = parser->predicate;
+                parser->predicate = BONE_PARSER_PREDICATE_INVARIANT;
                 BoneSpan span = bone_parser_loop_invariant_clause(parser, clause, &parsed);
+                parser->predicate = outer_predicate;
                 if (!saw_invariant) {
                     first_invariant = parsed;
                     invariant_span = span;
@@ -3321,7 +3351,10 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                         "a loop may have at most one decreases clause");
                 }
                 BoneExprId parsed = BONE_AST_NONE;
+                BoneParserPredicate outer_predicate = parser->predicate;
+                parser->predicate = BONE_PARSER_PREDICATE_DECREASES;
                 BoneSpan span = bone_parser_loop_decreases_clause(parser, clause, &parsed);
+                parser->predicate = outer_predicate;
                 if (!saw_decreases) {
                     decreases = parsed;
                     decreases_span = span;
