@@ -1,0 +1,38 @@
+module programs.lambda_measure_reentry
+
+record Box {
+    run: function(Box, Int64) -> Int64 effects { pure },
+}
+
+// A call from the lambda into `f` is compared with the measure of the
+// activation of `f` that called the lambda, not of the one that created it.
+function f(b: Box, n: Int64) -> Int64 effects { pure } decreases { n } {
+    if n == 10 {
+        let l = Box { run = function(x: Box, k: Int64) -> Int64 { f(x, 5) } }
+        return f(l, 1)
+    }
+    return b.run(b, n)
+}
+
+function g(b: Box, n: Int64) -> Int64 effects { pure } decreases { n } {
+    if n <= 0 { return 0 }
+    if n == 10 {
+        let l = Box { run = function(x: Box, k: Int64) -> Int64 { 1 + g(x, k - 1) } }
+        return g(l, 9)
+    }
+    return b.run(b, n)
+}
+
+function zero(x: Box, k: Int64) -> Int64 effects { pure } {
+    return 0
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, panic } {
+    console.write(to_text(g(Box { run = zero }, 10)) + "\n")
+    if mode == 1 {
+        console.write(to_text(f(Box { run = zero }, 10)) + "\n")
+    }
+    return 0
+}

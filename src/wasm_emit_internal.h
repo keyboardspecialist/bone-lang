@@ -459,6 +459,11 @@ typedef enum {
    (BoneIrCallable.cycle); the cycle is 0 when no measured body is running. */
 #define BONE_WASM_GLOBAL_MEASURE_CYCLE "bone.measure.cycle"
 #define BONE_WASM_GLOBAL_MEASURE "bone.measure"
+/* For each cycle that a lambda's function is on, whether its most recent
+   activation on the stack is running its body with a measure, and that
+   measure: what the lambda's calls into the cycle are compared against.
+   bone_wasm_cycle_global names them. */
+#define BONE_WASM_CYCLE_GLOBAL_LENGTH 48
 /* The span of the innermost running call from the program's code into the
    prelude's, start * 2^32 + end: where bone:fail reports a runtime error
    whose span lies in the prelude. */
@@ -495,6 +500,15 @@ const char *bone_wasm_value_unit(BoneWasmEmitter *emitter, BoneIrCallableId call
 size_t bone_wasm_table_index(BoneWasmEmitter *emitter, const char *function);
 /* Address of the static function value `[index][0]` for a table entry. */
 size_t bone_wasm_static_function(BoneWasmEmitter *emitter, size_t table_index);
+/* The cycle a lambda's calls are measured on: that of the function whose body
+   contains it, through any lambdas around it; 0 when it is on none. */
+size_t bone_wasm_lambda_cycle(const BoneIr *ir, const BoneIrCallable *lambda);
+/* Whether some lambda's calls are measured on `cycle`, which then has the
+   globals bone_wasm_cycle_global names. */
+bool bone_wasm_cycle_tracked(const BoneIr *ir, size_t cycle);
+/* The name of a tracked cycle's global: whether it is measured, or the
+   measure. `name` holds BONE_WASM_CYCLE_GLOBAL_LENGTH bytes. */
+const char *bone_wasm_cycle_global(char *name, size_t cycle, bool measured);
 /* Name of the import for a bodyless capability operation. */
 const char *bone_wasm_import(BoneWasmEmitter *emitter, BoneIrCallableId operation, BoneSpan span);
 /* Address of an immutable Text object holding these bytes. */

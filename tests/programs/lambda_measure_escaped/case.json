@@ -1,0 +1,23 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "after_return",
+      "args": [
+        "0"
+      ],
+      "status": 0,
+      "stdout": "15\n",
+      "stderr": ""
+    },
+    {
+      "name": "under_activation",
+      "args": [
+        "1"
+      ],
+      "status": 1,
+      "stdout": "15\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] lambda_measure_escaped/main.bone:17:75: decreases measure did not get smaller\n"
+    }
+  ]
+}

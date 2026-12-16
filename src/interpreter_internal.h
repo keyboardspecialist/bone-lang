@@ -59,6 +59,11 @@ struct Frame {
 };
 
 typedef struct {
+    bool measured;
+    int64_t measure;
+} CycleMeasure;
+
+typedef struct {
     const BoneInterpreterRequest *request;
     BoneInterpreterResult *result;
     Frame *frame;
@@ -72,6 +77,13 @@ typedef struct {
        measure, and while contracts are evaluated. */
     size_t measure_cycle;
     int64_t measure;
+    /* For each cycle of calls (indexed by BoneIrCallable.cycle), the measure
+       of its most recent activation on the call stack, if that activation
+       has one and is running its body: what a call from a lambda's body
+       into its function's cycle is compared against. Allocated when the
+       first callable on a cycle is called. */
+    CycleMeasure *cycle_measures;
+    size_t cycle_count;
     /* Arrays of frames that have ended, for the frames to come. */
     FrameStorage *spare;
     /* When the request asks why a test is false: which expressions are the
