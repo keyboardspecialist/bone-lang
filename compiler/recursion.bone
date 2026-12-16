@@ -4,7 +4,7 @@ use lexer.Diagnostic
 use load.Located
 use resolved.{DeclarationKind, LocalKind, Target}
 use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Statement}
-use types.Ty
+use types.{Ty, nominal_declaration}
 
 // The recursion check of `src/ir_recursion.c`, run once the dropped values
 // and ownership check. The call graph has a node for each callable, each
@@ -20,8 +20,14 @@ use types.Ty
 // through a function value that is neither a name known to hold a lambda
 // nor an open callback, every function named as a value, operation taken
 // as a value and lambda anywhere whose type matches the type of the value
-// called. A cycle of lambdas alone is an error at the function that
-// contains them unless it declares `diverge`. Every other callable on a
+// called; and from a construction or a record update of a refined type,
+// and from an entry point for each refined type, not generic, that its
+// data parameters can hold, an edge to the node of that type's predicate,
+// one after the callables for each refined type, whose own edges are those
+// of its predicate and its error. A cycle through a predicate is an error
+// at its type, and nothing else on it is reported. A cycle of lambdas
+// alone is an error at the function that contains them unless it declares
+// `diverge`. Every other callable on a
 // cycle needs `decreases` or the `diverge` effect, unless the cycle
 // recurses only on parts of one parameter of each callable, which a cycle
 // through a lambda never does, or a contract calls into the cycle: then a
@@ -97,6 +103,8 @@ record Graph {
     edges: List<CallEdge>,
     holders: List<Holder>,
     value_calls: List<ValueCall>,
+    /// By refined type: the node of its predicate, after the callables.
+    predicates: Map<Int64, Int64>,
     from: Int64,
     contract: Bool,
 }
@@ -653,6 +661,8 @@ function add_call_edge(g: inout Graph, to: Int64, call: Option<Expr>, source: In
 /// Whether a function type's row is the effect-row parameter of the
 /// callable, which a lambda shares with the function that contains it.
 function open_row(c: Checker, g: Graph, ty: Ty, callable: Int64) -> Bool effects { pure } {
+    // A predicate has no effect-row parameter.
+    if callable >= length(g.callables) { return false }
     let declaration = g.callables[callable].owner
     return match ty {
         signature(_, _, _, _, tail) => tail >= 0 && tail == declaration
@@ -865,6 +875,7 @@ function called_function(c: Checker, g: Graph, callee: Expr) -> Int64 effects { 
 /// The method of the implementation a method method call is checked
 /// against when its receiver is `Self` (`bone_ir_self_method`).
 function self_method(g: Graph, requirement: Int64) -> Int64 effects { pure } {
+    if g.from >= length(g.callables) { return -1 }
     let from = g.callables[g.from]
     if from.kind != 5 { return -1 }
     for index in 0 .. length(g.callables) {
@@ -894,8 +905,20 @@ function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { p
         name_operation(c, inout g, expression)
         return
     }
+    // An update of a refined value checks its predicate.
+    if expression is update(_, _, _) {
+        if get(g.predicates, nominal_declaration(type_at(c, key_of(c, expression)))) is some(node) {
+            add_call_edge(inout g, node, Option.none, c.source)
+        }
+        return
+    }
     let call(_, callee, arguments, _) = expression else { return }
     let key = key_of(c, expression)
+    // So does a construction of a refined type.
+    if get(c.constructions, key) is some(constructed) {
+        if get(g.predicates, constructed) is some(node) { add_call_edge(inout g, node, Option.none, c.source) }
+        return
+    }
     let shape = shape_of(c, g.rows, expression)
     if shape.kind == 0 {
         let target = called_function(c, g, callee)
@@ -939,6 +962,59 @@ function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { p
         if get(g.evidence, requirement) is some(methods) {
             for method in methods { add_call_edge(inout g, method, Option.some(expression), c.source) }
         }
+    }
+}
+
+/// The declarations a type names: its own and those of its arguments, at
+/// any depth.
+function named_in(ty: Ty, found: inout List<Int64>) -> () effects { pure } {
+    match ty {
+        tuple(elements) => {
+            for element in elements { named_in(element, inout found) }
+        }
+        applied(declaration, arguments) => {
+            found += [declaration]
+            for argument in arguments { named_in(argument, inout found) }
+        }
+        nominal(declaration) => { found += [declaration] }
+        _ => ()
+    }
+}
+
+/// An edge from the entry point being linked to the predicate of each
+/// refined type, not generic, that a value of the types can hold: the
+/// program checks those before the entry point's body runs. Each round
+/// walks the declarations the last one found that no round walked yet, so
+/// there are no more rounds than declarations.
+function entry_predicates(c: inout Checker, g: inout Graph, types: List<Ty>) -> () effects { pure } {
+    var walked: Map<Int64, ()> = [:]
+    var next: List<Int64> = []
+    for ty in types { named_in(ty, inout next) }
+    for _ in 0 .. length(c.entries) + 1 {
+        let round = next
+        next = []
+        for declaration in round {
+            if declaration < 0 || c.entries[declaration].declared.lambda || get(walked, declaration) is some(_) { continue }
+            walked[declaration] = ()
+            match c.entries[declaration].tree.item {
+                record_item(_, _, fields) => {
+                    for field in field_types(inout c, declaration, fields) { named_in(field, inout next) }
+                }
+                enum_item(_, _, variants) => {
+                    for variant in variants {
+                        for field in field_types(inout c, declaration, payload_of(variant)) { named_in(field, inout next) }
+                    }
+                }
+                type_item(_, generics, definition) => {
+                    if definition is refined_type(_, _, _) && length(generics) == 0 {
+                        if get(g.predicates, declaration) is some(node) { add_call_edge(inout g, node, Option.none, c.source) }
+                    }
+                    named_in(c.representations[declaration], inout next)
+                }
+                _ => ()
+            }
+        }
+        if length(next) == 0 { break }
     }
 }
 
@@ -1547,9 +1623,12 @@ effects { pure }
 /// edges from a lambda to a lambda (`lambda_cycles`).
 function lambda_cycles(g: Graph) -> List<Bool> effects { pure } {
     var outgoing: List<List<Int64>> = []
+    let nodes = length(g.callables)
     for _ in g.callables { outgoing += [[]] }
     for edge in g.edges {
-        if g.callables[edge.from].kind == 2 && g.callables[edge.to].kind == 2 { outgoing[edge.from] += [edge.to] }
+        if edge.from < nodes && edge.to < nodes && g.callables[edge.from].kind == 2 && g.callables[edge.to].kind == 2 {
+            outgoing[edge.from] += [edge.to]
+        }
     }
     let (component, count) = strong_components(outgoing)
     var cyclic: List<Bool> = []
@@ -1591,9 +1670,19 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             none => [index]
         }
     }
+    // Each refined type's predicate is a node after the callables, in the
+    // order of the declarations.
+    var predicates: Map<Int64, Int64> = [:]
+    var refinements: List<(Int64, Expr, Option<Expr>)> = []
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda { continue }
+        let type_item(_, _, refined_type(_, predicate, failure)) = c.entries[index].tree.item else { continue }
+        predicates[index] = length(callables) + length(refinements)
+        refinements += [(index, predicate, failure)]
+    }
     var g = Graph {
         callables, items, members, evidence = evidence_of(c, members), implementers, initializers = [:], rows,
-        edges = [], holders = [], value_calls = [], from = 0, contract = false,
+        edges = [], holders = [], value_calls = [], predicates, from = 0, contract = false,
     }
     // What the bodies and the contracts reach, each lambda's in its own.
     var bodies: List<Reach> = []
@@ -1615,6 +1704,15 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         }
         contracts += [clauses]
     }
+    var predicate_reach: List<Reach> = []
+    for (declaration, predicate, failure) in refinements {
+        c.source = c.entries[declaration].declared.source
+        var r = Reach { expressions = [], statements = [] }
+        reach_expression(c, rows, inout r, predicate)
+        if failure is some(raised) { reach_expression(c, rows, inout r, raised) }
+        initializers_of(c, r, inout initializers)
+        predicate_reach += [r]
+    }
     g.initializers = initializers
     for index in 0 .. length(callables) {
         g.from = index
@@ -1628,7 +1726,28 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         }
         g.contract = false
     }
-    // The value calls were recorded callable by callable.
+    // What each refined type's predicate and its error may call.
+    for at in 0 .. length(refinements) {
+        g.from = length(callables) + at
+        c.source = c.entries[refinements[at].0].declared.source
+        for expression in predicate_reach[at].expressions { collect(c, inout g, expression) }
+    }
+    // An entry point checks the refined values its arguments hold.
+    for index in 0 .. length(callables) {
+        let callable = callables[index]
+        if callable.kind != 0 || annotated(c, callable.declaration, "entry") is none
+            || c.build.sources[callable.source].package != 0 {
+                continue
+            }
+        g.from = index
+        c.source = callable.source
+        var types: List<Ty> = []
+        for local in callable.inputs {
+            if local >= 0 && local < length(c.locals) { types += [c.locals[local]] }
+        }
+        entry_predicates(inout c, inout g, types)
+    }
+    // The value calls were recorded node by node.
     let value_calls = g.value_calls
     // A call through a function value of a matching type may run a lambda.
     var holders: List<Holder> = []
@@ -1645,12 +1764,15 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         for holder in holders {
             if get(linked, (holder.callable, call.contract)) is some(_) || !values_match(c, call.ty, holder.ty) { continue }
             linked[(holder.callable, call.contract)] = ()
-            add_call_edge(inout g, holder.callable, Option.none, callables[call.from].source)
+            let source = if call.from < length(callables) { callables[call.from].source } else {
+                c.entries[refinements[call.from - length(callables)].0].declared.source
+            }
+            add_call_edge(inout g, holder.callable, Option.none, source)
         }
     }
     g.contract = false
     var outgoing: List<List<Int64>> = []
-    for _ in callables { outgoing += [[]] }
+    for _ in 0 .. length(callables) + length(refinements) { outgoing += [[]] }
     for edge in g.edges { outgoing[edge.from] += [edge.to] }
     for index in 0 .. length(outgoing) {
         outgoing[index] = sort_by(outgoing[index], function(a: Int64, b: Int64) -> Bool effects { pure } { a < b })
@@ -1712,6 +1834,26 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
                 },
             }]
         }
+        // A predicate has no measure and cannot declare `diverge`, and no
+        // call passes it a part: the cycle is reported at the type, and at
+        // nothing else.
+        var through_predicate = false
+        for at in 0 .. length(refinements) {
+            if component[length(callables) + at] != cycle { continue }
+            through_predicate = true
+            let declaration = refinements[at].0
+            if get(reported_types, declaration) is some(_) { continue }
+            reported_types[declaration] = ()
+            found += [Located {
+                source = c.entries[declaration].declared.source,
+                diagnostic = Diagnostic {
+                    code = "BONE-CONTRACT-006", start = item_span(c, declaration).start,
+                    message = "a refined type's predicate cannot lie on a cycle of calls: it has no measure "
+                        + "and cannot declare the 'diverge' effect",
+                },
+            }]
+        }
+        if through_predicate { continue }
         var inside: List<CallEdge> = []
         var through_contract = false
         for edge in g.edges {

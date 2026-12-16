@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "holds",
+      "args": ["Code(42)"],
+      "status": 0,
+      "stdout": "(a(b)c) 1234 42\n",
+      "stderr": ""
+    },
+    {
+      "name": "argument_too_long",
+      "args": ["Code(12345)"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] refinement_predicate_calls/main.bone:40:1: argument 1 for 'code: Code': the predicate of Code does not hold\n"
+    }
+  ]
+}

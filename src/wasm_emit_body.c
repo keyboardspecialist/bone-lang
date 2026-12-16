@@ -1783,17 +1783,14 @@ static BoneWasmExpr refined_value(BoneWasmFunction *function, BoneIrDefinitionId
     const BoneIr *ir = function->emitter->ir;
     if (ir->definitions[definition].kind != BONE_IR_DEFINITION_REFINED) return value;
 
-    /* A predicate is compiled in place, so one that constructs its own type,
-       directly or through another refined type, has no finite code. */
-    bool cyclic = function->refinement_depth >= 16;
-    for (size_t index = 0; index < function->refinement_depth && !cyclic; ++index) {
-        cyclic = function->refinements[index] == definition;
-    }
-    if (cyclic) {
+    /* A predicate is compiled in place. The recursion check rejects one
+       that constructs its own type, directly or through other refined
+       types, so the nesting ends; past 16 levels it is not compiled. */
+    if (function->refinement_depth >= 16) {
         return unsupported(function, span,
-            "a refinement predicate that constructs its own type");
+            "refinement predicates that construct refined values more than 16 deep");
     }
-    function->refinements[function->refinement_depth++] = definition;
+    ++function->refinement_depth;
     BoneWasmExprList list = {0};
     bool held = counted(function, type, span);
     BinaryenIndex self;
@@ -3647,7 +3644,7 @@ BoneWasmExpr bone_wasm_lower_refinement(BoneWasmFunction *function,
     BoneIrDefinitionId definition) {
     const BoneIr *ir = function->emitter->ir;
     const BoneIrDefinition *refined = &ir->definitions[definition];
-    function->refinements[function->refinement_depth++] = definition;
+    ++function->refinement_depth;
     function->env = bone_wasm_nominal_env(function->emitter,
         concrete(function, refined->declared_type, refined->span));
     function->refinement_self = 0;

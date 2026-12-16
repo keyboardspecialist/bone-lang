@@ -1,0 +1,39 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "lambda",
+      "program": "lambda.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_predicate_rejected/lambda.bone:5:1: error[BONE-CONTRACT-006]: a refined type's predicate cannot lie on a cycle of calls: it has no measure and cannot declare the 'diverge' effect\n"
+    },
+    {
+      "name": "own_type",
+      "program": "own_type.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_predicate_rejected/own_type.bone:4:1: error[BONE-CONTRACT-006]: a refined type's predicate cannot lie on a cycle of calls: it has no measure and cannot declare the 'diverge' effect\n"
+    },
+    {
+      "name": "through_function",
+      "program": "through_function.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_predicate_rejected/through_function.bone:7:1: error[BONE-CONTRACT-006]: a refined type's predicate cannot lie on a cycle of calls: it has no measure and cannot declare the 'diverge' effect\n"
+    },
+    {
+      "name": "two_types",
+      "program": "two_types.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "update",
+      "program": "update.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_predicate_rejected/update.bone:11:1: error[BONE-CONTRACT-006]: a refined type's predicate cannot lie on a cycle of calls: it has no measure and cannot declare the 'diverge' effect\n"
+    }
+  ]
+}

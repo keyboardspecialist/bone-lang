@@ -1,0 +1,19 @@
+module programs.recursion_predicate_rejected.through_function
+
+/// The predicate calls `halves`, which constructs an `Even` again, so the
+/// predicate runs again: a cycle through the predicate. The measure of
+/// `halves` does not bound it, since a construction passes the predicate no
+/// measure, and a predicate can declare neither one nor `diverge`.
+type Even = refined Int64 where halves(self)
+
+function halves(n: Int64) -> Bool effects { pure } decreases { n } {
+    if n <= 0 {
+        return n == 0
+    }
+    return Even(n - 2).value >= 0
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return Even(4).value
+}

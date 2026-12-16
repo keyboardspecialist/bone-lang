@@ -316,8 +316,8 @@ typedef struct {
     BinaryenIndex contract_result;
     /* Local holding `self` inside the refinement predicate being lowered. */
     BinaryenIndex refinement_self;
-    /* The refined types whose predicates are being lowered inside one another. */
-    BoneIrDefinitionId refinements[16];
+    /* How many refined types' predicates are being lowered inside one
+       another. */
     size_t refinement_depth;
     /* Base of this activation's inout cells, and how many call sites use one;
        which cells hold a counted value. */
