@@ -17,7 +17,7 @@
 #define GLOBAL_DEPTH BONE_WASM_GLOBAL_DEPTH
 #define GLOBAL_HEAP BONE_WASM_GLOBAL_HEAP
 #define WASM_PAGE_BYTES 65536u
-#define DEFAULT_MEMORY_PAGE_LIMIT 16384u
+#define DEFAULT_MEMORY_PAGE_LIMIT 65536u
 
 static void bone_wasm_module_init(BoneWasmModule *module) {
     if (module != NULL) memset(module, 0, sizeof(*module));
@@ -1149,8 +1149,15 @@ bool bone_wasm_emit(
         .diagnostics = diagnostics,
         .module = BinaryenModuleCreate(),
     };
+    /* Module interface version 3: the WebAssembly 2.0 features, tail calls
+       and exception handling, so the validator and the optimizer accept them. */
     BinaryenModuleSetFeatures(emitter.module,
-        BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
+        BinaryenFeatureMutableGlobals() | BinaryenFeatureSignExt()
+        | BinaryenFeatureNontrappingFPToInt() | BinaryenFeatureBulkMemory()
+        | BinaryenFeatureBulkMemoryOpt() | BinaryenFeatureMultivalue()
+        | BinaryenFeatureReferenceTypes() | BinaryenFeatureCallIndirectOverlong()
+        | BinaryenFeatureSIMD128() | BinaryenFeatureTailCall()
+        | BinaryenFeatureExceptionHandling());
     /* Static data begins with the free-list heads, all empty. */
     if (data_reserve(&emitter, 8 * BONE_WASM_CLASS_COUNT)) {
         for (size_t index = 0; index < BONE_WASM_CLASS_COUNT; ++index) {

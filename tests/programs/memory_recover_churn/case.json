@@ -9,7 +9,7 @@
       "stderr": ""
     },
     {
-      "name": "a_gigabyte_of_garbage",
+      "name": "gigabytes_of_garbage",
       "args": ["10000"],
       "status": 0,
       "stdout": "880000\n",

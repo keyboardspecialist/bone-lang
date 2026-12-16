@@ -267,6 +267,15 @@ static void instantiate(Run *run) {
     wasmtime_config_async_stack_size_set(config, request->stack_bytes + STACK_GRANULARITY);
     wasmtime_config_max_wasm_stack_set(config, request->stack_bytes);
     wasmtime_config_consume_fuel_set(config, request->fuel != 0);
+    /* Module interface version 3: the WebAssembly 2.0 features, tail calls and
+       exception handling. Sign-extension and non-trapping float-to-int
+       conversions have no switch; they are always on. */
+    wasmtime_config_wasm_bulk_memory_set(config, true);
+    wasmtime_config_wasm_multi_value_set(config, true);
+    wasmtime_config_wasm_reference_types_set(config, true);
+    wasmtime_config_wasm_simd_set(config, true);
+    wasmtime_config_wasm_tail_call_set(config, true);
+    wasmtime_config_wasm_exceptions_set(config, true);
     run->stack_bytes = request->stack_bytes;
     run->metered = request->fuel != 0;
     run->import_count = request->import_count;
