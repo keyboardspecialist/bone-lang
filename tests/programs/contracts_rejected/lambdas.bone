@@ -1,0 +1,58 @@
+// Loops in lambdas, tests and contracts, and calls of lambdas in contracts.
+module programs.contracts_rejected.lambdas
+
+function forever() -> Int64 effects { diverge } {
+    var n = 0
+    while true { n += 1 }
+    return n
+}
+
+function noisy(x: Int64) -> Int64 effects { panic } {
+    if x < 0 { panic "negative" }
+    return x
+}
+
+function inside(x: Int64) -> Int64 effects { pure }
+requires {
+    function() -> Bool effects { pure } {
+        var n = 0
+        while n < x { n += 1 }
+        n >= 0
+    }()
+}
+{
+    return x
+}
+
+function lambdas(x: Int64) -> Int64 effects { diverge } {
+    let f = function(k: Int64) -> Int64 {
+        var n = 0
+        while n < k { n += 1 }
+        n + forever()
+    }
+    let g = function(k: Int64) -> Int64 {
+        var n = 0
+        while n < k { n += 1 }
+        n
+    }
+    return f(x) + g(x)
+}
+
+test "loops in tests" {
+    var n = 0
+    while n < 3 { n += 1 }
+    n == 3
+}
+
+function calls(x: Int64) -> Int64 effects { panic }
+requires {
+    function(k: Int64) -> Int64 effects { pure } { k }(x) > 0,
+    match x { 0 if x > 1 => true
+        _ => noisy(x) > 0 },
+}
+{
+    return x
+}
+
+@entry
+public function main() -> Int64 effects { pure } { 0 }

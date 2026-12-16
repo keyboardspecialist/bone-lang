@@ -8,6 +8,12 @@
       "stdout": ""
     },
     {
+      "name": "lambdas",
+      "program": "lambdas.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "loops",
       "program": "loops.bone",
       "status": 1,
