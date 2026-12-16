@@ -78,7 +78,8 @@ accept the same files and report the same errors.
   take by `inout` what is not a local place, then
   `ownership.bone` (`src/ownership.c`, `BONE-OWNERSHIP-001` to `-006`),
   then, when both find nothing, `recursion.bone` (`src/ir_recursion.c`,
-  `BONE-CONTRACT-006` for recursion).
+  `BONE-CONTRACT-006` for recursion, `-007` when its search reaches the
+  compiler's limit).
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
   `--types`, `--typed`, `--effects` and `--ownership` modes of the entry.
 - `main.bone` (`main`): the entry. It reads each file named on the command
@@ -271,7 +272,8 @@ helper summaries and searches for an input of each member that every call
 passes a part of, as the C check does. Neither has a limit on the depth of
 an expression or a type, the number of a helper's inputs, or the length of
 a chain of calls; the search may take exponential time, so both stop it
-after 100000 steps and report that the compiler's limit was reached. The
+after 100000 steps and report that the compiler's limit was reached
+(`BONE-CONTRACT-007`). The
 bookkeeping that only the
 interpreter reads (the use of each local, as copy, move, borrow or update)
 is not ported.

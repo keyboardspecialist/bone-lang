@@ -2175,6 +2175,8 @@ function statement_size(statement: Statement) -> Int64 effects { pure } {
 
 `field_value` is a helper: `value` is a strict part of `field`, and `Expr.name(field.name)` is a one-field variant around one, so each result is a part of `field`. A call `field_value(f)` with `f` an element of a list the caller was passed is a strict part. `Expr.block(body)` is a part of `statement`, since `body` is a strict part of it, and `expression_size` passes `statement_size` a strict part again, so every cycle through the two passes a strict part.
 
+*The compiler's limit.* Choosing a parameter of each function on a cycle is a search whose length can grow exponentially with the cycle. The compiler stops it after 100,000 steps and reports each function on the cycle that would otherwise need a measure with `BONE-CONTRACT-007`. That is not a verdict on the program, which may recurse only on parts of a parameter: it says the compiler's limit was reached. A measure or `diverge` on each function of the cycle avoids the search. Decided by the owner on 2026-12-15.
+
 *A cycle through a contract.* A measure does not bound a call that a contract makes, since measures are compared only for calls from bodies. A function's own `decreases` measure counts as one of its contracts here: the calls made while it is evaluated are not compared either. Decided by the owner on 2026-12-15. So when a contract calls back into a cycle its function is on, the cycle must recurse only on parts of a parameter (`BONE-CONTRACT-006`). A contract cannot call a function that may `diverge`.
 
 Together with the rules for loops and `for` (@for), a function without `diverge` therefore ends, or stops with a runtime error, on every input.
@@ -3879,6 +3881,8 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Every violation of the purity rule for predicates is `BONE-CONTRACT-002`, also in a guard and the body of a quantifier, which reported `BONE-EFFECT-010` (@purity).
 - `BONE-OWNERSHIP-004` reports only an argument passed `inout` that is not a place that may be written, and says which kind it is; moving a capability out of a `borrow` or `inout` parameter is `BONE-OWNERSHIP-006` (@parameter-modes).
 
+- The recursion check reports reaching its search limit as `BONE-CONTRACT-007`, which `BONE-CONTRACT-006` reported (@recursion).
+
 == Removed
 
 - `handle … with` handlers, replaced by passing a capability that implements the same interface (@removed-forms).
@@ -4043,6 +4047,16 @@ Predicates and the arguments a call takes `inout` (decided by the owner on 2026-
     ([`BONE-OWNERSHIP-004`], [An argument or receiver passed `inout` that is not a place that may be written: an element of a list or map, the `.value` of a distinct or refined value, a captured name, a `let` binding or a name a pattern binds, a by-value or `borrow` parameter, or a temporary value (@parameter-modes). No longer: moving a capability out of a parameter.]),
     ([`BONE-OWNERSHIP-006`], [A capability or bound capability operation moved out of a `borrow` or `inout` parameter.]),
     ([`BONE-PARSE-001`], [No longer: a `break` or `continue` outside a loop that is already `BONE-PARSE-022`, in a contract clause or the body of a quantifier.]),
+  ),
+)
+
+Reaching a limit of the compiler has a code of its own in each area, as `BONE-RESOLVE-004`, `BONE-EFFECT-004` and `BONE-CONTRACT-004` do for the depth of an expression. The recursion check (decided by the owner on 2026-12-15) has this code:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-CONTRACT-007`], [The search for a parameter of each function on a cycle that recursion passes only parts of exceeded the compiler's limit of 100,000 steps (@recursion). `BONE-CONTRACT-006` no longer reports it.]),
   ),
 )
 

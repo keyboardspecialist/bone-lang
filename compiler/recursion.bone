@@ -1452,6 +1452,8 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         for node in cycle_members {
             let callable = callables[node]
             if diverges(callable) || (measured(callable) && !through_contract) { continue }
+            // The limit has a code of its own: it says nothing of the program.
+            let code = if choice == choice_limit() { "BONE-CONTRACT-007" } else { "BONE-CONTRACT-006" }
             let message = if choice == choice_limit() {
                 // Not a verdict on the program: the compiler gave up.
                 "deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of "
@@ -1464,7 +1466,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             }
             found += [Located {
                 source = callable.source,
-                diagnostic = Diagnostic { code = "BONE-CONTRACT-006", start = callable.start, message },
+                diagnostic = Diagnostic { code, start = callable.start, message },
             }]
         }
     }

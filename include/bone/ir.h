@@ -734,8 +734,9 @@ bool bone_ir_lower_scoped(
  * Finds the recursive callables, numbers their cycles (BoneIrCallable.cycle),
  * and reports with BONE-CONTRACT-006 every one on a cycle that neither
  * declares `decreases` nor has the `diverge` effect, unless the cycle only
- * ever recurses on a part of a parameter (specification, Recursion). False
- * only when memory runs out.
+ * ever recurses on a part of a parameter (specification, Recursion), or
+ * with BONE-CONTRACT-007 when the search for those parts reaches its limit.
+ * False only when memory runs out.
  */
 bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics);
 

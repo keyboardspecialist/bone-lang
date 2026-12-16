@@ -1269,7 +1269,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
                 if (diverges(ir, callable) || (measured && !through_contract)) continue;
                 if (choice == CHOICE_LIMIT) {
                     /* Not a verdict on the program: the compiler gave up. */
-                    if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006",
+                    if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-007",
                         BONE_SEVERITY_ERROR, callable->span,
                         "deciding whether this cycle recurses only on parts of a parameter "
                         "exceeds the compiler limit of %d search steps", SEARCH_LIMIT)) {
