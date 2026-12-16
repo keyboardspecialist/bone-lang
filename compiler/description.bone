@@ -7,7 +7,7 @@ module ir
 // each its byte length and its UTF-8 bytes.
 
 /// The version of the description's format, its first number.
-public function description_version() -> Int64 effects { pure } { return 2 }
+public function description_version() -> Int64 effects { pure } { return 3 }
 
 /// What a described type is, by its number in the encoding
 /// (`BoneDescribedKind`).
