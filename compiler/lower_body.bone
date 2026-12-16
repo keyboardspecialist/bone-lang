@@ -235,7 +235,11 @@ decreases { depth }
                 let ty = bool_type(inout l)
                 conjoin(lowered_left, lowered_right, end, ty)
             } else {
-                made(c, inout l, expression, ExprKind.binary(operator, lowered_left, lowered_right))
+                var joined = made(c, inout l, expression, ExprKind.binary(operator, lowered_left, lowered_right))
+                // The checker keys no type to a chain that ends in a binding
+                // test; such a chain is a Bool.
+                if joined.ty < 0 && operator == Kind.amp_amp { joined.ty = bool_type(inout l) }
+                joined
             }
         }
         is_test(_, value, pattern) => lower_is_test(c, inout l, expression, value, pattern, depth - 1)
@@ -394,7 +398,9 @@ decreases { depth }
             span = word,
         },
     ]
-    return made(c, inout l, expression, ExprKind.match_(scrutinee, arms, true))
+    var tested = made(c, inout l, expression, ExprKind.match_(scrutinee, arms, true))
+    if tested.ty < 0 { tested.ty = ty }
+    return tested
 }
 
 function reversed(items: List<Int64>) -> List<Int64> effects { pure } {
@@ -1249,11 +1255,67 @@ function lower_pattern(c: Checker, l: inout IrBuilder, pattern: Pattern) -> IrPa
         }
         alternatives(_, alternatives) => {
             var children: List<PatternChild> = []
-            for alternative in alternatives { children += [pattern_child(lower_pattern(c, inout l, alternative), -1, -1)] }
+            var names: Map<Text, Int64> = [:]
+            for alternative in alternatives {
+                var lowered = lower_pattern(c, inout l, alternative)
+                if length(children) == 0 {
+                    for local in pattern_locals(lowered) {
+                        if local >= 0 { names[l.ir.locals[local].name] = local }
+                    }
+                } else {
+                    lowered = rebound(c, l, lowered, names)
+                }
+                children += [pattern_child(lowered, -1, -1)]
+            }
             PatternKind.alternatives(children)
         }
     }
     return IrPattern { kind, ty, span = at(l, span) }
+}
+
+/// The locals a pattern binds, in order.
+function pattern_locals(pattern: IrPattern) -> List<Int64> effects { pure } {
+    return match pattern.kind {
+        binding(local, _) => [local]
+        variant(_, children) | record_(_, children) | tuple(children) | alternatives(children) | range(children) => {
+            var found: List<Int64> = []
+            for child in children { found += pattern_locals(child.pattern) }
+            found
+        }
+        _ => []
+    }
+}
+
+/// An alternative after the first, its names bound to the first one's
+/// locals.
+function rebound(c: Checker, l: IrBuilder, pattern: IrPattern, names: Map<Text, Int64>) -> IrPattern effects { pure } {
+    var bound = pattern
+    match pattern.kind {
+        binding(local, slot) => {
+            if local < 0 {
+                let base = l.starts[c.source]
+                let written = slice(c.build.sources[c.source].text, pattern.span.start - base, pattern.span.end - base)
+                if get(names, written) is some(found) { bound.kind = PatternKind.binding(found, slot) }
+            }
+        }
+        variant(id, children) => { bound.kind = PatternKind.variant(id, rebound_children(c, l, children, names)) }
+        record_(definition, children) => { bound.kind = PatternKind.record_(definition, rebound_children(c, l, children, names)) }
+        tuple(children) => { bound.kind = PatternKind.tuple(rebound_children(c, l, children, names)) }
+        alternatives(children) => { bound.kind = PatternKind.alternatives(rebound_children(c, l, children, names)) }
+        _ => ()
+    }
+    return bound
+}
+
+function rebound_children(c: Checker, l: IrBuilder, children: List<PatternChild>, names: Map<Text, Int64>)
+    -> List<PatternChild>
+effects { pure }
+{
+    var bound: List<PatternChild> = []
+    for child in children {
+        bound += [PatternChild { field = child.field, ordinal = child.ordinal, pattern = rebound(c, l, child.pattern, names) }]
+    }
+    return bound
 }
 
 /// A pattern with the slots of its bindings, and the locals it binds in
