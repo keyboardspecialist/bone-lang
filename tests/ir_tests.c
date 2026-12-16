@@ -795,6 +795,23 @@ static void test_affine_ownership(void) {
         "return clash(inout local, local) }\n"));
     free_compilation(&compilation);
 
+    /* A borrow argument that is not a place in a local is a value, as one
+       passed by value is (specification, Parameter modes). */
+    const char *borrow_values[] = {
+        "module borrow_temporary\n"
+        "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
+        "function good(flag: Bool, left: Text, right: Text) -> Int64 "
+        "{ return inspect(if flag { left } else { right }) }\n",
+        "module computed_loan\nrecord Pair { value: Text }\n"
+        "function make() -> Pair { return Pair { value = \"x\" } }\n"
+        "function inspect(value: borrow Text) -> () {}\n"
+        "function good() -> () { inspect(make().value) }\n",
+    };
+    for (size_t index = 0; index < sizeof(borrow_values) / sizeof(borrow_values[0]); ++index) {
+        CHECK(compile_ir(&compilation, borrow_values[index]));
+        free_compilation(&compilation);
+    }
+
     const struct { const char *source; const char *code; } borrow_invalid[] = {
         {
             "module borrow_conflict\n"
@@ -813,20 +830,6 @@ static void test_affine_ownership(void) {
             "function bad(value: capability Token) -> Int64 "
             "{ return clash(value, value) }\n",
             "BONE-OWNERSHIP-003"
-        },
-        {
-            "module borrow_temporary\n"
-            "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
-            "function bad(flag: Bool, left: Text, right: Text) -> Int64 "
-            "{ return inspect(if flag { left } else { right }) }\n",
-            "BONE-OWNERSHIP-004"
-        },
-        {
-            "module unreachable_borrow_temporary\n"
-            "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
-            "function bad(flag: Bool, left: Text, right: Text) -> Int64 "
-            "{ return 0\ninspect(if flag { left } else { right }) }\n",
-            "BONE-OWNERSHIP-004"
         },
         {
             "module borrow_escape\n"
@@ -1190,10 +1193,6 @@ static void test_projected_ownership(void) {
         "module prefix_loan\nrecord Box { value: Text }\n"
         "function clash(left: borrow Box, right: inout Text) -> () {}\n"
         "function bad(value: Box) -> () { var local = value\nclash(local, inout local.value) }\n",
-        "module computed_loan\nrecord Pair { value: Text }\n"
-        "function make() -> Pair { return Pair { value = \"x\" } }\n"
-        "function inspect(value: borrow Text) -> () {}\n"
-        "function bad() -> () { inspect(make().value) }\n",
         "module immutable_inout\nfunction set(value: inout Text) -> () {}\n"
         "function bad() -> () { let value = \"x\"\nset(inout value) }\n",
         "module owned_inout\nfunction set(value: inout Text) -> () {}\n"
