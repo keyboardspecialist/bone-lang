@@ -167,10 +167,11 @@ typedef struct {
        method's clauses read the trait method's parameter locals, which are
        bound to the implementation's parameters by position. */
     BoneIrSlice contracts;
-    /* For a lambda: the callable whose body contains it, and the locals its
-       body reads the captured values from, in the order of the lambda
-       expression's captures (indices into BoneIr.roots). BONE_IR_NONE and
-       empty otherwise. */
+    /* For a lambda: the function, test, capability operation or method
+       whose body or contracts contain it (BONE_IR_NONE in a refined type's
+       predicate), and the locals its body reads the captured values from,
+       in the order of the lambda expression's captures (indices into
+       BoneIr.roots). BONE_IR_NONE and empty otherwise. */
     BoneIrCallableId lambda_owner;
     BoneIrSlice captures;
     /* Nonzero when the callable is recursive: it lies on a cycle of calls

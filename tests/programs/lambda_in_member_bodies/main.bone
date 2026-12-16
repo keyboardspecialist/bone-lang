@@ -1,0 +1,86 @@
+module programs.lambda_in_member_bodies
+
+// Lambdas written in every kind of body besides a function's: a capability
+// operation, a wrapper's operation, an interface operation's contract, an
+// implementation method, a trait method's contract, and a refined type's
+// predicate and error.
+
+capability Counter {
+    function next(value: Int64) -> Int64 effects { pure } {
+        let step = function(x: Int64) -> Int64 { x + 1 }
+        return step(value)
+    }
+}
+
+capability Shouting from source: capability Console {
+    function say(value: Text) -> () effects { console.write<Self> } {
+        let shout = function(text: Text) -> Text { ascii_upper(text) + "!\n" }
+        source.write(shout(value))
+    }
+}
+
+capability Total {
+    function total(values: List<Int64>) -> Int64 effects { pure }
+    requires { length(filter(values, function(x: Int64) -> Bool { x < 0 })) == 0 }
+}
+
+capability Sum: Total {
+    function total(values: List<Int64>) -> Int64 effects { pure } {
+        return fold(values, 0, function(a: Int64, b: Int64) -> Int64 { a + b })
+    }
+}
+
+function total_of(summer: borrow capability Total, values: List<Int64>) -> Int64 effects { pure } {
+    return summer.total(values)
+}
+
+record Box {
+    value: Int64,
+}
+
+trait Bump {
+    function bump(self: Self) -> Int64 effects { pure }
+    ensures { length(filter([result], function(x: Int64) -> Bool { x < 0 })) == 0 }
+}
+
+implementation Bump for Box {
+    function bump(self: Self) -> Int64 effects { pure } {
+        let add = function(x: Int64) -> Int64 { x + 1 }
+        return add(self.value)
+    }
+}
+
+enum TooLarge { by(amount: Int64) }
+
+type Small = refined Int64 where length(filter([self], function(x: Int64) -> Bool { x < 10 })) == 1
+fails TooLarge.by(fold([self], 0, function(a: Int64, b: Int64) -> Int64 { a + b }) - 9)
+
+function small(value: Int64) -> Int64 effects { fails<TooLarge> } {
+    return (try Small(value)).value
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console> } {
+    let counter = Counter {}
+    let summer = Sum {}
+    let small_or_excess = try small(if mode == 2 { 12 } else { 3 }) recover {
+        by(amount) => 100 + amount
+    }
+    let box = Box { value = if mode == 3 { -5 } else { 1 } }
+    console.write(to_text(counter.next(1)) + " " + to_text(total_of(summer, [1, 2, 3])) + " "
+        + to_text(small_or_excess) + "\n")
+    console.write(to_text(box.bump()) + "\n")
+    if mode == 1 {
+        console.write(to_text(total_of(summer, [1, -1])) + "\n")
+    }
+    let shouting = Shouting { source = console }
+    shouting.say("hello")
+    return 0
+}
+
+test "a lambda in an operation" {
+    let counter = Counter {}
+    let twice = function(x: Int64) -> Int64 { x * 2 }
+    twice(counter.next(1)) == 4
+}

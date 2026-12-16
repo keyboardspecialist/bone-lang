@@ -1,0 +1,20 @@
+module programs.lambda_in_member_bodies_rejected.operation_cycle
+
+/// The lambda calls itself through the record it is given: a cycle of
+/// lambdas alone, reported at the operation that contains it.
+record Box {
+    run: function(Box, Int64) -> Int64 effects { pure },
+}
+
+capability Counter {
+    function next(n: Int64) -> Int64 effects { pure } decreases { n } {
+        let l = Box { run = function(x: Box, k: Int64) -> Int64 { x.run(x, k) } }
+        return l.run(l, n)
+    }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    let counter = Counter {}
+    return counter.next(5)
+}

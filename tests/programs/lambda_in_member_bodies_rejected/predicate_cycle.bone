@@ -1,0 +1,17 @@
+module programs.lambda_in_member_bodies_rejected.predicate_cycle
+
+/// A refined type's predicate cannot declare `diverge`, so a cycle of its
+/// lambdas alone is reported at the type.
+record Box {
+    run: function(Box, Int64) -> Int64 effects { pure },
+}
+
+type Looping = refined Int64 where {
+    let b = Box { run = function(x: Box, k: Int64) -> Int64 { x.run(x, k) } }
+    b.run(b, self) == 0
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return Looping(0).value
+}

@@ -1214,34 +1214,6 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
                 = bone_ir_local_for_parameter(lowerer, item->result_authority_parameter);
         }
     }
-    /* A lambda shares its function's type and row parameters, and is named
-       after it. Lambdas follow the declaration that contains them. */
-    for (size_t index = 0, ordinal = 0; index < count; ++index) {
-        const BoneSyntaxItem *item = &lowerer->syntax->items[index];
-        if (!item->is_lambda) {
-            ordinal = 0;
-            continue;
-        }
-        BoneIrCallable *lambda = &lowerer->ir->callables[lowerer->definition_callables[index]];
-        BoneIrCallableId owner = lowerer->definition_callables[item->lambda_owner];
-        if (owner == BONE_IR_NONE) return false;
-        lambda->lambda_owner = owner;
-        lambda->generic_parameters = lowerer->ir->definitions[item->lambda_owner].generic_parameters;
-        lambda->effect_parameters = lowerer->ir->definitions[item->lambda_owner].effect_parameters;
-        const char *owner_name = lowerer->ir->callables[owner].name;
-        size_t length = strlen(owner_name) + 32;
-        char *name = malloc(length);
-        if (name == NULL) return false;
-        snprintf(name, length, "%s.lambda%zu", owner_name, ++ordinal);
-        free(lambda->name);
-        lambda->name = name;
-        lambda->captures.offset = lowerer->ir->root_count;
-        for (size_t capture = 0; capture < lowerer->hir->capture_count; ++capture) {
-            if (lowerer->hir->captures[capture].lambda != index) continue;
-            if (!bone_ir_append_root(lowerer, lowerer->hir->captures[capture].inner)) return false;
-            ++lambda->captures.count;
-        }
-    }
     for (size_t index = 0; index < lowerer->syntax->capability_member_count; ++index) {
         const BoneCapabilityMember *member = &lowerer->syntax->capability_members[index];
         BoneIrLocalId receiver = member->body == BONE_AST_NONE ? BONE_IR_NONE
@@ -1285,6 +1257,49 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
                 definition->implementation_target, 0);
             if (result == BONE_IR_NONE) return false;
             lowerer->ir->callables[callable].result = result;
+        }
+    }
+    /* A lambda belongs to the callable whose body or contracts contain it,
+       through any lambdas around it: a function, a test, a capability
+       operation or a method. One in a refined type's predicate belongs to
+       none. It shares its declaration's type and row parameters, and is
+       named after the callable. Lambdas follow the declaration that
+       contains them. */
+    for (size_t index = 0, ordinal = 0; index < count; ++index) {
+        const BoneSyntaxItem *item = &lowerer->syntax->items[index];
+        if (!item->is_lambda) {
+            ordinal = 0;
+            continue;
+        }
+        BoneIrCallableId owner = lowerer->definition_callables[item->lambda_owner];
+        for (BoneIrCallableId other = 0; owner == BONE_IR_NONE
+                && other < lowerer->ir->callable_count; ++other) {
+            const BoneIrCallable *candidate = &lowerer->ir->callables[other];
+            if (candidate->kind != BONE_IR_CALLABLE_LAMBDA
+                && candidate->owner == item->lambda_owner
+                && candidate->span.start <= item->span.start
+                && item->span.end <= candidate->span.end) owner = other;
+        }
+        BoneIrCallable *lambda = &lowerer->ir->callables[lowerer->definition_callables[index]];
+        lambda->lambda_owner = owner;
+        lambda->generic_parameters = lowerer->ir->definitions[item->lambda_owner].generic_parameters;
+        lambda->effect_parameters = lowerer->ir->definitions[item->lambda_owner].effect_parameters;
+        const char *declaration = lowerer->ir->definitions[item->lambda_owner].name;
+        const char *member = owner == BONE_IR_NONE
+                || lowerer->definition_callables[item->lambda_owner] == owner
+            ? NULL : lowerer->ir->callables[owner].name;
+        size_t length = strlen(declaration) + (member == NULL ? 0 : strlen(member)) + 32;
+        char *name = malloc(length);
+        if (name == NULL) return false;
+        if (member == NULL) snprintf(name, length, "%s.lambda%zu", declaration, ++ordinal);
+        else snprintf(name, length, "%s.%s.lambda%zu", declaration, member, ++ordinal);
+        free(lambda->name);
+        lambda->name = name;
+        lambda->captures.offset = lowerer->ir->root_count;
+        for (size_t capture = 0; capture < lowerer->hir->capture_count; ++capture) {
+            if (lowerer->hir->captures[capture].lambda != index) continue;
+            if (!bone_ir_append_root(lowerer, lowerer->hir->captures[capture].inner)) return false;
+            ++lambda->captures.count;
         }
     }
     /* Each implementation method implements the trait method of its name,
