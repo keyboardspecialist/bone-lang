@@ -80,8 +80,6 @@ address that). Open:
 - Record-literal fields are evaluated in declaration order, not written
   order (record literals not yet decided).
 - A trait clause cannot pass a `Self` value to a generic function.
-- `bone_ir_callable_matches_requirement` re-derives trait dispatch the
-  checker decided; delete it.
 - The interpreter still moves values the checker marked as moves (`local_use`
   and its validator); under value semantics both can go.
 - `bone run` accepts at most 256 arguments.
