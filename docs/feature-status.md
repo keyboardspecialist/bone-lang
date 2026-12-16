@@ -50,8 +50,13 @@ interpolation, sets and other library algorithms beyond `map`, `filter`,
   point rather than at the expression that exhausted the budget.
 - **Value and text budgets.** The interpreter's value-count and text-size
   limits have no Wasm counterpart. Exhausting the module's memory is the Wasm
-  equivalent; it is reported as `VALUE_LIMIT` ("Wasm memory limit exceeded")
-  without a source location.
+  equivalent; it is reported as `VALUE_LIMIT` ("memory limit exceeded") at
+  the entry point.
+- **`--max-memory`** sets a memory limit in MiB for both back ends: in Wasm on
+  the module's memory, in the interpreter on what the value and text budgets
+  count (a value as 8 bytes). The interpreter counts what a run builds and
+  Wasm what it holds, so a run that builds more than the limit but holds less
+  stops only in the interpreter; both report the failure at the entry point.
   Lists, maps and texts count against these budgets in the interpreter
   ([data-layer.md](data-layer.md), "Budgets"); in Wasm they use memory, which
   is freed by reference counting when the last reference goes, so a loop whose

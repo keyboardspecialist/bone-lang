@@ -301,12 +301,15 @@ shared value is written.
 ## Memory
 
 The module defines and exports one linear memory, `memory`. The default
-maximum is 65,536 pages (4 GiB, all a 32-bit memory can address). Exhausting
-it is a runtime failure, not a trap without a code: it is reported as
-`VALUE_LIMIT` with the message "Wasm memory limit exceeded" and no source
-location, since the interpreter has no directly corresponding limit. The memory limit is the Wasm counterpart of the
-interpreter's value and text budgets, but it bounds what a run holds at once,
-where the budgets count what it builds.
+maximum is 65,536 pages (4 GiB, all a 32-bit memory can address), and `bone
+run --max-memory=N` lowers it for a run to N MiB (see Failures). Exhausting
+it is a runtime failure, not a trap without a code: `memory.grow` returns -1
+and the module reports `VALUE_LIMIT` with the message "memory limit exceeded"
+and no span of its own, which the host reports at the entry point. The memory
+limit is the Wasm counterpart of the interpreter's value and text budgets,
+but it bounds what a run holds at once, where the budgets count what it
+builds; `--max-memory` caps both, so the two back ends meet it at different
+points, which is why neither locates it more precisely.
 
 ### Header, size classes and shapes
 
@@ -428,8 +431,10 @@ on a text grow into twice the room they need, and the outgrown block is
 freed. A loop whose live values stay bounded therefore runs in bounded
 memory: the corpus cases `memory_text_churn`, `memory_list_churn`,
 `memory_map_remove_churn`, `memory_recover_churn`, `memory_loop_rebinding`
-and `memory_binding_tests` each build more than 4 GiB over their run and
-exceed the memory limit if reclamation regresses, and `text_append_in_field`
+and `memory_binding_tests` each build about twice the 256 MiB their Wasm runs
+are given (`wasm_max_memory` in `case.json`, which passes `--max-memory` to
+the Wasm modes only) and exceed it if reclamation regresses, as each does with
+an allocator that never reuses a block; `text_append_in_field`
 appends 400,000 times to a text that would be copied each time if in-place
 update regressed; `memory_deep_release` frees values nested hundreds of
 thousands of levels deep, and `memory_shared_survives` checks that a value
@@ -441,7 +446,7 @@ macOS x86-64, Debug build of the compiler, median time of five runs and peak
 resident memory of `bone run --wasm` and `bone run --wasm -O`, before
 reclamation (`ef2470b`) and after; the programs are in `tests/stress/memory/`
 (run `tests/stress/memory/run.py`), and `lexer` is `examples/lexer` on 4 MB of
-input. "limit" is `Wasm memory limit exceeded`. The interpreter is unchanged
+input. "limit" is the memory limit failure. The interpreter is unchanged
 (`lexer`: 42.7 s / 8.3 MB).
 
 | Program | Wasm before | Wasm after | Wasm `-O` before | Wasm `-O` after |
@@ -654,6 +659,15 @@ still stops, but at a different point than in the interpreter, and the failure
 is reported at the entry point rather than at the expression that exhausted
 the budget.
 
+The memory limit is not compiled into the module either. `bone run --wasm
+--max-memory=N` and `bone run module.wasm --max-memory=N` set Wasmtime's store
+limiter to N MiB once the module is instantiated, so the limit bounds growth
+and never refuses the module's initial memory; past it `memory.grow` returns
+-1, as at the module's own maximum, and the module reports its memory failure.
+Memory a call already grew to is not taken back, so in `bone test --wasm`,
+where every test runs on one instance, each test has the same limit. Without
+the option the memory may grow to the module's maximum.
+
 ## Host interface
 
 A capability operation invoked on a host-provided capability becomes an import
@@ -724,7 +738,8 @@ modules today use `memory.copy` and `memory.fill` (Memory), and nothing else
 beyond WebAssembly 1.0 with exported mutable globals, so older engines with
 bulk memory and the BigInt integration (Node.js 16 and later) run them; a
 module that later adopts tail calls or exception handling keeps version 3. The
-module's memory is a 32-bit memory with a maximum of 65,536 pages (4 GiB).
+module's memory is a 32-bit memory with a maximum of 65,536 pages (4 GiB); a
+host may let it grow less (`--max-memory`, Failures).
 
 ### Exports
 
@@ -895,7 +910,8 @@ list(x)     := count x…
   way). `program` is the path the program was built from, used in
   messages that name the program. `entry` is the entry point's name and
   export; `entry_offset` is the source offset of its declaration, where a
-  failure without a location of its own is reported. `result` is 0 for
+  failure without a location of its own (one whose span is empty at offset
+  0, such as the memory limit) is reported. `result` is 0 for
   `-> ()` and 1 for `-> Int64`. `frame_bytes` is an upper bound on the engine
   stack one level of call depth uses, for a host that sizes its stack (`bone
   run` runs the module on a thread with `frame_bytes` × (limit + 8) bytes
@@ -1006,7 +1022,9 @@ try {
   engine trap that is not a Bone failure (a stack overflow, for example) is
   rethrown as the engine reported it.
 
-The shim does not enforce a step or host-call budget, and runs on the
+The shim does not enforce a step, host-call or memory budget: the
+`WebAssembly` API cannot lower the maximum of a memory the module defines, so
+the memory may grow to the module's own maximum. It runs on the
 engine's own stack, so it reports deep recursion as the engine's stack
 overflow rather than `BONE-RUNTIME-CALL-DEPTH-LIMIT` when the engine's stack
 is the smaller limit; `instance.exports.bone_call_depth_limit` can be lowered.
@@ -1056,7 +1074,7 @@ under both modes.
   module, followed by its description (see Module interface).
 - `bone run <out.wasm> …` runs such a module from its description alone: no
   source, no front end and no Binaryen. A module whose description has a
-  version other than 1 or 2 is refused.
+  version other than 1, 2 or 3 is refused.
 - `bone run --wasm [-O] …` builds the same module in memory and runs it the
   same way; it accepts the same arguments as `bone run`. A construct the
   backend does not support yet is a compile-time `BONE-WASM-001` diagnostic.
