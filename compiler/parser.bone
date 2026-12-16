@@ -7,6 +7,11 @@ use syntax.{File, Span}
 /// `old` may be written and how a `fails` line reads.
 enum Context { outside, precondition, postcondition, failure }
 
+/// The predicate outside a contract clause being parsed, the innermost: the
+/// body of a quantifier, a `match` or `recover` guard, or a loop's
+/// `invariant` or `decreases` clause.
+enum Predicate { outside, quantifier, match_guard, recover_guard, loop_invariant, loop_measure }
+
 /// The state of a parse. The parser reads the significant tokens of a source,
 /// layout and comments left out, the last one `eof`. The rest says where the
 /// parse is, as the fields of the C parser's state (`src/parser.c`) do.
@@ -27,9 +32,9 @@ record Parser {
     /// Parsing the pattern of an `is` test where a record literal is
     /// suppressed: a `{` after its name is the block that follows.
     suppress_record_pattern: Bool,
-    /// In the body of a quantifier, the statements that stop or repeat are
-    /// not allowed.
-    quantifier_body: Bool,
+    /// In a predicate other than a contract clause, which is as pure as one,
+    /// the statements that stop or repeat are not allowed.
+    predicate: Predicate,
     /// The declaration is annotated `@intrinsic`: a function has no body.
     intrinsic: Bool,
     /// Inside a capability that implements an interface.
@@ -78,7 +83,7 @@ function new_parser(text: Text, source: Bytes, tokens: List<Token>) -> Parser ef
         arm_value_start = 0,
         suppress_record_literal = false,
         suppress_record_pattern = false,
-        quantifier_body = false,
+        predicate = Predicate.outside,
         intrinsic = false,
         implementing_interface = false,
         argument_start = -1,

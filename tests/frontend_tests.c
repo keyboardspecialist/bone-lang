@@ -3664,6 +3664,24 @@ static void test_quantifier_syntax(void) {
             "{ return all x in xs { function() -> Bool { while true { %s } }() } }\n",
             statements[index]);
         CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 0);
+        /* A guard and a loop's own clauses are predicates too, also inside
+           a loop, where `break` and `continue` would otherwise be allowed. */
+        static const char *const places[] = {
+            "while true { let y = match 1 { _ if { if true { %s }\ntrue } => 1 } }",
+            "while true { let y = try g() recover { _: E if { if true { %s }\ntrue } => 1 } }",
+            "while true invariant { { if true { %s }\ntrue } } { }",
+            "while true decreases { { if true { %s }\n1 } } { }",
+            "while true { let y = match 1 { _ if function() -> Bool { while true { %s } }() => 1 } }",
+            "while true invariant { function() -> Bool { while true { %s } }() } { }",
+        };
+        for (size_t place = 0; place < sizeof(places) / sizeof(places[0]); ++place) {
+            char body[160];
+            snprintf(body, sizeof(body), places[place], statements[index]);
+            snprintf(text, sizeof(text),
+                "module m\nfunction f(xs: List<Int64>) -> () { %s }\n", body);
+            CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == (place < 4 ? 1 : 0));
+            CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 0);
+        }
     }
     /* Every other impure statement is left to the contract checks. */
     CHECK(parse_diagnostic_count("module checked\nfunction f() -> Bool "

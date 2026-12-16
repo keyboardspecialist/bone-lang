@@ -16,6 +16,20 @@
       "stdout": ""
     },
     {
+      "name": "in_a_guard",
+      "program": "in_a_guard.bone",
+      "args": ["5"],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "in_a_loop",
+      "program": "in_a_loop.bone",
+      "args": ["5"],
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "in_a_quantifier",
       "program": "in_a_quantifier.bone",
       "args": ["5"],
@@ -26,7 +40,7 @@
       "name": "lambdas_accepted",
       "program": "lambdas_accepted.bone",
       "args": ["5"],
-      "status": 2,
+      "status": 4,
       "stdout": "",
       "stderr": ""
     }

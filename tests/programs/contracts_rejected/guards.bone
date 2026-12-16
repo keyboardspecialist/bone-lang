@@ -29,17 +29,12 @@ function guards(x: Int64, xs: List<Int64>) -> Int64 effects { panic, fails<Text>
             bump(inout counter) > 0
         } => 2
         2 if {
-            while x > 0 { break }
-            loop { break }
-            while x > 9 { continue }
-            for y in xs { if y > 0 { break } }
+            if x > 1 { unreachable }
+            require x > 4 else { unreachable }
             true
         } => 3
         3 if {
-            if x > 1 { return 0 }
-            if x > 2 { panic "three" }
-            require x > 4 else { unreachable }
-            let some(y) = Option.some(x) else { return 1 }
+            let some(y) = Option.some(x) else { unreachable }
             y > 0
         } => 4
         _ => 0

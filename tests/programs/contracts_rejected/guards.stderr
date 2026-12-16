@@ -3,24 +3,15 @@ contracts_rejected/guards.bone:26:13: error[BONE-CONTRACT-002]: mutable bindings
 contracts_rejected/guards.bone:27:13: error[BONE-CONTRACT-002]: assignment is not allowed in contract or refinement predicates
 contracts_rejected/guards.bone:28:13: error[BONE-CONTRACT-002]: compound assignment is not allowed in contract or refinement predicates
 contracts_rejected/guards.bone:29:13: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
-contracts_rejected/guards.bone:32:13: error[BONE-CONTRACT-002]: loops are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:32:27: error[BONE-CONTRACT-002]: loop exits are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:33:13: error[BONE-CONTRACT-002]: loops are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:33:20: error[BONE-CONTRACT-002]: loop exits are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:34:13: error[BONE-CONTRACT-002]: loops are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:34:27: error[BONE-CONTRACT-002]: loop exits are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:35:13: error[BONE-CONTRACT-002]: loops are not allowed in contract or refinement predicates; 'all', 'any', 'count' and 'sum' go through a list, a map or a range
-contracts_rejected/guards.bone:35:38: error[BONE-CONTRACT-002]: loop exits are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:39:24: error[BONE-CONTRACT-002]: return is not allowed in a contract predicate
-contracts_rejected/guards.bone:40:24: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
-contracts_rejected/guards.bone:41:13: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
-contracts_rejected/guards.bone:41:34: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
-contracts_rejected/guards.bone:42:13: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
-contracts_rejected/guards.bone:42:49: error[BONE-CONTRACT-002]: return is not allowed in a contract predicate
-contracts_rejected/guards.bone:48:20: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
-contracts_rejected/guards.bone:55:30: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
-contracts_rejected/guards.bone:57:9: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
-contracts_rejected/guards.bone:58:9: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
-contracts_rejected/guards.bone:58:50: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
-contracts_rejected/guards.bone:60:42: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
-contracts_rejected/guards.bone:63:28: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/guards.bone:32:24: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/guards.bone:33:13: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/guards.bone:33:34: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/guards.bone:37:13: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/guards.bone:37:49: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/guards.bone:43:20: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/guards.bone:50:30: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/guards.bone:52:9: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+contracts_rejected/guards.bone:53:9: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
+contracts_rejected/guards.bone:53:50: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/guards.bone:55:42: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/guards.bone:58:28: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations

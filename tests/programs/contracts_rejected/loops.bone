@@ -93,6 +93,15 @@ function specified(limit: Int64) -> Int64 effects { panic } {
         k >= 0 } } decreases { noisy(limit - n) } {
         n += 1
     }
+    while n > 0 invariant { {
+        if n > limit { unreachable }
+        n >= 0
+    } } decreases { {
+        require n > 0 else { unreachable }
+        n
+    } } {
+        n -= 1
+    }
     return n
 }
 

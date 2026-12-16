@@ -1,0 +1,50 @@
+module programs.predicate_statements.in_a_guard
+
+enum Problem {
+    bad,
+}
+
+function checked(x: Int64) -> Int64 effects { fails<Problem> } {
+    if x < 0 { fail Problem.bad }
+    return x
+}
+
+function guarded(xs: List<Int64>, n: Int64) -> Int64 effects { fails<Problem>, panic, diverge } {
+    var total = 0
+    for x in xs {
+        total += match x {
+            0 if {
+                if n > 1 { return 0 }
+                if n > 2 { fail Problem.bad }
+                if n > 3 { panic "no" }
+                if n > 4 { loop { } }
+                if n > 5 { while true { } }
+                if n > 6 { for y in xs { } }
+                if n > 7 { break }
+                if n > 8 { continue }
+                true
+            } => 1
+            _ => 0
+        }
+        total += try checked(x) recover {
+            _: Problem if {
+                if n > 1 { return 0 }
+                if n > 2 { fail Problem.bad }
+                if n > 3 { panic "no" }
+                if n > 4 { loop { } }
+                if n > 5 { while true { } }
+                if n > 6 { for y in xs { } }
+                if n > 7 { break }
+                if n > 8 { continue }
+                true
+            } => 1
+            _: Problem => 0
+        }
+    }
+    return total
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    return a
+}

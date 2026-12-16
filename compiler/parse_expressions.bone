@@ -492,18 +492,18 @@ decreases { deepest() - d }
         }
     }
     let outer_loops = p.loop_depth
-    let outer_quantifier = p.quantifier_body
+    let outer_predicate = p.predicate
     if for_loop {
         p.loop_depth += 1
     } else {
         // `break` and `continue` do not reach a loop around a quantifier.
         p.loop_depth = 0
-        p.quantifier_body = true
+        p.predicate = Predicate.quantifier
     }
     let braced = kind(p) == Kind.left_brace
     let body = block(inout p, d + 1)
     p.loop_depth = outer_loops
-    p.quantifier_body = outer_quantifier
+    p.predicate = outer_predicate
     let span = Span { start = keyword.start, end = body.span.end }
     if rejected || !has_pattern || !braced { return (Option.none, span) }
     return (Option.some(Header { pattern, source, range_end, body }), span)
@@ -690,7 +690,7 @@ decreases { deepest() - d }
     p.argument_start = -1
     p.suppress_record_literal = false
     p.suppress_record_pattern = false
-    p.quantifier_body = false
+    p.predicate = Predicate.outside
     let body = block(inout p, d + 1)
     p.loop_depth = outer.loop_depth
     p.statement_if = outer.statement_if
@@ -698,7 +698,7 @@ decreases { deepest() - d }
     p.argument_start = outer.argument_start
     p.suppress_record_literal = outer.suppress_record_literal
     p.suppress_record_pattern = outer.suppress_record_pattern
-    p.quantifier_body = outer.quantifier_body
+    p.predicate = outer.predicate
     p.lambda_in_contract = outer.lambda_in_contract
     p.context = outer.context
     return Expr.lambda(Span { start = keyword.start, end = body.span.end }, parameters, result, row,
@@ -865,7 +865,12 @@ decreases { deepest() - d }
             valid = false
         }
         var guard: Option<Expr> = Option.none
-        if valid && accept(inout p, Kind.if_) { guard = Option.some(expression(inout p, d + 1, 1)) }
+        if valid && accept(inout p, Kind.if_) {
+            let outer_predicate = p.predicate
+            p.predicate = if recovering { Predicate.recover_guard } else { Predicate.match_guard }
+            guard = Option.some(expression(inout p, d + 1, 1))
+            p.predicate = outer_predicate
+        }
         if !valid || !expect(inout p, Kind.fat_arrow, "expected '=>' after match pattern") {
             p.at = arm_start
             skip_arm(inout p, d + 1)

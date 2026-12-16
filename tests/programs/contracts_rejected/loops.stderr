@@ -7,3 +7,6 @@ contracts_rejected/loops.bone:83:9: error[BONE-CONTRACT-006]: a loop that can re
 contracts_rejected/loops.bone:92:33: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
 contracts_rejected/loops.bone:92:50: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
 contracts_rejected/loops.bone:93:32: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_rejected/loops.bone:97:24: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/loops.bone:100:9: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_rejected/loops.bone:100:30: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates

@@ -1,0 +1,38 @@
+module programs.predicate_statements.in_a_loop
+
+enum Problem {
+    bad,
+}
+
+function counted(xs: List<Int64>, limit: Int64) -> Int64 effects { fails<Problem>, panic, diverge } {
+    var n = 0
+    while n < limit invariant { {
+        if n > 1 { return 0 }
+        if n > 2 { fail Problem.bad }
+        if n > 3 { panic "no" }
+        if n > 4 { loop { } }
+        if n > 5 { while true { } }
+        if n > 6 { for y in xs { } }
+        if n > 7 { break }
+        if n > 8 { continue }
+        n >= 0
+    } } decreases { {
+        if n > 1 { return 0 }
+        if n > 2 { fail Problem.bad }
+        if n > 3 { panic "no" }
+        if n > 4 { loop { } }
+        if n > 5 { while true { } }
+        if n > 6 { for y in xs { } }
+        if n > 7 { break }
+        if n > 8 { continue }
+        limit - n
+    } } {
+        n += 1
+    }
+    return n
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    return a
+}
