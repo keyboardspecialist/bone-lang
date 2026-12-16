@@ -1,0 +1,78 @@
+module programs.value_deep_walks
+
+// Values nested far deeper than calls may go: the runs limit the call depth
+// to 8, and the values are built by loops. Comparing them, using one as a map
+// key and rendering one in an unhandled failure walk them without recursing.
+
+enum Chain {
+    end,
+    link(rest: Chain, value: Int64),
+}
+
+record Holder {
+    trail: Trail,
+    note: Text,
+}
+
+/// Each level is one of four shapes, so the text of a failure has parts
+/// after the nested value at every level.
+enum Trail {
+    stop,
+    step(next: Trail, mark: Int64),
+    fork(paths: List<Trail>),
+    named(table: Map<Text, Trail>),
+    held(holder: Holder),
+}
+
+enum Problem {
+    deep(trail: Trail),
+}
+
+function chain(depth: Int64, last: Int64) -> Chain effects { pure } {
+    var result = Chain.link(Chain.end, last)
+    for index in 1 .. depth {
+        result = Chain.link(result, index)
+    }
+    return result
+}
+
+function trail(depth: Int64, last: Int64) -> Trail effects { pure } {
+    var result = Trail.step(Trail.stop, last)
+    for index in 1 .. depth {
+        result = match index % 4 {
+            0 => Trail.step(result, index % 10)
+            1 => Trail.fork([result, Trail.stop])
+            2 => Trail.named(["k": result])
+            _ => Trail.held(Holder { trail = result, note = "n" })
+        }
+    }
+    return result
+}
+
+function bit(condition: Bool, value: Int64) -> Int64 effects { pure } {
+    if condition { return value }
+    return 0
+}
+
+@entry
+public function main(console: capability Console, depth: Int64, failing: Bool) -> Int64
+effects { console.write<console>, fails<Problem> } {
+    let first = chain(depth, 0)
+    let second = chain(depth, 1)
+    let path = trail(depth, 0)
+    var found = 0
+    found += bit(first == chain(depth, 0), 1)
+    found += bit(first != second, 10)
+    found += bit(path == trail(depth, 0), 100)
+    found += bit(path != trail(depth, 1), 1000)
+    var seen: Map<Chain, Int64> = [:]
+    seen[first] = 2
+    seen[second] = 3
+    let hit = match get(seen, chain(depth, 1)) {
+        some(value) => value
+        none => 0
+    }
+    console.write(to_text(found) + " " + to_text(hit) + " " + to_text(length(seen)) + "\n")
+    if failing { fail Problem.deep(trail(depth, 7)) }
+    return 0
+}

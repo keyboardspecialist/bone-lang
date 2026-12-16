@@ -9,7 +9,6 @@
  */
 
 #define GLOBAL_DEPTH BONE_WASM_GLOBAL_DEPTH
-#define GLOBAL_HEAP BONE_WASM_GLOBAL_HEAP
 #define WASM_PAGE_BYTES 65536u
 
 static const char *const runtime_names[BONE_WASM_RUNTIME_COUNT] = {
@@ -314,9 +313,9 @@ static void define_text_equal(BoneWasmEmitter *emitter) {
 
 /*
  * Rendering an error as text. The routines append to the Text in the global
- * `bone.render`, whose length is its first slot. That Text is on top of the
- * heap (bone:render_start), and rendering allocates nothing else, so it grows
- * by bumping the heap past its end. The entry call ends right after.
+ * `bone.render`, whose length is its first slot. When the Text fills its
+ * block it moves to one twice as large (bone:render_grow). The entry call
+ * ends right after.
  */
 
 static BoneWasmExpr render_buffer(BoneWasmEmitter *emitter) {
@@ -329,25 +328,20 @@ static BoneWasmExpr render_byte_call(BoneWasmEmitter *emitter, BoneWasmExpr byte
         BinaryenTypeNone());
 }
 
-/* (byte): appends one byte, first taking 8 more bytes from the heap when the
-   text has filled the storage it has. */
+/* (byte): appends one byte, first moving the text to a larger block when it
+   has filled the one it has. */
 static void define_render_byte(BoneWasmEmitter *emitter) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
     enum { BYTE, LENGTH };
-    BoneWasmExpr more = bone_wasm_i64(emitter, 8);
     BoneWasmExpr body[4] = {
         BinaryenLocalSet(module, LENGTH, bone_wasm_load(emitter, render_buffer(emitter), 0)),
         BinaryenIf(module,
             binary(emitter, BinaryenGeUInt64(),
-                binary(emitter, BinaryenAddInt64(),
-                    binary(emitter, BinaryenAddInt64(), render_buffer(emitter),
-                        bone_wasm_i64(emitter, 8)),
-                    local_get(emitter, LENGTH, i64)),
-                BinaryenGlobalGet(module, GLOBAL_HEAP, i64)),
-            BinaryenDrop(module, BinaryenCall(module,
-                bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_BUMP), &more, 1, i64)),
-            NULL),
+                binary(emitter, BinaryenAddInt64(), local_get(emitter, LENGTH, i64),
+                    bone_wasm_i64(emitter, 8)),
+                bone_wasm_block_room(emitter, render_buffer(emitter))),
+            bone_wasm_render_grow(emitter), NULL),
         BinaryenStore(module, 1, 8, 0,
             BinaryenUnary(module, BinaryenWrapInt64(),
                 binary(emitter, BinaryenAddInt64(), render_buffer(emitter),

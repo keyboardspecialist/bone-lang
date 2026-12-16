@@ -913,6 +913,15 @@ static void define_globals(BoneWasmEmitter *emitter, size_t heap_base) {
         bone_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_CALL_SPAN, BinaryenTypeInt64(), true,
         bone_wasm_i64(emitter, 0));
+    if (emitter->runtime_used[BONE_WASM_RUNTIME_WALK_PUSH]) {
+        const char *walk[3] = {
+            BONE_WASM_GLOBAL_WALK, BONE_WASM_GLOBAL_WALK_TOP, BONE_WASM_GLOBAL_WALK_ROOM,
+        };
+        for (size_t index = 0; index < 3; ++index) {
+            (void)BinaryenAddGlobal(module, walk[index], BinaryenTypeInt64(), true,
+                bone_wasm_i64(emitter, 0));
+        }
+    }
     if (emitter->failure_used || emitter->render_used) {
         (void)BinaryenAddGlobal(module, BONE_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
             bone_wasm_i64(emitter, 0));
@@ -1088,6 +1097,7 @@ bool bone_wasm_emit(
         bone_wasm_define_unhandled(&emitter);
         while (bone_wasm_define_renderers(&emitter)) {}
     }
+    bone_wasm_define_walks(&emitter);
     bone_wasm_define_runtime(&emitter);
 
     /* All static data is known now; the heap starts right after it. */
