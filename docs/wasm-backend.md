@@ -282,10 +282,12 @@ allocates. A program that uses none of the data layer gets none of this.
 ### Limits
 
 - An `inout` list or map is copied on each call that writes it (above).
-- A refinement predicate that constructs a value of its own type is rejected
-  with `BONE-WASM-001`; the interpreter reports the call-depth limit at run
-  time. No corpus case is rejected by the backend
-  (`tests/programs/wasm-unsupported.txt` is empty).
+- A refinement predicate is compiled in place where its type is
+  constructed, so predicates that construct values of other refined types
+  more than 16 deep are rejected with `BONE-WASM-001`. One that constructs its
+  own type, directly or through others, is rejected by the recursion check
+  (`BONE-CONTRACT-006`), in both back ends. No corpus case is rejected by the
+  backend (`tests/programs/wasm-unsupported.txt` is empty).
 - A map key whose type nests map keys of its own type (a key holding a map
   keyed by such values) is compared, hashed and rendered with one walk per
   level of that nesting, on the Wasm stack. Nesting through anything else takes no
@@ -522,11 +524,22 @@ its contracts run, sets the measure around its body, and restores them on
 every exit; an entry point clears `measured` and `lambda`. The table entry of
 a lambda on a cycle makes the depth check, saves the measure globals and
 `lambda`, and stops with `BONE-RUNTIME-DECREASES-VIOLATION` at the lambda
-unless `lambda` is 0 or one of the lambdas of the cycle whose source contains
-this one, a list fixed when the module is built. It then sets `lambda` to
-itself, sets the measure globals to the cycle and its most recent measure when
-there is one, calls the lambda's function with the environment first, and
-restores them all. The table entry of a lambda on no cycle leaves the measure
+unless `lambda` is 0 or one of the lambdas of the cycle from which the call
+graph has a path to this one through lambdas alone. The recursion check
+stores that list in the IR (`BoneIrCallable.lambda_predecessors`), and the
+module compares `lambda` with each of its entries as constants, so nothing is
+searched at run time. A cycle with a lambda on a cycle of lambdas alone,
+which only a function that declares `diverge` may contain, also has
+`bone.cycle.N.base`, the value of `bone.depth` at its most recent function
+activation (0 when none is running), which such a function saves, sets and
+restores as it does `lambda`; and each such lambda has `bone.lambda.M.mark`,
+the cycle's `base` plus one while it runs. Its table entry also stops when its
+mark equals `base` plus one, since it is then running above the cycle's most
+recent function activation, and sets and restores the mark around the call.
+An entry point clears `base` and the marks. The table entry then sets
+`lambda` to itself, sets the measure globals to the cycle and its most recent
+measure when there is one, calls the lambda's function with the environment
+first, and restores them all. The table entry of a lambda on no cycle leaves the measure
 globals alone, as a function on none does. The lambda's body reads its
 captured values from the environment as borrowed values; they are released with the environment. No
 owner token is needed for a captured list or map: the environment holds a

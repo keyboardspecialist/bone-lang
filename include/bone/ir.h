@@ -178,6 +178,15 @@ typedef struct {
        (see bone_ir_check_recursion), and every callable on the same cycle
        has the same number. Zero otherwise. */
     size_t cycle;
+    /* For a lambda on a cycle: the lambdas of its cycle it may be entered on
+       top of at run time, those from which the graph has a path to it
+       through lambdas alone (indices into BoneIr.lambda_predecessors), and
+       whether it lies on a cycle of lambdas alone itself, which only a
+       function that declares `diverge` may contain; such a lambda stops
+       when it is entered again before a function of its cycle is. Empty
+       and false otherwise. */
+    BoneIrSlice lambda_predecessors;
+    bool lambda_reenters;
 } BoneIrCallable;
 
 typedef struct {
@@ -627,6 +636,8 @@ typedef struct {
     size_t operand_count;
     BoneIrLocalId *roots;
     size_t root_count;
+    BoneIrCallableId *lambda_predecessors;
+    size_t lambda_predecessor_count;
     BoneIrLocalId *cleanup_locals;
     size_t cleanup_local_count;
     BoneIrEffect *effects;

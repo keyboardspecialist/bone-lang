@@ -116,6 +116,7 @@ void bone_ir_free(BoneIr *ir) {
     free(ir->pattern_children);
     free(ir->operands);
     free(ir->roots);
+    free(ir->lambda_predecessors);
     free(ir->cleanup_locals);
     free(ir->effects);
     free(ir->generic_parameters);

@@ -1804,14 +1804,21 @@ static bool check_recursion_measure(Interpreter *interpreter, Frame *contract,
     return true;
 }
 
-/* Whether the lambda `outer` contains the lambda `inner`, at any depth: a
-   lambda's owner is the function whose body contains it, through any
-   lambdas around it, and its span is the whole lambda. */
-static bool lambda_encloses(const BoneIr *ir, BoneIrCallableId outer, BoneIrCallableId inner) {
-    const BoneIrCallable *a = &ir->callables[outer];
-    const BoneIrCallable *b = &ir->callables[inner];
-    return outer != inner && a->lambda_owner == b->lambda_owner
-        && a->span.start <= b->span.start && b->span.end <= a->span.end;
+/* Whether the lambda `upper` may be entered on top of the lambda `lower`
+   of its cycle: the graph has a path from `lower` to it through lambdas
+   alone (specification, Recursion). */
+static bool lambda_follows(const BoneIr *ir, BoneIrCallableId lower, BoneIrCallableId upper) {
+    BoneIrSlice predecessors = ir->callables[upper].lambda_predecessors;
+    size_t low = 0;
+    size_t high = predecessors.count;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        BoneIrCallableId candidate = ir->lambda_predecessors[predecessors.offset + middle];
+        if (candidate == lower) return true;
+        if (candidate < lower) low = middle + 1;
+        else high = middle;
+    }
+    return false;
 }
 
 /* The entry for `cycle` in the table of each cycle's most recent measure,
@@ -1824,7 +1831,8 @@ static CycleMeasure *cycle_measure(Interpreter *interpreter, size_t cycle, BoneS
             if (ir->callables[index].cycle > count) count = ir->callables[index].cycle;
         }
         interpreter->cycle_measures = calloc(count + 1, sizeof(CycleMeasure));
-        if (interpreter->cycle_measures == NULL) {
+        interpreter->lambda_marks = calloc(ir->callable_count + 1, sizeof(size_t));
+        if (interpreter->cycle_measures == NULL || interpreter->lambda_marks == NULL) {
             bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
                 "runtime value allocation failed");
             return NULL;
@@ -2607,6 +2615,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         if (!lambda) {
             latest->measured = false;
             latest->lambda = 0;
+            latest->base = interpreter->depth;
         }
     }
     if (interpreter->depth > interpreter->result->used.call_depth) {
@@ -2695,14 +2704,26 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         }
     }
     /* A lambda on a cycle may be entered on top of a lambda of its cycle
-       only when that lambda contains it; its calls into the cycle are then
-       compared with the measure of the cycle's most recent activation. */
+       only when the graph has a path from that lambda to it through lambdas
+       alone, and one on a cycle of lambdas alone only when it is not running
+       since the cycle's most recent function activation; its calls into the
+       cycle are then compared with the measure of the cycle's most recent
+       activation. */
+    size_t *mark = NULL;
+    size_t enclosing_mark = 0;
     if (bound && lambda && latest != NULL) {
-        if (enclosing.lambda != 0 && !lambda_encloses(ir, enclosing.lambda - 1, callable_id)) {
+        if ((enclosing.lambda != 0 && !lambda_follows(ir, enclosing.lambda - 1, callable_id))
+            || (callable->lambda_reenters
+                && interpreter->lambda_marks[callable_id] == latest->base + 1)) {
             bone_interpreter_fail(interpreter, BONE_INTERPRETER_LOOP_MEASURE_VIOLATION,
                 callable->span, "decreases measure did not get smaller");
             bound = false;
         } else {
+            if (callable->lambda_reenters) {
+                mark = &interpreter->lambda_marks[callable_id];
+                enclosing_mark = *mark;
+                *mark = latest->base + 1;
+            }
             latest->lambda = callable_id + 1;
             if (latest->measured) {
                 interpreter->measure_cycle = callable->cycle;
@@ -2780,6 +2801,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     interpreter->measure_cycle = caller_cycle;
     interpreter->measure = caller_measure;
     if (latest != NULL) *latest = enclosing;
+    if (mark != NULL) *mark = enclosing_mark;
     if (result.kind == FLOW_RETURN) result.kind = FLOW_VALUE;
     return result;
 }
@@ -4466,6 +4488,7 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     if (explain != NULL) explain_locate(request->ir, explain);
     free(interpreter.conjuncts);
     free(interpreter.cycle_measures);
+    free(interpreter.lambda_marks);
     frame_storage_release_spare(&interpreter);
     return done;
 }
@@ -4661,6 +4684,7 @@ bool bone_validated_ir_refinement_holds(
     bool holds = check_refinement(&interpreter, definition, refined->declared_type,
         refined->span, value, false, &failure, &failed, NULL);
     free(interpreter.cycle_measures);
+    free(interpreter.lambda_marks);
     frame_storage_release_spare(&interpreter);
     return holds;
 }

@@ -5,8 +5,10 @@
 
 /*
  * Recursion (specification, Recursion). The call graph has a node for every
- * callable, each lambda included, and an edge from a callable to each
- * callable its body, its contracts or its loop clauses may call:
+ * callable, each lambda included, and one after them for the predicate of
+ * each refined type, in the order of the definitions, and an edge from a
+ * callable to each callable its body, its contracts or its loop clauses may
+ * call, and from a predicate to each its predicate and its error may call:
  *   - a direct call, and a method call whose implementation is known;
  *   - a method call through a type parameter: every implementation of that
  *     trait method;
@@ -23,7 +25,11 @@
  *   - any other call through a function value: every function named as a
  *     value anywhere in the program, every operation taken as a value and
  *     every lambda, whose type matches the type of the value called (see
- *     types_match).
+ *     types_match);
+ *   - a construction of a refined type, or a record update of one: its
+ *     predicate; and from an entry point, the predicate of each refined
+ *     type, not generic, that a value of a data parameter's type can hold,
+ *     since the program checks those arguments before the body runs.
  * Creating a lambda adds no edge, except where an open callback may hold
  * it (below): every other way it can run has an edge from the code that
  * calls it.
@@ -55,7 +61,10 @@
  * recurses only on parts of a parameter: then no call along the cycle
  * passes a larger value, the calls that may pass one no smaller form no
  * cycle of their own, and values are finite. A cycle through a lambda never
- * does, since a lambda is called through a value. A wrapper's source is a
+ * does, since a lambda is called through a value. A predicate has no
+ * measure and cannot declare `diverge`, and is reached by a construction,
+ * not by a call with arguments: a cycle through one is an error at its
+ * refined type, and no other error is reported on it. A wrapper's source is a
  * strict part of the wrapper, so a wrapper's operation that calls an
  * operation on its source recurses on a part of `Self`.
  */
@@ -89,7 +98,13 @@ typedef struct {
 
 typedef struct {
     const BoneIr *ir;
-    BoneIrCallableId from;
+    /* The node whose edges are being collected: a callable, or a refined
+       type's predicate. */
+    size_t from;
+    /* Per definition: the node of its predicate when it is a refined type,
+       else BONE_IR_NONE; and the number of nodes. */
+    const size_t *predicate_node;
+    size_t nodes;
     /* Per local: the expression an immutable `let` binds it to, or
        BONE_IR_NONE. */
     const BoneIrExpressionId *initializers;
@@ -250,8 +265,8 @@ static bool walk(const BoneIr *ir, BoneIrExpressionId id, Visit visit, void *con
     return !pending.failed;
 }
 
-static void add_edge(Graph *graph, BoneIrCallableId to, BoneIrExpressionId call) {
-    if (graph->failed || to >= graph->ir->callable_count) return;
+static void add_edge(Graph *graph, size_t to, BoneIrExpressionId call) {
+    if (graph->failed || to >= graph->nodes) return;
     if (graph->count == graph->capacity) {
         size_t capacity = graph->capacity == 0 ? 64 : graph->capacity * 2;
         Edge *edges = realloc(graph->edges, capacity * sizeof(*edges));
@@ -523,8 +538,21 @@ static void collect(void *context, BoneIrExpressionId id) {
         name_operation(graph, expression->as.operation.callable, expression->type);
         return;
     }
+    if (expression->kind == BONE_IR_EXPR_RECORD) {
+        /* An update of a refined value checks its predicate. */
+        if (expression->as.record.wrapper < ir->definition_count) {
+            add_edge(graph, graph->predicate_node[expression->as.record.wrapper], BONE_IR_NONE);
+        }
+        return;
+    }
     if (expression->kind != BONE_IR_EXPR_CALL) return;
     switch (expression->as.call.kind) {
+        case BONE_IR_CALL_DISTINCT_CONSTRUCTOR:
+            if (expression->as.call.definition < ir->definition_count) {
+                add_edge(graph, graph->predicate_node[expression->as.call.definition],
+                    BONE_IR_NONE);
+            }
+            break;
         case BONE_IR_CALL_FUNCTION:
             add_edge(graph, expression->as.call.callable, id);
             passes_callbacks(graph, expression);
@@ -1382,7 +1410,8 @@ static bool lambda_cycles(const BoneIr *ir, const Edge *edges, size_t edge_count
     bool done = kept != NULL && first != NULL && component != NULL && cyclic != NULL;
     size_t kept_count = 0;
     for (size_t edge = 0; done && edge < edge_count; ++edge) {
-        if (ir->callables[edges[edge].from].kind == BONE_IR_CALLABLE_LAMBDA
+        if (edges[edge].from < count && edges[edge].to < count
+            && ir->callables[edges[edge].from].kind == BONE_IR_CALLABLE_LAMBDA
             && ir->callables[edges[edge].to].kind == BONE_IR_CALLABLE_LAMBDA) {
             kept[kept_count++] = edges[edge];
         }
@@ -1420,19 +1449,159 @@ static bool lambda_cycles(const BoneIr *ir, const Edge *edges, size_t edge_count
     return done;
 }
 
+/* Adds an edge from an entry point to the predicate of each refined type,
+   not generic, that a value of `type` can hold: the program checks those
+   before the entry point's body runs. `seen` marks the definitions walked. */
+static void entry_predicates(Graph *graph, BoneIrTypeId type, bool *seen) {
+    const BoneIr *ir = graph->ir;
+    if (type >= ir->type_count) return;
+    const BoneIrType *walked = &ir->types[type];
+    if (walked->kind != BONE_IR_TYPE_NOMINAL && walked->kind != BONE_IR_TYPE_TUPLE) return;
+    for (size_t index = 0; index < walked->argument_count; ++index) {
+        entry_predicates(graph, ir->type_ids[walked->argument_offset + index], seen);
+    }
+    if (walked->kind != BONE_IR_TYPE_NOMINAL || walked->definition >= ir->definition_count
+        || seen[walked->definition]) return;
+    seen[walked->definition] = true;
+    const BoneIrDefinition *definition = &ir->definitions[walked->definition];
+    switch (definition->kind) {
+        case BONE_IR_DEFINITION_RECORD:
+            for (size_t index = 0; index < definition->fields.count; ++index) {
+                entry_predicates(graph, ir->fields[definition->fields.offset + index].type, seen);
+            }
+            break;
+        case BONE_IR_DEFINITION_ENUM:
+            for (size_t index = 0; index < definition->variants.count; ++index) {
+                BoneIrSlice fields = ir->variants[definition->variants.offset + index].fields;
+                for (size_t field = 0; field < fields.count; ++field) {
+                    entry_predicates(graph, ir->fields[fields.offset + field].type, seen);
+                }
+            }
+            break;
+        case BONE_IR_DEFINITION_REFINED:
+            if (definition->generic_parameters.count == 0) {
+                add_edge(graph, graph->predicate_node[walked->definition], BONE_IR_NONE);
+            }
+            entry_predicates(graph, definition->representation, seen);
+            break;
+        case BONE_IR_DEFINITION_DISTINCT:
+            entry_predicates(graph, definition->representation, seen);
+            break;
+        default: break;
+    }
+}
+
+/* For each lambda on a cycle, the lambdas of its cycle it may be entered on
+   top of at run time: those from which a path of edges from a lambda to a
+   lambda reaches it (specification, Recursion). A walk back from each such
+   lambda along those edges, kept inside its cycle, finds them; they are
+   stored in increasing order. */
+static bool lambda_predecessors(BoneIr *ir, const Edge *edges, size_t edge_count,
+    const bool *lambda_only) {
+    size_t count = ir->callable_count;
+    size_t *first = calloc(count + 2, sizeof(*first));
+    BoneIrCallableId *incoming = calloc(edge_count + 1, sizeof(*incoming));
+    size_t *seen = calloc(count + 1, sizeof(*seen));
+    BoneIrCallableId *queue = calloc(count + 1, sizeof(*queue));
+    BoneIrCallableId *found = NULL;
+    size_t found_count = 0;
+    size_t found_capacity = 0;
+    bool done = first != NULL && incoming != NULL && seen != NULL && queue != NULL;
+    for (size_t edge = 0; done && edge < edge_count; ++edge) {
+        if (edges[edge].from >= count || edges[edge].to >= count) continue;
+        const BoneIrCallable *from = &ir->callables[edges[edge].from];
+        const BoneIrCallable *to = &ir->callables[edges[edge].to];
+        if (from->kind == BONE_IR_CALLABLE_LAMBDA && to->kind == BONE_IR_CALLABLE_LAMBDA
+            && from->cycle != 0 && from->cycle == to->cycle) ++first[edges[edge].to + 1];
+    }
+    for (size_t node = 0; done && node < count; ++node) first[node + 1] += first[node];
+    for (size_t edge = 0; done && edge < edge_count; ++edge) {
+        if (edges[edge].from >= count || edges[edge].to >= count) continue;
+        const BoneIrCallable *from = &ir->callables[edges[edge].from];
+        const BoneIrCallable *to = &ir->callables[edges[edge].to];
+        if (from->kind == BONE_IR_CALLABLE_LAMBDA && to->kind == BONE_IR_CALLABLE_LAMBDA
+            && from->cycle != 0 && from->cycle == to->cycle) {
+            incoming[first[edges[edge].to] + seen[edges[edge].to]++] = edges[edge].from;
+        }
+    }
+    /* `seen` counted each node's incoming edges above; from here it marks
+       the walk, with the lambda the walk started from plus one. */
+    if (done) memset(seen, 0, (count + 1) * sizeof(*seen));
+    for (BoneIrCallableId lambda = 0; done && lambda < count; ++lambda) {
+        BoneIrCallable *callable = &ir->callables[lambda];
+        callable->lambda_predecessors = (BoneIrSlice){0};
+        callable->lambda_reenters = false;
+        if (callable->kind != BONE_IR_CALLABLE_LAMBDA || callable->cycle == 0) continue;
+        callable->lambda_reenters = lambda_only[lambda];
+        size_t start = found_count;
+        size_t head = 0;
+        size_t tail = 0;
+        queue[tail++] = lambda;
+        while (done && head < tail) {
+            BoneIrCallableId node = queue[head++];
+            for (size_t edge = first[node]; edge < first[node + 1]; ++edge) {
+                BoneIrCallableId from = incoming[edge];
+                if (seen[from] == lambda + 1) continue;
+                seen[from] = lambda + 1;
+                if (from != lambda) queue[tail++] = from;
+                if (!reserve((void **)&found, found_count, &found_capacity, sizeof(*found))) {
+                    done = false;
+                    break;
+                }
+                found[found_count++] = from;
+            }
+        }
+        for (size_t low = start + 1; low < found_count; ++low) {
+            for (size_t at = low; at > start && found[at - 1] > found[at]; --at) {
+                BoneIrCallableId swap = found[at];
+                found[at] = found[at - 1];
+                found[at - 1] = swap;
+            }
+        }
+        callable->lambda_predecessors = (BoneIrSlice){start, found_count - start};
+    }
+    free(first);
+    free(incoming);
+    free(seen);
+    free(queue);
+    if (!done) {
+        free(found);
+        return false;
+    }
+    free(ir->lambda_predecessors);
+    ir->lambda_predecessors = found;
+    ir->lambda_predecessor_count = found_count;
+    return true;
+}
+
 bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t count = ir->callable_count;
     if (count == 0) return true;
     BoneIrExpressionId *initializers = malloc((ir->local_count + 1) * sizeof(*initializers));
     BoneIrLocalId *copies = malloc((ir->local_count + 1) * sizeof(*copies));
-    Graph graph = {.ir = ir, .initializers = initializers, .copies = copies};
+    /* Each refined type's predicate is a node after the callables. */
+    size_t *predicate_node = malloc((ir->definition_count + 1) * sizeof(*predicate_node));
+    bool *walked = calloc(ir->definition_count + 1, sizeof(bool));
+    size_t nodes = count;
+    for (BoneIrDefinitionId definition = 0; predicate_node != NULL
+        && definition < ir->definition_count; ++definition) {
+        predicate_node[definition] = ir->definitions[definition].kind == BONE_IR_DEFINITION_REFINED
+            ? nodes++ : BONE_IR_NONE;
+    }
+    Graph graph = {
+        .ir = ir, .initializers = initializers, .copies = copies,
+        .predicate_node = predicate_node, .nodes = nodes,
+    };
     /* Per callable, whether a call through a value already reached it from
-       the body, and from a contract, of the callable being linked. */
+       the body, and from a contract, of the node being linked. */
     bool *reached = calloc(2 * count, sizeof(bool));
-    if (reached == NULL || initializers == NULL || copies == NULL) {
+    if (reached == NULL || initializers == NULL || copies == NULL || predicate_node == NULL
+        || walked == NULL) {
         free(reached);
         free(initializers);
         free(copies);
+        free(predicate_node);
+        free(walked);
         return false;
     }
     for (size_t local = 0; local < ir->local_count; ++local) {
@@ -1478,7 +1647,30 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         }
         graph.in_contract = false;
     }
-    /* The value calls were recorded callable by callable. */
+    /* What each refined type's predicate and its error may call. */
+    for (size_t index = 0; index < ir->obligation_count && !graph.failed; ++index) {
+        const BoneIrObligation *obligation = &ir->obligations[index];
+        if (obligation->owner_kind != BONE_CONTRACT_OWNER_TYPE
+            || obligation->owner >= ir->definition_count
+            || predicate_node[obligation->owner] == BONE_IR_NONE) continue;
+        graph.from = predicate_node[obligation->owner];
+        if (!walk(ir, obligation->predicate, collect, &graph)
+            || !walk(ir, obligation->error, collect, &graph)) graph.failed = true;
+    }
+    /* An entry point checks the refined values its arguments hold. */
+    for (BoneIrDefinitionId definition = 0; definition < ir->definition_count; ++definition) {
+        BoneIrCallableId entry = ir->definitions[definition].callable;
+        if (!ir->definitions[definition].is_entrypoint || entry >= count) continue;
+        graph.from = entry;
+        memset(walked, 0, ir->definition_count * sizeof(*walked));
+        BoneIrSlice parameters = ir->callables[entry].parameters;
+        for (size_t index = 0; index < parameters.count; ++index) {
+            entry_predicates(&graph, ir->locals[ir->roots[parameters.offset + index]].type,
+                walked);
+        }
+    }
+    free(walked);
+    /* The value calls were recorded node by node. */
     for (size_t call = 0; call < graph.value_call_count && !graph.failed; ++call) {
         const ValueCall *value_call = &graph.value_calls[call];
         if (call == 0 || graph.value_calls[call - 1].from != value_call->from) {
@@ -1500,17 +1692,17 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     free(graph.value_calls);
     free(initializers);
     free(copies);
-    size_t *first = calloc(count + 2, sizeof(*first));
-    size_t *index = calloc(count, sizeof(*index));
-    size_t *low = calloc(count, sizeof(*low));
-    bool *on_stack = calloc(count, sizeof(*on_stack));
-    size_t *stack = calloc(count, sizeof(*stack));
-    size_t *frame_node = calloc(count, sizeof(*frame_node));
-    size_t *frame_edge = calloc(count, sizeof(*frame_edge));
-    size_t *component = calloc(count, sizeof(*component));
+    size_t *first = calloc(nodes + 2, sizeof(*first));
+    size_t *index = calloc(nodes, sizeof(*index));
+    size_t *low = calloc(nodes, sizeof(*low));
+    bool *on_stack = calloc(nodes, sizeof(*on_stack));
+    size_t *stack = calloc(nodes, sizeof(*stack));
+    size_t *frame_node = calloc(nodes, sizeof(*frame_node));
+    size_t *frame_edge = calloc(nodes, sizeof(*frame_edge));
+    size_t *component = calloc(nodes, sizeof(*component));
     size_t *members = calloc(count, sizeof(*members));
     size_t *position = calloc(count, sizeof(*position));
-    bool *cyclic = calloc(count + 1, sizeof(*cyclic));
+    bool *cyclic = calloc(nodes + 1, sizeof(*cyclic));
     bool *lambda_only = calloc(count + 1, sizeof(*lambda_only));
     bool *reported = calloc(count + 1, sizeof(*reported));
     bool *reported_types = calloc(ir->definition_count + 1, sizeof(*reported_types));
@@ -1529,13 +1721,13 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     if (!failed) {
         if (graph.count > 1) qsort(graph.edges, graph.count, sizeof(*graph.edges), edge_order);
         for (size_t edge = 0; edge < graph.count; ++edge) ++first[graph.edges[edge].from + 1];
-        for (size_t node = 0; node < count; ++node) first[node + 1] += first[node];
+        for (size_t node = 0; node < nodes; ++node) first[node + 1] += first[node];
         Tarjan tarjan = {
             .edges = graph.edges, .first = first, .index = index, .low = low,
             .on_stack = on_stack, .stack = stack, .frame_node = frame_node,
             .frame_edge = frame_edge, .component = component,
         };
-        for (size_t node = 0; node < count; ++node) {
+        for (size_t node = 0; node < nodes; ++node) {
             if (index[node] == 0) strongly_connect(&tarjan, node);
         }
         /* A component is a cycle when an edge stays inside it. */
@@ -1551,6 +1743,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         /* The cycles of lambdas alone: those of the graph that keeps only the
            edges from a lambda to a lambda. */
         if (!failed) failed = !lambda_cycles(ir, graph.edges, graph.count, &tarjan, lambda_only);
+        if (!failed) failed = !lambda_predecessors(ir, graph.edges, graph.count, lambda_only);
         for (size_t cycle = 1; cycle <= tarjan.components && !failed; ++cycle) {
             if (!cyclic[cycle]) continue;
             size_t member_count = 0;
@@ -1591,6 +1784,23 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
                     "lambdas that call each other in a cycle with no function on it need "
                     "the 'diverge' effect on the function that contains them")) failed = true;
             }
+            /* A predicate has no measure and cannot declare `diverge`, and
+               no call passes it a part: the cycle is reported at the type,
+               and at nothing else. */
+            bool through_predicate = false;
+            for (BoneIrDefinitionId type = 0; type < ir->definition_count && !failed; ++type) {
+                if (predicate_node[type] == BONE_IR_NONE || component[predicate_node[type]] != cycle) {
+                    continue;
+                }
+                through_predicate = true;
+                if (reported_types[type]) continue;
+                reported_types[type] = true;
+                if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006", BONE_SEVERITY_ERROR,
+                    ir->definitions[type].span,
+                    "a refined type's predicate cannot lie on a cycle of calls: it has no "
+                    "measure and cannot declare the 'diverge' effect")) failed = true;
+            }
+            if (through_predicate) continue;
             size_t inside = 0;
             Edge *edges = calloc(graph.count + 1, sizeof(*edges));
             if (edges == NULL) {
@@ -1639,6 +1849,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         }
     }
     free(graph.edges);
+    free(predicate_node);
     free(first);
     free(index);
     free(low);

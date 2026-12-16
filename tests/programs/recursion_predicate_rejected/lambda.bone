@@ -1,0 +1,12 @@
+module programs.recursion_predicate_rejected.lambda
+
+/// The predicate passes `fold` a lambda that constructs a `Digits` again:
+/// the predicate has an edge to the lambda, and the lambda to the predicate.
+type Digits = refined List<Int64> where fold(self, true, function(ok: Bool, d: Int64) -> Bool {
+    ok && d >= 0 && d < 10 && length(Digits([]).value) == 0
+})
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return length(Digits([1, 2]).value)
+}

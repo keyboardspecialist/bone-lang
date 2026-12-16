@@ -1,0 +1,2 @@
+recursion_predicate_rejected/two_types.bone:5:1: error[BONE-CONTRACT-006]: a refined type's predicate cannot lie on a cycle of calls: it has no measure and cannot declare the 'diverge' effect
+recursion_predicate_rejected/two_types.bone:7:1: error[BONE-CONTRACT-006]: a refined type's predicate cannot lie on a cycle of calls: it has no measure and cannot declare the 'diverge' effect

@@ -59,9 +59,6 @@ interpolation, sets and other library algorithms beyond `map`, `filter`,
 - **Performance of collections.** Both back ends update lists, maps and text
   variables in place when no other holder can see it, by the same rule: the
   place alone holds the object (its reference count is one).
-- **A refinement predicate that constructs its own type** is rejected by the
-  Wasm backend (`BONE-WASM-001`); the interpreter runs it and reports the
-  call-depth limit.
 - **`--max-depth`** behaves the same in both back ends.
 - **Deeply nested values.** The interpreter copies, compares and renders a
   value of any depth. In Wasm, equality and failure rendering recurse once per
