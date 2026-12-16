@@ -150,7 +150,7 @@ endif()
 
 # `bone test --wasm` runs every test in one instance: a test that exhausts
 # memory leaves the next test a fresh heap, and churn does not accumulate.
-bone(reset test --wasm "${FIXTURE_DIR}/memory_reset.bone")
+bone(reset test --wasm --max-memory=256 "${FIXTURE_DIR}/memory_reset.bone")
 if(NOT reset_result EQUAL 1
     OR NOT reset_output MATCHES "FAIL \"hoard\"[^\n]*memory limit"
     OR NOT reset_output MATCHES "PASS \"churn after\""

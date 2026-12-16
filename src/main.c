@@ -38,8 +38,8 @@ static void bone_print_usage(FILE *stream) {
         "       bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.bone|package-directory> <patch-file|->\n"
         "       bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       bone merge-file <base.bone> <ours.bone> <theirs.bone> [<path-label>]\n"
-        "       bone test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.bone|package-directory>\n"
-        "       bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
+        "       bone test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] <file.bone|package-directory>\n"
+        "       bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
         "       bone build [-O] <file.bone|package-directory> -o <out.wasm>\n"
         "       bone fmt [--check|--stdout] <file.bone|package-directory>\n"
         "       bone --version\n",
@@ -700,10 +700,16 @@ static void bone_print_json_string(FILE *stream, const char *text) {
 #define BONE_RUN_MAX_DEPTH_LIMIT 1000000u
 #define BONE_RUN_STACK_BYTES_PER_CALL ((size_t)64 * 1024)
 #define BONE_RUN_STACK_RESERVE_BYTES ((size_t)16 * 1024 * 1024)
+/* --max-memory is in MiB, a whole number of 64 KiB WebAssembly pages, up to
+   the 4 GiB a 32-bit memory can address. */
+#define BONE_RUN_MAX_MEMORY_LIMIT 4096u
+#define BONE_RUN_MEMORY_UNIT ((size_t)1024 * 1024)
 
 typedef struct {
     size_t max_steps;
     size_t max_depth;
+    /* MiB; 0 when not given. */
+    size_t max_memory;
 } BoneRunLimits;
 
 static BoneRunLimits bone_run_default_limits(void) {
@@ -728,6 +734,7 @@ static void bone_run_apply_limits(BoneInterpreterRequest *request, const BoneRun
         .value_nodes = bone_run_scaled_limit(limits->max_steps, 16, 100000),
         .text_bytes = bone_run_scaled_limit(limits->max_steps, 128, 1024 * 1024),
         .host_calls = bone_run_scaled_limit(limits->max_steps, 1, 10000),
+        .memory_bytes = limits->max_memory * BONE_RUN_MEMORY_UNIT,
     };
     request->stack_bytes = limits->max_depth * BONE_RUN_STACK_BYTES_PER_CALL
         + BONE_RUN_STACK_RESERVE_BYTES / 2;
@@ -760,6 +767,14 @@ static int bone_run_parse_limit_option(const char *current, BoneRunLimits *limit
                 / BONE_RUN_STACK_BYTES_PER_CALL) return 1;
         fprintf(stderr, "bone: --max-depth requires a decimal call depth from 1 through %u\n",
             BONE_RUN_MAX_DEPTH_LIMIT);
+        return -1;
+    }
+    if (strncmp(current, "--max-memory=", 13) == 0) {
+        if (bone_run_parse_limit(current + 13, BONE_RUN_MAX_MEMORY_LIMIT, &limits->max_memory)) {
+            return 1;
+        }
+        fprintf(stderr, "bone: --max-memory requires a decimal number of MiB from 1 through %u\n",
+            BONE_RUN_MAX_MEMORY_LIMIT);
         return -1;
     }
     return 0;

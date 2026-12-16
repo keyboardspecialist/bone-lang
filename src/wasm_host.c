@@ -366,6 +366,11 @@ static void call_entry(Run *run) {
         return;
     }
 
+    /* Set after instantiation, so the limit bounds growth and never refuses
+       the module's initial memory. */
+    wasmtime_store_limiter(run->store, request->memory_bytes == 0
+            || request->memory_bytes > (uint64_t)INT64_MAX
+            ? -1 : (int64_t)request->memory_bytes, -1, -1, -1, -1);
     if (request->fuel != 0) {
         error = wasmtime_context_set_fuel(run->context, request->fuel);
         if (error != NULL) {

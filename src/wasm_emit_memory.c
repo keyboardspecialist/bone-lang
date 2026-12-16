@@ -110,7 +110,7 @@ static void define(E e, BoneWasmRuntime routine, BinaryenIndex parameters,
         BinaryenTypeCreate(types, parameters), result, types, locals, body);
 }
 
-static const char memory_message[] = "Wasm memory limit exceeded";
+static const char memory_message[] = "memory limit exceeded";
 
 static X out_of_memory(E e) {
     return bone_wasm_fail(e, BONE_INTERPRETER_VALUE_LIMIT, (BoneSpan){0, 0}, memory_message);

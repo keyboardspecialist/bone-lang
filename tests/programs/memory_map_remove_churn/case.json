@@ -9,10 +9,11 @@
       "stderr": ""
     },
     {
-      "name": "gigabytes_of_garbage",
-      "args": ["80000"],
+      "name": "garbage_beyond_the_limit",
+      "args": ["8000"],
+      "wasm_max_memory": 256,
       "status": 0,
-      "stdout": "1000 579500\n",
+      "stdout": "1000 507500\n",
       "stderr": ""
     }
   ]

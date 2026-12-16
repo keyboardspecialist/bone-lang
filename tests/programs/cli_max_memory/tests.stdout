@@ -1,0 +1,3 @@
+PASS "a thousand fit" (cli_max_memory/main.bone)
+FAIL "twenty thousand exceed" (cli_max_memory/main.bone): runtime at cli_max_memory/main.bone:26:1: memory limit exceeded
+2 tests, 1 passed, 1 failed
