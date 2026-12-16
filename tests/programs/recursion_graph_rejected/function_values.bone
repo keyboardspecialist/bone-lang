@@ -1,0 +1,39 @@
+module programs.recursion_graph_rejected.function_values
+
+/// A function named as a value, or called through a lambda an open
+/// callback passes on, is on a cycle with the function that names it.
+function each<effects e>(f: function(Int64) -> Int64 effects { e }, n: Int64) -> Int64 effects { e } {
+    return f(n)
+}
+
+function loops(n: Int64) -> Int64 effects { pure } {
+    return each(function(x: Int64) -> Int64 effects { pure } { loops(x) }, n)
+}
+
+function named_loop(n: Int64) -> Int64 effects { pure } {
+    let g = named_loop
+    return each(g, n)
+}
+
+function apply(f: function(Int64) -> Int64 effects { pure }, n: Int64) -> Int64 effects { pure } {
+    return f(n)
+}
+
+function quiet(n: Int64) -> Int64 effects { pure } {
+    return n
+}
+
+function user(n: Int64) -> Int64 effects { pure } {
+    return apply(quiet, n)
+}
+
+function local_call(n: Int64) -> Int64 effects { pure } {
+    let k = local_call
+    if n <= 0 { return 0 }
+    return k(n - 1)
+}
+
+@entry
+public function launch(console: capability Console, arguments: List<Text>) -> Int64 effects { console.write<console> } {
+    return user(1)
+}

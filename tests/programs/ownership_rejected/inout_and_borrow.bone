@@ -1,0 +1,13 @@
+module programs.ownership_rejected.inout_and_borrow
+
+record Pair { left: Int64, right: Int64 }
+
+function copy(target: inout Pair, source: borrow Pair) -> () effects { pure } { target = source }
+
+// A place cannot be taken inout and borrowed by one call.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    var pair = Pair { left = count, right = 2 }
+    copy(inout pair, pair)
+    return pair.left
+}

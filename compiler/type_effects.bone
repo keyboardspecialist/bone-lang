@@ -1095,6 +1095,24 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
 /// Checks the effects of a build whose types check (`bone_effect_check`),
 /// given the type checker that checked it.
 function check_effects_of(c: inout Checker) -> Effected effects { pure } {
+    var e = effect_state(inout c)
+    return effected_of(inout c, inout e)
+}
+
+/// What the effect checker found, as check_effects returns it: its
+/// errors, the guards' and, when there are none, the contracts' errors.
+function effected_of(c: inout Checker, e: inout EffectState) -> Effected effects { pure } {
+    let (gathered, conditions) = gather(c)
+    e.diagnostics += validate_guards(inout c, e, gathered)
+    let contracts = if length(e.diagnostics) == 0 { check_contracts(inout c, e, gathered, conditions) } else { [] }
+    var listed: List<Bool> = []
+    for index in 0 .. length(c.entries) { listed += [has_row(c, index)] }
+    return Effected { diagnostics = e.diagnostics, rows = e.functions, listed, contracts }
+}
+
+/// Runs the effect checker; its state at the end holds the rows of
+/// functions and of members.
+function effect_state(c: inout Checker) -> EffectState effects { pure } {
     let count = length(c.entries)
     var e = EffectState {
         functions = map(c.entries, function(entry: Entry) -> EffectRow effects { pure } { empty_row() }),
@@ -1155,10 +1173,5 @@ function check_effects_of(c: inout Checker) -> Effected effects { pure } {
             }
         }
     }
-    let (gathered, conditions) = gather(c)
-    e.diagnostics += validate_guards(inout c, e, gathered)
-    let contracts = if length(e.diagnostics) == 0 { check_contracts(inout c, e, gathered, conditions) } else { [] }
-    var listed: List<Bool> = []
-    for index in 0 .. count { listed += [has_row(c, index)] }
-    return Effected { diagnostics = e.diagnostics, rows = e.functions, listed, contracts }
+    return e
 }

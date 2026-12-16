@@ -1,0 +1,13 @@
+module programs.ownership_rejected.overlapping_inout
+
+record Pair { left: Int64, right: Int64 }
+
+function swap(first: inout Int64, pair: inout Pair) -> () effects { pure } { first = pair.left }
+
+// Two arguments of one call may not overlap when one is inout.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    var pair = Pair { left = count, right = 2 }
+    swap(inout pair.left, inout pair)
+    return pair.left
+}

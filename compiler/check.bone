@@ -5,7 +5,7 @@ use load.{Build, Loaded, Located, Read, load}
 use main.describe
 use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
 use resolver.resolve
-use typecheck.{EffectAtom, EffectRow, Effected, Typed, check_effects, check_types}
+use typecheck.{EffectAtom, EffectRow, Effected, Typed, check_effects, check_lowering, check_types}
 use types.{Atom, Ty}
 
 /// Resolves each package directory or file named after the first of
@@ -31,7 +31,8 @@ effects {
 {
     let references = arguments[0] == "--references"
     let typed = arguments[0] == "--typed"
-    let effects_wanted = arguments[0] == "--effects"
+    let ownership_wanted = arguments[0] == "--ownership"
+    let effects_wanted = ownership_wanted || arguments[0] == "--effects"
     let types_wanted = typed || effects_wanted || arguments[0] == "--types"
     for path in slice(arguments, 1, length(arguments)) {
         if !valid_path(path) || path == "" {
@@ -65,10 +66,13 @@ effects {
                     for line in lines { report += line + "\n" }
                 }
                 if types_wanted && length(resolution.diagnostics) == 0 {
-                    let (checked, effected) = if effects_wanted {
-                        check_effects(build, resolution)
+                    let (checked, effected, lowered) = if ownership_wanted {
+                        check_lowering(build, resolution)
+                    } else if effects_wanted {
+                        let (types_checked, effects_checked) = check_effects(build, resolution)
+                        (types_checked, effects_checked, [])
                     } else {
-                        (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [], contracts = [] })
+                        (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, [])
                     }
                     report += "@@ " + path + " types " + to_text(length(checked.diagnostics)) + "\n"
                     for located in checked.diagnostics {
@@ -87,6 +91,13 @@ effects {
                         if length(effected.diagnostics) == 0 {
                             report += "@@ " + path + " contracts " + to_text(length(effected.contracts)) + "\n"
                             for located in effected.contracts {
+                                let file = build.sources[located.source]
+                                report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                            }
+                        }
+                        if ownership_wanted && length(effected.diagnostics) == 0 && length(effected.contracts) == 0 {
+                            report += "@@ " + path + " ownership " + to_text(length(lowered)) + "\n"
+                            for located in lowered {
                                 let file = build.sources[located.source]
                                 report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                             }

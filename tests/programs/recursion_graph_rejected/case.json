@@ -1,0 +1,47 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "contract_calls_back",
+      "program": "contract_calls_back.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/contract_calls_back.bone:10:1: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts\nrecursion_graph_rejected/contract_calls_back.bone:17:1: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts\n"
+    },
+    {
+      "name": "function_values",
+      "program": "function_values.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/function_values.bone:9:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/function_values.bone:13:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/function_values.bone:30:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "helpers",
+      "program": "helpers.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/helpers.bone:14:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/helpers.bone:20:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/helpers.bone:27:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "methods",
+      "program": "methods.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/methods.bone:28:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/methods.bone:32:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/methods.bone:12:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/methods.bone:23:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "separate_cycles",
+      "program": "separate_cycles.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/separate_cycles.bone:11:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/separate_cycles.bone:16:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/separate_cycles.bone:21:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "trait_clauses",
+      "program": "trait_clauses.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/trait_clauses.bone:25:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts\nrecursion_graph_rejected/trait_clauses.bone:28:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts\n"
+    }
+  ]
+}
