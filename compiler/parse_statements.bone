@@ -47,6 +47,11 @@ function statement(p: inout Parser, d: Int64) -> Statement effects { pure }
 decreases { deepest() - d }
 {
     let start = current(p)
+    // A statement reported here is reported once: a `break` outside a loop
+    // is not also BONE-PARSE-001.
+    let forbidden = p.context != Context.outside && start.kind is fail_ | panic_ | unreachable_ | require_
+        | loop_ | while_ | for_ | break_ | continue_
+        || p.quantifier_body && start.kind is return_ | fail_ | panic_ | loop_ | while_ | for_ | break_
     if p.context != Context.outside && start.kind is fail_ | panic_ | unreachable_ | require_
         | loop_ | while_ | for_ | break_ | continue_ {
             report(inout p, found("BONE-PARSE-022", start,
@@ -108,7 +113,7 @@ decreases { deepest() - d }
         break_ | continue_ => {
             advance(inout p)
             let word = if start.kind == Kind.break_ { "'break'" } else { "'continue'" }
-            if p.loop_depth == 0 {
+            if p.loop_depth == 0 && !forbidden {
                 report(inout p, found("BONE-PARSE-001", start, word + " is only valid inside a loop"))
             }
             if kind(p) != Kind.right_brace {
