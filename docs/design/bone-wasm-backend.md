@@ -17,11 +17,10 @@ Each decided by the owner on 2026-12-16:
    the module (section 8).
 5. **Stage 1 comes from a seed** `compiler.wasm` committed to the repository,
    as Zig commits `zig1.wasm`, so a build needs only Wasmtime (section 7).
-6. **WebAssembly features:** the back end uses the current standard where it
-   pays. Section 4 says what is adopted when: the first version uses the
-   WebAssembly 2.0 feature set, as module interface version 3; tail calls and
-   exception handling come later, measured; GC, typed function references
-   and memory64 not now, for the reasons given there.
+6. **WebAssembly features:** used where they pay, decided feature by feature
+   (section 4): the first version uses the WebAssembly 2.0 feature set, as
+   module interface version 3; tail calls and exception handling come later,
+   measured; GC, typed function references and memory64 not now.
 7. **Interface check:** until the bootstrap, the `bone` custom section is
    compared with the C back end's byte for byte, apart from `frame_bytes`;
    both back ends write version 3 (section 5). After the bootstrap, behavior
@@ -30,98 +29,74 @@ Each decided by the owner on 2026-12-16:
 ## 2. Input: `BoneIr` in Bone
 
 The front end in Bone ends with `check_lowering` (`compiler/lowering.bone`),
-which runs every check the C compiler makes up to and including IR lowering:
-types, effects, contracts, dropped values, ownership and recursion
-(`compiler/README.md`, stage 4, done). It returns diagnostics and the type of
-each expression and local, keyed by file and span; it builds no IR. The C
-back end compiles `BoneIr`, which carries what the emitter reads and the
-checked tree does not: the resolved callable and dispatch evidence of each
-call, intrinsic ids, places as a root and projections, compound assignment
-and `for` desugared, each callable's obligations in checking order, its
-recursion cycle and, for a lambda on a cycle, `lambda_predecessors`, and
-which expressions can assign to which locals (`src/ir_writes.c`).
+which makes every check the C compiler makes up to and including IR
+lowering (`compiler/README.md`, stage 4, done). It returns diagnostics and
+the type of each expression and local, keyed by span; it builds no IR. The C
+back end compiles `BoneIr`, which holds what the checked tree does not: each
+call's resolved callable and dispatch evidence, intrinsic ids, places as a
+root and projections, compound assignment and `for` desugared, obligations in
+checking order, recursion cycles and `lambda_predecessors`, and which
+expressions can assign to which locals (`src/ir_writes.c`). Emitting from the
+tree would re-derive these while walking, which AGENTS.md rules out, and
+would lose the construct-by-construct correspondence with `src/wasm_emit*.c`
+that makes the port reviewable. The port is not a new IR: it anticipates
+neither the mid-level IR of "After v0.1" nor a second back end's shared form.
 
-Emitting from the checked tree would re-derive all of this while walking,
-which AGENTS.md rules out, and would lose the construct-by-construct
-correspondence with `src/wasm_emit*.c` that makes the port reviewable. A new
-lowered IR would pay off only with an optimizer or a second target. So the IR
-is ported, and it is not a new IR: it anticipates neither the mid-level IR of
-"After v0.1" nor the shared form a second back end brings.
-
-**Shape.** The C IR is flat arrays referring by index; walking it recursively
-in Bone would need a measure on every cycle, since an index is not a part of
-its argument. So expressions, statements, places and patterns are trees of
-enums and records, each node with its type id and span, and the emitter
-recurses on parts of its argument without `decreases`, as `format.bone`
-does. Types are interned in a table (`List<IrType>` and a `Map` from type to
-id), so a type is an `Int64` id usable in instance keys. Definitions,
-callables, locals, fields and variants stay flat tables, as in
-`resolved.bone`.
+**Shape.** Walking flat arrays by index recursively would need a measure on
+every cycle, since an index is not a part of its argument. So expressions,
+statements, places and patterns are trees of enums and records, each node
+with its type id and span, and the emitter recurses on parts of its argument,
+as `format.bone` does. Types are interned (`List<IrType>` and a `Map` from
+type to id), so a type is an `Int64` usable in instance keys. Definitions,
+callables, locals, fields and variants stay flat tables, as in `resolved.bone`.
 
 **Builder** (`compiler/ir.bone`, `compiler/lower*.bone`): runs after
-`check_lowering` succeeds and reports nothing itself; every user-facing check
-is already in stage 4. It reuses what the checks computed: the call graph
-and components of `recursion.bone` give each callable's `cycle`. Two facts
-no Bone check needs yet are added there: `lambda_predecessors`, and whether a
-lambda lies on a cycle of lambdas alone, which `compiler/README.md` lists as
-not ported. `ir_writes.c` becomes a walk of the tree.
-
-**Not ported:** `local_use` and its validator (ROADMAP, Known gaps; the
-emitter computes last uses itself, `src/wasm_emit_moves.c`),
+`check_lowering` succeeds and reports nothing; every user-facing check is in
+stage 4. It takes each callable's `cycle` from `recursion.bone`'s components,
+and adds there the two facts no Bone check needed: `lambda_predecessors` and
+whether a lambda lies on a cycle of lambdas alone (`compiler/README.md` lists
+them as not ported). `ir_writes.c` becomes a walk of the tree. Not ported:
+`local_use` and its validator (the emitter computes last uses itself),
 `bone_ir_callable_matches_requirement`, the validated-IR layer, the
-interpreter's hooks, and anything in `src/ir.c` that only guards what the
-checks already guarantee; each such omission is named in its commit message.
+interpreter's hooks, and guards of what the checks already guarantee, each
+named in its commit message.
 
 ## 3. Output: writing the binary
 
-**Encoder** (`compiler/wasm_encode.bone`, depending on nothing else in the
-compiler): unsigned and signed LEB128, names, section framing, and one small
-function per instruction used (`i64_add(inout code)`, `local_get(inout code,
-index)`, `memory_copy(inout code)`). A function body is its own `Bytes`; the
-module is the sections in standard order, then the custom section `bone`.
+**Encoder** (`compiler/wasm_encode.bone`, independent of the rest of the
+compiler): LEB128, names, section framing, and one function per instruction
+used (`i64_add(inout code)`, `local_get(inout code, index)`). Each function
+body is its own `Bytes`, which also bounds what an interpreter run copies.
 
 **Indices.** Function types are interned by arity (every signature is `(i64
-× n) -> i64`). Static data, table slots and globals are assigned on first
-use; the heap base and initial memory size are written at assembly. Imports
-must take the lowest function indices but are discovered while bodies are
-lowered, so each body records the positions of its `call` targets, written
-as five-byte padded LEB128 (valid in the binary format), and assembly
-patches the final indices and writes the table elements from the same map.
+× n) -> i64`); static data, table slots and globals are assigned on first
+use; heap base and memory size are written at assembly. Imports take the
+lowest function indices but are discovered while bodies are lowered, so
+`call` targets are written as five-byte padded LEB128 (valid in the binary
+format) and patched at assembly, which writes the table from the same map.
 
-**Emitter** (`compiler/wasm_*.bone`): the port of `src/wasm_emit*.c`, file
-for file where that helps review: instances and the worklist; values,
-equality and hashing, including the walks over recursive types on a stack in
-linear memory (`bone:equal_walk`, `bone:hash_walk`, `bone:render_walk`);
-data routines; memory (allocator, retain, release, the dead stack); last
-uses; bodies, contracts and measures, including the `bone.cycle.N.*` globals
-of lambdas on cycles; failures and rendering; dispatch units and the host
-interface; the entry and the refinement checks of its arguments. Where the C
-code reuses a Binaryen expression (`BinaryenExpressionCopy`), the direct
-writer uses `local.tee` and `local.get` of a scratch local. Runtime routines
-are written with the same instruction functions; Bone has no pointers.
+**Emitter** (`compiler/wasm_*.bone`): the port of `src/wasm_emit*.c`, file for
+file where that helps review: instances, values, equality and hashing with
+their walks on a stack in linear memory (`bone:equal_walk`, `bone:hash_walk`,
+`bone:render_walk`), data routines, memory (allocator, retain, release, the
+dead stack), last uses, bodies, contracts and measures with the
+`bone.cycle.N.*` globals of lambdas on cycles, failures and rendering,
+dispatch units, the host interface, and the entry with its refinement checks
+of arguments. Where the C code reuses a Binaryen expression, the writer uses
+`local.tee` and a scratch local. The description is the encoding half of
+`src/program_description.c`, written as `wasm_cli.c` appends it.
 
-**Description:** the encoding half of `src/program_description.c`, from the
-Bone IR, written as `wasm_cli.c` appends it.
-
-**Performance rule.** An `inout` argument is written in place only when the
-call cannot fail, so the emitter does not fail: an unsupported construct is
-recorded in its state, as the parser records errors, and reported after
-emission. One `Bytes` per function bounds what an interpreter run copies.
-
-**Host and CLI needs.** The compiler writes through a `Directory` root and
-`write_bytes`, and reads the prelude from a granted root, as the front end
-does. `bone run` takes at most 256 arguments, so the corpus is built in
-batches, as the front-end comparisons already are.
+**Rules.** `inout` is written in place only by calls that cannot fail, so the
+emitter does not fail: it records an unsupported construct, as the parser
+records errors. Output goes through a `Directory` root; the corpus is built
+in batches of at most 256 arguments, as the front-end comparisons are.
 
 ## 4. WebAssembly features
 
-The current standard is WebAssembly 3.0 (published 2025-09-17): memory64,
-multiple memories, GC, typed function references, tail calls, exception
-handling (`exnref`), relaxed SIMD, a deterministic profile and custom
-annotation syntax. WebAssembly 2.0 added bulk memory, sign-extension,
-multi-value, non-trapping float-to-int, reference types and SIMD128. Modules
-today use WebAssembly 1.0 with mutable globals (`BinaryenFeatureMVP() |
-BinaryenFeatureMutableGlobals()`, `src/wasm_emit.c`).
+The current standard is WebAssembly 3.0 (2025-09-17), which adds the rows
+below from tail calls to relaxed SIMD, a deterministic profile and custom
+annotations to 2.0's first six rows. Modules today use WebAssembly 1.0 with
+mutable globals (`src/wasm_emit.c`).
 
 | Feature | Wasmtime 49.0.1 | Chrome | Firefox | Safari | Node | Decision |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -142,291 +117,242 @@ BinaryenFeatureMutableGlobals()`, `src/wasm_emit.c`).
 | Branch hinting (not 3.0) | flag | 137 | flag | 16 | flag | with an optimizer |
 | Wide arithmetic (not 3.0) | yes | flag | flag | flag | flag | no |
 
-**Verified:** each Wasmtime cell, by validating a module that uses the
-feature against the Wasmtime 49.0.1 C API library in `.deps` with a default
-`wasm_config_t`, as `src/wasm_host.c` creates it (it adds only fuel and stack
-sizes); "ran" means the module also instantiated and returned the right
-result with fuel on (macOS x86-64). Custom page sizes were rejected by
-default. The C API build compiles in the DRC and null collectors only
-(`wasmtime/conf.h`). **Not verified:** the browser and Node versions, which
-come from the webassembly.org feature table (`features.json`, read
-2026-12-16), not from running those engines; and the statements below about
-collection timing and memory64 bounds checks, which come from engine
-documentation, not from measurement.
+**Verified:** the Wasmtime column, by validating a module that uses each
+feature against the Wasmtime 49.0.1 C API library in `.deps`, with the
+default `wasm_config_t` that `src/wasm_host.c` starts from; "ran" means it
+also instantiated and returned the right result with fuel on (macOS x86-64).
+Custom page sizes were rejected by default; the C API build has only the DRC
+and null collectors (`wasmtime/conf.h`). **Not verified:** the browser and
+Node versions, taken from the webassembly.org feature table (`features.json`,
+read 2026-12-16) without running those engines; the claims below on
+collection timing and memory64 bounds checks, from engine documentation.
 
-**v1: module interface version 3, the WebAssembly 2.0 feature set.** A
-module may use any WebAssembly 2.0 feature. The Bone back end uses bulk
-memory from the start: `memory.copy` replaces `bone:copy_bytes` and the copy
-loops of lists, one-level copies and appends, and `memory.fill` empties the
-free-list heads at entry. Nothing else in the interface changes; the version
-does, because the interface states the feature set a host engine needs. Every
-engine above runs it, so `bone run`, `host/bone.mjs` and browsers lose
-nothing. SIMD128 is in the set so that later work on text search, UTF-8
-validation and hashing (ROADMAP step 4, real tools) needs no new version.
+**v1: version 3, the WebAssembly 2.0 feature set.** A module may use any
+WebAssembly 2.0 feature. The Bone back end uses bulk memory from the start:
+`memory.copy` replaces `bone:copy_bytes` and the copy loops of lists,
+one-level copies and appends; `memory.fill` empties the free-list heads at
+entry. The version changes because the interface states the feature set a
+host engine needs; nothing else in it changes, and every engine above runs
+it. SIMD128 is in the set so that text search, UTF-8 validation and hashing
+for the real tools (ROADMAP step 4) need no new version.
 
 **Tail calls: later.** The language has no tail-call guarantee, and the
-call-depth counter counts every Bone call, as the interpreter does; a body's
+call-depth counter counts every call, as the interpreter does; a body's
 epilogue (`ensures`, releases, leaving the depth) runs after its last call,
-so few Bone calls are tail calls. Inside the module, the table entry of a
-plain function value (a depth check, then the body, which leaves the depth)
-could `return_call` the body, shrinking `frame_bytes` for programs with
-function values. A small gain, after the bootstrap. Proper tail calls in the
-language would be a specification decision.
+so few Bone calls are tail calls. The table entry of a plain function value
+(depth check, then the body, which leaves the depth) could `return_call`
+the body and shrink `frame_bytes`. A small gain, after the bootstrap; proper
+tail calls in the language would be a specification decision.
 
-**Exception handling: later, and it needs a specification change.** The
-specification says no Wasm exception handling is used. With it, `fail`
-becomes `throw` of one tag carrying the error type, value and span, and `try
-... recover` a `try_table`; the test of `bone.pending` after every call that
-can fail goes away, and a failed call writes nothing back to `inout` places
-by construction. But most functions own references to release, a depth to
-leave, measure globals to restore or `fails` lines to check on the way out,
-so they keep a handler (`catch_all_ref`, clean up, `throw_ref`) where today
-they have a failure exit. The gain is the happy path of fallible calls;
-throwing may cost more than branching in loops that recover often
-(`memory_recover_churn`). Measured after the bootstrap. Runtime errors stay
-traps with the failure globals and the tag is not exported, so the module
-interface changes only in its feature set.
+**Exception handling: later, and it needs a specification change** (which
+says no Wasm exception handling is used). `fail` would `throw` one tag with
+the error type, value and span, and `try ... recover` become a `try_table`:
+the test of `bone.pending` after each fallible call goes away, and a failed
+call writes nothing back to `inout` places by construction. But most
+functions release references, leave the depth, restore measure globals or
+check `fails` lines on the way out, so they keep a handler (`catch_all_ref`,
+clean up, `throw_ref`) where today they have a failure exit, and throwing may
+cost more than branching in loops that recover often (`memory_recover_churn`).
+Measured after the bootstrap. Runtime errors stay traps with the failure
+globals and the tag is not exported, so only the feature set would change.
 
-**GC: not adopted.** Four decided things stand against it. (1) In-place
-update is decided as "a reference count of one" in both back ends
-(specification, Representation and in-place update); GC references carry no
-count, so appending to a list or text held once would need a static
-uniqueness analysis and, where that fails, a copy, turning linear loops
-quadratic. (2) "In Wasm every value is one 64-bit slot" (ROADMAP, Decisions
-taken): GC values are references and `Int64` does not fit `i31ref`, so values
-would be boxed or every slot typed per instance. (3) The module interface
-places arguments and outcome objects in linear memory with `bone_alloc`; a
-JavaScript host cannot build GC structs, so the module would export
-constructors and readers and `host/bone.mjs` would be rewritten. (4) The
-memory limit becomes the engine's GC heap limit: exhausting it is a trap
-without a failure code rather than `VALUE_LIMIT`, and when it happens depends
-on collection timing. What GC would buy is real: no allocator, counts, dead
-stack or free lists, and records, tuples and enums map onto immutable
-structs. It is open question 2.
+**GC: not adopted.** Four decisions stand against it. (1) In-place update is
+"a reference count of one" in both back ends (specification, Representation
+and in-place update); GC references carry no count, so appending to a value
+held once would need a static uniqueness analysis and, where it fails, a
+copy, turning linear loops quadratic. (2) Every value is one 64-bit slot
+(ROADMAP, Decisions taken); `Int64` does not fit `i31ref`, so values would be
+boxed or slots typed per instance. (3) The host places arguments and outcome
+objects in linear memory with `bone_alloc`; JavaScript cannot build GC
+structs, so the module would export constructors and readers and
+`host/bone.mjs` would be rewritten. (4) The memory limit becomes the engine's
+GC heap limit: running out is a trap without a failure code, not
+`VALUE_LIMIT`, and when it happens depends on collection timing. GC would
+delete the allocator, counts, dead stack and free lists, and records, tuples
+and enums map onto immutable structs; that is open question 2.
 
 **Typed function references: only with GC.** A function value lives in
-linear memory as `[table index][receiver]`; a `funcref` cannot be stored
-there, so `call_ref` would need a `table.get` first and gain nothing over
-`call_indirect`. With GC a closure becomes a struct holding `(ref $f)` and
-its environment.
+linear memory as `[table index][receiver]`, where no `funcref` fits, so
+`call_ref` would gain nothing over `call_indirect`.
 
-**Memory64: later.** The 1 GiB limit is not wasm32's: it is the default
-maximum the emitter writes (16,384 pages), and a 32-bit memory may grow to 4
-GiB (open question 3). Memory64 would remove the `i32.wrap_i64` before every
-access, since values are already `i64`, but Safari has it only behind a
+**Memory64: later.** The 1 GiB limit is the default maximum the emitter
+writes (16,384 pages), not wasm32's 4 GiB (open question 3). Memory64 would
+drop the `i32.wrap_i64` before each access, but Safari has it only behind a
 flag, the web caps it at 16 GiB, and engines cannot elide its bounds checks
-with guard pages as they do for 32-bit memories. Its time comes with a
-program that needs more than 4 GiB.
+with guard pages. It waits for a program that needs more than 4 GiB.
 
 **No:** relaxed SIMD, whose results may differ between engines, against
 Bone's determinism; wide arithmetic, flagged in every browser; multiple
-memories, which nothing here needs. The deterministic profile matters when
+memories, which nothing needs. The deterministic profile matters when
 `Float64` arrives (NaN bits); branch hinting belongs to an optimizer.
 
 **Host changes for version 3:** `src/program_description.c` reads versions 1
-to 3 and `host/bone.mjs` adds 3 to `VERSIONS`; neither needs anything else.
+to 3 and `host/bone.mjs` adds 3 to `VERSIONS`; nothing else.
 `docs/wasm-backend.md` (Module interface) states the feature set and engine
-minimums, and the specification's WebAssembly section, which records the
-interface version, changes with the owner's agreement.
+minimums; the specification's WebAssembly section, which records the
+version, changes with the owner's agreement.
 
 ## 5. Compatibility and the interface check
 
-The module keeps everything a host may rely on apart from the feature set:
-exports and their kinds, imports and their signatures (only those reachable),
-failure globals and codes, the entry convention with `bone:argument`, value
-representations, outcome objects, the heap reset per entry call, the
-call-depth counter, `bone_call_depth_limit` and the description.
+The module keeps everything else a host may rely on: exports, imports (only
+those reachable), failure globals and codes, the entry convention with
+`bone:argument`, representations, outcome objects, the heap reset per entry
+call, the call-depth counter and `bone_call_depth_limit`, and the description.
 
-**The transition to version 3.** At the first stage, before the Bone back
-end emits anything, the C back end moves to version 3 too: it enables
-Binaryen's bulk-memory feature and writes 3. Its code need not use bulk
-memory. The hosts accept 1 to 3 in the same change. So the two back ends
-never describe modules differently, and the check stays exact.
+**The move to version 3** comes first, before the Bone back end emits
+anything: the C back end enables Binaryen's bulk-memory feature and writes 3
+(its code need not use bulk memory), and both hosts accept it, in one change.
+So the two back ends never describe a module differently and the check stays
+exact.
 
-Per corpus case, `tests/programs/run.py --builder=compiler.wasm` builds each
+Per corpus case, `tests/programs/run.py --builder=compiler.wasm` builds the
 program with the Bone compiler once and reuses the module:
 
 1. **Behavior:** stdout, stderr, exit status and written files against the
-   case's expectations, which the interpreter and the C back end meet.
-   Step-limit runs stay `interpreter_only`.
-2. **Description, until the bootstrap:** the `bone` custom section equals the
-   C back end's for the same case, byte for byte apart from `frame_bytes`. It
-   is a deterministic function of the program (entry, offsets, result,
-   parameter types, files, line table) and must not drift.
+   case's expectations. Step-limit runs stay `interpreter_only`.
+2. **Description, until the bootstrap:** the `bone` section equals the C
+   back end's byte for byte apart from `frame_bytes`. It is a deterministic
+   function of the program and must not drift.
 3. **Interface:** the same import and export names and signatures.
 
-Code sections are not compared. A case the Bone back end cannot compile yet
-goes in `tests/programs/bone-backend-unsupported.txt`, which works like
-`wasm-unsupported.txt` (entries are only removed) and is empty before the
-bootstrap. `programs_js_host` also runs on Bone-built modules.
-
-After the bootstrap, behavior is the reference (AGENTS.md, ROADMAP): the
-description comparison ends, and the format is checked by the hosts that
-read it and the corpus that runs through them. A later version (tail calls,
-exception handling) is then the Bone back end's alone.
+Code is not compared. Cases the Bone back end cannot compile yet go in
+`tests/programs/bone-backend-unsupported.txt`, which works like
+`wasm-unsupported.txt` and is empty before the bootstrap. `programs_js_host`
+also runs on Bone-built modules. After the bootstrap behavior is the
+reference: the description comparison ends, and later versions (tail calls,
+exception handling) are the Bone back end's alone.
 
 ## 6. Without Binaryen
 
 | Binaryen today | Bone back end v1 |
 | --- | --- |
-| Builds expression trees, serializes stack code | Writes stack code in evaluation order |
-| Resolves names, dedupes types, groups locals | Types by arity, patched call indices, one `n × i64` local entry |
+| Expression trees serialized as stack code | Stack code written in evaluation order |
+| Names resolved, types deduped, locals grouped | Types by arity, patched call indices, one `n × i64` local entry |
 | Validates the module | No validator: Wasmtime validates every module it loads, so every corpus run validates |
 | `-O` (`-O3`, inlining up to 40 expressions) | None; `-O` refused until there is an optimizer |
 | `frame_bytes` from locals after inlining | The emitter's own count, same formula (`128 + 16 × slots` per frame) |
 
 Stack depth was never Binaryen's: the emitter bounds the frame and the host
-sizes its thread from it; the call-depth cases check it.
-
-Optimization is the loss: Binaryen's `-O` makes checked-arithmetic loops 3.5×
-and recursive Fibonacci 1.8× faster, and the front end 1.5 to 3×. Cranelift
-does not inline across functions. Decided: v1 accepts this; the loss is
-measured (the compiler built by C with `-O` against the compiler built by
-itself) and recorded, and the cheapest remedies are in the emitter: checked
-arithmetic and the common `bone:list_slot` path written inline. A real
-optimizer is open question 1.
+sizes its thread from it. Optimization is the loss: `-O` makes
+checked-arithmetic loops 3.5× and recursive Fibonacci 1.8× faster, and the
+front end 1.5 to 3×, and Cranelift does not inline across functions. v1
+accepts this, measures it (the compiler built by C with `-O` against the
+compiler built by itself) and records it; the cheapest remedy is in the
+emitter: checked arithmetic and the common `bone:list_slot` path inline.
 
 ## 7. Seed, bootstrap and CI
 
 **First bootstrap**, with the C back end: the C compiler builds `compiler/`
 (stage 1, `bone build -O`, the existing `compiler_module` fixture); stage 1
-builds stage 2; stage 2 builds stage 3; stage 2 must equal stage 3 byte for
-byte. Bone gives the determinism this needs: no clock, no randomness, maps in
-insertion order, directory entries ordered by name. Stage 2 becomes the first
-seed.
-
-**Files.** `seed/compiler.wasm`, and `seed/source.sha256`, the digest of the
-sources it was built from (every file of `compiler/` and `src/prelude.bone`,
+builds stage 2, stage 2 builds stage 3, and stage 2 must equal stage 3 byte
+for byte. Bone gives the determinism this needs: no clock, no randomness,
+maps in insertion order, directory entries ordered by name. Stage 2 becomes
+the first seed: `seed/compiler.wasm`, with `seed/source.sha256`, the digest
+of the sources it was built from (`compiler/` and `src/prelude.bone`, files
 sorted by path).
 
 **Every build** (CMake, Wasmtime only): a `bone` without a compiler module
-runs the seed on the current sources to build **A**; A builds **B**. B is the
-module `bone` embeds (section 8): its behavior comes from the current sources
-and its code from the current back end, so a back-end change ships without a
+runs the seed on the current sources to build **A**; A builds **B**, which
+`bone` embeds (section 8). B's behavior comes from the current sources and
+its code from the current back end, so a back-end change ships without a
 seed update.
 
-**Checks:**
-
-- **Fixed point:** B builds **C**, and B = C.
-- **The seed reproduces itself:** when `seed/source.sha256` matches the
-  current sources, A = seed.
-- **Diverse double compiling**, while the C back end builds (macOS): stage 2
-  of the C path equals B of the seed path. Two unrelated starting points
-  converge on the same bytes, which a corrupted or tampered seed could not
-  arrange.
+**Checks:** the **fixed point**, B builds C and B = C; **the seed reproduces
+itself**, A = seed whenever `seed/source.sha256` matches the current sources;
+and, while the C back end builds (macOS), **diverse double compiling**: stage
+2 of the C path equals B of the seed path, two unrelated starting points
+converging on the same bytes, which a corrupted or tampered seed could not
+arrange.
 
 **Updating the seed** (`scripts/update-seed.sh`): build A, B and C with the
-current seed; require B = C; copy B to the seed and write the digest. A seed
-update is a commit of its own holding only those two files, so anyone can
-reproduce it by running the script. It is updated only when it must be: when
-`compiler/` or the prelude needs a language feature or prelude function the
-seed does not accept, or when the seed miscompiles the current sources. A new
-feature therefore lands in two steps: implement it without using it in
-`compiler/`, update the seed, then use it.
+current seed, require B = C, copy B to the seed and write the digest, in a
+commit of its own holding only those two files and stating the seed's size,
+so anyone can reproduce it. Only when needed: when `compiler/` or the
+prelude needs a language feature or prelude function the seed rejects, or
+when the seed miscompiles the current sources. A new feature lands in two
+steps: implement it unused, update the seed, then use it in `compiler/`.
 
-**Keeping history small.** The seed holds only the code and the `bone`
-section. Measured: today's front-end module built with `-O` is 1.18 MB, 330
-KB under gzip -9, about what git stores per version, since binaries delta
-poorly; the whole compiler without an optimizer will be larger (measured at
-stage 5). Plain git, no LFS, which would complicate clones and count against
-GitHub quotas; updating only when required keeps this to a few updates per
-release. Each seed commit states the seed's size.
+**History size.** The seed holds only code and the `bone` section. Today's
+front-end module (`-O`) is 1.18 MB, 330 KB under gzip -9, about what git
+stores per version since binaries delta poorly; the whole compiler will be
+larger (measured at stage 5). Plain git, no LFS; updating only when needed
+keeps this to a few updates per release.
 
-**CI.** A new **Linux Wasm job** needs only Wasmtime's Linux C API archive,
-so the blocker in ROADMAP (Binaryen's Linux release) no longer applies. It
-needs the CMake option split in two: the Wasmtime host (`bone run
-module.wasm`, running the seed) and the optional Binaryen emitter (the C back
-end, kept as a benchmark). The Linux job builds A and B, checks the fixed
-point and the seed, and runs the corpus and the front-end comparisons with B,
-each case built once and its runs in parallel (`tests/bone_runs.py`). The
-macOS Wasm job adds Binaryen: the C back end's corpus, the description check
-until the bootstrap, and diverse double compiling. The fixed point is in the
-fast suite if building A, B and C takes under about 30 seconds; otherwise it
-is labeled `slow`, which both Wasm jobs run.
-
-Debugging aid, not a test: when B ≠ C, build a corpus case with A and B and
-diff the modules; the first difference points at the miscompiled function.
+**CI.** A **Linux Wasm job** now needs only Wasmtime's Linux C API archive,
+which removes the ROADMAP blocker (Binaryen's Linux release). The CMake
+option splits in two: the Wasmtime host, which runs the seed and built
+modules, and the optional Binaryen emitter, the C back end kept as a
+benchmark. The Linux job builds A, B and C, checks the fixed point and the
+seed, and runs the corpus and front-end comparisons with B, each case built
+once and its runs in parallel (`tests/bone_runs.py`). The macOS Wasm job adds
+Binaryen: the C back end's corpus, the description check until the
+bootstrap, and diverse double compiling. The fixed point is in the fast
+suite if A, B and C build in under about 30 seconds, otherwise `slow`, which
+both Wasm jobs run. When B ≠ C, diffing a corpus case built with A and with B
+points at the miscompiled function.
 
 ## 8. After the bootstrap: `bone build` and `bone test`
 
 **`bone build`.** The C `bone` embeds B and runs it on the C host, granting
-the package as a read-only root, the output directory as a root, and the
-prelude as an in-memory read-only root (the C host gains in-memory roots, as
-`host/bone.mjs` has). Diagnostics go to standard error as now. Wasmtime
-compiles today's 1.18 MB front-end module in 0.33 s (measured, 16 cores), so
-the build also embeds Wasmtime's serialized compilation of B
-(`wasmtime_module_serialize`; deserializing it took 1 ms), and compiles B
-when the engine refuses that. `bone run --wasm` and `bone test --wasm` build
-in memory the same way, writing to an in-memory root.
+the package as a read-only root, the output directory, and the prelude as an
+in-memory read-only root (the C host gains in-memory roots, as
+`host/bone.mjs` has). Wasmtime compiles today's 1.18 MB front-end module in
+0.33 s (measured, 16 cores), so the build also embeds Wasmtime's serialized
+compilation of B (`wasmtime_module_serialize`; deserializing took 1 ms) and
+compiles B only when the engine refuses that. `bone run --wasm` and `bone
+test --wasm` build in memory the same way.
 
 **`bone test`.** The module of tests (one export per test, as today) explains
-its own false tests, without the C interpreter. Each test's body is compiled
-so that every top-level conjunct of its result is evaluated into a local, and
-the operands of a conjunct that is a comparison too. When the result is
-false, the module renders the first false conjunct's span and, for a
-comparison, its operator and both operands, with the `bone:render:<type>`
-helpers that render unhandled failures, and leaves the address of that `Text`
-in an exported global `bone_test_explanation` (0 when the test passed). The
-host prints it as `bone test` does now. The rendering must match the
-interpreter's on the corpus's test-command cases, which the comparison checks
-before the bootstrap. `bone build` never writes a module of tests, so this is
-not part of the stable interface.
+its own false tests. Each test's top-level conjuncts are evaluated into
+locals, as are the operands of a conjunct that is a comparison. When the
+result is false, the module renders the first false conjunct's span and, for
+a comparison, its operator and both operands, with the `bone:render:<type>`
+helpers of unhandled failures, and leaves that `Text` in an exported global
+`bone_test_explanation` (0 when the test passed), which the host prints as
+`bone test` does now. Before the bootstrap the corpus's test-command cases
+check that the rendering matches the interpreter's. `bone build` never
+writes a module of tests, so this is not part of the stable interface.
 
 ## 9. Stages of work
 
-Each stage is checked against the C back end on the corpus, as the front
-end's were, and `compiler/README.md` records how many cases build and agree,
-and the build time.
+Each is checked on the corpus against the C back end; `compiler/README.md`
+records how many cases agree and the build time.
 
-1. **IR and version 3.** Port `BoneIr` and its builder, with
-   `lambda_predecessors`; move the C back end and both hosts to version 3.
-   Check: for every case the C compiler builds, the description encoded from
-   the Bone IR equals the C module's `bone` section, which exercises entry
-   selection, parameter types and the file table without a back end.
-2. **Encoder and the scalar core.** `Int64`, `Bool`, `()`, checked
-   arithmetic, comparisons, `if`, `match` on enums without payload, loops,
-   calls, contracts, refinements, measures, the call-depth counter, failure
-   globals and the entry with `bone:argument` for scalars.
-3. **Memory and data.** Allocator, size classes, shapes, retain and release,
-   last uses, records, tuples, enums with payloads, text, bytes, lists, maps
-   and their index, in-place update, equality, hashing and their walks, `for`
-   and quantifiers. Check also: the memory stress cases (`memory_*`,
-   `tests/stress/memory/`) stay within the limit.
-4. **Failure, capabilities and function values.** `fail`, `try`, `recover`,
-   rendering, host imports and outcome objects, dispatch units, interfaces,
-   function values, the table, lambdas and their cycle globals, refined entry
-   arguments, and the test explanation. Check: the unsupported list is empty;
-   `examples/` and `programs_js_host` pass on Bone-built modules.
-5. **Bootstrap.** Stages 1 to 3, the first seed and its checks, the Linux Wasm
-   job, `bone build` on the embedded module; the front-end comparisons switch
-   to B. Check: the fixed point holds and every compiler test passes on B.
-6. **Speed.** Measure stage 1 against B on building the compiler and on
-   `tests/stress/memory/`; inline checked arithmetic and list indexing if the
-   gap matters.
+1. **IR and version 3.** The C back end and hosts move to version 3; the
+   description encoded from the Bone IR equals the C module's for each case.
+2. **Scalar core:** the encoder, integers, Booleans, control flow, calls,
+   contracts, refinements, measures, call depth, scalar entry arguments.
+3. **Memory and data:** allocator, counts, last uses, aggregates, text,
+   bytes, lists, maps, in-place update, equality and hashing; the memory
+   stress cases (`memory_*`, `tests/stress/memory/`) stay within the limit.
+4. **Failure, capabilities, function values** and the test explanation; the
+   unsupported list empties, `examples/` and `programs_js_host` pass.
+5. **Bootstrap:** stages 1 to 3, the seed and its checks, the Linux Wasm job,
+   `bone build` on the embedded module, the front-end comparisons on B.
+6. **Speed:** stage 1 against B on the compiler and `tests/stress/memory/`.
 
 ## 10. Open questions
 
 1. **Optimizer.** When does speed become a requirement, and in what form:
    inlining in the emitter, a mid-level IR of our own ("After v0.1"), or a
-   pass over the emitted code? Until then `-O` is refused by the Bone
-   compiler, and the specification's sentence that `-O` runs Binaryen's
-   optimizer describes only the C back end.
-2. **Wasm GC.** Is it worth a later experiment? It would change three
-   decisions (in-place update by count, one 64-bit slot per value, values
-   placed in linear memory by the host) and the meaning of the memory limit,
-   in exchange for deleting the allocator and reference counting. If so, as a
-   second representation measured against the first, after the bootstrap.
+   pass over the emitted code? Until then the Bone compiler refuses `-O`, and
+   the specification's sentence that `-O` runs Binaryen's optimizer describes
+   only the C back end.
+2. **Wasm GC.** Worth a later experiment? It would change three decisions
+   (in-place update by count, one 64-bit slot per value, values placed in
+   linear memory by the host) and the meaning of the memory limit, to delete
+   the allocator and reference counting. If so, as a second representation
+   measured against the first, after the bootstrap.
 3. **Memory limit.** Raise the default maximum from 1 GiB to the 4 GiB a
-   32-bit memory allows? It needs no new feature; it changes how much memory
-   a program may take before `VALUE_LIMIT`. Memory64 waits for a need beyond
-   4 GiB, and for Safari.
-4. **Exception handling and tail calls.** If the measurement after the
-   bootstrap favors exception handling, the specification's "no Wasm
-   exception handling is used" changes, and the interface version with it
-   (engine minimums: Chrome 137, Firefox 131, Safari 18.4, Node 24.15).
-   Should version 3 already allow tail calls and exception handling, so that
-   adopting them later needs no new version, at the price of those higher
-   minimums now?
+   32-bit memory allows? It needs no new feature; it changes how much a
+   program may hold before `VALUE_LIMIT`. Memory64 waits for a need beyond 4
+   GiB, and for Safari.
+4. **Exception handling and tail calls.** If measurement after the bootstrap
+   favors exception handling, the specification's "no Wasm exception handling
+   is used" changes, and the interface version with it (minimums: Chrome 137,
+   Firefox 131, Safari 18.4, Node 24.15). Should version 3 already allow tail
+   calls and exception handling, so adopting them needs no new version, at
+   the price of those minimums now?
 5. **Other commands.** Which commands besides `build` and the `--wasm` runs
    move to the embedded compiler after the bootstrap (`check`, `fmt`,
    `inspect`, the interpreter's `bone run`), given that the C compiler stays
