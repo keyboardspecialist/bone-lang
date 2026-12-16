@@ -63,7 +63,8 @@ record Gathered {
     /// The quantifiers not written in another predicate: (source, start,
     /// end, body).
     quantifiers: List<(Int64, Int64, Int64, Block)>,
-    /// The `while` and `loop` statements not written in a predicate.
+    /// The `while` and `loop` statements; the parser rejects them in a
+    /// predicate.
     loops: List<(Int64, Statement)>,
     /// Whether the walk is in a predicate, which is checked as a whole: a
     /// guard, a part of a contract condition, the body of a quantifier, a
@@ -187,7 +188,7 @@ function gather_statement(g: inout Gathered, statement: Statement) -> () effects
             gather_expression(inout g, value)
         }
         while_loop(_, condition, clauses, body) => {
-            if !g.inside { g.loops += [(g.source, statement)] }
+            g.loops += [(g.source, statement)]
             gather_expression(inout g, condition)
             if clauses.invariants is some(invariants) {
                 for condition_line in invariants {
@@ -200,7 +201,7 @@ function gather_statement(g: inout Gathered, statement: Statement) -> () effects
             gather_block(inout g, body)
         }
         loop_forever(_, clauses, body) => {
-            if !g.inside { g.loops += [(g.source, statement)] }
+            g.loops += [(g.source, statement)]
             if clauses.invariants is some(invariants) {
                 for condition_line in invariants {
                     gather_inside(inout g, condition_line, true)
@@ -496,20 +497,6 @@ effects { pure }
 {
     let termination = "termination statements are not allowed in contract, refinement, or proof predicates"
     match statement {
-        for_loop(span, header) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002", "loops are not allowed in contract or refinement "
-                + "predicates; 'all', 'any', 'count' and 'sum' go through a list, a map or a range")
-            if enter_node(inout l, span.start) {
-                contract_expression(c, e, inout l, header.source, in_old)
-                if header.range_end is some(end) { contract_expression(c, e, inout l, end, in_old) }
-                contract_block(c, e, inout l, header.body, in_old)
-                l.depth -= 1
-            }
-        }
-        return_statement(span, value) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002", "return is not allowed in a contract predicate")
-            contract_expression(c, e, inout l, value, in_old)
-        }
         assignment(span, operator, target, value) => {
             let message = if operator == Kind.equal {
                 "assignment is not allowed in contract or refinement predicates"
@@ -525,23 +512,6 @@ effects { pure }
                 "mutable bindings are not allowed in contract or refinement predicates")
             contract_expression(c, e, inout l, value, in_old)
         }
-        while_loop(span, condition, _, body) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002", "loops are not allowed in contract or refinement predicates")
-            contract_expression(c, e, inout l, condition, in_old)
-            contract_block(c, e, inout l, body, in_old)
-        }
-        loop_forever(span, _, body) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002", "loops are not allowed in contract or refinement predicates")
-            contract_block(c, e, inout l, body, in_old)
-        }
-        break_statement(span) | continue_statement(span) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002",
-                "loop exits are not allowed in contract or refinement predicates")
-        }
-        panic_statement(span, value) | fail_statement(span, value) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002", termination)
-            contract_expression(c, e, inout l, value, in_old)
-        }
         unreachable_statement(span) => contract_error(inout l, span.start, "BONE-CONTRACT-002", termination)
         require_statement(span, condition, fallback) => {
             contract_error(inout l, span.start, "BONE-CONTRACT-002", termination)
@@ -554,6 +524,9 @@ effects { pure }
             if else_block is some(block) { contract_block(c, e, inout l, block, in_old) }
         }
         expression(value) => contract_expression(c, e, inout l, value, in_old)
+        // The parser has rejected the others in every predicate
+        // (BONE-PARSE-022).
+        _ => ()
     }
 }
 

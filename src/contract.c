@@ -274,21 +274,11 @@ static void bone_contract_statements(
     BoneStatementId statement,
     bool in_old
 ) {
+    /* The parser has rejected `return`, `fail`, `panic`, `loop`, `while`,
+       `for`, `break` and `continue` in every predicate (BONE-PARSE-022);
+       the other statements that break purity are reported here. */
     while (statement != BONE_AST_NONE) {
         const BoneStatement *entry = &lowerer->syntax->statements[statement];
-        if (entry->kind == BONE_STATEMENT_FOR) {
-            bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
-                "loops are not allowed in contract or refinement predicates; "
-                "'all', 'any', 'count' and 'sum' go through a list, a map or a range");
-        }
-        if (entry->kind == BONE_STATEMENT_RETURN) {
-            bone_contract_error(
-                lowerer,
-                "BONE-CONTRACT-002",
-                entry->span,
-                "return is not allowed in a contract predicate"
-            );
-        }
         if (entry->kind == BONE_STATEMENT_ASSIGNMENT) {
             bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
                 entry->as.assignment.operator_kind == BONE_TOKEN_EQUAL
@@ -300,53 +290,24 @@ static void bone_contract_statements(
             bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
                 "mutable bindings are not allowed in contract or refinement predicates");
         }
-        if (entry->kind == BONE_STATEMENT_LOOP
-            || entry->kind == BONE_STATEMENT_WHILE
-            || entry->kind == BONE_STATEMENT_BREAK
-            || entry->kind == BONE_STATEMENT_CONTINUE) {
-            bone_contract_error(
-                lowerer,
-                "BONE-CONTRACT-002",
-                entry->span,
-                entry->kind == BONE_STATEMENT_LOOP
-                    || entry->kind == BONE_STATEMENT_WHILE
-                    ? "loops are not allowed in contract or refinement predicates"
-                    : "loop exits are not allowed in contract or refinement predicates"
-            );
-        }
-        if (entry->kind == BONE_STATEMENT_PANIC
-            || entry->kind == BONE_STATEMENT_FAIL
-            || entry->kind == BONE_STATEMENT_UNREACHABLE
+        if (entry->kind == BONE_STATEMENT_UNREACHABLE
             || entry->kind == BONE_STATEMENT_REQUIRE
             || (entry->kind == BONE_STATEMENT_LET
                 && entry->as.let_statement.else_block != BONE_AST_NONE)) {
             bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
                 "termination statements are not allowed in contract, refinement, or proof predicates");
         }
-        BoneExprId value = entry->kind == BONE_STATEMENT_LOOP
-                || entry->kind == BONE_STATEMENT_WHILE
-            ? entry->as.loop_statement.body
-            : entry->kind == BONE_STATEMENT_BREAK
-                    || entry->kind == BONE_STATEMENT_CONTINUE
-                    || entry->kind == BONE_STATEMENT_UNREACHABLE
+        BoneExprId value = entry->kind == BONE_STATEMENT_UNREACHABLE
                 ? BONE_AST_NONE
             : entry->kind == BONE_STATEMENT_LET
                 || entry->kind == BONE_STATEMENT_VAR
             ? entry->as.let_statement.value
             : entry->kind == BONE_STATEMENT_ASSIGNMENT
                 ? entry->as.assignment.value
-            : entry->kind == BONE_STATEMENT_FAIL
-                ? entry->as.fail_statement.error
-            : entry->kind == BONE_STATEMENT_PANIC
-                ? entry->as.panic_statement.message
             : entry->kind == BONE_STATEMENT_REQUIRE
                 ? entry->as.require_statement.fallback_block
                 : entry->as.expression;
-        if (entry->kind == BONE_STATEMENT_WHILE) {
-            bone_contract_expression(
-                lowerer, entry->as.loop_statement.condition, in_old
-            );
-        } else if (entry->kind == BONE_STATEMENT_REQUIRE) {
+        if (entry->kind == BONE_STATEMENT_REQUIRE) {
             bone_contract_expression(
                 lowerer, entry->as.require_statement.condition, in_old
             );
@@ -770,8 +731,6 @@ static void bone_contract_lower_loops(BoneContractLowerer *lowerer) {
         ++statement) {
         const BoneStatement *loop = &lowerer->syntax->statements[statement];
         if (loop->kind != BONE_STATEMENT_LOOP && loop->kind != BONE_STATEMENT_WHILE) continue;
-        /* A loop in a predicate is reported as one. */
-        if (bone_contract_in_predicate(lowerer->syntax, loop->span, BONE_AST_NONE)) continue;
         const BoneLoopFact *fact = &lowerer->types->loop_facts[statement];
         if (fact->reachable_backedge
             && loop->as.loop_statement.decreases == BONE_AST_NONE
