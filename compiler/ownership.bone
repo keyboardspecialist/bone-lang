@@ -113,7 +113,7 @@ function move_only_declarations(c: inout Checker) -> List<Bool> effects { pure }
             if move_only[index] { continue }
             let entry = c.entries[index]
             let held = match kind_of(c, index) {
-                record_ | enum_ | type_ => any part in parts[index] { type_move_only(move_only, part, 0) }
+                record_ | enum_ | type_ => any part in parts[index] { type_move_only(move_only, part) }
                 capability_ => true
                 _ => false
             }
@@ -130,12 +130,11 @@ function move_only_declarations(c: inout Checker) -> List<Bool> effects { pure }
 /// are. A type parameter stands for data, so a generic type is judged by
 /// its declared fields alone; a function value is data unless it is bound
 /// to a capability, which is a fact about the value (see moves_value).
-function type_move_only(move_only: List<Bool>, ty: Ty, depth: Int64) -> Bool effects { pure } {
-    if depth >= 64 { return true }
+function type_move_only(move_only: List<Bool>, ty: Ty) -> Bool effects { pure } {
     return match ty {
         int64 | boolean | text | unit | never | parameter(_, _) | self_type(_) => false
         function_value(_) | signature(_, _, _, _, _) | operation(_, _) => false
-        tuple(elements) => any element in elements { type_move_only(move_only, element, depth + 1) }
+        tuple(elements) => any element in elements { type_move_only(move_only, element) }
         nominal(declaration) | applied(declaration, _) => move_only[declaration]
         _ => true
     }
@@ -145,7 +144,7 @@ function type_move_only(move_only: List<Bool>, ty: Ty, depth: Int64) -> Bool eff
 /// move-only, or it is an operation bound to a capability.
 function moves_value(c: Checker, o: Own, expression: Expr) -> Bool effects { pure } {
     let key = key_of(c, expression)
-    if type_move_only(o.move_only, type_at(c, key), 0) { return true }
+    if type_move_only(o.move_only, type_at(c, key)) { return true }
     return match origin_at(c, key, false) {
         some(roots) => length(roots) != 0
         none => false
@@ -693,7 +692,7 @@ function own_name(c: Checker, o: inout Own, span: Span) -> () effects { pure } {
     if o.failed || !o.reachable { return }
     let local(local) = target_at(c, span) else { return }
     let key = (o.source, span.start, span.end)
-    let moves = type_move_only(o.move_only, type_at(c, key), 0) || match origin_at(c, key, false) {
+    let moves = type_move_only(o.move_only, type_at(c, key)) || match origin_at(c, key, false) {
         some(roots) => length(roots) != 0
         none => false
     }
@@ -1012,10 +1011,8 @@ function own_statement(c: Checker, o: inout Own, statement: Statement) -> () eff
 function own_assignment(c: Checker, o: inout Own, statement: Statement) -> () effects { pure } {
     let assignment(span, _, target, value) = statement else { return }
     let some((local, steps)) = place_of(c, target) else { return }
-    if c.resolution.locals[local].owner != o.owner || !writable(c, local) {
-        own_error(inout o, span.start, "BONE-OWNERSHIP-001", "assignment target is not a writable local place")
-        return
-    }
+    // The type checker has made sure the target is rooted in a `var` or an
+    // `inout` parameter of this body (`BONE-TYPE-025`).
     // The indexes of the target are evaluated before the right-hand side.
     own_indexes(c, inout o, target)
     if o.failed || !o.reachable { return }

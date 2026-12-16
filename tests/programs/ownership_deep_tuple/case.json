@@ -1,0 +1,11 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "copied",
+      "status": 0,
+      "stdout": "211\n",
+      "stderr": ""
+    }
+  ]
+}

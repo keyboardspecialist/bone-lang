@@ -32,7 +32,7 @@ function attempt(kind: Int64) -> Int64 effects { pure } {
 /// `_` binds nothing, so it may appear any number of times in one scope.
 @entry
 public function main(console: capability Console) -> Int64
-effects { console.write<console> } {
+effects { console.write<console>, diverge } {
     let _ = step(1)
     let _ = step(2)
     let (_, middle, _) = (1, 2, 3)

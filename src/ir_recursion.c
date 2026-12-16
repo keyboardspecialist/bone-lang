@@ -16,7 +16,8 @@
  *   - a call through a function value whose type's row is the effect-row
  *     parameter of the function making it (an open callback): none;
  *   - any other call through a function value: every function named as a
- *     value anywhere in the program.
+ *     value anywhere in the program, and every function that contains a
+ *     lambda.
  * A lambda belongs to the function whose body contains it: the edges of its
  * body, and of the lambdas inside it, are that function's, so a lambda is
  * never itself on a cycle.
@@ -27,8 +28,9 @@
  * chose the value is on the call stack, below the call. It passed, for that
  * parameter, one of:
  *   - a function's name: it has the naming edge to that function;
- *   - a lambda, or a `let` bound to a function's name or a lambda: the
- *     lambda's edges are its own, as is the naming edge;
+ *   - a lambda, or a `let` bound to a function's name or a lambda, also
+ *     where a lambda captures that `let`: the lambda's edges are its own,
+ *     as is the naming edge;
  *   - an open callback of its own: the argument repeats one level down;
  *   - anything else: it gets the edges of a call through a function value
  *     (see passes_unknown_value).
@@ -62,6 +64,9 @@ typedef struct {
     /* Per local: the expression an immutable `let` binds it to, or
        BONE_IR_NONE. */
     const BoneIrExpressionId *initializers;
+    /* Per local: for a lambda's capture, the local of the body around the
+       lambda it copies, or BONE_IR_NONE. */
+    BoneIrLocalId *copies;
     Edge *edges;
     size_t count;
     size_t capacity;
@@ -73,112 +78,136 @@ typedef struct {
 
 typedef void (*Visit)(void *context, BoneIrExpressionId expression);
 
-static void walk(const BoneIr *ir, BoneIrExpressionId id, Visit visit, void *context,
-    size_t depth);
+/* The expressions still to visit in a walk. */
+typedef struct {
+    BoneIrExpressionId *items;
+    size_t count;
+    size_t capacity;
+    bool failed;
+} Pending;
 
-static void walk_operands(const BoneIr *ir, BoneIrSlice operands, Visit visit, void *context,
-    size_t depth) {
+static void push(Pending *pending, BoneIrExpressionId id) {
+    if (id == BONE_IR_NONE || pending->failed) return;
+    if (pending->count == pending->capacity) {
+        size_t capacity = pending->capacity == 0 ? 64 : pending->capacity * 2;
+        BoneIrExpressionId *items = realloc(pending->items, capacity * sizeof(*items));
+        if (items == NULL) {
+            pending->failed = true;
+            return;
+        }
+        pending->items = items;
+        pending->capacity = capacity;
+    }
+    pending->items[pending->count++] = id;
+}
+
+static void push_operands(const BoneIr *ir, Pending *pending, BoneIrSlice operands) {
     for (size_t index = 0; index < operands.count; ++index) {
-        walk(ir, ir->operands[operands.offset + index].value, visit, context, depth);
+        push(pending, ir->operands[operands.offset + index].value);
     }
 }
 
-static void walk_arms(const BoneIr *ir, BoneIrSlice arms, Visit visit, void *context,
-    size_t depth) {
+static void push_arms(const BoneIr *ir, Pending *pending, BoneIrSlice arms) {
     for (size_t index = 0; index < arms.count; ++index) {
         const BoneIrArm *arm = &ir->arms[ir->arm_ids[arms.offset + index]];
-        walk(ir, arm->guard, visit, context, depth);
-        walk(ir, arm->body, visit, context, depth);
+        push(pending, arm->guard);
+        push(pending, arm->body);
     }
 }
 
-/* Visits the expression and everything inside it, outer before inner. */
-static void walk(const BoneIr *ir, BoneIrExpressionId id, Visit visit, void *context,
-    size_t depth) {
-    if (id >= ir->expression_count || depth > 100000) return;
-    visit(context, id);
-    const BoneIrExpression *expression = &ir->expressions[id];
-    ++depth;
+/* Pushes what is inside the expression, in the order it is visited. */
+static void push_inside(const BoneIr *ir, Pending *pending, const BoneIrExpression *expression) {
     switch (expression->kind) {
         case BONE_IR_EXPR_PLACE: {
             const BoneIrPlace *place = &ir->places[expression->as.place];
-            if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY) {
-                walk(ir, place->temporary, visit, context, depth);
-            }
+            if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY) push(pending, place->temporary);
             for (size_t index = 0; index < place->projections.count; ++index) {
                 const BoneIrProjection *projection
                     = &ir->projections[place->projections.offset + index];
-                if (projection->kind == BONE_IR_PROJECTION_INDEX) {
-                    walk(ir, projection->index, visit, context, depth);
-                }
+                if (projection->kind == BONE_IR_PROJECTION_INDEX) push(pending, projection->index);
             }
             break;
         }
-        case BONE_IR_EXPR_UNARY: walk(ir, expression->as.unary.operand, visit, context, depth); break;
+        case BONE_IR_EXPR_UNARY: push(pending, expression->as.unary.operand); break;
         case BONE_IR_EXPR_BINARY:
-            walk(ir, expression->as.binary.left, visit, context, depth);
-            walk(ir, expression->as.binary.right, visit, context, depth);
+            push(pending, expression->as.binary.left);
+            push(pending, expression->as.binary.right);
             break;
         case BONE_IR_EXPR_CALL:
             if (expression->as.call.kind == BONE_IR_CALL_CALLBACK
                 || expression->as.call.kind == BONE_IR_CALL_CAPABILITY) {
-                walk(ir, expression->as.call.callee, visit, context, depth);
+                push(pending, expression->as.call.callee);
             }
             if (expression->as.call.kind == BONE_IR_CALL_METHOD) {
-                walk(ir, expression->as.call.receiver, visit, context, depth);
+                push(pending, expression->as.call.receiver);
             }
-            walk_operands(ir, expression->as.call.operands, visit, context, depth);
+            push_operands(ir, pending, expression->as.call.operands);
             break;
-        case BONE_IR_EXPR_BOUND_OPERATION:
-            walk(ir, expression->as.operation.receiver, visit, context, depth);
-            break;
+        case BONE_IR_EXPR_BOUND_OPERATION: push(pending, expression->as.operation.receiver); break;
         case BONE_IR_EXPR_RECORD:
-            if (expression->as.record.base != BONE_IR_NONE) {
-                walk(ir, expression->as.record.base, visit, context, depth);
-            }
-            walk_operands(ir, expression->as.record.fields, visit, context, depth);
+            push(pending, expression->as.record.base);
+            push_operands(ir, pending, expression->as.record.fields);
             break;
-        case BONE_IR_EXPR_TUPLE:
-            walk_operands(ir, expression->as.tuple.operands, visit, context, depth);
-            break;
+        case BONE_IR_EXPR_TUPLE: push_operands(ir, pending, expression->as.tuple.operands); break;
         case BONE_IR_EXPR_COLLECTION:
-            walk_operands(ir, expression->as.collection.operands, visit, context, depth);
+            push_operands(ir, pending, expression->as.collection.operands);
             break;
         case BONE_IR_EXPR_IF:
-            walk(ir, expression->as.if_expr.condition, visit, context, depth);
-            walk(ir, expression->as.if_expr.then_branch, visit, context, depth);
-            walk(ir, expression->as.if_expr.else_branch, visit, context, depth);
+            push(pending, expression->as.if_expr.condition);
+            push(pending, expression->as.if_expr.then_branch);
+            push(pending, expression->as.if_expr.else_branch);
             break;
         case BONE_IR_EXPR_MATCH:
-            walk(ir, expression->as.match_expr.scrutinee, visit, context, depth);
-            walk_arms(ir, expression->as.match_expr.arms, visit, context, depth);
+            push(pending, expression->as.match_expr.scrutinee);
+            push_arms(ir, pending, expression->as.match_expr.arms);
             break;
         case BONE_IR_EXPR_TRY:
-            walk(ir, expression->as.try_expr.call, visit, context, depth);
-            walk_arms(ir, expression->as.try_expr.arms, visit, context, depth);
+            push(pending, expression->as.try_expr.call);
+            push_arms(ir, pending, expression->as.try_expr.arms);
             break;
         case BONE_IR_EXPR_ITERATION:
-            walk(ir, expression->as.iteration.source, visit, context, depth);
-            walk(ir, expression->as.iteration.range_end, visit, context, depth);
-            walk(ir, expression->as.iteration.body, visit, context, depth);
+            push(pending, expression->as.iteration.source);
+            push(pending, expression->as.iteration.range_end);
+            push(pending, expression->as.iteration.body);
             break;
         case BONE_IR_EXPR_BLOCK:
             for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
                 const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
                     expression->as.block.statements.offset + index]];
-                walk(ir, statement->target, visit, context, depth);
-                walk(ir, statement->condition, visit, context, depth);
-                walk(ir, statement->expression, visit, context, depth);
-                walk(ir, statement->else_block, visit, context, depth);
+                push(pending, statement->target);
+                push(pending, statement->condition);
+                push(pending, statement->expression);
+                push(pending, statement->else_block);
                 for (size_t clause = 0; clause < statement->loop_obligations.count; ++clause) {
-                    walk(ir, ir->loop_obligations[
-                        statement->loop_obligations.offset + clause].expression,
-                        visit, context, depth);
+                    push(pending, ir->loop_obligations[
+                        statement->loop_obligations.offset + clause].expression);
                 }
             }
             break;
         default: break;
     }
+}
+
+/* Visits the expression and everything inside it, outer before inner and in
+   order, to any depth; false when memory runs out. */
+static bool walk(const BoneIr *ir, BoneIrExpressionId id, Visit visit, void *context) {
+    Pending pending = {0};
+    push(&pending, id);
+    while (pending.count != 0 && !pending.failed) {
+        BoneIrExpressionId next = pending.items[--pending.count];
+        if (next >= ir->expression_count) continue;
+        visit(context, next);
+        size_t mark = pending.count;
+        push_inside(ir, &pending, &ir->expressions[next]);
+        /* The stack takes the last first, so what is inside is reversed. */
+        for (size_t low = mark, high = pending.count; !pending.failed && low + 1 < high;) {
+            BoneIrExpressionId swap = pending.items[low];
+            pending.items[low++] = pending.items[--high];
+            pending.items[high] = swap;
+        }
+    }
+    free(pending.items);
+    return !pending.failed;
 }
 
 static void add_edge(Graph *graph, BoneIrCallableId to, BoneIrExpressionId call) {
@@ -223,10 +252,13 @@ static bool known_callback(const Graph *graph, BoneIrExpressionId id) {
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->kind == BONE_IR_EXPR_PLACE) {
         const BoneIrPlace *place = &ir->places[expression->as.place];
+        /* A name a lambda captures is the name it copies. */
+        BoneIrLocalId local = place->local;
+        while (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && local < ir->local_count
+            && graph->copies[local] != BONE_IR_NONE) local = graph->copies[local];
         if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && place->projections.count == 0
-            && place->local < ir->local_count
-            && graph->initializers[place->local] != BONE_IR_NONE) {
-            expression = &ir->expressions[graph->initializers[place->local]];
+            && local < ir->local_count && graph->initializers[local] != BONE_IR_NONE) {
+            expression = &ir->expressions[graph->initializers[local]];
         } else {
             return open_row(ir, expression->type, graph->from);
         }
@@ -257,9 +289,20 @@ static void collect(void *context, BoneIrExpressionId id) {
     const BoneIr *ir = graph->ir;
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->kind == BONE_IR_EXPR_LAMBDA) {
-        /* The lambda's body is part of the function that creates it. */
+        /* The lambda's body is part of the function that creates it, and a
+           call through a function value may run it. */
+        graph->named[graph->from] = true;
         BoneIrCallableId lambda = expression->as.lambda.callable;
-        if (lambda < ir->callable_count) walk(ir, ir->callables[lambda].body, collect, graph, 0);
+        if (lambda < ir->callable_count) {
+            BoneIrSlice outer = expression->as.lambda.captures;
+            BoneIrSlice inner = ir->callables[lambda].captures;
+            for (size_t index = 0; index < outer.count && index < inner.count; ++index) {
+                BoneIrLocalId copy = ir->roots[inner.offset + index];
+                if (copy < ir->local_count) graph->copies[copy] = ir->roots[outer.offset + index];
+            }
+        }
+        if (lambda < ir->callable_count
+            && !walk(ir, ir->callables[lambda].body, collect, graph)) graph->failed = true;
         return;
     }
     BoneIrCallableId named = named_function(ir, expression);
@@ -377,7 +420,10 @@ static bool diverges(const BoneIr *ir, const BoneIrCallable *callable) {
     return false;
 }
 
-/* Strongly connected components (Tarjan), numbered from 1. */
+/* Strongly connected components (Tarjan), numbered from 1 as they are
+   completed. The depth-first search keeps its own stack of frames, each a
+   node and the next of its edges to follow, so a chain of calls of any
+   length takes no native stack. */
 typedef struct {
     const Edge *edges;
     const size_t *first;
@@ -386,32 +432,52 @@ typedef struct {
     bool *on_stack;
     size_t *stack;
     size_t depth;
+    size_t *frame_node;
+    size_t *frame_edge;
     size_t next_index;
     size_t *component;
     size_t components;
 } Tarjan;
 
-static void strongly_connect(Tarjan *tarjan, size_t node) {
-    tarjan->index[node] = tarjan->low[node] = ++tarjan->next_index;
-    tarjan->stack[tarjan->depth++] = node;
-    tarjan->on_stack[node] = true;
-    for (size_t edge = tarjan->first[node]; edge < tarjan->first[node + 1]; ++edge) {
-        size_t next = tarjan->edges[edge].to;
-        if (tarjan->index[next] == 0) {
-            strongly_connect(tarjan, next);
-            if (tarjan->low[next] < tarjan->low[node]) tarjan->low[node] = tarjan->low[next];
-        } else if (tarjan->on_stack[next] && tarjan->index[next] < tarjan->low[node]) {
-            tarjan->low[node] = tarjan->index[next];
+static void strongly_connect(Tarjan *tarjan, size_t root) {
+    size_t frames = 0;
+    tarjan->index[root] = tarjan->low[root] = ++tarjan->next_index;
+    tarjan->stack[tarjan->depth++] = root;
+    tarjan->on_stack[root] = true;
+    tarjan->frame_node[frames] = root;
+    tarjan->frame_edge[frames++] = tarjan->first[root];
+    while (frames != 0) {
+        size_t node = tarjan->frame_node[frames - 1];
+        size_t edge = tarjan->frame_edge[frames - 1];
+        if (edge < tarjan->first[node + 1]) {
+            tarjan->frame_edge[frames - 1] = edge + 1;
+            size_t next = tarjan->edges[edge].to;
+            if (tarjan->index[next] == 0) {
+                tarjan->index[next] = tarjan->low[next] = ++tarjan->next_index;
+                tarjan->stack[tarjan->depth++] = next;
+                tarjan->on_stack[next] = true;
+                tarjan->frame_node[frames] = next;
+                tarjan->frame_edge[frames++] = tarjan->first[next];
+            } else if (tarjan->on_stack[next] && tarjan->index[next] < tarjan->low[node]) {
+                tarjan->low[node] = tarjan->index[next];
+            }
+            continue;
+        }
+        --frames;
+        if (tarjan->low[node] == tarjan->index[node]) {
+            ++tarjan->components;
+            size_t member;
+            do {
+                member = tarjan->stack[--tarjan->depth];
+                tarjan->on_stack[member] = false;
+                tarjan->component[member] = tarjan->components;
+            } while (member != node);
+        }
+        if (frames != 0) {
+            size_t parent = tarjan->frame_node[frames - 1];
+            if (tarjan->low[node] < tarjan->low[parent]) tarjan->low[parent] = tarjan->low[node];
         }
     }
-    if (tarjan->low[node] != tarjan->index[node]) return;
-    ++tarjan->components;
-    size_t member;
-    do {
-        member = tarjan->stack[--tarjan->depth];
-        tarjan->on_stack[member] = false;
-        tarjan->component[member] = tarjan->components;
-    } while (member != node);
 }
 
 static int edge_order(const void *left, const void *right) {
@@ -476,9 +542,10 @@ static BoneIrExpressionId argument(const BoneIr *ir, BoneIrExpressionId call,
 typedef struct {
     const BoneIr *ir;
     const size_t *component;
-    /* Per callable: a bit for each input among the first 64 whose argument
-       the result of a call is a part of (a helper); zero for none. */
-    const uint64_t *summary;
+    /* Per callable, from summary_offset on: for each input, whether the
+       result of a call is a part of its argument for it (a helper). */
+    const bool *summary;
+    const size_t *summary_offset;
     /* The component of the function whose body is read. A call into it is
        a call of a helper only while its summary is assumed (`assume`). */
     size_t own;
@@ -495,8 +562,8 @@ typedef struct {
 
 /* Whether evaluating the expression never completes: it returns, fails,
    panics, breaks or continues on every path, or its type is Never. */
-static bool leaves(const BoneIr *ir, BoneIrExpressionId id, size_t depth) {
-    if (id >= ir->expression_count || depth > 1000) return false;
+static bool leaves(const BoneIr *ir, BoneIrExpressionId id) {
+    if (id >= ir->expression_count) return false;
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->type < ir->type_count
         && ir->types[expression->type].kind == BONE_IR_TYPE_NEVER) return true;
@@ -514,7 +581,7 @@ static bool leaves(const BoneIr *ir, BoneIrExpressionId id, size_t depth) {
                     case BONE_IR_STATEMENT_FAIL:
                         return true;
                     case BONE_IR_STATEMENT_EXPRESSION:
-                        if (leaves(ir, statement->expression, depth + 1)) return true;
+                        if (leaves(ir, statement->expression)) return true;
                         break;
                     default: break;
                 }
@@ -522,12 +589,12 @@ static bool leaves(const BoneIr *ir, BoneIrExpressionId id, size_t depth) {
             return false;
         case BONE_IR_EXPR_IF:
             return expression->as.if_expr.else_branch != BONE_IR_NONE
-                && leaves(ir, expression->as.if_expr.then_branch, depth + 1)
-                && leaves(ir, expression->as.if_expr.else_branch, depth + 1);
+                && leaves(ir, expression->as.if_expr.then_branch)
+                && leaves(ir, expression->as.if_expr.else_branch);
         case BONE_IR_EXPR_MATCH: {
             BoneIrSlice arms = expression->as.match_expr.arms;
             for (size_t index = 0; index < arms.count; ++index) {
-                if (!leaves(ir, ir->arms[ir->arm_ids[arms.offset + index]].body, depth + 1)) {
+                if (!leaves(ir, ir->arms[ir->arm_ids[arms.offset + index]].body)) {
                     return false;
                 }
             }
@@ -537,12 +604,12 @@ static bool leaves(const BoneIr *ir, BoneIrExpressionId id, size_t depth) {
     }
 }
 
-static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t depth);
+static unsigned char part_of(const Parts *parts, BoneIrExpressionId id);
 
 /* A branch that does not complete yields nothing, so it does not lower the
    meet of the branches. */
-static unsigned char branch(const Parts *parts, BoneIrExpressionId id, size_t depth) {
-    return leaves(parts->ir, id, depth) ? STRICT : part_of(parts, id, depth);
+static unsigned char branch(const Parts *parts, BoneIrExpressionId id) {
+    return leaves(parts->ir, id) ? STRICT : part_of(parts, id);
 }
 
 static unsigned char least(unsigned char a, unsigned char b) {
@@ -550,9 +617,9 @@ static unsigned char least(unsigned char a, unsigned char b) {
 }
 
 /* What the value of the expression is to the root. */
-static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t depth) {
+static unsigned char part_of(const Parts *parts, BoneIrExpressionId id) {
     const BoneIr *ir = parts->ir;
-    if (id >= ir->expression_count || depth > 1000) return NOT_PART;
+    if (id >= ir->expression_count) return NOT_PART;
     const BoneIrExpression *expression = &ir->expressions[id];
     switch (expression->kind) {
         case BONE_IR_EXPR_PLACE: {
@@ -563,31 +630,30 @@ static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t d
             if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && place->local < ir->local_count) {
                 root = parts->marks[place->local];
             } else if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY) {
-                root = part_of(parts, place->temporary, depth + 1);
+                root = part_of(parts, place->temporary);
             }
             return root != NOT_PART && place->projections.count != 0 ? STRICT : root;
         }
         case BONE_IR_EXPR_IF:
             if (expression->as.if_expr.else_branch == BONE_IR_NONE) return NOT_PART;
-            return least(branch(parts, expression->as.if_expr.then_branch, depth + 1),
-                branch(parts, expression->as.if_expr.else_branch, depth + 1));
+            return least(branch(parts, expression->as.if_expr.then_branch),
+                branch(parts, expression->as.if_expr.else_branch));
         case BONE_IR_EXPR_MATCH: {
             BoneIrSlice arms = expression->as.match_expr.arms;
             unsigned char kind = arms.count != 0 ? STRICT : NOT_PART;
             for (size_t index = 0; kind != NOT_PART && index < arms.count; ++index) {
-                kind = least(kind, branch(parts,
-                    ir->arms[ir->arm_ids[arms.offset + index]].body, depth + 1));
+                kind = least(kind, branch(parts, ir->arms[ir->arm_ids[arms.offset + index]].body));
             }
             return kind;
         }
         case BONE_IR_EXPR_BLOCK: {
-            if (leaves(ir, id, depth)) return STRICT;
+            if (leaves(ir, id)) return STRICT;
             BoneIrSlice statements = expression->as.block.statements;
             if (statements.count == 0) return NOT_PART;
             const BoneIrStatement *last = &ir->statements[ir->statement_ids[
                 statements.offset + statements.count - 1]];
             return last->kind == BONE_IR_STATEMENT_EXPRESSION
-                ? part_of(parts, last->expression, depth + 1) : NOT_PART;
+                ? part_of(parts, last->expression) : NOT_PART;
         }
         case BONE_IR_EXPR_CALL: {
             /* A variant with one field built around a strict part is no
@@ -595,7 +661,7 @@ static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t d
             if (expression->as.call.kind == BONE_IR_CALL_ENUM_CONSTRUCTOR) {
                 BoneIrSlice operands = expression->as.call.operands;
                 return operands.count == 1
-                    && part_of(parts, ir->operands[operands.offset].value, depth + 1) == STRICT
+                    && part_of(parts, ir->operands[operands.offset].value) == STRICT
                     ? PART : NOT_PART;
             }
             /* A helper's result is a part of its argument for an input of
@@ -604,12 +670,11 @@ static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t d
             if (expression->as.call.kind != BONE_IR_CALL_FUNCTION
                 || callee >= ir->callable_count
                 || (parts->component[callee] == parts->own && !parts->assume)) return NOT_PART;
-            uint64_t summary = parts->summary[callee];
+            const bool *summary = parts->summary + parts->summary_offset[callee];
             unsigned char kind = NOT_PART;
-            for (size_t input = 0; input < 64 && summary >> input != 0; ++input) {
-                if ((summary >> input & 1u) == 0) continue;
-                unsigned char of = part_of(parts,
-                    argument(ir, id, &ir->callables[callee], input), depth + 1);
+            for (size_t input = 0; input < input_count(&ir->callables[callee]); ++input) {
+                if (!summary[input]) continue;
+                unsigned char of = part_of(parts, argument(ir, id, &ir->callables[callee], input));
                 if (of > kind) kind = of;
             }
             return kind;
@@ -644,15 +709,42 @@ static void bind(Parts *parts, BoneIrLocalId local, unsigned char kind) {
 /* A name at the top of a pattern matched against a value is the same kind
    of part as the value; a name inside a variant, record or tuple pattern is
    a strict part. An alternative stands where the alternatives do. */
-static void mark_pattern(Parts *parts, BoneIrPatternId id, unsigned char kind, size_t depth) {
+static void mark_pattern(Parts *parts, BoneIrPatternId id, unsigned char kind) {
     const BoneIr *ir = parts->ir;
-    if (id >= ir->pattern_count || depth > 1000) return;
-    const BoneIrPattern *pattern = &ir->patterns[id];
-    if (pattern->kind == BONE_IR_PATTERN_BINDING) bind(parts, pattern->binding, kind);
-    for (size_t index = 0; index < pattern->children.count; ++index) {
-        mark_pattern(parts, ir->pattern_children[pattern->children.offset + index].pattern,
-            pattern->kind == BONE_IR_PATTERN_OR ? kind : STRICT, depth + 1);
+    /* The patterns still to mark, each with its kind, to any depth. */
+    typedef struct {
+        BoneIrPatternId pattern;
+        unsigned char kind;
+    } Mark;
+    Mark *pending = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    Mark next = {id, kind};
+    for (;;) {
+        if (next.pattern < ir->pattern_count) {
+            const BoneIrPattern *pattern = &ir->patterns[next.pattern];
+            if (pattern->kind == BONE_IR_PATTERN_BINDING) bind(parts, pattern->binding, next.kind);
+            unsigned char inner = pattern->kind == BONE_IR_PATTERN_OR ? next.kind : STRICT;
+            for (size_t index = 0; index < pattern->children.count; ++index) {
+                if (count == capacity) {
+                    capacity = capacity == 0 ? 16 : capacity * 2;
+                    Mark *grown = realloc(pending, capacity * sizeof(*grown));
+                    if (grown == NULL) {
+                        parts->failed = true;
+                        free(pending);
+                        return;
+                    }
+                    pending = grown;
+                }
+                pending[count++] = (Mark){
+                    ir->pattern_children[pattern->children.offset + index].pattern, inner,
+                };
+            }
+        }
+        if (count == 0) break;
+        next = pending[--count];
     }
+    free(pending);
 }
 
 static void find_parts(void *context, BoneIrExpressionId id) {
@@ -660,27 +752,27 @@ static void find_parts(void *context, BoneIrExpressionId id) {
     const BoneIr *ir = parts->ir;
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->kind == BONE_IR_EXPR_MATCH) {
-        unsigned char kind = part_of(parts, expression->as.match_expr.scrutinee, 0);
+        unsigned char kind = part_of(parts, expression->as.match_expr.scrutinee);
         if (kind == NOT_PART) return;
         BoneIrSlice arms = expression->as.match_expr.arms;
         for (size_t index = 0; index < arms.count; ++index) {
-            mark_pattern(parts, ir->arms[ir->arm_ids[arms.offset + index]].pattern, kind, 0);
+            mark_pattern(parts, ir->arms[ir->arm_ids[arms.offset + index]].pattern, kind);
         }
     } else if (expression->kind == BONE_IR_EXPR_ITERATION
         && expression->as.iteration.range_end == BONE_IR_NONE
-        && part_of(parts, expression->as.iteration.source, 0) != NOT_PART) {
+        && part_of(parts, expression->as.iteration.source) != NOT_PART) {
         /* The elements of a list, the entries of a map. */
-        mark_pattern(parts, expression->as.iteration.pattern, STRICT, 0);
+        mark_pattern(parts, expression->as.iteration.pattern, STRICT);
     } else if (expression->kind == BONE_IR_EXPR_BLOCK) {
         /* `let` and `let … else`; a `var` is never a part. */
         for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
             const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
                 expression->as.block.statements.offset + index]];
             if (statement->kind != BONE_IR_STATEMENT_LET) continue;
-            unsigned char kind = part_of(parts, statement->expression, 0);
+            unsigned char kind = part_of(parts, statement->expression);
             if (kind == NOT_PART) continue;
             if (statement->pattern != BONE_IR_NONE) {
-                mark_pattern(parts, statement->pattern, kind, 0);
+                mark_pattern(parts, statement->pattern, kind);
             } else {
                 bind(parts, statement->local, kind);
             }
@@ -704,7 +796,7 @@ static void find_all_parts(Parts *parts, const BoneIrCallable *callable, size_t 
     }
     for (;;) {
         parts->touched_count = 0;
-        walk(ir, callable->body, find_parts, parts, 0);
+        if (!walk(ir, callable->body, find_parts, parts)) parts->failed = true;
         bool changed = false;
         for (size_t index = 0; index < parts->touched_count; ++index) {
             BoneIrLocalId touched = parts->touched[index];
@@ -745,7 +837,7 @@ static void check_returns(void *context, BoneIrExpressionId id) {
         const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
             expression->as.block.statements.offset + index]];
         if (statement->kind == BONE_IR_STATEMENT_RETURN
-            && part_of(results->parts, statement->expression, 0) == NOT_PART) {
+            && part_of(results->parts, statement->expression) == NOT_PART) {
             results->holds = false;
         }
     }
@@ -767,12 +859,13 @@ static bool may_help(const BoneIrCallable *callable) {
  * of its evaluation, a part of what it was passed.
  */
 static bool summarize(const BoneIr *ir, const size_t *component, size_t components,
-    uint64_t *summary) {
+    bool *summary, const size_t *summary_offset) {
     size_t count = ir->callable_count;
     size_t *order = malloc((count + 1) * sizeof(*order));
     size_t *first = calloc(components + 2, sizeof(*first));
     Parts parts = {
-        .ir = ir, .component = component, .summary = summary, .assume = true,
+        .ir = ir, .component = component, .summary = summary,
+        .summary_offset = summary_offset, .assume = true,
         .marks = calloc(ir->local_count + 1, 1), .next = malloc(ir->local_count + 1),
     };
     bool failed = order == NULL || first == NULL || parts.marks == NULL || parts.next == NULL;
@@ -791,10 +884,9 @@ static bool summarize(const BoneIr *ir, const size_t *component, size_t componen
         for (size_t index = begin; index < end; ++index) {
             const BoneIrCallable *callable = &ir->callables[order[index]];
             if (!may_help(callable)) continue;
-            for (size_t input = 0; input < input_count(callable) && input < 64; ++input) {
-                if (choosable(ir, callable, input, &failed)) {
-                    summary[order[index]] |= UINT64_C(1) << input;
-                }
+            for (size_t input = 0; input < input_count(callable); ++input) {
+                summary[summary_offset[order[index]] + input]
+                    = choosable(ir, callable, input, &failed);
             }
         }
         parts.own = number;
@@ -802,19 +894,20 @@ static bool summarize(const BoneIr *ir, const size_t *component, size_t componen
             changed = false;
             for (size_t index = begin; index < end && !failed; ++index) {
                 const BoneIrCallable *callable = &ir->callables[order[index]];
-                for (size_t input = 0; input < 64; ++input) {
-                    if ((summary[order[index]] >> input & 1u) == 0) continue;
+                bool *bits = summary + summary_offset[order[index]];
+                for (size_t input = 0; input < input_count(callable); ++input) {
+                    if (!bits[input]) continue;
                     find_all_parts(&parts, callable, input);
                     Results results = {.parts = &parts, .holds = true};
-                    walk(ir, callable->body, check_returns, &results, 0);
-                    if (!leaves(ir, callable->body, 0)
-                        && part_of(&parts, callable->body, 0) == NOT_PART) {
+                    if (!walk(ir, callable->body, check_returns, &results)) parts.failed = true;
+                    if (!leaves(ir, callable->body)
+                        && part_of(&parts, callable->body) == NOT_PART) {
                         results.holds = false;
                     }
                     failed = parts.failed;
                     clear_parts(&parts, callable, input);
                     if (!results.holds) {
-                        summary[order[index]] &= ~(UINT64_C(1) << input);
+                        bits[input] = false;
                         changed = true;
                     }
                 }
@@ -847,7 +940,9 @@ typedef struct {
     bool *remaining;
     bool *part_edge;
     const size_t *component;
-    const uint64_t *summary;
+    const bool *summary;
+    const size_t *summary_offset;
+    /* Steps of the search left; see SEARCH_LIMIT. */
     size_t budget;
 } Search;
 
@@ -860,10 +955,10 @@ static unsigned char edge_kind(const Search *search, const Edge *edge) {
     if (edge->call == BONE_IR_NONE || marks == NULL) return NOT_PART;
     Parts parts = {
         .ir = ir, .component = search->component, .summary = search->summary,
-        .own = search->component[edge->from], .marks = marks,
+        .summary_offset = search->summary_offset, .own = search->component[edge->from], .marks = marks,
     };
     return part_of(&parts, argument(ir, edge->call, &ir->callables[edge->to],
-        search->chosen[to]), 0);
+        search->chosen[to]));
 }
 
 /* Whether the calls that pass a part that is not strict form no cycle:
@@ -898,51 +993,89 @@ static bool no_part_cycle(Search *search) {
     return true;
 }
 
-static bool choose(Search *search, size_t member) {
-    if (search->budget == 0) return false;
-    --search->budget;
-    if (member == search->member_count) return no_part_cycle(search);
-    const BoneIrCallable *callable = &search->ir->callables[search->members[member]];
-    for (size_t input = 0; input < input_count(callable); ++input) {
-        if (search->marks[search->input_offset[member] + input] == NULL) continue;
-        search->chosen[member] = input;
-        bool holds = true;
-        for (size_t index = 0; holds && index < search->edge_count; ++index) {
-            const Edge *edge = &search->edges[index];
-            size_t from = search->position[edge->from];
-            size_t to = search->position[edge->to];
-            if ((from == member && to <= member) || (to == member && from < member)) {
-                holds = edge_kind(search, edge) != NOT_PART;
-            }
-        }
-        if (holds && choose(search, member + 1)) return true;
+/* Whether the calls between the members before and at `member` pass a
+   part of the caller's chosen input for the callee's. */
+static bool consistent(Search *search, size_t member) {
+    for (size_t index = 0; index < search->edge_count; ++index) {
+        const Edge *edge = &search->edges[index];
+        size_t from = search->position[edge->from];
+        size_t to = search->position[edge->to];
+        if (((from == member && to <= member) || (to == member && from < member))
+            && edge_kind(search, edge) == NOT_PART) return false;
     }
-    return false;
+    return true;
+}
+
+/* The compiler's limit on the steps of the search for a choice of inputs:
+   the search is exponential in the size of a cycle at worst. */
+enum { SEARCH_LIMIT = 100000 };
+
+typedef enum { CHOICE_NONE, CHOICE_FOUND, CHOICE_LIMIT } Choice;
+
+/* Chooses an input of each member in turn, in order, going back to the last
+   member with an input left to try when no input of a member is consistent
+   with the members before it. Each member reached, and the end, takes one
+   step of the budget. `next` holds, per member, the next input to try. */
+static Choice choose(Search *search, size_t *next) {
+    size_t member = 0;
+    bool entering = true;
+    for (;;) {
+        if (entering) {
+            if (search->budget == 0) return CHOICE_LIMIT;
+            --search->budget;
+            if (member == search->member_count) {
+                if (no_part_cycle(search)) return CHOICE_FOUND;
+                --member;
+                entering = false;
+                continue;
+            }
+            next[member] = 0;
+        }
+        const BoneIrCallable *callable = &search->ir->callables[search->members[member]];
+        bool advanced = false;
+        for (size_t input = next[member]; !advanced && input < input_count(callable); ++input) {
+            if (search->marks[search->input_offset[member] + input] == NULL) continue;
+            search->chosen[member] = input;
+            if (!consistent(search, member)) continue;
+            next[member] = input + 1;
+            advanced = true;
+        }
+        if (advanced) {
+            ++member;
+            entering = true;
+            continue;
+        }
+        if (member == 0) return CHOICE_NONE;
+        --member;
+        entering = false;
+    }
 }
 
 /* Whether every call along the cycle passes a part of a parameter, and
    every cycle of calls passes a strict part. */
-static bool structural(const BoneIr *ir, const size_t *members, size_t member_count,
+static Choice structural(const BoneIr *ir, const size_t *members, size_t member_count,
     const Edge *edges, size_t edge_count, size_t *position, const size_t *component,
-    const uint64_t *summary, bool *failed) {
+    const bool *summary, const size_t *summary_offset, bool *failed) {
     for (size_t index = 0; index < edge_count; ++index) {
-        if (edges[index].call == BONE_IR_NONE) return false;
+        if (edges[index].call == BONE_IR_NONE) return CHOICE_NONE;
     }
     size_t total = 0;
     size_t *input_offset = calloc(member_count + 1, sizeof(*input_offset));
     size_t *chosen = calloc(member_count + 1, sizeof(*chosen));
+    size_t *next_input = calloc(member_count + 1, sizeof(*next_input));
     bool *remaining = calloc(member_count + 1, sizeof(*remaining));
     bool *part_edge = calloc(edge_count + 1, sizeof(*part_edge));
     unsigned char *next = malloc(ir->local_count + 1);
-    if (input_offset == NULL || chosen == NULL || remaining == NULL || part_edge == NULL
-        || next == NULL) {
+    if (input_offset == NULL || chosen == NULL || next_input == NULL || remaining == NULL
+        || part_edge == NULL || next == NULL) {
         free(input_offset);
         free(chosen);
+        free(next_input);
         free(remaining);
         free(part_edge);
         free(next);
         *failed = true;
-        return false;
+        return CHOICE_NONE;
     }
     memset(next, UNSET, ir->local_count + 1);
     for (size_t member = 0; member < member_count; ++member) {
@@ -953,7 +1086,8 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
     bool any = marks != NULL;
     if (marks == NULL) *failed = true;
     Parts parts = {
-        .ir = ir, .component = component, .summary = summary, .next = next,
+        .ir = ir, .component = component, .summary = summary,
+        .summary_offset = summary_offset, .next = next,
     };
     for (size_t member = 0; marks != NULL && member < member_count && !*failed; ++member) {
         const BoneIrCallable *callable = &ir->callables[members[member]];
@@ -975,20 +1109,22 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
     }
     free(parts.touched);
     free(next);
-    bool holds = false;
+    Choice holds = CHOICE_NONE;
     if (any && !*failed) {
         Search search = {
             .ir = ir, .members = members, .member_count = member_count, .marks = marks,
             .input_offset = input_offset, .edges = edges, .edge_count = edge_count,
             .chosen = chosen, .position = position, .remaining = remaining,
-            .part_edge = part_edge, .component = component, .summary = summary, .budget = 100000,
+            .part_edge = part_edge, .component = component, .summary = summary,
+            .summary_offset = summary_offset, .budget = SEARCH_LIMIT,
         };
-        holds = choose(&search, 0);
+        holds = choose(&search, next_input);
     }
     for (size_t index = 0; marks != NULL && index < total; ++index) free(marks[index]);
     free(marks);
     free(input_offset);
     free(chosen);
+    free(next_input);
     free(remaining);
     free(part_edge);
     return holds;
@@ -998,15 +1134,23 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t count = ir->callable_count;
     if (count == 0) return true;
     BoneIrExpressionId *initializers = malloc((ir->local_count + 1) * sizeof(*initializers));
-    Graph graph = {.ir = ir, .named = calloc(count, sizeof(bool)), .initializers = initializers};
+    BoneIrLocalId *copies = malloc((ir->local_count + 1) * sizeof(*copies));
+    Graph graph = {
+        .ir = ir, .named = calloc(count, sizeof(bool)), .initializers = initializers,
+        .copies = copies,
+    };
     bool *calls_value = calloc(count, sizeof(bool));
-    if (graph.named == NULL || calls_value == NULL || initializers == NULL) {
+    if (graph.named == NULL || calls_value == NULL || initializers == NULL || copies == NULL) {
         free(graph.named);
         free(calls_value);
         free(initializers);
+        free(copies);
         return false;
     }
-    for (size_t local = 0; local < ir->local_count; ++local) initializers[local] = BONE_IR_NONE;
+    for (size_t local = 0; local < ir->local_count; ++local) {
+        initializers[local] = BONE_IR_NONE;
+        copies[local] = BONE_IR_NONE;
+    }
     for (size_t index = 0; index < ir->statement_count; ++index) {
         const BoneIrStatement *statement = &ir->statements[index];
         if (statement->kind == BONE_IR_STATEMENT_LET && statement->local < ir->local_count
@@ -1019,17 +1163,17 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         if (ir->callables[callable].kind == BONE_IR_CALLABLE_LAMBDA) continue;
         graph.from = callable;
         graph.calls_value = false;
-        walk(ir, ir->callables[callable].body, collect, &graph, 0);
+        if (!walk(ir, ir->callables[callable].body, collect, &graph)) graph.failed = true;
         graph.in_contract = true;
         BoneIrSlice contracts = ir->callables[callable].contracts;
         for (size_t index = 0; index < contracts.count; ++index) {
             const BoneIrObligation *obligation
                 = &ir->obligations[ir->obligation_ids[contracts.offset + index]];
-            walk(ir, obligation->predicate, collect, &graph, 0);
-            walk(ir, obligation->error, collect, &graph, 0);
+            if (!walk(ir, obligation->predicate, collect, &graph)
+                || !walk(ir, obligation->error, collect, &graph)) graph.failed = true;
             for (size_t snapshot = 0; snapshot < obligation->snapshots.count; ++snapshot) {
-                walk(ir, ir->snapshots[obligation->snapshots.offset + snapshot].operand,
-                    collect, &graph, 0);
+                if (!walk(ir, ir->snapshots[obligation->snapshots.offset + snapshot].operand,
+                        collect, &graph)) graph.failed = true;
             }
         }
         graph.in_contract = false;
@@ -1044,26 +1188,37 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     }
     free(calls_value);
     free(initializers);
+    free(copies);
     size_t *first = calloc(count + 2, sizeof(*first));
     size_t *index = calloc(count, sizeof(*index));
     size_t *low = calloc(count, sizeof(*low));
     bool *on_stack = calloc(count, sizeof(*on_stack));
     size_t *stack = calloc(count, sizeof(*stack));
+    size_t *frame_node = calloc(count, sizeof(*frame_node));
+    size_t *frame_edge = calloc(count, sizeof(*frame_edge));
     size_t *component = calloc(count, sizeof(*component));
     size_t *members = calloc(count, sizeof(*members));
     size_t *position = calloc(count, sizeof(*position));
     bool *cyclic = calloc(count + 1, sizeof(*cyclic));
-    uint64_t *summary = calloc(count, sizeof(*summary));
+    size_t *summary_offset = calloc(count + 1, sizeof(*summary_offset));
+    for (size_t callable = 0; summary_offset != NULL && callable < count; ++callable) {
+        summary_offset[callable + 1]
+            = summary_offset[callable] + input_count(&ir->callables[callable]);
+    }
+    bool *summary = summary_offset == NULL ? NULL
+        : calloc(summary_offset[count] + 1, sizeof(*summary));
     bool failed = graph.failed || first == NULL || index == NULL || low == NULL
-        || on_stack == NULL || stack == NULL || component == NULL || members == NULL
-        || position == NULL || cyclic == NULL || summary == NULL;
+        || on_stack == NULL || stack == NULL || frame_node == NULL || frame_edge == NULL
+        || component == NULL || members == NULL
+        || position == NULL || cyclic == NULL || summary_offset == NULL || summary == NULL;
     if (!failed) {
         if (graph.count > 1) qsort(graph.edges, graph.count, sizeof(*graph.edges), edge_order);
         for (size_t edge = 0; edge < graph.count; ++edge) ++first[graph.edges[edge].from + 1];
         for (size_t node = 0; node < count; ++node) first[node + 1] += first[node];
         Tarjan tarjan = {
             .edges = graph.edges, .first = first, .index = index, .low = low,
-            .on_stack = on_stack, .stack = stack, .component = component,
+            .on_stack = on_stack, .stack = stack, .frame_node = frame_node,
+            .frame_edge = frame_edge, .component = component,
         };
         for (size_t node = 0; node < count; ++node) {
             if (index[node] == 0) strongly_connect(&tarjan, node);
@@ -1077,7 +1232,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         for (size_t node = 0; node < count; ++node) {
             ir->callables[node].cycle = cyclic[component[node]] ? component[node] : 0;
         }
-        failed = !summarize(ir, component, tarjan.components, summary);
+        failed = !summarize(ir, component, tarjan.components, summary, summary_offset);
         for (size_t cycle = 1; cycle <= tarjan.components && !failed; ++cycle) {
             if (!cyclic[cycle]) continue;
             size_t member_count = 0;
@@ -1103,14 +1258,25 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
                     edges[inside++] = graph.edges[edge];
                 }
             }
-            bool exempt = (!unmeasured && !through_contract)
-                || structural(ir, members, member_count, edges, inside, position, component,
-                    summary, &failed);
+            Choice choice = !unmeasured && !through_contract ? CHOICE_FOUND
+                : structural(ir, members, member_count, edges, inside, position, component,
+                    summary, summary_offset, &failed);
+            bool exempt = choice == CHOICE_FOUND;
             free(edges);
             for (size_t member = 0; !exempt && !failed && member < member_count; ++member) {
                 const BoneIrCallable *callable = &ir->callables[members[member]];
                 bool measured = bone_ir_callable_measure(ir, members[member]) != NULL;
                 if (diverges(ir, callable) || (measured && !through_contract)) continue;
+                if (choice == CHOICE_LIMIT) {
+                    /* Not a verdict on the program: the compiler gave up. */
+                    if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006",
+                        BONE_SEVERITY_ERROR, callable->span,
+                        "deciding whether this cycle recurses only on parts of a parameter "
+                        "exceeds the compiler limit of %d search steps", SEARCH_LIMIT)) {
+                        failed = true;
+                    }
+                    continue;
+                }
                 if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006", BONE_SEVERITY_ERROR,
                     callable->span, through_contract
                         ? "a function that a contract calls back into must recurse only on "
@@ -1129,10 +1295,13 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     free(low);
     free(on_stack);
     free(stack);
+    free(frame_node);
+    free(frame_edge);
     free(component);
     free(members);
     free(position);
     free(cyclic);
     free(summary);
+    free(summary_offset);
     return !failed;
 }

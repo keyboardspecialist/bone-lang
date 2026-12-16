@@ -23,11 +23,25 @@
       "stderr": "recursion_graph_rejected/helpers.bone:14:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/helpers.bone:20:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/helpers.bone:27:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
     },
     {
+      "name": "lambda_values",
+      "program": "lambda_values.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/lambda_values.bone:10:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
       "name": "methods",
       "program": "methods.bone",
       "status": 1,
       "stdout": "",
       "stderr": "recursion_graph_rejected/methods.bone:28:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/methods.bone:32:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/methods.bone:12:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/methods.bone:23:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
+      "name": "search_limit",
+      "program": "search_limit.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/search_limit.bone:13:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:17:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:21:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:25:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:29:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:33:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:37:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:41:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:45:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:49:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\nrecursion_graph_rejected/search_limit.bone:53:1: error[BONE-CONTRACT-006]: deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of 100000 search steps\n"
     },
     {
       "name": "separate_cycles",
