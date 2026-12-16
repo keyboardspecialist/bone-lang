@@ -34,7 +34,7 @@
       "program": "lambda_values.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "recursion_graph_rejected/lambda_values.bone:11:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+      "stderr": "recursion_graph_rejected/lambda_values.bone:11:1: error[BONE-CONTRACT-006]: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them\n"
     },
     {
       "name": "methods",

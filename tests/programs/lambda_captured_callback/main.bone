@@ -5,7 +5,8 @@ function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> In
 }
 
 /// A lambda passes `inc`, a `let` bound to a lambda that it captures, as an
-/// open callback, so the call adds no edge and `twice` is not recursive.
+/// open callback: the call has an edge to that lambda only, and `twice` is
+/// not recursive.
 function twice(x: Int64) -> Int64 effects { pure } {
     let inc = function(y: Int64) -> Int64 { y + 1 }
     return apply(inc, apply(function(y: Int64) -> Int64 { apply(inc, y) }, x))

@@ -1,8 +1,8 @@
 module programs.recursion_graph_rejected.known_lambda
 
-/// `step` is known to hold a lambda, so calling it gets the lambda's edges,
-/// which are `count`'s own: the lambda calls `count`, so `count` is
-/// recursive, and needs a measure.
+/// `step` is known to hold a lambda, so calling it has an edge to that
+/// lambda, which calls `count`: `count` is on a cycle with the lambda, and
+/// needs a measure.
 function count(n: Int64) -> Int64 effects { pure } {
     let step = function(k: Int64) -> Int64 {
         if k <= 0 {

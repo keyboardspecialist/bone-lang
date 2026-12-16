@@ -21,7 +21,7 @@ function increment(value: Int64) -> Int64 effects { pure } { return value + 1 }
 
 @entry
 public function main(console: capability Console) -> Int64
-effects { console.write<console>, diverge } {
+effects { console.write<console> } {
     let inc = function(x: Int64) -> Int64 { x + 1 }
     console.write(to_text(inc(1)) + " " + to_text(inc(41)) + "\n")
     let triple = scaler(3)

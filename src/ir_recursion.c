@@ -5,49 +5,57 @@
 
 /*
  * Recursion (specification, Recursion). The call graph has a node for every
- * callable and an edge from a callable to each callable its body, its
- * contracts or its loop clauses may call:
+ * callable, each lambda included, and an edge from a callable to each
+ * callable its body, its contracts or its loop clauses may call:
  *   - a direct call, and a method call whose implementation is known;
  *   - a method call through a type parameter: every implementation of that
  *     trait method;
  *   - a capability operation with a body, and a call through an interface:
  *     every capability's operation that implements the interface's;
  *   - naming a function as a value;
- *   - a call through a name known to hold a lambda: a `let` bound to a
- *     lambda, or a name a lambda captures from one: none, since the
- *     lambda's edges are already its function's, and only that function
- *     can call the name;
+ *   - taking a capability operation with a body as a value, other than as
+ *     the callee of a call, and through an interface every operation with a
+ *     body that implements it: like naming a function;
+ *   - a call through a name known to hold a lambda (a `let` bound to a
+ *     lambda, or a name a lambda captures from one): that lambda;
  *   - a call through a function value whose type's row is the effect-row
- *     parameter of the function making it (an open callback): none;
+ *     parameter of the callable making it (an open callback): none;
  *   - any other call through a function value: every function named as a
- *     value anywhere in the program, and every function that contains a
- *     lambda, whose type matches the type of the value called (see
+ *     value anywhere in the program, every operation taken as a value and
+ *     every lambda, whose type matches the type of the value called (see
  *     types_match).
- * A lambda belongs to the function whose body contains it: the edges of its
- * body, and of the lambdas inside it, are that function's, so a lambda is
- * never itself on a cycle.
+ * Creating a lambda adds no edge, except where an open callback may hold
+ * it (below): every other way it can run has an edge from the code that
+ * calls it.
  *
  * Why an open callback needs no edge. Its value can only be one the caller
  * was given for a parameter of the row's type, since the row parameter
- * occurs in no result type and in no type argument. So the function that
- * chose the value is on the call stack, below the call. It passed, for that
- * parameter, one of:
- *   - a function's name: it has the naming edge to that function;
- *   - a lambda, a name known to hold a lambda, or a `let` bound to a
- *     function's name, also where a lambda captures that `let`: the
- *     lambda's edges are its own, as is the naming edge;
+ * occurs in no result type and in no type argument, or a lambda whose row
+ * is the row parameter, created by the callable itself. So the callable
+ * that chose the value is on the call stack, below the call. It passed,
+ * for that parameter, or created, one of:
+ *   - a lambda, or a name known to hold one: it has an edge to the lambda,
+ *     placed where the lambda is passed, or where it is created when its
+ *     row is the row parameter;
+ *   - a function's name, an operation taken as a value, or a `let` bound
+ *     to one of those, also where a lambda captures that `let`: it has the
+ *     naming edge;
  *   - an open callback of its own: the argument repeats one level down;
  *   - anything else: it gets the edges of a call through a function value
- *     of the type of the value passed (see passes_unknown_value).
+ *     of the type of the value passed (see passes_callbacks).
  * Any infinite chain of calls through open callbacks therefore runs through
- * an edge of the graph from the function that chose the value to what the
+ * an edge of the graph from the callable that chose the value to what the
  * value calls, and lies on a cycle of the graph.
  *
- * A callable is recursive when it lies on a cycle of that graph. Every
- * callable on a cycle needs a `decreases` measure or the `diverge` effect,
- * unless the cycle recurses only on parts of a parameter: then no call along
- * the cycle passes a larger value, the calls that may pass one no smaller
- * form no cycle of their own, and values are finite. A wrapper's source is a
+ * A callable is recursive when it lies on a cycle of that graph. A lambda
+ * has no measure: a cycle of lambdas alone, one of the graph with only the
+ * edges from a lambda to a lambda, is an error at the function whose body
+ * contains them, unless it declares `diverge`. Every function on a cycle
+ * needs a `decreases` measure or the `diverge` effect, unless the cycle
+ * recurses only on parts of a parameter: then no call along the cycle
+ * passes a larger value, the calls that may pass one no smaller form no
+ * cycle of their own, and values are finite. A cycle through a lambda never
+ * does, since a lambda is called through a value. A wrapper's source is a
  * strict part of the wrapper, so a wrapper's operation that calls an
  * operation on its source recurses on a part of `Self`.
  */
@@ -63,8 +71,9 @@ typedef struct {
     bool contract;
 } Edge;
 
-/* A function a call through a function value may run: one named as a value,
-   or the function that contains a lambda, with the type of that value. */
+/* A callable a call through a function value may run: a function named as a
+   value, an operation taken as one, or a lambda, with the type of that
+   value. */
 typedef struct {
     BoneIrCallableId callable;
     BoneIrTypeId type;
@@ -157,16 +166,23 @@ static void push_inside(const BoneIr *ir, Pending *pending, const BoneIrExpressi
             push(pending, expression->as.binary.left);
             push(pending, expression->as.binary.right);
             break;
-        case BONE_IR_EXPR_CALL:
-            if (expression->as.call.kind == BONE_IR_CALL_CALLBACK
+        case BONE_IR_EXPR_CALL: {
+            /* The operation a capability call is bound to is called, not
+               taken as a value: only its receiver is visited. */
+            BoneIrExpressionId callee = expression->as.call.callee;
+            if (expression->as.call.kind == BONE_IR_CALL_CAPABILITY && callee < ir->expression_count
+                && ir->expressions[callee].kind == BONE_IR_EXPR_BOUND_OPERATION) {
+                push(pending, ir->expressions[callee].as.operation.receiver);
+            } else if (expression->as.call.kind == BONE_IR_CALL_CALLBACK
                 || expression->as.call.kind == BONE_IR_CALL_CAPABILITY) {
-                push(pending, expression->as.call.callee);
+                push(pending, callee);
             }
             if (expression->as.call.kind == BONE_IR_CALL_METHOD) {
                 push(pending, expression->as.call.receiver);
             }
             push_operands(ir, pending, expression->as.call.operands);
             break;
+        }
         case BONE_IR_EXPR_BOUND_OPERATION: push(pending, expression->as.operation.receiver); break;
         case BONE_IR_EXPR_RECORD:
             push(pending, expression->as.record.base);
@@ -384,8 +400,37 @@ static bool open_row(const BoneIr *ir, BoneIrTypeId type, BoneIrCallableId calla
         && parameter >= own.offset && parameter - own.offset < own.count;
 }
 
+/* The lambda a value holds, when it is known: a lambda, or a name known to
+   hold one (a `let` bound to a lambda, or a name a lambda captures from
+   one); BONE_IR_NONE otherwise. */
+static BoneIrCallableId held_lambda(const Graph *graph, BoneIrExpressionId id) {
+    const BoneIr *ir = graph->ir;
+    if (id >= ir->expression_count) return BONE_IR_NONE;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == BONE_IR_EXPR_PLACE) {
+        const BoneIrPlace *place = &ir->places[expression->as.place];
+        if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->projections.count != 0) {
+            return BONE_IR_NONE;
+        }
+        /* A name a lambda captures is the name it copies. */
+        BoneIrLocalId local = place->local;
+        while (local < ir->local_count && graph->copies[local] != BONE_IR_NONE) {
+            local = graph->copies[local];
+        }
+        if (local >= ir->local_count || graph->initializers[local] == BONE_IR_NONE) {
+            return BONE_IR_NONE;
+        }
+        expression = &ir->expressions[graph->initializers[local]];
+    }
+    return expression->kind == BONE_IR_EXPR_LAMBDA ? expression->as.lambda.callable
+        : BONE_IR_NONE;
+}
+
 /* Whether a value passed for an open callback is one whose calls the graph
-   already has (see the comment at the top). */
+   already has, apart from a lambda (see the comment at the top): a
+   function's name, a capability operation taken as a value, a `let` bound
+   to one of those, also where a lambda captures that `let`, or an open
+   callback of the caller's own. */
 static bool known_callback(const Graph *graph, BoneIrExpressionId id) {
     const BoneIr *ir = graph->ir;
     if (id >= ir->expression_count) return false;
@@ -403,28 +448,15 @@ static bool known_callback(const Graph *graph, BoneIrExpressionId id) {
             return open_row(ir, expression->type, graph->from);
         }
     }
-    return expression->kind == BONE_IR_EXPR_LAMBDA
+    return expression->kind == BONE_IR_EXPR_BOUND_OPERATION
         || named_function(ir, expression) != BONE_IR_NONE;
 }
 
-/* Whether a name is known to hold a lambda: a `let` bound to a lambda, or a
-   name a lambda captures from one. */
-static bool known_lambda(const Graph *graph, BoneIrExpressionId id) {
-    const BoneIr *ir = graph->ir;
-    if (id >= ir->expression_count || ir->expressions[id].kind != BONE_IR_EXPR_PLACE) return false;
-    const BoneIrPlace *place = &ir->places[ir->expressions[id].as.place];
-    if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->projections.count != 0) return false;
-    BoneIrLocalId local = place->local;
-    while (local < ir->local_count && graph->copies[local] != BONE_IR_NONE) {
-        local = graph->copies[local];
-    }
-    return local < ir->local_count && graph->initializers[local] != BONE_IR_NONE
-        && ir->expressions[graph->initializers[local]].kind == BONE_IR_EXPR_LAMBDA;
-}
-
-/* Records, for each parameter whose type's row is the callee's row
-   parameter, a value passed for it whose calls the graph does not have. */
-static void passes_unknown_value(Graph *graph, const BoneIrExpression *call) {
+/* For each parameter whose type's row is the callee's row parameter: an
+   edge to the lambda passed for it, when it is known, or else, when the
+   value passed is not one whose calls the graph has, the edges of a call
+   through a value of its type. */
+static void passes_callbacks(Graph *graph, const BoneIrExpression *call) {
     const BoneIr *ir = graph->ir;
     BoneIrCallableId callee = call->as.call.callable;
     if (callee >= ir->callable_count) return;
@@ -433,9 +465,33 @@ static void passes_unknown_value(Graph *graph, const BoneIrExpression *call) {
         const BoneIrOperand *operand = &ir->operands[call->as.call.operands.offset + index];
         if (operand->formal >= parameters.count) continue;
         BoneIrLocalId parameter = ir->roots[parameters.offset + operand->formal];
-        if (open_row(ir, ir->locals[parameter].type, callee)
-            && !known_callback(graph, operand->value)) {
+        if (!open_row(ir, ir->locals[parameter].type, callee)) continue;
+        BoneIrCallableId lambda = held_lambda(graph, operand->value);
+        if (lambda != BONE_IR_NONE) add_edge(graph, lambda, BONE_IR_NONE);
+        else if (!known_callback(graph, operand->value)) {
             add_value_call(graph, ir->expressions[operand->value].type);
+        }
+    }
+}
+
+/* A capability operation taken as a value: like a function named as a
+   value, it gets a naming edge, and a call through a value of its type may
+   run it. Taken through an interface, that holds for every operation of
+   that name in the capabilities that implement the interface. Only an
+   operation with a body runs one. */
+static void name_operation(Graph *graph, BoneIrCallableId operation, BoneIrTypeId type) {
+    const BoneIr *ir = graph->ir;
+    if (operation >= ir->callable_count) return;
+    if (ir->callables[operation].body != BONE_IR_NONE) {
+        add_holder(graph, operation, type);
+        add_edge(graph, operation, BONE_IR_NONE);
+    }
+    for (BoneIrCallableId other = 0; other < ir->callable_count; ++other) {
+        if (ir->callables[other].kind == BONE_IR_CALLABLE_CAPABILITY
+            && ir->callables[other].requirement == operation
+            && ir->callables[other].body != BONE_IR_NONE) {
+            add_holder(graph, other, type);
+            add_edge(graph, other, BONE_IR_NONE);
         }
     }
 }
@@ -445,20 +501,14 @@ static void collect(void *context, BoneIrExpressionId id) {
     const BoneIr *ir = graph->ir;
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->kind == BONE_IR_EXPR_LAMBDA) {
-        /* The lambda's body is part of the function that creates it, and a
-           call through a function value of a matching type may run it. */
-        add_holder(graph, graph->from, expression->type);
-        BoneIrCallableId lambda = expression->as.lambda.callable;
-        if (lambda < ir->callable_count) {
-            BoneIrSlice outer = expression->as.lambda.captures;
-            BoneIrSlice inner = ir->callables[lambda].captures;
-            for (size_t index = 0; index < outer.count && index < inner.count; ++index) {
-                BoneIrLocalId copy = ir->roots[inner.offset + index];
-                if (copy < ir->local_count) graph->copies[copy] = ir->roots[outer.offset + index];
-            }
+        /* A node of its own, whose body is walked as one. Creating it adds
+           no edge, unless its row is the effect-row parameter of the
+           callable creating it: an open callback of that callable may then
+           hold it, and the edge for calling one is placed where its value
+           is chosen. */
+        if (open_row(ir, expression->type, graph->from)) {
+            add_edge(graph, expression->as.lambda.callable, BONE_IR_NONE);
         }
-        if (lambda < ir->callable_count
-            && !walk(ir, ir->callables[lambda].body, collect, graph)) graph->failed = true;
         return;
     }
     BoneIrCallableId named = named_function(ir, expression);
@@ -468,18 +518,22 @@ static void collect(void *context, BoneIrExpressionId id) {
         add_edge(graph, named, BONE_IR_NONE);
         return;
     }
+    if (expression->kind == BONE_IR_EXPR_BOUND_OPERATION) {
+        /* The callee of a capability call is not visited: this is a value. */
+        name_operation(graph, expression->as.operation.callable, expression->type);
+        return;
+    }
     if (expression->kind != BONE_IR_EXPR_CALL) return;
     switch (expression->as.call.kind) {
         case BONE_IR_CALL_FUNCTION:
             add_edge(graph, expression->as.call.callable, id);
-            passes_unknown_value(graph, expression);
+            passes_callbacks(graph, expression);
             break;
         case BONE_IR_CALL_CALLBACK: {
-            /* A lambda the name is known to hold: its edges are this
-               function's already. */
             BoneIrExpressionId callee = expression->as.call.callee;
-            if (known_lambda(graph, callee)) break;
-            if (!open_row(ir, ir->expressions[callee].type, graph->from)) {
+            BoneIrCallableId lambda = held_lambda(graph, callee);
+            if (lambda != BONE_IR_NONE) add_edge(graph, lambda, id);
+            else if (!open_row(ir, ir->expressions[callee].type, graph->from)) {
                 add_value_call(graph, ir->expressions[callee].type);
             }
             break;
@@ -1291,6 +1345,67 @@ static Choice structural(const BoneIr *ir, const size_t *members, size_t member_
     return holds;
 }
 
+/* The function or test whose body contains a lambda, through any lambdas
+   around it; the callable itself when it is not a lambda. */
+static BoneIrCallableId outermost(const BoneIr *ir, BoneIrCallableId callable) {
+    while (callable < ir->callable_count
+        && ir->callables[callable].kind == BONE_IR_CALLABLE_LAMBDA) {
+        callable = ir->callables[callable].lambda_owner;
+    }
+    return callable;
+}
+
+/* Marks the lambdas that lie on a cycle of the graph with only the edges
+   from a lambda to a lambda (`edges` is sorted by source). Uses the work
+   arrays of `arrays`, whose components it leaves alone. */
+static bool lambda_cycles(const BoneIr *ir, const Edge *edges, size_t edge_count,
+    const Tarjan *arrays, bool *lambda_only) {
+    size_t count = ir->callable_count;
+    Edge *kept = calloc(edge_count + 1, sizeof(*kept));
+    size_t *first = calloc(count + 2, sizeof(*first));
+    size_t *component = calloc(count + 1, sizeof(*component));
+    bool *cyclic = calloc(count + 1, sizeof(*cyclic));
+    bool done = kept != NULL && first != NULL && component != NULL && cyclic != NULL;
+    size_t kept_count = 0;
+    for (size_t edge = 0; done && edge < edge_count; ++edge) {
+        if (ir->callables[edges[edge].from].kind == BONE_IR_CALLABLE_LAMBDA
+            && ir->callables[edges[edge].to].kind == BONE_IR_CALLABLE_LAMBDA) {
+            kept[kept_count++] = edges[edge];
+        }
+    }
+    if (done) {
+        for (size_t edge = 0; edge < kept_count; ++edge) ++first[kept[edge].from + 1];
+        for (size_t node = 0; node < count; ++node) first[node + 1] += first[node];
+        Tarjan tarjan = *arrays;
+        memset(tarjan.index, 0, count * sizeof(*tarjan.index));
+        memset(tarjan.low, 0, count * sizeof(*tarjan.low));
+        memset(tarjan.on_stack, 0, count * sizeof(*tarjan.on_stack));
+        tarjan.edges = kept;
+        tarjan.first = first;
+        tarjan.component = component;
+        tarjan.depth = 0;
+        tarjan.next_index = 0;
+        tarjan.components = 0;
+        for (size_t node = 0; node < count; ++node) {
+            if (tarjan.index[node] == 0) strongly_connect(&tarjan, node);
+        }
+        for (size_t edge = 0; edge < kept_count; ++edge) {
+            if (component[kept[edge].from] == component[kept[edge].to]) {
+                cyclic[component[kept[edge].from]] = true;
+            }
+        }
+        for (size_t node = 0; node < count; ++node) {
+            lambda_only[node] = ir->callables[node].kind == BONE_IR_CALLABLE_LAMBDA
+                && cyclic[component[node]];
+        }
+    }
+    free(kept);
+    free(first);
+    free(component);
+    free(cyclic);
+    return done;
+}
+
 bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t count = ir->callable_count;
     if (count == 0) return true;
@@ -1317,9 +1432,22 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
             initializers[statement->local] = statement->expression;
         }
     }
+    /* Each lambda's captures are copies of names of the body around it, and
+       a call through a function value of a matching type may run it. */
+    for (BoneIrExpressionId id = 0; id < ir->expression_count; ++id) {
+        const BoneIrExpression *expression = &ir->expressions[id];
+        if (expression->kind != BONE_IR_EXPR_LAMBDA) continue;
+        BoneIrCallableId lambda = expression->as.lambda.callable;
+        if (lambda >= count) continue;
+        add_holder(&graph, lambda, expression->type);
+        BoneIrSlice outer = expression->as.lambda.captures;
+        BoneIrSlice inner = ir->callables[lambda].captures;
+        for (size_t index = 0; index < outer.count && index < inner.count; ++index) {
+            BoneIrLocalId copy = ir->roots[inner.offset + index];
+            if (copy < ir->local_count) copies[copy] = ir->roots[outer.offset + index];
+        }
+    }
     for (BoneIrCallableId callable = 0; callable < count && !graph.failed; ++callable) {
-        /* A lambda's body is walked with the function that contains it. */
-        if (ir->callables[callable].kind == BONE_IR_CALLABLE_LAMBDA) continue;
         graph.from = callable;
         if (!walk(ir, ir->callables[callable].body, collect, &graph)) graph.failed = true;
         graph.in_contract = true;
@@ -1369,6 +1497,8 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t *members = calloc(count, sizeof(*members));
     size_t *position = calloc(count, sizeof(*position));
     bool *cyclic = calloc(count + 1, sizeof(*cyclic));
+    bool *lambda_only = calloc(count + 1, sizeof(*lambda_only));
+    bool *reported = calloc(count + 1, sizeof(*reported));
     size_t *summary_offset = calloc(count + 1, sizeof(*summary_offset));
     for (size_t callable = 0; summary_offset != NULL && callable < count; ++callable) {
         summary_offset[callable + 1]
@@ -1379,7 +1509,8 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     bool failed = graph.failed || first == NULL || index == NULL || low == NULL
         || on_stack == NULL || stack == NULL || frame_node == NULL || frame_edge == NULL
         || component == NULL || members == NULL
-        || position == NULL || cyclic == NULL || summary_offset == NULL || summary == NULL;
+        || position == NULL || cyclic == NULL || summary_offset == NULL || summary == NULL
+        || lambda_only == NULL || reported == NULL;
     if (!failed) {
         if (graph.count > 1) qsort(graph.edges, graph.count, sizeof(*graph.edges), edge_order);
         for (size_t edge = 0; edge < graph.count; ++edge) ++first[graph.edges[edge].from + 1];
@@ -1402,16 +1533,37 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
             ir->callables[node].cycle = cyclic[component[node]] ? component[node] : 0;
         }
         failed = !summarize(ir, component, tarjan.components, summary, summary_offset);
+        /* The cycles of lambdas alone: those of the graph that keeps only the
+           edges from a lambda to a lambda. */
+        if (!failed) failed = !lambda_cycles(ir, graph.edges, graph.count, &tarjan, lambda_only);
         for (size_t cycle = 1; cycle <= tarjan.components && !failed; ++cycle) {
             if (!cyclic[cycle]) continue;
             size_t member_count = 0;
             bool unmeasured = false;
+            bool through_lambda = false;
             for (size_t node = 0; node < count; ++node) {
                 if (component[node] != cycle) continue;
                 position[node] = member_count;
                 members[member_count++] = node;
+                if (ir->callables[node].kind == BONE_IR_CALLABLE_LAMBDA) {
+                    through_lambda = true;
+                    continue;
+                }
                 unmeasured = unmeasured || (!diverges(ir, &ir->callables[node])
                     && bone_ir_callable_measure(ir, node) == NULL);
+            }
+            /* A lambda has no measure: a cycle of lambdas alone is reported
+               at the function whose body contains them, unless it may
+               diverge. */
+            for (size_t member = 0; member < member_count && !failed; ++member) {
+                if (!lambda_only[members[member]]) continue;
+                BoneIrCallableId outer = outermost(ir, members[member]);
+                if (outer >= count || reported[outer] || diverges(ir, &ir->callables[outer])) continue;
+                reported[outer] = true;
+                if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006", BONE_SEVERITY_ERROR,
+                    ir->callables[outer].span,
+                    "lambdas that call each other in a cycle with no function on it need "
+                    "the 'diverge' effect on the function that contains them")) failed = true;
             }
             size_t inside = 0;
             Edge *edges = calloc(graph.count + 1, sizeof(*edges));
@@ -1427,7 +1579,9 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
                     edges[inside++] = graph.edges[edge];
                 }
             }
+            /* A call through a function value never passes a part. */
             Choice choice = !unmeasured && !through_contract ? CHOICE_FOUND
+                : through_lambda ? CHOICE_NONE
                 : structural(ir, members, member_count, edges, inside, position, component,
                     summary, summary_offset, &failed);
             bool exempt = choice == CHOICE_FOUND;
@@ -1435,7 +1589,8 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
             for (size_t member = 0; !exempt && !failed && member < member_count; ++member) {
                 const BoneIrCallable *callable = &ir->callables[members[member]];
                 bool measured = bone_ir_callable_measure(ir, members[member]) != NULL;
-                if (diverges(ir, callable) || (measured && !through_contract)) continue;
+                if (callable->kind == BONE_IR_CALLABLE_LAMBDA || diverges(ir, callable)
+                    || (measured && !through_contract)) continue;
                 if (choice == CHOICE_LIMIT) {
                     /* Not a verdict on the program: the compiler gave up. */
                     if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-007",
@@ -1469,6 +1624,8 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     free(members);
     free(position);
     free(cyclic);
+    free(lambda_only);
+    free(reported);
     free(summary);
     free(summary_offset);
     return !failed;
