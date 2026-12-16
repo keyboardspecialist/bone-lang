@@ -118,9 +118,9 @@ bone test compiler
 `tests/compiler_front_end.py` (CTest `compiler_front_end`) runs it over every `.bone` file of the corpus, the examples, the prelude and
 this package, and over two altered copies of each, and compares the result
 with `bone fmt` and every diagnostic of the C compiler's lexer and parser,
-in order. On 891 files and their 1782 altered copies, every result agrees.
-With a Debug build on macOS x86-64 the 891 files take 1.5 s in WebAssembly
-(four runs, as a run takes at most 256 arguments). The two disagree on a
+in order. On 989 files and their 1978 altered copies, every result agrees.
+With a Debug build on macOS x86-64 the 989 files take about 17 s of runs in
+WebAssembly (four runs, as a run takes at most 256 arguments). The two disagree on a
 file that is not UTF-8, of which the corpus has none: `parse` rejects it with
 one error, while the C lexer reports each invalid byte outside a literal
 and the parser goes on.
