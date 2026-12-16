@@ -94,6 +94,8 @@ address that). Open:
   down, and flagged by `bone diff` when they spread. It includes callbacks
   and lambdas that use capabilities. A major direction, designed after
   self-hosting.
+- Hot reload: the host swaps in a new module between entry calls, refused
+  when `bone diff` shows a contract broken; handing state over mid-run later.
 - A mid-level IR of our own, when we want what Binaryen cannot do on linear
   memory (unboxing, eliding copies, removing redundant checks).
 - A native back end; LLVM ruled out.
