@@ -70,13 +70,6 @@
       "stderr": "map_rejected/empty_without_context.bone:5:13: error[BONE-TYPE-035]: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'\n"
     },
     {
-      "name": "entry_as_borrow_argument",
-      "program": "entry_as_borrow_argument.bone",
-      "status": 1,
-      "stdout": "",
-      "stderr": "map_rejected/entry_as_borrow_argument.bone:10:17: error[BONE-OWNERSHIP-004]: an element of a list or map cannot be borrowed: pass it by value\n"
-    },
-    {
       "name": "entry_as_inout_argument",
       "program": "entry_as_inout_argument.bone",
       "status": 1,

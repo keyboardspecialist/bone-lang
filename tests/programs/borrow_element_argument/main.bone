@@ -1,0 +1,57 @@
+module programs.borrow_element_argument
+
+// An element of a list or map passed as `borrow` is copied, as a value that
+// is not a place is: for data `borrow` is the same as by value. The call
+// does not take the element's place, so another argument may change the
+// list or map, and the callee sees the element from before.
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+trait Norm {
+    function norm(self: borrow Self) -> Int64 effects { pure }
+}
+
+implementation Norm for Point {
+    function norm(self: borrow Self) -> Int64 effects { pure } {
+        return self.x + self.y
+    }
+}
+
+function size(xs: borrow List<Int64>) -> Int64 effects { pure } {
+    return length(xs)
+}
+
+function look(value: borrow Int64) -> Int64 effects { pure } {
+    return value
+}
+
+function sum_of(p: borrow Point) -> Int64 effects { pure } {
+    return p.x * 10 + p.y
+}
+
+function bump(xs: inout List<Int64>) -> Int64 effects { pure } {
+    xs[0] += 100
+    return xs[0]
+}
+
+function both(seen: borrow Int64, changed: Int64) -> Int64 effects { pure } {
+    return seen * 1000 + changed
+}
+
+@entry
+public function launch(console: capability Console, a: Int64) -> () effects { console.write<console> } {
+    var grid = [[a], [2, 3]]
+    let m = ["a": a, "b": 5]
+    var points = [Point { x = a, y = 2 }]
+    var xs = [a]
+    console.write(to_text(size(grid[0])) + " " + to_text(size(grid[1])) + " " + to_text(look(m["a"])) + " "
+        + to_text(look(m["b"])) + "\n")
+    console.write(to_text(sum_of(points[0])) + " " + to_text(look(points[0].y)) + " " + to_text(points[0].norm()) + "\n")
+    console.write(to_text(both(xs[0], bump(inout xs))) + " " + to_text(xs[0]) + "\n")
+    grid[0] += [7]
+    points[0].x = 9
+    console.write(to_text(size(grid[0])) + " " + to_text(points[0].norm()) + "\n")
+}

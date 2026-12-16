@@ -252,7 +252,8 @@ expressions as its parser makes them, each after those inside it, so
 `lowering.bone` walks every body in that order. Dropped values are all
 reported, then the first call that takes by `inout` what is not a local
 place ends the phase; a `borrow` argument or receiver may be any value, and
-the call takes its place only when it is one. `ownership.bone` follows `src/ownership.c`:
+the call takes its place only when it is one that is not an element of a list
+or map, which is copied. `ownership.bone` follows `src/ownership.c`:
 a value is move-only when its type holds a capability or it is an
 operation bound to one; moves are tracked per body, the places a call
 takes per call, loops are walked again until the moved locals settle, and
