@@ -329,8 +329,9 @@ records how many cases agree and the build time.
 
 1. **IR and version 3.** The C back end and hosts move to version 3; the
    description encoded from the Bone IR equals the C module's for each case.
-2. **Scalar core:** the encoder, integers, Booleans, control flow, calls,
-   contracts, refinements, measures, call depth, scalar entry arguments.
+2. **No aggregates yet:** the encoder, `Int64`, `Bool` and `()`, control
+   flow, calls, contracts, refinements, measures, call depth, and entry
+   arguments of those types.
 3. **Memory and data:** allocator, counts, last uses, aggregates, text,
    bytes, lists, maps, in-place update, equality and hashing; the memory
    stress cases (`memory_*`, `tests/stress/memory/`) stay within the limit.

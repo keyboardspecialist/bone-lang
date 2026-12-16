@@ -189,7 +189,7 @@ return try reserve(sku, count) recover {
 
 - `name: Type => …` matches every error of that type not matched by an
   earlier arm and binds it. Re-raising the rest of an enum is one line, and
-  scalar errors are readable (`message: Text => …`, `code: Int64 => …`).
+  errors of a plain type are readable (`message: Text => …`, `code: Int64 => …`).
 - The bare type name without a binding (`InventoryError => …`) is a type
   test: it matches every error of the type and binds nothing.
 - Exhaustiveness per error type is unchanged; a typed binding completes it.
