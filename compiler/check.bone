@@ -68,7 +68,7 @@ effects {
                     let (checked, effected) = if effects_wanted {
                         check_effects(build, resolution)
                     } else {
-                        (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [] })
+                        (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [], contracts = [] })
                     }
                     report += "@@ " + path + " types " + to_text(length(checked.diagnostics)) + "\n"
                     for located in checked.diagnostics {
@@ -84,6 +84,13 @@ effects {
                         let lines = describe_rows(build, resolution, effected)
                         report += "@@ " + path + " rows " + to_text(length(lines)) + "\n"
                         for line in lines { report += line + "\n" }
+                        if length(effected.diagnostics) == 0 {
+                            report += "@@ " + path + " contracts " + to_text(length(effected.contracts)) + "\n"
+                            for located in effected.contracts {
+                                let file = build.sources[located.source]
+                                report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                            }
+                        }
                     }
                     if typed {
                         let lines = describe_types(build, resolution, checked)

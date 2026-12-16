@@ -169,6 +169,10 @@ record Checker {
     /// The function values given where a function type is expected: the
     /// source and start of the value, its type and the type expected.
     coercions: List<(Int64, Int64, Ty, Ty)>,
+    /// Each `while` and `loop` checked, by (source, start): whether its
+    /// body can run again (`reachable_backedge`), and the declaration, the
+    /// operation and the method it is written in.
+    loop_facts: Map<(Int64, Int64), (Bool, (Int64, Int64, Int64))>,
 }
 
 /// The text of span in the source being checked.
@@ -420,7 +424,9 @@ public function check_types(build: Build, resolution: Resolution) -> Typed effec
 /// check, its effects (`bone_effect_check`), as `bone check` does.
 public function check_effects(build: Build, resolution: Resolution) -> (Typed, Effected) effects { pure } {
     var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [] }) }
+    if length(c.diagnostics) != 0 {
+        return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] })
+    }
     let effected = check_effects_of(inout c)
     return (typed_of(c), effected)
 }
@@ -597,6 +603,7 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         method_calls = [:],
         method_targets = [:],
         coercions = [],
+        loop_facts = [:],
     }
     for index in 0 .. count {
         if in_prelude(c, index) && !entries[index].declared.lambda {

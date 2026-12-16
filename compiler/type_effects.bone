@@ -34,8 +34,9 @@ public record EffectRow { atoms: List<EffectAtom>, inferred: Bool, tail: Int64 }
 
 /// What the effect checker found: its errors, in the order the C checker
 /// reports them, and the row of each function, test and lambda, by
-/// declaration.
-public record Effected { diagnostics: List<Located>, rows: List<EffectRow>, listed: List<Bool> }
+/// declaration; then, when it found no errors, those of the contract checks
+/// (type_contracts.bone).
+public record Effected { diagnostics: List<Located>, rows: List<EffectRow>, listed: List<Bool>, contracts: List<Located> }
 
 /// The state of the effect checker. A walk is in one of four modes: 0
 /// finds the calls between functions, 1 infers rows, 2 checks calls
@@ -57,6 +58,9 @@ record EffectState {
     method: Int64,
     mode: Int64,
     source: Int64,
+    /// The row each call of a function with an effect parameter performs,
+    /// with the function, by the key of the call.
+    instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,
 }
 
 function effect_error(e: inout EffectState, start: Int64, code: Text, message: Text) -> () effects { pure } {
@@ -648,7 +652,10 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
     if polymorphic {
         let routine(target) = resolved else { return }
         instantiated = call_row(c, inout e, call_start, target, arguments)
-        if e.mode == 3 { return }
+        if e.mode == 3 {
+            e.instantiations[key] = (target, instantiated)
+            return
+        }
     } else if e.mode == 3 {
         return
     }
@@ -1101,6 +1108,7 @@ function check_effects_of(c: inout Checker) -> Effected effects { pure } {
         method = -1,
         mode = 0,
         source = 0,
+        instantiations = [:],
     }
     let item_order = c_order(c)
     declared_rows(c, inout e, item_order)
@@ -1147,7 +1155,10 @@ function check_effects_of(c: inout Checker) -> Effected effects { pure } {
             }
         }
     }
+    let (gathered, conditions) = gather(c)
+    e.diagnostics += validate_guards(inout c, e, gathered)
+    let contracts = if length(e.diagnostics) == 0 { check_contracts(inout c, e, gathered, conditions) } else { [] }
     var listed: List<Bool> = []
     for index in 0 .. count { listed += [has_row(c, index)] }
-    return Effected { diagnostics = e.diagnostics, rows = e.functions, listed }
+    return Effected { diagnostics = e.diagnostics, rows = e.functions, listed, contracts }
 }
