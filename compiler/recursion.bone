@@ -14,7 +14,8 @@ use types.Ty
 // through a type parameter, a capability operation with a body and every
 // operation that implements an interface's, a function named as a value,
 // and, from a call through a function value that is not an open callback,
-// every function named as a value anywhere. A lambda's body belongs to the
+// every function named as a value anywhere and every function that contains
+// a lambda. A lambda's body belongs to the
 // callable it is written in. Every callable on a cycle needs `decreases` or
 // the `diverge` effect, unless the cycle recurses only on parts of one
 // parameter of each callable, or a contract calls into the cycle: then a
@@ -689,6 +690,12 @@ function self_method(g: Graph, requirement: Int64) -> Int64 effects { pure } {
 }
 
 function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { pure } {
+    // A call through a function value may run a lambda, so it may call the
+    // function that contains one.
+    if expression is lambda(_, _, _, _, _) {
+        g.named[g.from] = ()
+        return
+    }
     let named = named_function(c, g, expression)
     if named >= 0 {
         g.named[named] = ()

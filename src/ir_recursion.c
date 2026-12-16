@@ -16,7 +16,8 @@
  *   - a call through a function value whose type's row is the effect-row
  *     parameter of the function making it (an open callback): none;
  *   - any other call through a function value: every function named as a
- *     value anywhere in the program.
+ *     value anywhere in the program, and every function that contains a
+ *     lambda.
  * A lambda belongs to the function whose body contains it: the edges of its
  * body, and of the lambdas inside it, are that function's, so a lambda is
  * never itself on a cycle.
@@ -257,7 +258,9 @@ static void collect(void *context, BoneIrExpressionId id) {
     const BoneIr *ir = graph->ir;
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->kind == BONE_IR_EXPR_LAMBDA) {
-        /* The lambda's body is part of the function that creates it. */
+        /* The lambda's body is part of the function that creates it, and a
+           call through a function value may run it. */
+        graph->named[graph->from] = true;
         BoneIrCallableId lambda = expression->as.lambda.callable;
         if (lambda < ir->callable_count) walk(ir, ir->callables[lambda].body, collect, graph, 0);
         return;

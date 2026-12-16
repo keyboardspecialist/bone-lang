@@ -39,7 +39,7 @@ function note(p: inout Parser, value: Text) -> Text effects { pure } {
 
 /// Changes `p` in place, then calls `f`.
 function apply(p: inout Parser, f: function() -> Text effects { pure }) -> Text
-effects { pure } {
+effects { diverge } {
     p.log += "!"
     p.items += [1]
     p.at += 50
@@ -99,7 +99,7 @@ function checked(p: inout Parser) -> Text effects { fails<Refused> } {
 }
 
 @entry
-public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+public function main(console: capability Console) -> Int64 effects { console.write<console>, diverge } {
     var p = Parser { at = 1, log = "start", items = [7] }
     console.write(put(inout p, p) + " " + show(p) + "\n")
     console.write(note(inout p, show(p)) + " " + show(p) + "\n")
