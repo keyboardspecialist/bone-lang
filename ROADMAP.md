@@ -76,7 +76,6 @@ address that). Open:
 - Wasm: map keys whose type nests maps keyed by itself still use stack per
   level; entry arguments nest at most 64 levels; `--max-steps` uses engine
   fuel, so step limits differ from the interpreter; memory never shrinks.
-- A refinement predicate that constructs its own type is `BONE-WASM-001`.
 - Record-literal fields are evaluated in declaration order, not written
   order (record literals not yet decided).
 - A trait clause cannot pass a `Self` value to a generic function.
