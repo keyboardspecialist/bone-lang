@@ -443,12 +443,13 @@ static BoneIrLocalId input_local(const BoneIr *ir, const BoneIrCallable *callabl
 }
 
 /* Whether the input may be chosen: it is not `inout` and not assigned to. */
-static bool choosable(const BoneIr *ir, const BoneIrCallable *callable, size_t input) {
+static bool choosable(const BoneIr *ir, const BoneIrCallable *callable, size_t input,
+    bool *failed) {
     BoneIrLocalId local = input_local(ir, callable, input);
     return local < ir->local_count && ir->locals[local].access != BONE_ACCESS_EXCLUSIVE
         && !(input >= callable->parameters.count
             && callable->receiver_access == BONE_ACCESS_EXCLUSIVE)
-        && !bone_ir_expression_assigns(ir, callable->body, local);
+        && !bone_ir_expression_assigns(ir, callable->body, local, failed);
 }
 
 /* The argument a call passes for the callee's input, or BONE_IR_NONE. */
@@ -698,7 +699,7 @@ static void find_all_parts(Parts *parts, const BoneIrCallable *callable, size_t 
     /* A wrapper's source is a strict part of the wrapper. */
     BoneIrLocalId source = callable->capability_source;
     if (local == callable->receiver && source < ir->local_count
-        && !bone_ir_expression_assigns(ir, callable->body, source)) {
+        && !bone_ir_expression_assigns(ir, callable->body, source, &parts->failed)) {
         parts->marks[source] = STRICT;
     }
     for (;;) {
@@ -791,7 +792,9 @@ static bool summarize(const BoneIr *ir, const size_t *component, size_t componen
             const BoneIrCallable *callable = &ir->callables[order[index]];
             if (!may_help(callable)) continue;
             for (size_t input = 0; input < input_count(callable) && input < 64; ++input) {
-                if (choosable(ir, callable, input)) summary[order[index]] |= UINT64_C(1) << input;
+                if (choosable(ir, callable, input, &failed)) {
+                    summary[order[index]] |= UINT64_C(1) << input;
+                }
             }
         }
         parts.own = number;
@@ -957,7 +960,7 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
         parts.own = component[members[member]];
         bool member_any = false;
         for (size_t input = 0; input < input_count(callable); ++input) {
-            if (!choosable(ir, callable, input)) continue;
+            if (!choosable(ir, callable, input, failed)) continue;
             parts.marks = calloc(ir->local_count + 1, 1);
             if (parts.marks == NULL) {
                 *failed = true;

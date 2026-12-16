@@ -850,7 +850,7 @@ static bool assign_compound(Interpreter *interpreter, const BoneIrStatement *sta
     if (slot != NULL && (slot->kind == BONE_INTERPRETER_VALUE_TEXT
             || slot->kind == BONE_INTERPRETER_VALUE_BYTES)
         && !bone_ir_expression_assigns(interpreter->request->ir, statement->expression,
-            place->local)) {
+            place->local, NULL)) {
         return assign_text_append(interpreter, statement, place, keys, interrupted);
     }
     BoneInterpreterValue before;

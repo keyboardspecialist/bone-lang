@@ -290,62 +290,51 @@ function local_of(target: Target) -> Int64 effects { pure } {
 
 /// Whether evaluating the expression can change what the local holds: an
 /// assignment to a place in it, or a call that takes a place in it `inout`.
-/// Past a depth of 256 it may.
-function writes_local(c: Checker, rows: Rows, expression: Expr, local: Int64, depth: Int64) -> Bool
-effects { pure }
-decreases { 257 - depth }
-{
-    if depth >= 256 { return true }
-    let next = depth + 1
+function writes_local(c: Checker, rows: Rows, expression: Expr, local: Int64) -> Bool effects { pure } {
     return match expression {
-        parenthesized(_, inner) | unary(_, _, inner) | is_test(_, inner, _) => writes_local(c, rows, inner, local, next)
+        parenthesized(_, inner) | unary(_, _, inner) | is_test(_, inner, _) => writes_local(c, rows, inner, local)
         binary(_, _, left, right) | index(_, left, right) => {
-            writes_local(c, rows, left, local, next) || writes_local(c, rows, right, local, next)
+            writes_local(c, rows, left, local) || writes_local(c, rows, right, local)
         }
         field(_, base, _) => {
-            (projects(c, expression) || bound_operation(c, expression)) && writes_local(c, rows, base, local, next)
+            (projects(c, expression) || bound_operation(c, expression)) && writes_local(c, rows, base, local)
         }
-        call(_, callee, arguments, _) => writes_call(c, rows, expression, callee, arguments, local, next)
-        tuple(_, elements) | list(_, elements) => any element in elements { writes_local(c, rows, element, local, next) }
+        call(_, _, _, _) => writes_call(c, rows, expression, local)
+        tuple(_, elements) | list(_, elements) => any element in elements { writes_local(c, rows, element, local) }
         map(_, entries) => any(entry_key, entry_value) in entries {
-            writes_local(c, rows, entry_key, local, next) || writes_local(c, rows, entry_value, local, next)
+            writes_local(c, rows, entry_key, local) || writes_local(c, rows, entry_value, local)
         }
         record_literal(_, _, fields) => any field in fields {
-            writes_some(c, rows, field.value, local, next)
+            writes_some(c, rows, field.value, local)
         }
-        update(_, base, fields) => writes_local(c, rows, base, local, next) || any field in fields {
-            writes_some(c, rows, field.value, local, next)
+        update(_, base, fields) => writes_local(c, rows, base, local) || any field in fields {
+            writes_some(c, rows, field.value, local)
         }
-        block(inner) => writes_block(c, rows, inner, local, next)
+        block(inner) => writes_block(c, rows, inner, local)
         conditional(_, condition, then_block, else_branch) => {
-            writes_local(c, rows, condition, local, next) || writes_block(c, rows, then_block, local, next)
-                || writes_some(c, rows, else_branch, local, next)
+            writes_local(c, rows, condition, local) || writes_block(c, rows, then_block, local)
+                || writes_some(c, rows, else_branch, local)
         }
-        match_expr(_, value, arms) => writes_local(c, rows, value, local, next) || writes_arms(c, rows, arms, local, next)
+        match_expr(_, value, arms) => writes_local(c, rows, value, local) || writes_arms(c, rows, arms, local)
         try_expr(_, operation, recovery) => {
-            writes_local(c, rows, operation, local, next) || writes_some_arms(c, rows, recovery, local, next)
+            writes_local(c, rows, operation, local) || writes_some_arms(c, rows, recovery, local)
         }
         quantified(_, _, loop_header) => {
-            writes_local(c, rows, loop_header.source, local, next)
-                || writes_some(c, rows, loop_header.range_end, local, next)
-                || writes_block(c, rows, loop_header.body, local, next)
+            writes_local(c, rows, loop_header.source, local)
+                || writes_some(c, rows, loop_header.range_end, local)
+                || writes_block(c, rows, loop_header.body, local)
         }
         _ => false
     }
 }
 
-function writes_call(c: Checker, rows: Rows, expression: Expr, callee: Expr, arguments: List<Argument>, local: Int64,
-    depth: Int64) -> Bool
-effects { pure }
-decreases { 257 - depth }
-{
-    if depth >= 256 { return true }
-    let next = depth + 1
+function writes_call(c: Checker, rows: Rows, expression: Expr, local: Int64) -> Bool effects { pure } {
+    let call(_, callee, arguments, _) = expression else { return false }
     let shape = shape_of(c, rows, expression)
-    if (shape.kind == 1 || shape.kind == 2) && writes_local(c, rows, callee, local, next) { return true }
+    if (shape.kind == 1 || shape.kind == 2) && writes_local(c, rows, callee, local) { return true }
     if shape.kind == 3 {
         if bare(callee) is field(_, receiver, _) {
-            if writes_local(c, rows, receiver, local, next) { return true }
+            if writes_local(c, rows, receiver, local) { return true }
             if shape.receiver_mode == Mode.exclusive && rooted_in(c, receiver, local) { return true }
         }
     }
@@ -354,47 +343,38 @@ decreases { 257 - depth }
         let mode = if index < length(shape.modes) { shape.modes[index] } else { Mode.owned }
         index += 1
         if mode == Mode.exclusive && rooted_in(c, argument.value, local) { return true }
-        if writes_local(c, rows, argument.value, local, next) { return true }
+        if writes_local(c, rows, argument.value, local) { return true }
     }
     return false
 }
 
-function writes_arms(c: Checker, rows: Rows, arms: List<Arm>, local: Int64, depth: Int64) -> Bool
-effects { pure }
-decreases { 257 - depth }
-{
-    if depth >= 256 { return true }
+function writes_arms(c: Checker, rows: Rows, arms: List<Arm>, local: Int64) -> Bool effects { pure } {
     return any arm in arms {
-        writes_some(c, rows, arm.guard, local, depth + 1) || writes_local(c, rows, arm.value, local, depth + 1)
+        writes_some(c, rows, arm.guard, local) || writes_local(c, rows, arm.value, local)
     }
 }
 
-function writes_block(c: Checker, rows: Rows, block: Block, local: Int64, depth: Int64) -> Bool
-effects { pure }
-decreases { 257 - depth }
-{
-    if depth >= 256 { return true }
-    let next = depth + 1
+function writes_block(c: Checker, rows: Rows, block: Block, local: Int64) -> Bool effects { pure } {
     for statement in block.statements {
         let wrote = match statement {
             assignment(_, _, target, value) => {
-                rooted_in(c, target, local) || writes_local(c, rows, target, local, next) || writes_local(c, rows, value, local, next)
+                rooted_in(c, target, local) || writes_local(c, rows, target, local) || writes_local(c, rows, value, local)
             }
             let_binding(_, _, _, value, else_block) | var_binding(_, _, _, value, else_block) => {
-                writes_local(c, rows, value, local, next) || writes_some_block(c, rows, else_block, local, next)
+                writes_local(c, rows, value, local) || writes_some_block(c, rows, else_block, local)
             }
             return_statement(_, value) | expression(value) | panic_statement(_, value) | fail_statement(_, value) => {
-                writes_local(c, rows, value, local, next)
+                writes_local(c, rows, value, local)
             }
-            while_loop(_, condition, _, body) => writes_local(c, rows, condition, local, next) || writes_block(c, rows, body, local, next)
-            loop_forever(_, _, body) => writes_block(c, rows, body, local, next)
+            while_loop(_, condition, _, body) => writes_local(c, rows, condition, local) || writes_block(c, rows, body, local)
+            loop_forever(_, _, body) => writes_block(c, rows, body, local)
             for_loop(_, loop_header) => {
-                writes_local(c, rows, loop_header.source, local, next)
-                    || writes_some(c, rows, loop_header.range_end, local, next)
-                    || writes_block(c, rows, loop_header.body, local, next)
+                writes_local(c, rows, loop_header.source, local)
+                    || writes_some(c, rows, loop_header.range_end, local)
+                    || writes_block(c, rows, loop_header.body, local)
             }
             require_statement(_, condition, else_block) => {
-                writes_local(c, rows, condition, local, next) || writes_block(c, rows, else_block, local, next)
+                writes_local(c, rows, condition, local) || writes_block(c, rows, else_block, local)
             }
             _ => false
         }
@@ -403,42 +383,30 @@ decreases { 257 - depth }
     return false
 }
 
-function writes_some(c: Checker, rows: Rows, value: Option<Expr>, local: Int64, depth: Int64) -> Bool
-effects { pure }
-decreases { 257 - depth }
-{
-    if depth >= 256 { return true }
+function writes_some(c: Checker, rows: Rows, value: Option<Expr>, local: Int64) -> Bool effects { pure } {
     return match value {
-        some(inner) => writes_local(c, rows, inner, local, depth + 1)
+        some(inner) => writes_local(c, rows, inner, local)
         none => false
     }
 }
 
-function writes_some_block(c: Checker, rows: Rows, value: Option<Block>, local: Int64, depth: Int64) -> Bool
-effects { pure }
-decreases { 257 - depth }
-{
-    if depth >= 256 { return true }
+function writes_some_block(c: Checker, rows: Rows, value: Option<Block>, local: Int64) -> Bool effects { pure } {
     return match value {
-        some(inner) => writes_block(c, rows, inner, local, depth + 1)
+        some(inner) => writes_block(c, rows, inner, local)
         none => false
     }
 }
 
-function writes_some_arms(c: Checker, rows: Rows, value: Option<List<Arm>>, local: Int64, depth: Int64) -> Bool
-effects { pure }
-decreases { 257 - depth }
-{
-    if depth >= 256 { return true }
+function writes_some_arms(c: Checker, rows: Rows, value: Option<List<Arm>>, local: Int64) -> Bool effects { pure } {
     return match value {
-        some(arms) => writes_arms(c, rows, arms, local, depth + 1)
+        some(arms) => writes_arms(c, rows, arms, local)
         none => false
     }
 }
 
 function writes_body(c: Checker, rows: Rows, callable: Callable, local: Int64) -> Bool effects { pure } {
     return match callable.body {
-        some(body) => writes_local(c, rows, body, local, 0)
+        some(body) => writes_local(c, rows, body, local)
         none => false
     }
 }
