@@ -136,8 +136,8 @@ of keys).
 - **A list literal** `[a, b, c]` is one object with length and capacity
   equal to its element count. `xs + ys` (`bone:list_concat`) is a new list
   with no spare capacity. The first word of a list is reserved: it is
-  written 0 and never read, and stays so that module interface version 1 is
-  unchanged. `length` reads the length slot.
+  written 0 and never read, and stays so that a list's layout is the same in
+  every version of the module interface. `length` reads the length slot.
   `xs[i]` calls `bone:list_slot`, which compares the index with the length
   unsigned (so a negative index fails too) and returns the element's address;
   a failure goes through `bone:index_failure`, which builds the message
@@ -154,8 +154,8 @@ of keys).
   more than half full, frees it so that the next lookup builds it twice as
   large; so lookup, insertion and replacement take expected constant time.
   When a map is freed, `bone:children` frees its index. A host writes 0 in
-  the first word and never reads it, so module interface version 1 is
-  unchanged.
+  the first word and never reads it, so a map's layout is the same in every
+  version of the module interface.
 
   Keys are hashed from their type: `Int64`, `Bool` and `()` by value, text and
   bytes by `bone:text_hash` (FNV-1a over the bytes), and records, tuples, enum
@@ -269,8 +269,7 @@ corpus checks the two against each other (`list_value_semantics_*`,
 ### Runtime routines
 
 The data layer adds these routines to the module, each only when the program
-uses it (a routine may pull in the ones it calls): `bone:copy_bytes`,
-`bone:text_concat`, `bone:text_compare`, `bone:text_length`,
+uses it (a routine may pull in the ones it calls): `bone:text_concat`, `bone:text_compare`, `bone:text_length`,
 `bone:text_append`, `bone:text_reserve`, `bone:int_to_text`,
 `bone:text_to_int`, `bone:index_failure`, `bone:list_slot`,
 `bone:list_append`, `bone:list_concat` and `bone:text_hash`, plus the six
@@ -278,6 +277,9 @@ helpers and the equality helper of each map type used, the equality helper
 of each list type compared, and the hash helper of each key type that needs
 one. The counting routines (Memory) are part of every module that
 allocates. A program that uses none of the data layer gets none of this.
+Bytes, list elements and map entries are copied with `memory.copy`: joining
+and appending, growing a text, list or map, and the one-level copy before a
+shared value is written.
 
 ### Limits
 
@@ -299,10 +301,10 @@ allocates. A program that uses none of the data layer gets none of this.
 ## Memory
 
 The module defines and exports one linear memory, `memory`. The default
-maximum is 16,384 pages (1 GiB). Exhausting it is a runtime failure, not a
-trap without a code: it is reported as `VALUE_LIMIT` with the message "Wasm
-memory limit exceeded" and no source location, since the interpreter has no
-directly corresponding limit. The memory limit is the Wasm counterpart of the
+maximum is 65,536 pages (4 GiB, all a 32-bit memory can address). Exhausting
+it is a runtime failure, not a trap without a code: it is reported as
+`VALUE_LIMIT` with the message "Wasm memory limit exceeded" and no source
+location, since the interpreter has no directly corresponding limit. The memory limit is the Wasm counterpart of the
 interpreter's value and text budgets, but it bounds what a run holds at once,
 where the budgets count what it builds.
 
@@ -331,9 +333,9 @@ Static data (text literals, the shared payload-free enum values, plain
 function values) lives below the heap base, each object with a header whose
 count is `0xFFFFFFFF`: never counted or freed. `bone_alloc(size: i64) -> i64`
 is exported so a host can build values (for example a `Text` result) in guest
-memory; it returns such a never-freed object, so module interface version 1
-is unchanged. The heap is reset, and the free lists emptied, at the start of
-each exported entry call.
+memory; it returns such a never-freed object, so what a host builds needs no
+counting. The heap is reset, and the free lists emptied (one `memory.fill`),
+at the start of each exported entry call.
 
 ### Retain and release
 
@@ -426,11 +428,12 @@ on a text grow into twice the room they need, and the outgrown block is
 freed. A loop whose live values stay bounded therefore runs in bounded
 memory: the corpus cases `memory_text_churn`, `memory_list_churn`,
 `memory_map_remove_churn`, `memory_recover_churn`, `memory_loop_rebinding`
-and `text_append_in_field` each build more than 1 GiB over their run and
-exceed the memory limit if reclamation regresses; `memory_deep_release` frees
-values nested hundreds of thousands of levels deep, and
-`memory_shared_survives` checks that a value shared before a write keeps its
-contents.
+and `memory_binding_tests` each build more than 4 GiB over their run and
+exceed the memory limit if reclamation regresses, and `text_append_in_field`
+appends 400,000 times to a text that would be copied each time if in-place
+update regressed; `memory_deep_release` frees values nested hundreds of
+thousands of levels deep, and `memory_shared_survives` checks that a value
+shared before a write keeps its contents.
 
 ### Measured
 
@@ -699,17 +702,29 @@ arguments with the same messages.
 ## Module interface
 
 This is the stable interface of a module `bone build` writes: everything a host
-must provide and may rely on. It is version 2, the version recorded in the
+must provide and may rely on. It is version 3, the version recorded in the
 description below; a change a host could observe changes that number.
-Version 2 extends version 1 with outcome objects and the directory imports,
-and a host of version 2 runs modules of both versions. `bone
-run module.wasm` is one host of it, and needs neither the program's source nor
-the compiler's front end. A JavaScript host can implement it with the standard
-`WebAssembly` API and no WASI: the module uses WebAssembly 1.0 with exported
-mutable globals, and every value at the boundary is an `i64`, which
-JavaScript sees as a `BigInt` (the BigInt integration, in Node.js 16 and
-later and in current browsers). `host/bone.mjs` is such a host (see JavaScript
-host below).
+Version 2 extends version 1 with outcome objects and the directory imports.
+Version 3 changes only the WebAssembly features a module may use, so a host of
+version 3 runs modules of all three versions. `bone run module.wasm` is one
+host of it, and needs neither the program's source nor the compiler's front
+end. A JavaScript host can implement it with the standard `WebAssembly` API
+and no WASI. Every value at the boundary is an `i64`, which JavaScript sees as
+a `BigInt` (the BigInt integration). `host/bone.mjs` is such a host (see
+JavaScript host below).
+
+A module of version 3 may use the WebAssembly 2.0 feature set (mutable
+globals, sign-extension operators, non-trapping float-to-int conversions,
+multi-value, bulk memory, reference types and fixed-width SIMD), tail calls
+(`return_call`) and exception handling with `exnref`. A host's engine must
+accept all of them; the minimums are those of exception handling: Chrome 137,
+Firefox 131, Safari 18.4, Node.js 24.15 and Wasmtime 49 (`bone run`, which
+enables each feature explicitly). Allowing a feature does not mean using it:
+modules today use `memory.copy` and `memory.fill` (Memory), and nothing else
+beyond WebAssembly 1.0 with exported mutable globals, so older engines with
+bulk memory and the BigInt integration (Node.js 16 and later) run them; a
+module that later adopts tail calls or exception handling keeps version 3. The
+module's memory is a 32-bit memory with a maximum of 65,536 pages (4 GiB).
 
 ### Exports
 
@@ -876,7 +891,8 @@ file        := path:text start end
 list(x)     := count x…
 ```
 
-- `version` is 1. `program` is the path the program was built from, used in
+- `version` is 3 (a host also reads 1 and 2, which describe programs the same
+  way). `program` is the path the program was built from, used in
   messages that name the program. `entry` is the entry point's name and
   export; `entry_offset` is the source offset of its declaration, where a
   failure without a location of its own is reported. `result` is 0 for
