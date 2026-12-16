@@ -18,8 +18,8 @@ ROADMAP, "Now: self-hosting", step 3.
 - **Compatibility:** the module keeps the current module interface (version 2,
   which extends version 1) and the WebAssembly 1.0 feature set with mutable
   globals. It is checked on the corpus by behavior (the expectations the C
-  back end already meets) and by the `bone` custom section, equal apart from `frame_bytes`; the code
-  sections are not compared.
+  back end already meets) and by the `bone` custom section, equal apart
+  from `frame_bytes`; the code sections are not compared.
 - **Binaryen:** v1 drops the optimizer and the validator. Wasmtime validates
   every module it loads; the emitter computes `frame_bytes` itself, as today.
 - **Bootstrap:** the C compiler builds stage 1, stage 1 builds stage 2, stage 2
@@ -190,8 +190,8 @@ parameters, locals and expression depth, and the host sizes its thread from
 it. The direct writer keeps that, and the corpus's call-depth cases check it.
 
 Optimization is the real loss. Cranelift compiles each function well but,
-by default, does not inline across functions, which is what `-O` buys. v1 accepts the
-loss and measures it (the compiler built by C with `-O` against the compiler
+by default, does not inline across functions, which is what `-O` buys. v1
+accepts the loss and measures it (the compiler built by C with `-O` against the compiler
 built by itself, on the front-end and bootstrap runs). The cheap first remedy
 is in the emitter, not an optimizer: write checked arithmetic and the common
 `bone:list_slot` path inline instead of calling a routine. A real optimizer is
