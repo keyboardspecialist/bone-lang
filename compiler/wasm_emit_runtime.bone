@@ -320,7 +320,7 @@ function define_neg(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pur
 // docs/wasm-backend.md.
 
 function out_of_memory(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
-    fail_static(ir, inout e, inout c, code_value_limit(), Span { start = 0, end = 0 }, "Wasm memory limit exceeded")
+    fail_static(ir, inout e, inout c, code_value_limit(), Span { start = 0, end = 0 }, "memory limit exceeded")
 }
 
 /// The address of the object in local `object` as the i32 a load takes.

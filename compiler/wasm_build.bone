@@ -1,0 +1,95 @@
+module wasm
+
+use load.{load}
+use main.{describe, line_and_column}
+use resolver.resolve
+use typecheck.build_ir
+
+/// The file of the module built from path: path with each `/` made `_`,
+/// then `.wasm`.
+public function module_file(path: Text) -> Text effects { pure } {
+    var name: Bytes = []
+    for byte in to_bytes(path) { name += [if byte == '/' { '_' } else { byte }] }
+    let some(text) = to_text(name) else { return "module.wasm" }
+    return text + ".wasm"
+}
+
+/// Builds each package directory or file named after `--build`, the first
+/// of arguments, as `bone build` does, and writes its module to out (see
+/// module_file). For each it prints `@@ path built N` with the module's size
+/// in bytes; `@@ path rejected N` and N lines saying why, when the compiler
+/// rejects the program; or `@@ path unsupported N` and the N constructs this
+/// back end cannot compile yet, each `file:line:col: what`. Exits with 3 when
+/// a path is not below the directory or a module cannot be written, and 4
+/// when the back end fails itself.
+public function build_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    out: borrow capability Directory, console: borrow capability Console, errors: borrow capability ErrorConsole,
+    arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    filesystem.write<out>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    for path in slice(arguments, 1, length(arguments)) {
+        if !valid_path(path) || path == "" {
+            errors.write("compiler: " + path + ": not a path below the directory\n")
+            return 3
+        }
+        let build = match load(source, prelude, path) {
+            unreadable(message) => {
+                console.write("@@ " + path + " rejected 1\n" + message + "\n")
+                continue
+            }
+            rejected(_, diagnostics) => {
+                console.write("@@ " + path + " rejected 1\nthe program does not parse (" + to_text(length(diagnostics)) + " errors)\n")
+                continue
+            }
+            built(found) => found
+        }
+        let resolution = resolve(build)
+        if length(resolution.diagnostics) != 0 {
+            console.write("@@ " + path + " rejected 1\nthe program does not resolve\n")
+            continue
+        }
+        let some(lowered) = build_ir(build, resolution, path) else {
+            console.write("@@ " + path + " rejected 1\nthe program does not check\n")
+            continue
+        }
+        match build_module(lowered) {
+            module_(bytes) => {
+                try out.write_bytes(module_file(path), bytes) recover {
+                    _: FileError => {
+                        errors.write("compiler: " + module_file(path) + ": cannot be written\n")
+                        return 3
+                    }
+                }
+                console.write("@@ " + path + " built " + to_text(length(bytes)) + "\n")
+            }
+            rejected(reason) => console.write("@@ " + path + " rejected 1\n" + reason + "\n")
+            unsupported(found) => {
+                var report = "@@ " + path + " unsupported " + to_text(length(found)) + "\n"
+                for item in found {
+                    var located = "offset " + to_text(item.span.start)
+                    for file in lowered.files {
+                        if item.span.start < file.start || item.span.start >= file.end { continue }
+                        for read in build.sources {
+                            if read.path != file.path { continue }
+                            let (line, column) = line_and_column(read.bytes, item.span.start - file.start)
+                            located = file.path + ":" + to_text(line) + ":" + to_text(column)
+                        }
+                    }
+                    report += located + ": " + item.what + "\n"
+                }
+                console.write(report)
+            }
+            internal(message) => {
+                errors.write("compiler: " + path + ": the back end failed: " + message + "\n")
+                return 4
+            }
+        }
+    }
+    return 0
+}
