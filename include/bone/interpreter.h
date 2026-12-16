@@ -78,15 +78,11 @@ typedef struct {
  * A function value, or a capability operation bound to its receiver. A
  * lambda's value holds, as its receiver, a tuple of what it captured, in the
  * order of the lambda's captures, followed in a generic function by the type
- * arguments and evidence the lambda was created with; and the measure of
- * the function that created it, which calls from its body are checked
- * against (measure_cycle is 0 when there is none).
+ * arguments and evidence the lambda was created with.
  */
 typedef struct {
     BoneIrCallableId callable;
     BoneInterpreterValue *receiver;
-    size_t measure_cycle;
-    int64_t measure;
 } BoneInterpreterCallableValue;
 
 /*

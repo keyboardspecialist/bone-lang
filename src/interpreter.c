@@ -1804,6 +1804,36 @@ static bool check_recursion_measure(Interpreter *interpreter, Frame *contract,
     return true;
 }
 
+/* The cycle a lambda's calls are measured on: that of the function whose
+   body contains it, through any lambdas around it; 0 when it is on none. */
+static size_t lambda_cycle(const BoneIr *ir, const BoneIrCallable *lambda) {
+    BoneIrCallableId owner = lambda->lambda_owner;
+    while (owner < ir->callable_count && ir->callables[owner].kind == BONE_IR_CALLABLE_LAMBDA) {
+        owner = ir->callables[owner].lambda_owner;
+    }
+    return owner < ir->callable_count ? ir->callables[owner].cycle : 0;
+}
+
+/* The entry for `cycle` in the table of each cycle's most recent measure,
+   which is allocated on first use; NULL when memory runs out. */
+static CycleMeasure *cycle_measure(Interpreter *interpreter, size_t cycle, BoneSpan span) {
+    if (interpreter->cycle_measures == NULL) {
+        const BoneIr *ir = interpreter->request->ir;
+        size_t count = 0;
+        for (size_t index = 0; index < ir->callable_count; ++index) {
+            if (ir->callables[index].cycle > count) count = ir->callables[index].cycle;
+        }
+        interpreter->cycle_measures = calloc(count + 1, sizeof(CycleMeasure));
+        if (interpreter->cycle_measures == NULL) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+                "runtime value allocation failed");
+            return NULL;
+        }
+        interpreter->cycle_count = count + 1;
+    }
+    return cycle < interpreter->cycle_count ? &interpreter->cycle_measures[cycle] : NULL;
+}
+
 /* A violated clause is reported at the clause. */
 static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
     const BoneIrObligation *obligation, const BoneInterpreterValue *result) {
@@ -2553,11 +2583,31 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     ++interpreter->depth;
     /* What called this: a measured body on a cycle, or nothing to check. A
        callable on no cycle keeps it: a callback it calls may lie on the
-       cycle of the body that called it (specification, Recursion). */
+       cycle of the body that called it (specification, Recursion). So does
+       a lambda whose function is on no cycle; one whose function is on a
+       cycle has its calls compared with that cycle's most recent measure. */
     size_t caller_cycle = interpreter->measure_cycle;
     int64_t caller_measure = interpreter->measure;
-    bool keeps_measure = callable->cycle == 0 && callable->kind != BONE_IR_CALLABLE_LAMBDA;
+    size_t own_cycle = callable->kind == BONE_IR_CALLABLE_LAMBDA
+        ? lambda_cycle(ir, callable) : 0;
+    bool keeps_measure = callable->cycle == 0 && own_cycle == 0;
     if (!keeps_measure) interpreter->measure_cycle = 0;
+    /* This activation is now its cycle's most recent, with no measure until
+       its own has been checked. */
+    CycleMeasure *latest = NULL;
+    CycleMeasure enclosing = {0};
+    if (callable->cycle != 0) {
+        latest = cycle_measure(interpreter, callable->cycle, span);
+        if (latest == NULL) {
+            frame_release(interpreter, &frame);
+            --interpreter->depth;
+            interpreter->frame = frame.parent;
+            interpreter->measure_cycle = caller_cycle;
+            return error;
+        }
+        enclosing = *latest;
+        latest->measured = false;
+    }
     if (interpreter->depth > interpreter->result->used.call_depth) {
         interpreter->result->used.call_depth = interpreter->depth;
     }
@@ -2639,13 +2689,19 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         if (bound && bone_ir_callable_measure(ir, callable_id) != NULL) {
             interpreter->measure_cycle = callable->cycle;
             interpreter->measure = measure;
+            latest->measured = true;
+            latest->measure = measure;
         }
     }
-    /* A lambda's calls are its function's, under the measure that function
-       had when it created the lambda. */
-    if (callable->kind == BONE_IR_CALLABLE_LAMBDA && receiver != NULL) {
-        interpreter->measure_cycle = receiver->as.callable.measure_cycle;
-        interpreter->measure = receiver->as.callable.measure;
+    /* A lambda's calls into its function's cycle are compared with the
+       measure of that cycle's most recent activation on the stack, if any. */
+    if (bound && own_cycle != 0) {
+        CycleMeasure *cycle = cycle_measure(interpreter, own_cycle, span);
+        bound = cycle != NULL;
+        if (bound && cycle->measured) {
+            interpreter->measure_cycle = own_cycle;
+            interpreter->measure = cycle->measure;
+        }
     }
     /* While the body runs it alone holds each `inout` parameter: the
        argument and the contract frame's copy, which requires, the guards,
@@ -2673,6 +2729,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     } else if (bound) bone_interpreter_fail(interpreter, BONE_INTERPRETER_UNBOUND_OPERATION, span,
         "bodyless callable '%s' cannot execute directly", callable->name);
     if (!keeps_measure) interpreter->measure_cycle = 0;
+    if (latest != NULL) latest->measured = false;
     /* A failed call returns no value, checks no postcondition and writes
        nothing back: its `inout` arguments stay as they were. What its body
        fails with must be an error its `fails` clause allows. */
@@ -2715,6 +2772,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     interpreter->frame = frame.parent;
     interpreter->measure_cycle = caller_cycle;
     interpreter->measure = caller_measure;
+    if (latest != NULL) *latest = enclosing;
     if (result.kind == FLOW_RETURN) result.kind = FLOW_VALUE;
     return result;
 }
@@ -2932,8 +2990,6 @@ static Flow create_lambda(Interpreter *interpreter, const BoneIrExpression *expr
     Flow output = flow_new(FLOW_VALUE);
     output.value.kind = BONE_INTERPRETER_VALUE_FUNCTION;
     output.value.as.callable.callable = expression->as.lambda.callable;
-    output.value.as.callable.measure_cycle = interpreter->measure_cycle;
-    output.value.as.callable.measure = interpreter->measure;
     if (total != 0) {
         BoneInterpreterValue *environment = bone_interpreter_parts_new(1);
         BoneInterpreterValue *fields = bone_interpreter_parts_new(total);
@@ -4402,6 +4458,7 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     bool done = interpret_run(&interpreter, request, result, entry_point);
     if (explain != NULL) explain_locate(request->ir, explain);
     free(interpreter.conjuncts);
+    free(interpreter.cycle_measures);
     frame_storage_release_spare(&interpreter);
     return done;
 }
@@ -4596,6 +4653,7 @@ bool bone_validated_ir_refinement_holds(
     bool failed = false;
     bool holds = check_refinement(&interpreter, definition, refined->declared_type,
         refined->span, value, false, &failure, &failed, NULL);
+    free(interpreter.cycle_measures);
     frame_storage_release_spare(&interpreter);
     return holds;
 }
