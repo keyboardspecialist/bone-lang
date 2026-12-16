@@ -1,0 +1,30 @@
+module programs.lambda_in_member_bodies_rejected.requirement_cycle
+
+/// The same in a trait method's contract, reported at the trait method.
+record Box {
+    run: function(Box, Int64) -> Int64 effects { pure },
+}
+
+trait Run {
+    function run_with(self: Self, n: Int64) -> Int64 effects { pure }
+    ensures {
+        {
+            let l = Box { run = function(x: Box, k: Int64) -> Int64 { x.run(x, k) } }
+            l.run(l, result) == 0
+        }
+    }
+}
+
+record Runner {}
+
+implementation Run for Runner {
+    function run_with(self: Self, n: Int64) -> Int64 effects { pure } {
+        return n
+    }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    let runner = Runner {}
+    return runner.run_with(5)
+}

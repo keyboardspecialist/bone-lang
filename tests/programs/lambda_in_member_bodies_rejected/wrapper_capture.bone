@@ -1,0 +1,16 @@
+module programs.lambda_in_member_bodies_rejected.wrapper_capture
+
+/// A lambda in a wrapper's operation cannot capture the source: it holds
+/// authority.
+capability Shouting from source: capability Console {
+    function say(value: Text) -> () effects { console.write<Self> } {
+        let shout = function(text: Text) -> () { source.write(text) }
+        shout(value)
+    }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let shouting = Shouting { source = console }
+    shouting.say("hello")
+}

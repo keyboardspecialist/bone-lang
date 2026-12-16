@@ -1,0 +1,32 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "decreasing",
+      "args": [
+        "0"
+      ],
+      "status": 0,
+      "stdout": "4 0\n",
+      "stderr": ""
+    },
+    {
+      "name": "measure_not_decreasing",
+      "args": [
+        "1"
+      ],
+      "status": 1,
+      "stdout": "4 0\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] lambda_in_operation_measure/main.bone:23:83: decreases measure did not get smaller\n"
+    },
+    {
+      "name": "enters_itself",
+      "args": [
+        "2"
+      ],
+      "status": 1,
+      "stdout": "4 0\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] lambda_in_operation_measure/main.bone:34:31: decreases measure did not get smaller\n"
+    }
+  ]
+}

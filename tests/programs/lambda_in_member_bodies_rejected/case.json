@@ -1,0 +1,40 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "operation_cycle",
+      "program": "operation_cycle.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lambda_in_member_bodies_rejected/operation_cycle.bone:10:5: error[BONE-CONTRACT-006]: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them\n"
+    },
+    {
+      "name": "method_cycle",
+      "program": "method_cycle.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lambda_in_member_bodies_rejected/method_cycle.bone:15:5: error[BONE-CONTRACT-006]: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them\n"
+    },
+    {
+      "name": "requirement_cycle",
+      "program": "requirement_cycle.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lambda_in_member_bodies_rejected/requirement_cycle.bone:9:5: error[BONE-CONTRACT-006]: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them\n"
+    },
+    {
+      "name": "predicate_cycle",
+      "program": "predicate_cycle.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lambda_in_member_bodies_rejected/predicate_cycle.bone:9:1: error[BONE-CONTRACT-006]: lambdas that call each other in a cycle with no function on it cannot be written in a refined type's predicate, which cannot declare the 'diverge' effect\n"
+    },
+    {
+      "name": "wrapper_capture",
+      "program": "wrapper_capture.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lambda_in_member_bodies_rejected/wrapper_capture.bone:7:50: error[BONE-TYPE-042]: a lambda cannot capture a capability or a value that holds one, but this name has type Console\n"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "runs",
+      "args": [
+        "0"
+      ],
+      "status": 0,
+      "stdout": "2 6 3\n2\nHELLO!\n",
+      "stderr": ""
+    },
+    {
+      "name": "interface_requires",
+      "args": [
+        "1"
+      ],
+      "status": 1,
+      "stdout": "2 6 3\n2\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] lambda_in_member_bodies/main.bone:24:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "refinement_fails",
+      "args": [
+        "2"
+      ],
+      "status": 0,
+      "stdout": "2 6 103\n2\nHELLO!\n",
+      "stderr": ""
+    },
+    {
+      "name": "trait_ensures",
+      "args": [
+        "3"
+      ],
+      "status": 1,
+      "stdout": "2 6 3\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] lambda_in_member_bodies/main.bone:43:15: ensures contract was not satisfied\n"
+    }
+  ]
+}
