@@ -1,0 +1,24 @@
+module programs.recursion_helper_wide
+
+enum Chain { end, link(value: Int64, rest: Chain) }
+
+/// A helper whose 65th parameter is the one its result is a part of.
+function pass_on(skip1: Int64, skip2: Int64, skip3: Int64, skip4: Int64, skip5: Int64, skip6: Int64, skip7: Int64, skip8: Int64, skip9: Int64, skip10: Int64, skip11: Int64, skip12: Int64, skip13: Int64, skip14: Int64, skip15: Int64, skip16: Int64, skip17: Int64, skip18: Int64, skip19: Int64, skip20: Int64, skip21: Int64, skip22: Int64, skip23: Int64, skip24: Int64, skip25: Int64, skip26: Int64, skip27: Int64, skip28: Int64, skip29: Int64, skip30: Int64, skip31: Int64, skip32: Int64, skip33: Int64, skip34: Int64, skip35: Int64, skip36: Int64, skip37: Int64, skip38: Int64, skip39: Int64, skip40: Int64, skip41: Int64, skip42: Int64, skip43: Int64, skip44: Int64, skip45: Int64, skip46: Int64, skip47: Int64, skip48: Int64, skip49: Int64, skip50: Int64, skip51: Int64, skip52: Int64, skip53: Int64, skip54: Int64, skip55: Int64, skip56: Int64, skip57: Int64, skip58: Int64, skip59: Int64, skip60: Int64, skip61: Int64, skip62: Int64, skip63: Int64, skip64: Int64, chain: Chain) -> Chain effects { pure } {
+    return chain
+}
+
+/// Recurses on a strict part of `chain` passed through the helper, so it
+/// needs no measure.
+function sum(chain: Chain) -> Int64 effects { pure } {
+    return match chain {
+        end => 0
+        link(value, rest) => value + sum(pass_on(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, rest))
+    }
+}
+
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    let chain = Chain.link(1, Chain.link(20, Chain.link(300, Chain.end)))
+    console.write(to_text(sum(chain)) + "\n")
+    return 0
+}

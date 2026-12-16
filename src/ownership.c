@@ -91,11 +91,12 @@ static bool ownership_allocation_error(Ownership *analysis, BoneSpan span,
     return ownership_internal(analysis, span, message);
 }
 
-/* Whether a type is move-only, given which definitions are. A type parameter
-   stands for data, so a generic type is judged by its declared fields alone. */
-static bool type_move_only(const BoneIr *ir, BoneIrTypeId id,
-    const bool *definitions, size_t depth) {
-    if (id >= ir->type_count || depth >= 64) return true;
+/* Whether a type is move-only, given which types and definitions are known
+   to be. A type parameter stands for data, so a generic type is judged by its
+   declared fields alone. */
+static bool type_move_only(const BoneIr *ir, BoneIrTypeId id, const bool *types,
+    const bool *definitions) {
+    if (id >= ir->type_count) return true;
     const BoneIrType *type = &ir->types[id];
     switch (type->kind) {
         case BONE_IR_TYPE_INT64:
@@ -115,8 +116,8 @@ static bool type_move_only(const BoneIr *ir, BoneIrTypeId id,
                 return true;
             }
             for (size_t index = 0; index < type->argument_count; ++index) {
-                if (type_move_only(ir, ir->type_ids[type->argument_offset + index],
-                        definitions, depth + 1)) return true;
+                BoneIrTypeId element = ir->type_ids[type->argument_offset + index];
+                if (element >= ir->type_count || types[element]) return true;
             }
             return false;
         case BONE_IR_TYPE_NOMINAL:
@@ -126,13 +127,17 @@ static bool type_move_only(const BoneIr *ir, BoneIrTypeId id,
     return true;
 }
 
+static bool field_move_only(const BoneIr *ir, BoneIrTypeId id, const bool *types) {
+    return id >= ir->type_count || types[id];
+}
+
 static bool definition_move_only(const BoneIr *ir, const BoneIrDefinition *definition,
-    const bool *definitions) {
+    const bool *types) {
     switch (definition->kind) {
         case BONE_IR_DEFINITION_RECORD:
             for (size_t index = 0; index < definition->fields.count; ++index) {
-                if (type_move_only(ir, ir->fields[definition->fields.offset + index].type,
-                        definitions, 0)) return true;
+                if (field_move_only(ir, ir->fields[definition->fields.offset + index].type,
+                        types)) return true;
             }
             return false;
         case BONE_IR_DEFINITION_ENUM:
@@ -140,36 +145,41 @@ static bool definition_move_only(const BoneIr *ir, const BoneIrDefinition *defin
                 BoneIrSlice fields
                     = ir->variants[definition->variants.offset + variant].fields;
                 for (size_t field = 0; field < fields.count; ++field) {
-                    if (type_move_only(ir, ir->fields[fields.offset + field].type,
-                            definitions, 0)) return true;
+                    if (field_move_only(ir, ir->fields[fields.offset + field].type,
+                            types)) return true;
                 }
             }
             return false;
         case BONE_IR_DEFINITION_DISTINCT:
         case BONE_IR_DEFINITION_REFINED:
-            return type_move_only(ir, definition->representation, definitions, 0);
+            return field_move_only(ir, definition->representation, types);
         default:
             /* A capability; nothing else is the definition of a value's type. */
             return true;
     }
 }
 
-/* The least fixed point, so a recursive type is decided by its other members. */
+/* The least fixed point over types and definitions together, so a recursive
+   type is decided by its other members and a type nested to any depth is
+   decided exactly. Each round that changes anything marks one more type or
+   definition, so this ends. */
 static bool compute_move_only(const BoneIr *ir, bool *types) {
     bool *definitions = ir->definition_count == 0 ? NULL
         : calloc(ir->definition_count, sizeof(*definitions));
     if (ir->definition_count != 0 && definitions == NULL) return false;
     for (bool changed = true; changed;) {
         changed = false;
+        for (size_t id = 0; id < ir->type_count; ++id) {
+            if (types[id] || !type_move_only(ir, id, types, definitions)) continue;
+            types[id] = true;
+            changed = true;
+        }
         for (size_t index = 0; index < ir->definition_count; ++index) {
             if (definitions[index]
-                || !definition_move_only(ir, &ir->definitions[index], definitions)) continue;
+                || !definition_move_only(ir, &ir->definitions[index], types)) continue;
             definitions[index] = true;
             changed = true;
         }
-    }
-    for (size_t id = 0; id < ir->type_count; ++id) {
-        types[id] = type_move_only(ir, id, definitions, 0);
     }
     free(definitions);
     return true;
@@ -264,18 +274,9 @@ static bool analyze_assignment(Ownership *analysis, const BoneIrStatement *state
         return ownership_internal(analysis, statement->span,
             "assignment target metadata is out of range");
     }
+    /* The type checker has made sure the target is rooted in a `var` or an
+       `inout` parameter of this body (BONE-TYPE-025). */
     const BoneIrExpression *target = &analysis->ir->expressions[statement->target];
-    const BoneIrLocal *local = &analysis->ir->locals[target_local];
-    bool writable_binding = local->kind == BONE_IR_LOCAL_BINDING
-        && local->access == BONE_ACCESS_OWNED
-        && local->mutable;
-    bool writable_parameter = local->kind == BONE_IR_LOCAL_PARAMETER
-        && local->access == BONE_ACCESS_EXCLUSIVE;
-    if (local->owner != analysis->owner
-        || (!writable_binding && !writable_parameter)) {
-        return ownership_error(analysis, statement->span,
-            "assignment target is not a writable local place");
-    }
     /* The indexes of the target are evaluated before the right-hand side. */
     const BoneIrPlace *place = expression_place(analysis->ir, statement->target);
     for (size_t index = 0; *reachable && index < place->projections.count; ++index) {

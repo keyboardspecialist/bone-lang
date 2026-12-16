@@ -826,31 +826,30 @@ function strong_components(outgoing: List<List<Int64>>) -> (List<Int64>, Int64) 
 // Parts.
 
 /// Whether evaluating the expression never completes: it returns, fails,
-/// panics, breaks or continues on every path, or its type is Never.
-function never_completes(c: Checker, expression: Expr, depth: Int64) -> Bool effects { pure } decreases { 1001 - depth } {
-    if depth > 1000 { return false }
+/// panics, breaks or continues on every path, or its type is Never. It
+/// recurses on parts of the expression, to any depth.
+function never_completes(c: Checker, expression: Expr) -> Bool effects { pure } {
     if type_at(c, key_of(c, expression)) is never { return true }
     return match expression {
-        parenthesized(_, inner) => never_completes(c, inner, depth + 1)
-        block(inner) => block_never_completes(c, inner, depth + 1)
+        parenthesized(_, inner) => never_completes(c, inner)
+        block(inner) => block_never_completes(c, inner)
         conditional(_, _, then_block, else_branch) => match else_branch {
-            some(other) => block_never_completes(c, then_block, depth + 1) && never_completes(c, other, depth + 1)
+            some(other) => block_never_completes(c, then_block) && never_completes(c, other)
             none => false
         }
-        match_expr(_, _, arms) => length(arms) != 0 && all arm in arms { never_completes(c, arm.value, depth + 1) }
+        match_expr(_, _, arms) => length(arms) != 0 && all arm in arms { never_completes(c, arm.value) }
         _ => false
     }
 }
 
-function block_never_completes(c: Checker, block: Block, depth: Int64) -> Bool effects { pure } decreases { 1001 - depth } {
-    if depth > 1000 { return false }
+function block_never_completes(c: Checker, block: Block) -> Bool effects { pure } {
     if type_at(c, (c.source, block.span.start, block.span.end)) is never { return true }
     for statement in block.statements {
         match statement {
             return_statement(_, _) | break_statement(_) | continue_statement(_) | panic_statement(_, _)
                 | unreachable_statement(_) | fail_statement(_, _) => { return true }
             expression(value) => {
-                if never_completes(c, value, depth + 1) { return true }
+                if never_completes(c, value) { return true }
             }
             _ => ()
         }
@@ -859,12 +858,9 @@ function block_never_completes(c: Checker, block: Block, depth: Int64) -> Bool e
 }
 
 /// What the value of the expression is to the chosen input.
-function part_kind(c: Checker, g: Graph, m: Marking, expression: Expr, depth: Int64) -> Int64 effects { pure }
-decreases { 1001 - depth }
-{
-    if depth > 1000 { return not_part() }
+function part_kind(c: Checker, g: Graph, m: Marking, expression: Expr) -> Int64 effects { pure } {
     return match expression {
-        parenthesized(_, inner) => part_kind(c, g, m, inner, depth + 1)
+        parenthesized(_, inner) => part_kind(c, g, m, inner)
         name(span) => match target_at(c, span) {
             local(local) => match get(m.marks, local) {
                 some(kind) => kind
@@ -874,84 +870,79 @@ decreases { 1001 - depth }
         }
         // A field, element or underlying value of a part is a strict part.
         index(_, base, _) => {
-            if part_kind(c, g, m, base, depth + 1) != not_part() { strict_part() } else { not_part() }
+            if part_kind(c, g, m, base) != not_part() { strict_part() } else { not_part() }
         }
         field(_, base, _) => {
-            if projects(c, expression) && part_kind(c, g, m, base, depth + 1) != not_part() { strict_part() } else { not_part() }
+            if projects(c, expression) && part_kind(c, g, m, base) != not_part() { strict_part() } else { not_part() }
         }
         conditional(_, _, then_block, else_branch) => match else_branch {
-            some(other) => least(block_branch(c, g, m, then_block, depth + 1), branch_kind(c, g, m, other, depth + 1))
+            some(other) => least(block_branch(c, g, m, then_block), branch_kind(c, g, m, other))
             none => not_part()
         }
         match_expr(_, _, arms) => {
             var kind = if length(arms) != 0 { strict_part() } else { not_part() }
             for arm in arms {
                 if kind == not_part() { break }
-                kind = least(kind, branch_kind(c, g, m, arm.value, depth + 1))
+                kind = least(kind, branch_kind(c, g, m, arm.value))
             }
             kind
         }
-        block(inner) => block_kind(c, g, m, inner, depth + 1)
-        call(_, callee, arguments, _) => call_kind(c, g, m, expression, callee, arguments, depth + 1)
+        block(inner) => block_kind(c, g, m, inner)
+        call(_, _, _, _) => call_kind(c, g, m, expression)
         _ => not_part()
     }
 }
 
 /// A branch that does not complete yields nothing, so it does not lower the
 /// least of the branches.
-function branch_kind(c: Checker, g: Graph, m: Marking, expression: Expr, depth: Int64) -> Int64 effects { pure }
-decreases { 1001 - depth }
-{
-    if depth > 1000 { return not_part() }
-    if never_completes(c, expression, depth) { return strict_part() }
-    return part_kind(c, g, m, expression, depth + 1)
+function branch_kind(c: Checker, g: Graph, m: Marking, expression: Expr) -> Int64 effects { pure } {
+    if never_completes(c, expression) { return strict_part() }
+    return part_kind(c, g, m, expression)
 }
 
-function block_branch(c: Checker, g: Graph, m: Marking, block: Block, depth: Int64) -> Int64 effects { pure }
-decreases { 1001 - depth }
-{
-    if depth > 1000 { return not_part() }
-    if block_never_completes(c, block, depth) { return strict_part() }
-    return block_kind(c, g, m, block, depth + 1)
+function block_branch(c: Checker, g: Graph, m: Marking, block: Block) -> Int64 effects { pure } {
+    if block_never_completes(c, block) { return strict_part() }
+    return block_kind(c, g, m, block)
 }
 
-function block_kind(c: Checker, g: Graph, m: Marking, block: Block, depth: Int64) -> Int64 effects { pure }
-decreases { 1001 - depth }
-{
-    if depth > 1000 { return not_part() }
-    if block_never_completes(c, block, depth) { return strict_part() }
+function block_kind(c: Checker, g: Graph, m: Marking, block: Block) -> Int64 effects { pure } {
+    if block_never_completes(c, block) { return strict_part() }
     let count = length(block.statements)
     if count == 0 { return not_part() }
     return match block.statements[count - 1] {
-        expression(value) => part_kind(c, g, m, value, depth + 1)
+        expression(value) => part_kind(c, g, m, value)
         _ => not_part()
     }
 }
 
-function call_kind(c: Checker, g: Graph, m: Marking, expression: Expr, callee: Expr, arguments: List<Argument>,
-    depth: Int64) -> Int64
-effects { pure }
-decreases { 1001 - depth }
-{
-    if depth > 1000 { return not_part() }
+function call_kind(c: Checker, g: Graph, m: Marking, expression: Expr) -> Int64 effects { pure } {
+    let call(_, callee, arguments, _) = expression else { return not_part() }
     let shape = shape_of(c, g.rows, expression)
     // A variant with one field built around a strict part is no larger than
     // the value that part came from.
     if shape.kind == 4 {
-        if length(arguments) == 1 && part_kind(c, g, m, arguments[0].value, depth + 1) == strict_part() { return some_part() }
+        if length(arguments) == 1 && part_kind(c, g, m, arguments[0].value) == strict_part() { return some_part() }
         return not_part()
     }
     // A helper's result is a part of its argument for an input of its
-    // summary.
+    // summary: an argument, or the receiver of a method or of an operation
+    // bound to it (argument_for).
     if shape.kind != 0 { return not_part() }
     let target = called_function(c, g, callee)
     if target < 0 || (m.component[target] == m.own && !m.assume) { return not_part() }
     var kind = not_part()
     let summary = m.summary[target]
+    let parameter_count = g.callables[target].parameter_count
     for input in 0 .. length(summary) {
         if !summary[input] { continue }
-        let some(argument) = argument_for(c, expression, g.callables[target], input) else { continue }
-        let of = part_kind(c, g, m, argument, depth + 1)
+        var of = not_part()
+        if input < parameter_count {
+            if input < length(arguments) { of = part_kind(c, g, m, arguments[input].value) }
+        } else if bare(callee) is field(_, receiver, _) {
+            if get(c.method_calls, key_of(c, expression)) is some(_) || bound_operation(c, callee) {
+                of = part_kind(c, g, m, receiver)
+            }
+        }
         if of > kind { kind = of }
     }
     return kind
@@ -1024,23 +1015,25 @@ effects { pure }
         && !writes_body(c, g.rows, callable, callable.capability_source) {
             m.marks[callable.capability_source] = strict_part()
         }
-    let limit = 2 * (length(r.expressions) + length(r.statements)) + 4
+    // Each pass that changes a mark raises one, and a mark is raised at
+    // most twice.
+    let limit = 2 * length(c.resolution.locals) + 2
     for _ in 0 .. limit {
         var next: Map<Int64, Int64> = [:]
         for expression in r.expressions {
             match expression {
                 match_expr(_, value, arms) => {
-                    let kind = part_kind(c, g, m, value, 0)
+                    let kind = part_kind(c, g, m, value)
                     if kind != not_part() {
                         for arm in arms { mark_pattern(c, inout next, arm.pattern, kind) }
                     }
                 }
                 is_test(_, value, pattern) => {
-                    let kind = part_kind(c, g, m, value, 0)
+                    let kind = part_kind(c, g, m, value)
                     if kind != not_part() { mark_pattern(c, inout next, pattern, kind) }
                 }
                 quantified(_, _, loop_header) => {
-                    if loop_header.range_end is none && part_kind(c, g, m, loop_header.source, 0) != not_part() {
+                    if loop_header.range_end is none && part_kind(c, g, m, loop_header.source) != not_part() {
                         mark_pattern(c, inout next, loop_header.pattern, strict_part())
                     }
                 }
@@ -1051,13 +1044,13 @@ effects { pure }
             match statement {
                 // The elements of a list, the entries of a map.
                 for_loop(_, loop_header) => {
-                    if loop_header.range_end is none && part_kind(c, g, m, loop_header.source, 0) != not_part() {
+                    if loop_header.range_end is none && part_kind(c, g, m, loop_header.source) != not_part() {
                         mark_pattern(c, inout next, loop_header.pattern, strict_part())
                     }
                 }
                 // `let` and `let … else`; a `var` is never a part.
                 let_binding(_, pattern, _, value, _) => {
-                    let kind = part_kind(c, g, m, value, 0)
+                    let kind = part_kind(c, g, m, value)
                     if kind != not_part() { mark_pattern(c, inout next, pattern, kind) }
                 }
                 _ => ()
@@ -1104,10 +1097,10 @@ function measured(callable: Callable) -> Bool effects { pure } {
 /// Whether every result of the callable for the input is a part of it.
 function returns_part(c: Checker, g: Graph, m: Marking, callable: Callable, r: Reach) -> Bool effects { pure } {
     for statement in r.statements {
-        if statement is return_statement(_, value) && part_kind(c, g, m, value, 0) == not_part() { return false }
+        if statement is return_statement(_, value) && part_kind(c, g, m, value) == not_part() { return false }
     }
     let some(body) = callable.body else { return true }
-    return never_completes(c, body, 0) || part_kind(c, g, m, body, 0) != not_part()
+    return never_completes(c, body) || part_kind(c, g, m, body) != not_part()
 }
 
 /// What a walk over each callable's body reaches, lambdas left out.
@@ -1143,15 +1136,18 @@ effects { pure }
             c.source = callable.source
             var bits: List<Bool> = []
             for input in 0 .. length(callable.inputs) {
-                bits += [input < 64 && choosable(c, g.rows, callable, input)]
+                bits += [choosable(c, g.rows, callable, input)]
             }
             summary[index] = bits
             any_helper = any_helper || any bit in bits { bit }
         }
         if !any_helper { continue }
         var m = Marking { component, summary, own = number, assume = true, marks = [:] }
+        // Each pass that changes anything drops an input.
+        var inputs = 0
+        for index in members { inputs += length(summary[index]) }
         var changed = true
-        for _ in 0 .. 64 * length(members) + 2 {
+        for _ in 0 .. inputs + 2 {
             if !changed { break }
             changed = false
             for index in members {
@@ -1181,6 +1177,7 @@ record Search {
     marks: List<List<Option<Map<Int64, Int64>>>>,
     edges: List<CallEdge>,
     chosen: List<Int64>,
+    /// Steps of the search left; see search_limit.
     budget: Int64,
     marking: Marking,
 }
@@ -1200,7 +1197,7 @@ function edge_kind(c: inout Checker, g: Graph, s: Search, edge: CallEdge) -> Int
     let some(marks) = s.marks[from][s.chosen[from]] else { return not_part() }
     c.source = edge.source
     let some(argument) = argument_for(c, site, g.callables[edge.to], s.chosen[to]) else { return not_part() }
-    return part_kind(c, g, s.marking with { own = s.marking.component[edge.from], marks }, argument, 0)
+    return part_kind(c, g, s.marking with { own = s.marking.component[edge.from], marks }, argument)
 }
 
 /// Whether the calls that pass a part that is not strict form no cycle:
@@ -1236,37 +1233,82 @@ function no_part_cycle(c: inout Checker, g: Graph, s: Search) -> Bool effects { 
     return left == 0
 }
 
-function choose(c: inout Checker, g: Graph, s: inout Search, member: Int64) -> Bool effects { pure }
-decreases { length(s.members) + 1 - member }
-{
-    if s.budget == 0 { return false }
-    s.budget -= 1
-    if member >= length(s.members) { return no_part_cycle(inout c, g, s) }
-    let inputs = s.marks[member]
-    for input in 0 .. length(inputs) {
-        if inputs[input] is none { continue }
-        s.chosen[member] = input
-        var holds = true
-        for edge in s.edges {
-            if !holds { break }
-            let from = position_in(s, edge.from)
-            let to = position_in(s, edge.to)
-            if (from == member && to <= member) || (to == member && from < member) {
-                holds = edge_kind(inout c, g, s, edge) != not_part()
-            }
+/// Whether the calls between the members before and at `member` pass a
+/// part of the caller's chosen input for the callee's.
+function consistent(c: inout Checker, g: Graph, s: Search, member: Int64) -> Bool effects { pure } {
+    for edge in s.edges {
+        let from = position_in(s, edge.from)
+        let to = position_in(s, edge.to)
+        if ((from == member && to <= member) || (to == member && from < member)) && edge_kind(inout c, g, s, edge) == not_part() {
+            return false
         }
-        if holds && choose(inout c, g, inout s, member + 1) { return true }
     }
-    return false
+    return true
+}
+
+/// The compiler's limit on the steps of the search for a choice of inputs:
+/// the search is exponential in the size of a cycle at worst.
+function search_limit() -> Int64 effects { pure } { return 100000 }
+
+/// What the search finds: no choice, a choice, or the limit first.
+function choice_none() -> Int64 effects { pure } { return 0 }
+function choice_found() -> Int64 effects { pure } { return 1 }
+function choice_limit() -> Int64 effects { pure } { return 2 }
+
+/// Chooses an input of each member in turn, going back to the last member
+/// with an input left to try when no input of a member is consistent with
+/// the members before it. Each member reached, and the end, takes one step
+/// of the budget; a member is resumed at most once for each member reached,
+/// so the loop runs at most twice the budget.
+function choose(c: inout Checker, g: Graph, s: inout Search) -> Int64 effects { pure } {
+    var next: List<Int64> = []
+    for _ in s.members { next += [0] }
+    var member = 0
+    var entering = true
+    let bound = 2 * s.budget + 4
+    var steps = 0
+    while steps < bound decreases { bound - steps } {
+        steps += 1
+        if entering {
+            if s.budget == 0 { return choice_limit() }
+            s.budget -= 1
+            if member >= length(s.members) {
+                if no_part_cycle(inout c, g, s) { return choice_found() }
+                member -= 1
+                entering = false
+                continue
+            }
+            next[member] = 0
+        }
+        let inputs = s.marks[member]
+        var advanced = false
+        for input in next[member] .. length(inputs) {
+            if inputs[input] is none { continue }
+            s.chosen[member] = input
+            if !consistent(inout c, g, s, member) { continue }
+            next[member] = input + 1
+            advanced = true
+            break
+        }
+        if advanced {
+            member += 1
+            entering = true
+            continue
+        }
+        if member == 0 { return choice_none() }
+        member -= 1
+        entering = false
+    }
+    return choice_limit()
 }
 
 /// Whether every call along the cycle passes a part of a parameter, and
 /// every cycle of calls passes a strict part.
 function structural(c: inout Checker, g: Graph, members: List<Int64>, edges: List<CallEdge>, component: List<Int64>,
-    summary: List<List<Bool>>, reached: List<Reach>) -> Bool
+    summary: List<List<Bool>>, reached: List<Reach>) -> Int64
 effects { pure }
 {
-    if any edge in edges { edge.call is none } { return false }
+    if any edge in edges { edge.call is none } { return choice_none() }
     var position: Map<Int64, Int64> = [:]
     var at = 0
     for member in members {
@@ -1294,11 +1336,11 @@ effects { pure }
         marks += [inputs]
         all_members = all_members && some_input
     }
-    if !all_members { return false }
+    if !all_members { return choice_none() }
     var chosen: List<Int64> = []
     for _ in members { chosen += [0] }
-    var s = Search { members, position, marks, edges, chosen, budget = 100000, marking = m }
-    return choose(inout c, g, inout s, 0)
+    var s = Search { members, position, marks, edges, chosen, budget = search_limit(), marking = m }
+    return choose(inout c, g, inout s)
 }
 
 // The check.
@@ -1400,11 +1442,16 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             summary = Option.some(summarize(inout c, g, component, count, reached))
         }
         let some(helpers) = summary else { continue }
-        if structural(inout c, g, cycle_members, inside, component, helpers, reached) { continue }
+        let choice = structural(inout c, g, cycle_members, inside, component, helpers, reached)
+        if choice == choice_found() { continue }
         for node in cycle_members {
             let callable = callables[node]
             if diverges(callable) || (measured(callable) && !through_contract) { continue }
-            let message = if through_contract {
+            let message = if choice == choice_limit() {
+                // Not a verdict on the program: the compiler gave up.
+                "deciding whether this cycle recurses only on parts of a parameter exceeds the compiler limit of "
+                    + to_text(search_limit()) + " search steps"
+            } else if through_contract {
                 "a function that a contract calls back into must recurse only on parts of a parameter: "
                     + "a measure does not bound calls from contracts"
             } else {

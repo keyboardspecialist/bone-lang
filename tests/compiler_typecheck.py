@@ -368,7 +368,8 @@ def compare_effects(label, kind, units, bone, c, listing):
 
 # The contract checks (src/contract.c) run once the effects check. Later
 # phases report BONE-CONTRACT-006 too, for recursion (src/ir_recursion.c).
-LATER_CONTRACT_006 = ("a function that a contract calls back into", "a recursive function needs 'decreases'")
+LATER_CONTRACT_006 = ("a function that a contract calls back into", "a recursive function needs 'decreases'",
+                      "deciding whether this cycle recurses")
 
 
 def contracts_in_c(output):
@@ -410,7 +411,8 @@ def compare_contracts(label, kind, units, bone, c):
 # What IR lowering (src/ir.c) checks once the contracts check: values dropped
 # in statement position, ownership (src/ownership.c), then recursion
 # (src/ir_recursion.c), whose BONE-CONTRACT-006 errors have these messages.
-RECURSION_006 = ("a recursive function needs 'decreases'", "a function that a contract calls back into")
+RECURSION_006 = ("a recursive function needs 'decreases'", "a function that a contract calls back into",
+                 "deciding whether this cycle recurses")
 
 
 def from_lowering(diagnostic):
