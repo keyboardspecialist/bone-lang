@@ -7,7 +7,9 @@ draft: lambda syntax errors are `BONE-PARSE-033` (032 was taken by `var`
 patterns), capability capture is `BONE-TYPE-042` (041 is a bytes literal
 element), passing a captured name as `inout` is `BONE-OWNERSHIP-004` (as for
 `.value`), and capturing a local an `inout` argument of the same call holds is
-`BONE-OWNERSHIP-003`.
+`BONE-OWNERSHIP-003`. Superseded in part on 2026-12-15: a lambda no longer
+belongs to the function that contains it in the recursion check, but is a node
+of the call graph of its own (specification, Recursion).
 
 ## 1. Summary
 
