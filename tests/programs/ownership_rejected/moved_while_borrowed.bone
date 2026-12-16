@@ -1,0 +1,10 @@
+module programs.ownership_rejected.moved_while_borrowed
+
+function both(first: borrow capability Console, second: capability Console) -> () effects { pure } { }
+
+// A capability cannot be moved out of a place its call borrows.
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    both(console, console)
+    return 0
+}

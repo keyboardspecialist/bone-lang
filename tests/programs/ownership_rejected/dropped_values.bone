@@ -1,0 +1,45 @@
+module programs.ownership_rejected.dropped_values
+
+function double(value: Int64) -> Int64 effects { pure } { value * 2 }
+
+function bump(value: inout Int64) -> Int64 effects { pure } {
+    value += 1
+    return value
+}
+
+function parse(text: Text) -> Int64 effects { fails<Text> } {
+    let some(value) = to_int(text) else { fail "not a number" }
+    return value
+}
+
+// Values dropped in statement position, in the order the C compiler
+// reports them: each block, if, match and try after those inside it.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64 effects { console.write<console> } {
+    var total = count
+    double(total)
+    bump(inout total)
+    total == 3
+    if total > 2 {
+        double(1)
+    } else if total > 1 {
+        (total, 1)
+    }
+    match total {
+        1 => { double(2) }
+        _ => ()
+    }
+    let parsed = try parse("4") recover {
+        _: Text => 0
+    }
+    try parse("5") recover {
+        _: Text => ()
+    }
+    let apply = function(value: Int64) -> Int64 effects { pure } {
+        value + 1
+        value
+    }
+    apply(total)
+    console.write("done\n")
+    return total + parsed
+}

@@ -1,0 +1,11 @@
+module programs.ownership_rejected.moved_in_condition
+
+function taken(console: capability Console) -> Bool effects { pure } { true }
+
+// The right operand of && may run, so it may have moved the capability.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64 effects { console.write<console> } {
+    if count > 1 && taken(console) { return 1 }
+    console.write("after\n")
+    return 0
+}

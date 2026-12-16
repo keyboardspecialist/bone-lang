@@ -1,0 +1,14 @@
+module programs.ownership_rejected.holder_moved
+
+record Holder { console: capability Console }
+
+function keep(holder: Holder) -> () effects { pure } { }
+
+// A record that holds a capability moves like the capability.
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    let holder = Holder { console }
+    keep(holder)
+    keep(holder)
+    return 0
+}

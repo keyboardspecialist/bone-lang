@@ -1,0 +1,14 @@
+module programs.ownership_rejected.borrow_as_inout
+
+function reset(value: inout Int64) -> () effects { pure } { value = 0 }
+
+function clear(value: borrow Int64) -> () effects { pure } {
+    reset(inout value)
+}
+
+// A borrowed parameter cannot be passed on as inout.
+@entry
+public function main(count: Int64) -> Int64 effects { pure } {
+    clear(count)
+    return count
+}

@@ -1,0 +1,18 @@
+module programs.ownership_rejected.moved_before_break
+
+function take(console: capability Console) -> () effects { pure } { }
+
+// What is moved before a break is moved after the loop.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64 effects { console.write<console> } {
+    var left = count
+    loop decreases { left } {
+        left -= 1
+        if left < 3 {
+            take(console)
+            break
+        }
+    }
+    console.write("after\n")
+    return 0
+}
