@@ -3023,7 +3023,7 @@ static BoneWasmExpr leave_depth(BoneWasmFunction *function) {
 }
 
 /*
- * A recursive callable (one on a cycle of calls) keeps, as invoke() does,
+ * A recursive function (one on a cycle of calls) keeps, as invoke() does,
  * the measure of the body that called it, and runs its contracts with no
  * measure: its own `decreases`, evaluated after requires and the guards,
  * must be non-negative where the caller's was, and smaller, when the caller
@@ -3032,16 +3032,18 @@ static BoneWasmExpr leave_depth(BoneWasmFunction *function) {
  * leaves the globals alone: nothing it calls is on the cycle of the body
  * that called it, since then it would be on that cycle too.
  *
- * On a cycle that a lambda's function is on, the callable is also the
- * cycle's most recent activation: it keeps the cycle's globals in `latest`
- * and `latest_measure`, clears the cycle's while its contracts run, sets them
- * to its own measure around its body, and restores them on every exit.
+ * On a cycle that a lambda is on, the function is also the cycle's most
+ * recent activation: it keeps the cycle's globals in `latest`,
+ * `latest_measure` and `latest_lambda`, marks itself as a function, clears
+ * the measure while its contracts run, sets it to its own around its body,
+ * and restores all three on every exit.
  */
 typedef struct {
     BinaryenIndex cycle;
     BinaryenIndex measure;
     BinaryenIndex latest;
     BinaryenIndex latest_measure;
+    BinaryenIndex latest_lambda;
 } CallerMeasure;
 
 /* Sets a tracked cycle's globals: measured or not, and the measure. */
@@ -3050,9 +3052,11 @@ static BoneWasmExpr set_cycle_measure(BoneWasmFunction *function, size_t cycle,
     BinaryenModuleRef module = module_of(function);
     char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
     BoneWasmExpr children[2] = {
-        BinaryenGlobalSet(module, bone_wasm_cycle_global(name, cycle, true), measured),
+        BinaryenGlobalSet(module, bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_MEASURED),
+            measured),
         measure == NULL ? BinaryenNop(module)
-            : BinaryenGlobalSet(module, bone_wasm_cycle_global(name, cycle, false), measure),
+            : BinaryenGlobalSet(module,
+                bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_MEASURE), measure),
     };
     return BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
 }
@@ -3060,8 +3064,21 @@ static BoneWasmExpr set_cycle_measure(BoneWasmFunction *function, size_t cycle,
 static BoneWasmExpr get_cycle_measure(BoneWasmFunction *function, size_t cycle,
     bool measured) {
     char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+    return BinaryenGlobalGet(module_of(function), bone_wasm_cycle_global(name, cycle,
+        measured ? BONE_WASM_CYCLE_MEASURED : BONE_WASM_CYCLE_MEASURE), I64);
+}
+
+static BoneWasmExpr get_cycle_lambda(BoneWasmFunction *function, size_t cycle) {
+    char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
     return BinaryenGlobalGet(module_of(function),
-        bone_wasm_cycle_global(name, cycle, measured), I64);
+        bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_LAMBDA), I64);
+}
+
+static BoneWasmExpr set_cycle_lambda(BoneWasmFunction *function, size_t cycle,
+    BoneWasmExpr lambda) {
+    char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
+    return BinaryenGlobalSet(module_of(function),
+        bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_LAMBDA), lambda);
 }
 
 static BoneWasmExpr set_measure(BoneWasmFunction *function, BoneWasmExpr cycle,
@@ -3075,12 +3092,13 @@ static BoneWasmExpr set_measure(BoneWasmFunction *function, BoneWasmExpr cycle,
     return BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
 }
 
-/* `cycle` is the callable's own, 0 for a lambda. */
+/* `cycle` is the function's own, 0 for a lambda. */
 static CallerMeasure enter_measure(BoneWasmFunction *function, BoneWasmExprList *list,
     size_t cycle) {
     BinaryenModuleRef module = module_of(function);
     CallerMeasure caller = {.cycle = new_local(function), .measure = new_local(function),
-        .latest = BONE_WASM_NO_LOCAL, .latest_measure = BONE_WASM_NO_LOCAL};
+        .latest = BONE_WASM_NO_LOCAL, .latest_measure = BONE_WASM_NO_LOCAL,
+        .latest_lambda = BONE_WASM_NO_LOCAL};
     push(function, list, set(function, caller.cycle,
         BinaryenGlobalGet(module, BONE_WASM_GLOBAL_MEASURE_CYCLE, I64)));
     push(function, list, set(function, caller.measure,
@@ -3093,7 +3111,10 @@ static CallerMeasure enter_measure(BoneWasmFunction *function, BoneWasmExprList 
             get_cycle_measure(function, cycle, true)));
         push(function, list, set(function, caller.latest_measure,
             get_cycle_measure(function, cycle, false)));
+        caller.latest_lambda = new_local(function);
+        push(function, list, set(function, caller.latest_lambda, get_cycle_lambda(function, cycle)));
         push(function, list, set_cycle_measure(function, cycle, constant(function, 0), NULL));
+        push(function, list, set_cycle_lambda(function, cycle, constant(function, 0)));
     }
     return caller;
 }
@@ -3102,12 +3123,14 @@ static BoneWasmExpr restore_measure(BoneWasmFunction *function, CallerMeasure ca
     BoneWasmExpr restored = set_measure(function, get(function, caller.cycle),
         get(function, caller.measure));
     if (caller.latest == BONE_WASM_NO_LOCAL) return restored;
-    BoneWasmExpr children[2] = {
+    BoneWasmExpr children[3] = {
         restored,
         set_cycle_measure(function, function->callable->cycle, get(function, caller.latest),
             get(function, caller.latest_measure)),
+        set_cycle_lambda(function, function->callable->cycle,
+            get(function, caller.latest_lambda)),
     };
-    return BinaryenBlock(module_of(function), NULL, children, 2, BinaryenTypeNone());
+    return BinaryenBlock(module_of(function), NULL, children, 3, BinaryenTypeNone());
 }
 
 /* Checks the callable's measure; true when the body runs with it. */
@@ -3159,7 +3182,8 @@ BoneWasmExpr bone_wasm_lower_function(BoneWasmFunction *function) {
         return bone_wasm_internal_error(function->emitter, "out of memory");
     }
 
-    bool recursive = callable->cycle != 0;
+    /* A lambda's measure is handled where it is called through its value. */
+    bool recursive = callable->cycle != 0 && callable->kind != BONE_IR_CALLABLE_LAMBDA;
     CallerMeasure caller = {0};
     if (recursive) caller = enter_measure(function, &list, callable->cycle);
     bind_frame(function, &list, true);
@@ -3526,17 +3550,39 @@ BoneWasmExpr bone_wasm_lower_function_value(BoneWasmFunction *function) {
     BoneWasmExprList list = {0};
     push(function, &list, enter(function, span_parameter(function, 0),
         span_parameter(function, 1)));
-    size_t cycle = lambda ? bone_wasm_lambda_cycle(ir, function->callable) : 0;
+    size_t cycle = lambda ? function->callable->cycle : 0;
     if (cycle == 0) {
         push(function, &list, call);
         return sequence(function, &list, I64);
     }
-    /* A lambda whose function is on a cycle: its calls into the cycle are
-       compared with the measure of the cycle's most recent activation, when
-       that activation is running its body with one; the caller's measure is
-       restored after. A lambda whose function is on no cycle leaves the
-       measure alone, as that function does. */
+    /* A lambda on a cycle, as invoke() does: it is the cycle's most recent
+       activation, which may follow a lambda of the cycle only when that
+       lambda contains it, and its calls into the cycle are compared with
+       the measure of the activation it was entered on, when that one is
+       running its body with one or passing one on. On exit the caller's
+       measure and the cycle's lambda are restored. A lambda on no cycle
+       leaves the measure alone, as a function on none does. */
     CallerMeasure caller = enter_measure(function, &list, 0);
+    BinaryenIndex below = new_local(function);
+    push(function, &list, set(function, below, get_cycle_lambda(function, cycle)));
+    BoneWasmExpr allowed = BinaryenBinary(module, BinaryenEqInt64(), get(function, below),
+        constant(function, 0));
+    BoneIrCallableId self = instance->callable;
+    const BoneIrCallable *own = &ir->callables[self];
+    for (BoneIrCallableId other = 0; other < ir->callable_count; ++other) {
+        const BoneIrCallable *outer = &ir->callables[other];
+        if (other == self || outer->kind != BONE_IR_CALLABLE_LAMBDA || outer->cycle != cycle
+            || outer->lambda_owner != own->lambda_owner || outer->span.start > own->span.start
+            || own->span.end > outer->span.end) continue;
+        allowed = BinaryenBinary(module, BinaryenOrInt32(), allowed,
+            BinaryenBinary(module, BinaryenEqInt64(), get(function, below),
+                constant(function, (int64_t)other + 1)));
+    }
+    push(function, &list, BinaryenIf(module, BinaryenUnary(module, BinaryenEqZInt32(), allowed),
+        fail(function, BONE_INTERPRETER_LOOP_MEASURE_VIOLATION, own->span,
+            "decreases measure did not get smaller"),
+        NULL));
+    push(function, &list, set_cycle_lambda(function, cycle, constant(function, (int64_t)self + 1)));
     push(function, &list, BinaryenIf(module, BinaryenUnary(module, BinaryenWrapInt64(),
             get_cycle_measure(function, cycle, true)),
         set_measure(function, constant(function, (int64_t)cycle),
@@ -3544,6 +3590,7 @@ BoneWasmExpr bone_wasm_lower_function_value(BoneWasmFunction *function) {
     BinaryenIndex result = new_local(function);
     push(function, &list, set(function, result, call));
     push(function, &list, restore_measure(function, caller));
+    push(function, &list, set_cycle_lambda(function, cycle, get(function, below)));
     push(function, &list, get(function, result));
     return sequence(function, &list, I64);
 }

@@ -679,27 +679,17 @@ static bool entry_supported(BoneWasmEmitter *emitter, const BoneIrCallable *call
     return true;
 }
 
-size_t bone_wasm_lambda_cycle(const BoneIr *ir, const BoneIrCallable *lambda) {
-    BoneIrCallableId owner = lambda->lambda_owner;
-    while (owner < ir->callable_count && ir->callables[owner].kind == BONE_IR_CALLABLE_LAMBDA) {
-        owner = ir->callables[owner].lambda_owner;
-    }
-    return owner < ir->callable_count ? ir->callables[owner].cycle : 0;
-}
-
 bool bone_wasm_cycle_tracked(const BoneIr *ir, size_t cycle) {
     if (cycle == 0) return false;
     for (size_t index = 0; index < ir->callable_count; ++index) {
         const BoneIrCallable *callable = &ir->callables[index];
-        if (callable->kind == BONE_IR_CALLABLE_LAMBDA
-            && bone_wasm_lambda_cycle(ir, callable) == cycle) return true;
+        if (callable->kind == BONE_IR_CALLABLE_LAMBDA && callable->cycle == cycle) return true;
     }
     return false;
 }
 
-const char *bone_wasm_cycle_global(char *name, size_t cycle, bool measured) {
-    (void)snprintf(name, BONE_WASM_CYCLE_GLOBAL_LENGTH, "bone.cycle.%zu.%s", cycle,
-        measured ? "measured" : "measure");
+const char *bone_wasm_cycle_global(char *name, size_t cycle, const char *what) {
+    (void)snprintf(name, BONE_WASM_CYCLE_GLOBAL_LENGTH, "bone.cycle.%zu.%s", cycle, what);
     return name;
 }
 
@@ -812,12 +802,16 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
     for (size_t index = 0; index < 7; ++index) {
         (void)bone_wasm_list_push(emitter, &body, resets[index]);
     }
-    /* A run that stopped may have left a cycle's measure set. */
+    /* A run that stopped may have left a cycle's measure or lambda set. */
     for (size_t cycle = 1, last = last_cycle(ir); cycle <= last; ++cycle) {
         if (!bone_wasm_cycle_tracked(ir, cycle)) continue;
         char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
         (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
-            bone_wasm_cycle_global(name, cycle, true), bone_wasm_i64(emitter, 0)));
+            bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_MEASURED),
+            bone_wasm_i64(emitter, 0)));
+        (void)bone_wasm_list_push(emitter, &body, BinaryenGlobalSet(module,
+            bone_wasm_cycle_global(name, cycle, BONE_WASM_CYCLE_LAMBDA),
+            bone_wasm_i64(emitter, 0)));
     }
     /* A data parameter's value comes from the host once the heap is reset. */
     size_t handle = 0;
@@ -948,10 +942,13 @@ static void define_globals(BoneWasmEmitter *emitter, size_t heap_base) {
     for (size_t cycle = 1, last = last_cycle(emitter->ir); cycle <= last; ++cycle) {
         if (!bone_wasm_cycle_tracked(emitter->ir, cycle)) continue;
         char name[BONE_WASM_CYCLE_GLOBAL_LENGTH];
-        (void)BinaryenAddGlobal(module, bone_wasm_cycle_global(name, cycle, true),
-            BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
-        (void)BinaryenAddGlobal(module, bone_wasm_cycle_global(name, cycle, false),
-            BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
+        const char *globals[3] = {
+            BONE_WASM_CYCLE_MEASURED, BONE_WASM_CYCLE_MEASURE, BONE_WASM_CYCLE_LAMBDA,
+        };
+        for (size_t index = 0; index < 3; ++index) {
+            (void)BinaryenAddGlobal(module, bone_wasm_cycle_global(name, cycle, globals[index]),
+                BinaryenTypeInt64(), true, bone_wasm_i64(emitter, 0));
+        }
     }
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         bone_wasm_i64(emitter, (int64_t)heap_base));
