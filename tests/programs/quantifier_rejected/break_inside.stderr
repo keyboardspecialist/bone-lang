@@ -1,2 +1,1 @@
 quantifier_rejected/break_inside.bone:8:39: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
-quantifier_rejected/break_inside.bone:8:39: error[BONE-PARSE-001]: 'break' is only valid inside a loop; found break

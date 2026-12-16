@@ -1644,7 +1644,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "function noisy() -> Bool effects { panic } { return true }\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
         " true if noisy() => 1, true => 2, false => 0 } }\n"));
-    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-010"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-002"));
     CHECK(!has_diagnostic(&compilation, "BONE-EFFECT-002"));
     free_compilation(&compilation);
 
@@ -1652,7 +1652,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "module mutating_guards\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
         " true if { var flag = true\nflag = false\nflag } => 1, true => 2, false => 0 } }\n"));
-    CHECK(has_diagnostic(&compilation, "BONE-EFFECT-010"));
+    CHECK(has_diagnostic(&compilation, "BONE-CONTRACT-002"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,

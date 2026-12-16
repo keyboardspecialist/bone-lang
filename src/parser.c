@@ -3136,6 +3136,9 @@ static bool bone_parser_at_let_pattern(BoneParser *parser) {
 
 static BoneStatementId bone_parser_statement(BoneParser *parser) {
     BoneToken start = bone_parser_current(parser);
+    /* A statement reported here is reported once: a `break` outside a loop
+       is not also BONE-PARSE-001. */
+    bool forbidden = true;
     if (parser->contract_context != BONE_PARSER_CONTRACT_NONE
         && (start.kind == BONE_TOKEN_FAIL || start.kind == BONE_TOKEN_PANIC
             || start.kind == BONE_TOKEN_UNREACHABLE || start.kind == BONE_TOKEN_REQUIRE
@@ -3154,6 +3157,8 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
            function body of its own and clears the flag. */
         bone_parser_error(parser, "BONE-PARSE-022", start,
             "this statement is not allowed in the body of a quantifier");
+    } else {
+        forbidden = false;
     }
     BoneStatement statement = {
         .next = BONE_AST_NONE,
@@ -3350,7 +3355,7 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
         bone_parser_advance(parser);
         statement.kind = is_break ? BONE_STATEMENT_BREAK : BONE_STATEMENT_CONTINUE;
         statement.span = start.span;
-        if (parser->loop_depth == 0) {
+        if (parser->loop_depth == 0 && !forbidden) {
             bone_parser_error(
                 parser,
                 "BONE-PARSE-001",

@@ -416,8 +416,8 @@ by. `count` and `sum` visit every element, in order. `sum` overflow is
 *Settled: the body is pure.* The body of a quantifier is one expression held
 to the rules of a contract predicate: no effects, no assignment, no `var`, no
 `return`, `fail`, `panic`, loops or `break`, no call that takes an `inout`
-argument and no call that can fail (`BONE-PARSE-022`, `BONE-EFFECT-010`,
-`BONE-CONTRACT-002`, `BONE-FAIL-008`). It may read the enclosing variables.
+argument and no call that can fail (`BONE-PARSE-022`, `BONE-CONTRACT-002`,
+`BONE-FAIL-008`). It may read the enclosing variables.
 Quantifiers may be used in ordinary code and in `requires`, `ensures`,
 `fails … when` and refinement predicates.
 

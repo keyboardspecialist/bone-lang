@@ -76,7 +76,7 @@ accept the same files and report the same errors.
   the effects and contracts check, what `bone_ir_lower_scoped` reports:
   values dropped in statement position (`BONE-TYPE-043`) and calls that
   take by `inout` what is not a local place, then
-  `ownership.bone` (`src/ownership.c`, `BONE-OWNERSHIP-001` to `-005`),
+  `ownership.bone` (`src/ownership.c`, `BONE-OWNERSHIP-001` to `-006`),
   then, when both find nothing, `recursion.bone` (`src/ir_recursion.c`,
   `BONE-CONTRACT-006` for recursion).
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
@@ -210,8 +210,8 @@ not part of the predicate it is written in, so the walks do not enter it,
 and the predicates and loops in it are checked on their own. At the end of
 the effect checker, the guard of each arm, then the body of each
 quantifier, not written in another predicate, is walked as a contract
-predicate, and what it may not do is reported as `BONE-EFFECT-010`. When
-the effects check, each contract condition (requires, ensures, the guard
+predicate, and what it may not do is reported with the codes of any
+other predicate. When the effects check, each contract condition (requires, ensures, the guard
 lines of `fails`, a function's `decreases`, a refinement and its error) is
 walked, then each `while` and `loop` outside a predicate: `BONE-CONTRACT-006`
 when it can repeat, has no measure and its function's row lacks `diverge`,

@@ -836,7 +836,7 @@ static void test_affine_ownership(void) {
             "capability Token { function read() -> Int64 effects { pure } }\n"
             "function bad(value: borrow capability Token) -> capability Token "
             "{ return value }\n",
-            "BONE-OWNERSHIP-004"
+            "BONE-OWNERSHIP-006"
         },
         {
             "module invalid_reborrow\n"
@@ -1258,7 +1258,7 @@ static void test_value_semantics_ownership(void) {
             "return match flag { true if consume(token) == 0 => 1, _ => 0 } }\n",
             "BONE-OWNERSHIP-005"},
         {"function bad(token: borrow capability Token) -> Int64 { "
-            "return consume(token) }\n", "BONE-OWNERSHIP-004"},
+            "return consume(token) }\n", "BONE-OWNERSHIP-006"},
         {"function bad() -> Int64 { var pair = (1, 2)\nswap(inout pair.0, inout pair.0)\n"
             "return pair.0 }\n", "BONE-OWNERSHIP-002"},
     };

@@ -958,13 +958,13 @@ static void test_quantifiers_and_for_loops(void) {
         "}\n"
         "function f(c: capability Console, xs: List<Text>) -> Bool "
         "effects { console.write<c> } { return all x in xs { c.write(x) } }\n",
-        "BONE-EFFECT-010") != 0);
+        "BONE-CONTRACT-002") != 0);
     CHECK(prelude_code_count(
         "module inout_call\n"
         "function g(xs: inout List<Int64>) -> Bool effects { pure } { return true }\n"
         "function f(xs: List<Int64>) -> Bool effects { pure } "
         "{ var ys = xs\nreturn any x in xs { g(inout ys) } }\n",
-        "BONE-EFFECT-010") != 0);
+        "BONE-CONTRACT-002") != 0);
     /* `old(...)` cannot read a name the quantifier binds. */
     CHECK(prelude_code_count(
         "module old_bound\n"
