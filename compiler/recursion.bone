@@ -13,10 +13,11 @@ use types.Ty
 // whose implementation is known, every implementation of a method called
 // through a type parameter, a capability operation with a body and every
 // operation that implements an interface's, a function named as a value,
-// and, from a call through a function value that is not an open callback,
-// every function named as a value anywhere and every function that contains
-// a lambda. A lambda's body belongs to the
-// callable it is written in. Every callable on a cycle needs `decreases` or
+// and, from a call through a function value that is neither a name known to
+// hold a lambda nor an open callback, every function named as a value
+// anywhere and every function that contains a lambda, whose type matches
+// the type of the value called. A lambda's body belongs to the callable it
+// is written in. Every callable on a cycle needs `decreases` or
 // the `diverge` effect, unless the cycle recurses only on parts of one
 // parameter of each callable, or a contract calls into the cycle: then a
 // measure does not do.
@@ -54,6 +55,15 @@ record Callable {
     requirement: Int64,
 }
 
+/// A function a call through a function value may run: one named as a
+/// value, or the function that contains a lambda, with the type of that
+/// value.
+record Holder { callable: Int64, ty: Ty }
+
+/// A call through a function value whose calls the graph does not have,
+/// made by `from`, of a value of type `ty`.
+record ValueCall { from: Int64, ty: Ty, contract: Bool }
+
 /// An edge of the call graph: the call, written in source, when its
 /// arguments can be inspected, and whether a contract makes it.
 record CallEdge { from: Int64, to: Int64, call: Option<Expr>, source: Int64, contract: Bool }
@@ -75,8 +85,8 @@ record Graph {
     initializers: Map<Int64, Expr>,
     rows: Rows,
     edges: List<CallEdge>,
-    named: Map<Int64, ()>,
-    calls_value: Bool,
+    holders: List<Holder>,
+    value_calls: List<ValueCall>,
     from: Int64,
     contract: Bool,
 }
@@ -651,10 +661,25 @@ function known_callback(c: Checker, g: Graph, value: Expr) -> Bool effects { pur
     return expression is lambda(_, _, _, _, _) || named_function(c, g, expression) >= 0
 }
 
-/// Whether a direct call passes, for a parameter whose type's row is the
-/// callee's row parameter, a value whose calls the graph does not have.
-function passes_unknown_value(c: Checker, g: Graph, callee: Int64, arguments: List<Argument>) -> Bool effects { pure } {
+/// Whether a name is known to hold a lambda (`known_lambda`): a `let` bound
+/// to a lambda, or a name a lambda captures from one.
+function known_lambda(c: Checker, g: Graph, callee: Expr) -> Bool effects { pure } {
+    let name(span) = bare(callee) else { return false }
+    var local = local_of(target_at(c, span))
+    for _ in 0 .. length(c.resolution.locals) {
+        if local < 0 || c.resolution.locals[local].kind != LocalKind.capture { break }
+        local = c.resolution.locals[local].copies
+    }
+    let some(initializer) = get(g.initializers, local) else { return false }
+    return bare(initializer) is lambda(_, _, _, _, _)
+}
+
+/// The types of the values a direct call passes, for parameters whose
+/// type's row is the callee's row parameter, whose calls the graph does not
+/// have.
+function passes_unknown_value(c: Checker, g: Graph, callee: Int64, arguments: List<Argument>) -> List<Ty> effects { pure } {
     let target = g.callables[callee]
+    var found: List<Ty> = []
     var index = 0
     for argument in arguments {
         let at = index
@@ -662,9 +687,87 @@ function passes_unknown_value(c: Checker, g: Graph, callee: Int64, arguments: Li
         if at >= target.parameter_count { continue }
         let local = target.inputs[at]
         if local < 0 || local >= length(c.locals) { continue }
-        if open_row(c, g, c.locals[local], callee) && !known_callback(c, g, argument.value) { return true }
+        if open_row(c, g, c.locals[local], callee) && !known_callback(c, g, argument.value) {
+            found += [type_at(c, key_of(c, argument.value))]
+        }
     }
-    return false
+    return found
+}
+
+/// The parameters, their modes and the result of a function type: a
+/// signature, or a function's or a lambda's own type (`signature_of`).
+function signature_parts(c: Checker, ty: Ty) -> Option<(List<Ty>, List<Mode>, Ty)> effects { pure } {
+    return match ty {
+        signature(parameters, modes, result, _, _) => Option.some((parameters, modes, result))
+        function_value(declaration) => {
+            if declaration < 0 || declaration >= length(c.entries) { return Option.none }
+            let source = c.entries[declaration].declared.source
+            var types: List<Ty> = []
+            var modes: List<Mode> = []
+            for parameter in function_of(c, declaration).parameters {
+                types += [match get(c.local_at, (source, parameter.name.start)) {
+                    some(local) => c.locals[local]
+                    none => Ty.unknown
+                }]
+                modes += [parameter.mode]
+            }
+            Option.some((types, modes, c.definitions[declaration]))
+        }
+        _ => Option.none
+    }
+}
+
+/// Whether a type matches any type: a type parameter, `Self` or `Never`.
+function matches_any(ty: Ty) -> Bool effects { pure } {
+    return match ty {
+        parameter(_, _) | self_type(_) | never | unknown | error => true
+        _ => false
+    }
+}
+
+/// Whether a value of one type may hold a function of the other
+/// (`types_match`, specification, Recursion): a type parameter, `Self` and
+/// `Never` match any type; two function types match when they have as many
+/// parameters, with the same modes, and their parameter and result types
+/// match; other types match when they have the same constructor and their
+/// arguments match. Effect rows are not compared.
+function types_match(left: Ty, right: Ty) -> Bool effects { pure } {
+    if left == right || matches_any(left) || matches_any(right) { return true }
+    match left {
+        signature(parameters, modes, result, _, _) => {
+            let signature(others, other_modes, other_result, _, _) = right else { return false }
+            if length(parameters) != length(others) { return false }
+            for index in 0 .. length(parameters) {
+                if modes[index] != other_modes[index] || !types_match(parameters[index], others[index]) { return false }
+            }
+            return types_match(result, other_result)
+        }
+        applied(declaration, arguments) => {
+            let applied(other, others) = right else { return false }
+            if declaration != other || length(arguments) != length(others) { return false }
+            for index in 0 .. length(arguments) {
+                if !types_match(arguments[index], others[index]) { return false }
+            }
+            return true
+        }
+        tuple(elements) => {
+            let tuple(others) = right else { return false }
+            if length(elements) != length(others) { return false }
+            for index in 0 .. length(elements) {
+                if !types_match(elements[index], others[index]) { return false }
+            }
+            return true
+        }
+        _ => { return false }
+    }
+}
+
+/// types_match for the type of a value called and of a holder, which may
+/// be a function's or a lambda's own type.
+function values_match(c: Checker, called: Ty, held: Ty) -> Bool effects { pure } {
+    let some((parameters, modes, result)) = signature_parts(c, called) else { return false }
+    let some((others, other_modes, other_result)) = signature_parts(c, held) else { return false }
+    return types_match(Ty.signature(parameters, modes, result, [], -1), Ty.signature(others, other_modes, other_result, [], -1))
 }
 
 /// The function a direct call calls, or -1.
@@ -695,15 +798,15 @@ function self_method(g: Graph, requirement: Int64) -> Int64 effects { pure } {
 }
 
 function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { pure } {
-    // A call through a function value may run a lambda, so it may call the
-    // function that contains one.
+    // A call through a function value of a matching type may run a lambda,
+    // so it may call the function that contains one.
     if expression is lambda(_, _, _, _, _) {
-        g.named[g.from] = ()
+        g.holders += [Holder { callable = g.from, ty = type_at(c, key_of(c, expression)) }]
         return
     }
     let named = named_function(c, g, expression)
     if named >= 0 {
-        g.named[named] = ()
+        g.holders += [Holder { callable = named, ty = type_at(c, key_of(c, expression)) }]
         add_call_edge(inout g, named, Option.none, c.source)
         return
     }
@@ -713,9 +816,17 @@ function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { p
     if shape.kind == 0 {
         let target = called_function(c, g, callee)
         add_call_edge(inout g, target, Option.some(expression), c.source)
-        if target >= 0 && passes_unknown_value(c, g, target, arguments) { g.calls_value = true }
+        if target >= 0 {
+            for ty in passes_unknown_value(c, g, target, arguments) {
+                g.value_calls += [ValueCall { from = g.from, ty, contract = g.contract }]
+            }
+        }
     } else if shape.kind == 1 {
-        if !open_row(c, g, type_at(c, key_of(c, callee)), g.from) { g.calls_value = true }
+        // A lambda the name is known to hold: its edges are this callable's
+        // already.
+        if known_lambda(c, g, callee) { return }
+        let ty = type_at(c, key_of(c, callee))
+        if !open_row(c, g, ty, g.from) { g.value_calls += [ValueCall { from = g.from, ty, contract = g.contract }] }
     } else if shape.kind == 2 {
         let operation(capability_id, index) = type_at(c, key_of(c, callee)) else { return }
         let some(operation) = get(g.members, (capability_id, index)) else { return }
@@ -1365,7 +1476,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
     }
     var g = Graph {
         callables, items, members, evidence = evidence_of(c, members), implementers, initializers = [:], rows,
-        edges = [], named = [:], calls_value = false, from = 0, contract = false,
+        edges = [], holders = [], value_calls = [], from = 0, contract = false,
     }
     // What the bodies, lambdas included, and the contracts reach.
     var bodies: List<Reach> = []
@@ -1388,10 +1499,8 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         contracts += [clauses]
     }
     g.initializers = initializers
-    var calls_value: List<Bool> = []
     for index in 0 .. length(callables) {
         g.from = index
-        g.calls_value = false
         g.contract = false
         c.source = callables[index].source
         for expression in bodies[index].expressions { collect(c, inout g, expression) }
@@ -1401,14 +1510,23 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             for expression in clause_reach.expressions { collect(c, inout g, expression) }
         }
         g.contract = false
-        calls_value += [g.calls_value]
     }
-    for index in 0 .. length(callables) {
-        if !calls_value[index] { continue }
-        g.from = index
-        let named = g.named
-        for (target, _) in named { add_call_edge(inout g, target, Option.none, callables[index].source) }
+    // The value calls were recorded callable by callable.
+    let value_calls = g.value_calls
+    let holders = g.holders
+    var linked: Map<(Int64, Bool), ()> = [:]
+    for index in 0 .. length(value_calls) {
+        let call = value_calls[index]
+        if index == 0 || value_calls[index - 1].from != call.from { linked = [:] }
+        g.from = call.from
+        g.contract = call.contract
+        for holder in holders {
+            if get(linked, (holder.callable, call.contract)) is some(_) || !values_match(c, call.ty, holder.ty) { continue }
+            linked[(holder.callable, call.contract)] = ()
+            add_call_edge(inout g, holder.callable, Option.none, callables[call.from].source)
+        }
     }
+    g.contract = false
     var outgoing: List<List<Int64>> = []
     for _ in callables { outgoing += [[]] }
     for edge in g.edges { outgoing[edge.from] += [edge.to] }

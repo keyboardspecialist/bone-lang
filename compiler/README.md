@@ -259,10 +259,13 @@ operation bound to one; moves are tracked per body, the places a call
 takes per call, loops are walked again until the moved locals settle, and
 the first error ends the phase. `recursion.bone` builds the call graph of
 `src/ir_recursion.c` over every callable, the prelude's included, in the C
-order: direct calls, function values (a call through one reaches every
-function named as a value and every function that contains a lambda; a
-name a lambda captures counts as the `let` it copies when it is passed as
-an open callback), operations through interfaces,
+order: direct calls, function values (a call through a name known to hold
+a lambda adds no edge, the lambda's being its function's; any other call
+through one that is not an open callback reaches every function named as a
+value and every function that contains a lambda whose type matches the
+value's, with type parameters, `Self` and `Never` matching any type and
+rows not compared; a name a lambda captures counts as the `let` it copies),
+operations through interfaces,
 methods through their implementation, through `Self` in a trait's clauses
 or through a type parameter (every implementation a call or a generic
 call's type argument selects, for which the type checker now records the
@@ -285,9 +288,9 @@ order: 962 of 962 units the C compiler accepts are accepted alike, and 48
 of 48 units it rejects are rejected alike, 11 of them for recursion. The
 corpus had few of these errors, so `tests/programs/ownership_rejected`
 holds 19 programs with dropped values and each ownership error, and
-`tests/programs/recursion_graph_rejected` 8 with recursion through
-separate cycles, contracts, methods, function values, lambdas, trait
-clauses and helpers, and a cycle whose search reaches the limit. The other
+`tests/programs/recursion_graph_rejected` 9 with recursion through
+separate cycles, contracts, methods, function values, lambdas, names known
+to hold a lambda, trait clauses and helpers, and a cycle whose search reaches the limit. The other
 comparisons still hold (3867 of 3867 units accepted alike, 2611 of 2611
 rejected alike, 182634 expressions and 19558 locals in 461 packages). With a Release build on macOS x86-64, checking this package
 with `--ownership` takes 1.54 s in WebAssembly, against 1.30 s with

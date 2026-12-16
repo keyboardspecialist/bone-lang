@@ -23,11 +23,18 @@
       "stderr": "recursion_graph_rejected/helpers.bone:14:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/helpers.bone:20:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/helpers.bone:27:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
     },
     {
+      "name": "known_lambda",
+      "program": "known_lambda.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "recursion_graph_rejected/known_lambda.bone:6:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\nrecursion_graph_rejected/known_lambda.bone:18:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    },
+    {
       "name": "lambda_values",
       "program": "lambda_values.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "recursion_graph_rejected/lambda_values.bone:10:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+      "stderr": "recursion_graph_rejected/lambda_values.bone:11:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
     },
     {
       "name": "methods",

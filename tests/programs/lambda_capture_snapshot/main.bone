@@ -8,7 +8,7 @@ function holder(items: List<Int64>) -> Holder effects { pure } {
     return Holder { get = function() -> List<Int64> { items } }
 }
 
-function bump(values: inout List<Int64>) -> Int64 effects { diverge } {
+function bump(values: inout List<Int64>) -> Int64 effects { pure } {
     let snapshot = function() -> Int64 { length(values) }
     values = values + [9]
     return snapshot()
@@ -16,7 +16,7 @@ function bump(values: inout List<Int64>) -> Int64 effects { diverge } {
 
 @entry
 public function main(console: capability Console) -> Int64
-effects { console.write<console>, diverge } {
+effects { console.write<console> } {
     var factor = 3
     let times = function(x: Int64) -> Int64 { x * factor }
     factor = 10

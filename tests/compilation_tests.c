@@ -1599,7 +1599,7 @@ static void test_lambdas(void) {
         "    var base = 1\n"
         "    let f = function(x: Int64) -> Int64 { x + base }\n"
         "    base = 100\n"
-        "    return apply(f, 1)\n"
+        "    return f(1)\n"
         "}\n"
         "test \"captured\" scaled(3)(2) == 6\n"
         "test \"snapshot\" snapshot() == 2\n"
