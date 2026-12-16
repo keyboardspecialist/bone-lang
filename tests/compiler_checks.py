@@ -92,8 +92,11 @@ def in_bone(program, root, option, units):
     """The sections the compiler prints for units below root, and the time
     the run takes."""
     start = time.monotonic()
-    output = program.run(["--dir=source=" + root, "--dir=prelude=" + os.path.join(ROOT, "src")],
-                         [option] + units)
+    # The compiler takes a directory to write modules to, which checking
+    # leaves empty.
+    with tempfile.TemporaryDirectory(prefix="bone-compiler-out-") as out:
+        output = program.run(["--dir=source=" + root, "--dir=prelude=" + os.path.join(ROOT, "src"),
+                              "--dir=out=" + out], [option] + units)
     return sections(output), time.monotonic() - start
 
 
