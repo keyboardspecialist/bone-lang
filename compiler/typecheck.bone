@@ -166,6 +166,9 @@ record Checker {
     /// The method calls, with the trait or the implementation and the
     /// method whose effects they perform.
     method_targets: Map<(Int64, Int64, Int64), (Int64, Int64)>,
+    /// The calls of a generic function whose type arguments are known, with
+    /// the function and those arguments (`call_instantiations`).
+    call_arguments: Map<(Int64, Int64, Int64), (Int64, List<Ty>)>,
     /// The function values given where a function type is expected: the
     /// source and start of the value, its type and the type expected.
     coercions: List<(Int64, Int64, Ty, Ty)>,
@@ -602,6 +605,7 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         constructions = [:],
         method_calls = [:],
         method_targets = [:],
+        call_arguments = [:],
         coercions = [],
         loop_facts = [:],
     }

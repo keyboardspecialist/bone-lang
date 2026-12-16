@@ -328,6 +328,7 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         if generic_count != 0 {
             result = substitute(result, target, generic_arguments)
             if !explicit && !arguments_are_data(inout c, generic_arguments, call_start) { result = Ty.error }
+            c.call_arguments[key] = (target, generic_arguments)
         }
     }
     return if unknown_authority { Ty.error } else { result }

@@ -422,42 +422,38 @@ def from_lowering(diagnostic):
 def ownership_in_c(output):
     """The errors IR lowering reports for a unit, from the output of `bone
     check --diagnostic-format=json`: None when an earlier phase rejects it,
-    else the dropped values and ownership errors in order, and whether
-    recursion errors follow them."""
+    else the dropped values, ownership and recursion errors in order."""
     data = json.loads(output.decode().splitlines()[0])
     if isinstance(data, dict):
         return None
     errors = [d for d in data if d["severity"] == "error"]
     if not all(from_lowering(d) for d in errors):
         return None
-    return ([resolver.describe(d) for d in errors if d["code"] != "BONE-CONTRACT-006"],
-            any(d["code"] == "BONE-CONTRACT-006" for d in errors))
+    return [resolver.describe(d) for d in errors]
 
 
 def compare_ownership(label, kind, units, bone, c):
-    """Compares the dropped values and ownership errors of the Bone front
-    end with the C compiler's on units whose contracts check: the same
-    errors in order. Recursion is not ported; on units the C compiler
-    rejects for it, the Bone front end must report nothing."""
+    """Compares the dropped values, ownership and recursion errors of the
+    Bone front end with the C compiler's on units whose contracts check:
+    the same errors in order."""
     failures = []
     counts = collections.Counter()
     for unit in units:
-        expected = c[unit].get("ownership")
-        if expected is None:
+        errors = c[unit].get("ownership")
+        if errors is None:
             continue
-        errors, recursive = expected
         found = bone.get(unit, {}).get("ownership")
         counts["checked"] += 1
         counts["rejected"] += bool(errors)
-        counts["recursive"] += recursive
         if found != errors:
             failures.append(f"{label} {unit}: ownership\n  C: {errors!r:.3000}\n  Bone: {found!r:.3000}")
         elif errors:
             counts["rejected alike"] += 1
+            counts["recursion alike"] += any("BONE-CONTRACT-006" in error for error in errors)
         else:
             counts["accepted alike"] += 1
     print(f"{label} {kind}: {counts['checked']} units whose contracts check, "
-          f"{counts['accepted alike']}/{counts['checked'] - counts['rejected']} accepted alike "
-          f"({counts['recursive']} rejected for recursion only), "
-          f"{counts['rejected alike']}/{counts['rejected']} rejected alike")
+          f"{counts['accepted alike']}/{counts['checked'] - counts['rejected']} accepted alike, "
+          f"{counts['rejected alike']}/{counts['rejected']} rejected alike "
+          f"({counts['recursion alike']} for recursion)")
     return failures, counts

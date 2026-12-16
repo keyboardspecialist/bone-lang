@@ -298,6 +298,7 @@ public function check_lowering(build: Build, resolution: Resolution) -> (Typed, 
     var found = w.dropped
     if length(w.invalid) != 0 { return (typed_of(c), effected, found + w.invalid) }
     found += analyze_ownership(inout c, rows)
+    if length(found) == 0 { found = check_recursion(inout c, rows) }
     return (typed_of(c), effected, found)
 }
 
