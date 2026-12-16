@@ -426,7 +426,7 @@ function collect(r: inout Resolver) -> () effects { pure } {
             index += 1
             if kind == DeclarationKind.test_ {
                 let value = text_value(source, name_span)
-                if any(scope, label) in tests { scope == r.scopes[file] && label == value } {
+                if any (scope, label) in tests { scope == r.scopes[file] && label == value } {
                     report(inout r, file, name_span.start, "BONE-RESOLVE-001", "duplicate test label in module")
                 }
                 tests += [(r.scopes[file], value)]

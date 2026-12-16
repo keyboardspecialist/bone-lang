@@ -141,7 +141,7 @@ effects { filesystem.read<source>, fails<Text> }
 /// the files of a dependency in a directory of the package that depends on
 /// it without a manifest of its own, is an error.
 function add_path(gathered: inout Gathered, path: Text, package: Int64) -> () effects { fails<Text> } {
-    if any(known, _) in gathered.paths { known == path } { fail "duplicate source file identity: '" + path + "'" }
+    if any (known, _) in gathered.paths { known == path } { fail "duplicate source file identity: '" + path + "'" }
     gathered.paths += [(path, package)]
 }
 
@@ -202,7 +202,7 @@ decreases { budget }
                 fail at + "expected 'dependency NAME = \"PATH\"'"
             }
             let some((name, relative)) = parsed else { continue }
-            if any(other, _) in gathered.packages[unit].dependencies { other == name } {
+            if any (other, _) in gathered.packages[unit].dependencies { other == name } {
                 fail at + "dependency '" + name + "' is declared twice"
             }
             let some(target) = joined(directory, relative) else {

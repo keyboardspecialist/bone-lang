@@ -1,6 +1,6 @@
 module programs.ownership_rejected.moved_in_one_branch
 
-function take(console: capability Console) -> () effects { pure } { }
+function take(console: capability Console) -> () effects { pure } {}
 
 // A capability moved on one path is moved after the paths join.
 @entry

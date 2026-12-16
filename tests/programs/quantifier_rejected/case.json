@@ -178,7 +178,7 @@
       "program": "source_is_a_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_tuple.bone:5:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
+      "stderr": "quantifier_rejected/source_is_a_tuple.bone:5:22: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
     },
     {
       "name": "source_is_an_integer",

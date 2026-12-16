@@ -326,8 +326,8 @@ function declared_rows(c: Checker, e: inout EffectState, item_order: List<Int64>
                 effect_error(inout e, name_start, "BONE-EFFECT-008", if output_use {
                     "an effect parameter cannot occur in a result type"
                 } else {
-                        "an effect parameter must be determined by a callback parameter"
-                    })
+                    "an effect parameter must be determined by a callback parameter"
+                })
             }
         }
         if c.entries[index].declared.exported && !has_effect_clause(declared) {

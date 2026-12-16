@@ -36,5 +36,5 @@ public function main(console: capability Console) -> () effects { console.write<
     let tree = Tree.sum(1, Tree.negated(2, Tree.leaf(3)), Tree.grouped(4, [Tree.leaf(5)]))
     let simple = Tree.negated(6, Tree.sum(7, Tree.leaf(8), Tree.leaf(9)))
     console.write(to_text(position(tree)) + " " + to_text(depth(tree)) + " "
-    + to_text(position(simple)) + " " + to_text(depth(simple)) + "\n")
+        + to_text(position(simple)) + " " + to_text(depth(simple)) + "\n")
 }

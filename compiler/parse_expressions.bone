@@ -587,8 +587,8 @@ decreases { deepest() - d }
             report_current(inout p, "BONE-PARSE-029", if is_map {
                 "expected ':' and a value after the key of a map entry"
             } else {
-                    "a list element cannot be followed by ':'; a map gives every entry as 'key: value'"
-                })
+                "a list element cannot be followed by ':'; a map gives every entry as 'key: value'"
+            })
         }
         if pair {
             advance(inout p)
@@ -601,8 +601,8 @@ decreases { deepest() - d }
         if !expect(inout p, Kind.comma, if is_map {
             "expected ',' or ']' after a map entry"
         } else {
-                "expected ',' or ']' after a list element"
-            }) {
+            "expected ',' or ']' after a list element"
+        }) {
             return Expr.error(Span { start = opening.start, end = current(p).start })
         }
         if accept(inout p, Kind.right_bracket) { break }

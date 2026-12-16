@@ -61,7 +61,7 @@ takes one program argument, given after `--`, as a value of its type
   ```bone
   function tally(words: List<Text>) -> Map<Text, Int64>
   effects { pure }
-  ensures { sum(_, n) in result { n } == length(words) }
+  ensures { sum (_, n) in result { n } == length(words) }
   {
       var counts: Map<Text, Int64> = [:]
       for word in words {

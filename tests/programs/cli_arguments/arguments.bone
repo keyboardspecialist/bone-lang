@@ -6,8 +6,8 @@ effects { pure } {
     if get(arguments, -1) == Option.none
         && get(arguments, 99) == Option.none
         && get(arguments, 0) == Option.some("first") {
-        return length(arguments)
-    } else {
+            return length(arguments)
+        } else {
         return 100
     }
 }

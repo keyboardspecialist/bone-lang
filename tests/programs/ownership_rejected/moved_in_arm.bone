@@ -1,6 +1,6 @@
 module programs.ownership_rejected.moved_in_arm
 
-function take(console: capability Console) -> () effects { pure } { }
+function take(console: capability Console) -> () effects { pure } {}
 
 // A capability moved in one arm is moved after the match.
 @entry
