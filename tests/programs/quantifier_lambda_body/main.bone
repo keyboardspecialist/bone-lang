@@ -5,7 +5,7 @@ module programs.quantifier_lambda_body
 // written there.
 @entry
 public function launch(console: capability Console) -> ()
-effects { console.write<console> }
+effects { console.write<console>, diverge }
 {
     let xs = [3, 1, 4, 1, -1, 5]
     let total = sum x in xs {
