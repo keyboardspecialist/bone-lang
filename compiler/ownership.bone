@@ -1,0 +1,1145 @@
+module typecheck
+
+use lexer.{Diagnostic, Kind}
+use load.Located
+use resolved.{DeclarationKind, LocalKind, Target}
+use syntax.{Arm, Block, Expr, FieldValue, Mode, Parameter, Pattern, Span, Statement}
+use types.{Ty, nominal_declaration}
+
+// The checks of `src/ownership.c`, run on a build whose types and effects
+// check. Data is copied; capabilities, the values that hold one in a field,
+// and operations bound to a capability are move-only, so a local holding
+// one cannot be used once it was moved. And the places one call takes by
+// `inout` or `borrow` must be local places that do not overlap. The C
+// checker stops at its first error, and so does this one.
+
+/// A step from a place to a part of it: a field of a record, an element
+/// of a tuple, an element of a list or a map (`base[index]`), or the
+/// underlying value of a distinct or refined value.
+enum Step { field(name: Text), ordinal(position: Int64), element, value_of }
+
+/// A place a call takes: a local and the steps from it.
+record Loan { local: Int64, steps: List<Step>, mode: Mode }
+
+/// The ways out of the innermost loop: the locals moved where it breaks
+/// and where it goes on to its next pass, and where its condition is false.
+record Exits {
+    broken: Map<Int64, ()>,
+    has_break: Bool,
+    back: Map<Int64, ()>,
+    has_back: Bool,
+    leaving: Map<Int64, ()>,
+    has_exit: Bool,
+}
+
+/// The state of the analysis of one body.
+record Own {
+    /// The declaration whose locals are tracked: the function, lambda or
+    /// test, or the capability, trait or implementation of a member.
+    owner: Int64,
+    /// How many locals the owner has, which bounds the passes over a loop.
+    local_count: Int64,
+    /// The locals of the owner that may have been moved.
+    moved: Map<Int64, ()>,
+    reachable: Bool,
+    /// The places taken by the calls being analyzed; those from call_loans
+    /// on are the call's whose arguments are being analyzed.
+    loans: List<Loan>,
+    call_loans: Int64,
+    exits: List<Exits>,
+    /// Whether errors are kept: not while a loop settles.
+    quiet: Bool,
+    failed: Bool,
+    found: List<Located>,
+    /// The declarations whose values are move-only, by declaration.
+    move_only: List<Bool>,
+    rows: Rows,
+    source: Int64,
+}
+
+function own_error(o: inout Own, start: Int64, code: Text, message: Text) -> () effects { pure } {
+    if o.failed { return }
+    o.failed = true
+    if !o.quiet { o.found += [Located { source = o.source, diagnostic = Diagnostic { code, start, message } }] }
+}
+
+function union(left: Map<Int64, ()>, right: Map<Int64, ()>) -> Map<Int64, ()> effects { pure } {
+    var joined = left
+    for (local, _) in right { joined[local] = () }
+    return joined
+}
+
+function same_set(left: Map<Int64, ()>, right: Map<Int64, ()>) -> Bool effects { pure } {
+    return length(left) == length(right) && all (local, _) in left { get(right, local) is some(_) }
+}
+
+// Which values are move-only.
+
+/// The declarations whose values are move-only: capabilities, and the
+/// records, enums, distinct and refined types that hold one in a field
+/// declared with such a type; the least fixed point, so that a recursive
+/// type is decided by its other members.
+function move_only_declarations(c: inout Checker) -> List<Bool> effects { pure } {
+    let count = length(c.entries)
+    var parts: List<List<Ty>> = []
+    for index in 0 .. count {
+        var types: List<Ty> = []
+        let entry = c.entries[index]
+        if !entry.declared.lambda {
+            let source = entry.declared.source
+            match entry.tree.item {
+                record_item(_, _, fields) => {
+                    for field in fields { types += [written_in(inout c, source, field.written)] }
+                }
+                enum_item(_, _, variants) => {
+                    for variant in variants {
+                        for field in payload_of(variant) { types += [written_in(inout c, source, field.written)] }
+                    }
+                }
+                type_item(_, _, _) => { types = [c.representations[index]] }
+                _ => ()
+            }
+        }
+        parts += [types]
+    }
+    var move_only: List<Bool> = []
+    for _ in 0 .. count { move_only += [false] }
+    var changed = true
+    var rounds = 0
+    while changed && rounds <= count decreases { count + 1 - rounds } {
+        rounds += 1
+        changed = false
+        for index in 0 .. count {
+            if move_only[index] { continue }
+            let entry = c.entries[index]
+            let held = match kind_of(c, index) {
+                record_ | enum_ | type_ => any part in parts[index] { type_move_only(move_only, part, 0) }
+                capability_ => true
+                _ => false
+            }
+            if held && !entry.declared.lambda {
+                move_only[index] = true
+                changed = true
+            }
+        }
+    }
+    return move_only
+}
+
+/// Whether a value of the type is move-only, given which declarations
+/// are. A type parameter stands for data, so a generic type is judged by
+/// its declared fields alone; a function value is data unless it is bound
+/// to a capability, which is a fact about the value (see moves_value).
+function type_move_only(move_only: List<Bool>, ty: Ty, depth: Int64) -> Bool effects { pure } {
+    if depth >= 64 { return true }
+    return match ty {
+        int64 | boolean | text | unit | never | parameter(_, _) | self_type(_) => false
+        function_value(_) | signature(_, _, _, _, _) | operation(_, _) => false
+        tuple(elements) => any element in elements { type_move_only(move_only, element, depth + 1) }
+        nominal(declaration) | applied(declaration, _) => move_only[declaration]
+        _ => true
+    }
+}
+
+/// Whether reading the value of the expression moves it: its type is
+/// move-only, or it is an operation bound to a capability.
+function moves_value(c: Checker, o: Own, expression: Expr) -> Bool effects { pure } {
+    let key = key_of(c, expression)
+    if type_move_only(o.move_only, type_at(c, key), 0) { return true }
+    return match origin_at(c, key, false) {
+        some(roots) => length(roots) != 0
+        none => false
+    }
+}
+
+// Places.
+
+/// Whether a field expression selects a part of its base: a field of a
+/// record, an element of a tuple, or the underlying value of a distinct
+/// or refined value.
+function projects(c: Checker, expression: Expr) -> Bool effects { pure } {
+    return get(c.value_reads, key_of(c, expression)) is some(_)
+}
+
+/// The step a projection takes.
+function step_of(c: Checker, expression: Expr) -> Step effects { pure } {
+    return match expression {
+        index(_, _, _) => Step.element
+        field(_, base, name) => match get(c.value_reads, key_of(c, expression)) {
+            some(read) => {
+                if !read { return Step.value_of }
+                if type_at(c, key_of(c, base)) is tuple(_) {
+                    let some(position) = field_ordinal(c, name) else { return Step.element }
+                    Step.ordinal(position)
+                } else {
+                    Step.field(text_of(c, name))
+                }
+            }
+            none => Step.element
+        }
+        parenthesized(_, inner) => step_of(c, inner)
+        _ => Step.element
+    }
+}
+
+/// The local a chain of projections starts at, and the steps from it in
+/// order, or none when it starts at a value that is not a local (a
+/// temporary) or the expression is no place.
+function place_of(c: Checker, expression: Expr) -> Option<(Int64, List<Step>)> effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => place_of(c, inner)
+        name(span) => match target_at(c, span) {
+            local(local) => Option.some((local, []))
+            _ => Option.none
+        }
+        index(_, base, _) => match place_of(c, base) {
+            some((local, steps)) => Option.some((local, steps + [Step.element]))
+            none => Option.none
+        }
+        field(_, base, _) => {
+            if !projects(c, expression) { return Option.none }
+            match place_of(c, base) {
+                some((local, steps)) => Option.some((local, steps + [step_of(c, expression)]))
+                none => Option.none
+            }
+        }
+        _ => Option.none
+    }
+}
+
+/// Whether the expression is a place: a local, or a projection.
+function is_place(c: Checker, expression: Expr) -> Bool effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => is_place(c, inner)
+        name(span) => target_at(c, span) is local(_)
+        index(_, _, _) => true
+        field(_, _, _) => projects(c, expression)
+        _ => false
+    }
+}
+
+/// The span of the expression a chain of projections starts at.
+function root_span(c: Checker, expression: Expr) -> Span effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => root_span(c, inner)
+        index(_, base, _) => root_span(c, base)
+        field(_, base, _) => if projects(c, expression) { root_span(c, base) } else { c_span(expression) }
+        _ => c_span(expression)
+    }
+}
+
+function prefix_of(prefix: List<Step>, path: List<Step>) -> Bool effects { pure } {
+    if length(prefix) > length(path) { return false }
+    for index in 0 .. length(prefix) {
+        if prefix[index] != path[index] { return false }
+    }
+    return true
+}
+
+function overlaps(local: Int64, steps: List<Step>, loan: Loan) -> Bool effects { pure } {
+    return local == loan.local && (prefix_of(steps, loan.steps) || prefix_of(loan.steps, steps))
+}
+
+/// Whether the place overlaps one a call being evaluated takes.
+function loaned(o: Own, local: Int64, steps: List<Step>) -> Bool effects { pure } {
+    return any loan in o.loans { overlaps(local, steps, loan) }
+}
+
+function is_moved(c: Checker, o: Own, local: Int64) -> Bool effects { pure } {
+    return c.resolution.locals[local].owner == o.owner && get(o.moved, local) is some(_)
+}
+
+function set_moved(c: Checker, o: inout Own, local: Int64, moved: Bool) -> () effects { pure } {
+    if c.resolution.locals[local].owner != o.owner { return }
+    if moved { o.moved[local] = () } else if get(o.moved, local) is some(_) { o.moved = remove(o.moved, local) }
+}
+
+function used_after_move(c: Checker, o: inout Own, local: Int64, start: Int64) -> () effects { pure } {
+    own_error(inout o, start, "BONE-OWNERSHIP-001", "'" + c.resolution.locals[local].name + "' is used after it was moved")
+}
+
+/// Whether a local may be written: a `var`, or an `inout` parameter.
+function writable(c: Checker, local: Int64) -> Bool effects { pure } {
+    let entry = c.resolution.locals[local]
+    return (entry.kind == LocalKind.binding && entry.mode == Mode.owned && entry.mutable)
+        || (entry.kind == LocalKind.parameter && entry.mode == Mode.exclusive)
+}
+
+/// The place a call takes by `inout` or `borrow` (`begin_loan`).
+function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> () effects { pure } {
+    if o.failed { return }
+    let start = c_start(expression)
+    let some((local, steps)) = place_of(c, expression) else {
+        own_error(inout o, start, "BONE-OWNERSHIP-004", "borrowed arguments must be local field places")
+        return
+    }
+    if is_moved(c, o, local) {
+        used_after_move(c, inout o, local, start)
+        return
+    }
+    if any step in steps { step is element } {
+        own_error(inout o, start, "BONE-OWNERSHIP-004", if mode == Mode.exclusive {
+            "an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards"
+        } else {
+            "an element of a list or map cannot be borrowed: pass it by value"
+        })
+        return
+    }
+    let root = c.resolution.locals[local]
+    if (root.mode == Mode.shared && mode == Mode.exclusive) || (root.mode != Mode.owned && mode == Mode.owned) {
+        own_error(inout o, start, "BONE-OWNERSHIP-004", "invalid reborrow of borrowed parameter")
+        return
+    }
+    if mode == Mode.exclusive {
+        if any step in steps { step is value_of } {
+            own_error(inout o, start, "BONE-OWNERSHIP-004",
+                "the underlying value of a distinct or refined value cannot be passed as inout: construct a new value instead")
+            return
+        }
+        if root.kind == LocalKind.capture {
+            own_error(inout o, start, "BONE-OWNERSHIP-004", "a lambda cannot pass a name it captures as inout: it holds a copy")
+            return
+        }
+        if !writable(c, local) {
+            own_error(inout o, start, "BONE-OWNERSHIP-004",
+                "exclusive arguments must be mutable local or inout parameter places")
+            return
+        }
+    }
+    // Two arguments of one call may not overlap when either is `inout`. A
+    // call inside an argument may read a place a call around it takes, by
+    // `borrow` as by value, but not take it `inout`.
+    var index = 0
+    for loan in o.loans {
+        let own_call = index >= o.call_loans
+        index += 1
+        if overlaps(local, steps, loan) && (mode == Mode.exclusive || (own_call && loan.mode == Mode.exclusive)) {
+            own_error(inout o, start, "BONE-OWNERSHIP-002", "borrow conflicts with an overlapping loan")
+            return
+        }
+    }
+    o.loans += [Loan { local, steps, mode }]
+}
+
+// Calls.
+
+/// What the C compiler makes of a call (`bone_ir_lower_call`): its kind
+/// (0 a function, 1 a function value, 2 a capability operation, 3 a
+/// method, 4 an enum variant, 5 a distinct type), how it takes its
+/// receiver, how it takes each argument it passes, in the order of the
+/// arguments, the order it evaluates them in, whether its callee is an
+/// operation bound to its receiver, and whether its callee has effects or
+/// an effect parameter.
+record Shape {
+    kind: Int64,
+    receiver_mode: Mode,
+    modes: List<Mode>,
+    order: List<Int64>,
+    bound: Bool,
+    effectful: Bool,
+}
+
+/// The rows the effect checker found: of each function, lambda and test,
+/// and of each operation and method.
+record Rows { functions: List<EffectRow>, members: Map<(Int64, Int64), EffectRow> }
+
+function performs(row: EffectRow) -> Bool effects { pure } {
+    return length(row.atoms) != 0 || row.tail >= 0
+}
+
+function member_performs(rows: Rows, declaration: Int64, index: Int64) -> Bool effects { pure } {
+    return match get(rows.members, (declaration, index)) {
+        some(row) => performs(row)
+        none => false
+    }
+}
+
+/// Whether a field expression is an operation bound to its receiver.
+function bound_operation(c: Checker, expression: Expr) -> Bool effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => bound_operation(c, inner)
+        field(_, base, name) => {
+            if type_at(c, key_of(c, expression)) is operation(_, _) { return true }
+            let nominal(capability_id) = type_at(c, key_of(c, base)) else { return false }
+            kind_of(c, capability_id) == DeclarationKind.capability_ && member_named(c, capability_id, text_of(c, name)) >= 0
+        }
+        _ => false
+    }
+}
+
+function modes_of(parameters: List<Parameter>, from: Int64, count: Int64) -> List<Mode> effects { pure } {
+    var modes: List<Mode> = []
+    for index in 0 .. count {
+        modes += [if from + index < length(parameters) { parameters[from + index].mode } else { Mode.owned }]
+    }
+    return modes
+}
+
+function in_order(count: Int64) -> List<Int64> effects { pure } {
+    var order: List<Int64> = []
+    for index in 0 .. count { order += [index] }
+    return order
+}
+
+function owned_modes(count: Int64) -> List<Mode> effects { pure } {
+    var modes: List<Mode> = []
+    for _ in 0 .. count { modes += [Mode.owned] }
+    return modes
+}
+
+function shape_of(c: Checker, rows: Rows, expression: Expr) -> Shape effects { pure } {
+    let plain = Shape { kind = 0, receiver_mode = Mode.owned, modes = [], order = [], bound = false, effectful = false }
+    let call(_, callee, arguments, _) = bare(expression) else { return plain }
+    let count = length(arguments)
+    let key = key_of(c, expression)
+    if get(c.method_calls, key) is some((trait_id, requirement)) {
+        let parameters = members_of(c, trait_id)[requirement].parameters
+        return plain with {
+            kind = 3,
+            receiver_mode = if length(parameters) != 0 { parameters[0].mode } else { Mode.owned },
+            modes = modes_of(parameters, 1, count),
+            order = in_order(count),
+            effectful = member_performs(rows, trait_id, requirement),
+        }
+    }
+    if get(c.constructions, key) is some(_) {
+        return plain with { kind = 5, modes = owned_modes(count), order = in_order(count) }
+    }
+    let callee_type = type_at(c, key_of(c, callee))
+    if callee_type is constructor(declaration, variant, _) {
+        // Arguments are taken in the order of the variant's fields.
+        let fields = payload_of(variants_of(c, declaration)[variant])
+        var positions: List<(Int64, Int64)> = []
+        var index = 0
+        for argument in arguments {
+            var position = index
+            if argument.name is some(name) {
+                let wanted = text_of(c, name)
+                var at = 0
+                for field in fields {
+                    if declared_text(c, declaration, field.name) == wanted { position = at }
+                    at += 1
+                }
+            }
+            positions += [(position, index)]
+            index += 1
+        }
+        let sorted = sort_by(positions, function(a: (Int64, Int64), b: (Int64, Int64)) -> Bool effects { pure } { a.0 < b.0 })
+        return plain with { kind = 4, modes = owned_modes(count), order = map(sorted, function(p: (Int64, Int64)) -> Int64
+            effects { pure }
+            { p.1 }) }
+    }
+    let bound = bound_operation(c, callee)
+    match callee_type {
+        signature(parameters, modes, _, row, tail) => {
+            let passed = if length(parameters) < count { length(parameters) } else { count }
+            return plain with {
+                kind = 1,
+                modes = slice(modes, 0, passed),
+                order = in_order(passed),
+                bound,
+                effectful = length(row) != 0 || tail >= 0,
+            }
+        }
+        function_value(declaration) => {
+            if c.entries[declaration].declared.lambda {
+                return plain with {
+                    kind = 1,
+                    modes = modes_of(function_of(c, declaration).parameters, 0, count),
+                    order = in_order(count),
+                    bound,
+                    effectful = performs(rows.functions[declaration]),
+                }
+            }
+        }
+        operation(capability_id, index) => {
+            return plain with {
+                kind = 2,
+                receiver_mode = Mode.shared,
+                modes = modes_of(members_of(c, capability_id)[index].parameters, 0, count),
+                order = in_order(count),
+                bound,
+                effectful = member_performs(rows, capability_id, index),
+            }
+        }
+        _ => ()
+    }
+    var function_id = match callee_target(c, callee) {
+        declaration(id) => id
+        _ => -1
+    }
+    if function_id < 0 {
+        if callee_type is function_value(id) { function_id = id }
+    }
+    if function_id < 0 || function_id >= length(c.entries) { return plain with { modes = owned_modes(count), order = in_order(count) } }
+    return plain with {
+        modes = modes_of(function_of(c, function_id).parameters, 0, count),
+        order = in_order(count),
+        effectful = performs(rows.functions[function_id]),
+    }
+}
+
+/// The places a call takes: its receiver, when it is borrowed, and its
+/// `inout` and `borrow` arguments.
+function loan_receiver(c: Checker, o: inout Own, callee: Expr, mode: Mode) -> () effects { pure } {
+    match callee {
+        parenthesized(_, inner) => loan_receiver(c, inout o, inner, mode)
+        field(_, base, _) => begin_loan(c, inout o, base, mode)
+        _ => ()
+    }
+}
+
+function own_receiver(c: Checker, o: inout Own, callee: Expr) -> () effects { pure } {
+    match callee {
+        parenthesized(_, inner) => own_receiver(c, inout o, inner)
+        field(_, base, _) => own_expression(c, inout o, base)
+        _ => ()
+    }
+}
+
+/// A call (`analyze_call`): it evaluates its arguments, then takes the
+/// places of its `inout` and `borrow` arguments and receiver. The other
+/// arguments may read those places but not change or move them, wherever
+/// they are written: so the loans begin first.
+function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
+    let call(_, callee, arguments, _) = expression else { return }
+    let shape = shape_of(c, o.rows, expression)
+    let loan_base = length(o.loans)
+    let enclosing = o.call_loans
+    o.call_loans = loan_base
+    let direct = (shape.kind == 1 || shape.kind == 2) && shape.bound
+    let borrowed_receiver = shape.kind == 3 && shape.receiver_mode != Mode.owned
+    if direct { loan_receiver(c, inout o, callee, if shape.kind == 2 { shape.receiver_mode } else { Mode.shared }) }
+    if borrowed_receiver { loan_receiver(c, inout o, callee, shape.receiver_mode) }
+    for position in shape.order {
+        if shape.modes[position] != Mode.owned { begin_loan(c, inout o, arguments[position].value, shape.modes[position]) }
+    }
+    if !direct && (shape.kind == 1 || shape.kind == 2) { own_expression(c, inout o, callee) }
+    if shape.kind == 3 && !borrowed_receiver { own_receiver(c, inout o, callee) }
+    for position in shape.order {
+        if !o.reachable || o.failed { break }
+        if shape.modes[position] == Mode.owned { own_expression(c, inout o, arguments[position].value) }
+    }
+    o.call_loans = enclosing
+    o.loans = slice(o.loans, 0, loan_base)
+}
+
+// Expressions.
+
+/// Analyzes an expression whose value is used (`analyze_expression`): an
+/// expression of type Never ends the path it is on.
+function own_expression(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
+    if o.failed || !o.reachable { return }
+    own_inner(c, inout o, expression)
+    if !o.failed && o.reachable && type_at(c, key_of(c, expression)) == Ty.never { o.reachable = false }
+}
+
+function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
+    match expression {
+        parenthesized(_, inner) => own_inner(c, inout o, inner)
+        name(span) => {
+            if target_at(c, span) is local(_) { own_place(c, inout o, expression) }
+        }
+        index(_, _, _) => own_place(c, inout o, expression)
+        field(_, base, _) => {
+            if projects(c, expression) {
+                own_place(c, inout o, expression)
+            } else if bound_operation(c, expression) {
+                own_expression(c, inout o, base)
+            }
+        }
+        unary(_, _, operand) => own_expression(c, inout o, operand)
+        binary(_, operator, left, right) => {
+            if operator == Kind.amp_amp {
+                own_conjunction(c, inout o, expression)
+                return
+            }
+            own_expression(c, inout o, left)
+            if o.failed || !o.reachable { return }
+            if operator == Kind.pipe_pipe {
+                // The right operand may not run.
+                let skipped = o.moved
+                own_expression(c, inout o, right)
+                if o.failed { return }
+                o.moved = if o.reachable { union(skipped, o.moved) } else { skipped }
+                o.reachable = true
+            } else {
+                own_expression(c, inout o, right)
+            }
+        }
+        is_test(_, _, _) => own_conjunction(c, inout o, expression)
+        call(_, _, _, _) => own_call(c, inout o, expression)
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements {
+                if o.failed || !o.reachable { break }
+                own_expression(c, inout o, element)
+            }
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                if o.failed || !o.reachable { break }
+                own_expression(c, inout o, entry_key)
+                if o.failed || !o.reachable { break }
+                own_expression(c, inout o, entry_value)
+            }
+        }
+        record_literal(_, _, fields) => {
+            let declaration = nominal_declaration(type_at(c, key_of(c, expression)))
+            for position in field_order(c, declaration, fields) {
+                if o.failed || !o.reachable { break }
+                let field = fields[position]
+                match field.value {
+                    some(value) => own_expression(c, inout o, value)
+                    none => own_name(c, inout o, field.name)
+                }
+            }
+        }
+        update(_, base, fields) => {
+            own_expression(c, inout o, base)
+            var declaration = nominal_declaration(type_at(c, key_of(c, expression)))
+            if declaration >= 0 && kind_of(c, declaration) == DeclarationKind.type_ {
+                declaration = nominal_declaration(c.representations[declaration])
+            }
+            for position in field_order(c, declaration, fields) {
+                if o.failed || !o.reachable { break }
+                let field = fields[position]
+                match field.value {
+                    some(value) => own_expression(c, inout o, value)
+                    none => own_name(c, inout o, field.name)
+                }
+            }
+        }
+        block(inner) => own_block(c, inout o, inner)
+        conditional(_, condition, then_block, else_branch) => {
+            own_expression(c, inout o, condition)
+            if o.failed || !o.reachable { return }
+            let before = o.moved
+            own_block_value(c, inout o, then_block)
+            if o.failed { return }
+            let left = o.moved
+            let left_reachable = o.reachable
+            o.moved = before
+            o.reachable = true
+            if else_branch is some(other) { own_expression(c, inout o, other) }
+            if o.failed { return }
+            if left_reachable && o.reachable {
+                o.moved = union(left, o.moved)
+            } else if !o.reachable {
+                o.moved = left
+            }
+            o.reachable = left_reachable || o.reachable
+        }
+        match_expr(_, value, arms) => {
+            own_expression(c, inout o, value)
+            if o.failed || !o.reachable { return }
+            own_arms(c, inout o, arms, false)
+        }
+        quantified(_, _, loop_header) => {
+            own_expression(c, inout o, loop_header.source)
+            if o.failed || !o.reachable { return }
+            if loop_header.range_end is some(end) {
+                own_expression(c, inout o, end)
+                if o.failed || !o.reachable { return }
+            }
+            own_loop(c, inout o, 0, loop_header.body)
+        }
+        try_expr(_, operation, recovery) => {
+            own_expression(c, inout o, operation)
+            if o.failed || !o.reachable { return }
+            // Without arms the call completing is the only way through.
+            if recovery is some(arms) { own_arms(c, inout o, arms, true) }
+        }
+        _ => ()
+    }
+}
+
+/// The order a record literal or update evaluates its fields in: the
+/// order of the record's fields, or as written for a capability.
+function field_order(c: Checker, declaration: Int64, fields: List<FieldValue>) -> List<Int64> effects { pure } {
+    let declared = record_fields(c, declaration)
+    if length(declared) == 0 { return in_order(length(fields)) }
+    var positions: List<(Int64, Int64)> = []
+    var index = 0
+    for field in fields {
+        let wanted = text_of(c, field.name)
+        var position = length(declared) + index
+        var at = 0
+        for candidate in declared {
+            if declared_text(c, declaration, candidate.name) == wanted { position = at }
+            at += 1
+        }
+        positions += [(position, index)]
+        index += 1
+    }
+    let sorted = sort_by(positions, function(a: (Int64, Int64), b: (Int64, Int64)) -> Bool effects { pure } { a.0 < b.0 })
+    return map(sorted, function(p: (Int64, Int64)) -> Int64 effects { pure } { p.1 })
+}
+
+/// A field written as its name alone, which reads the local of that name.
+function own_name(c: Checker, o: inout Own, span: Span) -> () effects { pure } {
+    if o.failed || !o.reachable { return }
+    let local(local) = target_at(c, span) else { return }
+    let key = (o.source, span.start, span.end)
+    let moves = type_move_only(o.move_only, type_at(c, key), 0) || match origin_at(c, key, false) {
+        some(roots) => length(roots) != 0
+        none => false
+    }
+    read_place(c, inout o, local, [], span.start, moves)
+}
+
+/// A place whose value is read.
+function own_place(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
+    own_chain(c, inout o, expression)
+    if o.failed || !o.reachable { return }
+    let some((local, steps)) = place_of(c, expression) else { return }
+    if c.resolution.locals[local].owner != o.owner { return }
+    read_place(c, inout o, local, steps, root_span(c, expression).start, moves_value(c, o, expression))
+}
+
+/// The value a chain of projections starts at, when it is not a local,
+/// then the indexes along it.
+function own_chain(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
+    match expression {
+        parenthesized(_, inner) => own_chain(c, inout o, inner)
+        index(_, base, position) => {
+            own_root(c, inout o, base)
+            if o.failed || !o.reachable { return }
+            own_expression(c, inout o, position)
+        }
+        field(_, base, _) => own_root(c, inout o, base)
+        _ => ()
+    }
+}
+
+function own_root(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
+    match expression {
+        parenthesized(_, inner) => own_root(c, inout o, inner)
+        index(_, _, _) => own_chain(c, inout o, expression)
+        field(_, _, _) => {
+            if projects(c, expression) { own_chain(c, inout o, expression) } else { own_expression(c, inout o, expression) }
+        }
+        name(span) => {
+            if !(target_at(c, span) is local(_)) { own_expression(c, inout o, expression) }
+        }
+        _ => own_expression(c, inout o, expression)
+    }
+}
+
+function read_place(c: Checker, o: inout Own, local: Int64, steps: List<Step>, start: Int64, moves: Bool) -> ()
+effects { pure }
+{
+    if is_moved(c, o, local) {
+        used_after_move(c, inout o, local, start)
+        return
+    }
+    if !moves { return }
+    // A copy reads the value from before the call that holds the loan; a
+    // move would take it away.
+    if loaned(o, local, steps) {
+        own_error(inout o, start, "BONE-OWNERSHIP-003", "a capability is moved out of a place its call takes as inout or borrow")
+        return
+    }
+    if c.resolution.locals[local].mode != Mode.owned {
+        own_error(inout o, start, "BONE-OWNERSHIP-004",
+            "a capability or bound operation cannot be moved out of a borrow or inout parameter")
+        return
+    }
+    // Moving a field out moves the whole local: there are no partly moved
+    // values.
+    set_moved(c, inout o, local, true)
+}
+
+// `&&` and `is`. The C parser makes `value is pattern` a `match` with the
+// arms `pattern => true` and `_ => false`, and when the test binds names,
+// the conjuncts after it go into the value of its first arm: so a test that
+// binds stays open until the conjunction ends, and so does each `&&` whose
+// right operand opened one.
+
+/// A test or a `&&` left open: the locals moved before the test's arms,
+/// or before the `&&`'s right operand.
+enum Opened { tested(baseline: Map<Int64, ()>), conjoined(skipped: Map<Int64, ()>) }
+
+function own_conjunction(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
+    var open: List<Opened> = []
+    match expression {
+        binary(_, _, _, _) => and_step(c, inout o, expression, inout open)
+        is_test(_, value, pattern) => test_step(c, inout o, value, pattern, inout open)
+        _ => ()
+    }
+    if o.failed { return }
+    var at = length(open)
+    while at > 0 decreases { at } {
+        at -= 1
+        match open[at] {
+            tested(baseline) => {
+                // The arm that matched, then `_ => false`.
+                o.moved = if o.reachable { union(o.moved, baseline) } else { baseline }
+            }
+            conjoined(skipped) => {
+                o.moved = if o.reachable { union(skipped, o.moved) } else { skipped }
+            }
+        }
+        o.reachable = true
+    }
+}
+
+/// `left && right` inside a conjunction.
+function and_step(c: Checker, o: inout Own, expression: Expr, open: inout List<Opened>) -> () effects { pure } {
+    let binary(_, _, left, right) = expression else { return }
+    conjunct(c, inout o, left, inout open)
+    if o.failed || !o.reachable { return }
+    // The right operand may not run.
+    let skipped = o.moved
+    let depth = length(open)
+    conjunct(c, inout o, right, inout open)
+    if o.failed { return }
+    if length(open) > depth {
+        open = slice(open, 0, depth) + [Opened.conjoined(skipped)] + slice(open, depth, length(open))
+        return
+    }
+    o.moved = if o.reachable { union(skipped, o.moved) } else { skipped }
+    o.reachable = true
+}
+
+/// `value is pattern` inside a conjunction.
+function test_step(c: Checker, o: inout Own, value: Expr, pattern: Pattern, open: inout List<Opened>) -> ()
+effects { pure }
+{
+    own_expression(c, inout o, value)
+    if o.failed || !o.reachable { return }
+    if binds_names(pattern) {
+        open += [Opened.tested(o.moved)]
+        for local in bindings_of(c, pattern) { set_moved(c, inout o, local, false) }
+    }
+}
+
+/// An operand of `&&`.
+function conjunct(c: Checker, o: inout Own, expression: Expr, open: inout List<Opened>) -> () effects { pure } {
+    match expression {
+        parenthesized(_, inner) => conjunct(c, inout o, inner, inout open)
+        binary(_, operator, left, right) => {
+            if operator == Kind.amp_amp {
+                and_step(c, inout o, expression, inout open)
+            } else {
+                own_expression(c, inout o, expression)
+            }
+        }
+        is_test(_, value, pattern) => test_step(c, inout o, value, pattern, inout open)
+        _ => own_expression(c, inout o, expression)
+    }
+}
+
+/// The locals a pattern binds.
+function bindings_of(c: Checker, pattern: Pattern) -> List<Int64> effects { pure } {
+    return match pattern {
+        binding(span) => local_named(c, span)
+        typed(_, name, _) => match name {
+            some(span) => local_named(c, span)
+            none => []
+        }
+        variant(_, _, payload) => match payload {
+            some(elements) => {
+                var found: List<Int64> = []
+                for element in elements { found += bindings_of(c, element) }
+                found
+            }
+            none => []
+        }
+        record_pattern(_, _, fields) => {
+            var found: List<Int64> = []
+            for field in fields {
+                found += match field.pattern {
+                    some(inner) => bindings_of(c, inner)
+                    none => local_named(c, field.name)
+                }
+            }
+            found
+        }
+        tuple(_, elements) | alternatives(_, elements) => {
+            var found: List<Int64> = []
+            for element in elements { found += bindings_of(c, element) }
+            found
+        }
+        _ => []
+    }
+}
+
+function local_named(c: Checker, span: Span) -> List<Int64> effects { pure } {
+    return match get(c.local_at, (c.source, span.start)) {
+        some(local) => [local]
+        none => []
+    }
+}
+
+/// A subject followed by arms of which at most one runs: a `match` on its
+/// value, or a `try` on its call. For a `try` the call completing without
+/// failure is itself a way through, with no arm run.
+function own_arms(c: Checker, o: inout Own, arms: List<Arm>, falls_through: Bool) -> () effects { pure } {
+    let baseline = o.moved
+    var joined = baseline
+    var has_join = falls_through
+    for arm in arms {
+        o.moved = baseline
+        for local in bindings_of(c, arm.pattern) { set_moved(c, inout o, local, false) }
+        o.reachable = true
+        if arm.guard is some(guard) {
+            // The guard may be false, so it must leave everything in place.
+            own_expression(c, inout o, guard)
+            if o.failed { return }
+            if any (local, _) in o.moved { get(baseline, local) is none } {
+                own_error(inout o, c_start(guard), "BONE-OWNERSHIP-005",
+                    "a capability or bound operation cannot be moved in a guard")
+                return
+            }
+            o.reachable = true
+        }
+        own_expression(c, inout o, arm.value)
+        if o.failed { return }
+        if o.reachable {
+            joined = if has_join { union(joined, o.moved) } else { o.moved }
+            has_join = true
+        }
+    }
+    if has_join { o.moved = joined }
+    o.reachable = has_join
+}
+
+// Blocks and statements.
+
+/// A block whose value is used.
+function own_block_value(c: Checker, o: inout Own, block: Block) -> () effects { pure } {
+    if o.failed || !o.reachable { return }
+    own_block(c, inout o, block)
+    if !o.failed && o.reachable && type_at(c, (o.source, block.span.start, block.span.end)) == Ty.never {
+        o.reachable = false
+    }
+}
+
+function own_block(c: Checker, o: inout Own, block: Block) -> () effects { pure } {
+    for statement in block.statements {
+        if o.failed || !o.reachable { break }
+        own_statement(c, inout o, statement)
+    }
+}
+
+function own_statement(c: Checker, o: inout Own, statement: Statement) -> () effects { pure } {
+    match statement {
+        let_binding(_, pattern, _, value, else_block) => {
+            own_expression(c, inout o, value)
+            if o.failed { return }
+            if o.reachable && else_block is some(_) {
+                // The else block leaves, as a require fallback does.
+                let saved = o.moved
+                if else_block is some(otherwise) { own_block_value(c, inout o, otherwise) }
+                if o.failed { return }
+                o.moved = saved
+                o.reachable = true
+            }
+            if o.reachable {
+                for local in bindings_of(c, pattern) { set_moved(c, inout o, local, false) }
+            }
+        }
+        var_binding(_, name, _, value, _) => {
+            own_expression(c, inout o, value)
+            if o.failed || !o.reachable { return }
+            for local in local_named(c, name) { set_moved(c, inout o, local, false) }
+        }
+        assignment(_, _, _, _) => own_assignment(c, inout o, statement)
+        return_statement(_, value) | fail_statement(_, value) | panic_statement(_, value) => {
+            own_expression(c, inout o, value)
+            if !o.failed { o.reachable = false }
+        }
+        expression(value) => own_expression(c, inout o, value)
+        while_loop(_, _, _, _) => own_while(c, inout o, statement)
+        loop_forever(_, _, body) => own_loop(c, inout o, 2, body)
+        for_loop(_, loop_header) => {
+            own_expression(c, inout o, loop_header.source)
+            if o.failed || !o.reachable { return }
+            if loop_header.range_end is some(end) {
+                own_expression(c, inout o, end)
+                if o.failed || !o.reachable { return }
+            }
+            own_loop(c, inout o, 0, loop_header.body)
+        }
+        break_statement(_) => {
+            if length(o.exits) == 0 { return }
+            let last = length(o.exits) - 1
+            let frame = o.exits[last]
+            o.exits[last] = frame with {
+                broken = if frame.has_break { union(frame.broken, o.moved) } else { o.moved },
+                has_break = true,
+            }
+            o.reachable = false
+        }
+        continue_statement(_) => {
+            if length(o.exits) == 0 { return }
+            let last = length(o.exits) - 1
+            let frame = o.exits[last]
+            o.exits[last] = frame with {
+                back = if frame.has_back { union(frame.back, o.moved) } else { o.moved },
+                has_back = true,
+            }
+            o.reachable = false
+        }
+        require_statement(_, condition, fallback) => {
+            own_expression(c, inout o, condition)
+            if o.failed || !o.reachable { return }
+            // The fallback leaves the function or the loop, so what it
+            // moves does not reach the statements after the `require`.
+            let saved = o.moved
+            own_block_value(c, inout o, fallback)
+            if o.failed { return }
+            o.moved = saved
+            o.reachable = true
+        }
+        unreachable_statement(_) => { o.reachable = false }
+    }
+}
+
+function own_assignment(c: Checker, o: inout Own, statement: Statement) -> () effects { pure } {
+    let assignment(span, _, target, value) = statement else { return }
+    let some((local, steps)) = place_of(c, target) else { return }
+    if c.resolution.locals[local].owner != o.owner || !writable(c, local) {
+        own_error(inout o, span.start, "BONE-OWNERSHIP-001", "assignment target is not a writable local place")
+        return
+    }
+    // The indexes of the target are evaluated before the right-hand side.
+    own_indexes(c, inout o, target)
+    if o.failed || !o.reachable { return }
+    own_expression(c, inout o, value)
+    if o.failed || !o.reachable { return }
+    // The type checker lets no assignment replace a capability or function
+    // value, so a moved local never gets a value again.
+    if is_moved(c, o, local) {
+        used_after_move(c, inout o, local, c_start(target))
+        return
+    }
+    if loaned(o, local, steps) {
+        own_error(inout o, span.start, "BONE-OWNERSHIP-003", "an argument assigns to a place its call takes as inout or borrow")
+    }
+}
+
+function own_indexes(c: Checker, o: inout Own, target: Expr) -> () effects { pure } {
+    match target {
+        parenthesized(_, inner) => own_indexes(c, inout o, inner)
+        index(_, base, position) => {
+            own_indexes(c, inout o, base)
+            if o.failed || !o.reachable { return }
+            own_expression(c, inout o, position)
+        }
+        field(_, base, _) => own_indexes(c, inout o, base)
+        _ => ()
+    }
+}
+
+// Loops.
+
+function no_exits() -> Exits effects { pure } {
+    return Exits { broken = [:], has_break = false, back = [:], has_back = false, leaving = [:], has_exit = false }
+}
+
+/// One pass over a loop from the locals moved so far: kind 0 for an
+/// iteration, which can end before any pass over its body and after every
+/// one, 2 for `loop`.
+function loop_pass(c: Checker, o: inout Own, kind: Int64, body: Block) -> Exits effects { pure } {
+    o.reachable = true
+    o.exits += [no_exits()]
+    if kind == 0 {
+        o.exits[length(o.exits) - 1] = o.exits[length(o.exits) - 1] with { leaving = o.moved, has_exit = true }
+    }
+    own_block_value(c, inout o, body)
+    return end_pass(inout o)
+}
+
+/// One pass over a `while` loop, which evaluates its condition, whose being
+/// false is a way out, then its body.
+function while_pass(c: Checker, o: inout Own, statement: Statement) -> Exits effects { pure } {
+    o.reachable = true
+    o.exits += [no_exits()]
+    let while_loop(_, condition, _, body) = statement else { return end_pass(inout o) }
+    own_expression(c, inout o, condition)
+    if !o.failed && o.reachable {
+        o.exits[length(o.exits) - 1] = o.exits[length(o.exits) - 1] with { leaving = o.moved, has_exit = true }
+        own_block_value(c, inout o, body)
+    }
+    return end_pass(inout o)
+}
+
+function end_pass(o: inout Own) -> Exits effects { pure } {
+    let last = length(o.exits) - 1
+    let frame = o.exits[last]
+    o.exits = slice(o.exits, 0, last)
+    if !o.failed && o.reachable {
+        return frame with { back = if frame.has_back { union(frame.back, o.moved) } else { o.moved }, has_back = true }
+    }
+    return frame
+}
+
+/// A loop: first what may have been moved when a pass starts, which only
+/// grows from pass to pass, with no errors kept; then a pass from there.
+function own_loop(c: Checker, o: inout Own, kind: Int64, body: Block) -> () effects { pure } {
+    let entry = o.moved
+    var header = o.moved
+    let quiet = o.quiet
+    o.quiet = true
+    var settled = false
+    var pass = 0
+    while !settled && pass <= o.local_count decreases { o.local_count + 1 - pass } {
+        pass += 1
+        o.moved = header
+        let frame = loop_pass(c, inout o, kind, body)
+        if o.failed {
+            o.failed = false
+            break
+        }
+        settled = settle(entry, inout header, frame)
+    }
+    o.quiet = quiet
+    o.moved = header
+    let frame = loop_pass(c, inout o, kind, body)
+    leave_loop(inout o, frame)
+}
+
+function own_while(c: Checker, o: inout Own, statement: Statement) -> () effects { pure } {
+    let entry = o.moved
+    var header = o.moved
+    let quiet = o.quiet
+    o.quiet = true
+    var settled = false
+    var pass = 0
+    while !settled && pass <= o.local_count decreases { o.local_count + 1 - pass } {
+        pass += 1
+        o.moved = header
+        let frame = while_pass(c, inout o, statement)
+        if o.failed {
+            o.failed = false
+            break
+        }
+        settled = settle(entry, inout header, frame)
+    }
+    o.quiet = quiet
+    o.moved = header
+    let frame = while_pass(c, inout o, statement)
+    leave_loop(inout o, frame)
+}
+
+/// What may have been moved when the next pass starts; whether that is
+/// what was when this one started.
+function settle(entry: Map<Int64, ()>, header: inout Map<Int64, ()>, frame: Exits) -> Bool effects { pure } {
+    let next = if frame.has_back { union(entry, frame.back) } else { entry }
+    let settled = same_set(next, header)
+    header = next
+    return settled
+}
+
+function leave_loop(o: inout Own, frame: Exits) -> () effects { pure } {
+    if o.failed { return }
+    var leaving = frame.leaving
+    var has_exit = frame.has_exit
+    if frame.has_break {
+        leaving = if has_exit { union(leaving, frame.broken) } else { frame.broken }
+        has_exit = true
+    }
+    if has_exit { o.moved = leaving }
+    o.reachable = has_exit
+}

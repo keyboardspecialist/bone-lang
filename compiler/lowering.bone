@@ -1,0 +1,382 @@
+module typecheck
+
+use lexer.{Diagnostic, Kind}
+use load.{Build, Located}
+use resolved.{DeclarationKind, Resolution}
+use syntax.{Arm, Block, Clause, Declaration, Definition, Expr, FailsLine, Function, LoopClauses, Mode, Statement, Span}
+use types.Ty
+
+// What `bone_ir_lower_scoped` checks once the effects check: the values
+// dropped in statement position (`bone_ir_check_dropped_values`), then
+// ownership (ownership.bone). The C compiler numbers expressions as its
+// parser makes them, each after the expressions inside it, and reports the
+// dropped values and the places of calls in that order.
+
+/// What the walk over every expression finds: the values dropped that may
+/// not be, and the first call that takes by `inout` or `borrow` what is
+/// not a local place.
+record Lowering { dropped: List<Located>, invalid: List<Located>, rows: Rows, source: Int64 }
+
+function lower_error(w: inout Lowering, start: Int64, code: Text, message: Text) -> () effects { pure } {
+    w.dropped += [Located { source = w.source, diagnostic = Diagnostic { code, start, message } }]
+}
+
+/// Whether the value of the expression may be dropped: it is (), or a call
+/// produced it that can change something besides producing its value, since
+/// it passes an `inout` argument or receiver or has a non-empty effect row.
+function droppable(c: Checker, w: Lowering, expression: Expr) -> Bool effects { pure } {
+    let ty = type_at(c, key_of(c, expression))
+    if ty is unit | never { return true }
+    return match expression {
+        parenthesized(_, inner) => droppable(c, w, inner)
+        try_expr(_, operation, _) => droppable(c, w, operation)
+        call(_, _, _, _) => {
+            let shape = shape_of(c, w.rows, expression)
+            shape.effectful || (shape.kind == 3 && shape.receiver_mode == Mode.exclusive)
+                || any position in shape.order { shape.modes[position] == Mode.exclusive }
+        }
+        _ => false
+    }
+}
+
+function check_dropped(c: Checker, w: inout Lowering, value: Expr, dropped: Bool) -> () effects { pure } {
+    if !dropped || droppable(c, w, value) { return }
+    let comparison = match bare(value) {
+        binary(_, operator, _, _) => operator == Kind.equal_equal
+        _ => false
+    }
+    lower_error(inout w, c_start(value), "BONE-TYPE-043",
+        "unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; "
+            + "write 'let _ = …' to drop it" + if comparison { "; did you mean '='?" } else { "" })
+}
+
+function drops_value(construct: Ty, branch: Ty) -> Bool effects { pure } {
+    return construct == Ty.unit && !(branch is unit | never)
+}
+
+function check_block_drops(c: Checker, w: inout Lowering, block: Block) -> () effects { pure } {
+    let own = type_at(c, (w.source, block.span.start, block.span.end))
+    let count = length(block.statements)
+    var index = 0
+    for statement in block.statements {
+        index += 1
+        let expression(value) = statement else { continue }
+        check_dropped(c, inout w, value,
+            index != count || drops_value(own, type_at(c, key_of(c, value))))
+    }
+}
+
+/// The places of a call's borrowed receiver and its `inout` and `borrow`
+/// arguments must be local places (`validate_borrow_places`).
+function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> () effects { pure } {
+    if length(w.invalid) != 0 { return }
+    let call(_, callee, arguments, _) = bare(expression) else { return }
+    let shape = shape_of(c, w.rows, expression)
+    let start = c_start(expression)
+    let message = if shape.kind == 3 && shape.receiver_mode != Mode.owned && !receiver_is_place(c, callee) {
+        "borrowed receiver must be a direct local place"
+    } else if (shape.kind == 1 || shape.kind == 2) && shape.bound && !receiver_is_place(c, callee) {
+        "borrowed capability receiver must be a direct local place"
+    } else if any position in shape.order {
+        shape.modes[position] != Mode.owned && place_of(c, arguments[position].value) is none
+    } {
+        "borrowed arguments must be direct local places"
+    } else {
+        ""
+    }
+    if message == "" { return }
+    w.invalid = [Located { source = w.source, diagnostic = Diagnostic { code = "BONE-OWNERSHIP-004", start, message } }]
+}
+
+function receiver_is_place(c: Checker, callee: Expr) -> Bool effects { pure } {
+    return match callee {
+        parenthesized(_, inner) => receiver_is_place(c, inner)
+        field(_, base, _) => place_of(c, base) is some(_)
+        _ => false
+    }
+}
+
+// The walk, each expression after those inside it, in the order written.
+
+function lower_expression(c: Checker, w: inout Lowering, expression: Expr) -> () effects { pure } {
+    match expression {
+        parenthesized(_, inner) => lower_expression(c, inout w, inner)
+        old(_, operand) | unary(_, _, operand) => lower_expression(c, inout w, operand)
+        binary(_, _, left, right) | index(_, left, right) => {
+            lower_expression(c, inout w, left)
+            lower_expression(c, inout w, right)
+        }
+        is_test(_, value, _) => lower_expression(c, inout w, value)
+        call(_, callee, arguments, _) => {
+            lower_expression(c, inout w, callee)
+            for argument in arguments { lower_expression(c, inout w, argument.value) }
+            check_call_places(c, inout w, expression)
+        }
+        field(_, base, _) | type_application(_, base, _) => lower_expression(c, inout w, base)
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements { lower_expression(c, inout w, element) }
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                lower_expression(c, inout w, entry_key)
+                lower_expression(c, inout w, entry_value)
+            }
+        }
+        record_literal(_, type_name, fields) => {
+            lower_expression(c, inout w, type_name)
+            for field in fields {
+                if field.value is some(value) { lower_expression(c, inout w, value) }
+            }
+        }
+        update(_, base, fields) => {
+            lower_expression(c, inout w, base)
+            for field in fields {
+                if field.value is some(value) { lower_expression(c, inout w, value) }
+            }
+        }
+        block(inner) => lower_block(c, inout w, inner)
+        conditional(_, condition, then_block, else_branch) => {
+            lower_expression(c, inout w, condition)
+            lower_block(c, inout w, then_block)
+            if else_branch is some(other) { lower_expression(c, inout w, other) }
+            let own = type_at(c, key_of(c, expression))
+            let then_type = type_at(c, (w.source, then_block.span.start, then_block.span.end))
+            if drops_value(own, then_type) {
+                let value_type = then_type
+                if !(value_type is unit | never) {
+                    lower_error(inout w, then_block.span.start, "BONE-TYPE-043",
+                        "unused value: only () or the result of a call that passes 'inout' or has effects is dropped "
+                            + "silently; write 'let _ = …' to drop it")
+                }
+            }
+            if else_branch is some(other) {
+                check_dropped(c, inout w, other, drops_value(own, type_at(c, key_of(c, other))))
+            }
+        }
+        match_expr(_, value, arms) => {
+            lower_expression(c, inout w, value)
+            lower_arms(c, inout w, arms)
+            check_arm_drops(c, inout w, expression, arms)
+        }
+        quantified(_, _, loop_header) => {
+            lower_expression(c, inout w, loop_header.source)
+            if loop_header.range_end is some(end) { lower_expression(c, inout w, end) }
+            lower_block(c, inout w, loop_header.body)
+        }
+        try_expr(_, operation, recovery) => {
+            lower_expression(c, inout w, operation)
+            if recovery is some(arms) {
+                lower_arms(c, inout w, arms)
+                check_arm_drops(c, inout w, expression, arms)
+            }
+        }
+        lambda(_, _, _, _, body) => lower_block(c, inout w, body)
+        _ => ()
+    }
+}
+
+function lower_arms(c: Checker, w: inout Lowering, arms: List<Arm>) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) { lower_expression(c, inout w, guard) }
+        lower_expression(c, inout w, arm.value)
+    }
+}
+
+function check_arm_drops(c: Checker, w: inout Lowering, expression: Expr, arms: List<Arm>) -> () effects { pure } {
+    let own = type_at(c, key_of(c, expression))
+    for arm in arms { check_dropped(c, inout w, arm.value, drops_value(own, type_at(c, key_of(c, arm.value)))) }
+}
+
+function lower_block(c: Checker, w: inout Lowering, block: Block) -> () effects { pure } {
+    for statement in block.statements { lower_statement(c, inout w, statement) }
+    check_block_drops(c, inout w, block)
+}
+
+function lower_clauses(c: Checker, w: inout Lowering, clauses: LoopClauses) -> () effects { pure } {
+    if clauses.invariants is some(list) {
+        for condition in list { lower_expression(c, inout w, condition) }
+    }
+    if clauses.measure is some(value) { lower_expression(c, inout w, value) }
+}
+
+function lower_statement(c: Checker, w: inout Lowering, statement: Statement) -> () effects { pure } {
+    match statement {
+        let_binding(_, _, _, value, else_block) | var_binding(_, _, _, value, else_block) => {
+            lower_expression(c, inout w, value)
+            if else_block is some(block) { lower_block(c, inout w, block) }
+        }
+        assignment(_, _, target, value) => {
+            lower_expression(c, inout w, target)
+            lower_expression(c, inout w, value)
+        }
+        return_statement(_, value) | expression(value) | panic_statement(_, value) | fail_statement(_, value) => {
+            lower_expression(c, inout w, value)
+        }
+        while_loop(_, condition, clauses, body) => {
+            lower_expression(c, inout w, condition)
+            lower_clauses(c, inout w, clauses)
+            lower_block(c, inout w, body)
+        }
+        loop_forever(_, clauses, body) => {
+            lower_clauses(c, inout w, clauses)
+            lower_block(c, inout w, body)
+        }
+        for_loop(_, loop_header) => {
+            lower_expression(c, inout w, loop_header.source)
+            if loop_header.range_end is some(end) { lower_expression(c, inout w, end) }
+            lower_block(c, inout w, loop_header.body)
+        }
+        require_statement(_, condition, fallback) => {
+            lower_expression(c, inout w, condition)
+            lower_block(c, inout w, fallback)
+        }
+        _ => ()
+    }
+}
+
+function lower_function(c: Checker, w: inout Lowering, declared: Function) -> () effects { pure } {
+    for clause in declared.clauses {
+        match clause {
+            precondition(_, conditions) | postcondition(_, conditions) => {
+                for condition in conditions { lower_expression(c, inout w, condition) }
+            }
+            failure(_, lines) => {
+                for line in lines {
+                    if line is guard(failing, condition) {
+                        lower_expression(c, inout w, failing)
+                        lower_expression(c, inout w, condition)
+                    }
+                }
+            }
+            measure(_, value) => lower_expression(c, inout w, value)
+            _ => ()
+        }
+    }
+    if declared.body is some(body) { lower_block(c, inout w, body) }
+}
+
+function lower_declaration(c: Checker, w: inout Lowering, declaration: Declaration) -> () effects { pure } {
+    match declaration.item {
+        function_item(declared) => lower_function(c, inout w, declared)
+        capability_item(_, _, _, operations) => {
+            for operation in operations { lower_function(c, inout w, operation) }
+        }
+        trait_item(_, methods) | implementation_item(_, _, methods) => {
+            for method in methods { lower_function(c, inout w, method) }
+        }
+        type_item(_, _, definition) => {
+            if definition is refined_type(_, predicate, failure) {
+                lower_expression(c, inout w, predicate)
+                if failure is some(value) { lower_expression(c, inout w, value) }
+            }
+        }
+        test_item(_, body) => lower_expression(c, inout w, body)
+        _ => ()
+    }
+}
+
+// The entry.
+
+/// Checks the types and the effects of a build that resolved without
+/// errors and, when they check, what `bone_ir_lower_scoped` checks: the
+/// dropped values, then ownership, whose first error ends it.
+public function check_lowering(build: Build, resolution: Resolution) -> (Typed, Effected, List<Located>) effects { pure } {
+    var c = checked_build(build, resolution)
+    if length(c.diagnostics) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, []) }
+    var e = effect_state(inout c)
+    let effected = effected_of(inout c, inout e)
+    if length(e.diagnostics) != 0 || length(effected.contracts) != 0 { return (typed_of(c), effected, []) }
+    let rows = Rows { functions = e.functions, members = e.members }
+    var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
+    for index in 0 .. length(c.entries) {
+        let entry = c.entries[index]
+        if entry.declared.lambda || entry.declared.source == c.prelude { continue }
+        c.source = entry.declared.source
+        w.source = c.source
+        lower_declaration(c, inout w, entry.tree)
+    }
+    var found = w.dropped
+    if length(w.invalid) != 0 { return (typed_of(c), effected, found + w.invalid) }
+    found += analyze_ownership(inout c, rows)
+    return (typed_of(c), effected, found)
+}
+
+/// How many locals each declaration owns, as the C compiler counts them:
+/// a capability's also one for each operation with a body.
+function owned_counts(c: Checker) -> List<Int64> effects { pure } {
+    var counts: List<Int64> = []
+    for _ in 0 .. length(c.entries) { counts += [0] }
+    for local in c.resolution.locals {
+        if local.owner >= 0 && local.owner < length(counts) { counts[local.owner] += 1 }
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.capability_ { continue }
+        for member in members_of(c, index) {
+            if member.body is some(_) { counts[index] += 1 }
+        }
+    }
+    return counts
+}
+
+/// Analyzes the body of each function, lambda and test, then of each
+/// capability operation, then of each trait and implementation method, as
+/// the C compiler numbers its callables, until one has an error.
+function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
+    let move_only = move_only_declarations(inout c)
+    let counts = owned_counts(c)
+    var o = Own {
+        owner = -1,
+        local_count = 0,
+        moved = [:],
+        reachable = true,
+        loans = [],
+        call_loans = 0,
+        exits = [],
+        quiet = false,
+        failed = false,
+        found = [],
+        move_only,
+        rows,
+        source = 0,
+    }
+    for index in c_order(c) {
+        let entry = c.entries[index]
+        if entry.declared.source == c.prelude || !(kind_of(c, index) is function_ | test_) { continue }
+        begin_body(inout c, inout o, index, counts)
+        if !entry.declared.lambda && kind_of(c, index) == DeclarationKind.test_ {
+            if entry.tree.item is test_item(_, body) { own_expression(c, inout o, body) }
+        } else if function_of(c, index).body is some(body) {
+            own_block_value(c, inout o, body)
+        }
+        if o.failed { return o.found }
+    }
+    for capabilities in [true, false] {
+        for index in 0 .. length(c.entries) {
+            let entry = c.entries[index]
+            if entry.declared.lambda || entry.declared.source == c.prelude { continue }
+            let kind = kind_of(c, index)
+            if capabilities != (kind == DeclarationKind.capability_) || !(kind is capability_ | trait_ | implementation_) {
+                continue
+            }
+            for member in members_of(c, index) {
+                let some(body) = member.body else { continue }
+                begin_body(inout c, inout o, index, counts)
+                own_block_value(c, inout o, body)
+                if o.failed { return o.found }
+            }
+        }
+    }
+    return o.found
+}
+
+function begin_body(c: inout Checker, o: inout Own, owner: Int64, counts: List<Int64>) -> () effects { pure } {
+    c.source = c.entries[owner].declared.source
+    o.source = c.source
+    o.owner = owner
+    o.local_count = counts[owner]
+    o.moved = [:]
+    o.reachable = true
+    o.loans = []
+    o.call_loans = 0
+    o.exits = []
+}
