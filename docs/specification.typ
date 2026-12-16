@@ -824,7 +824,7 @@ public function three() -> Int64 effects { pure } {
 
 == Traits <traits>
 
-A trait names operations on data: equality-like comparisons, ordering, display. An `implementation` provides every operation of a trait for one concrete type. A type parameter may carry one trait bound, `<T: Display>`, and a call on a bounded value is resolved statically. Trait methods take `self: Self` first and declare their effects. Traits are for operations on data; abstraction over providers of authority uses capabilities (Chapter 6).
+A trait names operations on data: equality-like comparisons, ordering, display. An `implementation` provides every operation of a trait for one concrete type. A type parameter may carry one trait bound, `<T: Display>`, and a call on a bounded value is resolved statically. Trait methods take their receiver first and declare their effects. The receiver is `self: Self`, `self: borrow Self` or `self: inout Self`, and the rules of parameter modes (@parameter-modes) give each its meaning: a call on an `inout` receiver is written `inout value.method()`, and its receiver must be a place. An implementation's method takes its receiver in the mode of the trait's method (`BONE-TYPE-023`). Decided by the owner on 2026-12-15. Traits are for operations on data; abstraction over providers of authority uses capabilities (Chapter 6).
 
 #listing([A trait-bounded generic function.], ```bone
 module display
@@ -1304,7 +1304,7 @@ test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
 
 *The `inout` marker.* An argument passed to an `inout` parameter is written with `inout` before it, at the call: `withdraw(inout account, 50)`, or with a name, `withdraw(account = inout savings, amount = 50)`. The marker is required exactly when the parameter is `inout`: a missing marker is `BONE-TYPE-039`, naming the parameter, and so is a marker before an argument to a by-value or `borrow` parameter. A `borrow` argument has no marker. The rule is the same for every call that can pass `inout`: functions, capability operations, trait methods, and calls through function values, whose type says which parameters are `inout` (`function(inout Account, Int64) -> () effects { pure }`). The marker shows, where the call is written, every place the call can change, as `try` shows every place a function can end early.
 
-*The receiver of a method.* A trait method whose receiver is `self: inout Self` is called with the marker before the call: `inout counter.bump()`, `let next = inout board.left.advance()`. Before a method call, `inout` marks the call's receiver, the value before the last dot; it is required exactly when the receiver is `inout` (`BONE-TYPE-039`). A call's result is never a place, so the two uses cannot be confused: `show(inout counter.bump())` passes the result of `bump` to `show` and marks `counter`. With `try`, `try` comes first: `try inout account.take(5)`. `inout` anywhere else, or before part of an argument (`f(inout x + 1)`), is `BONE-PARSE-031`.
+*The receiver of a method.* A trait method's receiver, `self`, is a parameter like any other: it may be `self: Self`, `self: borrow Self` or `self: inout Self`, and the rules above give each mode its meaning (@traits). Decided by the owner on 2026-12-15. A trait method whose receiver is `self: inout Self` is called with the marker before the call: `inout counter.bump()`, `let next = inout board.left.advance()`. Before a method call, `inout` marks the call's receiver, the value before the last dot; it is required exactly when the receiver is `inout` (`BONE-TYPE-039`). A call's result is never a place, so the two uses cannot be confused: `show(inout counter.bump())` passes the result of `bump` to `show` and marks `counter`. With `try`, `try` comes first: `try inout account.take(5)`. `inout` anywhere else, or before part of an argument (`f(inout x + 1)`), is `BONE-PARSE-031`.
 
 #status-table((
   ([Copying, immutable aggregates, local mutation], [Implemented]),
@@ -1330,7 +1330,7 @@ Every function type carries an effect row: the set of things the function may do
   ([Effect], [Meaning]),
   (
     ([`panic`], [May stop the program with a defect (@defects).]),
-    ([`diverge`], [May not terminate. A `while` or `loop` that can repeat needs a `decreases` clause unless its function declares `diverge` (@loops); a `for` loop needs neither (@for).]),
+    ([`diverge`], [May not terminate. A `while` or `loop` that can repeat needs a `decreases` clause unless its function's row, declared or inferred, includes `diverge` (@loops); a `for` loop needs neither (@for).]),
     ([`fails<E>`], [May fail with an error of type `E` (Chapter 7).]),
     ([`name<c>`], [Performs the operation `name` on capability `c`, for example `console.write<console>`. Inside a capability's own operations, `Self` names the capability: `console.write<Self>`.]),
   ),
@@ -2056,7 +2056,7 @@ test "insert keeps the list sorted" insert([1, 3, 5], 4) == [1, 3, 4, 5]
 
 == Loops <loops>
 
-A `for` loop always ends and takes no clauses (@for). A `while` or `loop` may carry an `invariant { … }` clause, a list of conditions that hold on entry to the loop and after every iteration, followed by a `decreases { e }` clause, an `Int64` measure that is non-negative and strictly smaller after every iteration. A loop that can repeat MUST have `decreases` unless its function declares `diverge`.
+A `for` loop always ends and takes no clauses (@for). A `while` or `loop` may carry an `invariant { … }` clause, a list of conditions that hold on entry to the loop and after every iteration, followed by a `decreases { e }` clause, an `Int64` measure that is non-negative and strictly smaller after every iteration. A loop that can repeat MUST have `decreases` unless its function's effect row, declared or inferred (@rows), includes `diverge`. Decided by the owner on 2026-12-15.
 
 Both clauses are checked at run time, in both back ends:
 
@@ -2173,7 +2173,7 @@ function statement_size(statement: Statement) -> Int64 effects { pure } {
 
 `field_value` is a helper: `value` is a strict part of `field`, and `Expr.name(field.name)` is a one-field variant around one, so each result is a part of `field`. A call `field_value(f)` with `f` an element of a list the caller was passed is a strict part. `Expr.block(body)` is a part of `statement`, since `body` is a strict part of it, and `expression_size` passes `statement_size` a strict part again, so every cycle through the two passes a strict part.
 
-*A cycle through a contract.* A measure does not bound a call that a contract makes, since measures are compared only for calls from bodies. So when a contract calls back into a cycle its function is on, the cycle must recurse only on parts of a parameter (`BONE-CONTRACT-006`). A contract cannot call a function that may `diverge`.
+*A cycle through a contract.* A measure does not bound a call that a contract makes, since measures are compared only for calls from bodies. A function's own `decreases` measure counts as one of its contracts here: the calls made while it is evaluated are not compared either. Decided by the owner on 2026-12-15. So when a contract calls back into a cycle its function is on, the cycle must recurse only on parts of a parameter (`BONE-CONTRACT-006`). A contract cannot call a function that may `diverge`.
 
 Together with the rules for loops and `for` (@for), a function without `diverge` therefore ends, or stops with a runtime error, on every input.
 
