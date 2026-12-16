@@ -257,7 +257,10 @@ operation bound to one; moves are tracked per body, the places a call
 takes per call, loops are walked again until the moved locals settle, and
 the first error ends the phase. `recursion.bone` builds the call graph of
 `src/ir_recursion.c` over every callable, the prelude's included, in the C
-order: direct calls, function values, operations through interfaces,
+order: direct calls, function values (a call through one reaches every
+function named as a value and every function that contains a lambda; a
+name a lambda captures counts as the `let` it copies when it is passed as
+an open callback), operations through interfaces,
 methods through their implementation, through `Self` in a trait's clauses
 or through a type parameter (every implementation a call or a generic
 call's type argument selects, for which the type checker now records the
@@ -265,21 +268,25 @@ type arguments of generic calls), with the bodies of lambdas in their
 function's. It numbers the components as Tarjan's algorithm does, and for
 a cycle without measures, or one a contract calls into, computes the
 helper summaries and searches for an input of each member that every call
-passes a part of, as the C check does. The bookkeeping that only the
+passes a part of, as the C check does. Neither has a limit on the depth of
+an expression or a type, the number of a helper's inputs, or the length of
+a chain of calls; the search may take exponential time, so both stop it
+after 100000 steps and report that the compiler's limit was reached. The
+bookkeeping that only the
 interpreter reads (the use of each local, as copy, move, borrow or update)
 is not ported.
 
-`compiler_checks` compares, on each of the 996 units of the corpus whose
+`compiler_checks` compares, on each of the 1010 units of the corpus whose
 contracts check, the errors of IR lowering with those of `bone check`, in
-order: 950 of 950 units the C compiler accepts are accepted alike, and 46
-of 46 units it rejects are rejected alike, 9 of them for recursion. The
+order: 962 of 962 units the C compiler accepts are accepted alike, and 48
+of 48 units it rejects are rejected alike, 11 of them for recursion. The
 corpus had few of these errors, so `tests/programs/ownership_rejected`
 holds 19 programs with dropped values and each ownership error, and
-`tests/programs/recursion_graph_rejected` 6 with recursion through
-separate cycles, contracts, methods, function values, trait clauses and
-helpers. The other comparisons still hold (3811 of 3811 units accepted
-alike, 2587 of 2587 rejected alike, 181711 expressions and 19445 locals in
-455 packages). With a Release build on macOS x86-64, checking this package
+`tests/programs/recursion_graph_rejected` 8 with recursion through
+separate cycles, contracts, methods, function values, lambdas, trait
+clauses and helpers, and a cycle whose search reaches the limit. The other
+comparisons still hold (3867 of 3867 units accepted alike, 2611 of 2611
+rejected alike, 182634 expressions and 19558 locals in 461 packages). With a Release build on macOS x86-64, checking this package
 with `--ownership` takes 1.54 s in WebAssembly, against 1.30 s with
 `--effects` (contracts included); `compiler_checks` takes 46 s.
 

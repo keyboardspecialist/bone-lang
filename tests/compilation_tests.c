@@ -1599,7 +1599,7 @@ static void test_lambdas(void) {
         "    var base = 1\n"
         "    let f = function(x: Int64) -> Int64 { x + base }\n"
         "    base = 100\n"
-        "    return f(1)\n"
+        "    return apply(f, 1)\n"
         "}\n"
         "test \"captured\" scaled(3)(2) == 6\n"
         "test \"snapshot\" snapshot() == 2\n"
@@ -1673,8 +1673,8 @@ static void test_lambdas(void) {
        before the call. */
     check_tests_pass(
         "module lambdas\n"
-        "function both(x: inout Int64, f: function() -> Int64 effects { pure }) -> Int64 "
-        "effects { pure } {\n"
+        "function both<effects E>(x: inout Int64, f: function() -> Int64 effects E) -> Int64 "
+        "effects { E } {\n"
         "    x = 10\n"
         "    return f()\n"
         "}\n"

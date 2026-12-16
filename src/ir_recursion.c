@@ -28,8 +28,9 @@
  * chose the value is on the call stack, below the call. It passed, for that
  * parameter, one of:
  *   - a function's name: it has the naming edge to that function;
- *   - a lambda, or a `let` bound to a function's name or a lambda: the
- *     lambda's edges are its own, as is the naming edge;
+ *   - a lambda, or a `let` bound to a function's name or a lambda, also
+ *     where a lambda captures that `let`: the lambda's edges are its own,
+ *     as is the naming edge;
  *   - an open callback of its own: the argument repeats one level down;
  *   - anything else: it gets the edges of a call through a function value
  *     (see passes_unknown_value).
@@ -63,6 +64,9 @@ typedef struct {
     /* Per local: the expression an immutable `let` binds it to, or
        BONE_IR_NONE. */
     const BoneIrExpressionId *initializers;
+    /* Per local: for a lambda's capture, the local of the body around the
+       lambda it copies, or BONE_IR_NONE. */
+    BoneIrLocalId *copies;
     Edge *edges;
     size_t count;
     size_t capacity;
@@ -248,10 +252,13 @@ static bool known_callback(const Graph *graph, BoneIrExpressionId id) {
     const BoneIrExpression *expression = &ir->expressions[id];
     if (expression->kind == BONE_IR_EXPR_PLACE) {
         const BoneIrPlace *place = &ir->places[expression->as.place];
+        /* A name a lambda captures is the name it copies. */
+        BoneIrLocalId local = place->local;
+        while (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && local < ir->local_count
+            && graph->copies[local] != BONE_IR_NONE) local = graph->copies[local];
         if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && place->projections.count == 0
-            && place->local < ir->local_count
-            && graph->initializers[place->local] != BONE_IR_NONE) {
-            expression = &ir->expressions[graph->initializers[place->local]];
+            && local < ir->local_count && graph->initializers[local] != BONE_IR_NONE) {
+            expression = &ir->expressions[graph->initializers[local]];
         } else {
             return open_row(ir, expression->type, graph->from);
         }
@@ -286,6 +293,14 @@ static void collect(void *context, BoneIrExpressionId id) {
            call through a function value may run it. */
         graph->named[graph->from] = true;
         BoneIrCallableId lambda = expression->as.lambda.callable;
+        if (lambda < ir->callable_count) {
+            BoneIrSlice outer = expression->as.lambda.captures;
+            BoneIrSlice inner = ir->callables[lambda].captures;
+            for (size_t index = 0; index < outer.count && index < inner.count; ++index) {
+                BoneIrLocalId copy = ir->roots[inner.offset + index];
+                if (copy < ir->local_count) graph->copies[copy] = ir->roots[outer.offset + index];
+            }
+        }
         if (lambda < ir->callable_count
             && !walk(ir, ir->callables[lambda].body, collect, graph)) graph->failed = true;
         return;
@@ -1119,15 +1134,23 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     size_t count = ir->callable_count;
     if (count == 0) return true;
     BoneIrExpressionId *initializers = malloc((ir->local_count + 1) * sizeof(*initializers));
-    Graph graph = {.ir = ir, .named = calloc(count, sizeof(bool)), .initializers = initializers};
+    BoneIrLocalId *copies = malloc((ir->local_count + 1) * sizeof(*copies));
+    Graph graph = {
+        .ir = ir, .named = calloc(count, sizeof(bool)), .initializers = initializers,
+        .copies = copies,
+    };
     bool *calls_value = calloc(count, sizeof(bool));
-    if (graph.named == NULL || calls_value == NULL || initializers == NULL) {
+    if (graph.named == NULL || calls_value == NULL || initializers == NULL || copies == NULL) {
         free(graph.named);
         free(calls_value);
         free(initializers);
+        free(copies);
         return false;
     }
-    for (size_t local = 0; local < ir->local_count; ++local) initializers[local] = BONE_IR_NONE;
+    for (size_t local = 0; local < ir->local_count; ++local) {
+        initializers[local] = BONE_IR_NONE;
+        copies[local] = BONE_IR_NONE;
+    }
     for (size_t index = 0; index < ir->statement_count; ++index) {
         const BoneIrStatement *statement = &ir->statements[index];
         if (statement->kind == BONE_IR_STATEMENT_LET && statement->local < ir->local_count
@@ -1165,6 +1188,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     }
     free(calls_value);
     free(initializers);
+    free(copies);
     size_t *first = calloc(count + 2, sizeof(*first));
     size_t *index = calloc(count, sizeof(*index));
     size_t *low = calloc(count, sizeof(*low));

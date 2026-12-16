@@ -2,7 +2,7 @@ module typecheck
 
 use lexer.Diagnostic
 use load.Located
-use resolved.{DeclarationKind, Target}
+use resolved.{DeclarationKind, LocalKind, Target}
 use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Statement}
 use types.Ty
 
@@ -629,14 +629,19 @@ function named_function(c: Checker, g: Graph, expression: Expr) -> Int64 effects
 }
 
 /// Whether a value passed for an open callback is one whose calls the
-/// graph has: a lambda or a function's name, or a `let` bound to one, or
-/// an open callback of the caller.
+/// graph has: a lambda or a function's name, or a `let` bound to one (also
+/// where a lambda captures it), or an open callback of the caller.
 function known_callback(c: Checker, g: Graph, value: Expr) -> Bool effects { pure } {
     var expression = bare(value)
     if is_place(c, expression) {
-        let local = match expression {
+        var local = match expression {
             name(span) => local_of(target_at(c, span))
             _ => -1
+        }
+        // A name a lambda captures is the name it copies.
+        for _ in 0 .. length(c.resolution.locals) {
+            if local < 0 || c.resolution.locals[local].kind != LocalKind.capture { break }
+            local = c.resolution.locals[local].copies
         }
         let some(initializer) = get(g.initializers, local) else {
             return open_row(c, g, type_at(c, key_of(c, expression)), g.from)
