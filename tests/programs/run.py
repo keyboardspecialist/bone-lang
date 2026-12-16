@@ -29,6 +29,10 @@ case.json:
           "json": false,              pass --diagnostic-format=json
           "max_depth": 128,           --max-depth=N
           "max_steps": 1000,          --max-steps=N
+          "max_memory": 64,           --max-memory=N (MiB)
+          "wasm_max_memory": 256,     --max-memory=N in the Wasm modes only, for a
+                                      run that builds more than it holds: the
+                                      interpreter's budgets count what it builds
           "interpreter_only": false,  skip the Wasm comparison for this run (step
                                       limits count different units per back end)
           "dirs": {"source": "tree", "out": null},
@@ -169,6 +173,10 @@ def command(bone, case, run, mode, module=None, directories=()):
         argv.append(f"--max-depth={run['max_depth']}")
     if "max_steps" in run:
         argv.append(f"--max-steps={run['max_steps']}")
+    if "max_memory" in run:
+        argv.append(f"--max-memory={run['max_memory']}")
+    if mode in WASM_MODES and "wasm_max_memory" in run:
+        argv.append(f"--max-memory={run['wasm_max_memory']}")
     argv += [f"--config={key}={value}" for key, value in run.get("config", {}).items()]
     argv += directories
     argv.append(path)

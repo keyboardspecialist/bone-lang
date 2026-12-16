@@ -67,7 +67,7 @@ def node_command(node):
 
 def selected(case, run_):
     if run_.get("json") or run_.get("command", "run") != "run" or run_.get("interpreter_only") \
-            or "max_steps" in run_ or "max_depth" in run_:
+            or "max_steps" in run_ or "max_depth" in run_ or "max_memory" in run_:
         return False
     return case["name"] in WHOLE or run_["name"] in SOME.get(case["name"], [])
 
