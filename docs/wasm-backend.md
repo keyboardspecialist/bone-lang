@@ -282,10 +282,12 @@ allocates. A program that uses none of the data layer gets none of this.
 ### Limits
 
 - An `inout` list or map is copied on each call that writes it (above).
-- A refinement predicate that constructs a value of its own type is rejected
-  with `BONE-WASM-001`; the interpreter reports the call-depth limit at run
-  time. No corpus case is rejected by the backend
-  (`tests/programs/wasm-unsupported.txt` is empty).
+- A refinement predicate is compiled in place where its type is
+  constructed, so predicates that construct values of other refined types
+  more than 16 deep are rejected with `BONE-WASM-001`. One that constructs its
+  own type, directly or through others, is rejected by the recursion check
+  (`BONE-CONTRACT-006`), in both back ends. No corpus case is rejected by the
+  backend (`tests/programs/wasm-unsupported.txt` is empty).
 - A map key whose type nests map keys of its own type (a key holding a map
   keyed by such values) is compared, hashed and rendered with one walk per
   level of that nesting, on the Wasm stack. Nesting through anything else takes no

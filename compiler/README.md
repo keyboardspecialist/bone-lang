@@ -267,14 +267,16 @@ created; any other call through one that is not an open callback reaches
 every function named as a value, every operation taken as a value and
 every lambda whose type matches the value's, with type parameters, `Self`
 and `Never` matching any type and rows not compared; a name a lambda
-captures counts as the `let` it copies), capability operations taken as
-values, with the type their declaration gives them, and through
-interfaces, methods through their implementation, through `Self` in a
+captures counts as the `let` it copies), the predicate of each refined
+type, a node after the callables reached from every construction and
+record update of the type and from an entry point whose arguments can hold
+it, capability operations taken as values, with the type their declaration
+gives them, and through interfaces, methods through their implementation, through `Self` in a
 trait's clauses or through a type parameter (every implementation a call or
 a generic call's type argument selects, for which the type checker now
 records the type arguments of generic calls). It numbers the components as
 Tarjan's algorithm does, reports a cycle of lambdas alone at the function
-that contains them, and for a cycle of functions without measures, or one
+that contains them and a cycle through a predicate at its type, and for a cycle of functions without measures, or one
 a contract calls into, computes the helper summaries and searches for an
 input of each member that every call passes a part of, as the C check
 does; a cycle through a lambda never passes one. Neither has a limit on the depth of
@@ -288,18 +290,21 @@ is not ported, nor are the lambdas each lambda on a cycle may be entered on
 top of at run time, which `src/ir_recursion.c` stores in the IR for both back
 ends and no diagnostic depends on.
 
-`compiler_checks` compares, on each of the 1038 units of the corpus whose
+`compiler_checks` compares, on each of the 1055 units of the corpus whose
 contracts check, the errors of IR lowering with those of `bone check`, in
-order: 981 of 981 units the C compiler accepts are accepted alike, and 57
-of 57 units it rejects are rejected alike, 19 of them for recursion. The
+order: 989 of 989 units the C compiler accepts are accepted alike, and 66
+of 66 units it rejects are rejected alike, 28 of them for recursion. The
 corpus had few of these errors, so `tests/programs/ownership_rejected`
 holds 19 programs with dropped values and each ownership error,
 `tests/programs/recursion_graph_rejected` 9 with recursion through
 separate cycles, contracts, methods, function values, lambdas, names known
 to hold a lambda, trait clauses and helpers, and a cycle whose search
-reaches the limit, and `tests/programs/recursion_lambda_nodes_rejected` 7
+reaches the limit, `tests/programs/recursion_lambda_nodes_rejected` 7
 with cycles of lambdas alone, a lambda an open callback may hold, and
-capability operations taken as values. The other comparisons still hold
+capability operations taken as values, and
+`tests/programs/recursion_predicate_rejected` 5 with cycles through
+predicates: through a function, a lambda, a record update, its own type and
+two types. The other comparisons still hold
 (3979 of 3979 units accepted alike, 2639 of 2639 rejected alike, 185071
 expressions and 19852 locals in 470 packages). With a Release build on macOS x86-64, checking this package
 with `--ownership` takes 1.54 s in WebAssembly, against 1.30 s with
