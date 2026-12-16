@@ -1091,7 +1091,7 @@ function diverges(callable: Callable) -> Bool effects { pure } {
 }
 
 function measured(callable: Callable) -> Bool effects { pure } {
-    return any(_, clauses) in callable.clauses { any clause in clauses { clause is measure(_, _) } }
+    return any (_, clauses) in callable.clauses { any clause in clauses { clause is measure(_, _) } }
 }
 
 /// Whether every result of the callable for the input is a part of it.
