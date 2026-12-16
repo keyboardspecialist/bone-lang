@@ -1,0 +1,31 @@
+module programs.lambda_measure_escaped
+
+record Step {
+    run: function(Int64) -> Int64 effects { pure },
+}
+
+// The lambda outlives the call of `make` that created it. Called after that
+// call has returned, with no activation of the cycle on the stack, its call
+// into the cycle is not compared, like a call from outside the cycle. Called
+// from `sum`, its call is compared with the measure of that call of `sum`.
+function make(n: Int64) -> Step effects { pure } decreases { n } {
+    return Step { run = function(k: Int64) -> Int64 {
+        if k <= 0 { 0 } else { k + sum(k - 1, 0) }
+    } }
+}
+
+function sum(n: Int64, wide: Int64) -> Int64 effects { pure } decreases { n } {
+    if n <= 0 { return 0 }
+    return make(n - 1).run(n - 1 + wide) + 1
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, panic } {
+    let step = make(1)
+    console.write(to_text(step.run(6)) + "\n")
+    if mode == 1 {
+        console.write(to_text(sum(6, 2)) + "\n")
+    }
+    return 0
+}

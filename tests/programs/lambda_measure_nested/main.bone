@@ -1,0 +1,31 @@
+module programs.lambda_measure_nested
+
+record Tree {
+    children: List<Tree>,
+}
+
+// The inner lambda belongs to `count`, through the outer one: its call into
+// `count` is compared with the measure of the activation of `count` that the
+// lambdas were called from.
+function count(forest: List<Tree>, budget: Int64, shrink: Int64) -> Int64
+effects { panic }
+decreases { budget }
+{
+    return fold(forest, 0, function(total: Int64, tree: Tree) -> Int64 {
+        total + 1 + fold([tree], 0, function(inner: Int64, t: Tree) -> Int64 {
+            inner + count(t.children, budget - shrink, shrink)
+        })
+    })
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, panic } {
+    let leaf = Tree { children = [] }
+    let forest = [leaf, Tree { children = [leaf, Tree { children = [leaf] }] }]
+    console.write(to_text(count(forest, 10, 1)) + "\n")
+    if mode == 1 {
+        console.write(to_text(count(forest, 10, 0)) + "\n")
+    }
+    return 0
+}
