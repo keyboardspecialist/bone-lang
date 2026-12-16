@@ -285,7 +285,7 @@ static void test_primitives_control_and_lifetime(void) {
     budgeted.arguments = &argument;
     budgeted.argument_count = 1;
     budgeted.limits = (BoneInterpreterLimits){
-        1000000000, 100000000, 1000000000, 1000, 10};
+        1000000000, 100000000, 1000000000, 1000, 10, 0};
     budgeted.stack_bytes = 256 * 1024;
     CHECK(!bone_interpret(&budgeted, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_CALL_DEPTH_LIMIT);
@@ -308,23 +308,23 @@ static void test_primitives_control_and_lifetime(void) {
 
     bone_interpreter_value_int64(&argument, 20);
     CHECK(!run(&compilation.ir, "recurse", &argument, 1,
-        (BoneInterpreterLimits){1000, 3, 1000, 1000, 10},
+        (BoneInterpreterLimits){1000, 3, 1000, 1000, 10, 0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_CALL_DEPTH_LIMIT);
     bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "recurse", &argument, 1,
-        (BoneInterpreterLimits){3, 100, 1000, 1000, 10},
+        (BoneInterpreterLimits){3, 100, 1000, 1000, 10, 0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
     bone_interpreter_result_free(&result);
     bone_interpreter_value_free(&argument);
     CHECK(!run(&compilation.ir, "arithmetic", NULL, 0,
-        (BoneInterpreterLimits){100, 100, 1, 100, 10},
+        (BoneInterpreterLimits){100, 100, 1, 100, 10, 0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_VALUE_LIMIT);
     bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "text", NULL, 0,
-        (BoneInterpreterLimits){100, 100, 100, 3, 10},
+        (BoneInterpreterLimits){100, 100, 100, 3, 10, 0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_TEXT_LIMIT);
     bone_interpreter_result_free(&result);
@@ -383,7 +383,7 @@ static void test_place_projection_execution(void) {
     CHECK(expected_limit_span.end > expected_limit_span.start);
     CHECK(!run(&compilation.ir, "local", NULL, 0,
         (BoneInterpreterLimits){local_steps - 2, SIZE_MAX, SIZE_MAX, SIZE_MAX,
-            SIZE_MAX}, NULL, NULL, &result));
+            SIZE_MAX, 0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
     CHECK(result.diagnostic.span.start == expected_limit_span.start
         && result.diagnostic.span.end == expected_limit_span.end);
@@ -467,7 +467,7 @@ static void test_compound_runtime(void) {
     bone_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "projected_only", NULL, 0,
         (BoneInterpreterLimits){projected_steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
-            SIZE_MAX}, NULL, NULL, &result));
+            SIZE_MAX, 0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
     bone_interpreter_result_free(&result);
     bone_ir_free(&compilation.ir);
@@ -592,7 +592,7 @@ static void test_projected_moves_assignments_and_inout(void) {
         bone_interpreter_result_free(&result);
         CHECK(!run(&compilation.ir, metered[index], NULL, 0,
             (BoneInterpreterLimits){steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
-                SIZE_MAX}, NULL, NULL, &result));
+                SIZE_MAX, 0}, NULL, NULL, &result));
         CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
         CHECK(result.used.steps == steps - 1);
         bone_interpreter_result_free(&result);
@@ -1338,7 +1338,7 @@ static void test_capability_policy_and_malformed(void) {
     bone_interpreter_result_free(&result);
     bone_interpreter_value_free(&write_argument);
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (BoneInterpreterLimits){100, 100, 100, 100, 0},
+        (BoneInterpreterLimits){100, 100, 100, 100, 0, 0},
         host_read, &host, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_CALL_LIMIT);
     bone_interpreter_result_free(&result);
@@ -1523,7 +1523,7 @@ static void test_package_diagnostic_mapping(void) {
     bone_interpreter_value_int64(&argument, 1);
     BoneInterpreterResult result;
     CHECK(!run(&ir, "nonnegative", &argument, 1,
-        (BoneInterpreterLimits){100, 0, 100, 100, 10},
+        (BoneInterpreterLimits){100, 0, 100, 100, 10, 0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_CALL_DEPTH_LIMIT);
     bone_interpreter_value_free(&argument);
@@ -1863,7 +1863,7 @@ static void test_loop_execution_and_cleanup(void) {
     }
 
     CHECK(!run(&compilation.ir, "endless", NULL, 0,
-        (BoneInterpreterLimits){12, 100, 1000, 1000, 100}, NULL, NULL, &result));
+        (BoneInterpreterLimits){12, 100, 1000, 1000, 100, 0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == BONE_INTERPRETER_STEP_LIMIT);
     CHECK(result.used.steps == 12);
     bone_interpreter_result_free(&result);

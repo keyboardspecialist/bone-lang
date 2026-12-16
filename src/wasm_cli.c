@@ -926,6 +926,7 @@ static BoneWasmHostRequest host_request(const BoneWasmCliProgram *program,
         .call_depth_limit = call_depth,
         .fuel = !limited ? 0 : limits->steps > UINT64_MAX / FUEL_PER_STEP
             ? UINT64_MAX : (uint64_t)limits->steps * FUEL_PER_STEP,
+        .memory_bytes = limited ? (uint64_t)limits->memory_bytes : 0,
         .stack_bytes = frames > (SIZE_MAX - 65536) / frame_bytes
             ? SIZE_MAX : frames * frame_bytes + 65536,
     };
@@ -946,10 +947,13 @@ static bool translate(const BoneProgramDescription *description, BoneWasmHostOut
     } else if (returned) {
         (void)bone_interpreter_value_int64(&result->value, outcome->value);
     } else if (outcome->status == BONE_WASM_HOST_FAILED) {
+        /* A failure with an empty span at 0, such as the memory limit, has no
+           location of its own. */
+        bool located = outcome->failure_span_start != 0 || outcome->failure_span_end != 0;
         result->diagnostic.code = (BoneInterpreterCode)outcome->failure_code;
-        bone_program_description_locate(description, outcome->failure_span_start,
-            &result->diagnostic);
-        result->diagnostic.span.end = outcome->failure_span_end;
+        bone_program_description_locate(description,
+            located ? outcome->failure_span_start : entry_offset, &result->diagnostic);
+        if (located) result->diagnostic.span.end = outcome->failure_span_end;
         bone_interpreter_diagnostic_message(&result->diagnostic, "%.*s",
             outcome->failure_message_length > INT_MAX
                 ? INT_MAX : (int)outcome->failure_message_length,

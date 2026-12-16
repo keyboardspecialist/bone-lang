@@ -128,6 +128,9 @@ void bone_interpreter_fail(Interpreter *interpreter, BoneInterpreterCode code,
 bool bone_interpreter_charge_steps(Interpreter *interpreter, BoneSpan span, size_t steps);
 bool bone_interpreter_charge_values(Interpreter *interpreter, BoneSpan span, size_t nodes);
 bool bone_interpreter_charge_text(Interpreter *interpreter, BoneSpan span, size_t bytes);
+/* Whether what the value and text budgets have counted is within the memory
+   limit; fails the run when it is not. */
+bool bone_interpreter_within_memory(Interpreter *interpreter);
 
 /* The evaluator, for the data layer. */
 Flow bone_interpreter_evaluate(Interpreter *interpreter, BoneIrExpressionId expression);

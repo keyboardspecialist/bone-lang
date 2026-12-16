@@ -58,6 +58,12 @@ typedef struct {
     /* Engine fuel for the call, roughly one unit per Wasm instruction; 0 = unmetered. */
     uint64_t fuel;
     /*
+     * Bytes the module's memory may grow to during the call, below the
+     * maximum it declares; 0 = that maximum. Growing past it fails as at the
+     * maximum. Memory the module already has is not taken back.
+     */
+    uint64_t memory_bytes;
+    /*
      * Engine stack available to Wasm frames, in bytes. Size it so the module's
      * call-depth limit is reached first: the run happens on a dedicated thread
      * whose stack is this plus fixed headroom for host functions.
@@ -99,8 +105,8 @@ void bone_wasm_host_outcome_free(BoneWasmHostOutcome *outcome);
  * a reset heap and reset failure state, so calls are independent. Each call's
  * request must have the bytes, import names and parameter counts, stack_bytes
  * and fuel metering (zero or not) of the request the instance was opened
- * with; its entry, arguments, import functions and contexts, call-depth limit
- * and fuel may differ.
+ * with; its entry, arguments, import functions and contexts, call-depth limit,
+ * fuel and memory limit may differ.
  */
 typedef struct BoneWasmHostInstance BoneWasmHostInstance;
 

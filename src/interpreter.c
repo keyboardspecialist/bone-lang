@@ -741,10 +741,29 @@ static bool consume(Interpreter *interpreter, size_t *used, size_t limit,
     return true;
 }
 
+/*
+ * The memory limit caps what the value and text budgets count, a value as
+ * 8 bytes, the size of one in WebAssembly, and a text or bytes byte as one.
+ * Those budgets count what a run builds, while WebAssembly's memory limit
+ * bounds what it holds, so the two stop at different points; as the step
+ * limit with engine fuel, the failure is reported at the entry (specification,
+ * Execution).
+ */
+bool bone_interpreter_within_memory(Interpreter *interpreter) {
+    size_t limit = interpreter->request->limits.memory_bytes;
+    const BoneInterpreterLimits *used = &interpreter->result->used;
+    if (limit == 0 || (used->text_bytes <= limit
+            && used->value_nodes <= (limit - used->text_bytes) / 8)) return true;
+    BoneSpan entry = interpreter->request->ir->callables[interpreter->request->callable].span;
+    bone_interpreter_fail(interpreter, BONE_INTERPRETER_VALUE_LIMIT,
+        (BoneSpan){entry.start, entry.start}, "memory limit exceeded");
+    return false;
+}
+
 static bool new_value(Interpreter *interpreter, BoneSpan span) {
     return consume(interpreter, &interpreter->result->used.value_nodes,
         interpreter->request->limits.value_nodes, BONE_INTERPRETER_VALUE_LIMIT,
-        span, "value node");
+        span, "value node") && bone_interpreter_within_memory(interpreter);
 }
 
 /*
@@ -803,6 +822,7 @@ static bool import_runtime(Interpreter *interpreter, BoneSpan span,
     }
     interpreter->result->used.value_nodes = interpreter->request->limits.value_nodes - nodes;
     interpreter->result->used.text_bytes = interpreter->request->limits.text_bytes - bytes;
+    if (!bone_interpreter_within_memory(interpreter)) return false;
     if (!value_import(destination, source)) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
             "runtime value allocation failed");
@@ -2279,6 +2299,7 @@ static bool charge_host_list(Interpreter *interpreter, const BoneInterpreterValu
         }
         used->value_nodes = limits->value_nodes - nodes;
         used->text_bytes = limits->text_bytes - bytes;
+        if (!bone_interpreter_within_memory(interpreter)) return false;
     }
     return true;
 }
@@ -3833,6 +3854,10 @@ static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId exp
                 || !bone_interpreter_value_text(&output.value, expression->as.string.bytes,
                     expression->as.string.length)) return flow_new(FLOW_ERROR);
             interpreter->result->used.text_bytes += expression->as.string.length;
+            if (!bone_interpreter_within_memory(interpreter)) {
+                bone_interpreter_value_free(&output.value);
+                return flow_new(FLOW_ERROR);
+            }
             return output;
         case BONE_IR_EXPR_UNIT:
             if (!new_value(interpreter, expression->span)) return flow_new(FLOW_ERROR);

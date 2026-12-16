@@ -374,7 +374,11 @@ export async function instantiate(source, options = {}) {
             const message = code === 0 ? error.message
                 : exports.bone_failure_message.value === 0n ? ''
                     : decoder.decode(textAt(exports.bone_failure_message.value));
-            const where = locate(description, exports.bone_failure_span_start.value >>> 0);
+            // A failure with an empty span at 0, such as the memory limit, has no
+            // location of its own and is reported at the entry, as `bone run` does.
+            const start = exports.bone_failure_span_start.value >>> 0;
+            const located = start !== 0 || (exports.bone_failure_span_end.value >>> 0) !== 0;
+            const where = locate(description, located ? start : description.entryOffset);
             throw new BoneFailure(CODES[code || error.code] || 'BONE-RUNTIME-UNKNOWN', message,
                 where.file, where.line, where.column, where.offset);
         } finally {

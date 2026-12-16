@@ -126,6 +126,11 @@ typedef struct {
     size_t value_nodes;
     size_t text_bytes;
     size_t host_calls;
+    /* The memory limit (`--max-memory`): what the value and text budgets
+       count, a value as 8 bytes and a text or bytes byte as one, may not
+       exceed it. 0 means none. Exceeding it is BONE_INTERPRETER_VALUE_LIMIT,
+       "memory limit exceeded", reported at the entry. */
+    size_t memory_bytes;
 } BoneInterpreterLimits;
 
 typedef enum {

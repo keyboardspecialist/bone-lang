@@ -37,13 +37,13 @@ bool bone_interpreter_charge_steps(Interpreter *interpreter, BoneSpan span, size
 bool bone_interpreter_charge_values(Interpreter *interpreter, BoneSpan span, size_t nodes) {
     return charge(interpreter, &interpreter->result->used.value_nodes,
         interpreter->request->limits.value_nodes, nodes, BONE_INTERPRETER_VALUE_LIMIT, span,
-        "value node");
+        "value node") && bone_interpreter_within_memory(interpreter);
 }
 
 bool bone_interpreter_charge_text(Interpreter *interpreter, BoneSpan span, size_t bytes) {
     return charge(interpreter, &interpreter->result->used.text_bytes,
         interpreter->request->limits.text_bytes, bytes, BONE_INTERPRETER_TEXT_LIMIT, span,
-        "text byte");
+        "text byte") && bone_interpreter_within_memory(interpreter);
 }
 
 /* Text */
