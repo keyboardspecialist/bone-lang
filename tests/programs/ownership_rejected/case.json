@@ -16,20 +16,6 @@
       "stderr": "ownership_rejected/borrow_as_inout.bone:6:17: error[BONE-OWNERSHIP-004]: invalid reborrow of borrowed parameter\n"
     },
     {
-      "name": "borrowed_receiver_temporary",
-      "program": "borrowed_receiver_temporary.bone",
-      "status": 1,
-      "stdout": "",
-      "stderr": "ownership_rejected/borrowed_receiver_temporary.bone:18:12: error[BONE-OWNERSHIP-004]: borrowed receiver must be a direct local place\n"
-    },
-    {
-      "name": "borrowed_temporary",
-      "program": "borrowed_temporary.bone",
-      "status": 1,
-      "stdout": "",
-      "stderr": "ownership_rejected/borrowed_temporary.bone:10:12: error[BONE-OWNERSHIP-004]: borrowed arguments must be direct local places\n"
-    },
-    {
       "name": "capture_as_inout",
       "program": "capture_as_inout.bone",
       "status": 1,
@@ -56,6 +42,20 @@
       "status": 1,
       "stdout": "",
       "stderr": "ownership_rejected/inout_and_borrow.bone:11:22: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan\n"
+    },
+    {
+      "name": "inout_receiver_temporary",
+      "program": "inout_receiver_temporary.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "ownership_rejected/inout_receiver_temporary.bone:18:5: error[BONE-OWNERSHIP-004]: an inout receiver must be a direct local place\n"
+    },
+    {
+      "name": "inout_temporary",
+      "program": "inout_temporary.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "ownership_rejected/inout_temporary.bone:12:5: error[BONE-OWNERSHIP-004]: inout arguments must be direct local places\n"
     },
     {
       "name": "let_as_inout",

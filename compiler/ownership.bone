@@ -9,9 +9,9 @@ use types.{Ty, nominal_declaration}
 // The checks of `src/ownership.c`, run on a build whose types and effects
 // check. Data is copied; capabilities, the values that hold one in a field,
 // and operations bound to a capability are move-only, so a local holding
-// one cannot be used once it was moved. And the places one call takes by
-// `inout` or `borrow` must be local places that do not overlap. The C
-// checker stops at its first error, and so does this one.
+// one cannot be used once it was moved. And the places one call takes,
+// its `inout` arguments and its `borrow` arguments that are places, must
+// not overlap. The C checker stops at its first error, and so does this one.
 
 /// A step from a place to a part of it: a field of a record, an element
 /// of a tuple, an element of a list or a map (`base[index]`), or the
@@ -497,10 +497,18 @@ function own_receiver(c: Checker, o: inout Own, callee: Expr) -> () effects { pu
     }
 }
 
+/// Whether a call takes the argument's place: it is `inout`, or `borrow`
+/// and a place in a local (`loaned_operand`).
+function loaned_argument(c: Checker, mode: Mode, value: Expr) -> Bool effects { pure } {
+    return mode == Mode.exclusive || (mode == Mode.shared && place_of(c, value) is some(_))
+}
+
 /// A call (`analyze_call`): it evaluates its arguments, then takes the
 /// places of its `inout` and `borrow` arguments and receiver. The other
 /// arguments may read those places but not change or move them, wherever
-/// they are written: so the loans begin first.
+/// they are written: so the loans begin first. A receiver or argument taken
+/// by `borrow` that is not a place in a local is a value, evaluated with the
+/// arguments passed by value.
 function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
     let call(_, callee, arguments, _) = expression else { return }
     let shape = shape_of(c, o.rows, expression)
@@ -508,17 +516,22 @@ function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
     let enclosing = o.call_loans
     o.call_loans = loan_base
     let direct = (shape.kind == 1 || shape.kind == 2) && shape.bound
-    let borrowed_receiver = shape.kind == 3 && shape.receiver_mode != Mode.owned
-    if direct { loan_receiver(c, inout o, callee, if shape.kind == 2 { shape.receiver_mode } else { Mode.shared }) }
-    if borrowed_receiver { loan_receiver(c, inout o, callee, shape.receiver_mode) }
+    let loaned_operation = direct && receiver_is_place(c, callee)
+    let loaned_receiver = shape.kind == 3 && shape.receiver_mode != Mode.owned
+        && (shape.receiver_mode == Mode.exclusive || receiver_is_place(c, callee))
+    if loaned_operation { loan_receiver(c, inout o, callee, if shape.kind == 2 { shape.receiver_mode } else { Mode.shared }) }
+    if loaned_receiver { loan_receiver(c, inout o, callee, shape.receiver_mode) }
     for position in shape.order {
-        if shape.modes[position] != Mode.owned { begin_loan(c, inout o, arguments[position].value, shape.modes[position]) }
+        let value = arguments[position].value
+        if loaned_argument(c, shape.modes[position], value) { begin_loan(c, inout o, value, shape.modes[position]) }
     }
+    if direct && !loaned_operation { own_receiver(c, inout o, callee) }
     if !direct && (shape.kind == 1 || shape.kind == 2) { own_expression(c, inout o, callee) }
-    if shape.kind == 3 && !borrowed_receiver { own_receiver(c, inout o, callee) }
+    if shape.kind == 3 && !loaned_receiver { own_receiver(c, inout o, callee) }
     for position in shape.order {
         if !o.reachable || o.failed { break }
-        if shape.modes[position] == Mode.owned { own_expression(c, inout o, arguments[position].value) }
+        let value = arguments[position].value
+        if !loaned_argument(c, shape.modes[position], value) { own_expression(c, inout o, value) }
     }
     o.call_loans = enclosing
     o.loans = slice(o.loans, 0, loan_base)

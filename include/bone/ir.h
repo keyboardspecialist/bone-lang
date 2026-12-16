@@ -692,9 +692,10 @@ bool bone_ir_type_map_entry(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *k
 
 /* Whether evaluating the expression can change what the local holds: it can
    run an assignment to a place in the local, or pass one as `inout`. Static,
-   and errs toward yes. */
+   and errs toward yes: when an allocation fails it answers yes and sets
+   *failed, unless failed is NULL. */
 bool bone_ir_expression_assigns(const BoneIr *ir, BoneIrExpressionId expression,
-    BoneIrLocalId local);
+    BoneIrLocalId local, bool *failed);
 
 /* Whether `construct`, a block whose last statement is the expression
    `branch`, or an `if`, `match` or `try` with the branch `branch`, drops the

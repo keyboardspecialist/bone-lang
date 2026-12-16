@@ -1,0 +1,69 @@
+module programs.borrow_value_argument
+
+/// A `borrow` parameter of data is the same as one by value, so its
+/// argument may be any value: a call's result, an operator's, a literal, or a
+/// field of a value that is not in a local. So may a borrowed receiver, and
+/// the capability a borrowed argument or an operation's receiver is.
+
+trait Measured {
+    function measure(self: borrow Self) -> Int64 effects { pure }
+}
+
+record Box { size: Int64, items: List<Int64> }
+
+implementation Measured for Box {
+    function measure(self: borrow Self) -> Int64 effects { pure } { self.size + length(self.items) }
+}
+
+function total(values: borrow List<Int64>) -> Int64 effects { pure } {
+    var sum = 0
+    for value in values { sum += value }
+    return sum
+}
+
+function twice(value: borrow Int64) -> Int64 effects { pure } { value * 2 }
+
+function values(count: Int64) -> List<Int64> effects { pure } { [count, count + 1] }
+
+function boxed(size: Int64) -> Box effects { pure } { Box { size, items = values(size) } }
+
+capability Logger from sink: capability Console {
+    function info(message: Text) -> () effects { console.write<Self> } {
+        sink.write("[info] " + message + "\n")
+    }
+}
+
+function wrap(console: capability Console) -> capability Logger
+authority { result derives_from console } {
+    return Logger { sink = console }
+}
+
+function announce(logger: borrow capability Logger, message: Text) -> () effects { console.write<logger> } {
+    logger.info(message)
+}
+
+/// The value main prints.
+public function launch(count: Int64) -> Text effects { pure } {
+    let results = [
+        total(values(count)),
+        twice(count + 1),
+        twice(7),
+        total(boxed(count).items),
+        boxed(count).measure(),
+        twice(total([count, count])),
+    ]
+    var text = ""
+    for result in results { text += to_text(result) + " " }
+    return text
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    if count % 2 == 0 {
+        announce(wrap(console), launch(count))
+    } else {
+        wrap(console).info(launch(count))
+    }
+    return 0
+}

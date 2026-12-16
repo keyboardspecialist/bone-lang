@@ -795,7 +795,7 @@ static Borrowed lower_borrowed(BoneWasmFunction *function, BoneIrExpressionId id
     } else if (expression->kind == BONE_IR_EXPR_PLACE) {
         const BoneIrPlace *place = &ir->places[expression->as.place];
         if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL
-            && !bone_ir_expression_assigns(ir, scope, place->local)) {
+            && !bone_ir_expression_assigns(ir, scope, place->local, NULL)) {
             BinaryenIndex root;
             value = read_place(function, place, &root);
         }
@@ -2471,7 +2471,7 @@ static void lower_extend(BoneWasmFunction *function, const BoneIrStatement *stat
     BinaryenModuleRef module = module_of(function);
     bool list_place = is_list(function, type, statement->span);
     BoneWasmExpr shape = constant(function, (int64_t)shape_of(function, type, statement->span));
-    if (bone_ir_expression_assigns(ir, statement->expression, place->local)) {
+    if (bone_ir_expression_assigns(ir, statement->expression, place->local, NULL)) {
         BinaryenIndex current = hold(function, list,
             retain(function, read_place_keyed(function, place, keys)));
         BinaryenIndex more = hold(function, list,

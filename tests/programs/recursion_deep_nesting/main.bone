@@ -1,0 +1,27 @@
+module programs.recursion_deep_nesting
+
+enum Chain { end, link(value: Int64, rest: Chain) }
+
+function next(x: Int64) -> Int64 effects { pure } { x + 1 }
+
+/// Recurses on a part of `chain`, which nothing assigns, however deeply the
+/// body nests: here 200 calls inside one another.
+function sum(chain: Chain) -> Int64 effects { pure } {
+    let offset = next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(next(0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+    return match chain {
+        end => offset
+        link(value, rest) => value + sum(rest)
+    }
+}
+
+function chain(count: Int64) -> Chain effects { pure } decreases { count } {
+    if count <= 0 { return Chain.end }
+    return Chain.link(count, chain(count - 1))
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(sum(chain(count))) + "\n")
+    return 0
+}
