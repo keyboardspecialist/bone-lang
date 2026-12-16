@@ -466,7 +466,7 @@ The header gives a pattern for each element: `_`, a name, a tuple pattern in par
 - The source, and both bounds of a range, are evaluated exactly once, before the first iteration. Changing the variable the source came from inside the body does not change what the loop visits.
 - The loop variables are fresh immutable bindings in each iteration; assigning to one is `BONE-TYPE-025`. They are not visible after the loop.
 - `break` and `continue` apply to the innermost loop, as in `while`, and each MUST be the last statement of its block. `return`, `fail` and `try` work inside the body as anywhere else.
-- `for` is a statement. Its body is a block of type `()` (its last expression is in statement position, @expressions), and a `for` cannot appear where an expression is expected, including in a contract or refinement predicate (`BONE-PARSE-011`, or `BONE-PARSE-022` inside a block there). Quantifiers (@quantifiers) are the expression form.
+- `for` is a statement. Its body is a block of type `()` (its last expression is in statement position, @expressions), and a `for` cannot appear where an expression is expected, including in a contract or refinement predicate (`BONE-PARSE-011`, or inside a block there one of the statements the parser rejects in a predicate, @purity). Quantifiers (@quantifiers) are the expression form.
 - `a .. b` exists only in the header of a `for` loop and of a quantifier. It is not a value: it cannot be bound, passed or returned (`BONE-PARSE-011`).
 
 #listing([`for` over a list, a map and a range; `continue`; the source is evaluated once.], ```bone
@@ -1569,7 +1569,7 @@ A function that can fail lists `fails<E>` in its row and returns its real result
 
 == Raising: `fail`
 
-`fail e` ends the current function with the error `e`, whose type MUST be one of the function's declared error types (`BONE-FAIL-004`). It is a statement, like `return` and `panic`, and may appear wherever `return` may, including a `require … else` block. It is not allowed in a contract or refinement predicate (`BONE-PARSE-022`). A guard line of a `fails` block raises an error the same way, on entry (@failure-contracts). A test has no row, so `fail` in a test may raise any error type.
+`fail e` ends the current function with the error `e`, whose type MUST be one of the function's declared error types (`BONE-FAIL-004`). It is a statement, like `return` and `panic`, and may appear wherever `return` may, including a `require … else` block. It is not allowed in a predicate (@purity). A guard line of a `fails` block raises an error the same way, on entry (@failure-contracts). A test has no row, so `fail` in a test may raise any error type.
 
 == Calling: `try` <calling-try>
 
@@ -1890,7 +1890,9 @@ A declaration has at most one `requires` and one `ensures` block (`BONE-PARSE-00
 
 == Contract purity <purity>
 
-A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument, and MUST NOT declare a `var`, assign, loop, `return`, `fail`, `try`, or stop at a defect with `panic`, `require` or `unreachable` (@defects). Every violation of this rule is `BONE-CONTRACT-002`, wherever the predicate is written and however predicates nest: a guard inside the body of a quantifier inside a contract condition is held to it, and reported, as the condition is. The statements the parser already rejects in a contract clause or the body of a quantifier are `BONE-PARSE-022` instead (@quantifiers). Decided by the owner on 2026-12-15. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
+A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument, and MUST NOT declare a `var`, assign, loop, `break`, `continue`, `return`, `fail`, `try`, or stop at a defect with `panic`, `require` or `unreachable` (@defects). Every violation of this rule is `BONE-CONTRACT-002`, wherever the predicate is written and however predicates nest: a guard inside the body of a quantifier inside a contract condition is held to it, and reported, as the condition is. Decided by the owner on 2026-12-15.
+
+*Statements the parser rejects.* In a contract clause (`requires`, `ensures`, `fails` and a function's `decreases`), a refinement predicate and its `fails` error, and the body of a quantifier, eight statements are `BONE-PARSE-022` instead: `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`. They are rejected at any depth, in a block, an `if` or a `match` arm there, but not in the body of a lambda, which is a function body of its own (@lambdas). Each is reported once: a `break` or `continue` there is not also `BONE-PARSE-001`. Everything else that breaks the rule there, `unreachable`, `require`, `let … else`, `var`, assignment and every call that is not allowed among them, is `BONE-CONTRACT-002`. A `match` or `recover` guard and a loop specification are parsed as ordinary expressions, so these eight statements in them are `BONE-CONTRACT-002` like any other violation. Decided by the owner on 2026-12-15. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
 
 == Checking
 
@@ -1975,7 +1977,7 @@ Quantifiers let a contract, and ordinary code, speak about every element of a li
 
 - The source `s` is a list, bytes, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
 - *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
-- *Purity.* The body is one pure expression, a predicate, held to the rule of @purity in ordinary code as in a contract. `return`, `fail`, `panic`, loops and `break` in it, at any depth outside a lambda, are `BONE-PARSE-022`, reported once; every other violation of the rule is its code, `BONE-CONTRACT-002`; a call that can fail is `BONE-FAIL-008`. It may read the enclosing function's variables and parameters.
+- *Purity.* The body is one pure expression, a predicate, held to the rule of @purity in ordinary code as in a contract. The statements the parser rejects in a predicate are `BONE-PARSE-022` in it (@purity); every other violation of the rule is its code, `BONE-CONTRACT-002`; a call that can fail is `BONE-FAIL-008`. It may read the enclosing function's variables and parameters.
 - Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
 - *`old` and bound names.* In `ensures`, `old(…)` is evaluated once on entry, so it cannot mention a name a quantifier binds (`BONE-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
 
@@ -3877,6 +3879,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A runtime error in the prelude's own code is located at the call that entered the prelude, in the program's source, as a violated prelude `requires` already was (@runtime-errors).
 - More recursion needs no measure: a name bound by `let` or `let … else` from a part, the value of a `match`, `if` or block whose branches are parts, a call of a pure helper that returns a part of its argument, a call that passes the chosen parameter on unchanged as long as such calls form no cycle, and a one-field variant built around a strict part are parts of a parameter (@recursion).
 - Every violation of the purity rule for predicates is `BONE-CONTRACT-002`, also in a guard and the body of a quantifier, which reported `BONE-EFFECT-010` (@purity).
+- Contract clauses, refinements and the bodies of quantifiers reject one list of statements, `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`, as `BONE-PARSE-022`, decided by the owner on 2026-12-15: `continue` in the body of a quantifier was `BONE-PARSE-001`, `return` in a contract clause `BONE-CONTRACT-002`, and `unreachable` and `require` there, `BONE-PARSE-022` before, now reach the contract checks (@purity).
 - `BONE-OWNERSHIP-004` reports only an argument passed `inout` that is not a place that may be written, and says which kind it is; moving a capability out of a `borrow` or `inout` parameter is `BONE-OWNERSHIP-006` (@parameter-modes).
 
 == Removed
@@ -4043,6 +4046,7 @@ Predicates and the arguments a call takes `inout` (decided by the owner on 2026-
     ([`BONE-OWNERSHIP-004`], [An argument or receiver passed `inout` that is not a place that may be written: an element of a list or map, the `.value` of a distinct or refined value, a captured name, a `let` binding or a name a pattern binds, a by-value or `borrow` parameter, or a temporary value (@parameter-modes). No longer: moving a capability out of a parameter.]),
     ([`BONE-OWNERSHIP-006`], [A capability or bound capability operation moved out of a `borrow` or `inout` parameter.]),
     ([`BONE-PARSE-001`], [No longer: a `break` or `continue` outside a loop that is already `BONE-PARSE-022`, in a contract clause or the body of a quantifier.]),
+    ([`BONE-PARSE-022`], [One of the statements the parser rejects in a predicate, `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`, in a contract clause, a refinement predicate or its error, or the body of a quantifier, at any depth outside a lambda (@purity). No longer: `unreachable` and `require` in a contract clause or refinement, which are `BONE-CONTRACT-002`.]),
   ),
 )
 
