@@ -1,0 +1,629 @@
+module wasm
+
+use ir.Ir
+use syntax.Span
+use wasm_encode.{
+    Code,
+    block,
+    br_if,
+    call,
+    code,
+    else_,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32,
+    i32_add,
+    i32_and,
+    i32_const,
+    i32_eq,
+    i32_ge_u,
+    i32_load,
+    i32_ne,
+    i32_store,
+    i32_wrap_i64,
+    i64,
+    i64_add,
+    i64_and,
+    i64_clz,
+    i64_const,
+    i64_div_s,
+    i64_eq,
+    i64_eqz,
+    i64_extend_i32_u,
+    i64_ge_u,
+    i64_gt_u,
+    i64_le_u,
+    i64_load,
+    i64_lt_s,
+    i64_lt_u,
+    i64_mul,
+    i64_ne,
+    i64_or,
+    i64_rem_s,
+    i64_shl,
+    i64_shr_u,
+    i64_store,
+    i64_sub,
+    i64_xor,
+    if_,
+    local_get,
+    local_set,
+    memory_copy,
+    memory_fill,
+    memory_grow,
+    memory_size,
+    return_,
+    select,
+    unreachable_,
+}
+
+// The routines a module carries (src/wasm_emit_runtime.c and the part of
+// src/wasm_emit_memory.c and src/wasm_emit_data.c this part of the back end
+// needs): the failure protocol, the call-depth check, checked Int64
+// arithmetic, the allocator the host and the entry use, and joining two
+// texts for the message of an argument that does not hold. Each is defined
+// in the module only when something calls it.
+
+/// The least Int64.
+public function least_int64() -> Int64 effects { pure } { return -9223372036854775807 - 1 }
+
+function routine_type(e: inout Emitter, wanted: Routine) -> Int64 effects { pure } {
+    return match wanted {
+        fail_ => function_type(inout e, [i32(), i32(), i32(), i64()], [])
+        enter => function_type(inout e, [i32(), i32()], [])
+        reset => function_type(inout e, [i64()], [])
+        alloc | text_concat => function_type(inout e, [i64(), i64()], [i64()])
+        bump | class_size | host_alloc | retain => function_type(inout e, [i64()], [i64()])
+        add | sub | mul | div | rem => function_type(inout e, [i64(), i64(), i32(), i32()], [i64()])
+        neg => function_type(inout e, [i64(), i32(), i32()], [i64()])
+    }
+}
+
+/// The call target of a routine, which the module will define.
+public function routine(ir: Ir, e: inout Emitter, wanted: Routine) -> Int64 effects { pure } {
+    if get(e.routines, wanted) is some(target) { return target }
+    let type_index = routine_type(inout e, wanted)
+    let target = reserve_function(inout e, type_index)
+    e.routines[wanted] = target
+    return target
+}
+
+/// Defines every routine called so far; defining one may call others.
+public function define_runtime(ir: Ir, e: inout Emitter) -> () effects { pure } {
+    var defined = true
+    while defined decreases { 100 - length(e.defined_routines) } {
+        defined = false
+        for (wanted, target) in e.routines {
+            if get(e.defined_routines, wanted) is some(_) { continue }
+            e.defined_routines[wanted] = ()
+            define_routine(ir, inout e, wanted, target)
+            defined = true
+        }
+        if length(e.defined_routines) >= 100 { break }
+    }
+}
+
+function define_routine(ir: Ir, e: inout Emitter, wanted: Routine, target: Int64) -> () effects { pure } {
+    var c = code()
+    var locals = 0
+    match wanted {
+        fail_ => define_fail(ir, inout e, inout c)
+        enter => define_enter(ir, inout e, inout c)
+        add | sub => {
+            define_add_sub(ir, inout e, inout c, wanted == Routine.add)
+            locals = 1
+        }
+        mul => {
+            define_mul(ir, inout e, inout c)
+            locals = 1
+        }
+        div | rem => define_div_rem(ir, inout e, inout c, wanted == Routine.div)
+        neg => define_neg(ir, inout e, inout c)
+        bump => {
+            define_bump(ir, inout e, inout c)
+            locals = 3
+        }
+        class_size => define_class_size(inout c)
+        alloc => {
+            define_alloc(ir, inout e, inout c)
+            locals = 6
+        }
+        host_alloc => {
+            define_host_alloc(ir, inout e, inout c)
+            locals = 1
+        }
+        reset => define_reset(inout e, inout c)
+        retain => define_retain(inout c)
+        text_concat => {
+            define_text_concat(ir, inout e, inout c)
+            locals = 3
+        }
+    }
+    define_function(inout e, target, locals, c)
+}
+
+// Failing.
+
+/// Ends the call with a failure: the code, the span the two i32 values on
+/// the stack below the message give, and the message, a Text on top.
+/// Pushes nothing; what follows is unreachable.
+function fail_with(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    call(inout c, routine(ir, inout e, Routine.fail_))
+    unreachable_(inout c)
+}
+
+/// Ends the call with a failure at a span known now, with a static message.
+public function fail_static(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, span: Span, message: Text) -> () effects { pure } {
+    i32_const(inout c, failure)
+    i32_const(inout c, offset(span.start))
+    i32_const(inout c, offset(span.end))
+    i64_const(inout c, static_text(inout e, message))
+    fail_with(ir, inout e, inout c)
+}
+
+/// Ends the call with a failure at the span in the two i32 parameters from
+/// start on.
+function fail_at_parameters(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, start: Int64, message: Text) -> () effects { pure } {
+    i32_const(inout c, failure)
+    local_get(inout c, start)
+    local_get(inout c, start + 1)
+    i64_const(inout c, static_text(inout e, message))
+    fail_with(ir, inout e, inout c)
+}
+
+/// (code, span start, span end, message): publishes the failure, then
+/// traps. A span in the prelude is replaced by the call that entered it,
+/// which the program's call left in `bone.call.span` (specification, Runtime
+/// errors).
+function define_fail(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let prelude = offset(ir.prelude_start)
+    let call_span = call_span_global(inout e)
+    local_get(inout c, 0)
+    global_set(inout c, failure_code_global(inout e))
+    for (parameter, start) in [(1, true), (2, false)] {
+        global_get(inout c, call_span)
+        if start {
+            i64_const(inout c, 32)
+            i64_shr_u(inout c)
+        }
+        i32_wrap_i64(inout c)
+        local_get(inout c, parameter)
+        local_get(inout c, 1)
+        i32_const(inout c, prelude)
+        i32_ge_u(inout c)
+        select(inout c)
+        global_set(inout c, if start { failure_start_global(inout e) } else { failure_end_global(inout e) })
+    }
+    local_get(inout c, 3)
+    global_set(inout c, failure_message_global(inout e))
+    unreachable_(inout c)
+}
+
+/// (span start, span end): the interpreter's call-depth check, made by the
+/// caller once its arguments are evaluated. The callee leaves in its
+/// epilogue.
+function define_enter(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let depth = depth_global(inout e)
+    global_get(inout c, depth)
+    global_get(inout c, depth_limit_global(inout e))
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    fail_at_parameters(ir, inout e, inout c, code_call_depth_limit(), 0, "call depth limit exceeded")
+    end(inout c)
+    global_get(inout c, depth)
+    i64_const(inout c, 1)
+    i64_add(inout c)
+    global_set(inout c, depth)
+}
+
+// Checked arithmetic: (left, right, span start, span end) -> the result, or
+// a failure at the span.
+
+function overflow_message() -> Text effects { pure } { return "checked Int64 arithmetic overflow" }
+
+/// add overflows when both operands differ in sign from the result; sub
+/// when the operands differ in sign and so do left and the result.
+function define_add_sub(ir: Ir, e: inout Emitter, c: inout Code, add: Bool) -> () effects { pure } {
+    let result = 4
+    local_get(inout c, 0)
+    local_get(inout c, 1)
+    if add { i64_add(inout c) } else { i64_sub(inout c) }
+    local_set(inout c, result)
+    local_get(inout c, 0)
+    local_get(inout c, if add { result } else { 1 })
+    i64_xor(inout c)
+    local_get(inout c, if add { 1 } else { 0 })
+    local_get(inout c, result)
+    i64_xor(inout c)
+    i64_and(inout c)
+    i64_const(inout c, 0)
+    i64_lt_s(inout c)
+    if_(inout c, empty())
+    fail_at_parameters(ir, inout e, inout c, code_integer_overflow(), 2, overflow_message())
+    end(inout c)
+    local_get(inout c, result)
+}
+
+/// With left -1 the division that checks the product could itself
+/// overflow, so that case is decided directly: only -1 times the least
+/// Int64 overflows.
+function define_mul(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let result = 4
+    local_get(inout c, 0)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, 0)
+    return_(inout c)
+    end(inout c)
+    local_get(inout c, 0)
+    local_get(inout c, 1)
+    i64_mul(inout c)
+    local_set(inout c, result)
+    local_get(inout c, 0)
+    i64_const(inout c, -1)
+    i64_eq(inout c)
+    if_(inout c, i32())
+    local_get(inout c, 1)
+    i64_const(inout c, least_int64())
+    i64_eq(inout c)
+    else_(inout c)
+    local_get(inout c, result)
+    local_get(inout c, 0)
+    i64_div_s(inout c)
+    local_get(inout c, 1)
+    i64_ne(inout c)
+    end(inout c)
+    if_(inout c, empty())
+    fail_at_parameters(ir, inout e, inout c, code_integer_overflow(), 2, overflow_message())
+    end(inout c)
+    local_get(inout c, result)
+}
+
+function define_div_rem(ir: Ir, e: inout Emitter, c: inout Code, divide: Bool) -> () effects { pure } {
+    local_get(inout c, 1)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    fail_at_parameters(ir, inout e, inout c, code_division_by_zero(), 2, "integer division by zero")
+    end(inout c)
+    local_get(inout c, 0)
+    i64_const(inout c, least_int64())
+    i64_eq(inout c)
+    local_get(inout c, 1)
+    i64_const(inout c, -1)
+    i64_eq(inout c)
+    i32_and(inout c)
+    if_(inout c, empty())
+    fail_at_parameters(ir, inout e, inout c, code_integer_overflow(), 2, overflow_message())
+    end(inout c)
+    local_get(inout c, 0)
+    local_get(inout c, 1)
+    if divide { i64_div_s(inout c) } else { i64_rem_s(inout c) }
+}
+
+/// (operand, span start, span end) -> -operand, or an overflow failure.
+function define_neg(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    local_get(inout c, 0)
+    i64_const(inout c, least_int64())
+    i64_eq(inout c)
+    if_(inout c, empty())
+    fail_at_parameters(ir, inout e, inout c, code_integer_overflow(), 1, overflow_message())
+    end(inout c)
+    i64_const(inout c, 0)
+    local_get(inout c, 0)
+    i64_sub(inout c)
+}
+
+// Memory (src/wasm_emit_memory.c). Every object is preceded by an 8-byte
+// header, `[count: u32][class: u8][shape: u24]`; see "Memory" in
+// docs/wasm-backend.md.
+
+function out_of_memory(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    fail_static(ir, inout e, inout c, code_value_limit(), Span { start = 0, end = 0 }, "memory limit exceeded")
+}
+
+/// The address of the object in local `object` as the i32 a load takes.
+function address_of(c: inout Code, object: Int64) -> () effects { pure } {
+    local_get(inout c, object)
+    i32_wrap_i64(inout c)
+}
+
+/// The address of the header of the object in local `object`.
+function header_of(c: inout Code, object: Int64) -> () effects { pure } {
+    local_get(inout c, object)
+    i64_const(inout c, 8)
+    i64_sub(inout c)
+    i32_wrap_i64(inout c)
+}
+
+/// (bytes) -> address: bytes, a multiple of 8, taken from the top of the
+/// heap. Memory grows on demand; reaching the module's maximum is a Bone
+/// failure, not a bare trap.
+function define_bump(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let bytes = 0
+    let start = 1
+    let finish = 2
+    let memory_end = 3
+    let heap = heap_global(inout e)
+    global_get(inout c, heap)
+    local_set(inout c, start)
+    local_get(inout c, start)
+    local_get(inout c, bytes)
+    i64_add(inout c)
+    local_set(inout c, finish)
+    memory_size(inout c)
+    i64_extend_i32_u(inout c)
+    i64_const(inout c, 16)
+    i64_shl(inout c)
+    local_set(inout c, memory_end)
+    local_get(inout c, finish)
+    local_get(inout c, memory_end)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    local_get(inout c, finish)
+    local_get(inout c, memory_end)
+    i64_sub(inout c)
+    i64_const(inout c, 65535)
+    i64_add(inout c)
+    i64_const(inout c, 16)
+    i64_shr_u(inout c)
+    i32_wrap_i64(inout c)
+    memory_grow(inout c)
+    i32_const(inout c, -1)
+    i32_eq(inout c)
+    if_(inout c, empty())
+    out_of_memory(ir, inout e, inout c)
+    end(inout c)
+    end(inout c)
+    local_get(inout c, finish)
+    global_set(inout c, heap)
+    local_get(inout c, start)
+}
+
+/// (class) -> the bytes a block of the class has, header included: 16 and
+/// 24, then four classes per power of two from 32 up.
+function define_class_size(c: inout Code) -> () effects { pure } {
+    let class = 0
+    i64_const(inout c, 16)
+    local_get(inout c, class)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i64_const(inout c, 4)
+    local_get(inout c, class)
+    i64_const(inout c, 2)
+    i64_sub(inout c)
+    i64_const(inout c, 3)
+    i64_and(inout c)
+    i64_add(inout c)
+    i64_const(inout c, 3)
+    local_get(inout c, class)
+    i64_const(inout c, 2)
+    i64_sub(inout c)
+    i64_const(inout c, 2)
+    i64_shr_u(inout c)
+    i64_add(inout c)
+    i64_shl(inout c)
+    local_get(inout c, class)
+    i64_const(inout c, 2)
+    i64_lt_u(inout c)
+    select(inout c)
+}
+
+/// (size, shape) -> a new object of size bytes and that shape, whose count
+/// is one. The block is the smallest class that holds the header and the
+/// object: from the class's free list when it has one, else from the heap.
+/// Its contents are not cleared.
+function define_alloc(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let size = 0
+    let shape = 1
+    let bytes = 2
+    let last = 3
+    let power = 4
+    let class = 5
+    let head = 6
+    let object = 7
+    local_get(inout c, size)
+    i64_const(inout c, 0xFFFFFFFF)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    out_of_memory(ir, inout e, inout c)
+    end(inout c)
+    local_get(inout c, size)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    local_set(inout c, bytes)
+    local_get(inout c, bytes)
+    i64_const(inout c, 32)
+    i64_le_u(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, 0)
+    i64_const(inout c, 1)
+    i64_const(inout c, 2)
+    local_get(inout c, bytes)
+    i64_const(inout c, 24)
+    i64_le_u(inout c)
+    select(inout c)
+    local_get(inout c, bytes)
+    i64_const(inout c, 16)
+    i64_le_u(inout c)
+    select(inout c)
+    local_set(inout c, class)
+    else_(inout c)
+    // Above 32 bytes, with 2^power <= bytes - 1 < 2^(power + 1): the four
+    // classes of that power, by the two bits below the leading one.
+    local_get(inout c, bytes)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    local_set(inout c, last)
+    i64_const(inout c, 63)
+    local_get(inout c, last)
+    i64_clz(inout c)
+    i64_sub(inout c)
+    local_set(inout c, power)
+    local_get(inout c, power)
+    i64_const(inout c, 5)
+    i64_sub(inout c)
+    i64_const(inout c, 2)
+    i64_shl(inout c)
+    local_get(inout c, last)
+    local_get(inout c, power)
+    i64_const(inout c, 2)
+    i64_sub(inout c)
+    i64_shr_u(inout c)
+    i64_add(inout c)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    local_set(inout c, class)
+    end(inout c)
+    i64_const(inout c, static_base())
+    local_get(inout c, class)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+    local_set(inout c, head)
+    address_of(inout c, head)
+    i64_load(inout c, 0)
+    local_set(inout c, object)
+    local_get(inout c, object)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    address_of(inout c, head)
+    address_of(inout c, object)
+    i64_load(inout c, 0)
+    i64_store(inout c, 0)
+    else_(inout c)
+    local_get(inout c, class)
+    call(inout c, routine(ir, inout e, Routine.class_size))
+    call(inout c, routine(ir, inout e, Routine.bump))
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    local_set(inout c, object)
+    end(inout c)
+    header_of(inout c, object)
+    i64_const(inout c, 1)
+    local_get(inout c, class)
+    i64_const(inout c, 32)
+    i64_shl(inout c)
+    i64_or(inout c)
+    local_get(inout c, shape)
+    i64_const(inout c, 40)
+    i64_shl(inout c)
+    i64_or(inout c)
+    i64_store(inout c, 0)
+    local_get(inout c, object)
+}
+
+/// (size) -> an object of size bytes that is never freed: what the host
+/// builds in the module's memory (`bone_alloc`).
+function define_host_alloc(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let object = 1
+    local_get(inout c, 0)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, object)
+    header_of(inout c, object)
+    i32_const(inout c, -1)
+    i32_store(inout c, 0)
+    local_get(inout c, object)
+}
+
+/// (heap base): the heap of a new entry call, empty, with no free blocks and
+/// nothing being freed.
+function define_reset(e: inout Emitter, c: inout Code) -> () effects { pure } {
+    local_get(inout c, 0)
+    global_set(inout c, heap_global(inout e))
+    i64_const(inout c, 0)
+    global_set(inout c, dead_global(inout e))
+    i64_const(inout c, 0)
+    global_set(inout c, freeing_global(inout e))
+    i32_const(inout c, static_base())
+    i32_const(inout c, 0)
+    i32_const(inout c, 8 * class_count())
+    memory_fill(inout c)
+}
+
+/// (object) -> object, with one more reference counted to it.
+function define_retain(c: inout Code) -> () effects { pure } {
+    local_get(inout c, 0)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    header_of(inout c, 0)
+    i32_load(inout c, 0)
+    i32_const(inout c, -1)
+    i32_ne(inout c)
+    if_(inout c, empty())
+    header_of(inout c, 0)
+    header_of(inout c, 0)
+    i32_load(inout c, 0)
+    i32_const(inout c, 1)
+    i32_add(inout c)
+    i32_store(inout c, 0)
+    end(inout c)
+    end(inout c)
+    local_get(inout c, 0)
+}
+
+/// (left, right) -> the text holding left's bytes followed by right's. An
+/// empty operand makes the other one the result, one more reference to it.
+function define_text_concat(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let left = 0
+    let right = 1
+    let left_length = 2
+    let right_length = 3
+    let result = 4
+    address_of(inout c, left)
+    i64_load(inout c, 0)
+    local_set(inout c, left_length)
+    address_of(inout c, right)
+    i64_load(inout c, 0)
+    local_set(inout c, right_length)
+    for (empty_length, other) in [(left_length, right), (right_length, left)] {
+        local_get(inout c, empty_length)
+        i64_eqz(inout c)
+        if_(inout c, empty())
+        local_get(inout c, other)
+        call(inout c, routine(ir, inout e, Routine.retain))
+        return_(inout c)
+        end(inout c)
+    }
+    i64_const(inout c, 8)
+    local_get(inout c, left_length)
+    local_get(inout c, right_length)
+    i64_add(inout c)
+    i64_add(inout c)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, result)
+    address_of(inout c, result)
+    local_get(inout c, left_length)
+    local_get(inout c, right_length)
+    i64_add(inout c)
+    i64_store(inout c, 0)
+    local_get(inout c, result)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    local_get(inout c, left)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    address_of(inout c, left_length)
+    memory_copy(inout c)
+    local_get(inout c, result)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    local_get(inout c, left_length)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    local_get(inout c, right)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    address_of(inout c, right_length)
+    memory_copy(inout c)
+    local_get(inout c, result)
+}

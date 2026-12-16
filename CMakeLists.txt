@@ -507,6 +507,14 @@ if(BUILD_TESTING)
     if(BONE_ENABLE_WASM_BACKEND)
         set_tests_properties(compiler_front_end compiler_checks PROPERTIES
             FIXTURES_REQUIRED compiler_module)
+        # Its back end against the C back end on the program corpus: each
+        # program built once by each, the modules' runs compared.
+        bone_add_test(programs_builder LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
+                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS}
+                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+        set_tests_properties(programs_builder PROPERTIES
+            FIXTURES_REQUIRED compiler_module PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
     endif()
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.

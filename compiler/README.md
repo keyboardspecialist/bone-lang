@@ -108,10 +108,12 @@ accept the same files and report the same errors.
 ## Running it
 
 ```sh
-bone run compiler --dir=source=. --dir=prelude=src -- examples/json/main.bone
-bone run --wasm compiler --dir=source=. --dir=prelude=src -- compiler/parser.bone compiler/syntax.bone
-bone run --wasm compiler --dir=source=. --dir=prelude=src -- --resolve compiler examples/json
-bone run --wasm compiler --dir=source=. --dir=prelude=src -- --types compiler examples/json
+bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- examples/json/main.bone
+bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- compiler/parser.bone compiler/syntax.bone
+bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- --resolve compiler examples/json
+bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- --types compiler examples/json
+bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- --build tests/programs/cli_exit_42
+bone run build/tests_programs_cli_exit_42.wasm
 bone test compiler
 ```
 
@@ -339,9 +341,65 @@ guarantee. With a Release build on macOS x86-64 and the module built with
 WebAssembly, building its IR as well 2.29 s, and printing the IR (141 000
 lines) 2.53 s (best of five on a loaded machine).
 
+Stage 2 of the back end compiles programs without aggregates to
+WebAssembly. `wasm_encode.bone` (`wasm_encode`) writes the binary format
+and knows nothing of Bone: LEB128 numbers, one function for each
+instruction, appending to a `Code` (the bytes, and the call targets, each a
+padded five-byte LEB128 number fixed when the `Module` is encoded, so that
+a call can name a function before the imports are all known), and
+`encode`, which writes the sections in order and the custom section `bone`
+last. `wasm_emit.bone`, `wasm_emit_runtime.bone` and `wasm_emit_body.bone`
+(`wasm`) are the emitter, ported construct by construct from
+`src/wasm_emit*.c` and writing the same module interface
+(`docs/wasm-backend.md`): `build_module` takes the IR and returns the
+module's bytes, the reason `bone build` gives for a program it rejects, or
+the constructs not supported yet with their spans. It never stops at the
+first: an unsupported construct is recorded and becomes `unreachable`.
+Every value is an `Int64`, a `Bool`, `()` or a distinct or refined type
+over one of them, held in one i64; texts appear only as static data, for
+the messages of `panic`. A unit of the module is a callable's body, for
+type arguments and trait methods when it is generic, or the check of a
+refined type's predicate; the worklist writes each once. Checked
+arithmetic and the failures and call-depth check are runtime routines, as
+in C. `requires`, `ensures` with `old`, loop invariants and measures,
+recursion measures with the per-cycle globals, refined values made in a
+body and refined entry arguments are checked at run time as the C back end
+checks them. Two choices differ from the C back end: a refined type's
+predicate is compiled once, as a function that returns 0 when every line
+holds and otherwise one more than the position of the first line that does
+not, where C compiles it into each construction (written in Bone, a
+predicate inlined into the expression walk would recurse on a node that is
+not a part of the one being walked); and the frame budget counts two
+frames per level of call depth when a predicate check exists, as that
+check runs in a Wasm frame of its own without a level of its own. Without
+Binaryen there is no `-O`. `wasm_build.bone` is `--build`: it loads,
+resolves, checks and lowers each path and writes the module to the
+directory `out`, which every run of the compiler is now granted.
+
+`tests/programs/run.py --builder` (CTest `programs_builder`, in a Wasm
+build) builds each program of the corpus once with the compiler module
+(about 66 programs to a launch, the launches in parallel) and once with
+`bone build`, then compares: the `bone` sections byte for byte apart from
+the frame size, and every `run` run of the program on both modules (exit
+status, stdout, stderr and the files it writes). A program the Bone
+compiler rejects must not build with `bone build` either.
+`tests/programs/bone-backend-unsupported.txt` lists the cases it cannot
+build yet; a listed case must be reported unsupported, and one that builds
+fails the run until it is removed. Of 531 cases, 74 agree (20 built and run
+alike, 54 rejected by both), 451 are listed and 6 have no `run` run. Most
+listed cases print through `Console` or pass a text, a capability, a
+collection or a record; 264 use nothing unsupported but a capability
+operation. With a Release build on macOS x86-64 and the module built with
+`-O`, building one program takes 0.57 s against 0.03 s for `bone build`,
+almost all of it loading the compiler module and checking the prelude
+(checking alone with `--ownership` takes the same); building the 19 corpus
+programs that build in one launch takes 0.97 s against 0.86 s for checking
+them and 0.70 s for 19 runs of `bone build`. The whole `programs_builder`
+run takes about 13 s with 8 workers.
+
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and
-`compiler_checks` run that module, about 250 units to a run, with the runs,
+`compiler_checks` and `programs_builder` run that module, about 250 units to a run, with the runs,
 `bone check` and `bone inspect` in parallel. One `--types` run serves both
 the resolver's and the type checker's comparison, since it prints the
 resolver's verdict first. Without the Wasm backend they run the package in

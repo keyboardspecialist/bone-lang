@@ -62,7 +62,11 @@ def in_bone(program, directory, paths):
     time it takes."""
     results = {}
     start = time.monotonic()
-    output = program.run(["--dir=source=" + directory, "--dir=prelude=" + os.path.join(ROOT, "src")], paths)
+    # The compiler takes a directory to write modules to, which formatting
+    # leaves empty.
+    with tempfile.TemporaryDirectory(prefix="bone-compiler-out-") as out:
+        output = program.run(["--dir=source=" + directory, "--dir=prelude=" + os.path.join(ROOT, "src"),
+                              "--dir=out=" + out], paths)
     elapsed = time.monotonic() - start
     at = 0
     while at < len(output):

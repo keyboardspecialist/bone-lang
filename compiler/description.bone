@@ -114,6 +114,28 @@ public function description(ir: Ir, frame_bytes: Int64) -> Option<List<Int64>> e
     return Option.some(out)
 }
 
+/// How source writes the type of each of the entry point's parameters, as
+/// the description gives it; none when the IR has no entry point or its
+/// parameter types cannot be described.
+public function entry_parameters_written(ir: Ir) -> Option<List<Text>> effects { pure } {
+    var entry = -1
+    for definition in ir.definitions {
+        if definition.entry {
+            entry = definition.callable
+            break
+        }
+    }
+    if entry < 0 { return Option.none }
+    var d = Describer { types = [], keys = [] }
+    var written: List<Text> = []
+    for local in ir.callables[entry].parameters {
+        let ty = describe(ir, inout d, ir.locals[local].ty, [], description_depth())
+        if ty < 0 { return Option.none }
+        written += [d.types[ty].written]
+    }
+    return Option.some(written)
+}
+
 /// A number as unsigned LEB128: seven bits to a byte, the lowest first, each
 /// byte but the last with its high bit set.
 function put_number(out: inout List<Int64>, value: Int64) -> () effects { pure } {
