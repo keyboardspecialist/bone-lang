@@ -67,7 +67,10 @@ accept the same files and report the same errors.
   clause (component by component of the call graph, as the C checker
   orders them), the effects of each call and `panic` against the row of
   its caller, function values given for callbacks, and calls of functions
-  with an effect parameter.
+  with an effect parameter. `type_contracts.bone`: the checks of
+  `src/contract.c`, which `check_effects` runs at the end of the effect
+  checker (the guards of arms and the bodies of quantifiers) and, when the
+  effects check, after it (contract conditions and loops).
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
   `--types`, `--typed` and `--effects` modes of the entry.
 - `main.bone` (`main`): the entry. It reads each file named on the command
@@ -147,14 +150,11 @@ compiler before the next begins:
    declared or handled (`BONE-FAIL-001` to `-004`, `-008`, `-009`), and the
    authority of capability values (`BONE-AUTHORITY-001` and the
    `BONE-TYPE-015` authority messages); then `src/effectcheck.c`. Done.
-4. Contracts and ownership: `src/contract.c` and what `src/ir.c` checks,
-   such as `BONE-TYPE-043`.
+4. Contracts and ownership: (a) `src/contract.c`, done; (b) what
+   `src/ir.c` checks, such as `BONE-TYPE-043`.
 
-Stages 1 to 3 report everything the C type checker and effect checker
-report except what stage 4 lists: of the `BONE-EFFECT-010` errors of the
-effect phase, those that come from checking guards and the bodies of
-quantifiers as contract predicates (`bone_contract_validate_guard`).
-Not ported either: the effect checker's limit of 256 nested expressions
+Stages 1 to 3 and 4a report everything the C type checker, effect checker
+and contract checks report. Not ported: the effect checker's limit of 256 nested expressions
 (`BONE-EFFECT-004`), and its rule that an expression is visited once per
 walk, which only matters to a tree that shares nodes. Failure sites are
 recorded as the C checker records them, call by call with the `try`
@@ -190,6 +190,45 @@ the rest of the corpus has none. With a Release build on macOS x86-64,
 loading, resolving and checking the types of this package takes 1.26 s in
 WebAssembly (1.22 s before stage 3), and with its effects 1.38 s;
 `bone check compiler` takes 0.1 s for every phase.
+
+Stage 4a, `type_contracts.bone`, checks what `src/contract.c` checks, in
+the C order. At the end of the effect checker, the guard of each arm, then
+the body of each quantifier not written in a guard, a contract, a loop
+invariant or measure or another quantifier, is walked as a contract
+predicate, and what it may not do is reported as `BONE-EFFECT-010`. When
+the effects check, each contract condition (requires, ensures, the guard
+lines of `fails`, a function's `decreases`, a refinement and its error) is
+walked, then each `while` and `loop` outside a contract: `BONE-CONTRACT-006`
+when it can repeat, has no measure and its function's row lacks `diverge`,
+then its invariants and measure. The walks report impure calls and calls of
+functions with an `inout` parameter, `try`, statements a predicate may not
+hold, `result` and `old` where they mean nothing, `old` of a name the
+contract binds (`BONE-CONTRACT-002`, `-003`), and the limit of 256 nested
+expressions (`BONE-CONTRACT-004`). The arms, quantifiers and loops are
+gathered by a walk of every body and ordered as the C parser numbers them,
+by where they end. The type checker records for each loop whether its body
+can run again (`reachable_backedge`), and the effect checker the row each
+call of an effect-polymorphic function performs. Like the C walk, it does
+not enter lambdas, the `else` block of `let … else`, or the patterns of
+arms. `BONE-CONTRACT-001` and `-004` of this phase cannot be reached
+through the C compiler: the type checker reports a predicate that is not
+Bool, and the parser and the type checker the depth, first.
+
+`compiler_checks` compares, on each of the 982 units of the corpus whose
+effects check, the contract errors with those of `bone check`, in order:
+971 of 971 units the C compiler accepts are accepted alike, and 11 of 11
+units it rejects are rejected alike; the effect errors of the 991 units
+whose types check, guards and quantifiers included, agree too. The corpus
+had only a few of these errors, so `tests/programs/contracts_rejected`
+holds the rest: impure, `inout` and polymorphic calls in contracts and
+refinements, statements in contract blocks, loops that need a measure in
+functions, operations, methods, lambdas and tests, invariants and measures,
+and guards and quantifier bodies. The comparison of the types still holds
+(3720 of 3720 units accepted alike, 2553 of 2553 rejected alike, 162185
+expressions and 16909 locals). With a Release build on macOS x86-64,
+checking this package with its effects and contracts takes 1.09 s in
+WebAssembly, against 1.06 s for the effects alone before stage 4a (best
+of six runs on a loaded machine).
 
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and
