@@ -3136,29 +3136,23 @@ static bool bone_parser_at_let_pattern(BoneParser *parser) {
 
 static BoneStatementId bone_parser_statement(BoneParser *parser) {
     BoneToken start = bone_parser_current(parser);
-    /* A statement reported here is reported once: a `break` outside a loop
-       is not also BONE-PARSE-001. */
-    bool forbidden = true;
-    if (parser->contract_context != BONE_PARSER_CONTRACT_NONE
-        && (start.kind == BONE_TOKEN_FAIL || start.kind == BONE_TOKEN_PANIC
-            || start.kind == BONE_TOKEN_UNREACHABLE || start.kind == BONE_TOKEN_REQUIRE
-            || start.kind == BONE_TOKEN_LOOP || start.kind == BONE_TOKEN_WHILE
-            || start.kind == BONE_TOKEN_FOR
-            || start.kind == BONE_TOKEN_BREAK || start.kind == BONE_TOKEN_CONTINUE)) {
-        bone_parser_error(parser, "BONE-PARSE-022", start,
-            "this statement is not allowed in contract or refinement predicates");
-    } else if (parser->quantifier_body
+    /* The statements the specification's Contract purity rejects in a
+       predicate the parser sees: a contract clause, a refinement and the body
+       of a quantifier, at any depth; a lambda's body is a function body of
+       its own and clears both. Every other impure statement is left to the
+       contract checks. A statement reported here is reported once: a `break`
+       outside a loop is not also BONE-PARSE-001. */
+    bool forbidden = (parser->contract_context != BONE_PARSER_CONTRACT_NONE
+            || parser->quantifier_body)
         && (start.kind == BONE_TOKEN_RETURN || start.kind == BONE_TOKEN_FAIL
             || start.kind == BONE_TOKEN_PANIC || start.kind == BONE_TOKEN_LOOP
             || start.kind == BONE_TOKEN_WHILE || start.kind == BONE_TOKEN_FOR
-            || start.kind == BONE_TOKEN_BREAK)) {
-        /* The statements the specification forbids in a quantifier body
-           (Quantifiers, Purity), at any depth in it; a lambda's body is a
-           function body of its own and clears the flag. */
+            || start.kind == BONE_TOKEN_BREAK || start.kind == BONE_TOKEN_CONTINUE);
+    if (forbidden) {
         bone_parser_error(parser, "BONE-PARSE-022", start,
-            "this statement is not allowed in the body of a quantifier");
-    } else {
-        forbidden = false;
+            parser->contract_context != BONE_PARSER_CONTRACT_NONE
+                ? "this statement is not allowed in contract or refinement predicates"
+                : "this statement is not allowed in the body of a quantifier");
     }
     BoneStatement statement = {
         .next = BONE_AST_NONE,

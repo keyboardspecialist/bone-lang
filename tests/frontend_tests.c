@@ -137,7 +137,8 @@ static void check_ast_links(const BoneSyntaxTree *tree) {
             CHECK(statement->as.loop_statement.decreases == BONE_AST_NONE
                 || statement->as.loop_statement.decreases < tree->expression_count);
         } else if (statement->kind == BONE_STATEMENT_BREAK
-            || statement->kind == BONE_STATEMENT_CONTINUE) {
+            || statement->kind == BONE_STATEMENT_CONTINUE
+            || statement->kind == BONE_STATEMENT_UNREACHABLE) {
             CHECK(statement->as.expression == BONE_AST_NONE);
         } else if (statement->kind == BONE_STATEMENT_FAIL) {
             CHECK(statement->as.fail_statement.error < tree->expression_count);
@@ -3628,12 +3629,12 @@ static void test_quantifier_syntax(void) {
     }
     data_parse_close(&parse);
 
-    /* A quantifier body is one pure expression: the statements the
-       specification lists are rejected at any depth in it, but not in the
-       body of a lambda written there. */
+    /* A quantifier body and a contract clause are predicates: the statements
+       the specification lists are rejected at any depth in them, once, but
+       not in the body of a lambda written there. */
     static const char *const statements[] = {
-        "return false", "break", "while true { }", "loop { }", "for y in xs { }",
-        "panic \"no\"", "fail E.bad",
+        "return false", "break", "continue", "while true { }", "loop { }",
+        "for y in xs { }", "panic \"no\"", "fail E.bad",
     };
     for (size_t index = 0; index < sizeof(statements) / sizeof(statements[0]); ++index) {
         char text[256];
@@ -3646,12 +3647,28 @@ static void test_quantifier_syntax(void) {
             "{ return all x in xs { if x > 0 { match x { _ => { %s } } }\nx > 0 } }\n",
             statements[index]);
         CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 0);
+        snprintf(text, sizeof(text),
+            "module bad\nfunction f(xs: List<Int64>) -> Bool "
+            "requires { { if true { %s }\ntrue } } { return true }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 1);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 0);
+        snprintf(text, sizeof(text),
+            "module good\nfunction f(xs: List<Int64>) -> Bool "
+            "requires { function() -> Bool { while true { %s } }() } { return true }\n",
+            statements[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 0);
         snprintf(text, sizeof(text),
             "module good\nfunction f(xs: List<Int64>) -> Bool "
             "{ return all x in xs { function() -> Bool { while true { %s } }() } }\n",
             statements[index]);
         CHECK(parse_diagnostic_count(text, "BONE-PARSE-022") == 0);
     }
+    /* Every other impure statement is left to the contract checks. */
+    CHECK(parse_diagnostic_count("module checked\nfunction f() -> Bool "
+        "requires { { if true { unreachable }\nrequire true else { }\ntrue } } "
+        "{ return true }\n", "BONE-PARSE-022") == 0);
     /* `break` inside a quantifier inside a `for` does not reach the loop. */
     CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () "
         "{ for y in xs { let b = any x in xs { break\nx > 0 } } }\n", "BONE-PARSE-022"));

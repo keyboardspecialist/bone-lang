@@ -499,14 +499,14 @@ static void test_purity_and_effect_firewall(void) {
         "module forbidden\n"
         "enum Failure { invalid }\n"
         "function sample() -> Bool effects { pure }\n"
-        "requires { if true { true } else { return true } }\n"
-        "ensures { if result { true } else { return true } }\n"
+        "requires { if true { true } else { unreachable } }\n"
+        "ensures { if result { true } else { require false else { unreachable }\ntrue } }\n"
         "{ return true }\n";
     CHECK(compile_source(&compilation, forbidden));
-    if (diagnostic_count(&compilation, "BONE-CONTRACT-002") != 2) {
+    if (diagnostic_count(&compilation, "BONE-CONTRACT-002") != 3) {
         bone_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
-    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 2);
+    CHECK(diagnostic_count(&compilation, "BONE-CONTRACT-002") == 3);
     free_compilation(&compilation);
 
     /* A predicate cannot fail: neither by calling something that can, in

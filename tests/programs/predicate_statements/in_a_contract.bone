@@ -1,0 +1,63 @@
+module programs.predicate_statements.in_a_contract
+
+enum Problem {
+    bad,
+}
+
+function checked(xs: List<Int64>) -> Int64 effects { fails<Problem> }
+requires {
+    {
+        if length(xs) > 1 { return 0 }
+        if length(xs) > 2 { fail Problem.bad }
+        if length(xs) > 3 { panic "no" }
+        if length(xs) > 4 { loop { } }
+        if length(xs) > 5 { while true { } }
+        if length(xs) > 6 { for x in xs { } }
+        if length(xs) > 7 { break }
+        if length(xs) > 8 { continue }
+        let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+            for y in ys {
+                if y == 1 { continue }
+                if y == 2 { break }
+            }
+            while false { }
+            if length(ys) > 3 { panic "no" }
+            if length(ys) > 2 { fail Problem.bad }
+            loop { return 0 }
+        }
+        true
+    }
+}
+ensures {
+    {
+        if result > 0 { return true }
+        true
+    }
+}
+fails { Problem.bad when {
+    if length(xs) > 9 { panic "no" }
+    false
+} }
+{
+    return 0
+}
+
+type Small = refined Int64 where {
+    if self > 100 { for x in 0 .. 1 { } }
+    self < 10
+}
+
+function measured(n: Int64) -> Int64 effects { pure }
+decreases { {
+    if n > 100 { loop { } }
+    n
+} }
+{
+    if n <= 0 { return 0 }
+    return measured(n - 1)
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    return Small(a).value + measured(a)
+}

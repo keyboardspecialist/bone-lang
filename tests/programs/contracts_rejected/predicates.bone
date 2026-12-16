@@ -46,7 +46,7 @@ function statements(x: Int64) -> Int64
 effects { pure }
 ensures {
     {
-        let some(y) = Option.some(result) else { return x }
+        let some(y) = Option.some(result) else { unreachable }
         y == x
     }
 }
@@ -102,7 +102,7 @@ function early(x: Int64) -> Bool
 effects { pure }
 requires {
     {
-        if x > 100 { return true }
+        if x > 100 { unreachable }
         x >= 0
     }
 }
