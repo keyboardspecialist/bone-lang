@@ -1255,21 +1255,58 @@ static void test_data_layer_formatting(void) {
         "    return total + count x in xs { x > 0 }\n"
         "}\n";
     check_formats_to(canonical, canonical);
-    /* A quantifier's word is an identifier, spelled like a callee before a
-       tuple header; `for` is a keyword and keeps its space. `panic` hugs its
-       parenthesized message like a call. */
+    /* A quantifier's header is spelled as a `for` loop's, with a space
+       before a tuple pattern, though its word is an identifier: `all(k)` is
+       still a call. `panic` hugs its parenthesized message like a call. */
     check_formats_to(
         "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
-        "{ return all (k, v) in m { v > 0 } || count (k, _) in m { true } > 1 }\n"
+        "{ return all(k, v) in m { v > 0 } || count(k, _) in m { all(k) } > 1 }\n"
         "function g(m: Map<Text, Int64>) -> Int64 {\n"
         "    for(k, v) in m { if v < 0 { panic (\"negative\") } }\n"
-        "    return sum (_, v) in m { v }\n"
+        "    return sum(_, v) in m { v }\n"
         "}\n",
         "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
-        "{ return all(k, v) in m { v > 0 } || count(k, _) in m { true } > 1 }\n"
+        "{ return all (k, v) in m { v > 0 } || count (k, _) in m { all(k) } > 1 }\n"
         "function g(m: Map<Text, Int64>) -> Int64 {\n"
         "    for (k, v) in m { if v < 0 { panic(\"negative\") } }\n"
-        "    return sum(_, v) in m { v }\n"
+        "    return sum (_, v) in m { v }\n"
+        "}\n");
+}
+
+/* A line that begins by closing a bracket counts as the line that opened it,
+   so the `else` arm of an if-expression passed as an argument is indented as
+   its first arm is, and so is a second lambda after `}, `. */
+static void test_closing_line_indentation(void) {
+    check_formats_to(
+        "module arms\n"
+        "function g(a: Int64) -> Int64 effects { pure } {\n"
+        "return h(if a > 0 {\n"
+        "1\n"
+        "} else {\n"
+        "2\n"
+        "})\n"
+        "}\n"
+        "function k(xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "return both(function(x: Int64) -> Int64 {\n"
+        "x\n"
+        "}, function(x: Int64) -> Int64 {\n"
+        "x + 1\n"
+        "})\n"
+        "}\n",
+        "module arms\n"
+        "function g(a: Int64) -> Int64 effects { pure } {\n"
+        "    return h(if a > 0 {\n"
+        "        1\n"
+        "    } else {\n"
+        "        2\n"
+        "    })\n"
+        "}\n"
+        "function k(xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "    return both(function(x: Int64) -> Int64 {\n"
+        "        x\n"
+        "    }, function(x: Int64) -> Int64 {\n"
+        "        x + 1\n"
+        "    })\n"
         "}\n");
 }
 
@@ -1304,6 +1341,7 @@ int main(void) {
     test_data_layer_formatting();
     test_bracket_indentation();
     test_lambda_formatting();
+    test_closing_line_indentation();
     test_binding_test_and_bare_return_formatting();
 
     if (failures != 0) {

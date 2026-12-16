@@ -112,7 +112,7 @@ effects { pure }
 ensures {
     length(result) <= length(entries)
     all entry in entries { get(result, entry.name) != Option.none }
-    sum(_, total) in result { total } == sum entry in entries { entry.amount }
+    sum (_, total) in result { total } == sum entry in entries { entry.amount }
 }
 ```
 

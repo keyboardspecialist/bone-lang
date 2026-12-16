@@ -33,6 +33,9 @@ record Facts {
     list_end: List<Bool>,
     /// The `[` of a list or map, rather than of an index.
     collection: List<Bool>,
+    /// The first token of the pattern of a `for` or quantifier header, set
+    /// off from the word before it: `for (k, v) in m`, `all (k, v) in m`.
+    header_pattern: List<Bool>,
     /// A `-` that negates, or that begins an integer pattern.
     negation: List<Bool>,
     /// A `!` that negates.
@@ -327,6 +330,7 @@ function walk_arms(f: inout Facts, arms: List<Arm>) -> () effects { pure } {
 }
 
 function walk_header(f: inout Facts, loop_header: Header) -> () effects { pure } {
+    f.header_pattern[index_at(f, pattern_span(loop_header.pattern).start)] = true
     walk_pattern(inout f, loop_header.pattern)
     walk_expr(inout f, loop_header.source)
     walk_option(inout f, loop_header.range_end)
@@ -518,6 +522,7 @@ function facts(tokens: List<Token>, file: File) -> Facts effects { pure } {
         tokens = significant,
         list_end = falses(count),
         collection = falses(count),
+        header_pattern = falses(count),
         negation = falses(count),
         inversion = falses(count),
         comparison = falses(count),
@@ -707,10 +712,15 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
     // with a binary operator or following a line that ends with one, is
     // indented once more itself, unless the innermost bracket open has
     // contents on its first line: there the bracket's indentation already
-    // sets the line off.
+    // sets the line off. A line that begins by closing a bracket is indented
+    // as the line that opened it, and the brackets it opens count as opened
+    // on that line, so the arm after `} else {` is indented as the arm after
+    // `h(if c {` is.
     var open: List<Opening> = []
     var open_count = 0
     var line = 0
+    // The line that brackets opened on the current line count as opened on.
+    var line_group = 0
     var line_continues = false
     var pending = 0
     // Whether the last token that is not a comment is a binary operator, so
@@ -744,12 +754,15 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
         if pending != 0 {
             line_breaks(inout w, pending)
             line += 1
+            line_group = line
         } else if have_previous && !at_line_start(w)
             && !(in_import_group && (previous == Kind.left_brace || token.kind == Kind.right_brace))
             && (needs_space(previous, token.kind, previous_angle, current_angle, previous_unary,
                 current_unary)
                 || (is_word(previous) && counted && token.kind == Kind.left_bracket
-                    && f.collection[index])) {
+                    && f.collection[index])
+                || (is_word(previous) && counted && token.kind == Kind.left_paren
+                    && f.header_pattern[index])) {
             write(inout w, to_bytes(" "))
         }
         let closer = token.kind is right_brace | right_paren | right_bracket
@@ -764,6 +777,7 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
             if closer && limit != 0 {
                 limit -= 1
                 let opened = open[limit].line
+                line_group = opened
                 if open[limit].continues { depth += 1 }
                 while limit != 0 && open[limit - 1].line == opened decreases { limit } {
                     limit -= 1
@@ -790,11 +804,11 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
         } else if token.kind == Kind.right_brace {
             in_import_group = false
         }
-        if counted && open_count != 0 && open[open_count - 1].line == line {
+        if counted && open_count != 0 && open[open_count - 1].line == line_group {
             open[open_count - 1].hanging = true
         }
         if token.kind is left_brace | left_paren | left_bracket {
-            let opening = Opening { line = line, continues = line_continues, hanging = false }
+            let opening = Opening { line = line_group, continues = line_continues, hanging = false }
             if open_count < length(open) { open[open_count] = opening } else { open += [opening] }
             open_count += 1
         } else if closer && open_count != 0 {
