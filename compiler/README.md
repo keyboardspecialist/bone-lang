@@ -284,7 +284,9 @@ after 100000 steps and report that the compiler's limit was reached
 (`BONE-CONTRACT-007`). The
 bookkeeping that only the
 interpreter reads (the use of each local, as copy, move, borrow or update)
-is not ported.
+is not ported, nor are the lambdas each lambda on a cycle may be entered on
+top of at run time, which `src/ir_recursion.c` stores in the IR for both back
+ends and no diagnostic depends on.
 
 `compiler_checks` compares, on each of the 1038 units of the corpus whose
 contracts check, the errors of IR lowering with those of `bone check`, in
