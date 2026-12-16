@@ -1,0 +1,34 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "checked_in_a_contract",
+      "program": "checked_in_a_contract.bone",
+      "args": ["5"],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "in_a_contract",
+      "program": "in_a_contract.bone",
+      "args": ["5"],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "in_a_quantifier",
+      "program": "in_a_quantifier.bone",
+      "args": ["5"],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "lambdas_accepted",
+      "program": "lambdas_accepted.bone",
+      "args": ["5"],
+      "status": 2,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+module programs.predicate_statements.in_a_quantifier
+
+enum Problem {
+    bad,
+}
+
+function checked(xs: List<Int64>) -> Bool effects { fails<Problem> } {
+    var seen = 0
+    for x in xs {
+        let all_small = all y in xs {
+            if y > 1 { return false }
+            if y > 2 { fail Problem.bad }
+            if y > 3 { panic "no" }
+            if y > 4 { loop { } }
+            if y > 5 { while true { } }
+            if y > 6 { for z in xs { } }
+            if y > 7 { break }
+            if y > 8 { continue }
+            let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+                for z in ys {
+                    if z == 1 { continue }
+                    if z == 2 { break }
+                }
+                while false { }
+                if length(ys) > 3 { panic "no" }
+                if length(ys) > 2 { fail Problem.bad }
+                loop { return 0 }
+            }
+            y < 10
+        }
+        if all_small { seen += x }
+    }
+    return seen > 0
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    return a
+}

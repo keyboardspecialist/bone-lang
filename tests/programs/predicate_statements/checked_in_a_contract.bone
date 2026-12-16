@@ -1,0 +1,23 @@
+module programs.predicate_statements.checked_in_a_contract
+
+function checked(n: Int64) -> Int64 effects { pure }
+requires {
+    {
+        if n > 100 { unreachable }
+        if n > 10 { require n < 50 else { unreachable } }
+        n >= 0
+    }
+}
+{
+    return n
+}
+
+type Small = refined Int64 where {
+    if self > 100 { unreachable }
+    self < 10
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    return Small(a).value + checked(a)
+}

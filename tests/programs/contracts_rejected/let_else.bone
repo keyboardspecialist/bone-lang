@@ -10,7 +10,7 @@ function noisy(x: Int64) -> Int64 effects { panic } {
 function unwrapped(value: Option<Int64>) -> Int64 effects { pure }
 requires {
     {
-        let some(inner) = value else { return 0 }
+        let some(inner) = value else { unreachable }
         inner > 0
     }
 }

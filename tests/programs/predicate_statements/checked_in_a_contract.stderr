@@ -1,0 +1,4 @@
+predicate_statements/checked_in_a_contract.bone:6:22: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+predicate_statements/checked_in_a_contract.bone:7:21: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+predicate_statements/checked_in_a_contract.bone:7:43: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+predicate_statements/checked_in_a_contract.bone:16:21: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates

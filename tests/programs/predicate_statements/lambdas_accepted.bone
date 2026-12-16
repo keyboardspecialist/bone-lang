@@ -1,0 +1,43 @@
+module programs.predicate_statements.lambdas_accepted
+
+enum Problem {
+    bad,
+}
+
+function first_small(xs: List<Int64>) -> Int64 effects { pure }
+requires {
+    {
+        let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+            for y in ys {
+                if y == 1 { continue }
+                if y == 2 { break }
+            }
+            while false {}
+            if length(ys) > 30 { panic "no" }
+            if length(ys) > 20 { fail Problem.bad }
+            loop { return 0 }
+        }
+        length(xs) > 0
+    }
+}
+{
+    let small = count x in xs {
+        let first = function(ys: List<Int64>) -> Int64 effects { fails<Problem>, panic, diverge } {
+            for y in ys {
+                if y == 1 { continue }
+                if y == 2 { break }
+            }
+            while false {}
+            if length(ys) > 30 { panic "no" }
+            if length(ys) > 20 { fail Problem.bad }
+            loop { return 0 }
+        }
+        x < 10
+    }
+    return small
+}
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    return first_small([a, 20, 3])
+}
