@@ -267,6 +267,14 @@ bool bone_compilation_inspection_render(
     FILE *stream,
     const BoneCompilationSession *session
 );
+/* Writes the IR as text, for comparing it with compiler/'s (src/ir_text.c);
+   with with_prelude false, without the records of the prelude's
+   declarations. */
+bool bone_compilation_ir_text_render(
+    FILE *stream,
+    const BoneCompilationSession *session,
+    bool with_prelude
+);
 /*
  * Renders the compact contract view (see bone/contract_view.h) into an
  * initialized view. Available only after a successful compile and before

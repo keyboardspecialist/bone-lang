@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "validated_ir_internal.h"
+#include "ir_text.h"
 #include "host_internal.h"
 
 typedef enum {
@@ -438,6 +439,17 @@ bool bone_compilation_inspection_render(
         && bone_inspection_render(stream, &session->package, &session->hir,
             &session->types, &session->effects, &session->contracts,
             &session->diagnostics);
+}
+
+bool bone_compilation_ir_text_render(
+    FILE *stream,
+    const BoneCompilationSession *session,
+    bool with_prelude
+) {
+    return stream != NULL && session != NULL
+        && session->state == BONE_SESSION_COMPILED && session->frontend_live
+        && bone_ir_text_render(stream, &session->validated->ir, &session->package.syntax,
+            &session->hir, with_prelude);
 }
 
 bool bone_compilation_contract_view_render(

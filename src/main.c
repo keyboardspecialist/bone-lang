@@ -1578,7 +1578,9 @@ static int bone_run_task_execute(BoneRunTask *task) {
     return task->result;
 }
 
-static int bone_inspect_path(const char *path) {
+/* `bone inspect` prints the inspection; with ir_text, the IR as text
+   (hidden options --ir and --ir-all, for tests/compiler_ir.py). */
+static int bone_inspect_path(const char *path, int ir_text) {
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
         bone_render_cli_error(stdout, "infrastructure",
@@ -1599,6 +1601,10 @@ static int bone_inspect_path(const char *path) {
         bone_render_resource_failure(session, path, true);
     } else if (outcome != BONE_COMPILATION_SUCCEEDED) {
         bone_render_failure_diagnostics_json(session, path);
+    } else if (ir_text != 0) {
+        if (!bone_compilation_ir_text_render(stdout, session, ir_text == 2)) {
+            outcome = BONE_COMPILATION_RESOURCE_FAILED;
+        }
     } else if (!bone_compilation_inspection_render(stdout, session)) {
         if (ferror(stdout) == 0) bone_render_cli_error(stdout, "infrastructure",
             "cannot construct inspection projection", path);
@@ -2175,11 +2181,13 @@ static int bone_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "inspect") == 0) {
-        if (argc != 3 || argv[2][0] == '-') {
+        int ir_text = argc == 4 && strcmp(argv[2], "--ir") == 0 ? 1
+            : argc == 4 && strcmp(argv[2], "--ir-all") == 0 ? 2 : 0;
+        if ((argc != 3 && ir_text == 0) || argv[argc - 1][0] == '-') {
             fputs("bone: inspect accepts exactly one source file or package directory\n", stderr);
             return 2;
         }
-        return bone_inspect_path(argv[2]);
+        return bone_inspect_path(argv[argc - 1], ir_text);
     }
 
     bool testing = strcmp(argv[1], "test") == 0;
