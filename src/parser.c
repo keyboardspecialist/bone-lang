@@ -4366,8 +4366,7 @@ static bool bone_parser_function(
             "only a declaration with a body can declare decreases");
     }
 
-    BoneToken previous = parser->tokens->items[parser->cursor - 1];
-    *whole = (BoneSpan){.start = function_token.span.start, .end = previous.span.end};
+    *whole = (BoneSpan){.start = function_token.span.start, .end = bone_parser_consumed_end(parser)};
     return true;
 }
 
@@ -4525,8 +4524,7 @@ static bool bone_parser_intrinsic_type(
     if (!bone_parser_generic_parameters(
         parser, true, false, first_type_parameter, &unsupported_effect
     )) return false;
-    BoneToken previous = parser->tokens->items[parser->cursor - 1];
-    *whole = (BoneSpan){.start = opening.span.start, .end = previous.span.end};
+    *whole = (BoneSpan){.start = opening.span.start, .end = bone_parser_consumed_end(parser)};
     return true;
 }
 
@@ -4558,8 +4556,7 @@ static bool bone_parser_record(
     )) {
         return false;
     }
-    BoneToken previous = parser->tokens->items[parser->cursor - 1];
-    *whole = (BoneSpan){.start = opening.span.start, .end = previous.span.end};
+    *whole = (BoneSpan){.start = opening.span.start, .end = bone_parser_consumed_end(parser)};
     return true;
 }
 
@@ -4586,8 +4583,7 @@ static bool bone_parser_enum(
         return false;
     }
     if (bone_parser_match(parser, BONE_TOKEN_RIGHT_BRACE)) {
-        BoneToken previous = parser->tokens->items[parser->cursor - 1];
-        *whole = (BoneSpan){.start = opening.span.start, .end = previous.span.end};
+        *whole = (BoneSpan){.start = opening.span.start, .end = bone_parser_consumed_end(parser)};
         return true;
     }
     for (;;) {
@@ -4633,8 +4629,7 @@ static bool bone_parser_enum(
             break;
         }
     }
-    BoneToken previous = parser->tokens->items[parser->cursor - 1];
-    *whole = (BoneSpan){.start = opening.span.start, .end = previous.span.end};
+    *whole = (BoneSpan){.start = opening.span.start, .end = bone_parser_consumed_end(parser)};
     return true;
 }
 
@@ -4825,8 +4820,7 @@ static bool bone_parser_capability(
         bone_parser_error(parser, "BONE-PARSE-019", name_token,
             "a capability's operations either all have bodies or none has one");
     }
-    BoneToken previous = parser->tokens->items[parser->cursor - 1];
-    *whole = (BoneSpan){.start = opening.span.start, .end = previous.span.end};
+    *whole = (BoneSpan){.start = opening.span.start, .end = bone_parser_consumed_end(parser)};
     return true;
 }
 
@@ -4995,8 +4989,7 @@ static bool bone_parser_trait_like(
     if (!bone_parser_expect(parser, BONE_TOKEN_RIGHT_BRACE, "expected '}' after methods")) {
         return false;
     }
-    BoneToken previous = parser->tokens->items[parser->cursor - 1];
-    *whole = (BoneSpan){.start = opening.span.start, .end = previous.span.end};
+    *whole = (BoneSpan){.start = opening.span.start, .end = bone_parser_consumed_end(parser)};
     return true;
 }
 
