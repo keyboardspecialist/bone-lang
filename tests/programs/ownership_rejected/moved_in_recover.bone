@@ -1,6 +1,6 @@
 module programs.ownership_rejected.moved_in_recover
 
-function take(console: capability Console) -> () effects { pure } { }
+function take(console: capability Console) -> () effects { pure } {}
 
 function parse(text: Text) -> Int64 effects { fails<Text> } {
     let some(value) = to_int(text) else { fail "not a number" }

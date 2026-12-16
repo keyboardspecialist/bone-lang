@@ -384,8 +384,8 @@ effects { pure }
             report(inout p, found("BONE-PARSE-019", clause_token, if trait_method {
                 "an implementation method cannot declare requires; state the precondition on the trait method"
             } else {
-                    "an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation"
-                }))
+                "an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation"
+            }))
             skip_block(inout p, "expected a requires clause")
         } else if clause == 5 && member && !member_has_body && trait_method {
             report(inout p, found("BONE-PARSE-019", clause_token, "only a declaration with a body can declare decreases"))
@@ -403,8 +403,8 @@ effects { pure }
         abandon_current(inout p, "BONE-PARSE-001", if member {
             "an operation of a capability that implements an interface or is built on a source must have a body"
         } else {
-                "expected a function body"
-            })
+            "expected a function body"
+        })
     } else if seen[5] && !trait_method {
         report(inout p, found("BONE-PARSE-019", function_token, "only a declaration with a body can declare decreases"))
     }
@@ -699,8 +699,8 @@ function trait_like(p: inout Parser, implements: Bool) -> Item effects { pure } 
     let declared = span_of(need(inout p, Kind.identifier, if implements {
         "expected a trait name after 'implementation'"
     } else {
-            "expected a trait name"
-        }))
+        "expected a trait name"
+    }))
     var target: Option<Type> = Option.none
     if implements {
         need(inout p, Kind.for_, "expected 'for' after trait name")

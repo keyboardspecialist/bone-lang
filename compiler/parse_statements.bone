@@ -156,8 +156,8 @@ decreases { deepest() - d }
         expect(inout p, Kind.identifier, if mutable {
             "expected a binding name after 'var'"
         } else {
-                "expected a binding name after 'let'"
-            })
+            "expected a binding name after 'let'"
+        })
     }
     var annotation: Option<Type> = Option.none
     if accept(inout p, Kind.colon) {
@@ -171,10 +171,10 @@ decreases { deepest() - d }
     expect(inout p, Kind.equal, if mutable {
         "a var binding must be initialized"
     } else if annotation is some(_) {
-            "expected '=' after the binding's type"
-        } else {
-            "expected '=' after binding name"
-        })
+        "expected '=' after the binding's type"
+    } else {
+        "expected '=' after binding name"
+    })
     let value = expression(inout p, d + 1, 1)
     var else_block: Option<Block> = Option.none
     var end = expr_span(value).end

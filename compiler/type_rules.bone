@@ -110,8 +110,8 @@ effects { pure }
             report(inout c, span.start, "BONE-TYPE-009", if parameter_target {
                 "type parameters cannot be applied"
             } else {
-                    "generic type application has incorrect arity or constructor"
-                })
+                "generic type application has incorrect arity or constructor"
+            })
             return Ty.error
         }
         let declaration(id) = target else { return Ty.error }
@@ -148,8 +148,8 @@ effects { pure }
             report(inout c, span.start, "BONE-TYPE-009", if text_of(c, name_span) == "_" {
                 "generic wildcard arguments are unsupported"
             } else {
-                    "unresolved declared type"
-                })
+                "unresolved declared type"
+            })
             Ty.error
         }
     }

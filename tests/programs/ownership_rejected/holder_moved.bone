@@ -2,7 +2,7 @@ module programs.ownership_rejected.holder_moved
 
 record Holder { console: capability Console }
 
-function keep(holder: Holder) -> () effects { pure } { }
+function keep(holder: Holder) -> () effects { pure } {}
 
 // A record that holds a capability moves like the capability.
 @entry

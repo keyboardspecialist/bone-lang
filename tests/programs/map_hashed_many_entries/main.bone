@@ -54,8 +54,8 @@ effects { pure }
     let listed = keys(values)
     if length(listed) != length(values)
         || count > 0 && listed[length(listed) - 1] != order[count - 1] {
-        return -4
-    }
+            return -4
+        }
     return total
 }
 

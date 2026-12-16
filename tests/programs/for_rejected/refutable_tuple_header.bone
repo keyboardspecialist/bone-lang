@@ -2,6 +2,6 @@ module programs.for_rejected.refutable_tuple_header
 
 @entry
 public function launch(a: Int64) -> Int64 effects { pure } {
-    for (0, x) in [(a, 1), (0, 2)] { }
+    for (0, x) in [(a, 1), (0, 2)] {}
     return a
 }

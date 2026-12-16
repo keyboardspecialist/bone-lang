@@ -77,7 +77,7 @@ effects { pure }
 ensures {
     length(result) <= length(entries)
     all entry in entries { get(result, entry.name) != Option.none }
-    sum(_, total) in result { total } == sum entry in entries { entry.amount }
+    sum (_, total) in result { total } == sum entry in entries { entry.amount }
 }
 {
     var by_name: Map<Text, Int64> = [:]
@@ -203,7 +203,7 @@ ensures { length(result) == length(totals(entries)) + 2 }
     var summary = "total " + format_cents(grand_total) + " from " + to_text(length(entries)) + " entries"
     match limit {
         some(cents) => {
-            let over = count(_, total) in by_name { total > cents }
+            let over = count (_, total) in by_name { total > cents }
             summary += ", " + to_text(over) + " over the limit of " + format_cents(cents)
         }
         none => {}

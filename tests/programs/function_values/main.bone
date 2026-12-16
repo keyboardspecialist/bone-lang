@@ -9,9 +9,9 @@ requires { value < 1000 }
 }
 
 function apply(callback: function(Int64) -> Int64 effects { pure }, value: Int64)
--> Int64 effects { pure } {
-    return callback(value)
-}
+    -> Int64 effects { pure } {
+        return callback(value)
+    }
 
 function choose(selector: Int64) -> function(Int64) -> Int64 effects { pure }
 effects { pure } {

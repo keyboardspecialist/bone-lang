@@ -48,8 +48,8 @@ effects { console.write<console> }
         + to_text(bucket((99, false))) + " " + to_text(bucket((100, false))) + "\n")
     if small(Option.some(0)) && small(Option.some(9)) && !small(Option.some(10))
         && !small(Option.none) {
-        console.write("small\n")
-    }
+            console.write("small\n")
+        }
     var total = 0
     for value in -3 .. 4 {
         let weight = match value {

@@ -23,7 +23,7 @@ effects {
                 console.write("\"" + text + "\" -> " + describe(text) + "\n")
                 if describe(text) != "none" { parsed += 1 }
             }
-            none => { }
+            none => {}
         }
         index += 1
     }

@@ -6,7 +6,7 @@ effects { pure }
 ensures {
     sum x in xs { x } == old(sum x in xs { x }) + length(xs)
     old({ let (a, b) = pair
-          a + b }) == pair.0 + pair.1
+        a + b }) == pair.0 + pair.1
     old(match choice { some(c) => c, none => 0 }) >= 0
 }
 {

@@ -1,6 +1,5 @@
 module programs.tuple_equality
 
-
 /// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let left = (a, b > 0, "x")

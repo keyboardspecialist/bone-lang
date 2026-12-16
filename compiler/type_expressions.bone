@@ -440,8 +440,8 @@ function binary_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         report(inout c, c_start(expression), "BONE-TYPE-002", if character {
             "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
         } else {
-                "invalid operand types for binary operator"
-            })
+            "invalid operand types for binary operator"
+        })
     } else if equality && equal_types && !(left is error | unknown) && !equality_supported(c, left, [], 0) {
         report(inout c, c_start(expression), "BONE-TYPE-027",
             "equality is unavailable for values containing runtime-only identity")
@@ -599,8 +599,8 @@ effects { pure }
         report(inout c, start, "BONE-TYPE-002", if character {
             "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
         } else {
-                "invalid operand types for binary operator"
-            })
+            "invalid operand types for binary operator"
+        })
     }
     if !top { c.expressions[(c.source, start, end)] = (c.pass, Ty.boolean) }
     return Ty.boolean
@@ -683,7 +683,7 @@ function needs_context(c: Checker, written: Expr, depth: Int64) -> Bool effects 
     return match bare(written) {
         tuple(_, elements) => any element in elements { needs_context(c, element, depth + 1) }
         list(_, elements) => length(elements) == 0 || any element in elements { needs_context(c, element, depth + 1) }
-        map(_, entries) => length(entries) == 0 || any(entry_key, entry_value) in entries {
+        map(_, entries) => length(entries) == 0 || any (entry_key, entry_value) in entries {
             needs_context(c, entry_key, depth + 1) || needs_context(c, entry_value, depth + 1)
         }
         record_literal(_, type_name, fields) => match head_context(c, type_name, Option.none) {
@@ -946,8 +946,8 @@ effects { pure }
         report(inout c, c_start(expression), "BONE-TYPE-016", if expected_count == 0 {
             "type arguments cannot be applied to a nongeneric declaration"
         } else {
-                "explicit type argument count does not match the declaration"
-            })
+            "explicit type argument count does not match the declaration"
+        })
         return Ty.error
     }
     if base is function_value(_) { return base }
@@ -1027,8 +1027,8 @@ function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty
             report(inout c, span.start, "BONE-TYPE-035", if is_map {
                 "'[:]' is the empty map, but a list is expected here: write '[]'"
             } else {
-                    "'[]' is the empty list, but a map is expected here: write '[:]'"
-                })
+                "'[]' is the empty list, but a map is expected here: write '[:]'"
+            })
             return Ty.error
         }
     }
@@ -1037,8 +1037,8 @@ function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty
             report(inout c, span.start, "BONE-TYPE-035", if is_map {
                 "the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'"
             } else {
-                    "the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'"
-                })
+                "the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'"
+            })
             return Ty.error
         }
     }
@@ -1094,8 +1094,8 @@ effects { pure }
         report_named(inout c, c_start(element), "BONE-TYPE-035", if is_map {
             "the keys of a map have one type and its values have one type, but this one does not have type "
         } else {
-                "the elements of a list have one type, but this one does not have type "
-            }, parts[part], "")
+            "the elements of a list have one type, but this one does not have type "
+        }, parts[part], "")
         valid = false
     }
 }
@@ -1190,8 +1190,8 @@ function index_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
         report_named(inout c, c_start(position), "BONE-TYPE-036", if list {
             "a list or bytes is indexed by position, which has type "
         } else {
-                "this map is indexed by its keys, which have type "
-            }, key, "")
+            "this map is indexed by its keys, which have type "
+        }, key, "")
         return Ty.error
     }
     return value
@@ -1269,8 +1269,8 @@ effects { pure }
         report(inout c, header.body.span.start, "BONE-TYPE-037", if kind == Quantifier.sum {
             "the body of 'sum' is the Int64 value to add for each element"
         } else {
-                "the body of 'all', 'any' and 'count' is a condition of type Bool"
-            })
+            "the body of 'all', 'any' and 'count' is a condition of type Bool"
+        })
     }
     return if kind is all | any { Ty.boolean } else { Ty.int64 }
 }

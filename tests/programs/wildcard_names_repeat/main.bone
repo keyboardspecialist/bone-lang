@@ -50,7 +50,7 @@ effects { console.write<console> } {
     let pairs = match (1, 2) {
         (_, _) => 3
     }
-    let any_large = any(_, n) in [(1, 5), (2, 50)] { n > 40 }
+    let any_large = any (_, n) in [(1, 5), (2, 50)] { n > 40 }
     console.write(to_text(middle) + " " + to_text(total) + " " + to_text(ignore_both(1, 2))
         + " " + to_text(pairs) + " " + to_text(first(9, 8, 7)) + " " + (if any_large { "yes" } else { "no" }) + "\n")
     console.write(to_text(attempt(0)) + " " + to_text(attempt(1)) + " " + to_text(attempt(2)) + "\n")

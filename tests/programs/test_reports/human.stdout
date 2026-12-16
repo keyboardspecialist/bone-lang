@@ -17,7 +17,7 @@ FAIL "not a comparison" (test_reports/main.bone): 49:14 is false: is_even(3)
 FAIL "nested blocks" (test_reports/main.bone): 57:13 is false: a + b != 3
   left:  3
   right: 3
-FAIL "spans lines" (test_reports/main.bone): 64:8 is false: shout("b") == "b!"
+FAIL "spans lines" (test_reports/main.bone): 64:12 is false: shout("b") == "b!"
   left:  "B!"
   right: "b!"
 FAIL "runtime error" (test_reports/main.bone): runtime at test_reports/main.bone:70:5: integer division by zero

@@ -48,7 +48,7 @@ function describe(order: Order) -> Text effects { pure } {
         settled => "settled"
     }
     return to_text(order.id) + " " + status + " " + to_text(order.total) + " ("
-    + to_text(order.origin.x) + ", " + to_text(order.origin.y) + ")"
+        + to_text(order.origin.x) + ", " + to_text(order.origin.y) + ")"
 }
 
 /// Changing a record after updating it, or the update after, changes only
@@ -62,8 +62,8 @@ function independent(count: Int64) -> Text effects { pure } {
     other.items[1] = 7
     let same = if copy == bag with { name = "a", items = [1, 2], count = count } { "same" } else { "different" }
     return bag.name + " " + copy.name + " " + other.name + " " + to_text(bag.items[0])
-    + to_text(copy.items[0]) + to_text(copy.items[1]) + to_text(other.items[1]) + " "
-    + to_text(copy.count) + " " + same + "\n"
+        + to_text(copy.items[0]) + to_text(copy.items[1]) + to_text(other.items[1]) + " "
+        + to_text(copy.count) + " " + same + "\n"
 }
 
 /// The lines main prints for one scenario.

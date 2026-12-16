@@ -472,8 +472,8 @@ function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: I
                             report(inout c, span.start, "BONE-MATCH-001", if inclusive {
                                 "this range matches nothing: its first bound must not be greater than its second"
                             } else {
-                                    "this range matches nothing: its first bound must be less than its second"
-                                })
+                                "this range matches nothing: its first bound must be less than its second"
+                            })
                             false
                         } else {
                             valid
@@ -626,10 +626,10 @@ function literal_pattern(c: inout Checker, span: Span, integer: Bool, expected: 
                 "an integer pattern requires an exact Int64 value"
             }
         } else if over {
-                "a text pattern requires an exact Text value; match on '.value'"
-            } else {
-                "a text pattern requires an exact Text value"
-            })
+            "a text pattern requires an exact Text value; match on '.value'"
+        } else {
+            "a text pattern requires an exact Text value"
+        })
         return false
     }
     if integer && pattern_value(bytes, span) is none {
@@ -762,8 +762,8 @@ effects { pure }
             report(inout c, at, "BONE-FAIL-007", if fits == 0 {
                 "this alternative matches none of the error types " + source + " can fail with"
             } else {
-                    "this alternative could match more than one of the error types " + source + " can fail with"
-                })
+                "this alternative could match more than one of the error types " + source + " can fail with"
+            })
         } else if found >= 0 && found != index_found {
             report(inout c, at, "BONE-FAIL-007",
                 "every alternative of an error pattern is about one error type, but this one is about another; write one arm for each type")
@@ -850,18 +850,18 @@ effects { pure }
             report_named(inout c, span.start, "BONE-FAIL-007", "", ty, if of_call {
                 " is neither the result type of this call nor one of the error types it can fail with"
             } else {
-                    " is not one of the error types this function can fail with"
-                })
+                " is not one of the error types this function can fail with"
+            })
         }
         none => {
             report(inout c, span.start, "BONE-FAIL-007", if candidates == 0 {
                 "this pattern matches none of the error types " + source + " can fail with"
             } else if pattern is wildcard(_) {
-                    "'_' is ambiguous because " + source + " can fail with several error types; name each error type instead"
-                } else {
-                    "this pattern could match more than one of the error types " + source
-                        + " can fail with; name the error type to handle all of its errors"
-                })
+                "'_' is ambiguous because " + source + " can fail with several error types; name each error type instead"
+            } else {
+                "this pattern could match more than one of the error types " + source
+                    + " can fail with; name the error type to handle all of its errors"
+            })
         }
     }
     poison(inout c, pattern, 0)
@@ -1239,8 +1239,8 @@ function settle_site(c: inout Checker, site: Site) -> () effects { pure } {
         report(inout c, try_start, "BONE-FAIL-002", if open_row {
             "this call names no error type: what it can fail with is carried by its effect-row parameter and propagates without 'try'"
         } else {
-                "this call cannot fail, so it must not be marked with 'try'"
-            })
+            "this call cannot fail, so it must not be marked with 'try'"
+        })
         return
     }
     let spelled = spell_errors(c, known)

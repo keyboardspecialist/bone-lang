@@ -27,8 +27,8 @@ function command(word: Text) -> Int64 effects { pure } {
 function offset(count: Int64) -> Int64 effects { pure } {
     return match count {
         0 => count
-        + (10
-            - 1)
+            + (10
+                - 1)
         -2 => 20
         -3 => { let base = 40
             base
