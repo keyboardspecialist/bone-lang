@@ -624,6 +624,25 @@ function evidence_of(c: Checker, members: Map<(Int64, Int64), Int64>) -> Map<Int
     return evidence
 }
 
+/// The callable whose body or contracts contain a lambda, through any
+/// lambdas around it: its function or test, or the capability operation or
+/// method of its declaration whose source holds it; -1 for a lambda in a
+/// refined type's predicate.
+function lambda_function(c: Checker, callables: List<Callable>, items: Map<Int64, Int64>, lambda: Int64) -> Int64
+effects { pure }
+{
+    let owner = callables[lambda].owner
+    if get(items, owner) is some(node) { return node }
+    let at = c.entries[callables[lambda].declaration].declared.span
+    for node in 0 .. length(callables) {
+        let callable = callables[node]
+        if callable.kind == 2 || callable.declaration != owner || callable.member < 0 { continue }
+        let span = members_of(c, owner)[callable.member].span
+        if span.start <= at.start && at.end <= span.end { return node }
+    }
+    return -1
+}
+
 // The edges.
 
 function add_call_edge(g: inout Graph, to: Int64, call: Option<Expr>, source: Int64) -> () effects { pure } {
@@ -1644,6 +1663,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
     }
     let lambda_only = lambda_cycles(g)
     var reported: Map<Int64, ()> = [:]
+    var reported_types: Map<Int64, ()> = [:]
     var found: List<Located> = []
     var summary: Option<List<List<Bool>>> = Option.none
     var reached: List<Reach> = []
@@ -1662,10 +1682,25 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             unmeasured = unmeasured || (!diverges(callables[node]) && !measured(callables[node]))
         }
         // A lambda has no measure: a cycle of lambdas alone is reported at
-        // the function whose body contains them, unless it may diverge.
+        // the function whose body contains them, unless it may diverge, and
+        // at the refined type whose predicate does, which cannot.
         for node in cycle_members {
             if !lambda_only[node] { continue }
-            let some(outer) = get(items, callables[node].owner) else { continue }
+            let outer = lambda_function(c, callables, items, node)
+            let owner = callables[node].owner
+            if outer < 0 && kind_of(c, owner) == DeclarationKind.type_ && get(reported_types, owner) is none {
+                reported_types[owner] = ()
+                found += [Located {
+                    source = callables[node].source,
+                    diagnostic = Diagnostic {
+                        code = "BONE-CONTRACT-006", start = item_span(c, owner).start,
+                        message = "lambdas that call each other in a cycle with no function on it "
+                            + "cannot be written in a refined type's predicate, which cannot "
+                            + "declare the 'diverge' effect",
+                    },
+                }]
+            }
+            if outer < 0 { continue }
             if get(reported, outer) is some(_) || diverges(callables[outer]) { continue }
             reported[outer] = ()
             found += [Located {

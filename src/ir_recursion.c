@@ -1345,14 +1345,28 @@ static Choice structural(const BoneIr *ir, const size_t *members, size_t member_
     return holds;
 }
 
-/* The function or test whose body contains a lambda, through any lambdas
-   around it; the callable itself when it is not a lambda. */
+/* The function, test, capability operation or method whose body or
+   contracts contain a lambda, through any lambdas around it; the callable
+   itself when it is not a lambda, and BONE_IR_NONE for a lambda in a
+   refined type's predicate. */
 static BoneIrCallableId outermost(const BoneIr *ir, BoneIrCallableId callable) {
     while (callable < ir->callable_count
         && ir->callables[callable].kind == BONE_IR_CALLABLE_LAMBDA) {
         callable = ir->callables[callable].lambda_owner;
     }
     return callable;
+}
+
+/* The refined type whose predicate or error contains a callable, or
+   BONE_IR_NONE. */
+static BoneIrDefinitionId refined_type_of(const BoneIr *ir, BoneIrCallableId callable) {
+    BoneSpan span = ir->callables[callable].span;
+    for (BoneIrDefinitionId definition = 0; definition < ir->definition_count; ++definition) {
+        const BoneIrDefinition *type = &ir->definitions[definition];
+        if (type->kind == BONE_IR_DEFINITION_REFINED && type->span.start <= span.start
+            && span.end <= type->span.end) return definition;
+    }
+    return BONE_IR_NONE;
 }
 
 /* Marks the lambdas that lie on a cycle of the graph with only the edges
@@ -1499,6 +1513,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     bool *cyclic = calloc(count + 1, sizeof(*cyclic));
     bool *lambda_only = calloc(count + 1, sizeof(*lambda_only));
     bool *reported = calloc(count + 1, sizeof(*reported));
+    bool *reported_types = calloc(ir->definition_count + 1, sizeof(*reported_types));
     size_t *summary_offset = calloc(count + 1, sizeof(*summary_offset));
     for (size_t callable = 0; summary_offset != NULL && callable < count; ++callable) {
         summary_offset[callable + 1]
@@ -1510,7 +1525,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
         || on_stack == NULL || stack == NULL || frame_node == NULL || frame_edge == NULL
         || component == NULL || members == NULL
         || position == NULL || cyclic == NULL || summary_offset == NULL || summary == NULL
-        || lambda_only == NULL || reported == NULL;
+        || lambda_only == NULL || reported == NULL || reported_types == NULL;
     if (!failed) {
         if (graph.count > 1) qsort(graph.edges, graph.count, sizeof(*graph.edges), edge_order);
         for (size_t edge = 0; edge < graph.count; ++edge) ++first[graph.edges[edge].from + 1];
@@ -1554,10 +1569,21 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
             }
             /* A lambda has no measure: a cycle of lambdas alone is reported
                at the function whose body contains them, unless it may
-               diverge. */
+               diverge, and at the refined type whose predicate does, which
+               cannot. */
             for (size_t member = 0; member < member_count && !failed; ++member) {
                 if (!lambda_only[members[member]]) continue;
                 BoneIrCallableId outer = outermost(ir, members[member]);
+                BoneIrDefinitionId type = outer == BONE_IR_NONE
+                    ? refined_type_of(ir, members[member]) : BONE_IR_NONE;
+                if (type != BONE_IR_NONE && !reported_types[type]) {
+                    reported_types[type] = true;
+                    if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006",
+                        BONE_SEVERITY_ERROR, ir->definitions[type].span,
+                        "lambdas that call each other in a cycle with no function on it "
+                        "cannot be written in a refined type's predicate, which cannot "
+                        "declare the 'diverge' effect")) failed = true;
+                }
                 if (outer >= count || reported[outer] || diverges(ir, &ir->callables[outer])) continue;
                 reported[outer] = true;
                 if (!bone_diagnostics_add(diagnostics, "BONE-CONTRACT-006", BONE_SEVERITY_ERROR,
@@ -1625,6 +1651,7 @@ bool bone_ir_check_recursion(BoneIr *ir, BoneDiagnostics *diagnostics) {
     free(position);
     free(cyclic);
     free(lambda_only);
+    free(reported_types);
     free(reported);
     free(summary);
     free(summary_offset);
