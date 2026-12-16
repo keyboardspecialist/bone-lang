@@ -1,0 +1,39 @@
+module programs.recursion_graph_rejected.methods
+
+trait Size {
+    function size(self: Self) -> Int64 effects { pure }
+}
+
+enum Tree { leaf, node(left: Tree, right: Tree) }
+
+/// A method call through a type parameter reaches every implementation
+/// that a call selects: here those of Tree and of Box.
+implementation Size for Tree {
+    function size(self: Self) -> Int64 effects { pure } {
+        return match self {
+            leaf => 1
+            node(l, r) => total(l) + total(r)
+        }
+    }
+}
+
+record Box { inner: Int64 }
+
+implementation Size for Box {
+    function size(self: Self) -> Int64 effects { pure } {
+        return measure(self)
+    }
+}
+
+function total<T: Size>(value: T) -> Int64 effects { pure } {
+    return value.size()
+}
+
+function measure(b: Box) -> Int64 effects { pure } {
+    return total(b) + 1
+}
+
+@entry
+public function launch(console: capability Console, arguments: List<Text>) -> Int64 effects { console.write<console> } {
+    return Tree.leaf.size()
+}

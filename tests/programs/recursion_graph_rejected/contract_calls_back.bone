@@ -1,0 +1,20 @@
+module programs.recursion_graph_rejected.contract_calls_back
+
+/// A precondition calls into a cycle: the measures do not bound calls from
+/// contracts, so both functions must recurse on parts of a parameter.
+@entry
+public function launch(console: capability Console, arguments: List<Text>) -> Int64 effects { console.write<console> } {
+    return guarded(3)
+}
+
+function guarded(n: Int64) -> Int64 effects { pure }
+requires { check(n) }
+decreases { n } {
+    if n <= 0 { return 0 }
+    return guarded(n - 1)
+}
+
+function check(n: Int64) -> Bool effects { pure } decreases { n } {
+    if n <= 0 { return true }
+    return guarded(n - 1) >= 0
+}
