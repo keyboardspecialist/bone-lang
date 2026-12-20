@@ -333,6 +333,14 @@ if(BUILD_TESTING)
         "[^\n]*/malformed/bone.package:2: expected 'dependency NAME = \"PATH\"'")
     bone_add_load_error_test(cli_dependency_duplicate_name duplicate_name
         "[^\n]*/duplicate_name/bone.package:2: dependency 'lib' is declared twice")
+    # Boundaries at the command line: tests/packages/boundaries.
+    bone_add_test(cli_boundaries LABELS cli
+        COMMAND ${CMAKE_COMMAND}
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/packages/boundaries
+            -DPROGRAMS_DIR=${BONE_TESTS_DIR}/programs
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/boundaries_cli_work
+            -P ${BONE_TESTS_DIR}/packages/boundaries/test_boundaries_cli.cmake)
     bone_add_check_invalid_test(cli_invalid invalid.bone BONE-PARSE-004)
     bone_add_check_invalid_test(cli_unresolved unresolved.bone BONE-RESOLVE-002)
     bone_add_check_invalid_test(cli_type_error invalid_type.bone BONE-TYPE-002)
