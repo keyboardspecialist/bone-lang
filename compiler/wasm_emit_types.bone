@@ -333,11 +333,6 @@ function give_i32(c: inout Code, value: Int64) -> () effects { pure } {
     return_(inout c)
 }
 
-/// The walk stack: the object that holds its frames, and the number of
-/// frames on it (src/wasm_emit_memory.c).
-function walk_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk", i64()) }
-function walk_top_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk.top", i64()) }
-
 // Equality.
 
 /// `left == right` for two values of the concrete type, both on the stack
@@ -944,6 +939,10 @@ function define_walk(ir: Ir, e: inout Emitter, kind: WalkKind) -> () effects { p
     unreachable_(inout c)
     define_function(inout e, target, if equal { 3 } else { 4 }, c)
 }
+
+/// The failure code of a key a map has no entry for
+/// (`BONE_INTERPRETER_KEY_NOT_FOUND`).
+function code_key_not_found() -> Int64 effects { pure } { return 25 }
 
 // Maps.
 //
