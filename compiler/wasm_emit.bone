@@ -536,6 +536,28 @@ public function supported_type(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effe
     return scalar(ir, inout e, ty) || text_based(ir, inout e, ty) || capability_type(ir, e, ty)
 }
 
+/// What a value of the concrete type is, in the words of the specification,
+/// for a construct that holds one and is not supported yet.
+public function value_kind(ir: Ir, e: inout Emitter, ty: Int64) -> Text effects { pure } {
+    let held = underlying(ir, inout e, ty)
+    return match e.types[held] {
+        tuple(_) => "a tuple"
+        signature(_, _, _, _, _, _) => "a function value"
+        nominal(definition, _) => match ir.definitions[definition].intrinsic {
+            list => "a list"
+            map => "a map"
+            bytes => "bytes"
+            _ => match ir.definitions[definition].kind {
+                record_ => "a record"
+                enum_ => "an enum value"
+                capability_ => "a capability"
+                _ => "a value of " + ir.definitions[definition].name
+            }
+        }
+        _ => "a value of this type"
+    }
+}
+
 /// Whether a value of the concrete type points to a counted object
 /// (`bone_wasm_type_counted`): a Text, a tuple, a function value, or any
 /// named type but a distinct or refined one over a type that is not
@@ -747,7 +769,8 @@ function prepare_entry(ir: Ir, e: inout Emitter, entry: Int64, written: List<Tex
         let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
         if !scalar(ir, inout e, ty) && !text_based(ir, inout e, ty) {
             var scratch = code()
-            unsupported(inout e, inout scratch, callable.span, "an entry argument of this type")
+            let kind = value_kind(ir, inout e, ty)
+            unsupported(inout e, inout scratch, callable.span, "an entry argument that is " + kind)
         } else if length(refined_layers(ir, inout e, ty)) != 0 {
             let _ = argument_check(ir, inout e, ty)
             let _ = static_text(inout e, argument_prefix(position, local.name, written[index]))

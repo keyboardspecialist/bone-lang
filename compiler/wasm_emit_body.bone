@@ -419,7 +419,8 @@ function lower_borrowed(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, scop
     }
     let ty = concrete_type(ir, inout e, b, x.ty, x.span)
     if !supported_type(ir, inout e, ty) {
-        not_supported(inout e, inout b, x.span, "a value that is not an Int64, a Bool, (), a Text or a capability")
+        let kind = value_kind(ir, inout e, ty)
+        not_supported(inout e, inout b, x.span, kind)
         return -1
     }
     match x.kind {
@@ -483,7 +484,8 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
     if b.depth > b.deepest { b.deepest = b.depth }
     let ty = concrete_type(ir, inout e, b, x.ty, x.span)
     if !supported_type(ir, inout e, ty) {
-        not_supported(inout e, inout b, x.span, "a value that is not an Int64, a Bool, (), a Text or a capability")
+        let kind = value_kind(ir, inout e, ty)
+        not_supported(inout e, inout b, x.span, kind)
         b.depth -= 1
         return
     }
@@ -1252,7 +1254,8 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExp
     }
     let ty = concrete_type(ir, inout e, b, target.ty, span)
     if !supported_type(ir, inout e, ty) {
-        not_supported(inout e, inout b, span, "assignment of a value that is not an Int64, a Bool, (), a Text or a capability")
+        let kind = value_kind(ir, inout e, ty)
+        not_supported(inout e, inout b, span, "assignment of " + kind)
         return
     }
     for projection in place.projections {
