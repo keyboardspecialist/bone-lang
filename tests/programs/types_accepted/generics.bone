@@ -1,0 +1,159 @@
+module types_accepted.generics
+
+enum Failure {
+    invalid,
+}
+
+function option(value: Option<Int64>) -> Option<Int64> {
+    return value
+}
+
+function outcome(value: Outcome<Int64, Failure>) -> Outcome<Int64, Failure> {
+    return value
+}
+
+enum Outcome<T, E> {
+    ok(value: T),
+    err(error: E),
+}
+
+record Box<T> {
+    value: T,
+}
+
+enum Either<L, R> {
+    left(value: L),
+    right(value: R),
+    empty,
+}
+
+function identity<T>(value: T) -> T {
+    return value
+}
+
+function unbox<T>(box: Box<T>) -> T {
+    return box.value
+}
+
+function explicit() -> Int64 {
+    return identity<Int64>(1)
+}
+
+function inferred() -> Text {
+    return identity("text")
+}
+
+function named() -> Int64 {
+    return identity(value = 2)
+}
+
+function boxed() -> Box<Int64> {
+    return Box<Int64> { value = 3 }
+}
+
+function nested() -> Int64 {
+    return unbox(Box<Int64> { value = 4 })
+}
+
+function left() -> Either<Int64, Text> {
+    return Either<Int64, Text>.left(value = 5)
+}
+
+function right() -> Either<Int64, Text> {
+    return Either<Int64, Text>.right(value = "right")
+}
+
+function read(value: Either<Int64, Text>) -> Int64 {
+    return match value {
+        left(number) => number
+        right(message) => 0
+        empty => 1
+    }
+}
+
+enum Empty {}
+
+function build<T>(empty: Empty, value: T) -> Option<Option<Option<Option<Option<Option<Option<Option<Option<Option<Option<Option<T>>>>>>>>>>>> {
+    return match empty {}
+}
+
+function probe(empty: Empty) -> () {
+    let built = build(empty, 1)
+    return ()
+}
+
+function marker<T>() -> () {
+    return ()
+}
+
+function marker_probe() -> () {
+    return marker<Int64>()
+}
+
+function choose<T>(callback: function(T) -> T effects { pure }, empty: Empty) -> T effects { pure } {
+    return match empty {}
+}
+
+function explicit_callback(callback: function(Int64) -> Int64 effects { pure }, empty: Empty) -> Int64 effects { pure } {
+    return choose<Int64>(callback, empty)
+}
+
+function inferred_callback(callback: function(Text) -> Text effects { pure }, empty: Empty) -> Text effects { pure } {
+    return choose(callback, empty)
+}
+
+function keep_panic(callback: function() -> Int64 effects { panic }) -> function() -> Int64 effects { panic } {
+    return callback
+}
+
+function keep_diverge(callback: function() -> Int64 effects { diverge }) -> function() -> Int64 effects { diverge } {
+    return callback
+}
+
+capability Registry {
+    function keep(callback: function(Int64) -> Bool effects { panic }) -> function(Int64) -> Bool effects { panic } effects { pure }
+}
+
+function keep(callback: function(Int64) -> Bool effects { panic, diverge }) -> function(Int64) -> Bool effects { diverge, panic } {
+    return callback
+}
+
+function keep_pure(callback: function() -> Int64 effects { pure }) -> function() -> Int64 effects {} {
+    return callback
+}
+
+function invoke(callback: function(Int64) -> Bool effects { pure }, value: Int64) -> Bool {
+    return callback(value)
+}
+
+function widen(callback: function() -> Int64 effects { pure }) -> function() -> Int64 effects { panic } {
+    return callback
+}
+
+record Phantom<T> {}
+
+capability Token {}
+
+function data_argument(box: Box<(Int64, Text)>) -> Int64 {
+    return identity(box.value.0)
+}
+
+function apply<T>(callback: function(borrow T) -> Int64 effects { pure }, value: borrow T) -> Int64 effects { pure } {
+    return callback(value)
+}
+
+function inspect(value: borrow Text) -> Int64 effects { pure } {
+    return 1
+}
+
+function shared_callback(callback: function(borrow Text) -> Int64 effects { pure }) -> Int64 effects { pure } {
+    return 1
+}
+
+function exclusive_callback(callback: function(inout Text) -> Int64 effects { pure }) -> Int64 effects { pure } {
+    return 2
+}
+
+function apply_borrow(value: borrow Text) -> Int64 effects { pure } {
+    return apply<Text>(inspect, value)
+}

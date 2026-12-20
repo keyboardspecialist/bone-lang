@@ -1,0 +1,122 @@
+module types_accepted.failures
+
+enum MoneyError {
+    negative(amount: Int64),
+}
+
+type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)
+
+type Plain = refined Int64 where self >= 0
+
+function declared(x: Int64) -> Cents effects { fails<MoneyError> } {
+    return try Cents(x)
+}
+
+function recovered(x: Int64) -> Int64 effects { pure } {
+    return try amount(x) recover { _ => 0 }
+}
+
+function amount(x: Int64) -> Int64 effects { fails<MoneyError> } {
+    let cents = try Cents(x)
+    return cents.value
+}
+
+function inferred(x: Int64) -> Cents {
+    return try Cents(x)
+}
+
+function caller(x: Int64) -> Cents effects { fails<MoneyError> } {
+    return try inferred(x)
+}
+
+function unchecked(x: Int64) -> Cents effects { pure } {
+    return Cents(x)
+}
+
+function plain(x: Int64) -> Plain effects { pure } {
+    return Plain(x)
+}
+
+enum BankError {
+    overdrawn,
+}
+
+enum LoadError {
+    missing,
+}
+
+record Ledger {
+    balance: Int64,
+}
+
+type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn
+
+function load() -> Account effects { fails<LoadError> } {
+    return Account(Ledger { balance = 1 })
+}
+
+function update_declared(a: Account) -> Account effects { fails<BankError> } {
+    return try a with { balance = -1 }
+}
+
+function update_inferred(a: Account) -> Account {
+    return try a with { balance = -1 }
+}
+
+function update_caller(a: Account) -> Account effects { fails<BankError> } {
+    return try update_inferred(a)
+}
+
+function update_recovered(a: Account) -> Account effects { pure } {
+    return try a with { balance = -1 } recover { overdrawn => a }
+}
+
+function loaded() -> Account effects { fails<LoadError>, fails<BankError> } {
+    return try (try load()) with { balance = 2 }
+}
+
+function update_unchecked(a: Account) -> Account effects { pure } {
+    return a with { balance = 2 }
+}
+
+enum E {
+    a,
+    b,
+}
+
+enum Level {
+    low,
+    high,
+}
+
+function h(x: Int64) -> Int64 effects { fails<E> } {
+    return x
+}
+
+function u(x: Int64) -> () effects { fails<E> } {
+    return ()
+}
+
+function to_bool(x: Int64) -> Bool {
+    return try h(x) recover { v: Int64 => v > 0, a => false, b => true }
+}
+
+function to_level(x: Int64) -> Level {
+    return try h(x) recover { whole: E => Level.low, Int64 => Level.high }
+}
+
+function to_unit(x: Int64) -> () {
+    return try u(x) recover { () => (), a => (), b => () }
+}
+
+function whole(x: Int64) -> Int64 {
+    return try h(x) recover { other: E => 0 }
+}
+
+function guarded_binding(x: Int64) -> Int64 {
+    return try h(x) recover { e: E if x > 0 => 0, a => 1, b => 2 }
+}
+
+function leaving_arm(x: Int64) -> Bool {
+    return try h(x) recover { v: Int64 => v > 0, a => { return false }, b => true }
+}

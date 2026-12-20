@@ -1,0 +1,173 @@
+module types_accepted.data
+
+record Pair {
+    left: Int64,
+    ready: Bool,
+}
+
+record Box<T> {
+    item: T,
+    count: Int64,
+}
+
+type Ordered = refined Pair where self.left >= 0
+
+type Tagged = distinct Box<Text>
+
+function one(pair: Pair) -> Pair {
+    return pair with { left = 2 }
+}
+
+function generic(box: Box<Text>) -> Box<Text> {
+    return box with { item = "a" }
+}
+
+function compared(pair: Pair) -> Bool {
+    return pair with { ready = true } == pair
+}
+
+function inner(ordered: Ordered) -> Ordered {
+    return Ordered(ordered.value with { left = 1 })
+}
+
+function refined_update(ordered: Ordered) -> Ordered {
+    return ordered with { left = 1 }
+}
+
+function distinct_update(tagged: Tagged) -> Tagged {
+    return tagged with { item = "b" }
+}
+
+function id<T>(value: (T, Bool)) -> (T, Bool) {
+    return value
+}
+
+function contextual() -> (Option<Int64>, Bool) {
+    return (Option.none, true)
+}
+
+function nested(value: ((Int64, Bool), Text)) -> Bool {
+    return value.0.1
+}
+
+function inferred() -> Int64 {
+    return id((7, true)).0
+}
+
+function equal() -> Bool {
+    return (1, true) == (1, true)
+}
+
+function contextual_equal() -> Bool {
+    return (Option.none, true) == (Option.some(1), true)
+}
+
+record Cell<T> {
+    value: T,
+}
+
+record Outer<T> {
+    box: Cell<T>,
+}
+
+function good(flag: Bool) -> Int64 {
+    var value = 1
+    {
+        var value = 2
+        value = 3
+    }
+    value = if flag { 2 } else { 3 }
+    return value
+}
+
+function contextual_assignment() -> Option<Int64> {
+    var value = Option.some(1)
+    value = Option.none
+    return value
+}
+
+function nested_assignment(value: Int64, other: Int64) -> Int64 {
+    var outer = Outer<Int64> { box = Cell<Int64> { value = value } }
+    outer.box.value = other
+    return outer.box.value
+}
+
+function inout_direct(value: inout Int64) -> () {
+    value = 2
+}
+
+function inout_field(value: inout Outer<Int64>) -> () {
+    value.box.value = 3
+}
+
+function replace_generic_field<T>(target: inout Cell<T>, source: T) -> () {
+    target.value = source
+}
+
+function replace_generic<T>(target: inout T, source: T) -> () {
+    target = source
+}
+
+record Holder {
+    callback: function() -> Int64 effects { pure },
+}
+
+function replace_holder(target: inout Holder, source: Holder) -> () {
+    target = source
+}
+
+function replace_callback(target: inout Holder, source: Holder) -> () {
+    target.callback = source.callback
+}
+
+function callback() -> Int64 effects { pure } {
+    return 1
+}
+
+function reassign_function() -> Int64 effects { pure } {
+    var value = callback
+    value = callback
+    return value()
+}
+
+record Inner {
+    left: function() -> Int64 effects { pure },
+}
+
+record Nest {
+    inner: Inner,
+}
+
+function restore(left: function() -> Int64 effects { pure }) -> () effects { pure } {
+    var pair = Inner { left = left }
+    let saved = pair.left
+    pair.left = saved
+}
+
+function restore_nested(left: function() -> Int64 effects { pure }) -> () effects { pure } {
+    var outer = Nest { inner = Inner { left = left } }
+    let saved = outer.inner.left
+    outer.inner.left = saved
+}
+
+enum Chain {
+    nil,
+    cons(head: Int64, tail: Chain),
+}
+
+record Tree {
+    left: Option<Tree>,
+    right: Option<Cell<Tree>>,
+    list: Chain,
+}
+
+enum Rose<T> {
+    leaf(value: T),
+    node(children: Cell<Rose<T>>),
+}
+
+enum Never {}
+
+record Unbuildable {
+    never: Never,
+}

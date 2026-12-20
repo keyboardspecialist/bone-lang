@@ -1,0 +1,24 @@
+module accepted.main
+
+use accepted.types.Identifier
+use accepted.types.Text
+use accepted.types.External
+
+record Int64 {}
+
+function consume(value: Identifier) -> Int64 effects { pure } {
+    return value.value
+}
+
+function builtin(value: Text) -> Int64 effects { pure } {
+    return length(value)
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(consume(Identifier(7))) + "\n")
+    console.write(to_text(builtin("four")) + "\n")
+    console.write(to_text(External()) + "\n")
+    return 0
+}

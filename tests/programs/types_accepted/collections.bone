@@ -1,0 +1,94 @@
+module types_accepted.collections
+
+record Item {
+    name: Text,
+    count: Int64,
+}
+
+function lists(a: Int64, xs: List<Int64>) -> Int64 effects { pure } {
+    let empty: List<Int64> = []
+    var grid = [[a, 2], [3, 4]]
+    grid[0][1] = 5
+    grid[1] += [6]
+    var items = [Item { name = "x", count = 1 }]
+    items[0].count += 1
+    let joined = xs + [a] + empty
+    var total = 0
+    for x in joined {
+        total += x
+    }
+    for i in 0 .. length(xs) {
+        total += xs[i]
+    }
+    for _ in 0 .. 3 {
+        total += 1
+    }
+    let same: Bool = joined == xs && xs != []
+    return total + grid[0][1] + length(items)
+}
+
+function grow(xs: inout List<Int64>) -> () effects { pure } {
+    xs[0] = 1
+    xs += [2]
+}
+
+function empty_list() -> List<Int64> effects { pure } {
+    return []
+}
+
+function takes(xs: List<Text>) -> Int64 effects { pure } {
+    return length(xs)
+}
+
+function call_empty() -> Int64 effects { pure } {
+    return takes([])
+}
+
+function maps(m: Map<Text, Int64>) -> Int64 effects { pure } {
+    let none: Map<Text, Int64> = [:]
+    var stock = ["a": 1, "b": 2]
+    stock["c"] = 3
+    stock["a"] += 1
+    let names: List<Text> = keys(stock)
+    let smaller: Map<Text, Int64> = remove(stock, "b")
+    var total = 0
+    for (k, v) in stock {
+        total += v
+    }
+    for (_, v) in m {
+        total += v
+    }
+    let found = match get(stock, "a") { some(v) => v, none => 0 }
+    return total + found + length(names) + length(smaller) + length(none) + stock["a"]
+}
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+function keyed(m: Map<Point, List<Text>>) -> Int64 effects { pure } {
+    return length(m[Point { x = 1, y = 2 }])
+}
+
+function quantified(xs: List<Int64>, m: Map<Text, Int64>) -> Bool effects { pure } {
+    let n: Int64 = count x in xs { x > 0 }
+    let s: Int64 = sum x in xs { x * 2 }
+    let r: Int64 = sum i in 0 .. length(xs) { xs[i] }
+    let b: Bool = all (k, v) in m { v >= 0 } && any (k, _) in m { k == "a" }
+    return all x in xs { x > 0 } || any x in xs { x == n + s + r } || b
+}
+
+function bytes(b: Bytes) -> Bool effects { pure } {
+    var out: Bytes = [0x00, 255]
+    out += [b[0]]
+    let empty: Bytes = []
+    var seen: Map<Bytes, Int64> = [b: 1]
+    seen[[1, 2]] = 2
+    return out + [1] == b && out < b && length(b + empty) == 2 && get(b, 9) == Option.none
+}
+
+function load(source: borrow capability ReadDirectory) -> Text
+effects { filesystem.read<source>, fails<FileError> } {
+    return try source.read_text("a.txt")
+}

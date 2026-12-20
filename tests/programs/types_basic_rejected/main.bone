@@ -1,0 +1,71 @@
+module types_basic_rejected
+
+function operator() -> Int64 {
+    return true + 1
+}
+
+function wrong_return() -> Bool {
+    return 1
+}
+
+function condition() -> Int64 {
+    return if 1 { 1 } else { 2 }
+}
+
+function add(a: Int64, b: Int64) -> Int64 {
+    return a + b
+}
+
+function wrong_type() -> Int64 {
+    return add(true, 2)
+}
+
+function wrong_count() -> Int64 {
+    return add(1)
+}
+
+function branches(flag: Bool) -> Int64 {
+    return if flag { 1 } else { "text" }
+}
+
+function missing_type(value: Missing) -> Missing {
+    return value
+}
+
+function wrong_fallthrough() -> Int64 {
+    true
+}
+
+function empty() -> Int64 {}
+
+function value() -> Int64 {
+    return 1
+}
+
+function function_value() -> Int64 {
+    return value
+}
+
+function bad_call(number: Int64) -> Int64 {
+    return number()
+}
+
+function target(left: Int64, right: Bool) -> Int64 {
+    return left
+}
+
+function unknown_argument() -> Int64 {
+    return target(missing = 1, right = true)
+}
+
+function duplicate_argument() -> Int64 {
+    return target(left = 1, left = 2)
+}
+
+function missing_component(value: Option<Missing>) -> Option<Missing> {
+    return value
+}
+
+function arity(value: Option<Int64, Bool>) -> Option<Int64, Bool> {
+    return value
+}
