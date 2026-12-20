@@ -151,6 +151,9 @@ enum {
     /* The pattern of a `for` or quantifier header, set off from the word
        before it as in `for (k, v) in m` and `all (k, v) in m`. */
     BONE_FORMAT_BEGINS_HEADER_PATTERN = 16,
+    /* The source of a `for` or quantifier header, set off from `in` as in
+       `for x in (xs)`: `in` is an identifier there, not a callee. */
+    BONE_FORMAT_BEGINS_HEADER_SOURCE = 32,
 };
 
 /* Indexed by source offset; see the BONE_FORMAT_BEGINS_ flags. */
@@ -201,6 +204,12 @@ static unsigned char *bone_format_beginnings(
             size_t pattern_start = tree->patterns[expression->as.iteration.pattern].span.start;
             if (pattern_start <= source->length) {
                 beginnings[pattern_start] |= BONE_FORMAT_BEGINS_HEADER_PATTERN;
+            }
+            if (expression->as.iteration.source < tree->expression_count) {
+                size_t source_start = tree->expressions[expression->as.iteration.source].span.start;
+                if (source_start <= source->length) {
+                    beginnings[source_start] |= BONE_FORMAT_BEGINS_HEADER_SOURCE;
+                }
             }
         }
     }
@@ -493,7 +502,8 @@ static bool bone_format_render_raw(
             ) || (bone_format_is_word(previous) && token.kind == BONE_TOKEN_LEFT_BRACKET
                 && bone_format_begins(beginnings, token, BONE_FORMAT_BEGINS_COLLECTION))
             || (bone_format_is_word(previous) && token.kind == BONE_TOKEN_LEFT_PAREN
-                && bone_format_begins(beginnings, token, BONE_FORMAT_BEGINS_HEADER_PATTERN)))) {
+                && bone_format_begins(beginnings, token,
+                    BONE_FORMAT_BEGINS_HEADER_PATTERN | BONE_FORMAT_BEGINS_HEADER_SOURCE)))) {
             if (!bone_format_append_byte(&writer, ' ')) goto failure;
         }
 
