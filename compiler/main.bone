@@ -39,7 +39,8 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 /// first, it resolves each package or file instead (see check.bone); prelude
 /// is the directory of the standard prelude, `prelude.bone`. With `--build`
 /// first, it compiles each package or file to a WebAssembly module in out
-/// instead (see wasm_build.bone).
+/// instead (see wasm_build.bone), and with `--build-tests` its module of
+/// tests.
 @entry
 public function main(source: capability ReadDirectory, prelude: capability ReadDirectory, out: capability Directory,
     console: capability Console, errors: capability ErrorConsole, paths: List<Text>) -> Int64
@@ -55,7 +56,7 @@ effects {
         | "--ir-all" | "--description" {
             return check_paths(source, prelude, console, errors, paths)
         }
-    if length(paths) > 0 && paths[0] == "--build" { return build_paths(source, prelude, out, console, errors, paths) }
+    if length(paths) > 0 && (paths[0] == "--build" || paths[0] == "--build-tests") { return build_paths(source, prelude, out, console, errors, paths) }
     for path in paths {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path to a file below the directory\n")

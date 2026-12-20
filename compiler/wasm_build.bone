@@ -15,7 +15,8 @@ public function module_file(path: Text) -> Text effects { pure } {
 }
 
 /// Builds each package directory or file named after `--build`, the first
-/// of arguments, as `bone build` does, and writes its module to out (see
+/// of arguments, as `bone build` does, or its module of tests after
+/// `--build-tests`, as `bone test` does, and writes the module to out (see
 /// module_file). For each it prints `@@ path built N` with the module's size
 /// in bytes; `@@ path rejected N` and N lines saying why, when the compiler
 /// rejects the program; or `@@ path unsupported N` and the N constructs this
@@ -58,7 +59,8 @@ effects {
             console.write("@@ " + path + " rejected 1\nthe program does not check\n")
             continue
         }
-        match build_module(lowered) {
+        let built = if arguments[0] == "--build-tests" { build_tests(lowered, build.sources) } else { build_module(lowered) }
+        match built {
             module_(bytes) => {
                 try out.write_bytes(module_file(path), bytes) recover {
                     _: FileError => {

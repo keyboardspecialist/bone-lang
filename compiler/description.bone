@@ -98,6 +98,30 @@ public function description(ir: Ir, frame_bytes: Int64) -> Option<List<Int64>> e
             put_members(inout out, ty.members)
         }
     }
+    put_source(inout out, ir)
+    return Option.some(out)
+}
+
+/// The description of a module of tests, which has no entry point
+/// (`bone_program_description_build` with no entry): an empty entry name at
+/// offset 0, no parameters and no types, then the source as for a program.
+public function tests_description(ir: Ir, frame_bytes: Int64) -> List<Int64> effects { pure } {
+    var out: List<Int64> = []
+    put_number(inout out, description_version())
+    put_text(inout out, ir.source_path)
+    put_text(inout out, "")
+    put_number(inout out, 0)
+    put_number(inout out, 0)
+    put_number(inout out, frame_bytes)
+    put_number(inout out, 0)
+    put_number(inout out, 0)
+    put_source(inout out, ir)
+    return out
+}
+
+/// The files of the source, where each lies in the aggregate source, and
+/// where its lines begin.
+function put_source(out: inout List<Int64>, ir: Ir) -> () effects { pure } {
     put_number(inout out, length(ir.files))
     for file in ir.files {
         put_text(inout out, file.path)
@@ -111,7 +135,6 @@ public function description(ir: Ir, frame_bytes: Int64) -> Option<List<Int64>> e
         put_number(inout out, start - previous)
         previous = start
     }
-    return Option.some(out)
 }
 
 /// How source writes the type of each of the entry point's parameters, as

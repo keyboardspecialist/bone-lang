@@ -443,7 +443,7 @@ def interpreted_tests(bone, path):
     """What `bone test` reports for path in the interpreter: the tests of
     its JSON report, each with the source of its false conjunct from the
     human report; or None when it reports no tests."""
-    done = subprocess.run([bone, "test", "--json", path], cwd=ROOT, stdin=subprocess.DEVNULL,
+    done = subprocess.run([bone, "test", "--diagnostic-format=json", path], cwd=ROOT, stdin=subprocess.DEVNULL,
                           capture_output=True, timeout=TIMEOUT_SECONDS)
     try:
         report = json.loads(done.stdout)

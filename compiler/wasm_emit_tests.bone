@@ -1,0 +1,246 @@
+module wasm
+
+use ir.{ExprKind, Ir, IrExpr}
+use lexer.Kind
+use load.Source
+use main.line_and_column
+use syntax.Span
+use wasm_encode.{Code, Export, ExportKind, empty, global_get, global_set, i32_and, i64, i64_const, i64_eqz}
+
+// The explanation of a false test, in a module of tests: what `bone test`
+// reports of it, as the interpreter does (src/interpreter.c,
+// mark_conjuncts, explain_comparison and explain_locate). The conjuncts of
+// a test are those of its final expression: through a block's final
+// expression statement, both operands of `&&`, and the first arm of a
+// binding test, whose `true` takes in the conjuncts after it; a binding
+// test that does not match is a conjunct itself. Each conjunct is evaluated
+// into a local, and the first that is false leaves its explanation in the
+// exported global `bone_test_explanation`, which the entry sets to 0: a
+// `Text` of lines, the first `<offset> <line> <column>` of the conjunct in
+// its file, the second its source on one line, and for a comparison three
+// more, the operator and both operands rendered as diagnostics render
+// values. The location and the source are known now, so they are static
+// text; only the operands are rendered when the test runs.
+
+/// A comparison that is a conjunct, while it is being lowered: its span,
+/// and the first two lines of its explanation.
+public record Comparing { start: Int64, stop: Int64, header: Text }
+
+/// What the module knows of the explanations: whether it is a module of
+/// tests; the first two lines of the explanation of each conjunct, by its
+/// callable and span, and the conjuncts already lowered; and the
+/// comparison being lowered as a conjunct, whose operands lower_binary
+/// keeps for its explanation.
+public record Explanations {
+    active: Bool,
+    conjuncts: Map<(Int64, Int64, Int64), Text>,
+    lowered: Map<(Int64, Int64, Int64), ()>,
+    comparing: Option<Comparing>,
+}
+
+public function no_explanations() -> Explanations effects { pure } {
+    return Explanations { active = false, conjuncts = [:], lowered = [:], comparing = Option.none }
+}
+
+/// The exported global holding the explanation of the last false test.
+function explanation_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_test_explanation", i64()) }
+
+/// Makes the module one of tests whose entries are the tests: exports the
+/// global of explanations and finds the conjuncts of each test.
+public function explain_tests(ir: Ir, e: inout Emitter, entries: List<Int64>, sources: List<Source>) -> () effects { pure } {
+    e.tests.active = true
+    let index = explanation_global(inout e)
+    e.exports += [Export { name = "bone_test_explanation", kind = ExportKind.global_, index }]
+    for entry in entries {
+        if ir.callables[entry].body is some(body) { mark_conjuncts(ir, inout e, entry, body, sources) }
+    }
+}
+
+/// In the exported entry of a module of tests: no explanation yet.
+public function reset_explanation(e: inout Emitter, c: inout Code) -> () effects { pure } {
+    if !e.tests.active { return }
+    i64_const(inout c, 0)
+    global_set(inout c, explanation_global(inout e))
+}
+
+/// Finds the conjuncts of x, the final expression of the test callable
+/// (`mark_conjuncts`). Blocks, `&&` and the binding tests that hold
+/// conjuncts are false only after a conjunct in them is, so only a binding
+/// test that does not match explains itself. `true` is never false.
+function mark_conjuncts(ir: Ir, e: inout Emitter, callable: Int64, x: IrExpr, sources: List<Source>) -> () effects { pure } {
+    match x.kind {
+        block(statements, _) => {
+            if length(statements) == 0 { return }
+            let expression(value) = statements[length(statements) - 1].kind else { return }
+            mark_conjuncts(ir, inout e, callable, value, sources)
+        }
+        binary(operator, left, right) => {
+            if operator != Kind.amp_amp {
+                mark(ir, inout e, callable, x.span, x.span.end, sources)
+                return
+            }
+            mark_conjuncts(ir, inout e, callable, left, sources)
+            mark_conjuncts(ir, inout e, callable, right, sources)
+        }
+        match_(_, arms, testing) => {
+            if !testing || length(arms) == 0 {
+                mark(ir, inout e, callable, x.span, x.span.end, sources)
+                return
+            }
+            // A binding test's span takes in the conjuncts after it; it
+            // ends at its pattern's end.
+            mark(ir, inout e, callable, x.span, arms[0].pattern.span.end, sources)
+            mark_conjuncts(ir, inout e, callable, arms[0].body, sources)
+        }
+        boolean(value) => {
+            if !value { mark(ir, inout e, callable, x.span, x.span.end, sources) }
+        }
+        _ => mark(ir, inout e, callable, x.span, x.span.end, sources)
+    }
+}
+
+/// Records the conjunct of the callable at span, explained as written up to
+/// stop.
+function mark(ir: Ir, e: inout Emitter, callable: Int64, span: Span, stop: Int64, sources: List<Source>) -> () effects { pure } {
+    let key = (callable, span.start, span.end)
+    if get(e.tests.conjuncts, key) is some(_) { return }
+    e.tests.conjuncts[key] = located(ir, span.start, stop, sources)
+}
+
+/// The first two lines of an explanation (`explain_locate`): where the
+/// source from start to stop begins, as an offset in its file and a line
+/// and column there, both from 1, then that source on one line, each line
+/// break with the spaces and tabs around it made one space.
+function located(ir: Ir, start: Int64, stop: Int64, sources: List<Source>) -> Text effects { pure } {
+    for file in ir.files {
+        if start < file.start || start > file.end { continue }
+        for read in sources {
+            if read.path != file.path { continue }
+            let offset = start - file.start
+            let (line, column) = line_and_column(read.bytes, offset)
+            return to_text(offset) + " " + to_text(line) + " " + to_text(column) + "\n"
+                + one_line(read.bytes, offset, stop - file.start)
+        }
+        break
+    }
+    return ""
+}
+
+/// The bytes of source from start to stop on one line (`explain_locate`).
+function one_line(source: Bytes, start: Int64, stop: Int64) -> Text effects { pure } {
+    var out: Bytes = []
+    var index = start
+    while index < stop && index < length(source) decreases { length(source) - index } {
+        var byte = source[index]
+        if byte == '\n' || byte == '\r' {
+            var kept = length(out)
+            while kept != 0 && (out[kept - 1] == ' ' || out[kept - 1] == '\t') decreases { kept } { kept -= 1 }
+            out = slice(out, 0, kept)
+            while index + 1 < stop && index + 1 < length(source)
+                && (source[index + 1] == ' ' || source[index + 1] == '\t' || source[index + 1] == '\n' || source[index + 1] == '\r')
+                decreases { length(source) - index } {
+                    index += 1
+                }
+            byte = ' '
+        }
+        out += [byte]
+        index += 1
+    }
+    let some(text) = to_text(out) else { return "" }
+    return text
+}
+
+/// How a diagnostic writes a comparison's operator (`comparison_text`), or
+/// "" for any other operator.
+function comparison_text(operator: Kind) -> Text effects { pure } {
+    return match operator {
+        equal_equal => "=="
+        bang_equal => "!="
+        less => "<"
+        less_equal => "<="
+        greater => ">"
+        greater_equal => ">="
+        _ => ""
+    }
+}
+
+/// Before x is lowered: when it is a conjunct of the test whose body is
+/// being written, the first two lines of its explanation, which
+/// end_conjunct leaves once x is lowered; a comparison leaves its own, with
+/// its operands (keep_operands, explain_operands).
+function begin_conjunct(ir: Ir, e: inout Emitter, b: Body, x: IrExpr) -> Option<Text> effects { pure } {
+    if !e.tests.active || b.unit.kind != UnitKind.body { return Option.none }
+    let key = (b.unit.callable, x.span.start, x.span.end)
+    let some(header) = get(e.tests.conjuncts, key) else { return Option.none }
+    if get(e.tests.lowered, key) is some(_) || !(ir.types[x.ty] is boolean) { return Option.none }
+    e.tests.lowered[key] = ()
+    if x.kind is binary(operator, _, _) {
+        if comparison_text(operator) != "" {
+            e.tests.comparing = Option.some(Comparing { start = x.span.start, stop = x.span.end, header })
+            return Option.none
+        }
+    }
+    return Option.some(header)
+}
+
+/// Once the conjunct begin_conjunct found is lowered, its Bool on the stack:
+/// when it is false and no conjunct before it was, leaves its explanation.
+function end_conjunct(e: inout Emitter, b: inout Body, conjunct: Option<Text>) -> () effects { pure } {
+    let some(header) = conjunct else { return }
+    let value = stash(inout b)
+    first_false(inout e, inout b, value)
+    constant(inout b, static_text(inout e, header))
+    global_set(inout b.code, explanation_global(inout e))
+    close(inout b)
+    read_local(inout b, value)
+}
+
+/// Opens an `if` taken when the Bool in local value is false and no
+/// explanation is left yet.
+function first_false(e: inout Emitter, b: inout Body, value: Int64) -> () effects { pure } {
+    read_local(inout b, value)
+    i64_eqz(inout b.code)
+    global_get(inout b.code, explanation_global(inout e))
+    i64_eqz(inout b.code)
+    i32_and(inout b.code)
+    let _ = open(inout b, 0x04, empty())
+}
+
+/// In lower_binary, once both operands of the comparison x are on the
+/// stack: when x is the conjunct being lowered, keeps them in locals as
+/// well, for explain_operands; the two locals, or none.
+function keep_operands(e: inout Emitter, b: inout Body, x: IrExpr) -> Option<(Int64, Int64)> effects { pure } {
+    let some(comparing) = e.tests.comparing else { return Option.none }
+    if comparing.start != x.span.start || comparing.stop != x.span.end { return Option.none }
+    let right = stash(inout b)
+    let left = stash(inout b)
+    read_local(inout b, left)
+    read_local(inout b, right)
+    return Option.some((left, right))
+}
+
+/// In lower_binary, once the comparison x has left its Bool on the stack,
+/// and before its operands are dropped: when it is false and no conjunct
+/// before it was, leaves its explanation, with its operator and the
+/// operands kept by keep_operands rendered (`explain_comparison`).
+function explain_operands(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, kept: Option<(Int64, Int64)>) -> () effects { pure } {
+    let some((left, right)) = kept else { return }
+    let some(comparing) = e.tests.comparing else { return }
+    let binary(operator, left_operand, right_operand) = x.kind else { return }
+    let left_type = concrete_type(ir, inout e, b, left_operand.ty, x.span)
+    let right_type = concrete_type(ir, inout e, b, right_operand.ty, x.span)
+    let value = stash(inout b)
+    first_false(inout e, inout b, value)
+    render_begin(ir, inout e, inout b.code)
+    render_static(ir, inout e, inout b.code, comparing.header + "\n" + comparison_text(operator) + "\n")
+    read_local(inout b, left)
+    render_value(ir, inout e, inout b.code, left_type)
+    render_static(ir, inout e, inout b.code, "\n")
+    read_local(inout b, right)
+    render_value(ir, inout e, inout b.code, right_type)
+    global_get(inout b.code, render_global(inout e))
+    global_set(inout b.code, explanation_global(inout e))
+    close(inout b)
+    read_local(inout b, value)
+    e.tests.comparing = Option.none
+}
