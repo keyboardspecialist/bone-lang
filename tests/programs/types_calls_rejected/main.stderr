@@ -1,5 +1,5 @@
 types_calls_rejected/main.bone:7:71: error[BONE-EFFECT-001]: duplicate effect in function type row
-types_calls_rejected/main.bone:7:87: error[BONE-EFFECT-001]: pure cannot be combined with other effects
+types_calls_rejected/main.bone:7:87: error[BONE-EFFECT-001]: pure cannot be combined with other effects in a function type row
 types_calls_rejected/main.bone:4:5: error[BONE-TYPE-004]: return type mismatch: expected function type, found function type
 types_calls_rejected/main.bone:12:21: error[BONE-TYPE-005]: function argument type does not match parameter type
 types_calls_rejected/main.bone:16:12: error[BONE-TYPE-006]: function call has the wrong number of arguments

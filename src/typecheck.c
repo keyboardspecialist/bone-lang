@@ -940,7 +940,7 @@ static bool bone_type_normalize_effects(
                     checker,
                     "BONE-EFFECT-001",
                     effect->span,
-                    "pure cannot have an effect argument"
+                    "pure cannot have an effect argument in a function type row"
                 );
             }
         } else if (checker->hir->effect_resolutions[effect_id].kind
@@ -1022,7 +1022,7 @@ static bool bone_type_normalize_effects(
             checker,
             "BONE-EFFECT-001",
             checker->syntax->types[owner].span,
-            "pure cannot be combined with other effects"
+            "pure cannot be combined with other effects in a function type row"
         );
     }
     return true;

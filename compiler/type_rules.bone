@@ -191,7 +191,7 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
                     pure_effect(span) => {
                         saw_pure = true
                         if keyword_argument(c.build.sources[c.source].text, span, 4) is some(_) {
-                            report(inout c, span.start, "BONE-EFFECT-001", "pure cannot have an effect argument")
+                            report(inout c, span.start, "BONE-EFFECT-001", "pure cannot have an effect argument in a function type row")
                         }
                     }
                     fails_effect(_, failure) => {
@@ -250,7 +250,7 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
         }
     }
     if saw_pure && row is listed(entries) && length(entries) > 1 {
-        report(inout c, owner.start, "BONE-EFFECT-001", "pure cannot be combined with other effects")
+        report(inout c, owner.start, "BONE-EFFECT-001", "pure cannot be combined with other effects in a function type row")
     }
     return atoms
 }
