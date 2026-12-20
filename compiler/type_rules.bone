@@ -517,7 +517,7 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64
             if parameter_count(c, declaration) != 0 || has_effect_parameter(c, declaration) {
                 if at is some(start) {
                     report(inout c, start, "BONE-TYPE-020",
-                        "generic functions cannot be coerced to callbacks in this bootstrap")
+                        "generic functions cannot be coerced to callbacks")
                 }
                 return false
             }

@@ -2080,7 +2080,7 @@ static bool bone_type_assignable(
                 checker,
                 "BONE-TYPE-020",
                 checker->syntax->expressions[expression].span,
-                "generic functions cannot be coerced to callbacks in this bootstrap"
+                "generic functions cannot be coerced to callbacks"
             );
             return false;
         }

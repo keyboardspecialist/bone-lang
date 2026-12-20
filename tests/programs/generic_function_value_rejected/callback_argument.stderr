@@ -1,2 +1,2 @@
-generic_function_value_rejected/callback_argument.bone:19:18: error[BONE-TYPE-020]: generic functions cannot be coerced to callbacks in this bootstrap
+generic_function_value_rejected/callback_argument.bone:19:18: error[BONE-TYPE-020]: generic functions cannot be coerced to callbacks
 generic_function_value_rejected/callback_argument.bone:19:18: error[BONE-TYPE-005]: function argument type does not match parameter type
