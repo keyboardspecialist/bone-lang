@@ -1,0 +1,6 @@
+module tests
+private function helper() -> Bool { true }
+test "decoded\nlabel" { helper() }
+private function identity(value: Int64) -> Int64 { return value }
+private function apply(callback: function(Int64) -> Int64 effects { pure }) -> Int64 { return callback(1) }
+test "ordinary function value" apply(identity) == 1

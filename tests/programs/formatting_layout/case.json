@@ -1,0 +1,40 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "line_ends",
+      "command": "fmt",
+      "program": "line_ends.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "blank_lines",
+      "command": "fmt",
+      "program": "blank_lines.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "final_comment",
+      "command": "fmt",
+      "program": "final_comment.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "indentation",
+      "command": "fmt",
+      "program": "indentation.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "formatted",
+      "command": "fmt",
+      "program": "formatted.bone",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

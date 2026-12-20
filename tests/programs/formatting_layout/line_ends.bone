@@ -1,0 +1,20 @@
+	module	 demo.main  
+
+
+use	core.Text 
+
+
+
+record	Box<T>	{
+	value	:	T	,   
+}	
+
+function	compute<T>(value:T,limit:T,ready:Bool)->T effects { pure } {
+	let	combined=value+-value*2	  
+	let	chosen=identity<T>(combined)
+	return	if	!ready||chosen < limit	{
+		identity<T>(chosen)
+	}	else	{
+		-chosen
+	}
+}	  

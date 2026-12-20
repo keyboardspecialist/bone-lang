@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "spacing",
+      "command": "fmt",
+      "program": "spacing.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "spaced_angles",
+      "command": "fmt",
+      "program": "spaced_angles.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "formatted",
+      "command": "fmt",
+      "program": "formatted.bone",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

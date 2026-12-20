@@ -1,0 +1,5 @@
+module blanks
+
+record Empty {}
+
+function empty() -> Int64 { return 0 }

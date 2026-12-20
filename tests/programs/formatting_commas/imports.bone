@@ -1,0 +1,12 @@
+module shop.main
+use bank.account.{ withdraw ,State,Account, can_withdraw, }
+use bank.ledger.Entry
+use bank.account.{
+withdraw,
+Account, State,
+can_withdraw
+}
+use bank.account.{
+    withdraw, // the only write
+    Account,
+}
