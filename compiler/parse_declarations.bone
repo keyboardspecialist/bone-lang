@@ -114,7 +114,7 @@ function annotation(p: inout Parser) -> Option<Annotation> effects { pure } {
     if is_word(p, name, "entry") {
         if kind(p) == Kind.left_paren {
             let opening = advance(inout p)
-            report(inout p, error_at("BONE-PARSE-025", opening.start, "@entry does not accept arguments"))
+            report(inout p, error_at("BONE-PARSE-025", span_of(opening), "@entry does not accept arguments"))
             if kind(p) != Kind.right_paren { advance(inout p) }
             expect(inout p, Kind.right_paren, "expected ')' after annotation")
         }
@@ -150,19 +150,19 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
         }
         if named == "entry" {
             if entry {
-                report(inout p, error_at("BONE-PARSE-026", written.name.start,
+                report(inout p, error_at("BONE-PARSE-026", written.name,
                     "a declaration may have only one @entry annotation"))
             }
             entry = true
         } else if named == "stable" {
             if stable {
-                report(inout p, error_at("BONE-PARSE-020", argument.start,
+                report(inout p, error_at("BONE-PARSE-020", argument,
                     "a declaration may have only one @stable annotation"))
             }
             stable = true
         } else if named == "intrinsic" {
             if intrinsic is some(_) {
-                report(inout p, error_at("BONE-PARSE-020", argument.start,
+                report(inout p, error_at("BONE-PARSE-020", argument,
                     "a declaration may have only one @intrinsic annotation"))
             } else {
                 intrinsic = Option.some(argument)
@@ -189,7 +189,7 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
         test_ => {
             let test_token = advance(inout p)
             if stable || entry || visibility != Visibility.unstated {
-                report(inout p, error_at("BONE-PARSE-021", start,
+                report(inout p, error_at("BONE-PARSE-021", Span { start, end = test_token.end },
                     "test declarations do not accept annotations or modifiers"))
             }
             let label = need(inout p, Kind.text, "expected a test label string")
@@ -201,7 +201,7 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
         }
     }
     if intrinsic is some(argument) && !p.abandoned && !(item is function_item(_) || k == Kind.type_) {
-        report(inout p, error_at("BONE-PARSE-028", argument.start,
+        report(inout p, error_at("BONE-PARSE-028", argument,
             "@intrinsic applies only to a function or to a type the compiler provides"))
     }
     p.intrinsic = false
@@ -313,7 +313,7 @@ function skip_block(p: inout Parser, description: Text) -> () effects { pure } {
             depth -= 1
         }
     }
-    if depth != 0 { abandon(inout p, error_at("BONE-PARSE-002", opening.start, "unterminated block")) }
+    if depth != 0 { abandon(inout p, error_at("BONE-PARSE-002", span_of(opening), "unterminated block")) }
 }
 
 /// A function, or a member of a capability (member, which has a body when
@@ -349,7 +349,7 @@ effects { pure }
         let clause_token = current(p)
         if is_word(p, clause_token, "authority") {
             advance(inout p)
-            if last_clause != 0 { report(inout p, error_at("BONE-PARSE-009", clause_token.start, order)) }
+            if last_clause != 0 { report(inout p, error_at("BONE-PARSE-009", span_of(clause_token), order)) }
             if member && trait_method {
                 report(inout p, found("BONE-PARSE-019", clause_token,
                     "trait and implementation methods cannot declare authority clauses"))
@@ -383,13 +383,13 @@ effects { pure }
         if clause == 0 { break }
         advance(inout p)
         if seen[clause] {
-            report(inout p, error_at("BONE-PARSE-008", clause_token.start, match clause {
+            report(inout p, error_at("BONE-PARSE-008", span_of(clause_token), match clause {
                 2 => "a function has one requires clause; write each condition on its own line in it"
                 3 => "a function has one ensures clause; write each condition on its own line in it"
                 _ => "duplicate function clause"
             }))
         }
-        if clause < last_clause { report(inout p, error_at("BONE-PARSE-009", clause_token.start, order)) }
+        if clause < last_clause { report(inout p, error_at("BONE-PARSE-009", span_of(clause_token), order)) }
         seen[clause] = true
         last_clause = clause
         if clause == 1 {

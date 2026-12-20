@@ -102,7 +102,7 @@ public record Token { kind: Kind, start: Int64, end: Int64 }
 
 /// An error found in a source: its code, the byte offset it is reported at,
 /// and its message, as the C compiler reports them.
-public record Diagnostic { code: Text, start: Int64, message: Text }
+public record Diagnostic { code: Text, start: Int64, end: Int64, message: Text }
 
 /// The tokens of a source, layout and comments included, and the errors in
 /// it. Lexing goes on after an error, as the C lexer does.
@@ -387,6 +387,7 @@ requires { start >= 0 && start + 2 <= end && end <= length(source) }
         return [Diagnostic {
             code = "BONE-LEX-002",
             start = start,
+            end = open,
             message = "a raw text literal begins with R\", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('",
         }]
     }
@@ -400,7 +401,7 @@ requires { start >= 0 && start + 2 <= end && end <= length(source) }
         at += max(size, 1)
     }
     if close >= 0 { return errors }
-    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, message = "unterminated raw text literal" }]
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end = length(source), message = "unterminated raw text literal" }]
 }
 
 /// The error for a byte of a literal that is not part of a UTF-8 sequence.
@@ -410,6 +411,7 @@ requires { at >= 0 && at < length(source) }
     return Diagnostic {
         code = "BONE-LEX-007",
         start = at,
+        end = at + 1,
         message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
     }
 }
@@ -561,6 +563,7 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
         invalid => [Diagnostic {
             code = "BONE-LEX-001",
             start = start,
+            end,
             message = "invalid source byte 0x" + hex_byte(source[start]),
         }]
         text => if source[start] == 'R' { raw_errors(source, start, end) } else { text_errors(source, start, end) }
@@ -570,7 +573,7 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
             if open == 0 {
                 []
             } else {
-                [Diagnostic { code = "BONE-LEX-003", start = start, message = "unterminated block comment" }]
+                [Diagnostic { code = "BONE-LEX-003", start = start, end, message = "unterminated block comment" }]
             }
         }
         integer => {
@@ -590,7 +593,7 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
             if valid && after_digit {
                 []
             } else {
-                [Diagnostic { code = "BONE-LEX-004", start = start, message = "malformed hexadecimal literal" }]
+                [Diagnostic { code = "BONE-LEX-004", start = start, end, message = "malformed hexadecimal literal" }]
             }
         }
         _ => []
@@ -605,7 +608,7 @@ requires { start >= 0 && start < end && end <= length(source) }
     let terminated = end - start >= 2 && source[end - 1] == '"' && !escaped_quote(source, start, end)
     let (errors, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
     if terminated { return errors }
-    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, message = "unterminated string literal" }]
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end, message = "unterminated string literal" }]
 }
 
 /// The errors in the character literal from start to end: those in its
@@ -618,12 +621,13 @@ requires { start >= 0 && start < end && end <= length(source) }
     let terminated = end - start >= 2 && source[end - 1] == '\'' && !escaped_quote(source, start, end)
     let (errors, characters) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
     if !terminated {
-        return errors + [Diagnostic { code = "BONE-LEX-005", start = start, message = "unterminated character literal" }]
+        return errors + [Diagnostic { code = "BONE-LEX-005", start = start, end, message = "unterminated character literal" }]
     }
     if characters == 1 || length(errors) > 0 { return errors }
     return [Diagnostic {
         code = "BONE-LEX-005",
         start = start,
+        end,
         message = "a character literal holds one character; write a text in double quotes",
     }]
 }
@@ -709,12 +713,14 @@ requires { start >= 0 && start <= end && end <= length(source) }
                 errors += [Diagnostic {
                     code = code,
                     start = at,
+                    end = at + 2,
                     message = "unknown escape; the escapes are \\n, \\r, \\t, \\\\, \\\", \\\' and \\u{h}",
                 }]
             } else if code == "BONE-LEX-006" {
                 errors += [Diagnostic {
                     code = code,
                     start = at,
+                    end = at + 2,
                     message = "a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value",
                 }]
             }

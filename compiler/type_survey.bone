@@ -310,26 +310,26 @@ function after_bodies(c: inout Checker) -> () effects { pure } {
             a_source < b_source || (a_source == b_source && (a_end < b_end || (a_end == b_end && a_start > b_start)))
         })
     for key in keys {
-        let (source, start, _) = key
+        let (source, start, end) = key
         if get(callees, key) is some(_) { continue }
         let ty = type_at(c, key)
         c.source = source
         if ty is method(_, _) {
-            report(inout c, start, "BONE-TYPE-021", "trait methods can only be used as immediate dot calls")
+            report(inout c, Span { start, end }, "BONE-TYPE-021", "trait methods can only be used as immediate dot calls")
         }
         if ty is operation(_, _) && origin_at(c, key, false) is none {
-            report(inout c, start, "BONE-TYPE-015", "capability operation has no known receiver authority")
+            report(inout c, Span { start, end }, "BONE-TYPE-015", "capability operation has no known receiver authority")
         }
     }
     for key in keys {
-        let (source, start, _) = key
+        let (source, start, end) = key
         let nominal(definition) = type_at(c, key) else { continue }
         if get(applied, key) is some(_) || !(kind_of(c, definition) is record_ | enum_ | type_)
             || parameter_count(c, definition) == 0 {
                 continue
             }
         c.source = source
-        report(inout c, start, "BONE-TYPE-016", "generic type constructors require explicit type arguments")
+        report(inout c, Span { start, end }, "BONE-TYPE-016", "generic type constructors require explicit type arguments")
     }
     for node in c.survey.nodes {
         if !(node.kind is 0 | 1) || get(heads, node.key) is some(_) || type_at(c, node.key) == Ty.error { continue }
@@ -337,9 +337,9 @@ function after_bodies(c: inout Checker) -> () effects { pure } {
         let kind = kind_of(c, definition)
         if !(kind is record_ | enum_ | type_ | trait_ | capability_) { continue }
         if node.kind == 0 && !(kind is trait_ | capability_) && parameter_count(c, definition) != 0 { continue }
-        let (source, start, _) = node.key
+        let (source, start, end) = node.key
         c.source = source
-        report(inout c, start, "BONE-TYPE-033",
+        report(inout c, Span { start, end }, "BONE-TYPE-033",
             "a type name is not a value: write a value of the type, such as one of its variants or a record with its fields")
     }
 }

@@ -591,7 +591,10 @@ static void bone_render_failure_diagnostics_json(
     }
 }
 
-static int bone_check_path(const char *path, bool json) {
+/* What `bone check --diagnostic-format=json` printed while the C front end
+   checked programs: hidden `bone inspect --diagnostics`, for
+   tests/record_verdicts.py, which records C's verdicts while C exists. */
+static int bone_check_path_in_c(const char *path, bool json) {
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
         if (json) bone_render_cli_error(stdout, "infrastructure",
@@ -633,6 +636,33 @@ static int bone_check_path(const char *path, bool json) {
     }
     bone_compilation_free(session);
     return outcome == BONE_COMPILATION_SUCCEEDED ? 0 : 1;
+}
+
+/* `bone check`: the embedded compiler checks the program and says what it
+   found, as compiler/report.bone prints it. */
+static int bone_check_path(const char *path, bool json) {
+    BoneWasmCliCompiled compiled;
+    bone_wasm_cli_compile_path(BONE_WASM_CLI_CHECK, path, json, &compiled);
+    int status = 1;
+    switch (compiled.verdict) {
+        case BONE_WASM_CLI_LOAD:
+            if (json) bone_render_cli_error(stdout, "load", compiled.text, path);
+            else fprintf(stderr, "bone: %s\n", compiled.text);
+            break;
+        case BONE_WASM_CLI_ERRORS:
+            fputs(compiled.text, json ? stdout : stderr);
+            break;
+        case BONE_WASM_CLI_CHECKED:
+            fputs(compiled.text, stdout);
+            status = 0;
+            break;
+        default:
+            status = bone_cli_infrastructure_failure(path, json,
+                compiled.text == NULL ? "out of memory" : compiled.text);
+            break;
+    }
+    bone_wasm_cli_compiled_free(&compiled);
+    return status;
 }
 
 static bool bone_json_continuation(unsigned char byte) {
@@ -1254,10 +1284,64 @@ static int bone_run_module(BoneWasmCliProgram *program, bool json, BoneRunHost *
     return status;
 }
 
+/*
+ * Says why the embedded compiler made no module of the program at path, as
+ * `bone run --wasm` and `bone test --wasm` report it; the exit status. what
+ * says what the module was for.
+ */
+static int bone_run_render_uncompiled(const BoneWasmCliCompiled *compiled, const char *path,
+    bool json, BoneRunHost *host, const char *what) {
+    switch (compiled->verdict) {
+        case BONE_WASM_CLI_LOAD:
+            if (json) bone_render_cli_error(stdout, "load", compiled->text, path);
+            else fprintf(stderr, "bone: %s\n", compiled->text);
+            return 1;
+        case BONE_WASM_CLI_ERRORS:
+            fputs(compiled->text, json ? stdout : stderr);
+            return 1;
+        case BONE_WASM_CLI_APPLICATION:
+            if (host != NULL) {
+                bone_run_render_application_error(json, compiled->code, compiled->text, path,
+                    host);
+                return 1;
+            }
+            fprintf(stderr, "bone: the Wasm backend cannot run %s: %s\n", what, compiled->text);
+            return 1;
+        case BONE_WASM_CLI_UNSUPPORTED:
+            fprintf(stderr, "bone: the Wasm backend cannot run %s: the WebAssembly back end does "
+                "not support this yet: %s", what, compiled->text);
+            return 1;
+        case BONE_WASM_CLI_REJECTED:
+            fprintf(stderr, "bone: the Wasm backend cannot run %s: %s\n", what, compiled->text);
+            return 1;
+        default:
+            return bone_cli_infrastructure_failure(path, json,
+                compiled->text == NULL ? "out of memory" : compiled->text);
+    }
+}
+
+/* `bone run --wasm`: the embedded compiler checks the program and builds the
+   module `bone build` would write for it, which runs as a built one does. */
+static int bone_run_wasm_program(const char *path, bool json, BoneRunHost *host,
+    const BoneRunLimits *limits) {
+    BoneWasmCliCompiled compiled;
+    bone_wasm_cli_compile_path(BONE_WASM_CLI_RUN, path, json, &compiled);
+    if (compiled.verdict == BONE_WASM_CLI_BUILT) {
+        BoneWasmCliProgram *program = compiled.program;
+        compiled.program = NULL;
+        bone_wasm_cli_compiled_free(&compiled);
+        return bone_run_module(program, json, host, limits);
+    }
+    int status = bone_run_render_uncompiled(&compiled, path, json, host, "the program");
+    bone_wasm_cli_compiled_free(&compiled);
+    return status;
+}
+
 /* Runs the program at path, in the interpreter or, with --wasm, as the module
    `bone build` would write for it. */
 static int bone_run_program(const char *path, bool json, BoneRunHost *host,
     const BoneRunLimits *limits) {
+    if (host->wasm) return bone_run_wasm_program(path, json, host, limits);
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
         return bone_cli_infrastructure_failure(path, json,
@@ -1318,13 +1402,6 @@ static int bone_run_program(const char *path, bool json, BoneRunHost *host,
         bone_validated_ir_free(validated);
         return 1;
     }
-    if (host->wasm) {
-        bone_host_registry_free(registry);
-        BoneWasmCliProgram *program = NULL;
-        bone_validated_ir_free(validated);
-        bool compiled = bone_wasm_cli_compile(path, &program);
-        return compiled ? bone_run_module(program, json, host, limits) : 1;
-    }
     size_t parameter_count = entrypoint.parameter_count;
     const char **names = calloc(parameter_count + 1, sizeof(*names));
     const char **capabilities = calloc(parameter_count + 1, sizeof(*capabilities));
@@ -1382,8 +1459,130 @@ static int bone_run_path(const char *path, bool json, BoneRunHost *host,
     return bone_run_module(program, json, host, limits);
 }
 
+/* Prints how one test of `bone test` ended: the test labeled label in the
+   file source_path. index counts the tests before it. */
+static void bone_test_print(bool json, size_t index, const char *label, const char *source_path,
+    bool executed, bool truth, const BoneInterpreterResult *result,
+    const BoneInterpreterExplanation *explanation) {
+    bool explained = executed && !truth && explanation->conjunct != BONE_IR_NONE;
+    const char *status = truth ? "passed" : executed ? "false" : "runtime_error";
+    if (json) {
+        if (index != 0) fputc(',', stdout);
+        fputs("{\"path\":", stdout); bone_print_json_string(stdout, source_path);
+        fputs(",\"label\":", stdout); bone_print_json_string(stdout, label);
+        fputs(",\"status\":", stdout); bone_print_json_string(stdout, status);
+        if (executed && !truth) {
+            fputs(",\"conjunct\":", stdout);
+            if (explained) {
+                fprintf(stdout, "{\"offset\":%zu,\"line\":%zu,\"column\":%zu",
+                    explanation->location.file_offset, explanation->location.line,
+                    explanation->location.column);
+                if (explanation->operator_text != NULL) {
+                    fputs(",\"operator\":", stdout);
+                    bone_print_json_string(stdout, explanation->operator_text);
+                    fputs(",\"left\":", stdout);
+                    bone_print_json_string(stdout, explanation->left == NULL
+                        ? "" : explanation->left);
+                    fputs(",\"right\":", stdout);
+                    bone_print_json_string(stdout, explanation->right == NULL
+                        ? "" : explanation->right);
+                }
+                fputc('}', stdout);
+            } else fputs("null", stdout);
+        }
+        if (executed) fputs(",\"diagnostic\":null}", stdout);
+        else {
+            fprintf(stdout, ",\"diagnostic\":{\"code\":%d,\"message\":",
+                (int)result->diagnostic.code);
+            bone_print_json_string(stdout, result->diagnostic.message);
+            fputs(",\"path\":", stdout);
+            bone_print_json_string(stdout, result->diagnostic.file);
+            fprintf(stdout, ",\"offset\":%zu}}", result->diagnostic.file_offset);
+        }
+        return;
+    }
+    fputs(truth ? "PASS " : "FAIL ", stdout);
+    bone_print_json_string(stdout, label);
+    printf(" (%s)", source_path);
+    if (explained) {
+        printf(": %zu:%zu is false: %s", explanation->location.line,
+            explanation->location.column,
+            explanation->source == NULL ? "" : explanation->source);
+        if (explanation->operator_text != NULL) {
+            printf("\n  left:  %s\n  right: %s",
+                explanation->left == NULL ? "?" : explanation->left,
+                explanation->right == NULL ? "?" : explanation->right);
+        }
+    } else if (executed && !truth) fputs(": evaluated to false", stdout);
+    else if (!executed) printf(": runtime at %s:%zu:%zu: %s",
+        result->diagnostic.file, result->diagnostic.line,
+        result->diagnostic.column, result->diagnostic.message);
+    fputc('\n', stdout);
+}
+
+static void bone_test_open(bool json) {
+    if (json) fputs("{\"schema\":\"bone.test-results\",\"version\":1,\"tests\":[", stdout);
+}
+
+/* Prints the summary of `bone test`; the exit status. */
+static int bone_test_close(bool json, size_t total, size_t passed) {
+    size_t failed = total - passed;
+    if (json) fprintf(stdout,
+        "],\"summary\":{\"total\":%zu,\"passed\":%zu,\"failed\":%zu}}\n",
+        total, passed, failed);
+    else printf("%zu test%s, %zu passed, %zu failed\n",
+        total, total == 1 ? "" : "s", passed, failed);
+    return failed == 0 ? 0 : 1;
+}
+
+/* `bone test --wasm`: the embedded compiler checks the program and builds
+   the module of its tests, which runs each test in their order. */
+static int bone_test_wasm(const char *path, bool json, const BoneRunLimits *limits) {
+    BoneWasmCliCompiled compiled;
+    bone_wasm_cli_compile_path(BONE_WASM_CLI_TESTS, path, json, &compiled);
+    if (compiled.verdict != BONE_WASM_CLI_BUILT) {
+        int status = bone_run_render_uncompiled(&compiled, path, json, NULL, "the tests");
+        bone_wasm_cli_compiled_free(&compiled);
+        return status;
+    }
+    if (compiled.test_count != bone_wasm_cli_test_count(compiled.program)) {
+        bone_wasm_cli_compiled_free(&compiled);
+        return bone_cli_infrastructure_failure(path, json,
+            "the module of tests does not hold the package's tests");
+    }
+    bone_wasm_cli_compiled_set_depth(&compiled, limits->max_depth);
+    size_t passed = 0;
+    bone_test_open(json);
+    for (size_t index = 0; index < compiled.test_count; ++index) {
+        const BoneWasmCliTest *test = &compiled.tests[index];
+        BoneInterpreterRequest request = {
+            .ir = NULL, .callable = BONE_IR_NONE, .definition = BONE_IR_NONE,
+            .test_entry = true,
+        };
+        bone_run_apply_limits(&request, limits);
+        /* Why a false test is false: the first conjunct that is, as the
+           module of tests finds it. */
+        BoneInterpreterExplanation explanation = {.conjunct = BONE_IR_NONE};
+        request.explain = &explanation;
+        BoneInterpreterResult result;
+        bool executed = bone_wasm_cli_run_test(compiled.program, index, test->offset, &request,
+            &result, &explanation);
+        bool truth = executed && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
+            && result.value.as.boolean;
+        bone_test_print(json, index, test->label, test->path, executed, truth, &result,
+            &explanation);
+        if (truth) ++passed;
+        bone_interpreter_explanation_free(&explanation);
+        bone_interpreter_result_free(&result);
+    }
+    int status = bone_test_close(json, compiled.test_count, passed);
+    bone_wasm_cli_compiled_free(&compiled);
+    return status;
+}
+
 static int bone_test_path(const char *path, bool json, const BoneRunLimits *limits,
     bool wasm) {
+    if (wasm) return bone_test_wasm(path, json, limits);
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
         if (json) bone_render_cli_error(stdout, "infrastructure",
@@ -1425,35 +1624,14 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
         return bone_cli_infrastructure_failure(path, json,
             "validated compilation result is unavailable");
     }
-    BoneWasmCliProgram *wasm_program = NULL;
-    if (wasm && !bone_wasm_cli_compile_tests(path, limits->max_depth, &wasm_program)) {
-        bone_validated_ir_free(validated);
-        return 1;
-    }
-    /* The module exports the package's tests in their order. */
-    size_t test_count = 0;
-    for (size_t id = 0; wasm && id < bone_validated_ir_definition_count(validated); ++id) {
-        BoneValidatedDefinitionView test;
-        if (bone_validated_ir_definition_at(validated, id, &test)
-            && test.kind == BONE_VALIDATED_DEFINITION_TEST && !test.in_dependency) ++test_count;
-    }
-    if (wasm && test_count != bone_wasm_cli_test_count(wasm_program)) {
-        bone_wasm_cli_program_free(wasm_program);
-        bone_validated_ir_free(validated);
-        return bone_cli_infrastructure_failure(path, json,
-            "the module of tests does not hold the package's tests");
-    }
 
     size_t total = 0;
     size_t passed = 0;
-    /* The position of the next test among the module's tests. */
-    size_t tested = 0;
-    if (json) fputs("{\"schema\":\"bone.test-results\",\"version\":1,\"tests\":[", stdout);
+    bone_test_open(json);
     size_t definition_count = bone_validated_ir_definition_count(validated);
     for (size_t id = 0; id < definition_count; ++id) {
         BoneValidatedDefinitionView test;
         if (!bone_validated_ir_definition_at(validated, id, &test)) {
-            bone_wasm_cli_program_free(wasm_program);
             bone_validated_ir_free(validated);
             return bone_cli_infrastructure_failure(path, json,
                 "validated definition is unavailable");
@@ -1465,94 +1643,30 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
         };
         bone_run_apply_limits(&request, limits);
         /* Why a false test is false: the first conjunct that is, as the
-           interpreter or the module of tests finds it. */
+           interpreter finds it. */
         BoneInterpreterExplanation explanation = {.conjunct = BONE_IR_NONE};
         request.explain = &explanation;
         BoneInterpreterResult result;
-        bool executed = wasm
-            ? bone_wasm_cli_run_test(wasm_program, tested, test.span.start, &request, &result,
-                &explanation)
-            : bone_validated_ir_interpret(validated, &request, &result);
-        ++tested;
+        bool executed = bone_validated_ir_interpret(validated, &request, &result);
         bool truth = executed && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
             && result.value.as.boolean;
-        const char *status = truth ? "passed" : executed ? "false" : "runtime_error";
-        bool explained = executed && !truth && explanation.conjunct != BONE_IR_NONE;
         const char *source_path = bone_validated_ir_path_at(validated, test.span);
         if (source_path == NULL || test.name == NULL) {
             bone_interpreter_explanation_free(&explanation);
             bone_interpreter_result_free(&result);
-            bone_wasm_cli_program_free(wasm_program);
             bone_validated_ir_free(validated);
             return bone_cli_infrastructure_failure(path, json,
                 "validated definition metadata is unavailable");
         }
-        if (json) {
-            if (total != 0) fputc(',', stdout);
-            fputs("{\"path\":", stdout); bone_print_json_string(stdout, source_path);
-            fputs(",\"label\":", stdout); bone_print_json_string(stdout, test.name);
-            fputs(",\"status\":", stdout); bone_print_json_string(stdout, status);
-            if (executed && !truth) {
-                fputs(",\"conjunct\":", stdout);
-                if (explained) {
-                    fprintf(stdout, "{\"offset\":%zu,\"line\":%zu,\"column\":%zu",
-                        explanation.location.file_offset, explanation.location.line,
-                        explanation.location.column);
-                    if (explanation.operator_text != NULL) {
-                        fputs(",\"operator\":", stdout);
-                        bone_print_json_string(stdout, explanation.operator_text);
-                        fputs(",\"left\":", stdout);
-                        bone_print_json_string(stdout, explanation.left == NULL
-                            ? "" : explanation.left);
-                        fputs(",\"right\":", stdout);
-                        bone_print_json_string(stdout, explanation.right == NULL
-                            ? "" : explanation.right);
-                    }
-                    fputc('}', stdout);
-                } else fputs("null", stdout);
-            }
-            if (executed) fputs(",\"diagnostic\":null}", stdout);
-            else {
-                fprintf(stdout, ",\"diagnostic\":{\"code\":%d,\"message\":",
-                    (int)result.diagnostic.code);
-                bone_print_json_string(stdout, result.diagnostic.message);
-                fputs(",\"path\":", stdout);
-                bone_print_json_string(stdout, result.diagnostic.file);
-                fprintf(stdout, ",\"offset\":%zu}}", result.diagnostic.file_offset);
-            }
-        } else {
-            fputs(truth ? "PASS " : "FAIL ", stdout);
-            bone_print_json_string(stdout, test.name);
-            printf(" (%s)", source_path);
-            if (explained) {
-                printf(": %zu:%zu is false: %s", explanation.location.line,
-                    explanation.location.column,
-                    explanation.source == NULL ? "" : explanation.source);
-                if (explanation.operator_text != NULL) {
-                    printf("\n  left:  %s\n  right: %s",
-                        explanation.left == NULL ? "?" : explanation.left,
-                        explanation.right == NULL ? "?" : explanation.right);
-                }
-            } else if (executed && !truth) fputs(": evaluated to false", stdout);
-            else if (!executed) printf(": runtime at %s:%zu:%zu: %s",
-                result.diagnostic.file, result.diagnostic.line,
-                result.diagnostic.column, result.diagnostic.message);
-            fputc('\n', stdout);
-        }
+        bone_test_print(json, total, test.name, source_path, executed, truth, &result,
+            &explanation);
         ++total;
         if (truth) ++passed;
         bone_interpreter_explanation_free(&explanation);
         bone_interpreter_result_free(&result);
     }
-    size_t failed = total - passed;
-    if (json) fprintf(stdout,
-        "],\"summary\":{\"total\":%zu,\"passed\":%zu,\"failed\":%zu}}\n",
-        total, passed, failed);
-    else printf("%zu test%s, %zu passed, %zu failed\n",
-        total, total == 1 ? "" : "s", passed, failed);
-    bone_wasm_cli_program_free(wasm_program);
     bone_validated_ir_free(validated);
-    return failed == 0 ? 0 : 1;
+    return bone_test_close(json, total, passed);
 }
 
 typedef struct {
@@ -2191,6 +2305,9 @@ static int bone_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "inspect") == 0) {
+        if (argc == 4 && strcmp(argv[2], "--diagnostics") == 0 && argv[3][0] != '-') {
+            return bone_check_path_in_c(argv[3], true);
+        }
         int ir_text = argc == 4 && strcmp(argv[2], "--ir") == 0 ? 1
             : argc == 4 && strcmp(argv[2], "--ir-all") == 0 ? 2 : 0;
         if ((argc != 3 && ir_text == 0) || argv[argc - 1][0] == '-') {

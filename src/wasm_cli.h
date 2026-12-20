@@ -25,20 +25,72 @@ typedef struct BoneWasmCliProgram BoneWasmCliProgram;
  */
 int bone_wasm_cli_build(int argc, char **argv);
 
+/* What the embedded compiler is asked to do with a program. */
+typedef enum {
+    /* Check it, as `bone check`. */
+    BONE_WASM_CLI_CHECK,
+    /* Build the module `bone build` writes. */
+    BONE_WASM_CLI_BUILD,
+    /* Build that module and open it, as `bone run` opens a built one, so
+       `bone run --wasm` exercises exactly what a built module does. */
+    BONE_WASM_CLI_RUN,
+    /* Build the module of its tests and open it, for `bone test --wasm`. */
+    BONE_WASM_CLI_TESTS,
+} BoneWasmCliMode;
+
+/* What the embedded compiler made of a program. */
+typedef enum {
+    /* It could not be run, or failed itself: text says why. */
+    BONE_WASM_CLI_FAILED,
+    /* The program cannot be loaded: text is the message. */
+    BONE_WASM_CLI_LOAD,
+    /* The program has errors: text is their lines, as `bone check` prints them. */
+    BONE_WASM_CLI_ERRORS,
+    /* `bone check` found no errors: text is the lines it prints. */
+    BONE_WASM_CLI_CHECKED,
+    /* The module is built: module, or program when it was opened. */
+    BONE_WASM_CLI_BUILT,
+    /* The module cannot run as `bone run` would: code is the application
+       error's code and text its message. */
+    BONE_WASM_CLI_APPLICATION,
+    /* There is no module for another reason: text. */
+    BONE_WASM_CLI_REJECTED,
+    /* The back end does not support the program yet: text is the lines of
+       the constructs, each `file:line:col: what`. */
+    BONE_WASM_CLI_UNSUPPORTED,
+} BoneWasmCliVerdict;
+
+/* A test of a module of tests: the offset of its definition, the path of
+   its file as diagnostics name it, and its label. */
+typedef struct {
+    size_t offset;
+    char *path;
+    char *label;
+} BoneWasmCliTest;
+
+typedef struct {
+    BoneWasmCliVerdict verdict;
+    char *text;
+    char *code;
+    uint8_t *module;
+    size_t module_length;
+    BoneWasmCliProgram *program;
+    /* For BONE_WASM_CLI_TESTS, the tests in the order of the module's. */
+    BoneWasmCliTest *tests;
+    size_t test_count;
+} BoneWasmCliCompiled;
+
 /*
- * Builds the program at path, which the front end has checked, into the
- * module `bone build` would write, and opens that module as `bone run` opens
- * a built one, so `bone run --wasm` exercises exactly what a built module
- * does. On failure says why on stderr and returns false.
+ * Gives the program at path to the compiler module `bone` embeds, which
+ * checks it and, as mode asks, builds it. Diagnostics are in JSON when json
+ * is true, else for people. Fills compiled; free it with
+ * bone_wasm_cli_compiled_free.
  */
-bool bone_wasm_cli_compile(const char *path, BoneWasmCliProgram **program);
-/*
- * As bone_wasm_cli_compile, the module of the program's tests: one export
- * per test, in the order of the tests. call_depth_limit is the limit a test
- * gets when its request sets none.
- */
-bool bone_wasm_cli_compile_tests(const char *path, size_t call_depth_limit,
-    BoneWasmCliProgram **program);
+void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool json,
+    BoneWasmCliCompiled *compiled);
+/* The limit a test of an opened module of tests gets when its request sets none. */
+void bone_wasm_cli_compiled_set_depth(BoneWasmCliCompiled *compiled, size_t call_depth_limit);
+void bone_wasm_cli_compiled_free(BoneWasmCliCompiled *compiled);
 /* The number of tests in a module of tests. */
 size_t bone_wasm_cli_test_count(const BoneWasmCliProgram *program);
 void bone_wasm_cli_program_free(BoneWasmCliProgram *program);

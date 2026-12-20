@@ -8,7 +8,8 @@ and compiler_front_end.py hold the compiler of compiler/ to.
 Run it while the C front end exists, whenever the front ends' messages
 change or files are added to the corpus, the examples or compiler/, and
 review the change to tests/verdicts/ like any other expected output. It
-runs `bone check --diagnostic-format=json` on every unit of each tree of
+runs `bone inspect --diagnostics`, which prints what the C front end's
+`bone check --diagnostic-format=json` printed, on every unit of each tree of
 compiler_checks.py and `bone fmt --stdout` on every file and altered copy
 of compiler_front_end.py, and rewrites every recording; with --check, the
 `recorded_verdicts` test, it writes nothing and fails when a recording is
@@ -28,7 +29,7 @@ import recorded
 
 
 def check(bone, root, unit):
-    done = subprocess.run([bone, "check", "--diagnostic-format=json", unit], cwd=root, capture_output=True)
+    done = subprocess.run([bone, "inspect", "--diagnostics", unit], cwd=root, capture_output=True)
     return recorded.from_check(done.stdout)
 
 

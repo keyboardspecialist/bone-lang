@@ -1,7 +1,7 @@
 module check
 
 use lexer.Diagnostic
-use load.{Build, Loaded, Located, Read, load}
+use load.{Build, Loaded, Located, Read, load, plain_naming}
 use main.{describe, line_and_column}
 use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
 use resolver.resolve
@@ -52,7 +52,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        match load(source, prelude, path) {
+        match load(source, prelude, path, plain_naming(path)) {
             unreadable(message) => console.write("@@ " + path + " load " + message + "\n")
             rejected(reads, diagnostics) => {
                 var report = "@@ " + path + " parse " + to_text(length(diagnostics)) + "\n"
@@ -112,8 +112,8 @@ effects {
                         report += "@@ " + path + " boundaries " + to_text(length(checked.boundaries)) + "\n"
                         for bounded in checked.boundaries {
                             report += bounded.path + ":" + describe(bounded.bytes, bounded.diagnostic)
-                            if bounded.second is some((second, bytes, start)) {
-                                let (line, column) = line_and_column(bytes, start)
+                            if bounded.second is some((second, bytes, span)) {
+                                let (line, column) = line_and_column(bytes, span.start)
                                 report += " | " + second + ":" + to_text(line) + ":" + to_text(column)
                             }
                             report += "\n"

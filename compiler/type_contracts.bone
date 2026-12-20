@@ -31,16 +31,16 @@ function lowerer(source: Int64, guard: Bool, loop_specification: Bool, refinemen
     return Lowerer { diagnostics = [], source, depth = 0, depth_reported = false, guard, loop_specification, refinement }
 }
 
-function contract_error(l: inout Lowerer, start: Int64, code: Text, message: Text) -> () effects { pure } {
-    l.diagnostics += [Located { source = l.source, diagnostic = Diagnostic { code, start, message } }]
+function contract_error(l: inout Lowerer, span: Span, code: Text, message: Text) -> () effects { pure } {
+    l.diagnostics += [Located { source = l.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
-/// Enters an expression of the C tree at start: false, after reporting it
+/// Enters an expression of the C tree at a span: false, after reporting it
 /// once, when it lies deeper than the limit.
-function enter_node(l: inout Lowerer, start: Int64) -> Bool effects { pure } {
+function enter_node(l: inout Lowerer, at: Span) -> Bool effects { pure } {
     if l.depth >= 256 {
         if !l.depth_reported {
-            contract_error(inout l, start, "BONE-CONTRACT-004", "contract expression exceeds the lowering limit of 256")
+            contract_error(inout l, at, "BONE-CONTRACT-004", "contract expression exceeds the lowering limit of 256")
             l.depth_reported = true
         }
         return false
@@ -383,8 +383,8 @@ effects { pure }
         contract_expression(c, e, inout l, inner, in_old)
         return
     }
-    let start = c_start(c, expression)
-    if !enter_node(inout l, start) { return }
+    let at = c_span(c, expression)
+    if !enter_node(inout l, at) { return }
     match expression {
         unary(_, _, operand) | is_test(_, operand, _) | field(_, operand, _) | type_application(_, operand, _) => {
             contract_expression(c, e, inout l, operand, in_old)
@@ -395,10 +395,10 @@ effects { pure }
         }
         call(_, callee, arguments, _) => {
             if !call_is_pure(c, e, expression) {
-                contract_error(inout l, start, "BONE-CONTRACT-002",
+                contract_error(inout l, at, "BONE-CONTRACT-002",
                     "contract predicates may only call pure functions or operations")
             } else if call_writes(c, expression) {
-                contract_error(inout l, start, "BONE-CONTRACT-002",
+                contract_error(inout l, at, "BONE-CONTRACT-002",
                     "contract predicates cannot call a function or operation that takes an inout argument")
             }
             contract_expression(c, e, inout l, callee, in_old)
@@ -431,7 +431,7 @@ effects { pure }
         block(inner) => contract_statements(c, e, inout l, inner, in_old)
         try_expr(_, operation, recovery) => {
             // A predicate cannot fail, so there is nothing to try.
-            contract_error(inout l, start, "BONE-CONTRACT-002", "'try' is not allowed in a contract predicate")
+            contract_error(inout l, at, "BONE-CONTRACT-002", "'try' is not allowed in a contract predicate")
             contract_expression(c, e, inout l, operation, in_old)
             if recovery is some(arms) { contract_arms(c, e, inout l, arms, in_old) }
         }
@@ -439,26 +439,26 @@ effects { pure }
             if l.guard {
                 ()
             } else if l.loop_specification {
-                contract_error(inout l, start, "BONE-CONTRACT-003", "result is unavailable in a loop specification")
+                contract_error(inout l, at, "BONE-CONTRACT-003", "result is unavailable in a loop specification")
             } else if l.refinement {
-                contract_error(inout l, start, "BONE-CONTRACT-003", "result is unavailable in a refinement predicate")
+                contract_error(inout l, at, "BONE-CONTRACT-003", "result is unavailable in a refinement predicate")
             } else if in_old {
-                contract_error(inout l, start, "BONE-CONTRACT-003", "old(result) is not a valid entry-state snapshot")
+                contract_error(inout l, at, "BONE-CONTRACT-003", "old(result) is not a valid entry-state snapshot")
             }
         }
         old(_, operand) => {
             if l.guard {
                 ()
             } else if l.loop_specification {
-                contract_error(inout l, start, "BONE-CONTRACT-003", "old is unavailable in a loop specification")
+                contract_error(inout l, at, "BONE-CONTRACT-003", "old is unavailable in a loop specification")
             } else if l.refinement {
-                contract_error(inout l, start, "BONE-CONTRACT-003", "old is unavailable in a refinement predicate")
+                contract_error(inout l, at, "BONE-CONTRACT-003", "old is unavailable in a refinement predicate")
             } else {
                 if in_old {
-                    contract_error(inout l, start, "BONE-CONTRACT-003", "nested old expressions are not allowed")
+                    contract_error(inout l, at, "BONE-CONTRACT-003", "nested old expressions are not allowed")
                 }
                 if later_name(c, operand) is some(name) {
-                    contract_error(inout l, start, "BONE-CONTRACT-003", "old(...) is taken once, on entry, so it can read "
+                    contract_error(inout l, at, "BONE-CONTRACT-003", "old(...) is taken once, on entry, so it can read "
                         + "parameters but not '" + name + "', which the contract binds; take old of the whole parameter, "
                         + "as in old(items)[index]")
                 }
@@ -484,7 +484,7 @@ function contract_arms(c: Checker, e: EffectState, l: inout Lowerer, arms: List<
 
 /// A block where the C tree has a block expression.
 function contract_block(c: Checker, e: EffectState, l: inout Lowerer, block: Block, in_old: Bool) -> () effects { pure } {
-    if !enter_node(inout l, block.span.start) { return }
+    if !enter_node(inout l, block.span) { return }
     contract_statements(c, e, inout l, block, in_old)
     l.depth -= 1
 }
@@ -504,23 +504,23 @@ effects { pure }
             } else {
                 "compound assignment is not allowed in contract or refinement predicates"
             }
-            contract_error(inout l, span.start, "BONE-CONTRACT-002", message)
+            contract_error(inout l, span, "BONE-CONTRACT-002", message)
             contract_expression(c, e, inout l, target, in_old)
             contract_expression(c, e, inout l, value, in_old)
         }
         var_binding(span, _, _, value, _) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002",
+            contract_error(inout l, span, "BONE-CONTRACT-002",
                 "mutable bindings are not allowed in contract or refinement predicates")
             contract_expression(c, e, inout l, value, in_old)
         }
-        unreachable_statement(span) => contract_error(inout l, span.start, "BONE-CONTRACT-002", termination)
+        unreachable_statement(span) => contract_error(inout l, span, "BONE-CONTRACT-002", termination)
         require_statement(span, condition, fallback) => {
-            contract_error(inout l, span.start, "BONE-CONTRACT-002", termination)
+            contract_error(inout l, span, "BONE-CONTRACT-002", termination)
             contract_expression(c, e, inout l, condition, in_old)
             contract_block(c, e, inout l, fallback, in_old)
         }
         let_binding(span, _, _, value, else_block) => {
-            if else_block is some(_) { contract_error(inout l, span.start, "BONE-CONTRACT-002", termination) }
+            if else_block is some(_) { contract_error(inout l, span, "BONE-CONTRACT-002", termination) }
             contract_expression(c, e, inout l, value, in_old)
             if else_block is some(block) { contract_block(c, e, inout l, block, in_old) }
         }
@@ -595,7 +595,7 @@ effects { pure }
             l.depth_reported = false
         }
         if !condition.measure && !(type_at(c, key_of(c, condition.predicate)) is boolean | error | unknown) {
-            contract_error(inout l, c_start(c, condition.predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")
+            contract_error(inout l, c_span(c, condition.predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")
         }
         contract_expression(c, e, inout l, condition.predicate, false)
         diagnostics += l.diagnostics
@@ -618,7 +618,7 @@ effects { pure }
         var l = lowerer(source, false, true, false)
         if get(c.loop_facts, (source, span.start)) is some((repeats, owner)) {
             if repeats && clauses.measure is none && total_owner(e, owner) {
-                contract_error(inout l, span.start, "BONE-CONTRACT-006",
+                contract_error(inout l, span, "BONE-CONTRACT-006",
                     "a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect")
             }
         }

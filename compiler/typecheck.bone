@@ -174,7 +174,7 @@ record Checker {
     call_arguments: Map<(Int64, Int64, Int64), (Int64, List<Ty>)>,
     /// The function values given where a function type is expected: the
     /// source and start of the value, its type and the type expected.
-    coercions: List<(Int64, Int64, Ty, Ty)>,
+    coercions: List<(Int64, Span, Ty, Ty)>,
     /// Each `while` and `loop` checked, by (source, start): whether its
     /// body can run again (`reachable_backedge`), and the declaration, the
     /// operation and the method it is written in.
@@ -186,7 +186,7 @@ record Checker {
     /// The capabilities given where an interface they implement is
     /// expected, once per expression: (source, start, interface,
     /// capability), in the order they are checked.
-    interface_coercions: List<(Int64, Int64, Int64, Int64)>,
+    interface_coercions: List<(Int64, Span, Int64, Int64)>,
     /// The errors of the boundary check (type_boundaries.bone), which runs
     /// once the types check.
     boundaries: List<Bounded>,
@@ -202,17 +202,17 @@ function declared_text(c: Checker, declaration: Int64, span: Span) -> Text effec
     return slice(c.build.sources[c.entries[declaration].declared.source].text, span.start, span.end)
 }
 
-/// Reports an error at start in the source being checked.
-function report(c: inout Checker, start: Int64, code: Text, message: Text) -> () effects { pure } {
-    c.diagnostics += [Located { source = c.source, diagnostic = Diagnostic { code, start, message } }]
+/// Reports an error at span in the source being checked.
+function report(c: inout Checker, span: Span, code: Text, message: Text) -> () effects { pure } {
+    c.diagnostics += [Located { source = c.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
 /// Reports an error that names a type: before, its spelling, after.
-function report_named(c: inout Checker, start: Int64, code: Text, before: Text, ty: Ty, after: Text) -> ()
+function report_named(c: inout Checker, span: Span, code: Text, before: Text, ty: Ty, after: Text) -> ()
 effects { pure }
 {
     let spelled = spell(c, ty, 0)
-    report(inout c, start, code, before + spelled + after)
+    report(inout c, span, code, before + spelled + after)
 }
 
 /// The key of an expression: its span, which an expression in parentheses
@@ -727,7 +727,7 @@ function declarations(c: inout Checker) -> () effects { pure } {
                     let _ = written_type(inout c, field.written)
                     let name = text_of(c, field.name)
                     if any other in seen { other == name } {
-                        report(inout c, field.name.start, "BONE-TYPE-013", "record declares the same field more than once")
+                        report(inout c, field.name, "BONE-TYPE-013", "record declares the same field more than once")
                     }
                     seen += [name]
                 }
@@ -739,7 +739,7 @@ function declarations(c: inout Checker) -> () effects { pure } {
                 for variant in variants {
                     let name = text_of(c, variant.name)
                     if any other in seen { other == name } {
-                        report(inout c, variant.name.start, "BONE-TYPE-014", "enum declares the same variant more than once")
+                        report(inout c, variant.name, "BONE-TYPE-014", "enum declares the same variant more than once")
                     }
                     seen += [name]
                     if variant.fields is some(fields) {
@@ -748,7 +748,7 @@ function declarations(c: inout Checker) -> () effects { pure } {
                             let _ = written_type(inout c, field.written)
                             let field_name = text_of(c, field.name)
                             if any other in payload { other == field_name } {
-                                report(inout c, field.name.start, "BONE-TYPE-014",
+                                report(inout c, field.name, "BONE-TYPE-014",
                                     "enum payload declares the same field more than once")
                             }
                             payload += [field_name]
@@ -771,7 +771,7 @@ function declarations(c: inout Checker) -> () effects { pure } {
                     let _ = written_type(inout c, operation.result)
                     let name = text_of(c, operation.name)
                     if any other in seen { other == name } {
-                        report(inout c, operation.name.start, "BONE-TYPE-015",
+                        report(inout c, operation.name, "BONE-TYPE-015",
                             "capability declares the same operation more than once")
                     }
                     seen += [name]
@@ -780,7 +780,7 @@ function declarations(c: inout Checker) -> () effects { pure } {
                         let _ = written_type(inout c, parameter.written)
                         let parameter_name = text_of(c, parameter.name)
                         if any other in parameter_names { other == parameter_name } {
-                            report(inout c, parameter.name.start, "BONE-TYPE-015",
+                            report(inout c, parameter.name, "BONE-TYPE-015",
                                 "capability operation declares the same parameter more than once")
                         }
                         parameter_names += [parameter_name]
@@ -791,7 +791,7 @@ function declarations(c: inout Checker) -> () effects { pure } {
                 let target = written_type(inout c, written_target)
                 c.targets[index] = target
                 if !closed_target(c, target, 0) {
-                    report(inout c, item_span(c, index).start, "BONE-TYPE-023",
+                    report(inout c, item_span(c, index), "BONE-TYPE-023",
                         "implementation target must be an exact closed builtin or nominal type")
                 }
             }
@@ -854,10 +854,10 @@ function representation_cycles(c: inout Checker) -> () effects { pure } {
         c.source = c.entries[index].declared.source
         let representation = c.representations[index]
         if reaches(c, representation, index, 0, []) {
-            report(inout c, name_span(c, index).start, "BONE-TYPE-024", "type representation cycle")
+            report(inout c, name_span(c, index), "BONE-TYPE-024", "type representation cycle")
         } else if has_capability(c, representation, 0, [], false, true) {
             let some(written) = representation_written(c, index) else { continue }
-            report(inout c, types_span(written).start, "BONE-TYPE-024", "type representations cannot contain capabilities")
+            report(inout c, types_span(written), "BONE-TYPE-024", "type representations cannot contain capabilities")
         }
     }
 }
@@ -889,7 +889,7 @@ function capability_source_cycles(c: inout Checker) -> () effects { pure } {
             current = next
             if current == start {
                 c.source = c.entries[start].declared.source
-                report(inout c, name_span(c, start).start, "BONE-TYPE-015", "derived capability source cycle")
+                report(inout c, name_span(c, start), "BONE-TYPE-015", "derived capability source cycle")
                 break
             }
         }
@@ -1004,8 +1004,8 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 c.expected_return = replace_self(written_type(inout c, method.result), c.targets[index])
                 c.pass += 1
                 let body_type = body_of(inout c, body, c.expected_return)
-                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span.start)) {
-                    report(inout c, method.span.start, "BONE-TYPE-004",
+                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span)) {
+                    report(inout c, method.span, "BONE-TYPE-004",
                         "implementation method body type does not match its result type")
                 }
             }
@@ -1026,10 +1026,10 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 c.expected_return = written_type(inout c, operation.result)
                 c.pass += 1
                 let body_type = body_of(inout c, body, c.expected_return)
-                body_authority(inout c, body, body_type, operation.span.start,
+                body_authority(inout c, body, body_type, operation.span,
                     "capability member result does not derive from its source root")
-                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span.start)) {
-                    report(inout c, operation.span.start, "BONE-TYPE-004",
+                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span)) {
+                    report(inout c, operation.span, "BONE-TYPE-004",
                         "capability member body type does not match its result type")
                 }
             }
@@ -1068,19 +1068,19 @@ function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
     c.expected_return = c.definitions[index]
     c.pass += 1
     let entry = c.entries[index]
-    let (body_type, test_body, body_start) = match entry.tree.item {
-        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true, c_start(c, body))
+    let (body_type, test_body, body_at) = match entry.tree.item {
+        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true, c_span(c, body))
         _ => {
             let some(body) = function_of(c, index).body else { return }
             let body_type = body_of(inout c, body, c.expected_return)
-            body_authority(inout c, body, body_type, item_span(c, index).start,
+            body_authority(inout c, body, body_type, item_span(c, index),
                 "function result does not derive from the declared authority parameter")
-            (body_type, false, body.span.start)
+            (body_type, false, body.span)
         }
     }
-    if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body_start)) {
+    if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body_at)) {
         let what = if test_body { "test body type mismatch: expected " } else { "function body type mismatch: expected " }
-        report(inout c, item_span(c, index).start, "BONE-TYPE-004",
+        report(inout c, item_span(c, index), "BONE-TYPE-004",
             what + kind_name(c.expected_return) + ", found " + kind_name(body_type))
     }
 }
@@ -1140,7 +1140,7 @@ function written_arguments_are_data(c: inout Checker) -> () effects { pure } {
         if ty is error | unknown { continue }
         c.source = source
         if !is_data(c, ty) {
-            report_named(inout c, start, "BONE-TYPE-032", "a type argument must be data, but ", ty,
+            report_named(inout c, Span { start, end }, "BONE-TYPE-032", "a type argument must be data, but ", ty,
                 " is or holds a capability or a function")
         }
     }
@@ -1212,7 +1212,7 @@ function reject_recursive_generics(c: inout Checker) -> () effects { pure } {
         let recursive = self_edge[routine] || (component[routine] >= 0 && sizes[component[routine]] > 1)
         if recursive && (parameter_count(c, routine) != 0 || has_effect_parameter(c, routine)) {
             c.source = c.entries[routine].declared.source
-            report(inout c, name_span(c, routine).start, "BONE-TYPE-019",
+            report(inout c, name_span(c, routine), "BONE-TYPE-019",
                 "a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name")
         }
     }
@@ -1241,7 +1241,7 @@ function entrypoints(c: inout Checker) -> () effects { pure } {
             }
         }
         if !valid {
-            report(inout c, item_span(c, index).start, "BONE-ENTRY-003",
+            report(inout c, item_span(c, index), "BONE-ENTRY-003",
                 "entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply")
         }
     }

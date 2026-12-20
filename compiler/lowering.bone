@@ -17,8 +17,8 @@ use types.Ty
 /// place.
 record Lowering { dropped: List<Located>, invalid: List<Located>, rows: Rows, source: Int64 }
 
-function lower_error(w: inout Lowering, start: Int64, code: Text, message: Text) -> () effects { pure } {
-    w.dropped += [Located { source = w.source, diagnostic = Diagnostic { code, start, message } }]
+function lower_error(w: inout Lowering, span: Span, code: Text, message: Text) -> () effects { pure } {
+    w.dropped += [Located { source = w.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
 /// Whether the value of the expression may be dropped: it is (), or a call
@@ -45,7 +45,7 @@ function check_dropped(c: Checker, w: inout Lowering, value: Expr, dropped: Bool
         binary(_, operator, _, _) => operator == Kind.equal_equal
         _ => false
     }
-    lower_error(inout w, c_start(c, value), "BONE-TYPE-043",
+    lower_error(inout w, c_span(c, value), "BONE-TYPE-043",
         "unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; "
         + "write 'let _ = …' to drop it" + if comparison { "; did you mean '='?" } else { "" })
 }
@@ -72,7 +72,7 @@ function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> (
     if length(w.invalid) != 0 { return }
     let call(_, callee, arguments, _) = bare(expression) else { return }
     let shape = shape_of(c, w.rows, expression)
-    let start = c_start(c, expression)
+    let at = c_span(c, expression)
     let message = if shape.kind == 3 && shape.receiver_mode == Mode.exclusive && !receiver_is_place(c, callee) {
         "a temporary value cannot be passed as an inout receiver: store it in a var first"
     } else if any position in shape.order {
@@ -83,7 +83,7 @@ function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> (
         ""
     }
     if message == "" { return }
-    w.invalid = [Located { source = w.source, diagnostic = Diagnostic { code = "BONE-OWNERSHIP-004", start, message } }]
+    w.invalid = [Located { source = w.source, diagnostic = Diagnostic { code = "BONE-OWNERSHIP-004", start = at.start, end = at.end, message } }]
 }
 
 function receiver_is_place(c: Checker, callee: Expr) -> Bool effects { pure } {
@@ -142,7 +142,7 @@ function lower_expression(c: Checker, w: inout Lowering, expression: Expr) -> ()
             if drops_value(own, then_type) {
                 let value_type = then_type
                 if !(value_type is unit | never) {
-                    lower_error(inout w, then_block.span.start, "BONE-TYPE-043",
+                    lower_error(inout w, then_block.span, "BONE-TYPE-043",
                         "unused value: only () or the result of a call that passes 'inout' or has effects is dropped "
                         + "silently; write 'let _ = …' to drop it")
                 }

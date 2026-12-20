@@ -1,10 +1,9 @@
 module wasm
 
-use ir.{Ir, IrFile}
-use load.{Source, load, prelude_path}
-use main.{describe, line_and_column}
-use resolver.resolve
-use typecheck.build_ir
+use ir.{DefinitionKind, Ir, IrFile}
+use load.{Build, Source, normalized, prelude_path}
+use main.line_and_column
+use report.{Options, check_program, human, json, naming_of, options_of, section}
 
 /// The file of the module built from path: path with each `/` made `_`,
 /// then `.wasm`.
@@ -18,15 +17,26 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// Builds each package directory or file named after `--build`, the first
 /// of arguments, as `bone build` does, or its module of tests after
 /// `--build-tests`, as `bone test` does, and writes the module to out (see
-/// module_file). With `--prefix=P` right after the mode, the module names
-/// each file of the program P followed by its path below source, as `bone
-/// build` does when the directory it grants as source is not the working
-/// directory (P is then `/` or `../`). For each it prints `@@ path built N` with the module's size
-/// in bytes; `@@ path rejected N` and N lines saying why, when the compiler
-/// rejects the program; or `@@ path unsupported N` and the N constructs this
-/// back end cannot compile yet, each `file:line:col: what`. Exits with 3 when
-/// a path is not below the directory or a module cannot be written, and 4
-/// when the back end fails itself.
+/// module_file). The options options_of reads come right after the mode.
+/// The module names each file of the program by its path below source,
+/// with `--prefix=P` by P followed by that path, as `bone build` did when
+/// the directory it granted as source was not the working directory (P
+/// `/` or `../`), and with `--shown=P` by the path diagnostics name it by
+/// (Naming) with `.` and the components `..` cancels left out. For each it
+/// prints `@@ path built N` with the module's size in bytes, and for a
+/// module of tests `@@ path tests N` and a line for each of its N tests,
+/// in order: the offset of the test's definition, the path diagnostics
+/// name its file by and its label, separated by tabs, each with `\`, a
+/// tab and a line feed written `\\`, `\t` and `\n`. When there is no
+/// module it prints `@@ path load 1` and why the program cannot be loaded;
+/// `@@ path errors N` and the N lines of its diagnostics, as `--check`
+/// prints them; `@@ path application 2`, the code of the application error
+/// `bone run` reports and its message; `@@ path rejected 1` and why else
+/// there is no module; or `@@ path unsupported N` and the N constructs
+/// this back end cannot compile yet, each `file:line:col: what`. Exits
+/// with 3 when a path is not below the directory or a module cannot be
+/// written, with 2 when an option is unknown, and with 4 when the back end
+/// fails itself.
 public function build_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     out: borrow capability Directory, console: borrow capability Console, errors: borrow capability ErrorConsole,
     arguments: List<Text>) -> Int64
@@ -38,39 +48,30 @@ effects {
     error_console.write<errors>,
 }
 {
-    var first = 1
-    var prefix = ""
-    if length(arguments) > 1 && starts_with(arguments[1], "--prefix=") {
-        prefix = slice(arguments[1], byte_length("--prefix="), byte_length(arguments[1]))
-        first = 2
+    let some((options, paths)) = options_of(arguments) else {
+        errors.write("compiler: unknown option\n")
+        return 2
     }
-    for path in slice(arguments, first, length(arguments)) {
-        if !valid_path(path) || path == "" {
+    let tests = arguments[0] == "--build-tests"
+    for path in paths {
+        let naming = naming_of(options, path)
+        if !valid_path(path) || (path == "" && !naming.rooted) {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let build = match load(source, prelude, path) {
-            unreadable(message) => {
-                console.write("@@ " + path + " rejected 1\n" + message + "\n")
+        let (build, lowered) = match check_program(source, prelude, path, naming) {
+            unloadable(message) => {
+                console.write(section(path, "load", [message]))
                 continue
             }
-            rejected(_, diagnostics) => {
-                console.write("@@ " + path + " rejected 1\nthe program does not parse (" + to_text(length(diagnostics)) + " errors)\n")
+            rejected(diagnostics) => {
+                console.write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
                 continue
             }
-            built(found) => found
+            accepted(build, ir, _) => (build, ir)
         }
-        let resolution = resolve(build)
-        if length(resolution.diagnostics) != 0 {
-            console.write("@@ " + path + " rejected 1\nthe program does not resolve\n")
-            continue
-        }
-        let some(lowered) = build_ir(build, resolution, path) else {
-            console.write("@@ " + path + " rejected 1\nthe program does not check\n")
-            continue
-        }
-        let (named, sources) = prefixed(lowered, build.sources, prefix)
-        let built = if arguments[0] == "--build-tests" { build_tests(named, sources) } else { build_module(named) }
+        let (named, sources) = renamed(lowered, build.sources, options)
+        let built = if tests { build_tests(named, sources) } else { build_module(named) }
         match built {
             module_(bytes) => {
                 try out.write_bytes(module_file(path), bytes) recover {
@@ -79,11 +80,17 @@ effects {
                         return 3
                     }
                 }
-                console.write("@@ " + path + " built " + to_text(length(bytes)) + "\n")
+                var report = "@@ " + path + " built " + to_text(length(bytes)) + "\n"
+                if tests { report += section(path, "tests", test_lines(lowered, build)) }
+                console.write(report)
             }
-            rejected(reason) => console.write("@@ " + path + " rejected 1\n" + reason + "\n")
+            rejected(code, reason) => console.write(if code == "" {
+                section(path, "rejected", [reason])
+            } else {
+                section(path, "application", [code, reason])
+            })
             unsupported(found) => {
-                var report = "@@ " + path + " unsupported " + to_text(length(found)) + "\n"
+                var lines: List<Text> = []
                 for item in found {
                     var located = "offset " + to_text(item.span.start)
                     for file in lowered.files {
@@ -91,12 +98,12 @@ effects {
                         for read in build.sources {
                             if read.path != file.path { continue }
                             let (line, column) = line_and_column(read.bytes, item.span.start - file.start)
-                            located = file.path + ":" + to_text(line) + ":" + to_text(column)
+                            located = read.shown + ":" + to_text(line) + ":" + to_text(column)
                         }
                     }
-                    report += located + ": " + item.what + "\n"
+                    lines += [located + ": " + item.what]
                 }
-                console.write(report)
+                console.write(section(path, "unsupported", lines))
             }
             internal(message) => {
                 errors.write("compiler: " + path + ": the back end failed: " + message + "\n")
@@ -107,22 +114,64 @@ effects {
     return 0
 }
 
-/// The IR and the sources with prefix before the path of each file of the
-/// program, but not the prelude's.
-function prefixed(ir: Ir, sources: List<Source>, prefix: Text) -> (Ir, List<Source>) effects { pure } {
-    if prefix == "" { return (ir, sources) }
+/// The tests of the package of ir, not of its dependencies, in the order
+/// of the exports of its module of tests (build_tests): for each the
+/// offset of its definition, the path diagnostics name its file by and its
+/// label, separated by tabs (see build_paths).
+function test_lines(ir: Ir, build: Build) -> List<Text> effects { pure } {
+    var lines: List<Text> = []
+    for definition in ir.definitions {
+        if definition.kind != DefinitionKind.test_ || definition.in_dependency { continue }
+        var shown = ""
+        for file in ir.files {
+            if definition.span.start < file.start || definition.span.start > file.end { continue }
+            for read in build.sources {
+                if read.path == file.path { shown = read.shown }
+            }
+            break
+        }
+        lines += [to_text(definition.span.start) + "\t" + escaped_field(shown) + "\t" + escaped_field(definition.name)]
+    }
+    return lines
+}
+
+/// text with `\`, a tab and a line feed written `\\`, `\t` and `\n`.
+function escaped_field(text: Text) -> Text effects { pure } {
+    var out: Bytes = []
+    for byte in to_bytes(text) {
+        out += if byte == '\\' { ['\\', '\\'] } else if byte == '\t' { ['\\', 't'] } else if byte == '\n' { ['\\', 'n'] } else { [byte] }
+    }
+    let some(escaped) = to_text(out) else { unreachable }
+    return escaped
+}
+
+/// The IR and the sources with each file of the program, but not the
+/// prelude, named as options name it in a module (see build_paths).
+function renamed(ir: Ir, sources: List<Source>, options: Options) -> (Ir, List<Source>) effects { pure } {
+    if options.prefix == "" && options.naming is none { return (ir, sources) }
+    var names: Map<Text, Text> = [:]
+    for source in sources {
+        if source.path == prelude_path() { continue }
+        names[source.path] = if options.naming is some(_) { normalized(source.shown) } else { options.prefix + source.path }
+    }
     var named = ir
-    named.source_path = prefix + ir.source_path
+    named.source_path = match options.naming {
+        some(naming) => normalized(naming.shown)
+        none => options.prefix + ir.source_path
+    }
     var files: List<IrFile> = []
     for file in ir.files {
-        files += [if file.path == prelude_path() { file } else { IrFile { path = prefix + file.path, start = file.start, end = file.end } }]
+        files += [match get(names, file.path) {
+            some(name) => IrFile { path = name, start = file.start, end = file.end }
+            none => file
+        }]
     }
     named.files = files
     var read: List<Source> = []
     for source in sources {
-        var renamed = source
-        if source.path != prelude_path() { renamed.path = prefix + source.path }
-        read += [renamed]
+        var source_named = source
+        if get(names, source.path) is some(name) { source_named.path = name }
+        read += [source_named]
     }
     return (named, read)
 }

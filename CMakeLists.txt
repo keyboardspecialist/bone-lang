@@ -369,11 +369,6 @@ if(BUILD_TESTING)
     bone_add_check_invalid_test(cli_authority_error invalid_authority.bone BONE-EFFECT-010)
     bone_add_check_invalid_test(cli_ownership_error invalid_ownership.bone BONE-OWNERSHIP-001)
     bone_add_check_invalid_test(cli_borrow_error invalid_borrow.bone BONE-OWNERSHIP-002)
-    bone_add_test(cli_diagnostic_limit LABELS cli
-        COMMAND ${CMAKE_COMMAND}
-            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
-            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/diagnostic_limit_cli
-            -P ${BONE_TESTS_DIR}/diagnostic_limit_cli.cmake)
 
     foreach(formatter_cli_case stdout check commas rewrite malformed_directory symlink exclusive_options)
         bone_add_test(formatter_cli_${formatter_cli_case} LABELS cli

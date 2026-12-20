@@ -226,9 +226,11 @@ public record Emitter {
     tests: Explanations,
 }
 
-/// What building a module came to: its bytes, a reason the program cannot be
-/// built (as `bone build` words it), or the constructs not supported yet.
-public enum Built { module_(bytes: Bytes), rejected(reason: Text), unsupported(found: List<Unsupported>), internal(message: Text) }
+/// What building a module came to: its bytes; a reason the program cannot
+/// be built (as `bone build` words it), with the code of the application
+/// error `bone run` reports for it, or `""` when it reports none; the
+/// constructs not supported yet; or how the back end failed.
+public enum Built { module_(bytes: Bytes), rejected(code: Text, reason: Text), unsupported(found: List<Unsupported>), internal(message: Text) }
 
 // Diagnostics.
 
@@ -805,16 +807,16 @@ public function build_module(ir: Ir) -> Built effects { pure } {
             break
         }
     }
-    if entry < 0 { return Built.rejected("package declares no @entry function") }
+    if entry < 0 { return Built.rejected("BONE-RUN-001", "package declares no @entry function") }
     let callable = ir.callables[entry]
     for local in callable.parameters {
         let granted = capability_of(ir, ir.locals[local].ty)
         if granted >= 0 && !host_capability(ir, granted) {
-            return Built.rejected("the host supplies only the capabilities Console, ErrorConsole, "
+            return Built.rejected("BONE-RUN-003", "the host supplies only the capabilities Console, ErrorConsole, "
                 + "Configuration, ReadDirectory and Directory")
         }
     }
-    let some(written) = entry_parameters_written(ir) else { return Built.rejected("the entry point's parameters cannot be described") }
+    let some(written) = entry_parameters_written(ir) else { return Built.rejected("", "the entry point's parameters cannot be described") }
     return emit_module(ir, [entry], written, Option.none)
 }
 
@@ -900,7 +902,7 @@ function emit_module(ir: Ir, entries: List<Int64>, written: List<Text>, sources:
     let frame_bytes = frames * (128 + 16 * e.frame_slots)
     var described = tests_description(ir, frame_bytes)
     if sources is none {
-        let some(found) = description(ir, frame_bytes) else { return Built.rejected("the entry point's parameters cannot be described") }
+        let some(found) = description(ir, frame_bytes) else { return Built.rejected("", "the entry point's parameters cannot be described") }
         described = found
     }
     var section: Bytes = []
