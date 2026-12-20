@@ -1,0 +1,30 @@
+module programs.session_collections.defects
+
+// Runtime defects of indexing, located at the expression.
+function read_past_the_end() -> Int64 effects { pure } {
+    let xs = [1, 2, 3, 4]
+    let i = 7
+    return xs[i]
+}
+function write_negative() -> Int64 effects { pure } {
+    var xs = [1, 2]
+    xs[-1] = 3
+    return 0
+}
+function read_missing_key() -> Int64 effects { pure } {
+    let stock = ["apple": 3]
+    return stock["missing"]
+}
+function update_missing_key() -> Int64 effects { pure } {
+    var stock = ["apple": 3]
+    stock["pear"] += 1
+    return 0
+}
+
+@entry
+public function main(mode: Int64) -> Int64 effects { pure } {
+    if mode == 1 { return read_past_the_end() }
+    if mode == 2 { return write_negative() }
+    if mode == 3 { return read_missing_key() }
+    return update_missing_key()
+}

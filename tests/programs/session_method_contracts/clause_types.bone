@@ -1,0 +1,12 @@
+module programs.session_method_contracts.clause_types
+
+// A clause is a Bool, in a trait's declaration and in an implementation.
+trait Priced {
+    function price(self: Self) -> Int64 effects { pure } ensures { result }
+}
+trait Costed { function cost(self: Self) -> Int64 effects { pure } }
+implementation Costed for Int64 {
+    function cost(self: Self) -> Int64 effects { pure } ensures { result } {
+        return self
+    }
+}

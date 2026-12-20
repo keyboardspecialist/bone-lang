@@ -1,0 +1,23 @@
+module programs.session_capability_interfaces.parse_errors
+
+capability Clock {
+    function now(offset: Int64) -> Int64 effects { clock.now<Self> }
+}
+
+// An implementing operation takes no requires.
+capability WithRequires: Clock {
+    function now(offset: Int64) -> Int64 effects { pure } requires { offset > 0 } {
+        return offset
+    }
+}
+
+// A capability that implements an interface gives every operation a body.
+capability WithoutBody: Clock {
+    function now(offset: Int64) -> Int64 effects { pure }
+}
+
+// Either all operations have bodies or none has one.
+capability Mixed {
+    function now(offset: Int64) -> Int64 effects { pure }
+    function later(offset: Int64) -> Int64 effects { pure } { return offset }
+}

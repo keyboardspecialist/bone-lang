@@ -1,0 +1,32 @@
+module programs.session_data_layer
+
+// Text operators and the prelude's text functions.
+function shout(text: Text) -> Text effects { pure } {
+    var result = text
+    result += "!"
+    return result
+}
+function parsed(text: Text) -> Int64 effects { pure } {
+    return match to_int(text) { some(n) => n, none => -1 }
+}
+test "join" "ab" + "c" == "abc"
+test "append" shout("hey") == "hey!"
+test "order" "apple" < "banana" && "b" > "a" && "a" <= "a" && "ab" >= "a"
+test "length" length("hello") == 5 && length("") == 0
+test "to_text" to_text(-42) == "-42" && to_text(0) == "0"
+test "to_int" parsed("17") == 17 && parsed("-3") == -3 && parsed("x1") == -1 && parsed("") == -1
+
+// `.value`, and refined constructions that fail with their declared error.
+enum MoneyError { negative(amount: Int64) }
+type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)
+type UserId = distinct Int64
+function cents(value: Int64) -> Int64 effects { pure } {
+    return try checked(value) recover { negative(amount) => amount * 10 }
+}
+function checked(value: Int64) -> Int64 effects { fails<MoneyError> } {
+    let amount = try Cents(value)
+    return amount.value
+}
+test "accepted" cents(5) == 5
+test "failed" cents(-2) == -20
+test "distinct value" UserId(7).value == 7

@@ -1,0 +1,16 @@
+module programs.session_capability_interfaces.effect_errors
+
+capability Clock {
+    function now(offset: Int64) -> Int64 effects { clock.now<Self> }
+}
+
+// An implementing operation has no more effects than the interface's.
+capability Panicking: Clock {
+    function now(offset: Int64) -> Int64 effects { panic } { return offset }
+}
+capability Logged: Clock from sink: capability Console {
+    function now(offset: Int64) -> Int64 effects { console.write<Self> } {
+        sink.write("now")
+        return offset
+    }
+}

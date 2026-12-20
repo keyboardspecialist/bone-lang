@@ -1,0 +1,6 @@
+module programs.session_method_contracts.unknown_method
+
+// A trait's clauses are typed against its own declaration.
+trait Priced {
+    function price(self: Self) -> Int64 effects { pure } ensures { self.cost() > 0 }
+}

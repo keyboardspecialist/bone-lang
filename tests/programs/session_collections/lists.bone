@@ -1,0 +1,72 @@
+module programs.session_collections.lists
+
+// Lists and `for`.
+record Box { items: List<Int64> }
+function built() -> List<Int64> effects { pure } {
+    var xs: List<Int64> = []
+    for i in 0 .. 4 { xs += [i * 10] }
+    xs[1] = 11
+    xs[2] += 2
+    return xs
+}
+function copied() -> Bool effects { pure } {
+    var a = [1, 2, 3]
+    let b = a
+    a[0] = 10
+    var grid = [[1, 2], [3, 4]]
+    let row = grid[0]
+    grid[0][0] = 100
+    var box = Box { items = [1] }
+    let saved = box
+    box.items += [2]
+    return b == [1, 2, 3] && a == [10, 2, 3] && row == [1, 2] && grid[0] == [100, 2]
+        && saved.items == [1] && box.items == [1, 2]
+}
+function changed(xs: List<Int64>) -> List<Int64> effects { pure } {
+    var mine = xs
+    mine[0] = 999
+    return mine
+}
+function appended(xs: inout List<Int64>) -> () effects { pure } { xs += [7] }
+function through_inout() -> List<Int64> effects { pure } {
+    var xs = [1]
+    appended(inout xs)
+    appended(inout xs)
+    return xs
+}
+function loops() -> Int64 effects { pure } {
+    var n = 0
+    for i in 0 .. 10 {
+        if i == 7 { break }
+        if i % 2 == 0 { continue }
+        n += i
+    }
+    for _ in 0 .. 3 { n += 100 }
+    for i in 5 .. 2 { n += 1000 }
+    return n
+}
+function source_once() -> Int64 effects { pure } {
+    var xs = [1, 2, 3]
+    var seen = 0
+    for x in xs {
+        xs += [x]
+        seen += 1
+    }
+    return seen * 100 + length(xs)
+}
+function early(xs: List<Int64>) -> Int64 effects { pure } {
+    for x in xs { if x > 2 { return x } }
+    return -1
+}
+test "build" built() == [0, 11, 22, 30] && length(built()) == 4
+test "index" built()[3] == 30 && [5, 6, 7][1] == 6
+test "join" [1] + [2, 3] == [1, 2, 3] && [1, 2] != [2, 1] && [1] != [1, 1]
+test "value semantics" copied()
+test "copies across calls" changed([1, 2]) == [999, 2]
+test "inout" through_inout() == [1, 7, 7]
+test "get" match get([1, 2], 1) { some(v) => v == 2, none => false }
+test "get out of range" match get([1, 2], 2) { some(v) => false, none => true }
+test "nested" [[1], [2, 3]][1][0] == 2
+test "for break continue" loops() == 1 + 3 + 5 + 300
+test "source evaluated once" source_once() == 306
+test "return from for" early([1, 2, 3, 4]) == 3 && early([]) == -1
