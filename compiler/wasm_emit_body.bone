@@ -22,6 +22,7 @@ use ir.{
     LoopObligation,
     LoopObligationKind,
     Obligation,
+    Operand,
     ObligationOwner,
     PatternKind,
     Place,
@@ -60,6 +61,7 @@ use wasm_encode.{
     i64_gt_s,
     i64_le_s,
     i64_load,
+    i64_store,
     i64_lt_s,
     i64_ne,
     i64_or,
@@ -568,10 +570,45 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
             release_scope_after(ir, inout e, inout b, cleanup)
         }
         iteration(iteration) => lower_iteration(ir, inout e, inout b, iteration, x.span)
+        record_(definition, fields, _, _) => {
+            if ir.definitions[definition].kind == DefinitionKind.capability_ {
+                lower_capability(ir, inout e, inout b, definition, fields)
+            } else {
+                not_supported(inout e, inout b, x.span, "a record")
+            }
+        }
         try_(_, _, _) => not_supported(inout e, inout b, x.span, "try")
         _ => not_supported(inout e, inout b, x.span, "this expression")
     }
     b.depth -= 1
+}
+
+/// `Capability { source }`, or `Capability {}` for one built on no source:
+/// `[definition][payload]`, the payload the source capability, which the
+/// new one holds a reference to, or 0.
+function lower_capability(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, fields: List<Operand>) -> () effects { pure } {
+    var shape = 0
+    if length(fields) != 0 {
+        lower_expression(ir, inout e, inout b, fields[0].value)
+        shape = slots_shape(inout e, [false, true])
+    } else {
+        constant(inout b, 0)
+    }
+    let payload = stash(inout b)
+    let object = new_local(inout b)
+    constant(inout b, 16)
+    constant(inout b, shape)
+    call(inout b.code, routine(ir, inout e, Routine.alloc))
+    write_local(inout b, object)
+    read_local(inout b, object)
+    i32_wrap_i64(inout b.code)
+    constant(inout b, definition)
+    i64_store(inout b.code, 0)
+    read_local(inout b, object)
+    i32_wrap_i64(inout b.code)
+    read_local(inout b, payload)
+    i64_store(inout b.code, 8)
+    read_local(inout b, object)
 }
 
 /// Reads a place in a local, borrowing the value: the local, then each

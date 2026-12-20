@@ -160,6 +160,8 @@ public record Emitter {
     /// Static data, from static_base() on, and the address of each text in it.
     data: Bytes,
     texts: Map<Text, Int64>,
+    /// The shapes in static data, by their words; equal ones share an entry.
+    shapes: Map<List<Int64>, Int64>,
     /// The largest frame of any unit, in Int64 slots.
     frame_slots: Int64,
     /// Whether some unit is a refinement check, which runs on top of the
@@ -317,6 +319,35 @@ public function static_text(e: inout Emitter, text: Text) -> Int64 effects { pur
     e.texts[text] = address
     return address
 }
+
+/// A shape (docs/wasm-backend.md, Memory): the address, divided by 8, of
+/// these words in static data. A module has a few dozen; equal ones share
+/// their entry.
+public function static_shape(e: inout Emitter, words: List<Int64>) -> Int64 effects { pure } {
+    if get(e.shapes, words) is some(shape) { return shape }
+    let shape = (static_base() + length(e.data)) / 8
+    for word in words { little_endian(inout e.data, word) }
+    e.shapes[words] = shape
+    return shape
+}
+
+/// The shape of an object of these slots, a bitmask of those that are
+/// counted (`bone_wasm_slots_shape`); 0, a leaf, when none is.
+public function slots_shape(e: inout Emitter, counted_slots: List<Bool>) -> Int64 effects { pure } {
+    let mask_words = (length(counted_slots) + 63) / 64
+    var words = [shape_slots() + shift_left(mask_words, 8)]
+    for _ in 0 .. mask_words { words += [0] }
+    var any = false
+    for slot in 0 .. length(counted_slots) {
+        if !counted_slots[slot] { continue }
+        words[1 + slot / 64] = bit_or(words[1 + slot / 64], shift_left(1, slot % 64))
+        any = true
+    }
+    return if any { static_shape(inout e, words) } else { 0 }
+}
+
+/// The kind of a shape, its first word's low byte.
+public function shape_slots() -> Int64 effects { pure } { return 1 }
 
 // Units.
 
@@ -574,6 +605,7 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         argument_checks = [:],
         data = [],
         texts = [:],
+        shapes = [:],
         frame_slots = 0,
         checks_refinements = false,
         dispatches = false,
