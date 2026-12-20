@@ -1099,7 +1099,7 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
         // is known to match.
         variant(id, children) => {
             read_local(inout b, subject)
-            load_slot(inout b, 0)
+            read_slot(inout b, 0)
             constant(inout b, variant_tag(ir, id))
             i64_ne(inout b.code)
             branch_if(inout b, miss)
@@ -1119,7 +1119,7 @@ function lower_parts(ir: Ir, e: inout Emitter, b: inout Body, children: List<Pat
         if child.pattern.kind is wildcard { continue }
         let slot = if child.field >= 0 { field_slot(ir, child.field) } else { child.ordinal }
         read_local(inout b, subject)
-        load_slot(inout b, first + slot)
+        read_slot(inout b, first + slot)
         let part = stash(inout b)
         lower_pattern(ir, inout e, inout b, child.pattern, part, miss, inout bindings)
     }
@@ -1204,7 +1204,7 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
     } else {
         // `[length][bytes...]`, or the count slot of a list or map.
         read_local(inout b, source)
-        load_slot(inout b, if bytes { 0 } else { 1 })
+        read_slot(inout b, if bytes { 0 } else { 1 })
         write_local(inout b, limit)
         constant(inout b, 0)
         write_local(inout b, position)
@@ -1316,7 +1316,7 @@ function entry_slot(b: inout Body, source: Int64, position: Int64, scale: Int64,
     constant(inout b, scale)
     i64_shl(inout b.code)
     i64_add(inout b.code)
-    load_slot(inout b, collection_header() + slot)
+    read_slot(inout b, collection_header() + slot)
 }
 
 // Statements.
@@ -1500,7 +1500,7 @@ function extend_bytes(ir: Ir, e: inout Emitter, b: inout Body, place: Place, key
     // The address of the first new byte, less the header.
     read_local(inout b, extended)
     read_local(inout b, extended)
-    load_slot(inout b, 0)
+    read_slot(inout b, 0)
     i64_add(inout b.code)
     constant(inout b, count)
     i64_sub(inout b.code)

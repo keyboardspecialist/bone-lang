@@ -33,7 +33,7 @@ function variant_tag(ir: Ir, variant: Int64) -> Int64 effects { pure } {
 }
 
 /// Loads slot `slot` of the object on the stack, in its place.
-function load_slot(b: inout Body, slot: Int64) -> () effects { pure } {
+function read_slot(b: inout Body, slot: Int64) -> () effects { pure } {
     i32_wrap_i64(inout b.code)
     i64_load(inout b.code, 8 * slot)
 }
@@ -148,7 +148,7 @@ function lower_record_update(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr)
             give_kept(inout b, kept[given])
         } else {
             read_local(inout b, base_value)
-            load_slot(inout b, at)
+            read_slot(inout b, at)
             let field_type = concrete(ir, inout e, env, ir.fields[declared[at]].ty, x.span)
             if counted(ir, inout e, field_type) { retain_value(ir, inout e, inout b) }
         }
@@ -250,7 +250,7 @@ function lower_map_literal(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, t
         let slot = stash(inout b)
         if values_counted {
             read_local(inout b, slot)
-            load_slot(inout b, 0)
+            read_slot(inout b, 0)
             write_local(inout b, old)
         }
         object_address(inout b, slot)
@@ -323,8 +323,8 @@ function read_projection(ir: Ir, e: inout Emitter, b: inout Body, place: Place, 
     match projection.kind {
         // A distinct or refined value is its underlying value.
         value => ()
-        field(id) => load_slot(inout b, field_slot(ir, id))
-        element(ordinal) => load_slot(inout b, ordinal)
+        field(id) => read_slot(inout b, field_slot(ir, id))
+        element(ordinal) => read_slot(inout b, ordinal)
         index(_) => {
             let ty = concrete_type(ir, inout e, b, projection_base(ir, place, index), projection.span)
             read_local(inout b, key)
@@ -332,12 +332,12 @@ function read_projection(ir: Ir, e: inout Emitter, b: inout Body, place: Place, 
             constant(inout b, projection.span.end)
             if is_list(ir, e, ty) {
                 call(inout b.code, routine(ir, inout e, Routine.list_slot))
-                load_slot(inout b, 0)
+                read_slot(inout b, 0)
             } else if is_bytes(ir, e, ty) {
                 call(inout b.code, routine(ir, inout e, Routine.bytes_at))
             } else {
                 map_call(ir, inout e, inout b.code, ty, MapHelper.slot)
-                load_slot(inout b, 0)
+                read_slot(inout b, 0)
             }
         }
     }
@@ -414,7 +414,7 @@ function walk_to_slot(ir: Ir, e: inout Emitter, b: inout Body, place: Place, key
             read_local(inout b, root)
         } else {
             read_local(inout b, address)
-            load_slot(inout b, 0)
+            read_slot(inout b, 0)
         }
         constant(inout b, shape(ir, inout e, ty))
         call(inout b.code, routine(ir, inout e, Routine.own))
@@ -469,7 +469,7 @@ function walk_to_slot(ir: Ir, e: inout Emitter, b: inout Body, place: Place, key
 function slot_value(ir: Ir, e: inout Emitter, b: inout Body, place: Place, address: Int64) -> () effects { pure } {
     if address >= 0 {
         read_local(inout b, address)
-        load_slot(inout b, 0)
+        read_slot(inout b, 0)
         return
     }
     let local(id) = place.root else { return }
@@ -523,11 +523,11 @@ function lower_data_intrinsic(ir: Ir, e: inout Emitter, b: inout Body, intrinsic
         }
         bytes_length => {
             read_local(inout b, first)
-            load_slot(inout b, 0)
+            read_slot(inout b, 0)
         }
         list_length | map_length => {
             read_local(inout b, first)
-            load_slot(inout b, 1)
+            read_slot(inout b, 1)
         }
         text_find_from => found_option(ir, inout e, inout b, first, true)
         bytes_find_from => found_option(ir, inout e, inout b, first, false)
@@ -612,7 +612,7 @@ function lower_map_get(ir: Ir, e: inout Emitter, b: inout Body, map: Int64, firs
     constant(inout b, 4)
     i64_shl(inout b.code)
     i64_add(inout b.code)
-    load_slot(inout b, collection_header() + 1)
+    read_slot(inout b, collection_header() + 1)
     if counted(ir, inout e, arguments[1]) { retain_value(ir, inout e, inout b) }
     i64_store(inout b.code, 8)
     read_local(inout b, found)
