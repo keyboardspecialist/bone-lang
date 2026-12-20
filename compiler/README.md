@@ -498,6 +498,83 @@ takes about 1 s against 0.03 s for `bone build`, almost all of it loading
 the compiler module and checking the prelude. The whole `programs_builder`
 run takes about 50 s with 8 workers on a loaded machine.
 
+Stage 5 measures this package built by itself against the module the C back
+end builds, before the C back end is deleted
+(`scripts/measure-self-build.py`, which builds each stage once). Stage 1 is
+the package built by `bone build`, with `-O` (2.42 MB) and without
+(2.80 MB); stage 2 is the package built by running stage 1 with `--build
+compiler` (2.78 MB); stage 3 is the package built by running stage 2. Stage
+2 equals stage 3 byte for byte, and stage 1 with and without `-O` build the
+same stage 2. Until stage 5 the back end could not build this package: it
+looked for the prelude's `Option` among the IR's last declarations, which
+are the program's lambdas when it has any, so a program with a lambda that
+called `to_int` on a text failed (`tests/programs/text_to_int_beside_lambda`);
+it now finds the prelude's declarations by their spans. Run in place of the
+`compiler_module` fixture, stage 2 passes `compiler_front_end`,
+`compiler_checks` and `programs_builder` (540 of 540 cases); the last two
+take 117 s and 38 s with 6 workers, against 109 s and 37 s with stage 1
+`-O`, which takes 29 s more to build.
+
+With a Release build on macOS x86-64 (16 cores, shared with other work: load
+average 4 to 35 over the run), median of three, the compared runs
+interleaved; processor time counts Wasmtime's compiling threads:
+
+| Building | `bone build -O` | `bone build` | stage 1 `-O` | stage 1 | stage 2 |
+| --- | --- | --- | --- | --- | --- |
+| nothing (the module compiled by Wasmtime) | | | 0.92 s / 682 MB | 0.43 s / 211 MB | 0.40 s / 214 MB |
+| `compiler/` | 29.4 s / 802 MB | 0.53 s / 186 MB | 4.64 s / 762 MB | 5.25 s / 336 MB | 5.05 s / 327 MB |
+| `tests/programs/text_to_int` | 0.07 s / 12 MB | 0.04 s / 9 MB | 0.97 s / 698 MB | 0.45 s / 224 MB | 0.44 s / 216 MB |
+| `examples/lexer` (with `compiler/`) | 0.56 s / 124 MB | 0.26 s / 114 MB | 3.70 s / 752 MB | 4.06 s / 325 MB | 3.96 s / 323 MB |
+
+Stage 2 is as fast as stage 1 without `-O`, as its code is the same but for
+small choices. Wasmtime compiling the compiler module takes 0.40 s, but 5.4 s
+of processor time spread over the cores, and 214 MB; this is 91% of building
+a typical program, whose prelude checking and back end take 0.03 s together.
+Stage 2 building `compiler/` (5.09 s in that run), by phase, from a copy of the package
+that stops after each: compiling the module 0.39 s (8%), loading and parsing
+0.44 s (9%), resolving 0.11 s (2%), types 1.51 s (30%), effects and contracts
+0.12 s (2%), the checks of lowering, ownership and recursion 0.66 s (13%),
+building the IR 0.52 s (10%), the back end 1.31 s (26%) and writing 0.03 s. A
+profile of stage 1 without `-O` (the same code, with names) under Node,
+whose shares only approximate Wasmtime's, puts two thirds of the time in the runtime's routines of memory: releasing 28% (of
+which the walk of an object's counted slots, `bone:children`, 22%), allocating
+9%, retaining 7%, appending to lists 5%, finding and inserting in maps 7%.
+The biggest cuts, in order: (1) keep Wasmtime's compilation of the compiler
+(design, section 8), which leaves a typical build at about 0.04 s, as fast as
+`bone build`, and removes 5.4 s of processor time from each launch, which a
+machine with two cores pays as about 2.7 s; (2) cheaper reference counting in
+the emitter's runtime, which every program shares: the count's test inline
+before calling `bone:release`, and a release for each shape rather than
+`bone:children` reading the shape at run time; (3) `has_capability` in the
+type checker, which walks a type's fields again for each query, 7% of
+building `compiler/` and 12% of `examples/lexer`, and could be remembered per
+type.
+
+Programs built by each back end, run on the inputs of
+`tests/stress/memory/run.py`, plus a recursive Fibonacci of 35 and 300 million
+checked remainders in a loop; each back end's output is the same:
+
+| Program | C `-O` | C | Bone |
+| --- | --- | --- | --- |
+| `text_churn` | 1.15 s / 9.6 MB | 1.21 s / 10.1 MB | 1.21 s / 10.2 MB |
+| `deep_chain` | 0.23 s / 15.2 MB | 0.24 s / 16.3 MB | 0.24 s / 16.1 MB |
+| `examples/lexer`, 4 MB | 0.27 s / 27.0 MB | 0.45 s / 27.3 MB | 0.45 s / 27.1 MB |
+| Fibonacci of 35 | 0.16 s / 8.9 MB | 0.36 s / 9.7 MB | 0.34 s / 9.7 MB |
+| 300 million remainders | 1.19 s / 9.0 MB | 5.54 s / 9.8 MB | 5.52 s / 9.8 MB |
+
+The other five stress programs take 0.01 to 0.03 s and 11 to 16 MB with each.
+What giving up `-O` costs: the Bone back end matches the C one without `-O`;
+against `-O`, programs of checked arithmetic and calls run 2.1 (Fibonacci)
+to 4.6 times (remainders) slower, the lexer 1.7 times, and programs that
+spend their time in the runtime's text and memory routines 4 to 5% slower.
+The compiler itself loses little: its work runs 1.25 times slower without
+`-O` (4.65 s against 3.72 s after compiling the module), but the optimized
+module, whose inlined functions are large, takes Wasmtime 0.92 s and 682 MB
+to compile against 0.40 s and 214 MB, so stage 2 builds `compiler/` only 9%
+slower than stage 1 `-O`, builds a typical program twice as fast, and needs
+less than half the memory. Building stage 1 `-O` itself takes Binaryen 29 s
+and 100 s of processor time, against 0.53 s without.
+
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and
 `compiler_checks` and `programs_builder` run that module, about 250 units to a run, with the runs,

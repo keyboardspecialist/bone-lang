@@ -33,8 +33,9 @@ built in both back ends with programs in `tests/programs`.
    C on the whole corpus (stages in `compiler/README.md`).
 3. **A back end in Bone** that writes Wasm directly, without Binaryen
    ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md)).
-   Stages 1 to 4 are done: every corpus case agrees with the C back end. Next
-   the speed comparison against C, then the bootstrap from a committed seed
+   Stages 1 to 5 are done: every corpus case agrees with the C back end, and
+   the compiler builds itself to a fixed point as fast as C without `-O`
+   (`compiler/README.md`). Next the bootstrap from a committed seed
    `compiler.wasm`. The C back end is frozen and is deleted with the first
    seed; the C front end and the interpreter follow (design, section 10,
    item 6).
