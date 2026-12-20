@@ -1,0 +1,43 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "let_binding",
+      "program": "let_binding.bone",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_function_value_rejected/let_binding.bone:19:13: error[BONE-TYPE-020]: a generic function is not a value: call it, or wrap the call in a function with concrete types\n"
+    },
+    {
+      "name": "tuple_element",
+      "program": "tuple_element.bone",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_function_value_rejected/tuple_element.bone:19:17: error[BONE-TYPE-020]: a generic function is not a value: call it, or wrap the call in a function with concrete types\n"
+    },
+    {
+      "name": "nested_tuple",
+      "program": "nested_tuple.bone",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_function_value_rejected/nested_tuple.bone:19:27: error[BONE-TYPE-020]: a generic function is not a value: call it, or wrap the call in a function with concrete types\n"
+    },
+    {
+      "name": "callback_argument",
+      "program": "callback_argument.bone",
+      "args": ["1"],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "record_field",
+      "program": "record_field.bone",
+      "args": ["1"],
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

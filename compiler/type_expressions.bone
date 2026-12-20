@@ -928,10 +928,19 @@ function tuple_type(c: inout Checker, elements: List<Expr>) -> Ty effects { pure
     var valid = true
     var index = 0
     for element in elements {
-        let ty = if length(expected_elements) == length(elements) && context_available(c, expected_elements[index], 0) {
+        var ty = if length(expected_elements) == length(elements) && context_available(c, expected_elements[index], 0) {
             expected_type(inout c, element, expected_elements[index])
         } else {
             plain_type(inout c, element)
+        }
+        // A generic function has no one type to be a value of.
+        if ty is function_value(routine) {
+            if kind_of(c, routine) == DeclarationKind.function_
+                && (parameter_count(c, routine) != 0 || has_effect_parameter(c, routine)) {
+                    report(inout c, c_start(c, element), "BONE-TYPE-020",
+                        "a generic function is not a value: call it, or wrap the call in a function with concrete types")
+                    ty = Ty.error
+                }
         }
         valid = valid && ty != Ty.error
         resolved += [ty]

@@ -1,0 +1,21 @@
+module programs.generic_function_value_rejected.record_field
+
+// A generic function is not a value: it has no one type to be a value of.
+
+record Holder {
+    run: function(Int64) -> Int64 effects { pure },
+}
+
+function identity<T>(value: T) -> T effects { pure } {
+    return value
+}
+
+function apply(f: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64 effects { pure } {
+    return f(value)
+}
+
+@entry
+public function launch(value: Int64) -> Int64 effects { pure } {
+    let holder = Holder { run = identity }
+    return holder.run(value)
+}

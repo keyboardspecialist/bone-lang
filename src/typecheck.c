@@ -8199,6 +8199,18 @@ static BoneType bone_type_tuple_expression(
                 && bone_type_context_available(checker, expected_elements[index], 0)
             ? bone_type_expression_expected(checker, entry->value, expected_elements[index])
             : bone_type_expression(checker, entry->value);
+        /* A generic function has no one type to be a value of. */
+        if (elements[index].kind == BONE_TYPE_FUNCTION
+            && elements[index].definition < checker->syntax->item_count
+            && (bone_type_parameter_count(checker, elements[index].definition) != 0
+                || checker->syntax->items[elements[index].definition].first_effect_parameter
+                    != BONE_AST_NONE)) {
+            bone_type_error(checker, "BONE-TYPE-020",
+                checker->syntax->expressions[entry->value].span,
+                "a generic function is not a value: call it, or wrap the call in "
+                "a function with concrete types");
+            elements[index] = (BoneType){.kind = BONE_TYPE_ERROR};
+        }
         valid = valid && elements[index].kind != BONE_TYPE_ERROR;
         element = entry->next;
     }

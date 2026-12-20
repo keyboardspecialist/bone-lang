@@ -1,0 +1,52 @@
+module programs.refinement_predicate_lambdas
+
+// Lambdas inside refinement predicates: called where they are written,
+// bound to a name in a block, passed to a function, and in the predicate of
+// a type that names an error.
+
+type Even = refined Int64 where (function(v: Int64) -> Bool effects { pure } { v % 2 == 0 })(self)
+
+type Small = refined Int64 where {
+    let limit = 100
+    let within = function(v: Int64) -> Bool effects { pure } { v >= -limit && v <= limit }
+    within(self)
+}
+
+type Sorted = refined List<Int64> where holds(self, function(a: Int64, b: Int64) -> Bool effects { pure } { a <= b })
+
+enum NumberError {
+    not_positive(value: Int64),
+}
+
+type Positive = refined Int64 where (function(v: Int64) -> Bool effects { pure } { v > 0 })(self) fails NumberError.not_positive(self)
+
+function holds(values: List<Int64>, ordered: function(Int64, Int64) -> Bool effects { pure }) -> Bool effects { pure } {
+    for index in 1 .. length(values) {
+        if !ordered(values[index - 1], values[index]) { return false }
+    }
+    return true
+}
+
+function positive(value: Int64) -> Int64 effects { fails<NumberError> } {
+    return (try Positive(value)).value
+}
+
+/// The value main prints.
+public function launch(value: Int64) -> Int64 effects { pure } {
+    let small = Small(value)
+    let sorted = Sorted([value - 1, value, value + 1])
+    let tried = try positive(value) recover {
+        not_positive(n) => n - 1
+    }
+    return Even(small.value * 2).value + length(sorted.value) + tried
+}
+
+@entry
+public function main(console: capability Console, value: Int64) -> Int64 effects { console.write<console> } {
+    console.write(to_text(launch(value)) + "\n")
+    return 0
+}
+
+test "the predicates hold" {
+    Even(4).value == 4 && Small(-100).value == -100 && Sorted([1, 1, 2]).value == [1, 1, 2]
+}
