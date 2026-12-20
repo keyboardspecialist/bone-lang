@@ -1,30 +1,30 @@
 @ compiler errors
 lexer.bone:49:5: BONE-PARSE-001: expected an enum variant; found text
 @ compiler/check.bone errors
-55:15: BONE-RESOLVE-002: unresolved name
-55:43: BONE-RESOLVE-002: unresolved name
-58:35: BONE-RESOLVE-002: unresolved name
-64:60: BONE-RESOLVE-002: unresolved name
-71:34: BONE-RESOLVE-002: unresolved name
-72:38: BONE-RESOLVE-002: unresolved name
-76:49: BONE-RESOLVE-002: unresolved name
-84:24: BONE-RESOLVE-002: unresolved name
-85:36: BONE-RESOLVE-002: unresolved name
-92:50: BONE-RESOLVE-002: unresolved name
-101:25: BONE-RESOLVE-002: unresolved name
-103:64: BONE-RESOLVE-002: unresolved name
-106:26: BONE-RESOLVE-002: unresolved name
-106:58: BONE-RESOLVE-002: unresolved name
-108:40: BONE-RESOLVE-002: unresolved name
-112:53: BONE-RESOLVE-002: unresolved name
-117:60: BONE-RESOLVE-002: unresolved name
-119:54: BONE-RESOLVE-002: unresolved name
-126:45: BONE-RESOLVE-002: unresolved name
-130:57: BONE-RESOLVE-002: unresolved name
-136:51: BONE-RESOLVE-002: unresolved name
-140:61: BONE-RESOLVE-002: unresolved name
-144:51: BONE-RESOLVE-002: unresolved name
-148:61: BONE-RESOLVE-002: unresolved name
+57:15: BONE-RESOLVE-002: unresolved name
+57:55: BONE-RESOLVE-002: unresolved name
+60:35: BONE-RESOLVE-002: unresolved name
+66:60: BONE-RESOLVE-002: unresolved name
+73:34: BONE-RESOLVE-002: unresolved name
+74:38: BONE-RESOLVE-002: unresolved name
+78:49: BONE-RESOLVE-002: unresolved name
+86:24: BONE-RESOLVE-002: unresolved name
+87:36: BONE-RESOLVE-002: unresolved name
+94:50: BONE-RESOLVE-002: unresolved name
+103:25: BONE-RESOLVE-002: unresolved name
+105:64: BONE-RESOLVE-002: unresolved name
+108:26: BONE-RESOLVE-002: unresolved name
+108:58: BONE-RESOLVE-002: unresolved name
+110:40: BONE-RESOLVE-002: unresolved name
+114:53: BONE-RESOLVE-002: unresolved name
+119:60: BONE-RESOLVE-002: unresolved name
+121:54: BONE-RESOLVE-002: unresolved name
+128:45: BONE-RESOLVE-002: unresolved name
+132:57: BONE-RESOLVE-002: unresolved name
+138:51: BONE-RESOLVE-002: unresolved name
+142:61: BONE-RESOLVE-002: unresolved name
+146:51: BONE-RESOLVE-002: unresolved name
+150:61: BONE-RESOLVE-002: unresolved name
 @ compiler/description.bone errors
 316:32: BONE-RESOLVE-002: unresolved name
 318:39: BONE-RESOLVE-002: unresolved name
@@ -111,18 +111,18 @@ lexer.bone:49:5: BONE-PARSE-001: expected an enum variant; found text
 49:5: BONE-PARSE-001: expected an enum variant; found text
 @ compiler/load.bone errors
 66:16: BONE-RESOLVE-002: unresolved name
-141:26: BONE-RESOLVE-002: unresolved name
-154:24: BONE-RESOLVE-002: unresolved name
-465:16: BONE-RESOLVE-002: unresolved name
-502:20: BONE-RESOLVE-002: unresolved name
-503:20: BONE-RESOLVE-002: unresolved name
-504:20: BONE-RESOLVE-002: unresolved name
-527:16: BONE-RESOLVE-002: unresolved name
-528:16: BONE-RESOLVE-002: unresolved name
-533:20: BONE-RESOLVE-002: unresolved name
-537:20: BONE-RESOLVE-002: unresolved name
-538:20: BONE-RESOLVE-002: unresolved name
-541:47: BONE-RESOLVE-002: unresolved name
+143:26: BONE-RESOLVE-002: unresolved name
+156:24: BONE-RESOLVE-002: unresolved name
+477:16: BONE-RESOLVE-002: unresolved name
+514:20: BONE-RESOLVE-002: unresolved name
+515:20: BONE-RESOLVE-002: unresolved name
+516:20: BONE-RESOLVE-002: unresolved name
+539:16: BONE-RESOLVE-002: unresolved name
+540:16: BONE-RESOLVE-002: unresolved name
+545:20: BONE-RESOLVE-002: unresolved name
+549:20: BONE-RESOLVE-002: unresolved name
+550:20: BONE-RESOLVE-002: unresolved name
+553:47: BONE-RESOLVE-002: unresolved name
 @ compiler/lower.bone errors
 83:13: BONE-RESOLVE-002: unresolved name
 85:13: BONE-RESOLVE-002: unresolved name
@@ -707,11 +707,11 @@ lexer.bone:49:5: BONE-PARSE-001: expected an enum variant; found text
 360:27: BONE-RESOLVE-002: unresolved name
 363:17: BONE-RESOLVE-002: unresolved name
 @ compiler/main.bone errors
-59:20: BONE-RESOLVE-002: unresolved name
-61:60: BONE-RESOLVE-002: unresolved name
-62:93: BONE-RESOLVE-002: unresolved name
-74:29: BONE-RESOLVE-002: unresolved name
-76:35: BONE-RESOLVE-002: unresolved name
+62:20: BONE-RESOLVE-002: unresolved name
+64:60: BONE-RESOLVE-002: unresolved name
+65:93: BONE-RESOLVE-002: unresolved name
+77:29: BONE-RESOLVE-002: unresolved name
+79:35: BONE-RESOLVE-002: unresolved name
 @ compiler/ownership.bone errors
 64:31: BONE-RESOLVE-002: unresolved name
 64:73: BONE-RESOLVE-002: unresolved name
@@ -4284,25 +4284,25 @@ lexer.bone:49:5: BONE-PARSE-001: expected an enum variant; found text
 203:9: BONE-MATCH-001: variant pattern requires an exact enum value
 214:57: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
 @ compiler/wasm_build.bone errors
-51:34: BONE-RESOLVE-002: unresolved name
-57:22: BONE-RESOLVE-002: unresolved name
-62:38: BONE-RESOLVE-002: unresolved name
-64:31: BONE-RESOLVE-002: unresolved name
-68:31: BONE-RESOLVE-002: unresolved name
-68:74: BONE-RESOLVE-002: unresolved name
-68:102: BONE-RESOLVE-002: unresolved name
-74:32: BONE-RESOLVE-002: unresolved name
-74:69: BONE-RESOLVE-002: unresolved name
-84:38: BONE-RESOLVE-002: unresolved name
-88:17: BONE-RESOLVE-002: unresolved name
-90:17: BONE-RESOLVE-002: unresolved name
-100:50: BONE-RESOLVE-002: unresolved name
-106:31: BONE-RESOLVE-002: unresolved name
-124:31: BONE-RESOLVE-002: unresolved name
-154:27: BONE-RESOLVE-002: unresolved name
-155:61: BONE-RESOLVE-002: unresolved name
-159:25: BONE-RESOLVE-002: unresolved name
-165:27: BONE-RESOLVE-002: unresolved name
+52:34: BONE-RESOLVE-002: unresolved name
+58:22: BONE-RESOLVE-002: unresolved name
+63:38: BONE-RESOLVE-002: unresolved name
+65:31: BONE-RESOLVE-002: unresolved name
+69:31: BONE-RESOLVE-002: unresolved name
+69:74: BONE-RESOLVE-002: unresolved name
+69:102: BONE-RESOLVE-002: unresolved name
+75:32: BONE-RESOLVE-002: unresolved name
+75:69: BONE-RESOLVE-002: unresolved name
+85:38: BONE-RESOLVE-002: unresolved name
+89:17: BONE-RESOLVE-002: unresolved name
+91:17: BONE-RESOLVE-002: unresolved name
+101:50: BONE-RESOLVE-002: unresolved name
+107:31: BONE-RESOLVE-002: unresolved name
+125:31: BONE-RESOLVE-002: unresolved name
+155:27: BONE-RESOLVE-002: unresolved name
+156:61: BONE-RESOLVE-002: unresolved name
+160:25: BONE-RESOLVE-002: unresolved name
+166:27: BONE-RESOLVE-002: unresolved name
 @ compiler/wasm_emit.bone errors
 241:5: BONE-RESOLVE-002: unresolved name
 246:5: BONE-RESOLVE-002: unresolved name
