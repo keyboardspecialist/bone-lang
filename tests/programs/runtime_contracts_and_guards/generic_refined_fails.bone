@@ -1,0 +1,31 @@
+module programs.runtime_contracts_and_guards.generic_refined_fails
+
+enum Problem {
+    empty,
+    too_long(count: Int64),
+}
+
+// A generic refined type that names an error, which reads `self` through a
+// generic function: constructing an instance with `try` fails with it.
+type Short<T> = refined List<T> where length(self) > 0 && length(self) <= 3 fails problem(self)
+
+function problem<T>(items: List<T>) -> Problem effects { pure } {
+    if length(items) == 0 { return Problem.empty }
+    return Problem.too_long(length(items))
+}
+
+function repeated<T>(item: T, count: Int64) -> List<T> effects { pure } {
+    var items: List<T> = []
+    for _ in 0 .. count { items += [item] }
+    return items
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console>, fails<Problem> } {
+    let numbers = try Short<Int64>(repeated(7, count))
+    console.write("numbers " + to_text(length(numbers.value)) + "\n")
+    let words = try Short<Text>(repeated("bone", count + 1))
+    console.write("words " + to_text(length(words.value)) + "\n")
+    return 0
+}
