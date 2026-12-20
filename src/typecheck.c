@@ -303,7 +303,8 @@ static void bone_type_reject_recursive_generics(BoneTypeChecker *checker) {
                 != BONE_AST_NONE)) {
             bone_type_error(checker, "BONE-TYPE-019",
                 checker->syntax->items[function].name,
-                "recursive generic or effect-polymorphic function calls are unsupported");
+                "a function with type parameters or an effect-row parameter cannot call "
+                "itself by name, directly or through functions it calls by name");
         }
     }
 

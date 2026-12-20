@@ -1213,7 +1213,7 @@ function reject_recursive_generics(c: inout Checker) -> () effects { pure } {
         if recursive && (parameter_count(c, routine) != 0 || has_effect_parameter(c, routine)) {
             c.source = c.entries[routine].declared.source
             report(inout c, name_span(c, routine).start, "BONE-TYPE-019",
-                "recursive generic or effect-polymorphic function calls are unsupported")
+                "a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name")
         }
     }
 }
