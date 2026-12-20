@@ -822,8 +822,10 @@ static void bone_boundary_rule_text(
     char places[160];
     bone_boundary_manifest_name(entry, manifest, sizeof(manifest));
     bone_boundary_places_text(entry, line, places, sizeof(places));
-    snprintf(out, size, "%s:%zu %s %s", manifest, line->line,
-        line->kind == BONE_BOUNDARY_CONFINE ? "confines to" : "denies in", places);
+    if (snprintf(out, size, "%s:%zu %s %s", manifest, line->line,
+            line->kind == BONE_BOUNDARY_CONFINE ? "confines to" : "denies in", places) < 0) {
+        out[0] = '\0';
+    }
 }
 
 typedef struct {
@@ -899,10 +901,12 @@ static bool bone_boundary_report(BoneBoundaryChecker *checker, const BoneHoldLis
             violation->unit = broken[at].unit;
             violation->line = broken[at].line;
             violation->code = 1;
-            snprintf(violation->message, sizeof(violation->message),
-                "%s %s holds capability %s, which %s",
-                bone_declaration_kind_word(checker->syntax->items[hold->item].kind), declaration,
-                written, rule);
+            if (snprintf(violation->message, sizeof(violation->message),
+                    "%s %s holds capability %s, which %s",
+                    bone_declaration_kind_word(checker->syntax->items[hold->item].kind), declaration,
+                    written, rule) < 0) {
+                violation->message[0] = '\0';
+            }
         }
     }
     const BoneTypeTable *types = checker->types;
@@ -939,11 +943,13 @@ static bool bone_boundary_report(BoneBoundaryChecker *checker, const BoneHoldLis
             violation->unit = broken.unit;
             violation->line = broken.line;
             violation->code = 2;
-            snprintf(violation->message, sizeof(violation->message),
-                "capability %s given as capability %s, which %s may hold, where %s:%zu %s %s %s %s",
-                written, interface, checker->files[file].module, manifest, line->line,
-                line->kind == BONE_BOUNDARY_CONFINE ? "confines" : "denies", written,
-                line->kind == BONE_BOUNDARY_CONFINE ? "to" : "in", places);
+            if (snprintf(violation->message, sizeof(violation->message),
+                    "capability %s given as capability %s, which %s may hold, where %s:%zu %s %s %s %s",
+                    written, interface, checker->files[file].module, manifest, line->line,
+                    line->kind == BONE_BOUNDARY_CONFINE ? "confines" : "denies", written,
+                    line->kind == BONE_BOUNDARY_CONFINE ? "to" : "in", places) < 0) {
+                violation->message[0] = '\0';
+            }
             break;
         }
     }

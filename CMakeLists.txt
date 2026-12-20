@@ -108,6 +108,7 @@ set(BONE_COMPILER_SOURCES
     src/ir_writes.c
     src/ir_text.c
     src/interpreter.c
+    src/value_walk.c
     src/interpreter_data.c
     src/lexer.c
     src/merge.c

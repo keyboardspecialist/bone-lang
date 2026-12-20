@@ -130,7 +130,7 @@ static wasm_trap_t *import_callback(void *env, wasmtime_caller_t *caller,
     (void)caller;
     ImportBinding *binding = env;
     static const char message[] = "bone host function failed";
-    int64_t small[8];
+    int64_t small[8] = {0};
     int64_t *values = argument_count <= 8 ? small
         : malloc(argument_count * sizeof(*values));
     if (values == NULL || result_count != 1) {
