@@ -1,0 +1,214 @@
+// What the effect checker rejects: a caller whose row leaves out an effect
+// of a call, of a panic or of an operation on a capability, inferred rows
+// included; rows written wrongly; static and missing authorities; and
+// guards that are not pure. Pure callers of private functions whose rows
+// are inferred show what the inferred rows contain.
+module programs.effects_rows.rejected
+
+// A panic in a pure function.
+function panic_bad() -> Int64 effects { pure } { panic "missing" }
+
+// Inferred rows reach a pure caller: through a recursive cycle, through a
+// helper, through a later declaration, through branches and arguments.
+function cycle_source() -> Int64 effects { panic } { return 1 }
+function cycle_left(value: Int64) -> Int64 decreases { value } { return cycle_right(value) }
+function cycle_right(value: Int64) -> Int64 decreases { value } {
+    return if value == 0 { cycle_source() } else { cycle_left(value - 1) }
+}
+function cycle_caller(value: Int64) -> Int64 effects { pure } { return cycle_left(value) }
+
+function helper_source() -> Int64 effects { panic } { return 1 }
+function helper_inferred() -> Int64 { return helper_source() }
+function helper_caller() -> Int64 effects { pure } { return helper_inferred() }
+
+function undeclared_read() -> Int64 effects { panic } { return 1 }
+function undeclared_missing() -> Int64 { return undeclared_read() }
+function undeclared_pure_caller() -> Int64 effects { pure } { return undeclared_read() }
+
+function forward_outer() -> Int64 { return forward_middle() }
+function forward_middle() -> Int64 { return forward_source() }
+function forward_source() -> Int64 effects { panic } { return 1 }
+function forward_observe() -> Int64 effects { pure } { return forward_outer() }
+
+function union_first() -> Int64 effects { panic } { return 1 }
+function union_second() -> Int64 effects { diverge } { return 2 }
+function union_add(left: Int64, right: Int64) -> Int64 effects { pure } { return left + right }
+function union_combined(flag: Bool) -> Int64 {
+    return if flag { union_add(union_first(), union_first()) } else { union_second() }
+}
+function union_observe(flag: Bool) -> Int64 effects { pure } { return union_combined(flag) }
+
+function mixed_inferred(value: Int64) -> Int64 decreases { value } {
+    return if value == 0 { 0 } else { mixed_declared(value - 1) }
+}
+function mixed_declared(value: Int64) -> Int64 effects { panic } decreases { value } {
+    return if value == 0 { 0 } else { mixed_inferred(value - 1) }
+}
+function mixed_observe() -> Int64 effects { pure } { return mixed_inferred(1) }
+
+// Rows written wrongly.
+function row_mixed() -> Int64 effects { pure, panic } { return 1 }
+function row_parameterized_pure() -> Int64 effects { pure<Value> } { return 1 }
+capability RowClock {
+    function now() -> Int64 effects { clock.read<Self>, clock.read<Self> }
+}
+
+// Authority: a static one, a name that is no parameter of the function.
+function database_read() -> Int64 effects { database.read<Primary> } { return 1 }
+function database_valid() -> Int64 effects { database.read<Primary> } { return database_read() }
+function database_wrong() -> Int64 effects { database.read<Secondary> } { return database_read() }
+function tag_source(tag: Int64) -> Int64 effects { database.read<tag> } { return tag }
+function tag_caller(actual: Int64) -> Int64 effects { database.read<tag> } {
+    return tag_source(actual)
+}
+// An operation's effect is on the capability it is called on, also through
+// an alias of the capability or of the operation.
+capability SubstitutionClock { function now() -> Int64 effects { clock.read<Self> } }
+function substitution_helper(clock: capability SubstitutionClock) -> Int64
+effects { clock.read<clock> } { return clock.now() }
+function substitution_wrong(actual: capability SubstitutionClock, other: capability SubstitutionClock) -> Int64
+effects { clock.read<other> } { let alias = actual
+return substitution_helper(alias) }
+
+capability MissingClock {
+    function now() -> Int64 effects { clock.read<Self> }
+}
+function missing_pure(clock: capability MissingClock) -> Int64 effects { pure } {
+    return clock.now()
+}
+function missing_wrong(clock: capability MissingClock, other: capability MissingClock) -> Int64
+effects { clock.read<other> } { return clock.now() }
+function missing_bound_wrong(clock: capability MissingClock, other: capability MissingClock) -> Int64
+effects { clock.read<other> } { let operation = clock.now
+return operation() }
+
+// A function value bound to a local performs the function's effects.
+function alias_read() -> Int64 effects { panic } { return 1 }
+function alias_pure_value() -> Int64 effects { pure } { return 1 }
+function alias_bad() -> Int64 effects { pure } {
+    let callable = alias_read
+    return callable()
+}
+function alias_valid() -> Int64 effects { pure } {
+    let callable = alias_pure_value
+    return callable()
+}
+function alias_inferred() -> Int64 {
+    let callable = alias_read
+    return callable()
+}
+function alias_observe() -> Int64 effects { pure } { return alias_inferred() }
+
+// A capability chosen from two parameters charges both; a row that names
+// one of them leaves out the other.
+capability MixedRestricted {
+    function now() -> Int64 effects { clock.read<Self> }
+}
+capability MixedClock {
+    function now() -> Int64 effects { clock.read<Self> }
+    function restrict() -> capability MixedRestricted
+    authority { result derives_from Self } effects { pure }
+}
+function mixed_helper(clock: capability MixedClock) -> Int64
+effects { clock.read<clock>, clock.observe<clock> } { return clock.now() }
+function mixed_explicit(
+    flag: Bool, first: capability MixedClock, second: capability MixedClock,
+) -> Int64 effects {
+    clock.read<first>, clock.read<second>
+    clock.observe<first>, clock.observe<second>
+} { return mixed_helper(if flag { first } else { second }) }
+function mixed_omitted(
+    flag: Bool, first: capability MixedClock, second: capability MixedClock,
+) -> Int64 effects { clock.read<first>, clock.observe<first> } {
+    return mixed_helper(match flag { true => first, false => second })
+}
+function mixed_wrapped(
+    flag: Bool, first: capability MixedClock, second: capability MixedClock,
+) -> Int64 {
+    let restricted = (if flag { first } else { second }).restrict()
+    return restricted.now()
+}
+function mixed_wrapped_observe(
+    flag: Bool, first: capability MixedClock, second: capability MixedClock,
+) -> Int64 effects { clock.read<first> } { return mixed_wrapped(flag, first, second) }
+
+// Calling a callback performs the effects of its type.
+function higher_missing(
+    callback: function(Int64) -> Int64 effects { panic },
+) -> Int64 effects { pure } { return callback(1) }
+function higher_source(value: Int64) -> Int64 effects { panic } { return value }
+function higher_apply(
+    value: Int64,
+    callback: function(Int64) -> Int64 effects { panic },
+) -> Int64 { return callback(value) }
+function higher_observe() -> Int64 effects { pure } { return higher_apply(1, higher_source) }
+
+// The body of a derived capability's operation is checked against its row.
+capability FileSystem {
+    function read(path: Text) -> Text effects { filesystem.read<Self> }
+}
+capability ReadFileSystem from source: capability FileSystem {
+    function read(path: Text) -> Text effects { pure } {
+        return source.read(path)
+    }
+}
+
+// A trait method call performs the method's effects.
+trait Load { function load(self: Self) -> Text effects { panic } }
+implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return "ok" } }
+function trait_bad(value: Int64) -> Text effects { pure } { return value.load() }
+
+// A loop's condition and body, assignments, compound assignments and tuple
+// elements.
+function loop_condition() -> Bool effects { panic } { return true }
+function loop_step() -> () effects { diverge } { () }
+function loop_bad() -> () effects { pure } { while loop_condition() { loop_step()
+break } }
+function assign_source() -> Int64 effects { panic } { return 2 }
+function assign_bad() -> Int64 effects { pure } { var value = 1
+value = assign_source()
+return value }
+function compound_bad() -> Int64 effects { pure } { var value = 1
+value += assign_source()
+return value }
+function tuple_bad() -> (Int64, Bool) effects { pure } { return (assign_source(), true) }
+
+// A guard may not call an effectful function or assign; that is a contract
+// error, not an undeclared effect.
+function guard_noisy() -> Bool effects { panic } { return true }
+function guard_impure(value: Bool) -> Int64 effects { pure } { return match value {
+ true if guard_noisy() => 1, true => 2, false => 0 } }
+function guard_mutating(value: Bool) -> Int64 effects { pure } { return match value {
+ true if { var flag = true
+flag = false
+flag } => 1, true => 2, false => 0 } }
+
+// Directory operations: writing needs filesystem.write on the directory,
+// also through a subdirectory; an implementation of ReadDirectory may not
+// write.
+function directory_save(target: borrow capability Directory) -> ()
+effects { filesystem.read<target>, fails<FileError> } {
+    try target.write_text("a.txt", "a")
+}
+function directory_save_below(target: borrow capability Directory) -> ()
+effects { filesystem.read<target>, fails<FileError> } {
+    let inner = try target.subdirectory("x")
+    try inner.write_text("a.txt", "a")
+}
+capability Fixed: ReadDirectory {
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, filesystem.write<Self>, fails<FileError> } { return "" }
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> } { return [] }
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> } { return [] }
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> } { return Option.none }
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> } { return false }
+    function subdirectory(path: Text) -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> } {
+        fail FileError.denied(path)
+    }
+}
