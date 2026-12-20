@@ -751,12 +751,14 @@ bool bone_format_source(
     bone_diagnostics_init(&validation_diagnostics);
     bone_formatted_init(&second);
 
-    if (memchr(source->text, '\0', source->length) != NULL) {
-        bone_format_add_error(
-            diagnostics,
-            "BONE-FMT-002",
-            "formatter input contains an embedded NUL byte"
-        );
+    /* Loading a package rejects a NUL byte, and the lexer does not report
+       one in a comment or literal, so a caller that bypasses loading is
+       told of the first one here, as BONE-LEX-001. */
+    const char *nul = memchr(source->text, '\0', source->length);
+    if (nul != NULL) {
+        size_t at = (size_t)(nul - source->text);
+        bone_diagnostics_add(diagnostics, "BONE-LEX-001", BONE_SEVERITY_ERROR,
+            (BoneSpan){.start = at, .end = at + 1}, "invalid source byte 0x00");
         goto cleanup;
     }
 

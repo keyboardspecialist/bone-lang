@@ -32,7 +32,6 @@ typedef struct {
     size_t binding_capacity;
     size_t scope_depth;
     size_t traversal_depth;
-    size_t loop_depth;
     BoneDefId current_definition;
     BoneDefId refinement_self_definition;
     /* Resolving the error of a `fails` guard line, for the wording of an
@@ -1047,7 +1046,6 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
         const BoneStatement *statement = &resolver->syntax->statements[statement_id];
         if (statement->kind == BONE_STATEMENT_LOOP
             || statement->kind == BONE_STATEMENT_WHILE) {
-            ++resolver->loop_depth;
             BoneLoopInvariantId invariant
                 = statement->as.loop_statement.first_invariant;
             while (invariant != BONE_AST_NONE) {
@@ -1070,20 +1068,9 @@ static void bone_resolver_block(BoneResolver *resolver, const BoneExpr *block) {
             bone_resolver_expression(resolver, statement->as.loop_statement.body);
             resolver->binding_count = condition_mark;
             --resolver->scope_depth;
-            --resolver->loop_depth;
         } else if (statement->kind == BONE_STATEMENT_BREAK
             || statement->kind == BONE_STATEMENT_CONTINUE) {
-            if (resolver->loop_depth == 0) {
-                bone_diagnostics_add(
-                    resolver->diagnostics,
-                    "BONE-RESOLVE-012",
-                    BONE_SEVERITY_ERROR,
-                    statement->span,
-                    statement->kind == BONE_STATEMENT_BREAK
-                        ? "break is only valid inside a loop"
-                        : "continue is only valid inside a loop"
-                );
-            }
+            /* Names nothing; one outside a loop is a syntax error. */
         } else if (statement->kind == BONE_STATEMENT_LET
             || statement->kind == BONE_STATEMENT_VAR) {
             bone_resolver_expression(resolver, statement->as.let_statement.value);
@@ -1144,18 +1131,15 @@ static void bone_resolver_lambda(BoneResolver *resolver, size_t item) {
     const BoneSyntaxItem *lambda = &resolver->syntax->items[item];
     BoneDefId outer_definition = resolver->current_definition;
     BoneDefId outer_self = resolver->refinement_self_definition;
-    size_t outer_loops = resolver->loop_depth;
     size_t binding_mark = resolver->binding_count;
     resolver->lambdas[resolver->lambda_depth++] = (BoneLambdaScope){item, binding_mark};
     resolver->current_definition = item;
     resolver->refinement_self_definition = BONE_AST_NONE;
-    resolver->loop_depth = 0;
     ++resolver->scope_depth;
     bone_resolver_bind_parameters(resolver, lambda->first_parameter);
     bone_resolver_expression(resolver, lambda->body);
     --resolver->scope_depth;
     resolver->binding_count = binding_mark;
-    resolver->loop_depth = outer_loops;
     resolver->refinement_self_definition = outer_self;
     resolver->current_definition = outer_definition;
     --resolver->lambda_depth;
@@ -1289,13 +1273,7 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
             size_t binding_mark = resolver->binding_count;
             ++resolver->scope_depth;
             bone_resolver_pattern_bindings(resolver, expression->as.iteration.pattern);
-            /* `break` and `continue` belong to a `for` loop; a quantifier
-               has none, whatever loop it is written in. */
-            size_t outer_loops = resolver->loop_depth;
-            resolver->loop_depth = expression->as.iteration.kind == BONE_ITERATION_FOR
-                ? outer_loops + 1 : 0;
             bone_resolver_expression(resolver, expression->as.iteration.body);
-            resolver->loop_depth = outer_loops;
             resolver->binding_count = binding_mark;
             --resolver->scope_depth;
             break;

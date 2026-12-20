@@ -1,6 +1,6 @@
 # Design: what the specification leaves open before B is the only front end
 
-Status: decided by the owner on 2026-12-20: every recommendation accepted, the variant constructor as a value made an error (section 6) included. Landed after stage 2; the items marked for stage 6 (ownership, follow-on type errors) wait for it.
+Status: decided by the owner on 2026-12-20: every recommendation accepted, the variant constructor as a value made an error (section 6) included. Landed on 2026-12-20, after stage 2: the specification states the rules of sections 3.1 to 3.4, 3.6, 4, 5 and 6; both front ends, the recordings and the corpus follow them; B's back end runs generic refined types (7); and the code table (8) lists every code, the runtime codes included. Two follow-ups landed with them: a syntax-error region begins only at a declaration word in column 1 (decided by the owner on 2026-12-20), and `BONE-FMT-002` and the `break` case of `BONE-RESOLVE-012`, which nothing reached, are gone. The items marked for stage 6 (ownership, follow-on type errors) wait for it.
 
 Stage 1 of [retire-c-front-end.md](retire-c-front-end.md) recorded the C
 front end's diagnostics in `tests/verdicts/`, and the compiler in
