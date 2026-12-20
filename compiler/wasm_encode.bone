@@ -152,10 +152,12 @@ public function i32_load(code: inout Code, offset: Int64) -> () effects { pure }
 public function i64_load(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x29, 3, offset) }
 public function i32_load8_u(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x2D, 0, offset) }
 public function i64_load8_u(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x31, 0, offset) }
+public function i64_load32_u(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x35, 2, offset) }
 public function i32_store(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x36, 2, offset) }
 public function i64_store(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x37, 3, offset) }
 public function i32_store8(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x3A, 0, offset) }
 public function i64_store8(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x3C, 0, offset) }
+public function i64_store32(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x3E, 2, offset) }
 public function memory_size(code: inout Code) -> () effects { pure } { code.bytes += [0x3F, 0x00] }
 public function memory_grow(code: inout Code) -> () effects { pure } { code.bytes += [0x40, 0x00] }
 /// (destination, source, count), all i32.

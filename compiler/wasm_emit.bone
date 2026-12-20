@@ -1,6 +1,6 @@
 module wasm
 
-use ir.{CallableKind, DefinitionKind, Evidence, Ir, IrType, description, entry_parameters_written}
+use ir.{CallableKind, DefinitionKind, Evidence, Intrinsic, Ir, IrType, description, entry_parameters_written}
 use syntax.Span
 use wasm_encode.{
     Code,
@@ -60,8 +60,10 @@ public function code_require_fallback_returned() -> Int64 effects { pure } { ret
 public function code_require_violation() -> Int64 effects { pure } { return 18 }
 public function code_ensure_violation() -> Int64 effects { pure } { return 19 }
 public function code_refinement_violation() -> Int64 effects { pure } { return 20 }
+public function code_index_out_of_range() -> Int64 effects { pure } { return 24 }
 public function code_invariant_violation() -> Int64 effects { pure } { return 26 }
 public function code_decreases_violation() -> Int64 effects { pure } { return 27 }
+public function code_byte_out_of_range() -> Int64 effects { pure } { return 28 }
 
 /// Where static data begins in linear memory; the free-list heads of the
 /// allocator, one Int64 per size class, come first.
@@ -128,6 +130,30 @@ public enum Routine {
     is_boundary,
     matches_at,
     slice,
+    // Memory (wasm_emit_collections.bone).
+    copy,
+    own,
+    walk_push,
+    render_start,
+    render_grow,
+    // Building a failure's message at run time (wasm_emit_collections.bone).
+    render_byte,
+    render_text,
+    render_quoted,
+    render_digits,
+    render_int,
+    // Text, bytes and lists (wasm_emit_collections.bone).
+    text_to_int,
+    find,
+    utf8_valid,
+    index_failure,
+    list_slot,
+    bytes_index_failure,
+    bytes_at,
+    byte_check,
+    list_append,
+    list_concat,
+    text_hash,
 }
 
 /// A construct the back end cannot compile yet, and where it is.
@@ -155,8 +181,6 @@ public record Emitter {
     exports: List<Export>,
     routines: Map<Routine, Int64>,
     defined_routines: Map<Routine, ()>,
-    /// The checks of the refined values in an entry argument, by concrete type.
-    argument_checks: Map<Int64, Int64>,
     /// Static data, from static_base() on, and the address of each text in it.
     data: Bytes,
     texts: Map<Text, Int64>,
@@ -175,6 +199,15 @@ public record Emitter {
     /// What went wrong in the back end itself.
     internal: List<Text>,
     prelude_start: Int64,
+    /// The last uses of each callable's body analyzed so far.
+    moves: Map<Int64, Moves>,
+    /// The shape of each concrete type whose shape was asked for.
+    type_shapes: Map<Int64, Int64>,
+    /// The shared payload-free enum value `[tag]` of each tag, in static data.
+    tag_objects: Map<Int64, Int64>,
+    /// The helpers of each concrete type: equality, hashing, maps
+    /// (wasm_emit_types.bone).
+    helpers: TypeHelpers,
 }
 
 /// What building a module came to: its bytes, a reason the program cannot be
@@ -262,6 +295,10 @@ public function call_span_global(e: inout Emitter) -> Int64 effects { pure } { r
 public function heap_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.heap", i64()) }
 public function dead_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.dead", i64()) }
 public function freeing_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.freeing", i64()) }
+public function render_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.render", i64()) }
+public function walk_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk", i64()) }
+public function walk_top_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk.top", i64()) }
+public function walk_room_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk.room", i64()) }
 
 /// The global of a cycle a lambda is on: `bone.cycle.N.measured`,
 /// `.measure`, `.lambda` or `.base`.
@@ -346,8 +383,113 @@ public function slots_shape(e: inout Emitter, counted_slots: List<Bool>) -> Int6
     return if any { static_shape(inout e, words) } else { 0 }
 }
 
-/// The kind of a shape, its first word's low byte.
+/// The kind of a shape, its first word's low byte
+/// (`BoneWasmShapeKind`): a leaf (0) has no counted slots.
 public function shape_slots() -> Int64 effects { pure } { return 1 }
+public function shape_list() -> Int64 effects { pure } { return 2 }
+public function shape_map() -> Int64 effects { pure } { return 3 }
+public function shape_enum() -> Int64 effects { pure } { return 4 }
+
+/// The address of the shared immutable enum value `[tag]` of a variant
+/// without a payload, in static data with a header that is never counted.
+public function static_tag(e: inout Emitter, tag: Int64) -> Int64 effects { pure } {
+    if get(e.tag_objects, tag) is some(address) { return address }
+    little_endian(inout e.data, sticky())
+    let address = static_base() + length(e.data)
+    little_endian(inout e.data, tag)
+    e.tag_objects[tag] = address
+    return address
+}
+
+/// Whether the concrete type is the prelude's List, Map or Bytes.
+public function is_list(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } { return type_intrinsic(ir, e, ty) == Intrinsic.list }
+public function is_map(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } { return type_intrinsic(ir, e, ty) == Intrinsic.map }
+public function is_bytes(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } { return type_intrinsic(ir, e, ty) == Intrinsic.bytes }
+
+function type_intrinsic(ir: Ir, e: Emitter, ty: Int64) -> Intrinsic effects { pure } {
+    if e.types[ty] is nominal(definition, _) { return ir.definitions[definition].intrinsic }
+    return Intrinsic.none
+}
+
+/// The shape of the objects a value of the concrete type points to
+/// (`bone_wasm_shape`): 0 for a type whose values are not counted objects
+/// or have no counted slots.
+public function shape(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    return shape_at(ir, inout e, ty, type_depth())
+}
+
+function shape_at(ir: Ir, e: inout Emitter, ty: Int64, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
+    if get(e.type_shapes, ty) is some(known) { return known }
+    if depth <= 0 { return 0 }
+    let found = compute_shape(ir, inout e, ty, depth - 1)
+    e.type_shapes[ty] = found
+    return found
+}
+
+/// The shape of a record's fields, or of an enum variant's, whose first
+/// field is at slot first.
+function fields_shape(ir: Ir, e: inout Emitter, env: Env, fields: List<Int64>, first: Int64) -> Int64 effects { pure } {
+    var slots: List<Bool> = []
+    for _ in 0 .. first { slots += [false] }
+    for field in fields {
+        let declared = ir.fields[field]
+        let ty = concrete(ir, inout e, env, declared.ty, ir.definitions[declared.owner].span)
+        slots += [counted(ir, inout e, ty)]
+    }
+    return slots_shape(inout e, slots)
+}
+
+function compute_shape(ir: Ir, e: inout Emitter, ty: Int64, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
+    if !counted(ir, inout e, ty) || e.types[ty] is text || is_bytes(ir, e, ty) { return 0 }
+    match e.types[ty] {
+        nominal(definition, arguments) => {
+            let intrinsic = ir.definitions[definition].intrinsic
+            if intrinsic == Intrinsic.list {
+                let element = if counted(ir, inout e, arguments[0]) { 1 } else { 0 }
+                return static_shape(inout e, [shape_list() + shift_left(element, 8)])
+            }
+            if intrinsic == Intrinsic.map {
+                let keys = if counted(ir, inout e, arguments[0]) { 1 } else { 0 }
+                let values = if counted(ir, inout e, arguments[1]) { 1 } else { 0 }
+                return static_shape(inout e, [shape_map() + shift_left(keys, 8) + shift_left(values, 9)])
+            }
+            let declared = ir.definitions[definition]
+            let env = nominal_env(ir, e, ty)
+            return match declared.kind {
+                record_ => fields_shape(ir, inout e, env, declared.fields, 0)
+                enum_ => {
+                    var words = [shape_enum() + shift_left(length(declared.variants), 8)]
+                    var any = false
+                    for variant in declared.variants {
+                        let variant_shape = fields_shape(ir, inout e, env, ir.variants[variant].fields, 1)
+                        words += [variant_shape]
+                        if variant_shape != 0 { any = true }
+                    }
+                    if any { static_shape(inout e, words) } else { 0 }
+                }
+                distinct_ | refined_ => {
+                    let held = concrete(ir, inout e, env, declared.representation, declared.span)
+                    shape_at(ir, inout e, held, depth - 1)
+                }
+                // A capability's payload is a handle or a source capability;
+                // the emitter says which where it builds one.
+                _ => 0
+            }
+        }
+        // `[table index][bound receiver, or 0]`.
+        signature(_, _, _, _, _, _) => { return slots_shape(inout e, [false, true]) }
+        tuple(elements) => {
+            var slots: List<Bool> = []
+            for element in elements { slots += [counted(ir, inout e, element)] }
+            return slots_shape(inout e, slots)
+        }
+        _ => { return 0 }
+    }
+}
 
 // Units.
 
@@ -485,10 +627,10 @@ public function representation(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 eff
     return concrete(ir, inout e, env, declared.representation, declared.span)
 }
 
-/// Whether a value of the concrete type is a plain number, Int64, Bool, ()
-/// or Never, or a distinct or refined type over one: the values this part
-/// of the back end compiles.
-public function scalar(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+/// Whether a value of the concrete type is an Int64, a Bool, () or Never,
+/// or a distinct or refined type over one: a value that is the i64 itself
+/// rather than a reference to an object.
+public function held_in_i64(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
     var current = ty
     for _ in 0 .. type_depth() {
         match e.types[current] {
@@ -530,10 +672,11 @@ public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects {
 }
 
 /// Whether this part of the back end compiles values of the concrete type:
-/// Int64, Bool, (), Never, Text, the distinct and refined types over them,
-/// and capabilities.
+/// every type but a function type, and the distinct and refined types over
+/// one.
 public function supported_type(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
-    return scalar(ir, inout e, ty) || text_based(ir, inout e, ty) || capability_type(ir, e, ty)
+    let held = underlying(ir, inout e, ty)
+    return !(e.types[held] is signature(_, _, _, _, _, _))
 }
 
 /// What a value of the concrete type is, in the words of the specification,
@@ -568,24 +711,6 @@ public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { p
         text | tuple(_) | signature(_, _, _, _, _, _) | nominal(_, _) => true
         _ => false
     }
-}
-
-/// The refined definitions a value of the concrete type holds, the
-/// outermost first, when it is a scalar type: `Count` over `Positive` over
-/// Int64 holds those two.
-public function refined_layers(ir: Ir, e: inout Emitter, ty: Int64) -> List<Int64> effects { pure } {
-    var layers: List<Int64> = []
-    var current = ty
-    for _ in 0 .. type_depth() {
-        let nominal(definition, arguments) = e.types[current] else { return layers }
-        let underlying = representation(ir, inout e, current)
-        if underlying < 0 { return layers }
-        if ir.definitions[definition].kind == DefinitionKind.refined_ && length(arguments) == 0 {
-            layers += [definition]
-        }
-        current = underlying
-    }
-    return layers
 }
 
 // The module.
@@ -624,7 +749,6 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         exports = [],
         routines = [:],
         defined_routines = [:],
-        argument_checks = [:],
         data = [],
         texts = [:],
         shapes = [:],
@@ -634,6 +758,10 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         unsupported = [],
         internal = [],
         prelude_start = ir.prelude_start,
+        moves = [:],
+        type_shapes = [:],
+        tag_objects = [:],
+        helpers = no_type_helpers(),
     }
     // Static data begins with the free-list heads, all empty.
     for _ in 0 .. class_count() { little_endian(inout e.data, 0) }
@@ -695,13 +823,19 @@ public function build_module(ir: Ir) -> Built effects { pure } {
     prepare_entry(ir, inout e, entry, written)
     // The argument checks are all requested by now; they request the
     // checks of refined types, which the worklist writes with the rest.
-    let _ = define_argument_checks(ir, inout e)
+    let _ = define_type_helpers(ir, inout e)
     while e.next_unit < length(e.units) && e.next_unit < unit_limit() decreases { unit_limit() - e.next_unit } {
         let index = e.next_unit
         e.next_unit += 1
         emit_unit(ir, inout e, index)
+        // The helpers of types are written once the units requested so far
+        // are; they may request more.
+        if e.next_unit == length(e.units) {
+            let _ = define_type_helpers(ir, inout e)
+        }
     }
     if e.next_unit < length(e.units) { return Built.internal("the program needs more than " + to_text(unit_limit()) + " functions") }
+    define_walks(ir, inout e)
     define_runtime(ir, inout e)
     if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
     if length(e.internal) != 0 { return Built.internal(e.internal[0]) }
@@ -767,12 +901,7 @@ function prepare_entry(ir: Ir, e: inout Emitter, entry: Int64, written: List<Tex
         if capability_of(ir, local.ty) >= 0 { continue }
         let _ = argument_import(inout e)
         let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
-        if !scalar(ir, inout e, ty) && !text_based(ir, inout e, ty) {
-            var scratch = code()
-            let kind = value_kind(ir, inout e, ty)
-            unsupported(inout e, inout scratch, callable.span, "an entry argument that is " + kind)
-        } else if length(refined_layers(ir, inout e, ty)) != 0 {
-            let _ = argument_check(ir, inout e, ty)
+        if refinements_check(ir, inout e, ty) >= 0 {
             let _ = static_text(inout e, argument_prefix(position, local.name, written[index]))
             let _ = routine(ir, inout e, Routine.text_concat)
         }
@@ -790,46 +919,6 @@ function argument_prefix(position: Int64, parameter: Text, written: Text) -> Tex
 function argument_import(e: inout Emitter) -> Int64 effects { pure } {
     let type_index = values_type(inout e, 1)
     return import_function(inout e, "bone:argument", type_index)
-}
-
-/// The check of the refined values in an argument of a scalar type: (value)
-/// -> 0 when each holds, else the address of the text that says which
-/// type's predicate does not. The representation is checked before the
-/// value itself.
-function argument_check(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
-    if get(e.argument_checks, ty) is some(target) { return target }
-    let type_index = values_type(inout e, 1)
-    let target = reserve_function(inout e, type_index)
-    e.argument_checks[ty] = target
-    return target
-}
-
-/// Writes the argument checks requested so far; whether there were any.
-function define_argument_checks(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
-    var defined = false
-    for (ty, target) in e.argument_checks {
-        if length(e.functions[target].code.bytes) != 0 { continue }
-        defined = true
-        var written = code()
-        let layers = refined_layers(ir, inout e, ty)
-        var at = length(layers)
-        while at > 0 decreases { at } {
-            at -= 1
-            let definition = layers[at]
-            let check = refinement_function(ir, inout e, definition)
-            local_get(inout written, 0)
-            call(inout written, check)
-            i64_const(inout written, 0)
-            i64_ne(inout written)
-            if_(inout written, empty())
-            i64_const(inout written, static_text(inout e, "the predicate of " + ir.definitions[definition].name + " does not hold"))
-            return_(inout written)
-            end(inout written)
-        }
-        i64_const(inout written, 0)
-        define_function(inout e, target, 0, written)
-    }
-    return defined
 }
 
 /// The exported entry: starts from a clean heap, depth and failure state,
@@ -913,9 +1002,10 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
         let local = ir.locals[callable.parameters[index]]
         if capability_of(ir, local.ty) >= 0 { continue }
         let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
-        if length(refined_layers(ir, inout e, ty)) != 0 {
+        let check = refinements_check(ir, inout e, ty)
+        if check >= 0 {
             local_get(inout c, first + index)
-            call(inout c, argument_check(ir, inout e, ty))
+            call(inout c, check)
             local_set(inout c, found)
             local_get(inout c, found)
             i64_const(inout c, 0)

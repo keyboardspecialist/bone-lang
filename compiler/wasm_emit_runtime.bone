@@ -81,6 +81,15 @@ function routine_type(e: inout Emitter, wanted: Routine) -> Int64 effects { pure
         text_equal => function_type(inout e, [i64(), i64()], [i32()])
         matches_at | slice => function_type(inout e, [i64(), i64(), i64()], [i64()])
         add | sub | mul | div | rem => function_type(inout e, [i64(), i64(), i32(), i32()], [i64()])
+        copy | own => function_type(inout e, [i64(), i64()], [i64()])
+        walk_push => function_type(inout e, [i64(), i64(), i64(), i64()], [])
+        render_start | render_grow => function_type(inout e, [], [])
+        render_byte | render_text | render_quoted | render_digits | render_int => function_type(inout e, [i64()], [])
+        text_to_int | utf8_valid | text_hash => function_type(inout e, [i64()], [i64()])
+        byte_check => function_type(inout e, [i64(), i64(), i64()], [i64()])
+        find | list_slot | bytes_at => function_type(inout e, [i64(), i64(), i64(), i64()], [i64()])
+        list_append | list_concat => function_type(inout e, [i64(), i64(), i64()], [i64()])
+        index_failure | bytes_index_failure => function_type(inout e, [i64(), i64(), i64(), i64()], [])
         neg => function_type(inout e, [i64(), i32(), i32()], [i64()])
     }
 }
@@ -148,6 +157,7 @@ function define_routine(ir: Ir, e: inout Emitter, wanted: Routine, target: Int64
             | matches_at | slice => {
                 locals = define_data_routine(ir, inout e, inout c, wanted)
             }
+        _ => { locals = define_collection_routine(ir, inout e, inout c, wanted) }
     }
     define_function(inout e, target, locals, c)
 }
@@ -551,6 +561,14 @@ function define_reset(e: inout Emitter, c: inout Code) -> () effects { pure } {
     i32_const(inout c, 0)
     i32_const(inout c, 8 * class_count())
     memory_fill(inout c)
+    // The walk stack's frames were in the heap. The routines are defined
+    // once every unit and helper is, so walk_push is known to be used here.
+    if get(e.routines, Routine.walk_push) is some(_) {
+        for walk in [walk_global(inout e), walk_top_global(inout e), walk_room_global(inout e)] {
+            i64_const(inout c, 0)
+            global_set(inout c, walk)
+        }
+    }
 }
 
 /// (object) -> object, with one more reference counted to it.
