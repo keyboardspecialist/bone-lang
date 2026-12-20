@@ -1,0 +1,4 @@
+session_lambdas/parse_errors.bone:5:22: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+session_lambdas/parse_errors.bone:9:22: error[BONE-PARSE-033]: every parameter of a lambda has a type: write 'name: Type'; found identifier
+session_lambdas/parse_errors.bone:13:32: error[BONE-PARSE-033]: a lambda writes its result type: 'function(...) -> Type { ... }'; found {
+session_lambdas/parse_errors.bone:17:41: error[BONE-PARSE-033]: a lambda has no contract, authority or decreases clause: declare a named function for one; found requires

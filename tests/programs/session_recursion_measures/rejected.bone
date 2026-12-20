@@ -1,0 +1,62 @@
+module programs.session_recursion_measures.rejected
+
+// No measure.
+function count(n: Int64) -> Int64 effects { pure } {
+    if n <= 0 { return 0 }
+    return 1 + count(n - 1)
+}
+
+// Mutual recursion: every function on the cycle is reported.
+function ping(n: Int64) -> Int64 effects { pure } decreases { n } {
+    if n <= 0 { return 0 }
+    return pong(n - 1)
+}
+function pong(n: Int64) -> Int64 effects { pure } { return ping(n) }
+
+// Through a function value: the cycle is not visible as a direct call.
+function apply(f: function(Int64) -> Int64 effects { pure }, n: Int64) -> Int64
+effects { pure } { return f(n) }
+function count_through(n: Int64) -> Int64 effects { pure } {
+    if n <= 0 { return 0 }
+    return apply(count_through, n - 1)
+}
+
+// A call that passes something other than a part of the parameter.
+enum Chain { end, link(value: Int64, rest: Chain) }
+function sum(chain: Chain) -> Int64 effects { pure } {
+    return match chain {
+        end => 0
+        link(value, rest) => value + sum(rest) + sum(chain)
+    }
+}
+
+// A measure does not bound a call made by a contract.
+function outer(v: Int64) -> Bool effects { pure } decreases { v } {
+    if v == 9 { return inner(v - 1) }
+    return v > 0
+}
+function inner(v: Int64) -> Bool effects { pure } requires { outer(v) } decreases { v } { return true }
+
+// A recursive implementation method needs a measure like a function.
+trait Counter { function count(self: Self) -> Int64 effects { pure } }
+implementation Counter for Int64 {
+    function count(self: Self) -> Int64 effects { pure } {
+        if self <= 0 { return 0 }
+        let next = self - 1
+        return 1 + next.count()
+    }
+}
+
+// A call through an interface may run any capability's operation that
+// implements it: here a cycle through Down.step and count_steps.
+capability Step { function step(n: Int64) -> Int64 effects { pure } }
+capability Down: Step {
+    function step(n: Int64) -> Int64 effects { pure } {
+        if n <= 0 { return 0 }
+        let next = Down {}
+        return count_steps(next, n - 1)
+    }
+}
+function count_steps(stepper: borrow capability Step, n: Int64) -> Int64 effects { pure } {
+    return stepper.step(n) + 1
+}

@@ -1,0 +1,44 @@
+module programs.session_lambdas
+
+// Every type of a lambda is written, captures are read-only snapshots, and a
+// lambda's effects are inferred from its body unless written.
+function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 effects { E } {
+    return f(x)
+}
+function scaled(factor: Int64) -> function(Int64) -> Int64 effects { pure } effects { pure } {
+    return function(x: Int64) -> Int64 { x * factor }
+}
+function snapshot() -> Int64 effects { pure } {
+    var base = 1
+    let f = function(x: Int64) -> Int64 { x + base }
+    base = 100
+    return f(1)
+}
+test "captured" scaled(3)(2) == 6
+test "snapshot" snapshot() == 2
+test "through a callback" apply(function(x: Int64) -> Int64 { x + 1 }, 1) == 2
+test "prelude" fold(map([1, 2, 3], function(x: Int64) -> Int64 { x * x }), 0, function(sum: Int64, x: Int64) -> Int64 { sum + x }) == 14
+
+// A lambda written beside an `inout` argument captures the value from before
+// the call.
+function both<effects E>(x: inout Int64, f: function() -> Int64 effects E) -> Int64 effects { E } {
+    x = 10
+    return f()
+}
+function g() -> Int64 effects { pure } {
+    var x = 1
+    return both(inout x, function() -> Int64 { x }) * 100 + x
+}
+test "captured before the call" g() == 110
+
+// Recursion inside a lambda needs its function's measure.
+function count(n: Int64) -> Int64 effects { pure } decreases { n } {
+    if n <= 0 { return 0 }
+    return apply(function(m: Int64) -> Int64 { count(m - 1) + 1 }, n)
+}
+function twice(x: Int64) -> Int64 effects { pure } {
+    let inc = function(y: Int64) -> Int64 { y + 1 }
+    return apply(inc, apply(function(y: Int64) -> Int64 { apply(inc, y) }, x))
+}
+test "measured" count(5) == 5
+test "nested callbacks" twice(1) == 3

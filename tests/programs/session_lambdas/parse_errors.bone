@@ -1,0 +1,19 @@
+module programs.session_lambdas.parse_errors
+
+// No name, typed parameters, a written result, no contracts.
+function named() -> Int64 effects { pure } {
+    let g = function named(x: Int64) -> Int64 { x }
+    return 0
+}
+function untyped() -> Int64 effects { pure } {
+    let g = function(x) -> Int64 { x }
+    return 0
+}
+function no_result() -> Int64 effects { pure } {
+    let g = function(x: Int64) { x }
+    return 0
+}
+function contract() -> Int64 effects { pure } {
+    let g = function(x: Int64) -> Int64 requires { x > 0 } { x }
+    return 0
+}

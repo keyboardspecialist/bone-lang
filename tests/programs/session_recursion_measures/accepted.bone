@@ -1,0 +1,33 @@
+module programs.session_recursion_measures
+
+// A recursive function needs a measure unless it declares diverge or recurses
+// only on parts of a parameter.
+function count(n: Int64) -> Int64 effects { pure } decreases { n } {
+    if n <= 0 { return 0 }
+    return 1 + count(n - 1)
+}
+function spin(n: Int64) -> Int64 effects { diverge } {
+    if n <= 0 { return 0 }
+    return spin(n - 1)
+}
+enum Chain { end, link(value: Int64, rest: Chain) }
+function sum(chain: Chain) -> Int64 effects { pure } {
+    return match chain {
+        end => 0
+        link(value, rest) => value + sum(rest)
+    }
+}
+test "measured" count(5) == 5
+test "diverging" spin(5) == 0
+test "structural" sum(Chain.link(2, Chain.link(3, Chain.end))) == 5
+
+// A recursive implementation method with a measure.
+trait Counter { function count(self: Self) -> Int64 effects { pure } }
+implementation Counter for Int64 {
+    function count(self: Self) -> Int64 effects { pure } decreases { self } {
+        if self <= 0 { return 0 }
+        let next = self - 1
+        return 1 + next.count()
+    }
+}
+test "method measure" 5.count() == 5

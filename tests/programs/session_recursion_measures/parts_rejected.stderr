@@ -1,0 +1,9 @@
+session_recursion_measures/parts_rejected.bone:8:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:14:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:21:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:27:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:34:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:44:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:56:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:63:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/parts_rejected.bone:73:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
