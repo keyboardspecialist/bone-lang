@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* `-O` names an optimizer, and there is none yet. */
 static bool refuse_optimize(int argc, char **argv) {
@@ -1009,156 +1010,204 @@ static BoneWasmCliProgram *open_compiler(const char **reason) {
     return compiler;
 }
 
-/* Appends count copies of piece to text, which has room. */
-static void append(char *text, const char *piece, size_t count) {
-    for (size_t index = 0; index < count; ++index) strcat(text, piece);
+/*
+ * The path below `/` that path names, as valid_path requires: path, from the
+ * working directory unless it is absolute, with `.` and the components `..`
+ * cancels left out, without its leading `/`, as the embedded compiler reads
+ * it with `/` granted as its source. A `..` above `/` is left out, as `/..`
+ * is `/`. NULL when the working directory is unknown or memory runs out.
+ */
+static char *rooted_path(const char *path) {
+    char *joined = NULL;
+    if (path[0] == '/') {
+        joined = strdup(path);
+    } else {
+        size_t size = 256;
+        char *working = NULL;
+        for (;;) {
+            char *grown = realloc(working, size);
+            if (grown == NULL) break;
+            working = grown;
+            if (getcwd(working, size) != NULL) break;
+            if (errno != ERANGE || size > ((size_t)1 << 20)) {
+                free(working);
+                return NULL;
+            }
+            size *= 2;
+        }
+        if (working == NULL) return NULL;
+        joined = malloc(strlen(working) + strlen(path) + 2);
+        if (joined != NULL) {
+            strcpy(joined, working);
+            strcat(joined, "/");
+            strcat(joined, path);
+        }
+        free(working);
+    }
+    if (joined == NULL) return NULL;
+    /* Components are copied left to right into the same buffer. */
+    size_t length = 0;
+    const char *cursor = joined;
+    while (*cursor != '\0') {
+        while (*cursor == '/') ++cursor;
+        const char *end = cursor;
+        while (*end != '\0' && *end != '/') ++end;
+        size_t size = (size_t)(end - cursor);
+        if (size == 0 || (size == 1 && cursor[0] == '.')) {
+            cursor = end;
+            continue;
+        }
+        if (size == 2 && cursor[0] == '.' && cursor[1] == '.') {
+            while (length != 0 && joined[length - 1] != '/') --length;
+            if (length != 0) --length;
+            cursor = end;
+            continue;
+        }
+        if (length != 0) joined[length++] = '/';
+        memmove(joined + length, cursor, size);
+        length += size;
+        cursor = end;
+    }
+    joined[length] = '\0';
+    return joined;
 }
 
-/*
- * Where the compiler reads path from, as valid_path requires: a directory to
- * grant as its source, path below it, and the prefix that names that
- * directory in the module, so it names files as path does. A path from the
- * working directory is read there, one that leads up out of it from as far
- * up, and an absolute path from `/`. False when memory runs out.
- */
-static bool place_source(const char *path, char **root, char **relative, char **prefix) {
-    char *absolute = NULL;
-    size_t length = strlen(path);
-    *root = NULL;
-    *relative = NULL;
-    *prefix = NULL;
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        const char *from = absolute != NULL ? absolute : path;
-        bool rooted = from[0] == '/';
-        char *components = strdup(from);
-        char **kept = calloc(strlen(from) / 2 + 2, sizeof(*kept));
-        if (components == NULL || kept == NULL) {
-            free(components);
-            free(kept);
-            free(absolute);
+/* A copy of the bytes from start to end. */
+static char *copy_text(const char *start, const char *end) {
+    char *copy = malloc((size_t)(end - start) + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, start, (size_t)(end - start));
+    copy[end - start] = '\0';
+    return copy;
+}
+
+/* text with the escapes of a line of tests (`\\`, `\t`, `\n`) undone, in place. */
+static void unescape_field(char *text) {
+    char *to = text;
+    for (const char *from = text; *from != '\0'; ++from) {
+        if (*from == '\\' && from[1] != '\0') {
+            ++from;
+            *to++ = *from == 't' ? '\t' : *from == 'n' ? '\n' : *from;
+        } else {
+            *to++ = *from;
+        }
+    }
+    *to = '\0';
+}
+
+/* Reads the lines `OFFSET\tPATH\tLABEL` of the tests section from at; false
+   when they are malformed or memory runs out. */
+static bool read_tests(const char *at, size_t count, BoneWasmCliCompiled *compiled) {
+    compiled->tests = calloc(count + 1, sizeof(*compiled->tests));
+    if (compiled->tests == NULL) return false;
+    for (size_t index = 0; index < count; ++index) {
+        const char *end = strchr(at, '\n');
+        if (end == NULL) return false;
+        char *line = copy_text(at, end);
+        if (line == NULL) return false;
+        at = end + 1;
+        char *path = strchr(line, '\t');
+        char *label = path == NULL ? NULL : strchr(path + 1, '\t');
+        char *digits_end = NULL;
+        unsigned long long offset = strtoull(line, &digits_end, 10);
+        if (label == NULL || digits_end != path) {
+            free(line);
             return false;
         }
-        size_t count = 0;
-        size_t up = 0;
-        char *rest = NULL;
-        for (char *component = strtok_r(components, "/", &rest); component != NULL;
-            component = strtok_r(NULL, "/", &rest)) {
-            if (strcmp(component, ".") == 0) continue;
-            if (strcmp(component, "..") != 0) kept[count++] = component;
-            else if (count != 0) --count;
-            else if (!rooted) ++up;
+        *path++ = '\0';
+        *label++ = '\0';
+        unescape_field(path);
+        unescape_field(label);
+        BoneWasmCliTest *test = &compiled->tests[compiled->test_count];
+        test->offset = (size_t)offset;
+        test->path = strdup(path);
+        test->label = strdup(label);
+        free(line);
+        if (test->path == NULL || test->label == NULL) {
+            free(test->path);
+            free(test->label);
+            return false;
         }
-        if (count != 0) {
-            *relative = calloc(strlen(from) + 1, 1);
-            *root = calloc(3 * up + 2, 1);
-            *prefix = calloc(3 * up + 2, 1);
-            if (*relative != NULL && *root != NULL && *prefix != NULL) {
-                for (size_t index = 0; index < count; ++index) {
-                    if (index != 0) strcat(*relative, "/");
-                    strcat(*relative, kept[index]);
-                }
-                if (rooted) {
-                    strcpy(*root, "/");
-                    strcpy(*prefix, "/");
-                } else if (up == 0) {
-                    strcpy(*root, ".");
-                } else {
-                    append(*root, "../", up);
-                    (*root)[strlen(*root) - 1] = '\0';
-                    append(*prefix, "../", up);
-                }
-            }
-            free(components);
-            free(kept);
-            free(absolute);
-            return *relative != NULL && *root != NULL && *prefix != NULL;
-        }
-        free(components);
-        free(kept);
-        /* "." or "..": the directory it names, from `/`. */
-        if (absolute != NULL || length == 0) break;
-        absolute = realpath(path, NULL);
-        if (absolute == NULL) break;
+        ++compiled->test_count;
     }
-    free(absolute);
-    *relative = strdup(path);
-    *root = strdup(".");
-    *prefix = strdup("");
-    return *relative != NULL && *root != NULL && *prefix != NULL;
+    return true;
 }
 
-/* The line of report after the first, and those after it up to count. */
-static char *report_lines(const char *report, size_t count) {
-    const char *start = strchr(report, '\n');
-    start = start == NULL ? report + strlen(report) : start + 1;
-    const char *end = start;
-    for (size_t index = 0; index < count && *end != '\0'; ++index) {
-        const char *stop = strchr(end, '\n');
-        end = stop == NULL ? end + strlen(end) : stop + 1;
+void bone_wasm_cli_compiled_free(BoneWasmCliCompiled *compiled) {
+    free(compiled->text);
+    free(compiled->code);
+    free(compiled->module);
+    bone_wasm_cli_program_free(compiled->program);
+    for (size_t index = 0; index < compiled->test_count; ++index) {
+        free(compiled->tests[index].path);
+        free(compiled->tests[index].label);
     }
-    size_t length = (size_t)(end - start);
-    while (length != 0 && start[length - 1] == '\n') --length;
-    char *lines = malloc(length + 1);
-    if (lines == NULL) return NULL;
-    memcpy(lines, start, length);
-    lines[length] = '\0';
-    for (char *at = lines; (at = strchr(at, '\n')) != NULL;) *at = ';';
-    return lines;
+    free(compiled->tests);
+    memset(compiled, 0, sizeof(*compiled));
+}
+
+/* Says why the compiler did not compile the program: failure is a static
+   string, detail an optional one. */
+static void compile_failed(BoneWasmCliCompiled *compiled, const char *failure, const char *detail) {
+    compiled->verdict = BONE_WASM_CLI_FAILED;
+    size_t length = strlen(failure) + (detail == NULL ? 0 : strlen(detail) + 2) + 1;
+    compiled->text = malloc(length);
+    if (compiled->text == NULL) return;
+    (void)snprintf(compiled->text, length, "%s%s%s", failure, detail == NULL ? "" : ": ",
+        detail == NULL ? "" : detail);
 }
 
 /*
- * Builds the program at path with the embedded compiler, as `--build`
- * (`--build-tests` with tests) in compiler/wasm_build.bone, in memory: the
- * sources are read from a directory (place_source), the prelude and the
- * module are in memory. On failure says why on stderr, after what, and
- * returns NULL.
+ * Runs the embedded compiler on the program at path, in memory: `/` is
+ * granted as its source (rooted_path), the prelude and the module are in
+ * memory, and the compiler names the files as path does (`--shown`). See
+ * compiler/report.bone and compiler/wasm_build.bone for what it prints.
  */
-static uint8_t *build_in_compiler(const char *path, bool tests, const char *what,
-    size_t *length) {
+void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool json,
+    BoneWasmCliCompiled *compiled) {
+    memset(compiled, 0, sizeof(*compiled));
+    if (path[0] == '\0') {
+        /* A path names no file, as the C library says of it. */
+        compiled->verdict = BONE_WASM_CLI_LOAD;
+        compiled->text = strdup("cannot inspect '': No such file or directory");
+        if (compiled->text == NULL) compile_failed(compiled, "out of memory", NULL);
+        return;
+    }
     const char *reason = NULL;
     BoneWasmCliProgram *compiler = open_compiler(&reason);
     if (compiler == NULL) {
-        fprintf(stderr, "bone: %s: %s\n", what, reason);
-        return NULL;
+        compile_failed(compiled, "the compiler cannot be opened", reason);
+        return;
     }
-    char *root = NULL;
-    char *relative = NULL;
-    char *prefix = NULL;
-    char *argument = NULL;
-    char *module_name = NULL;
+    char *relative = rooted_path(path);
+    char *shown = malloc(strlen(path) + sizeof("--shown="));
+    char *module_name = relative == NULL ? NULL : malloc(strlen(relative) + sizeof(".wasm"));
     Report report = {0};
     BoneHostFiles *files = bone_host_files_create();
-    bool ready = files != NULL && place_source(path, &root, &relative, &prefix);
+    reason = "out of memory";
+    bool ready = relative != NULL && shown != NULL && module_name != NULL && files != NULL;
     if (ready) {
-        argument = malloc(strlen(prefix) + sizeof("--prefix="));
-        module_name = malloc(strlen(relative) + sizeof(".wasm"));
-        ready = argument != NULL && module_name != NULL;
-    }
-    if (ready) {
-        strcpy(argument, "--prefix=");
-        strcat(argument, prefix);
+        strcpy(shown, "--shown=");
+        strcat(shown, path);
         strcpy(module_name, relative);
         for (char *at = module_name; *at != '\0'; ++at) {
             if (*at == '/') *at = '_';
         }
         strcat(module_name, ".wasm");
     }
-    reason = "out of memory";
     /* The compiler's entry: main(source, prelude, out, console, errors, paths). */
     const char *const prelude_path[] = {"prelude.bone"};
     const uint8_t *const prelude_bytes[] = {(const uint8_t *)bone_prelude_source};
     const size_t prelude_length[] = {bone_prelude_source_length};
-    if (ready && (!bone_host_files_open_followed_root(files, 1, "ReadDirectory", root, &reason)
+    if (ready && (!bone_host_files_open_followed_root(files, 1, "ReadDirectory", "/", &reason)
             || !bone_host_files_memory_root(files, 2, "ReadDirectory", prelude_path,
                 prelude_bytes, prelude_length, 1, &reason)
             || !bone_host_files_memory_root(files, 3, "Directory", NULL, NULL, NULL, 0,
                 &reason))) {
         ready = false;
     }
-    uint8_t *bytes = NULL;
     if (!ready) {
-        fprintf(stderr, "bone: %s: cannot grant the compiler its sources at '%s': %s\n", what,
-            root == NULL ? path : root, reason);
+        compile_failed(compiled, "the compiler cannot be granted its sources", reason);
     } else {
         BoneWasmCliHost host = {
             .console_write = report_write,
@@ -1166,88 +1215,121 @@ static uint8_t *build_in_compiler(const char *path, bool tests, const char *what
             .context = &report,
             .files = files,
         };
-        const char *arguments[3] = {tests ? "--build-tests" : "--build", argument, relative};
+        const char *arguments[4] = {
+            mode == BONE_WASM_CLI_CHECK ? "--check"
+                : mode == BONE_WASM_CLI_TESTS ? "--build-tests" : "--build",
+            shown,
+        };
+        size_t count = 2;
+        if (json) arguments[count++] = "--json";
+        arguments[count++] = relative;
         BoneInterpreterResult result;
         bool returned = false;
         char error[512] = "";
-        BoneArgumentsOutcome bound = bone_wasm_cli_run_entrypoint(compiler, &host,
-            prefix[0] == '\0' ? (const char *const[]){arguments[0], relative} : arguments,
-            prefix[0] == '\0' ? 2 : 3, NULL, &result, &returned, error, sizeof(error));
+        BoneArgumentsOutcome bound = bone_wasm_cli_run_entrypoint(compiler, &host, arguments,
+            count, NULL, &result, &returned, error, sizeof(error));
         const char *line = report.bytes == NULL ? "" : report.bytes;
         size_t heading = strlen("@@ ") + strlen(relative) + 1;
-        size_t count = 0;
+        const char *after = strchr(line, '\n');
+        char kind[16] = "";
+        size_t lines = 0;
         if (bound != BONE_ARGUMENTS_BOUND) {
-            fprintf(stderr, "bone: %s: the compiler cannot be run: %s\n", what, error);
+            compile_failed(compiled, "the compiler cannot be run", error);
         } else if (!returned) {
-            fprintf(stderr, "bone: %s: the compiler failed: %s\n", what,
-                result.diagnostic.message == NULL ? "" : result.diagnostic.message);
+            compile_failed(compiled, "the compiler failed", result.diagnostic.message);
         } else if (result.value.as.integer != 0) {
-            fprintf(stderr, "bone: %s: the compiler failed with exit status %lld\n", what,
-                (long long)result.value.as.integer);
-        } else if (strlen(line) < heading || strncmp(line + 3, relative, heading - 4) != 0) {
-            fprintf(stderr, "bone: %s: the compiler reported nothing on '%s'\n", what, path);
-        } else if (strncmp(line + heading, "built ", 6) == 0) {
-            const uint8_t *built = NULL;
-            if (!bone_host_files_memory_file(files, 3, module_name, &built, length)) {
-                fprintf(stderr, "bone: %s: the compiler wrote no module\n", what);
-            } else if ((bytes = malloc(*length == 0 ? 1 : *length)) == NULL) {
-                fprintf(stderr, "bone: %s: out of memory\n", what);
-            } else {
-                memcpy(bytes, built, *length);
-            }
-        } else if (sscanf(line + heading, "rejected %zu", &count) == 1
-            || sscanf(line + heading, "unsupported %zu", &count) == 1) {
-            char *lines = report_lines(line, count);
-            bool unsupported = line[heading] == 'u';
-            fprintf(stderr, "bone: %s: %s%s\n", what,
-                unsupported ? "the WebAssembly back end does not support this yet: " : "",
-                lines == NULL ? "out of memory" : lines);
-            free(lines);
+            compile_failed(compiled, "the compiler failed with an exit status", NULL);
+        } else if (strlen(line) < heading || strncmp(line, "@@ ", 3) != 0
+            || strncmp(line + 3, relative, heading - 4) != 0 || line[heading - 1] != ' '
+            || after == NULL || sscanf(line + heading, "%15s %zu", kind, &lines) != 2) {
+            compile_failed(compiled, "the compiler reported nothing on the program", NULL);
         } else {
-            fprintf(stderr, "bone: %s: the compiler reported: %s", what, line);
+            const char *body = after + 1;
+            /* The lines of the section, to the next section or the end. */
+            const char *body_end = body;
+            for (size_t index = 0; index < lines && *body_end != '\0'; ++index) {
+                const char *stop = strchr(body_end, '\n');
+                body_end = stop == NULL ? body_end + strlen(body_end) : stop + 1;
+            }
+            if (strcmp(kind, "built") == 0) {
+                compiled->verdict = BONE_WASM_CLI_BUILT;
+                const uint8_t *built = NULL;
+                size_t built_length = 0;
+                size_t tests = 0;
+                if (!bone_host_files_memory_file(files, 3, module_name, &built, &built_length)) {
+                    compile_failed(compiled, "the compiler wrote no module", NULL);
+                } else if ((compiled->module = malloc(built_length == 0 ? 1 : built_length))
+                    == NULL) {
+                    compile_failed(compiled, "out of memory", NULL);
+                } else {
+                    memcpy(compiled->module, built, built_length);
+                    compiled->module_length = built_length;
+                }
+                if (compiled->verdict == BONE_WASM_CLI_BUILT && mode == BONE_WASM_CLI_TESTS) {
+                    const char *section = strchr(body, '\n');
+                    if (strncmp(body, line, heading) != 0 || section == NULL
+                        || sscanf(body + heading, "tests %zu", &tests) != 1
+                        || !read_tests(section + 1, tests, compiled)) {
+                        compile_failed(compiled, "the compiler did not list the tests", NULL);
+                    }
+                }
+                if (compiled->verdict == BONE_WASM_CLI_BUILT && mode != BONE_WASM_CLI_BUILD) {
+                    reason = open_bytes(compiled->module, compiled->module_length,
+                        mode == BONE_WASM_CLI_TESTS, &compiled->program);
+                    if (reason != NULL) {
+                        compile_failed(compiled, "the module cannot be opened", reason);
+                    } else {
+                        /* The program owns the bytes now. */
+                        compiled->module = NULL;
+                    }
+                }
+            } else {
+                /* The rest of the report: a message may hold a line feed. */
+                const char *end = body + strlen(body);
+                if (strcmp(kind, "application") == 0) {
+                    const char *stop = strchr(body, '\n');
+                    compiled->verdict = BONE_WASM_CLI_APPLICATION;
+                    compiled->code = stop == NULL ? NULL : copy_text(body, stop);
+                    body = stop == NULL ? end : stop + 1;
+                } else {
+                    compiled->verdict = strcmp(kind, "load") == 0 ? BONE_WASM_CLI_LOAD
+                        : strcmp(kind, "errors") == 0 ? BONE_WASM_CLI_ERRORS
+                        : strcmp(kind, "checked") == 0 ? BONE_WASM_CLI_CHECKED
+                        : strcmp(kind, "rejected") == 0 ? BONE_WASM_CLI_REJECTED
+                        : strcmp(kind, "unsupported") == 0 ? BONE_WASM_CLI_UNSUPPORTED
+                        : BONE_WASM_CLI_FAILED;
+                }
+                /* A message is a line without its line feed; lines keep theirs. */
+                if (compiled->verdict == BONE_WASM_CLI_LOAD
+                    || compiled->verdict == BONE_WASM_CLI_APPLICATION
+                    || compiled->verdict == BONE_WASM_CLI_REJECTED) {
+                    while (end != body && end[-1] == '\n') --end;
+                }
+                compiled->text = copy_text(body, end);
+                if (compiled->verdict == BONE_WASM_CLI_FAILED) {
+                    free(compiled->text);
+                    compiled->text = NULL;
+                    compile_failed(compiled, "the compiler reported", line);
+                } else if (compiled->text == NULL || (compiled->verdict
+                        == BONE_WASM_CLI_APPLICATION && compiled->code == NULL)) {
+                    free(compiled->text);
+                    compiled->text = NULL;
+                    compile_failed(compiled, "out of memory", NULL);
+                }
+            }
         }
-        bone_interpreter_result_free(&result);
+        if (bound == BONE_ARGUMENTS_BOUND) bone_interpreter_result_free(&result);
     }
     bone_host_files_free(files);
     free(report.bytes);
     free(module_name);
-    free(argument);
-    free(prefix);
+    free(shown);
     free(relative);
-    free(root);
     bone_wasm_cli_program_free(compiler);
-    return bytes;
 }
 
-bool bone_wasm_cli_compile(const char *path, BoneWasmCliProgram **program) {
-    *program = NULL;
-    size_t length = 0;
-    uint8_t *bytes = build_in_compiler(path, false, "the Wasm backend cannot run the program",
-        &length);
-    if (bytes == NULL) return false;
-    const char *reason = open_bytes(bytes, length, false, program);
-    if (reason != NULL) {
-        free(bytes);
-        fprintf(stderr, "bone: the Wasm backend cannot run the program: %s\n", reason);
-    }
-    return *program != NULL;
-}
-
-bool bone_wasm_cli_compile_tests(const char *path, size_t call_depth_limit,
-    BoneWasmCliProgram **program) {
-    *program = NULL;
-    size_t length = 0;
-    uint8_t *bytes = build_in_compiler(path, true, "the Wasm backend cannot run the tests",
-        &length);
-    if (bytes == NULL) return false;
-    const char *reason = open_bytes(bytes, length, true, program);
-    if (reason != NULL) {
-        free(bytes);
-        fprintf(stderr, "bone: the Wasm backend cannot run the tests: %s\n", reason);
-        return false;
-    }
-    (*program)->call_depth_limit = call_depth_limit;
-    return true;
+void bone_wasm_cli_compiled_set_depth(BoneWasmCliCompiled *compiled, size_t call_depth_limit) {
+    if (compiled->program != NULL) compiled->program->call_depth_limit = call_depth_limit;
 }
 
 int bone_wasm_cli_serialize_compiler(const char *module, const char *output) {
@@ -1287,48 +1369,36 @@ int bone_wasm_cli_build(int argc, char **argv) {
     }
     const char *path = argv[2];
     const char *output = argv[4];
-    BoneCompilationSession *session = bone_compilation_create();
-    if (session == NULL) {
-        fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
-        return 1;
-    }
-    /* The checks and their diagnostics; the embedded compiler builds the module. */
-    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
+    BoneWasmCliCompiled compiled;
+    bone_wasm_cli_compile_path(BONE_WASM_CLI_BUILD, path, false, &compiled);
     int status = 1;
-    if (outcome == BONE_COMPILATION_LOAD_FAILED) {
-        fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
-    } else if (outcome != BONE_COMPILATION_SUCCEEDED
-        || bone_compilation_diagnostic_count(session) != 0) {
-        (void)bone_compilation_diagnostics_render_human(stderr, session);
-        const char *limit = bone_compilation_resource_limit(session);
-        if (limit != NULL) {
-            fprintf(stderr, "bone: compilation stopped at a compiler resource limit: %s\n",
-                limit);
-        } else if (outcome != BONE_COMPILATION_SUCCEEDED
-            && bone_compilation_diagnostic_count(session) == 0) {
-            fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
-        }
+    switch (compiled.verdict) {
+        case BONE_WASM_CLI_BUILT:
+            if (!write_file(output, compiled.module, compiled.module_length)) {
+                fprintf(stderr, "bone: build: cannot write '%s': %s\n", output, strerror(errno));
+            } else {
+                status = 0;
+            }
+            break;
+        case BONE_WASM_CLI_LOAD:
+            fprintf(stderr, "bone: %s\n", compiled.text);
+            break;
+        case BONE_WASM_CLI_ERRORS:
+            fputs(compiled.text, stderr);
+            break;
+        case BONE_WASM_CLI_UNSUPPORTED:
+            fprintf(stderr, "bone: build: %s: the WebAssembly back end does not support this yet: %s",
+                path, compiled.text);
+            break;
+        case BONE_WASM_CLI_APPLICATION:
+        case BONE_WASM_CLI_REJECTED:
+            fprintf(stderr, "bone: build: %s: %s\n", path, compiled.text);
+            break;
+        default:
+            fprintf(stderr, "bone: build: %s: %s\n", path,
+                compiled.text == NULL ? "out of memory" : compiled.text);
+            break;
     }
-    bone_compilation_free(session);
-    if (outcome == BONE_COMPILATION_SUCCEEDED) {
-        size_t what_length = strlen("build: ") + strlen(path) + 1;
-        char *what = malloc(what_length);
-        size_t length = 0;
-        uint8_t *bytes = NULL;
-        if (what == NULL) {
-            fputs("bone: out of memory\n", stderr);
-        } else {
-            (void)snprintf(what, what_length, "build: %s", path);
-            bytes = build_in_compiler(path, false, what, &length);
-        }
-        if (bytes != NULL && !write_file(output, bytes, length)) {
-            fprintf(stderr, "bone: build: cannot write '%s': %s\n", output, strerror(errno));
-        } else if (bytes != NULL) {
-            status = 0;
-        }
-        free(bytes);
-        free(what);
-    }
+    bone_wasm_cli_compiled_free(&compiled);
     return status;
 }
-

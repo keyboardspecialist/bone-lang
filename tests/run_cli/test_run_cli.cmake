@@ -257,7 +257,10 @@ if(NOT literal_range_output STREQUAL ""
     message(FATAL_ERROR "literal range mismatch: ${literal_range_output}${literal_range_error}")
 endif()
 
-# An exhausted compiler resource limit is reported by name on every surface.
+# An exhausted compiler resource limit is reported by name on every surface
+# of the C front end, which `bone run` and `bone test` still run. `bone
+# check` runs the embedded compiler, which has no limit on diagnostics and
+# reports a package nested too deep as one that cannot be loaded.
 set(limit_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-limits")
 file(REMOVE_RECURSE "${limit_dir}")
 set(deep_dir "${limit_dir}/deep")
@@ -268,7 +271,7 @@ file(MAKE_DIRECTORY "${deep_dir}")
 file(WRITE "${deep_dir}/main.bone" "module example.deep\n")
 string(REPEAT "@ " 300 many_errors)
 file(WRITE "${limit_dir}/errors.bone" "module example.errors\n${many_errors}\n")
-foreach(command IN ITEMS check run test)
+foreach(command IN ITEMS run test)
     foreach(operand IN ITEMS "${limit_dir}/deep" "${limit_dir}/errors.bone")
         execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" "${operand}"
             RESULT_VARIABLE limit_result OUTPUT_VARIABLE limit_out ERROR_VARIABLE limit_err)
@@ -284,6 +287,25 @@ foreach(command IN ITEMS check run test)
         endif()
     endforeach()
 endforeach()
+
+execute_process(COMMAND "${BONE_EXECUTABLE}" check "${limit_dir}/deep"
+    RESULT_VARIABLE deep_result OUTPUT_VARIABLE deep_out ERROR_VARIABLE deep_err)
+execute_process(COMMAND "${BONE_EXECUTABLE}" check --diagnostic-format=json "${limit_dir}/deep"
+    RESULT_VARIABLE deep_json_result OUTPUT_VARIABLE deep_json_out ERROR_VARIABLE deep_json_err)
+if(NOT deep_result EQUAL 1 OR NOT deep_out STREQUAL ""
+    OR NOT deep_err MATCHES "^bone: package directory resource limit exceeded at '${limit_dir}/deep(/d)+'\n$"
+    OR NOT deep_json_result EQUAL 1 OR NOT deep_json_err STREQUAL ""
+    OR NOT deep_json_out MATCHES "^{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":\"package directory resource limit exceeded at ")
+    message(FATAL_ERROR "check of a package nested too deep mismatch: ${deep_result} ${deep_out}${deep_err} ${deep_json_out}${deep_json_err}")
+endif()
+execute_process(COMMAND "${BONE_EXECUTABLE}" check "${limit_dir}/errors.bone"
+    RESULT_VARIABLE errors_result OUTPUT_VARIABLE errors_out ERROR_VARIABLE errors_err)
+string(REGEX MATCHALL "error\\[BONE-PARSE-001\\]" errors_found "${errors_err}")
+list(LENGTH errors_found errors_count)
+if(NOT errors_result EQUAL 1 OR NOT errors_out STREQUAL "" OR NOT errors_count EQUAL 300
+    OR errors_err MATCHES "resource limit")
+    message(FATAL_ERROR "check of 300 errors mismatch: ${errors_result} ${errors_count} ${errors_out}${errors_err}")
+endif()
 
 # Directory roots: --dir=NAME=PATH binds the entry point's ReadDirectory or
 # Directory parameter NAME; every mistake is a usage error before any Bone
