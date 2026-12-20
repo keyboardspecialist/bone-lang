@@ -71,6 +71,22 @@ Only the package's `.bone` files are merged. Its manifest, `bone.package`, is
 not: the merged package is checked with the dependencies that ours' manifest
 names, and a merge written to a new directory does not copy the manifest.
 
+Since the merged package is checked with ours' manifest, a declaration that
+breaks one of its boundaries (`confine` and `deny` lines) is a semantic
+conflict like any other. When ours or theirs changed what its boundary lines
+mean relative to base's, judged as `bone diff` judges them, the merge prints a
+line for that side:
+
+```text
+theirs   boundaries     narrowed for Console (shop.catalog)  (by theirs; ours' manifest is kept)
+```
+
+When theirs changed the boundaries and ours' lines do not mean the same as
+theirs', that is a conflict, since theirs' change would be lost: the block
+`conflict  boundaries of bone.package` shows what each side changed, and
+nothing is written. `bone merge-file` cannot see manifests; the check after a
+git merge enforces them.
+
 If the merged package does **not** check, that is a semantic conflict: nothing
 is written, the diagnostics are shown (their positions refer to the merged text,
 which exists only in memory), and for each error the command names the
