@@ -1,0 +1,2 @@
+contracts_checked/quantifiers.bone:9:126: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/quantifiers.bone:12:22: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument

@@ -1,0 +1,12 @@
+// A quantifier's body is pure, also in ordinary code: it may not call an
+// effectful operation or pass an inout argument. The effect checker
+// reports this, before the contract checker runs.
+module programs.contracts_checked.quantifiers
+
+capability Console {
+    function write(value: Text) -> Bool effects { console.write<Self> }
+}
+function quantified_write(c: capability Console, xs: List<Text>) -> Bool effects { console.write<c> } { return all x in xs { c.write(x) } }
+function g(xs: inout List<Int64>) -> Bool effects { pure } { return true }
+function quantified_inout(xs: List<Int64>) -> Bool effects { pure } { var ys = xs
+return any x in xs { g(inout ys) } }

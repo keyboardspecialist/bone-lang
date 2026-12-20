@@ -1,0 +1,122 @@
+// Contracts the checker accepts: requires, ensures with result and old,
+// fails lines (guards and error patterns), contracts of capability members
+// and of generic functions, refinement predicates, pure calls in
+// predicates, nested immutable bindings, loop invariants and measures,
+// quantifiers, and for loops, which need no measure.
+module programs.contracts_checked.accepted
+
+enum Failure { invalid }
+enum Outcome<T, E> { ok(value: T), err(error: E) }
+
+function positive(value: Int64) -> Bool { return value >= 0 }
+function ordinary(value: Int64) -> Int64 effects { pure }
+requires { positive(value) }
+ensures {
+    result == old(value)
+    old(value) == old(value)
+}
+{ return value }
+function wrapped(value: Int64) -> Outcome<Int64, Failure> effects { pure }
+ensures { result == result }
+{ return Outcome.ok(value) }
+function fallible(value: Int64) -> Int64 effects { fails<Failure> }
+ensures { result == old(value) }
+fails {
+    Failure.invalid when value < 0
+    Failure
+}
+{ return value }
+function deterministic(value: Int64, hint: Outcome<Int64, Failure>) -> Int64
+effects { fails<Failure> }
+requires { value >= 0 }
+ensures { result == old(value) }
+fails { Failure.invalid when value > 100, Failure }
+{ return value }
+
+capability Counter {
+    function next(delta: Int64) -> Int64 effects { pure }
+    requires { delta >= 0 }
+    ensures { result >= old(delta) }
+}
+
+function accepts<T>(value: T) -> Bool effects { pure } { return true }
+function identity<T>(value: T) -> T effects { pure }
+ensures { accepts(result) && accepts(old(value)) } { return value }
+function generic_fallible<T>(value: T) -> T effects { fails<Failure> }
+ensures { accepts(result) && accepts(old(value)) } { return value }
+function first() -> Int64 effects { pure } { return identity(1) }
+function second() -> Text effects { pure } { return identity<Text>("x") }
+
+trait Show { function show(self: Self) -> Text effects { pure } }
+implementation Show for Int64 { function show(self: Self) -> Text effects { pure } { return "ok" } }
+function checked(value: Int64) -> Text effects { pure } requires { value.show() == value.show() } { return value.show() }
+
+type Positive = refined Int64 where self > 0
+type Identity<T> = refined T where true
+type Meter = distinct Int64
+function retain(value: Identity<Int64>) -> Identity<Int64> { return value }
+function same(value: Int64) -> Bool effects { pure }
+requires { Meter(value) == Meter(value) } { return true }
+
+type Callback = distinct function(Int64) -> Int64 effects { pure }
+function source(value: Int64) -> Int64 effects { pure } { return value }
+function make() -> Callback effects { pure }
+requires { source(1) == 1 } { return Callback(source) }
+
+function nested_let() -> Bool requires { if true { let value = true
+value } else { true } } { return true }
+
+function loop_templates(flag: Bool) -> () effects { pure } { while flag invariant { flag, true } decreases { 1 } { break } }
+function diverging(flag: Bool) -> () effects { diverge } { while flag { continue } }
+function finite() -> () effects { pure } { loop { break } }
+function unreachable_loop() -> () effects { pure } { return ()
+loop { continue } }
+
+function tuple_valid(value: (Int64, Bool)) -> Bool requires { (value.0, value.1) == (1, true) } { return true }
+
+function guard_check(value: Bool) -> Bool effects { pure }
+ensures { match value { true if old(value) => true, true => true, false => true } }
+{ return value }
+enum Box { box(value: (Bool, Int64)), }
+function guard_pattern(value: Box) -> Bool effects { pure }
+requires { match value { box((true, _)) => true, box((false, _)) => true } }
+{ return true }
+
+function insert(xs: List<Int64>, x: Int64) -> List<Int64>
+effects { pure }
+requires { all i in 1 .. length(xs) { xs[i - 1] <= xs[i] } }
+ensures {
+    length(result) == length(xs) + 1
+    any y in result { y == x }
+    count y in result { y == x } >= 1
+    sum y in result { y } == sum y in xs { y } + x
+}
+{ return xs + [x] }
+function bump(values: inout List<Int64>, by: Int64) -> () effects { pure }
+ensures { all i in 0 .. length(values) { values[i] == old(values)[i] + by } }
+{ for i in 0 .. length(values) { values[i] += by } }
+function all_positive(m: Map<Text, Int64>) -> Bool effects { pure }
+requires { all (k, v) in m { v > 0 } }
+{ return true }
+
+function bounded_total(xs: List<Int64>, m: Map<Text, Int64>) -> Int64 effects { pure } {
+    var n = 0
+    for x in xs { for (k, v) in m { n += x + v } }
+    for i in 0 .. 10 { if i == 5 { break }
+n += i }
+    return n
+}
+function measured_total(xs: List<Int64>) -> Int64 effects { pure } {
+    var n = 0
+    for x in xs { var i = 0
+while i < x decreases { x - i } { i += 1 }
+n += i }
+    return n
+}
+function divergent_total(xs: List<Int64>) -> Int64 effects { diverge } {
+    var n = 0
+    for x in xs { var i = 0
+while i < x { i += 1 }
+n += i }
+    return n
+}

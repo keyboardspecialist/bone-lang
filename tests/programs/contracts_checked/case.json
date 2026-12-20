@@ -1,0 +1,48 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "check",
+      "program": "accepted.bone",
+      "status": 0,
+      "stdout": "checked contracts_checked/accepted.bone: 39 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "parse",
+      "command": "check",
+      "program": "parse.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "scope",
+      "command": "check",
+      "program": "scope.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "quantifiers",
+      "command": "check",
+      "program": "quantifiers.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "predicates",
+      "command": "check",
+      "program": "predicates.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

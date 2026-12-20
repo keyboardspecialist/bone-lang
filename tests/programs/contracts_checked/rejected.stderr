@@ -1,0 +1,12 @@
+contracts_checked/rejected.bone:11:12: error[BONE-CONTRACT-001]: contract predicate must have type Bool
+contracts_checked/rejected.bone:17:30: error[BONE-CONTRACT-001]: contract predicate must have type Bool
+contracts_checked/rejected.bone:20:15: error[BONE-CONTRACT-003]: nested old expressions are not allowed
+contracts_checked/rejected.bone:20:41: error[BONE-CONTRACT-003]: old(result) is not a valid entry-state snapshot
+contracts_checked/rejected.bone:18:36: error[BONE-CONTRACT-001]: contract predicate must have type Bool
+contracts_checked/rejected.bone:13:9: error[BONE-FAIL-007]: this function cannot fail: its effects declare no fails<...>
+contracts_checked/rejected.bone:13:16: error[BONE-FAIL-007]: this function cannot fail: its effects declare no fails<...>
+contracts_checked/rejected.bone:15:18: error[BONE-FAIL-007]: this pattern matches none of the error types this function can fail with
+contracts_checked/rejected.bone:15:27: error[BONE-FAIL-007]: this pattern matches none of the error types this function can fail with
+contracts_checked/rejected.bone:24:16: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Failure
+contracts_checked/rejected.bone:25:15: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Failure
+contracts_checked/rejected.bone:26:34: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Failure

@@ -1,0 +1,18 @@
+// A contract sees the function's signature, not its body, nor a binding of
+// another condition, nor a derived capability's private source.
+module programs.contracts_checked.scope
+
+function body_local(value: Int64) -> Int64
+requires { hidden == value }
+{ let hidden = value
+return hidden }
+function fresh_conditions() -> Int64 effects { pure }
+requires { { let temporary = true
+temporary }, temporary }
+{ return 1 }
+capability Root {}
+capability Wrapper from source: capability Root {
+    function value(argument: Int64) -> Int64 effects { pure }
+    requires { source == source }
+    { return argument }
+}

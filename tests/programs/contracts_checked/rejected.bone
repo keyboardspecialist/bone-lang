@@ -1,0 +1,27 @@
+// What the type checker rejects in contracts: predicates that are not
+// Bool, fails lines about errors the function cannot fail with, old of old
+// or of result, and calls in predicates that can fail.
+module programs.contracts_checked.rejected
+
+enum Failure { invalid }
+enum Other { missing }
+enum Maybe { some(value: Int64), none }
+
+function non_bool(value: Int64) -> Int64 effects { pure }
+requires { value } { return value }
+function fails_without_failure() -> Int64 effects { pure }
+fails { Int64, Bool } { return 1 }
+function fails_foreign_error() -> Int64 effects { fails<Failure> }
+fails { invalid, missing, Other } { return 1 }
+function fails_non_bool(value: Int64) -> Int64 effects { fails<Failure> }
+fails { Failure.invalid when value } { return value }
+type NonBool = refined Int64 where self
+function old_forms(value: Int64) -> Int64 effects { pure }
+ensures { old(old(value)) == value, old(result) == value }
+{ return value }
+function fallible() -> Bool effects { fails<Failure> } { return true }
+function failing_predicates() -> Bool effects { fails<Failure> }
+requires { try fallible() == true }
+ensures { try fallible() recover { invalid => false } }
+fails { Failure.invalid when try fallible() }
+{ return true }
