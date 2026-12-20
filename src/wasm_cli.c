@@ -929,11 +929,14 @@ static bool write_file(const char *path, const uint8_t *bytes, size_t length) {
 /* The call-depth limit the compiler runs with, as `bone run` gives a program. */
 #define COMPILER_CALL_DEPTH 10000u
 
-/* What the compiler wrote on its console, and the program it builds. */
+/* What the compiler wrote on its console, and the last path the host
+   resolved for it (resolution_read). */
 typedef struct {
     char *bytes;
     size_t length;
     size_t capacity;
+    char *resolved;
+    BoneHostValue answer;
 } Report;
 
 static bool report_write(void *context, uint64_t receiver, const BoneHostValue *arguments,
@@ -979,6 +982,58 @@ static bool error_write(void *context, uint64_t receiver, const BoneHostValue *a
 }
 
 /*
+ * Configuration.read for the compiler's `resolution` parameter
+ * (compiler/load.bone, resolved): for a key that is an absolute path, the
+ * path it resolves to, after symbolic links and with each `..` taken as
+ * the operating system takes it (realpath), or, when it cannot be
+ * resolved, why not, as the C library says it, which never begins with
+ * `/`. The compiler compares packages by these paths, so a package reached
+ * by two paths is loaded once.
+ */
+static bool resolution_read(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    (void)receiver;
+    Report *report = context;
+    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
+        failure->bytes = "Configuration.read received an invalid argument";
+        failure->length = strlen(failure->bytes);
+        return false;
+    }
+    size_t length = arguments[0].as.text.length;
+    const char *bytes = arguments[0].as.text.bytes;
+    memset(result, 0, sizeof(*result));
+    result->kind = BONE_HOST_VALUE_OPTION;
+    if (length == 0 || bytes[0] != '/' || memchr(bytes, '\0', length) != NULL) return true;
+    char *key = malloc(length + 1);
+    if (key == NULL) {
+        failure->bytes = "the host ran out of memory";
+        failure->length = strlen(failure->bytes);
+        return false;
+    }
+    memcpy(key, bytes, length);
+    key[length] = '\0';
+    free(report->resolved);
+    report->resolved = realpath(key, NULL);
+    const char *answer = report->resolved;
+    if (answer == NULL) {
+        int error = errno;
+        if (error == ENOMEM) {
+            free(key);
+            failure->bytes = "the host ran out of memory";
+            failure->length = strlen(failure->bytes);
+            return false;
+        }
+        answer = strerror(error);
+    }
+    free(key);
+    report->answer = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT};
+    report->answer.as.text.bytes = answer;
+    report->answer.as.text.length = strlen(answer);
+    result->as.option.value = &report->answer;
+    return true;
+}
+
+/*
  * The compiler module bone embeds (B), opened to run with the call-depth
  * limit `bone run` gives a program and Wasmtime's compilation of it. NULL
  * when there is none, as in the bone that builds it.
@@ -1011,65 +1066,17 @@ static BoneWasmCliProgram *open_compiler(const char **reason) {
 }
 
 /*
- * The path below `/` that path names, as valid_path requires: path, from the
- * working directory unless it is absolute, with `.` and the components `..`
- * cancels left out, without its leading `/`, as the embedded compiler reads
- * it with `/` granted as its source. A `..` above `/` is left out, as `/..`
- * is `/`. NULL when the working directory is unknown or memory runs out.
+ * The path below `/` that path resolves to, after symbolic links and with
+ * each `..` taken as the operating system takes it, without its leading
+ * `/`, as the embedded compiler reads it with `/` granted as its source: the
+ * compiler knows a package by one path however it is reached (the Packages
+ * section of the specification). NULL with errno set when it cannot be
+ * resolved.
  */
 static char *rooted_path(const char *path) {
-    char *joined = NULL;
-    if (path[0] == '/') {
-        joined = strdup(path);
-    } else {
-        size_t size = 256;
-        char *working = NULL;
-        for (;;) {
-            char *grown = realloc(working, size);
-            if (grown == NULL) break;
-            working = grown;
-            if (getcwd(working, size) != NULL) break;
-            if (errno != ERANGE || size > ((size_t)1 << 20)) {
-                free(working);
-                return NULL;
-            }
-            size *= 2;
-        }
-        if (working == NULL) return NULL;
-        joined = malloc(strlen(working) + strlen(path) + 2);
-        if (joined != NULL) {
-            strcpy(joined, working);
-            strcat(joined, "/");
-            strcat(joined, path);
-        }
-        free(working);
-    }
-    if (joined == NULL) return NULL;
-    /* Components are copied left to right into the same buffer. */
-    size_t length = 0;
-    const char *cursor = joined;
-    while (*cursor != '\0') {
-        while (*cursor == '/') ++cursor;
-        const char *end = cursor;
-        while (*end != '\0' && *end != '/') ++end;
-        size_t size = (size_t)(end - cursor);
-        if (size == 0 || (size == 1 && cursor[0] == '.')) {
-            cursor = end;
-            continue;
-        }
-        if (size == 2 && cursor[0] == '.' && cursor[1] == '.') {
-            while (length != 0 && joined[length - 1] != '/') --length;
-            if (length != 0) --length;
-            cursor = end;
-            continue;
-        }
-        if (length != 0) joined[length++] = '/';
-        memmove(joined + length, cursor, size);
-        length += size;
-        cursor = end;
-    }
-    joined[length] = '\0';
-    return joined;
+    char *resolved = realpath(path, NULL);
+    if (resolved != NULL) memmove(resolved, resolved + 1, strlen(resolved));
+    return resolved;
 }
 
 /* A copy of the bytes from start to end. */
@@ -1159,20 +1166,15 @@ static void compile_failed(BoneWasmCliCompiled *compiled, const char *failure, c
 
 /*
  * Runs the embedded compiler on the program at path, in memory: `/` is
- * granted as its source (rooted_path), the prelude and the module are in
- * memory, and the compiler names the files as path does (`--shown`). See
+ * granted as its source and the program is given by the path it resolves
+ * to (rooted_path), the host resolves the paths of its dependencies too
+ * (resolution_read), the prelude and the module are in memory, and the
+ * compiler names the files as path does (`--shown`). See
  * compiler/report.bone and compiler/wasm_build.bone for what it prints.
  */
 void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool json,
     BoneWasmCliCompiled *compiled) {
     memset(compiled, 0, sizeof(*compiled));
-    if (path[0] == '\0') {
-        /* A path names no file, as the C library says of it. */
-        compiled->verdict = BONE_WASM_CLI_LOAD;
-        compiled->text = strdup("cannot inspect '': No such file or directory");
-        if (compiled->text == NULL) compile_failed(compiled, "out of memory", NULL);
-        return;
-    }
     const char *reason = NULL;
     BoneWasmCliProgram *compiler = open_compiler(&reason);
     if (compiler == NULL) {
@@ -1180,6 +1182,20 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         return;
     }
     char *relative = rooted_path(path);
+    if (relative == NULL && errno != ENOMEM) {
+        /* As the compiler says it of a path it cannot inspect. */
+        const char *why = strerror(errno);
+        size_t length = strlen("cannot inspect '': ") + strlen(path) + strlen(why) + 1;
+        compiled->verdict = BONE_WASM_CLI_LOAD;
+        compiled->text = malloc(length);
+        if (compiled->text != NULL) {
+            (void)snprintf(compiled->text, length, "cannot inspect '%s': %s", path, why);
+        } else {
+            compile_failed(compiled, "out of memory", NULL);
+        }
+        bone_wasm_cli_program_free(compiler);
+        return;
+    }
     char *shown = malloc(strlen(path) + sizeof("--shown="));
     char *module_name = relative == NULL ? NULL : malloc(strlen(relative) + sizeof(".wasm"));
     Report report = {0};
@@ -1195,7 +1211,8 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         }
         strcat(module_name, ".wasm");
     }
-    /* The compiler's entry: main(source, prelude, out, console, errors, paths). */
+    /* The compiler's entry: main(source, prelude, out, console, errors, resolution,
+       paths). */
     const char *const prelude_path[] = {"prelude.bone"};
     const uint8_t *const prelude_bytes[] = {(const uint8_t *)bone_prelude_source};
     const size_t prelude_length[] = {bone_prelude_source_length};
@@ -1212,6 +1229,7 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         BoneWasmCliHost host = {
             .console_write = report_write,
             .error_console_write = error_write,
+            .configuration_read = resolution_read,
             .context = &report,
             .files = files,
         };
@@ -1322,6 +1340,7 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
     }
     bone_host_files_free(files);
     free(report.bytes);
+    free(report.resolved);
     free(module_name);
     free(shown);
     free(relative);

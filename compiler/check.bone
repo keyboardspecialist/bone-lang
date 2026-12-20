@@ -32,10 +32,12 @@ use types.{Atom, Ty}
 /// program description `bone build` records (description.bone) with a
 /// frame size of 0, in lowercase hexadecimal, 64 bytes to a line.
 public function check_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+    resolution: borrow capability Configuration, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
+    configuration.read<resolution>,
     console.write<console>,
     error_console.write<errors>,
 }
@@ -52,7 +54,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        match load(source, prelude, path, plain_naming(path)) {
+        match load(source, prelude, resolution, path, plain_naming(path)) {
             unreadable(message) => console.write("@@ " + path + " load " + message + "\n")
             rejected(reads, found) => {
                 let diagnostics = located_in_source_order(found)
