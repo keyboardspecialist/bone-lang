@@ -41,6 +41,9 @@ built in both back ends with programs in `tests/programs`.
    system tool on the same inputs. First a host design: streaming standard
    input, files over 64 MiB, and no 256-argument limit. `awk` waits on
    `Float64`.
+5. **Authority boundaries** in `bone.package` (`confine`, `deny`), checked in
+   both front ends and reported by `bone diff` and `bone merge`
+   (internal-authority design, section 6). Built now, beside the back end.
 
 ## Proposals waiting on the owner
 
@@ -88,12 +91,10 @@ address that). Open:
 
 ## After v0.1
 
-- **Internal authority** (a later language version, owner, 2026-12-15):
-  capabilities defined by the program, created only by their module,
-  carrying data (a refund limit for one account), narrowed as they are passed
-  down, and flagged by `bone diff` when they spread. It includes callbacks
-  and lambdas that use capabilities. A major direction, designed after
-  self-hosting.
+- **Internal authority** ([docs/design/internal-authority.md](docs/design/internal-authority.md),
+  decided 2026-12-19): minting in the declaring module, a root `Authority`,
+  data on capabilities, narrowing by contracts, capabilities in callbacks and
+  lambdas. Built after the bootstrap; boundaries come first (Now, item 5).
 - Hot reload: the host swaps in a new module between entry calls, refused
   when `bone diff` shows a contract broken; handing state over mid-run later.
 - A mid-level IR of our own, when we want what Binaryen cannot do on linear
