@@ -17,7 +17,7 @@ use types.Ty
 /// An error of the boundary check, located in a source file or a manifest
 /// by that file's path and bytes, with, for BONE-BOUNDARY-001 and -002, the
 /// manifest line it breaks as a second location: (path, bytes, offset).
-public record Bounded { path: Text, bytes: Bytes, diagnostic: Diagnostic, second: Option<(Text, Bytes, Int64)> }
+public record Bounded { path: Text, bytes: Bytes, diagnostic: Diagnostic, second: Option<(Text, Bytes, Span)> }
 
 /// A source file outside the prelude as boundaries see it: its package,
 /// its module and its path below its package's directory.
@@ -40,10 +40,10 @@ record Bounds {
 }
 
 /// A capability a declaration holds, at an offset of its source.
-record Hold { item: Int64, capability_id: Int64, source: Int64, start: Int64 }
+record Hold { item: Int64, capability_id: Int64, source: Int64, at: Span }
 
 /// A line a declaration breaks, before the errors are ordered.
-record Violation { source: Int64, start: Int64, unit: Int64, line: Int64, code: Int64, message: Text }
+record Violation { source: Int64, at: Span, unit: Int64, line: Int64, code: Int64, message: Text }
 
 /// Checks the boundaries of a build whose types check (`bone_boundary_check`).
 function check_boundaries(c: inout Checker) -> () effects { pure } {
@@ -115,13 +115,13 @@ function clipped(text: Text, limit: Int64) -> Text effects { pure } {
     return slice(text, 0, end)
 }
 
-function boundary_error(c: inout Checker, manifest: Manifest, start: Int64, code: Text, message: Text) -> ()
+function boundary_error(c: inout Checker, manifest: Manifest, span: Span, code: Text, message: Text) -> ()
 effects { pure }
 {
     c.boundaries += [Bounded {
-        path = manifest.path,
+        path = manifest.shown,
         bytes = manifest.bytes,
-        diagnostic = Diagnostic { code, start, message = clipped(message, 255) },
+        diagnostic = Diagnostic { code, start = span.start, end = span.end, message = clipped(message, 255) },
         second = Option.none,
     }]
 }
@@ -224,7 +224,7 @@ effects { pure }
 {
     let path = manifest_text(manifest, item.path)
     let name = manifest_text(manifest, item.name)
-    let at = item.span.start
+    let at = item.span
     var capability_id = -1
     if path == "" {
         capability_id = prelude_capability(c, name)
@@ -256,7 +256,7 @@ function resolve_place(c: inout Checker, b: Bounds, unit: Int64, manifest: Manif
 effects { pure }
 {
     let path = manifest_text(manifest, item.path)
-    let at = item.span.start
+    let at = item.span
     if item.directory {
         if !(any file in b.files { file.package == unit && directory_covers(file.path, path) }) {
             boundary_error(inout c, manifest, at, "BONE-BOUNDARY-004",
@@ -291,7 +291,7 @@ effects { pure }
             }
         }
         if covered {
-            boundary_error(inout c, manifest, line.span.start, "BONE-BOUNDARY-005",
+            boundary_error(inout c, manifest, line.span, "BONE-BOUNDARY-005",
                 "this line denies " + manifest_text(manifest, line.capabilities[offset].span)
                 + " in its declaring module " + declaring.module_name + ", which may always hold it")
         }
@@ -430,13 +430,13 @@ decreases { depth }
     }
 }
 
-/// The holds of a type at start of the source of item, a top-level
+/// The holds of a type at a span of the source of item, a top-level
 /// declaration.
-function holds_of(c: Checker, b: inout Bounds, item: Int64, ty: Ty, start: Int64) -> List<Hold> effects { pure } {
+function holds_of(c: Checker, b: inout Bounds, item: Int64, ty: Ty, at: Span) -> List<Hold> effects { pure } {
     if !holder(c, item) { return [] }
     var holds: List<Hold> = []
     let source = c.entries[item].declared.source
-    for capability_id in capabilities_of(c, inout b, ty, item, nesting()) { holds += [Hold { item, capability_id, source, start }] }
+    for capability_id in capabilities_of(c, inout b, ty, item, nesting()) { holds += [Hold { item, capability_id, source, at }] }
     return holds
 }
 
@@ -471,14 +471,14 @@ function top_declarations(c: Checker) -> Map<Int64, List<(Int64, Int64, Int64)>>
 function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure } {
     let tops = top_declarations(c)
     var holds: List<Hold> = []
-    for ((source, start, _), (_, ty)) in c.expressions {
+    for ((source, start, end), (_, ty)) in c.expressions {
         if source == c.prelude || !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _) | self_type(_)) { continue }
-        holds += holds_of(c, inout b, top_at(tops, source, start), ty, start)
+        holds += holds_of(c, inout b, top_at(tops, source, start), ty, Span { start, end })
     }
     for id in 0 .. length(c.resolution.locals) {
         let local = c.resolution.locals[id]
         if local.source == c.prelude || local.owner < 0 { continue }
-        holds += holds_of(c, inout b, c.entries[local.owner].owner, c.locals[id], local.span.start)
+        holds += holds_of(c, inout b, c.entries[local.owner].owner, c.locals[id], local.span)
     }
     // The parts of a pattern written `_`, which bind no local.
     for ((source, start, end), (ty, _, _)) in c.patterns {
@@ -486,20 +486,20 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
             continue
         }
         if !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _) | self_type(_)) { continue }
-        holds += holds_of(c, inout b, top_at(tops, source, start), ty, start)
+        holds += holds_of(c, inout b, top_at(tops, source, start), ty, Span { start, end })
     }
     for id in 0 .. length(c.entries) {
         let entry = c.entries[id]
         if entry.declared.source == c.prelude { continue }
         if entry.declared.lambda || entry.tree.item is function_item(_) {
             let result = function_of(c, id).result
-            holds += holds_of(c, inout b, entry.owner, c.definitions[id], type_span(result).start)
+            holds += holds_of(c, inout b, entry.owner, c.definitions[id], type_span(result))
             continue
         }
         let members = match entry.tree.item {
             capability_item(_, _, written_source, operations) => {
                 if written_source is some(parameter) {
-                    holds += holds_of(c, inout b, id, written_of(c, id, parameter.written), parameter.name.start)
+                    holds += holds_of(c, inout b, id, written_of(c, id, parameter.written), parameter.name)
                 }
                 operations
             }
@@ -507,12 +507,12 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
             _ => []
         }
         for member in members {
-            holds += holds_of(c, inout b, id, written_of(c, id, member.result), type_span(member.result).start)
+            holds += holds_of(c, inout b, id, written_of(c, id, member.result), type_span(member.result))
         }
     }
     let ordered = sort_by(holds, function(left: Hold, right: Hold) -> Bool effects { pure } {
         left.item < right.item || (left.item == right.item && (left.capability_id < right.capability_id
-            || (left.capability_id == right.capability_id && left.start < right.start)))
+            || (left.capability_id == right.capability_id && left.at.start < right.at.start)))
     })
     var kept: List<Hold> = []
     for hold in ordered {
@@ -645,7 +645,7 @@ function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> ()
                 + clipped(places_text(manifest, line), 159), 199)
             violations += [Violation {
                 source = hold.source,
-                start = hold.start,
+                at = hold.at,
                 unit,
                 line = index,
                 code = 1,
@@ -654,7 +654,7 @@ function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> ()
             }]
         }
     }
-    for (source, start, interface, capability_id) in c.interface_coercions {
+    for (source, at, interface, capability_id) in c.interface_coercions {
         if source == c.prelude || !named(c, b, capability_id) { continue }
         for file in 0 .. length(b.files) {
             if length(broken_lines(c, b, interface, file)) != 0 { continue }
@@ -666,7 +666,7 @@ function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> ()
             let written = clipped(written_capability(manifest, line, b.resolved[unit][index], capability_id), 127)
             violations += [Violation {
                 source,
-                start,
+                at,
                 unit,
                 line = index,
                 code = 2,
@@ -681,7 +681,7 @@ function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> ()
     }
     let ordered = sort_by(violations, function(left: Violation, right: Violation) -> Bool effects { pure } {
         if left.source != right.source { return left.source < right.source }
-        if left.start != right.start { return left.start < right.start }
+        if left.at.start != right.at.start { return left.at.start < right.at.start }
         if left.unit != right.unit { return left.unit < right.unit }
         if left.line != right.line { return left.line < right.line }
         return left.code < right.code
@@ -690,14 +690,15 @@ function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> ()
         let some(manifest) = c.build.packages[violation.unit].manifest else { continue }
         let source = c.build.sources[violation.source]
         c.boundaries += [Bounded {
-            path = source.path,
+            path = source.shown,
             bytes = source.bytes,
             diagnostic = Diagnostic {
                 code = if violation.code == 1 { "BONE-BOUNDARY-001" } else { "BONE-BOUNDARY-002" },
-                start = violation.start,
+                start = violation.at.start,
+                end = violation.at.end,
                 message = violation.message,
             },
-            second = Option.some((manifest.path, manifest.bytes, manifest.boundaries[violation.line].span.start)),
+            second = Option.some((manifest.shown, manifest.bytes, manifest.boundaries[violation.line].span)),
         }]
     }
 }

@@ -64,11 +64,28 @@ record IrBuilder {
 /// The IR of a build that resolved without errors, or none when a check
 /// reports an error. path is what the build was named by.
 public function build_ir(build: Build, resolution: Resolution, path: Text) -> Option<Ir> effects { pure } {
+    return match lower_build(build, resolution, path) {
+        lowered(ir) => Option.some(ir)
+        rejected(_, _) => Option.none
+    }
+}
+
+/// What checking and lowering a build gives: the errors of the first check
+/// that reports any, in the source files (diagnostics) or, for the boundary
+/// check, in the files and manifests (boundaries); or the IR.
+public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), lowered(ir: Ir) }
+
+/// Checks a build that resolved without errors as `bone check` does, its
+/// types, then its boundaries, its effects, its contracts, and as it is
+/// lowered, its ownership and its recursion (check_lowering), and lowers
+/// it. path is what the build was named by.
+public function lower_build(build: Build, resolution: Resolution, path: Text) -> Lowered effects { pure } {
     var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Option.none }
+    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Lowered.rejected(c.diagnostics, c.boundaries) }
     var e = effect_state(inout c)
     let effected = effected_of(inout c, inout e)
-    if length(e.diagnostics) != 0 || length(effected.contracts) != 0 { return Option.none }
+    if length(effected.diagnostics) != 0 { return Lowered.rejected(effected.diagnostics, []) }
+    if length(effected.contracts) != 0 { return Lowered.rejected(effected.contracts, []) }
     let rows = Rows { functions = e.functions, members = e.members }
     var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
     for index in 0 .. length(c.entries) {
@@ -78,11 +95,12 @@ public function build_ir(build: Build, resolution: Resolution, path: Text) -> Op
         w.source = c.source
         lower_declaration(c, inout w, entry.tree)
     }
-    if length(w.dropped) != 0 || length(w.invalid) != 0 { return Option.none }
-    if length(analyze_ownership(inout c, rows)) != 0 { return Option.none }
+    if length(w.invalid) != 0 { return Lowered.rejected(w.dropped + w.invalid, []) }
+    let owned = w.dropped + analyze_ownership(inout c, rows)
+    if length(owned) != 0 { return Lowered.rejected(owned, []) }
     let (found, recursion) = recursion_of(inout c, rows)
-    if length(found) != 0 { return Option.none }
-    return Option.some(lowered_ir(inout c, rows, e.instantiations, recursion, path))
+    if length(found) != 0 { return Lowered.rejected(found, []) }
+    return Lowered.lowered(lowered_ir(inout c, rows, e.instantiations, recursion, path))
 }
 
 function lowered_ir(c: inout Checker, rows: Rows, instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,

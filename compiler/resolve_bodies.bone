@@ -30,8 +30,8 @@ use syntax.{
 // declaration, in the order they are written.
 
 /// Records an error of a body.
-function report_body(r: inout Resolver, start: Int64, code: Text, message: Text) -> () effects { pure } {
-    r.body_diagnostics += [Located { source = r.source, diagnostic = Diagnostic { code, start, message } }]
+function report_body(r: inout Resolver, span: Span, code: Text, message: Text) -> () effects { pure } {
+    r.body_diagnostics += [Located { source = r.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
 function refer(r: inout Resolver, role: Role, span: Span, target: Target) -> () effects { pure } {
@@ -197,6 +197,7 @@ function walk_type(r: inout Resolver, written: Type) -> () effects { pure } {
                         diagnostic = Diagnostic {
                             code = "BONE-RESOLVE-006",
                             start = name.start,
+                            end = name.end,
                             message = "callback effect row tail is not declared by the owning function",
                         },
                     }]
@@ -293,7 +294,7 @@ effects { pure }
         let binding = r.bindings[index - 1]
         if binding.depth != r.depth { break }
         if binding.name == name {
-            report_body(inout r, span.start, "BONE-RESOLVE-003", "duplicate name in the same lexical scope")
+            report_body(inout r, span, "BONE-RESOLVE-003", "duplicate name in the same lexical scope")
             break
         }
         index -= 1
@@ -397,8 +398,8 @@ function resolve_name(r: inout Resolver, span: Span) -> () effects { pure } {
     }
     // At the expression, whose span takes in parentheses around the name.
     let at = match get(r.sources[r.source].file.parentheses, (span.start, span.end)) {
-        some(enclosing) => enclosing.start
-        none => span.start
+        some(enclosing) => enclosing
+        none => span
     }
     report_body(inout r, at, "BONE-RESOLVE-002", message)
     // Said once for each line.
@@ -459,7 +460,7 @@ function check_alternatives(r: inout Resolver, alternatives: List<Pattern>) -> (
                 message = "every alternative binds the same names, but this one does not bind '" + name + "'"
             }
         }
-        if message != "" { report_body(inout r, pattern_span(alternative).start, "BONE-MATCH-003", message) }
+        if message != "" { report_body(inout r, pattern_span(alternative), "BONE-MATCH-003", message) }
     }
 }
 
@@ -572,7 +573,7 @@ function field_values(r: inout Resolver, fields: List<FieldValue>) -> () effects
             some(value) => expression(inout r, value, false)
             // The name stands for its value, an expression of its own.
             none => {
-                if enter(inout r, field.name.start) {
+                if enter(inout r, field.name) {
                     resolve_name(inout r, field.name)
                     r.traversal -= 1
                 }
@@ -586,7 +587,7 @@ function field_values(r: inout Resolver, fields: List<FieldValue>) -> () effects
 /// the first that exceeds it); one beyond the limit is not entered, and
 /// the names in it are not resolved. Parentheses are not an expression of
 /// their own; a block is one.
-function enter(r: inout Resolver, at: Int64) -> Bool effects { pure } {
+function enter(r: inout Resolver, at: Span) -> Bool effects { pure } {
     if r.traversal >= 256 {
         if !r.traversal_reported {
             report_body(inout r, at, "BONE-RESOLVE-004", "expression structure exceeds the semantic traversal limit of 256")
@@ -605,12 +606,12 @@ function enter(r: inout Resolver, at: Int64) -> Bool effects { pure } {
 /// the value of a guarded arm. Elsewhere the names of a condition are
 /// visible in its own conjuncts only.
 function expression(r: inout Resolver, written: Expr, kept: Bool) -> () effects { pure } {
-    expression_at(inout r, written, kept, expr_span(written).start)
+    expression_at(inout r, written, kept, expr_span(written))
 }
 
 /// Resolves an expression whose place, for the limit, is `at`: that of the
 /// outermost parentheses around it.
-function expression_at(r: inout Resolver, written: Expr, kept: Bool, at: Int64) -> () effects { pure } {
+function expression_at(r: inout Resolver, written: Expr, kept: Bool, at: Span) -> () effects { pure } {
     match written {
         parenthesized(_, inner) => expression_at(inout r, inner, kept, at)
         block(inner) => block_at(inout r, inner, at)
@@ -645,11 +646,11 @@ function expression_at(r: inout Resolver, written: Expr, kept: Bool, at: Int64) 
 /// `true && x > 0`, so that the conjuncts after a test that binds names are
 /// within it. Each part has the place where it begins.
 enum Conjunction {
-    conjunct(at: Int64),
-    both(at: Int64, left: Conjunction, right: Conjunction),
-    binding_test(at: Int64, within: Conjunction),
+    conjunct(at: Span),
+    both(at: Span, left: Conjunction, right: Conjunction),
+    binding_test(at: Span, within: Conjunction),
     /// The `true` of a test's first arm, at the test's pattern.
-    matched(at: Int64),
+    matched(at: Span),
 }
 
 /// Whether an expression is a conjunction: `&&`, or a test that binds names.
@@ -661,18 +662,18 @@ function conjoined(written: Expr) -> Bool effects { pure } {
     }
 }
 
-function conjunction_of(written: Expr, at: Int64) -> Conjunction effects { pure } {
+function conjunction_of(written: Expr, at: Span) -> Conjunction effects { pure } {
     return match written {
         parenthesized(_, inner) => conjunction_of(inner, at)
         binary(_, operator, left, right) => {
             if operator != Kind.amp_amp { return Conjunction.conjunct(at) }
-            let joined = conjoin(conjunction_of(left, expr_span(left).start),
-                conjunction_of(right, expr_span(right).start))
+            let joined = conjoin(conjunction_of(left, expr_span(left)),
+                conjunction_of(right, expr_span(right)))
             placed(joined, at)
         }
         is_test(_, _, pattern) => {
             if !binds(pattern) { return Conjunction.conjunct(at) }
-            Conjunction.binding_test(at, Conjunction.matched(pattern_span(pattern).start))
+            Conjunction.binding_test(at, Conjunction.matched(pattern_span(pattern)))
         }
         _ => Conjunction.conjunct(at)
     }
@@ -704,7 +705,7 @@ function ends_in_test(c: Conjunction) -> Bool effects { pure } {
 
 /// The conjunction with its outermost part beginning at `at`: parentheses
 /// around it.
-function placed(c: Conjunction, at: Int64) -> Conjunction effects { pure } {
+function placed(c: Conjunction, at: Span) -> Conjunction effects { pure } {
     return match c {
         conjunct(_) => Conjunction.conjunct(at)
         both(_, left, right) => Conjunction.both(at, left, right)
@@ -717,9 +718,9 @@ function placed(c: Conjunction, at: Int64) -> Conjunction effects { pure } {
 /// parts, resolve the next conjunct (which enters itself), or resolve the
 /// value of the next test and bind the names of its pattern.
 enum Step {
-    enter(at: Int64),
+    enter(at: Span),
     leave,
-    conjunct(at: Int64),
+    conjunct(at: Span),
     tested,
 }
 
@@ -733,9 +734,10 @@ function steps(c: Conjunction) -> List<Step> effects { pure } {
 }
 
 /// Takes the steps of the conjunction being resolved up to its next
-/// conjunct or test: where that conjunct begins (0 for a test), or -1 when
-/// it is within a part the limit left out, or there is none.
-function advance(r: inout Resolver) -> Int64 effects { pure } {
+/// conjunct or test: some(where that conjunct is, or an empty span for a
+/// test), or none when it is within a part the limit left out, or there is
+/// none.
+function advance(r: inout Resolver) -> Option<Span> effects { pure } {
     while r.step < length(r.steps) decreases { length(r.steps) - r.step } {
         let next = r.steps[r.step]
         r.step += 1
@@ -755,14 +757,14 @@ function advance(r: inout Resolver) -> Int64 effects { pure } {
                 }
             }
             conjunct(at) => {
-                return if r.skipped > 0 { -1 } else { at }
+                return if r.skipped > 0 { Option.none } else { Option.some(at) }
             }
             tested => {
-                return if r.skipped > 0 { -1 } else { 0 }
+                return if r.skipped > 0 { Option.none } else { Option.some(Span { start = 0, end = 0 }) }
             }
         }
     }
-    return -1
+    return Option.none
 }
 
 /// Resolves the conjuncts of a conjunction in order, and the names each
@@ -776,7 +778,7 @@ function conjuncts(r: inout Resolver, written: Expr) -> () effects { pure } {
             conjunct(inout r, right)
         }
         is_test(_, value, pattern) => {
-            if advance(inout r) >= 0 {
+            if advance(inout r) is some(_) {
                 expression(inout r, value, false)
                 bind_pattern(inout r, pattern, -1)
             }
@@ -790,8 +792,7 @@ function conjunct(r: inout Resolver, written: Expr) -> () effects { pure } {
     if conjoined(unparenthesized(written)) {
         conjuncts(inout r, written)
     } else {
-        let at = advance(inout r)
-        if at >= 0 { expression_at(inout r, written, true, at) }
+        if advance(inout r) is some(at) { expression_at(inout r, written, true, at) }
     }
 }
 
@@ -882,7 +883,7 @@ function walk(r: inout Resolver, written: Expr, kept: Bool) -> () effects { pure
             walk_type(inout r, result)
             if row is some(entries) { walk_effects(inout r, entries, true) }
             if r.lambda_count == 64 {
-                report_body(inout r, span.start, "BONE-RESOLVE-004",
+                report_body(inout r, span, "BONE-RESOLVE-004",
                     "lambdas are nested more deeply than the limit of 64")
                 return
             }
@@ -962,10 +963,10 @@ function loop_clauses(r: inout Resolver, clauses: LoopClauses) -> () effects { p
 }
 
 function block(r: inout Resolver, written: Block) -> () effects { pure } {
-    block_at(inout r, written, written.span.start)
+    block_at(inout r, written, written.span)
 }
 
-function block_at(r: inout Resolver, written: Block, at: Int64) -> () effects { pure } {
+function block_at(r: inout Resolver, written: Block, at: Span) -> () effects { pure } {
     if !enter(inout r, at) { return }
     let mark = r.bound
     r.depth += 1
@@ -996,12 +997,12 @@ function block_at(r: inout Resolver, written: Block, at: Int64) -> () effects { 
             }
             break_statement(span) => {
                 if r.loops == 0 {
-                    report_body(inout r, span.start, "BONE-RESOLVE-012", "break is only valid inside a loop")
+                    report_body(inout r, span, "BONE-RESOLVE-012", "break is only valid inside a loop")
                 }
             }
             continue_statement(span) => {
                 if r.loops == 0 {
-                    report_body(inout r, span.start, "BONE-RESOLVE-012", "continue is only valid inside a loop")
+                    report_body(inout r, span, "BONE-RESOLVE-012", "continue is only valid inside a loop")
                 }
             }
             let_binding(_, pattern, annotation, value, else_block) => {
@@ -1031,7 +1032,7 @@ function block_at(r: inout Resolver, written: Block, at: Int64) -> () effects { 
             }
             // A `for` loop is an expression of its own.
             for_loop(span, header) => {
-                if enter(inout r, span.start) {
+                if enter(inout r, span) {
                     iteration(inout r, header, true)
                     r.traversal -= 1
                 }

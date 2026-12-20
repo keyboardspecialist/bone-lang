@@ -16,7 +16,7 @@ decreases { deepest() - d }
         return parse_type(inout p, d + 1)
     }
     if p.type_depth >= 256 {
-        abandon(inout p, error_at("BONE-PARSE-010", first.start,
+        abandon(inout p, error_at("BONE-PARSE-010", span_of(first),
             "type nesting exceeds the compiler limit of 256"))
         return Type.error(span_of(first))
     }

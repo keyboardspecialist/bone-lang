@@ -44,7 +44,7 @@ decreases { deepest() - d }
 {
     if p.expression_depth >= 256 {
         let token = current(p)
-        report(inout p, error_at("BONE-PARSE-013", token.start,
+        report(inout p, error_at("BONE-PARSE-013", span_of(token),
             "expression nesting exceeds the compiler limit of 256"))
         return Expr.error(span_of(token))
     }
@@ -156,7 +156,7 @@ function reject_binding_tests(p: inout Parser, value: Expr) -> () effects { pure
         }
         is_test(_, _, tested) => {
             if first_binding(tested) is some(_) {
-                report(inout p, error_at("BONE-PARSE-034", pattern_span(tested).start,
+                report(inout p, error_at("BONE-PARSE-034", pattern_span(tested),
                     "a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'"))
             }
         }
@@ -199,7 +199,7 @@ decreases { deepest() - d }
         p.marked = Option.some(expr_span(operand))
         p.marker = span_of(marker)
     } else if !(bare(operand) is error(_)) {
-        report(inout p, error_at("BONE-PARSE-031", marker.start,
+        report(inout p, error_at("BONE-PARSE-031", span_of(marker),
             "'inout' must be written before a call argument or a method call"))
     }
     return operand
@@ -219,7 +219,7 @@ decreases { deepest() - d }
     var span = Span { start = try_token.start, end = expr_span(operation).end }
     if !(bare(operation) is call(_, _, _, _) | update(_, _, _)) {
         if !(bare(operation) is error(_)) {
-            report(inout p, error_at("BONE-PARSE-027", try_token.start,
+            report(inout p, error_at("BONE-PARSE-027", span_of(try_token),
                 "'try' must be written directly before a call or a record update"))
         }
         return Expr.error(span)
@@ -320,7 +320,7 @@ decreases { deepest() - d }
             let open = advance(inout p)
             let (fields, closed, end) = record_fields(inout p, d + 1)
             if closed && length(fields) == 0 {
-                report(inout p, error_at("BONE-PARSE-001", open.start, "a record update names at least one field"))
+                report(inout p, error_at("BONE-PARSE-001", span_of(open), "a record update names at least one field"))
             }
             if !closed || length(fields) == 0 {
                 value = Expr.error(Span { start = span.start, end })
@@ -356,7 +356,7 @@ decreases { deepest() - d }
         let value = nested_expression(inout p, d + 1, 1)
         let marked = p.marked == Option.some(expr_span(value))
         if p.marked is some(_) && !marked {
-            report(inout p, error_at("BONE-PARSE-031", p.marker.start,
+            report(inout p, error_at("BONE-PARSE-031", p.marker,
                 "'inout' must be written before a whole argument"))
         }
         p.argument_start = enclosing_start
@@ -802,7 +802,7 @@ decreases { deepest() - d }
     }
     advance(inout p)
     if p.lambda_in_contract && (is_word(p, token, "result") || is_word(p, token, "old")) {
-        report(inout p, error_at("BONE-CONTRACT-003", token.start, "'" + slice(p.text, token.start, token.end)
+        report(inout p, error_at("BONE-CONTRACT-003", span_of(token), "'" + slice(p.text, token.start, token.end)
             + "' is not available inside a lambda, even one written in a contract"))
         return Expr.error(span)
     }

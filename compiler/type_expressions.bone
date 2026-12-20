@@ -93,8 +93,8 @@ function entered(c: inout Checker, key: (Int64, Int64, Int64)) -> Option<Ty> eff
     }
     if c.depth >= 256 {
         if !c.depth_reported {
-            let (_, start, _) = key
-            report(inout c, start, "BONE-TYPE-007", "expression structure exceeds the type-checking limit of 256")
+            let (_, start, end) = key
+            report(inout c, Span { start, end }, "BONE-TYPE-007", "expression structure exceeds the type-checking limit of 256")
             c.depth_reported = true
         }
         return Option.some(Ty.error)
@@ -135,10 +135,10 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
         name(span) => name_type(inout c, key, span, c_span(c, expression))
         result(span) => {
             if !c.in_contract || !c.in_ensures {
-                report(inout c, span.start, "BONE-CONTRACT-003", "result is unavailable in this contract condition")
+                report(inout c, span, "BONE-CONTRACT-003", "result is unavailable in this contract condition")
                 Ty.error
             } else if c.in_old {
-                report(inout c, span.start, "BONE-CONTRACT-003", "old(result) is not a valid entry-state snapshot")
+                report(inout c, span, "BONE-CONTRACT-003", "old(result) is not a valid entry-state snapshot")
                 Ty.error
             } else {
                 c.contract_result
@@ -146,10 +146,10 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
         }
         old(span, operand) => {
             if !c.in_contract || !c.in_ensures {
-                report(inout c, span.start, "BONE-CONTRACT-003", "old is only available in postconditions")
+                report(inout c, span, "BONE-CONTRACT-003", "old is only available in postconditions")
             }
             if c.in_old {
-                report(inout c, span.start, "BONE-CONTRACT-003", "nested old expressions are not allowed")
+                report(inout c, span, "BONE-CONTRACT-003", "nested old expressions are not allowed")
             }
             let previous = c.in_old
             c.in_old = true
@@ -164,7 +164,7 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
             c.negation = enclosing
             let wanted = if operator == Kind.bang { Ty.boolean } else { Ty.int64 }
             if !loosely_equal(operand_type, wanted) {
-                report(inout c, c_start(c, expression), "BONE-TYPE-002", "invalid operand type for unary operator")
+                report(inout c, c_span(c, expression), "BONE-TYPE-002", "invalid operand type for unary operator")
             }
             wanted
         }
@@ -230,7 +230,7 @@ function integer_literal(c: inout Checker, key: (Int64, Int64, Int64), span: Spa
         if end == span.end && negated_value(bytes, start, span) is some(_) { return }
     }
     // Reported at the literal's span, which takes in parentheses around it.
-    report(inout c, key.1, "BONE-TYPE-029", "integer literal is out of range for Int64")
+    report(inout c, Span { start = key.1, end = key.2 }, "BONE-TYPE-029", "integer literal is out of range for Int64")
 }
 
 /// The value of an Int64 literal, digits, hexadecimal digits or a
@@ -338,7 +338,7 @@ function name_type(c: inout Checker, key: (Int64, Int64, Int64), span: Span, wri
     let some(target) = get(c.refs, (c.source, span.start)) else { return Ty.unknown }
     return match target {
         unresolved => {
-            report(inout c, written.start, "BONE-RESOLVE-002",
+            report(inout c, written, "BONE-RESOLVE-002",
                 "unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value")
             Ty.unknown
         }
@@ -348,7 +348,7 @@ function name_type(c: inout Checker, key: (Int64, Int64, Int64), span: Span, wri
             if kind_of(c, id) == DeclarationKind.function_ {
                 let bodiless = !c.entries[id].declared.lambda && function_of(c, id).body is none
                 if c.callee_path != Option.some(key) && (overloaded(c, id) || bodiless) {
-                    report(inout c, span.start, "BONE-TYPE-034",
+                    report(inout c, span, "BONE-TYPE-034",
                         "this function of the standard prelude is not a value: it can only be called")
                     Ty.error
                 } else {
@@ -438,13 +438,13 @@ function binary_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
     if (equality && !equal_types) || (!equality && (!loosely_equal(left, wanted) || !loosely_equal(right, wanted))) {
         let character = (is_character(c, left_operand) && right == Ty.text)
             || (is_character(c, right_operand) && left == Ty.text)
-        report(inout c, c_start(c, expression), "BONE-TYPE-002", if character {
+        report(inout c, c_span(c, expression), "BONE-TYPE-002", if character {
             "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
         } else {
             "invalid operand types for binary operator"
         })
     } else if equality && equal_types && !(left is error | unknown) && !equality_supported(c, left, [], 0) {
-        report(inout c, c_start(c, expression), "BONE-TYPE-027",
+        report(inout c, c_span(c, expression), "BONE-TYPE-027",
             "capabilities and function values have no equality, nor do values that hold one")
     }
     return if logical || equality || comparison { Ty.boolean } else if textual { left } else { Ty.int64 }
@@ -513,7 +513,7 @@ effects { pure }
         // The arms of the match: the pattern, then `_`, written at `is`.
         let valid = pattern_type(inout c, pattern, scrutinee, 0)
         var overflow_reported = false
-        if valid { overflow_reported = test_arm(inout c, start, [], pattern, scrutinee, false) }
+        if valid { overflow_reported = test_arm(inout c, c_span(c, value), [], pattern, scrutinee, false) }
         let pattern_at = pattern_span(pattern)
         let first = added_boolean(inout c, pattern_at)
         let word = is_word(c, expr_span(value).end, pattern_at.start)
@@ -611,7 +611,7 @@ effects { pure }
 {
     if !loosely_equal(left, Ty.boolean) || !loosely_equal(right, Ty.boolean) {
         let character = (left_character && right == Ty.text) || (right_character && left == Ty.text)
-        report(inout c, start, "BONE-TYPE-002", if character {
+        report(inout c, Span { start, end }, "BONE-TYPE-002", if character {
             "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
         } else {
             "invalid operand types for binary operator"
@@ -624,7 +624,8 @@ effects { pure }
 /// The type of a test, which ends at end, once its first arm is checked.
 function test_type(c: inout Checker, node: Tested, end: Int64, dropped: Bool, top: Bool) -> Ty effects { pure } {
     let rows = if node.valid { [Option.some(node.pattern)] } else { [] }
-    let _ = test_arm(inout c, node.start, rows, Pattern.wildcard(node.word), node.scrutinee, node.overflow_reported)
+    let _ = test_arm(inout c, Span { start = node.start, end }, rows, Pattern.wildcard(node.word), node.scrutinee,
+        node.overflow_reported)
     let first = node.first
     let second = added_boolean(inout c, node.word)
     let ty = if dropped {
@@ -632,7 +633,7 @@ function test_type(c: inout Checker, node: Tested, end: Int64, dropped: Bool, to
     } else if first == Ty.never {
         second
     } else if second != Ty.never && !loosely_equal(first, second) {
-        report(inout c, node.word.start, "BONE-TYPE-008", "match arms must produce the same type")
+        report(inout c, node.word, "BONE-TYPE-008", "match arms must produce the same type")
         Ty.error
     } else {
         first
@@ -674,13 +675,13 @@ function binds_names(pattern: Pattern) -> Bool effects { pure } {
 /// Checks that an arm of the match an `is` test stands for adds to the
 /// rows before it; whether the analysis gave up and that is reported. Only
 /// the `_` arm can be unreachable, and the two arms are exhaustive.
-function test_arm(c: inout Checker, at: Int64, rows: List<Option<Pattern>>, pattern: Pattern, scrutinee: Ty,
+function test_arm(c: inout Checker, at: Span, rows: List<Option<Pattern>>, pattern: Pattern, scrutinee: Ty,
     overflow_reported: Bool) -> Bool
 effects { pure }
 {
     let (useful, overflow) = arm_useful(inout c, rows, Option.some(pattern), scrutinee)
     if overflow && !overflow_reported {
-        report_overflow(inout c, pattern_span(pattern).start)
+        report_overflow(inout c, pattern_span(pattern))
         return true
     }
     if !overflow && !useful {
@@ -771,7 +772,7 @@ function conditional_type(c: inout Checker, expression: Expr, dropped: Bool) -> 
     let conditional(_, condition, then_block, else_branch) = expression else { return Ty.error }
     let condition_type = plain_type(inout c, condition)
     if !loosely_equal(condition_type, Ty.boolean) {
-        report(inout c, c_start(c, condition), "BONE-TYPE-003", "if condition must have type Bool")
+        report(inout c, c_span(c, condition), "BONE-TYPE-003", "if condition must have type Bool")
     }
     let some(otherwise) = else_branch else {
         let then_type = block_expected(inout c, then_block, Ty.unknown, true)
@@ -801,7 +802,7 @@ function conditional_type(c: inout Checker, expression: Expr, dropped: Bool) -> 
     if then_type == Ty.never { return else_type }
     if else_type == Ty.never { return then_type }
     if !loosely_equal(then_type, else_type) {
-        report(inout c, c_start(c, expression), "BONE-TYPE-008", "if branches must produce the same type")
+        report(inout c, c_span(c, expression), "BONE-TYPE-008", "if branches must produce the same type")
         return Ty.error
     }
     return if then_type == Ty.unknown { else_type } else { then_type }
@@ -833,7 +834,7 @@ function is_definition_head(c: Checker, expression: Expr, definition: Int64) -> 
     }
 }
 
-function method_or_error(c: inout Checker, receiver: Ty, name: Span, at: Int64) -> Ty effects { pure } {
+function method_or_error(c: inout Checker, receiver: Ty, name: Span, at: Span) -> Ty effects { pure } {
     let (trait_id, implementation_id, method) = resolve_method(inout c, receiver, name)
     if method < 0 {
         report(inout c, at, "BONE-TYPE-021", "no trait method candidate for receiver type")
@@ -850,11 +851,11 @@ effects { pure }
     let ordinal = field_ordinal(c, name)
     if base is tuple(elements) {
         let some(position) = ordinal else {
-            report(inout c, name.start, "BONE-TYPE-021", "tuple fields require a canonical numeric index")
+            report(inout c, name, "BONE-TYPE-021", "tuple fields require a canonical numeric index")
             return Ty.error
         }
         if position >= length(elements) {
-            report(inout c, name.start, "BONE-TYPE-021", "tuple projection index is out of range")
+            report(inout c, name, "BONE-TYPE-021", "tuple projection index is out of range")
             return Ty.error
         }
         c.value_reads[key] = true
@@ -863,7 +864,7 @@ effects { pure }
     let definition = nominal_declaration(base)
     if definition >= 0 && kind_of(c, definition) == DeclarationKind.record_ {
         if ordinal is some(_) {
-            report(inout c, name.start, "BONE-TYPE-021", "record fields cannot use numeric tuple indices")
+            report(inout c, name, "BONE-TYPE-021", "record fields cannot use numeric tuple indices")
             return Ty.error
         }
         let wanted = text_of(c, name)
@@ -874,15 +875,15 @@ effects { pure }
                 return member_template(base, template)
             }
         }
-        return method_or_error(inout c, base, name, name.start)
+        return method_or_error(inout c, base, name, name)
     }
     if definition >= 0 && kind_of(c, definition) == DeclarationKind.enum_ {
         if !is_definition_head(c, base_expression, definition) {
-            return method_or_error(inout c, base, name, name.start)
+            return method_or_error(inout c, base, name, name)
         }
         let variant = variant_named(c, definition, text_of(c, name))
         if variant < 0 {
-            report(inout c, name.start, "BONE-TYPE-014", "enum type has no variant with this name")
+            report(inout c, name, "BONE-TYPE-014", "enum type has no variant with this name")
             return Ty.error
         }
         if length(payload_of(variants_of(c, definition)[variant])) != 0 {
@@ -890,7 +891,7 @@ effects { pure }
         }
         if base is nominal(_) && parameter_count(c, definition) != 0 {
             let some(arguments) = inference_begin(c, base) else { return base }
-            let ty = inference_finish(inout c, arguments, definition, false, c_start(c, expression))
+            let ty = inference_finish(inout c, arguments, definition, false, c_span(c, expression))
             retype(inout c, key_of(c, base_expression), ty)
             return ty
         }
@@ -900,7 +901,7 @@ effects { pure }
         if kind_of(c, capability_id) == DeclarationKind.capability_ {
             let member = member_named(c, capability_id, text_of(c, name))
             if member < 0 {
-                report(inout c, name.start, "BONE-TYPE-015", "capability has no operation with this name")
+                report(inout c, name, "BONE-TYPE-015", "capability has no operation with this name")
                 return Ty.error
             }
             return Ty.operation(capability_id, member)
@@ -913,7 +914,7 @@ effects { pure }
         return member_template(base, c.representations[definition])
     }
     if method < 0 {
-        report(inout c, c_start(c, expression), "BONE-TYPE-021", "no trait method candidate for receiver type")
+        report(inout c, c_span(c, expression), "BONE-TYPE-021", "no trait method candidate for receiver type")
         return Ty.error
     }
     return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
@@ -937,7 +938,7 @@ function tuple_type(c: inout Checker, elements: List<Expr>) -> Ty effects { pure
         if ty is function_value(routine) {
             if kind_of(c, routine) == DeclarationKind.function_
                 && (parameter_count(c, routine) != 0 || has_effect_parameter(c, routine)) {
-                    report(inout c, c_start(c, element), "BONE-TYPE-020",
+                    report(inout c, c_span(c, element), "BONE-TYPE-020",
                         "a generic function is not a value: call it, or wrap the call in a function with concrete types")
                     ty = Ty.error
                 }
@@ -961,13 +962,13 @@ effects { pure }
         _ => nominal_declaration(base)
     }
     if definition < 0 {
-        report(inout c, c_start(c, expression), "BONE-TYPE-016",
+        report(inout c, c_span(c, expression), "BONE-TYPE-016",
             "type arguments can only be applied to a generic declaration")
         return Ty.error
     }
     let expected_count = parameter_count(c, definition)
     if expected_count == 0 || length(arguments) != expected_count {
-        report(inout c, c_start(c, expression), "BONE-TYPE-016", if expected_count == 0 {
+        report(inout c, c_span(c, expression), "BONE-TYPE-016", if expected_count == 0 {
             "type arguments cannot be applied to a nongeneric declaration"
         } else {
             "explicit type argument count does not match the declaration"
@@ -1020,7 +1021,7 @@ function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty
     var valid = true
     if (if is_map { c.map_type } else { c.list_type }) < 0 {
         element_types(inout c, expression, Visit.plain, inout parts, inout valid)
-        report(inout c, span.start, "BONE-TYPE-035", "lists and maps need the standard prelude, which this compilation lacks")
+        report(inout c, span, "BONE-TYPE-035", "lists and maps need the standard prelude, which this compilation lacks")
         return Ty.error
     }
     let part_count = if is_map { 2 } else { 1 }
@@ -1048,7 +1049,7 @@ function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty
     if empty {
         let other = if is_map { list_element(c, c.expected) is some(_) } else { map_entry(c, c.expected) is some(_) }
         if other {
-            report(inout c, span.start, "BONE-TYPE-035", if is_map {
+            report(inout c, span, "BONE-TYPE-035", if is_map {
                 "'[:]' is the empty map, but a list is expected here: write '[]'"
             } else {
                 "'[]' is the empty list, but a map is expected here: write '[:]'"
@@ -1058,7 +1059,7 @@ function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty
     }
     for index in 0 .. part_count {
         if parts[index] == Ty.unknown {
-            report(inout c, span.start, "BONE-TYPE-035", if is_map {
+            report(inout c, span, "BONE-TYPE-035", if is_map {
                 "the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'"
             } else {
                 "the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'"
@@ -1067,7 +1068,7 @@ function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty
         }
     }
     let arguments = slice(parts, 0, part_count)
-    if !arguments_are_data(inout c, arguments, span.start) { return Ty.error }
+    if !arguments_are_data(inout c, arguments, span) { return Ty.error }
     if any_vacant(arguments) { return Ty.error }
     return Ty.applied(if is_map { c.map_type } else { c.list_type }, arguments)
 }
@@ -1114,8 +1115,8 @@ effects { pure }
         ()
     } else if parts[part] == Ty.unknown {
         parts[part] = actual
-    } else if !assignable(inout c, parts[part], actual, Option.some(c_start(c, element))) {
-        report_named(inout c, c_start(c, element), "BONE-TYPE-035", if is_map {
+    } else if !assignable(inout c, parts[part], actual, Option.some(c_span(c, element))) {
+        report_named(inout c, c_span(c, element), "BONE-TYPE-035", if is_map {
             "the keys of a map have one type and its values have one type, but this one does not have type "
         } else {
             "the elements of a list have one type, but this one does not have type "
@@ -1125,7 +1126,7 @@ effects { pure }
 }
 
 /// Reports the first type argument that is not data.
-function arguments_are_data(c: inout Checker, arguments: List<Ty>, at: Int64) -> Bool effects { pure } {
+function arguments_are_data(c: inout Checker, arguments: List<Ty>, at: Span) -> Bool effects { pure } {
     for argument in arguments {
         if is_data(c, argument) { continue }
         report_named(inout c, at, "BONE-TYPE-032", "a type argument must be data, but ", argument,
@@ -1147,7 +1148,7 @@ function bytes_literal(c: inout Checker, elements: List<Expr>) -> Ty effects { p
         }
         if actual == Ty.never { continue }
         let node = bare(element)
-        let start = c_start(c, node)
+        let at = c_span(c, node)
         let (literal, constant, character) = match node {
             integer(span) => match literal_value(bytes, span, false) {
                 some(value) => (true, value, bytes[span.start] == '\'')
@@ -1167,15 +1168,15 @@ function bytes_literal(c: inout Checker, elements: List<Expr>) -> Ty effects { p
             _ => (false, 0, false)
         }
         if !loosely_equal(actual, Ty.int64) {
-            report_named(inout c, start, "BONE-TYPE-041", "a byte is an Int64 from 0 to 255, but this element has type ",
+            report_named(inout c, at, "BONE-TYPE-041", "a byte is an Int64 from 0 to 255, but this element has type ",
                 actual, "")
             valid = false
         } else if literal && character && constant >= 128 {
-            report(inout c, start, "BONE-TYPE-041", "a character literal is a code point, " + to_text(constant)
+            report(inout c, at, "BONE-TYPE-041", "a character literal is a code point, " + to_text(constant)
                 + ", not a byte; write to_bytes with a text for its UTF-8 bytes")
             valid = false
         } else if literal && (constant < 0 || constant > 255) {
-            report(inout c, start, "BONE-TYPE-041", to_text(constant) + " is not a byte (0 to 255)")
+            report(inout c, at, "BONE-TYPE-041", to_text(constant) + " is not a byte (0 to 255)")
             valid = false
         }
     }
@@ -1205,13 +1206,13 @@ function index_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
     let index = if indexable { expected_type(inout c, position, key) } else { plain_type(inout c, position) }
     if base is error | unknown { return Ty.error }
     if !indexable {
-        report_named(inout c, c_start(c, expression), "BONE-TYPE-036",
+        report_named(inout c, c_span(c, expression), "BONE-TYPE-036",
             "only a list, a map or bytes can be indexed, but this value has type ", base, "")
         return Ty.error
     }
     if index is error | unknown { return Ty.error }
-    if index != Ty.never && !assignable(inout c, key, index, Option.some(c_start(c, position))) {
-        report_named(inout c, c_start(c, position), "BONE-TYPE-036", if list {
+    if index != Ty.never && !assignable(inout c, key, index, Option.some(c_span(c, position))) {
+        report_named(inout c, c_span(c, position), "BONE-TYPE-036", if list {
             "a list or bytes is indexed by position, which has type "
         } else {
             "this map is indexed by its keys, which have type "
@@ -1233,7 +1234,8 @@ effects { pure }
     if header.range_end is some(range_end) {
         let end = plain_type(inout c, range_end)
         if !(source is int64 | error | unknown) || !(end is int64 | error | unknown) {
-            report(inout c, c_start(c, header.source), "BONE-TYPE-037", "the two bounds of a range 'a .. b' have type Int64")
+            report(inout c, Span { start = c_span(c, header.source).start, end = c_span(c, range_end).end }, "BONE-TYPE-037",
+                "the two bounds of a range 'a .. b' have type Int64")
         } else if source == Ty.int64 && end == Ty.int64 {
             element = Ty.int64
         }
@@ -1245,7 +1247,7 @@ effects { pure }
         map = true
         element = if vacant(entry_key) || vacant(entry_value) { Ty.error } else { Ty.tuple([entry_key, entry_value]) }
     } else if !(source is error | unknown) {
-        report_named(inout c, c_start(c, header.source), "BONE-TYPE-037",
+        report_named(inout c, c_span(c, header.source), "BONE-TYPE-037",
             what + " goes through a list, bytes, a map or a range 'a .. b', but this value has type ", source,
             if source == Ty.text { "; go through to_bytes(text) or code_points(text)" } else { "" })
     }
@@ -1255,12 +1257,12 @@ effects { pure }
         _ => false
     }
     if map && element != Ty.error && !pair {
-        report(inout c, pattern_span(pattern).start, "BONE-TYPE-037",
+        report(inout c, pattern_span(pattern), "BONE-TYPE-037",
             "an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'")
         element = Ty.error
     }
     if pattern_coverage(inout c, pattern, element) == Coverage.partial {
-        report(inout c, pattern_span(pattern).start, "BONE-MATCH-004",
+        report(inout c, pattern_span(pattern), "BONE-MATCH-004",
             what + " visits every element, so its pattern must match every one; test the element in the body instead")
     }
     let framed = looping && c.loop_overflow == 0 && length(c.loops) < 256
@@ -1269,7 +1271,7 @@ effects { pure }
         c.loops += [(false, false)]
     } else if looping {
         c.loop_overflow += 1
-        report(inout c, span.start, "BONE-TYPE-007", "nested loops exceed the limit of 256")
+        report(inout c, span, "BONE-TYPE-007", "nested loops exceed the limit of 256")
     } else if length(c.loops) != 0 {
         outer = c.loops[length(c.loops) - 1]
     }
@@ -1290,7 +1292,7 @@ effects { pure }
     }
     let some(kind) = quantifier else { return Ty.unit }
     if !same_kind(body, expected_body) && body != Ty.error {
-        report(inout c, header.body.span.start, "BONE-TYPE-037", if kind == Quantifier.sum {
+        report(inout c, header.body.span, "BONE-TYPE-037", if kind == Quantifier.sum {
             "the body of 'sum' is the Int64 value to add for each element"
         } else {
             "the body of 'all', 'any' and 'count' is a condition of type Bool"
@@ -1318,7 +1320,7 @@ function lambda_type(c: inout Checker, span: Span, body: Block) -> Ty effects { 
         c.locals[inner] = ty
         let traced = outer >= 0 && (local_origin(c, outer, true) is some(_) || local_origin(c, outer, false) is some(_))
         if holds_authority(c, ty) || traced {
-            report_named(inout c, c.resolution.locals[inner].span.start, "BONE-TYPE-042",
+            report_named(inout c, c.resolution.locals[inner].span, "BONE-TYPE-042",
                 "a lambda cannot capture a capability or a value that holds one, but this name has type ", ty, "")
             c.locals[inner] = Ty.error
             valid = false
@@ -1328,14 +1330,14 @@ function lambda_type(c: inout Checker, span: Span, body: Block) -> Ty effects { 
     for parameter in declared.parameters {
         let ty = written_type(inout c, parameter.written)
         if holds_authority(c, ty) {
-            report_named(inout c, parameter.name.start, "BONE-TYPE-042",
+            report_named(inout c, parameter.name, "BONE-TYPE-042",
                 "a lambda cannot take a capability or a value that holds one, but this parameter has type ", ty, "")
             valid = false
         }
     }
     let result = c.definitions[lambda]
     if holds_authority(c, result) {
-        report_named(inout c, type_span(declared.result).start, "BONE-TYPE-042",
+        report_named(inout c, type_span(declared.result), "BONE-TYPE-042",
             "a lambda cannot return a capability or a value that holds one, but its result type is ", result, "")
         valid = false
     }
@@ -1370,8 +1372,8 @@ function lambda_type(c: inout Checker, span: Span, body: Block) -> Ty effects { 
     c.later_alternative = 0
     if !has_effect_clause(declared) { c.error_states[lambda] = 1 }
     let body_type = body_of(inout c, body, result)
-    if body_type != Ty.never && !assignable(inout c, result, body_type, Option.some(body.span.start)) {
-        report(inout c, body.span.start, "BONE-TYPE-004", "lambda body type mismatch: expected "
+    if body_type != Ty.never && !assignable(inout c, result, body_type, Option.some(body.span)) {
+        report(inout c, body.span, "BONE-TYPE-004", "lambda body type mismatch: expected "
             + kind_name(result) + ", found " + kind_name(body_type))
     }
     c.error_states[lambda] = 2

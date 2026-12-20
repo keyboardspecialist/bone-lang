@@ -87,7 +87,7 @@ effects { pure }
             _ => false
         }
         if !direct {
-            report(inout c, span.start, "BONE-TYPE-009", "capability qualifies only a direct capability declaration")
+            report(inout c, span, "BONE-TYPE-009", "capability qualifies only a direct capability declaration")
             return Ty.error
         }
     }
@@ -107,7 +107,7 @@ effects { pure }
             c.argument_keys[(c.source, argument_span.start, argument_span.end)] = ()
         }
         if !valid || length(arguments) != expected_count {
-            report(inout c, span.start, "BONE-TYPE-009", if parameter_target {
+            report(inout c, span, "BONE-TYPE-009", if parameter_target {
                 "type parameters cannot be applied"
             } else {
                 "generic type application has incorrect arity or constructor"
@@ -123,7 +123,7 @@ effects { pure }
         self_type(owner) => Ty.self_type(owner)
         builtin(name) => {
             if capability_id {
-                report(inout c, span.start, "BONE-TYPE-009", "unresolved declared type")
+                report(inout c, span, "BONE-TYPE-009", "unresolved declared type")
                 Ty.error
             } else if name == "Int64" {
                 Ty.int64
@@ -135,17 +135,17 @@ effects { pure }
         }
         declaration(id) => {
             if capability_id != (kind_of(c, id) == DeclarationKind.capability_) {
-                report(inout c, span.start, "BONE-TYPE-009", "capability type qualifier does not match the declaration")
+                report(inout c, span, "BONE-TYPE-009", "capability type qualifier does not match the declaration")
                 Ty.error
             } else if expected_count != 0 {
-                report(inout c, span.start, "BONE-TYPE-009", "generic type constructor requires explicit arguments")
+                report(inout c, span, "BONE-TYPE-009", "generic type constructor requires explicit arguments")
                 Ty.error
             } else {
                 Ty.nominal(id)
             }
         }
         _ => {
-            report(inout c, span.start, "BONE-TYPE-009", if text_of(c, name_span) == "_" {
+            report(inout c, span, "BONE-TYPE-009", if text_of(c, name_span) == "_" {
                 "'_' is not a type: every type and type argument is written explicitly"
             } else {
                 "unresolved declared type"
@@ -191,19 +191,19 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
                     pure_effect(span) => {
                         saw_pure = true
                         if keyword_argument(c.build.sources[c.source].text, span, 4) is some(_) {
-                            report(inout c, span.start, "BONE-EFFECT-001", "pure cannot have an effect argument in a function type row")
+                            report(inout c, span, "BONE-EFFECT-001", "pure cannot have an effect argument in a function type row")
                         }
                     }
                     fails_effect(_, failure) => {
                         let error_type = written_type(inout c, failure)
                         if error_type == Ty.error { continue }
                         if !valid_error_type(c, error_type) {
-                            report(inout c, type_span(failure).start, "BONE-FAIL-009", invalid_error_type())
+                            report(inout c, type_span(failure), "BONE-FAIL-009", invalid_error_type())
                             continue
                         }
                         let atom = Atom.failing(error_type)
                         if any other in atoms { other == atom } {
-                            report(inout c, syntax_effect_span(entry).start, "BONE-EFFECT-001", "duplicate effect in function type row")
+                            report(inout c, syntax_effect_span(entry), "BONE-EFFECT-001", "duplicate effect in function type row")
                         } else {
                             atoms += [atom]
                         }
@@ -211,7 +211,7 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
                     panic_effect(span) => {
                         let atom = Atom.named("panic", Option.none)
                         if any other in atoms { other == atom } {
-                            report(inout c, span.start, "BONE-EFFECT-001", "duplicate effect in function type row")
+                            report(inout c, span, "BONE-EFFECT-001", "duplicate effect in function type row")
                         } else {
                             atoms += [atom]
                         }
@@ -227,20 +227,20 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
                                 } else {
                                     Span { start = parts[0].start, end = parts[length(parts) - 1].end }
                                 }
-                                report(inout c, argument_span.start, "BONE-EFFECT-010",
+                                report(inout c, argument_span, "BONE-EFFECT-010",
                                     "static authority is unavailable in callback function types")
                                 Atom.named(name, Option.some(compact(c, argument_span)))
                             }
                             none => {
                                 if name != "panic" && name != "diverge" {
-                                    report(inout c, span.start, "BONE-EFFECT-010",
+                                    report(inout c, span, "BONE-EFFECT-010",
                                         "callback effects require an explicit lexical capability authority")
                                 }
                                 Atom.named(name, Option.none)
                             }
                         }
                         if any other in atoms { other == atom } {
-                            report(inout c, span.start, "BONE-EFFECT-001", "duplicate effect in function type row")
+                            report(inout c, span, "BONE-EFFECT-001", "duplicate effect in function type row")
                         } else {
                             atoms += [atom]
                         }
@@ -250,7 +250,7 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
         }
     }
     if saw_pure && row is listed(entries) && length(entries) > 1 {
-        report(inout c, owner.start, "BONE-EFFECT-001", "pure cannot be combined with other effects in a function type row")
+        report(inout c, owner, "BONE-EFFECT-001", "pure cannot be combined with other effects in a function type row")
     }
     return atoms
 }
@@ -495,10 +495,10 @@ function is_interface(c: Checker, capability_id: Int64) -> Bool effects { pure }
 /// Whether a value of actual may be given where expected is expected
 /// (`bone_type_assignable`); at is where the value is, for the error of a
 /// generic function given for a callback.
-function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64>) -> Bool effects { pure } {
+function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Span>) -> Bool effects { pure } {
     if expected is nominal(wanted) && actual is nominal(given) && interface_of(c, given) == wanted {
-        if at is some(start) && !(any (source, known, _, _) in c.interface_coercions { source == c.source && known == start }) {
-            c.interface_coercions += [(c.source, start, wanted, given)]
+        if at is some(span) && !(any (source, known, _, _) in c.interface_coercions { source == c.source && known == span }) {
+            c.interface_coercions += [(c.source, span, wanted, given)]
         }
         return true
     }
@@ -515,8 +515,8 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64
         }
         function_value(declaration) => {
             if parameter_count(c, declaration) != 0 || has_effect_parameter(c, declaration) {
-                if at is some(start) {
-                    report(inout c, start, "BONE-TYPE-020",
+                if at is some(span) {
+                    report(inout c, span, "BONE-TYPE-020",
                         "generic functions cannot be coerced to callbacks")
                 }
                 return false
@@ -540,7 +540,7 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64
         if !loosely_equal(parameter_type, parameters[index]) || parameter.mode != modes[index] { return false }
     }
     if !loosely_equal(given_result, result) { return false }
-    if at is some(start) { c.coercions += [(c.source, start, actual, expected)] }
+    if at is some(span) { c.coercions += [(c.source, span, actual, expected)] }
     return true
 }
 
@@ -694,7 +694,7 @@ function resolve_method(c: inout Checker, receiver: Ty, name: Span) -> (Int64, I
         if method < 0 { continue }
         let (_, previous, _) = found
         if previous >= 0 {
-            report(inout c, name.start, "BONE-TYPE-021", "method call is ambiguous across trait implementations")
+            report(inout c, name, "BONE-TYPE-021", "method call is ambiguous across trait implementations")
             return (-1, -1, -1)
         }
         found = (trait_of(c, item), item, method)
@@ -853,7 +853,7 @@ function reject_valueless_types(c: inout Checker) -> () effects { pure } {
         }
         if !contains_itself { continue }
         c.source = c.entries[declaration].declared.source
-        report(inout c, name_span(c, declaration).start, "BONE-TYPE-031",
+        report(inout c, name_span(c, declaration), "BONE-TYPE-031",
             if kind_of(c, declaration) == DeclarationKind.record_ {
                 "a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative"
             } else {
@@ -880,11 +880,11 @@ function validate_traits(c: inout Checker) -> () effects { pure } {
             let valid_receiver = length(method.parameters) > 0 && text_of(c, method.parameters[0].name) == "self"
                 && written_type(inout c, method.parameters[0].written) is self_type(_)
             if !valid_receiver {
-                report(inout c, method.span.start, "BONE-TYPE-021", "trait methods require first parameter 'self: Self'")
+                report(inout c, method.span, "BONE-TYPE-021", "trait methods require first parameter 'self: Self'")
             }
             let name = text_of(c, method.name)
             if any other in seen { other == name } {
-                report(inout c, method.name.start, "BONE-TYPE-023", "method is declared more than once")
+                report(inout c, method.name, "BONE-TYPE-023", "method is declared more than once")
             }
             seen += [name]
         }
@@ -896,29 +896,29 @@ function validate_traits(c: inout Checker) -> () effects { pure } {
         let package = package_of_item(c, item)
         if !(target is error | unknown) && package != package_of_item(c, trait_id)
             && (owner < 0 || package != package_of_item(c, owner)) {
-                report(inout c, item_span(c, item).start, "BONE-TYPE-040",
+                report(inout c, item_span(c, item), "BONE-TYPE-040",
                     "implementation must be in the package that declares the trait or the one that declares the type")
             }
         for previous in 0 .. item {
             if c.entries[previous].declared.lambda || kind_of(c, previous) != DeclarationKind.implementation_ { continue }
             if trait_of(c, previous) == trait_id && c.targets[previous] == target {
-                report(inout c, item_span(c, item).start, "BONE-TYPE-023",
+                report(inout c, item_span(c, item), "BONE-TYPE-023",
                     "duplicate coherent implementation for trait and target")
             }
         }
         for required in members_of(c, trait_id) {
             let found = member_named(c, item, declared_text(c, trait_id, required.name))
             if found < 0 {
-                report(inout c, item_span(c, item).start, "BONE-TYPE-023",
+                report(inout c, item_span(c, item), "BONE-TYPE-023",
                     "implementation is missing a required trait method")
             } else if !method_signature_equal(inout c, trait_id, required, item, methods[found], target) {
-                report(inout c, methods[found].span.start, "BONE-TYPE-023",
+                report(inout c, methods[found].span, "BONE-TYPE-023",
                     "implementation method signature does not match its requirement")
             }
         }
         for method in methods {
             if member_named(c, trait_id, text_of(c, method.name)) < 0 {
-                report(inout c, method.name.start, "BONE-TYPE-023",
+                report(inout c, method.name, "BONE-TYPE-023",
                     "implementation declares a method not present in the trait")
             }
         }
@@ -977,17 +977,17 @@ function validate_interface(c: inout Checker, item: Int64) -> () effects { pure 
     let capability_item(_, written_interface, _, operations) = c.entries[item].tree.item else { return }
     if !is_interface(c, interface) {
         let some(span) = written_interface else { return }
-        report(inout c, span.start, "BONE-TYPE-023",
+        report(inout c, span, "BONE-TYPE-023",
             "a capability implements an interface: a capability whose operations have no bodies")
         return
     }
     for required in members_of(c, interface) {
         let found = member_named(c, item, declared_text(c, interface, required.name))
         if found < 0 {
-            report(inout c, name_span(c, item).start, "BONE-TYPE-023",
+            report(inout c, name_span(c, item), "BONE-TYPE-023",
                 "capability is missing an operation of the interface it implements")
         } else if !operation_signature_equal(inout c, interface, required, item, operations[found]) {
-            report(inout c, operations[found].span.start, "BONE-TYPE-023",
+            report(inout c, operations[found].span, "BONE-TYPE-023",
                 "operation signature does not match the interface's operation")
         }
     }
@@ -1037,7 +1037,7 @@ function declared_errors(c: inout Checker, source: Int64, entries: List<Effect>)
                 // Reported where the type was resolved.
             } else if !valid_error_type(c, ty) {
                 c.source = source
-                report(inout c, type_span(failure).start, "BONE-FAIL-009", invalid_error_type())
+                report(inout c, type_span(failure), "BONE-FAIL-009", invalid_error_type())
             } else if !(any other in errors { other == ty }) {
                 errors += [ty]
             }

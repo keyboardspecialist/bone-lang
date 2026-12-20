@@ -1,7 +1,7 @@
 module parser
 
 use lexer.Kind
-use syntax.{Block, Expr, LoopClauses, Pattern, Span, Statement, Type, expr_span}
+use syntax.{Block, Expr, LoopClauses, Pattern, Span, Statement, Type, expr_span, pattern_span}
 
 /// `{ statements }`. Statements are separated by line breaks. Without its
 /// `{` the block is reported and empty.
@@ -160,7 +160,7 @@ decreases { deepest() - d }
         if p.abandoned {
             p.abandoned = false
         } else if mutable {
-            report(inout p, error_at("BONE-PARSE-032", keyword.start,
+            report(inout p, error_at("BONE-PARSE-032", Span { start = keyword.start, end = pattern_span(bound).end },
                 "'var' declares one name; destructure with 'let' and copy the parts into a 'var'"))
         }
     } else {

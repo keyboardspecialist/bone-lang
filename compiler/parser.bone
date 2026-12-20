@@ -207,12 +207,12 @@ function line_break(p: Parser, start: Int64, end: Int64) -> Bool effects { pure 
 
 /// An error at token, whose message names what was found there.
 function found(code: Text, token: Token, message: Text) -> Diagnostic effects { pure } {
-    return Diagnostic { code, start = token.start, message = message + "; found " + kind_name(token.kind) }
+    return Diagnostic { code, start = token.start, end = token.end, message = message + "; found " + kind_name(token.kind) }
 }
 
-/// An error at an offset, whose message is as given.
-function error_at(code: Text, start: Int64, message: Text) -> Diagnostic effects { pure } {
-    return Diagnostic { code, start, message }
+/// An error at a span, whose message is as given.
+function error_at(code: Text, span: Span, message: Text) -> Diagnostic effects { pure } {
+    return Diagnostic { code, start = span.start, end = span.end, message }
 }
 
 /// Records an error, unless the parse is abandoned.

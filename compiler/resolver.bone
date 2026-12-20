@@ -119,10 +119,10 @@ function text_of(r: Resolver, span: Span) -> Text effects { pure } {
 }
 
 /// Records an error of the passes before the bodies.
-function report(r: inout Resolver, source: Int64, start: Int64, code: Text, message: Text) -> ()
+function report(r: inout Resolver, source: Int64, span: Span, code: Text, message: Text) -> ()
 effects { pure }
 {
-    r.diagnostics += [Located { source, diagnostic = Diagnostic { code, start, message } }]
+    r.diagnostics += [Located { source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
 /// Resolves the names of a build as `bone check` does before it checks
@@ -210,7 +210,7 @@ function check_modules(r: inout Resolver) -> () effects { pure } {
     for index in 0 .. r.prelude {
         let path = r.sources[index].file.module_path
         if length(path) == 0 { continue }
-        let at = path[0].start
+        let at = Span { start = path[0].start, end = path[length(path) - 1].end }
         if r.modules[index] == r.modules[r.prelude] {
             report(inout r, index, at, "BONE-RESOLVE-013", "module name is reserved for the standard prelude")
         }
@@ -441,7 +441,7 @@ function collect(r: inout Resolver) -> () effects { pure } {
             if kind == DeclarationKind.test_ {
                 let value = text_value(source, name_span)
                 if any (scope, label) in tests { scope == r.scopes[file] && label == value } {
-                    report(inout r, file, name_span.start, "BONE-RESOLVE-001", "duplicate test label in module")
+                    report(inout r, file, name_span, "BONE-RESOLVE-001", "duplicate test label in module")
                 }
                 tests += [(r.scopes[file], value)]
             } else {
@@ -455,7 +455,7 @@ function collect(r: inout Resolver) -> () effects { pure } {
                             continue
                         }
                     if r.scopes[other.source] == r.scopes[file] {
-                        report(inout r, file, name_span.start, "BONE-RESOLVE-001", "duplicate declaration in module")
+                        report(inout r, file, name_span, "BONE-RESOLVE-001", "duplicate declaration in module")
                         break
                     }
                 }
@@ -478,10 +478,10 @@ function collect(r: inout Resolver) -> () effects { pure } {
                     none => false
                 }
                 if file != r.prelude {
-                    report(inout r, file, argument.start, "BONE-RESOLVE-014",
+                    report(inout r, file, argument, "BONE-RESOLVE-014",
                         "@intrinsic is reserved for the standard prelude")
                 } else if !selects {
-                    report(inout r, file, argument.start, "BONE-RESOLVE-014",
+                    report(inout r, file, argument, "BONE-RESOLVE-014",
                         "@intrinsic names no implementation the compiler supplies for this declaration")
                 }
             }
@@ -492,13 +492,13 @@ function collect(r: inout Resolver) -> () effects { pure } {
                     _ => false
                 }
                 if !valid {
-                    report(inout r, file, declaration.span.start, "BONE-ENTRY-001",
+                    report(inout r, file, declaration.span, "BONE-ENTRY-001",
                         "@entry requires a public nongeneric function with a body and an explicit closed effects clause")
                 }
                 // Only the root package's entry point is the program's.
                 if source.package == 0 {
                     if entries > 0 {
-                        report(inout r, file, declaration.span.start, "BONE-ENTRY-002",
+                        report(inout r, file, declaration.span, "BONE-ENTRY-002",
                             "a package may declare at most one @entry function")
                     }
                     entries += 1
@@ -507,10 +507,10 @@ function collect(r: inout Resolver) -> () effects { pure } {
             let stable = if tested { Option.none } else { annotation(source, declaration.annotations, "stable") }
             if stable is some(identity) {
                 if !exported || kind == DeclarationKind.implementation_ {
-                    report(inout r, file, identity.start, "BONE-IDENTITY-001",
+                    report(inout r, file, identity, "BONE-IDENTITY-001",
                         "@stable is only valid on named public declarations")
                 } else if !valid_identity(source, identity) {
-                    report(inout r, file, identity.start, "BONE-IDENTITY-002",
+                    report(inout r, file, identity, "BONE-IDENTITY-002",
                         "stable identity must be a non-empty ASCII token using letters, digits, '.', '_', '-', ':', or '/'")
                 }
             }
@@ -524,8 +524,8 @@ function collect(r: inout Resolver) -> () effects { pure } {
             }
             if get(identities, identity) is some(_) {
                 let at = match stable {
-                    some(written) => written.start
-                    none => name_span.start
+                    some(written) => written
+                    none => name_span
                 }
                 report(inout r, file, at, "BONE-IDENTITY-003", "semantic declaration identity collides within the package")
             }
@@ -643,16 +643,22 @@ effects { pure }
         public_count += 1
         target = id
     }
-    let at = if grouped { name_span.start } else if length(module_path) > 0 {
-        module_path[0].start
+    let at = if grouped { name_span } else if length(module_path) > 0 {
+        Span { start = module_path[0].start, end = name_span.end }
     } else {
-        name_span.start
+        name_span
     }
     if !module_found {
         // Once for a group, at its module_name path.
         if !grouped || first_in_group {
-            let start = if length(module_path) > 0 { module_path[0].start } else { at }
-            report(inout r, file, start, "BONE-RESOLVE-008", "import refers to an unknown module")
+            let path = if grouped && length(module_path) > 0 {
+                Span { start = module_path[0].start, end = module_path[length(module_path) - 1].end }
+            } else if length(module_path) > 0 {
+                Span { start = module_path[0].start, end = name_span.end }
+            } else {
+                at
+            }
+            report(inout r, file, path, "BONE-RESOLVE-008", "import refers to an unknown module")
         }
         target = -1
     } else if public_count == 0 && private_found {
@@ -668,7 +674,7 @@ effects { pure }
     for previous in 0 .. index {
         let other = r.imports[file][previous]
         if other.target >= 0 && other.spelling == spelling {
-            report(inout r, file, name_span.start, "BONE-RESOLVE-011", "duplicate or ambiguous imported spelling")
+            report(inout r, file, name_span, "BONE-RESOLVE-011", "duplicate or ambiguous imported spelling")
             r.imports[file][index].target = -1
             r.imports[file][previous].target = -1
         }
@@ -676,7 +682,7 @@ effects { pure }
     for id in declarations_named(r, spelling) {
         let declaration = r.declarations[id]
         if r.scopes[declaration.source] == r.scopes[file] {
-            report(inout r, file, name_span.start, "BONE-RESOLVE-012",
+            report(inout r, file, name_span, "BONE-RESOLVE-012",
                 "imported spelling collides with a module declaration")
             r.imports[file][index].target = -1
             break
@@ -711,14 +717,14 @@ function check_generics(r: inout Resolver) -> () effects { pure } {
                 continue
             }
             if any other in seen { other == name } {
-                report(inout r, file, parameter.name.start, "BONE-RESOLVE-005", "duplicate generic parameter name")
+                report(inout r, file, parameter.name, "BONE-RESOLVE-005", "duplicate generic parameter name")
             }
             seen += [name]
         }
         if row is some(effect) {
             let name = slice(text, effect.start, effect.end)
             if any other in seen { other == name } {
-                report(inout r, file, effect.start, "BONE-RESOLVE-005", "duplicate type/effect generic parameter name")
+                report(inout r, file, effect, "BONE-RESOLVE-005", "duplicate type/effect generic parameter name")
             }
         }
     }
@@ -741,7 +747,7 @@ function resolve_traits(r: inout Resolver) -> () effects { pure } {
         var target = visible(r, file, name)
         if target >= 0 && r.declarations[target].kind != wanted { target = -1 }
         if target < 0 {
-            report(inout r, file, span.start, "BONE-RESOLVE-007", message)
+            report(inout r, file, span, "BONE-RESOLVE-007", message)
             r.references += [Reference { role = Role.trait_name, source = file, span, target = Target.unresolved }]
         } else {
             r.references += [Reference {
@@ -760,7 +766,7 @@ function resolve_bounds(r: inout Resolver) -> () effects { pure } {
             var target = visible(r, file, slice(r.sources[file].text, span.start, span.end))
             if target >= 0 && r.declarations[target].kind != DeclarationKind.trait_ { target = -1 }
             if target < 0 {
-                report(inout r, file, span.start, "BONE-RESOLVE-007", "unresolved trait bound")
+                report(inout r, file, span, "BONE-RESOLVE-007", "unresolved trait bound")
                 r.references += [Reference { role = Role.bound, source = file, span, target = Target.unresolved }]
             } else {
                 r.references += [Reference {

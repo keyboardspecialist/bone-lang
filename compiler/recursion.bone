@@ -3,7 +3,7 @@ module typecheck
 use lexer.Diagnostic
 use load.Located
 use resolved.{DeclarationKind, LocalKind, Target}
-use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Statement}
+use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Span, Statement}
 use types.{Ty, nominal_declaration}
 
 // The recursion check of `src/ir_recursion.c`, run once the dropped values
@@ -57,7 +57,9 @@ record Callable {
     signature: Ty,
     member: Int64,
     source: Int64,
-    start: Int64,
+    /// Where it is reported: the declaration with its annotations, or the
+    /// member.
+    whole: Span,
     body: Option<Expr>,
     /// The clauses walked as contracts, each with its source: a method's
     /// trait method's, or an operation's interface operation's, then its own.
@@ -494,7 +496,7 @@ effects { pure }
             let declared = function_of(c, index)
             callables += [Callable {
                 kind = 2, declaration = index, owner = entry.owner, signature = Ty.unknown, member = -1, source,
-                start = entry.declared.whole.start, body = callable_body(declared), clauses = [],
+                whole = entry.declared.whole, body = callable_body(declared), clauses = [],
                 inputs = locals_of(c, source, declared.parameters), parameter_count = length(declared.parameters),
                 receiver_mode = Mode.owned, capability_source = -1, row = rows.functions[index], requirement = -1,
             }]
@@ -506,7 +508,7 @@ effects { pure }
                 _ => Option.none
             }
             callables += [Callable {
-                kind = 1, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body, clauses = [],
+                kind = 1, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, whole = entry.declared.whole, body, clauses = [],
                 inputs = [], parameter_count = 0, receiver_mode = Mode.owned, capability_source = -1,
                 row = rows.functions[index], requirement = -1,
             }]
@@ -514,7 +516,7 @@ effects { pure }
         }
         let declared = function_of(c, index)
         callables += [Callable {
-            kind = 0, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body = callable_body(declared),
+            kind = 0, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, whole = entry.declared.whole, body = callable_body(declared),
             clauses = [(source, declared.clauses)], inputs = locals_of(c, source, declared.parameters),
             parameter_count = length(declared.parameters), receiver_mode = Mode.owned, capability_source = -1,
             row = rows.functions[index], requirement = -1,
@@ -545,7 +547,7 @@ effects { pure }
                 }
                 let parameters = locals_of(c, source, member.parameters)
                 var callable = Callable {
-                    kind = 3, declaration = index, owner = index, signature = Ty.unknown, member = at, source, start = member.span.start, body = callable_body(member),
+                    kind = 3, declaration = index, owner = index, signature = Ty.unknown, member = at, source, whole = member.span, body = callable_body(member),
                     clauses = [(source, member.clauses)], inputs = parameters, parameter_count = length(parameters),
                     receiver_mode = Mode.shared, capability_source = wrapped, row, requirement = -1,
                 }
@@ -1878,7 +1880,7 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
                 found += [Located {
                     source = callables[node].source,
                     diagnostic = Diagnostic {
-                        code = "BONE-CONTRACT-006", start = item_span(c, owner).start,
+                        code = "BONE-CONTRACT-006", start = item_span(c, owner).start, end = item_span(c, owner).end,
                         message = "lambdas that call each other in a cycle with no function on it "
                             + "cannot be written in a refined type's predicate, which cannot "
                             + "declare the 'diverge' effect",
@@ -1891,7 +1893,7 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
             found += [Located {
                 source = callables[outer].source,
                 diagnostic = Diagnostic {
-                    code = "BONE-CONTRACT-006", start = callables[outer].start,
+                    code = "BONE-CONTRACT-006", start = callables[outer].whole.start, end = callables[outer].whole.end,
                     message = "lambdas that call each other in a cycle with no function on it need "
                         + "the 'diverge' effect on the function that contains them",
                 },
@@ -1910,7 +1912,7 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
             found += [Located {
                 source = c.entries[declaration].declared.source,
                 diagnostic = Diagnostic {
-                    code = "BONE-CONTRACT-006", start = item_span(c, declaration).start,
+                    code = "BONE-CONTRACT-006", start = item_span(c, declaration).start, end = item_span(c, declaration).end,
                     message = "a refined type's predicate cannot lie on a cycle of calls: it has no measure "
                         + "and cannot declare the 'diverge' effect",
                 },
@@ -1955,7 +1957,7 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
             }
             found += [Located {
                 source = callable.source,
-                diagnostic = Diagnostic { code, start = callable.start, message },
+                diagnostic = Diagnostic { code, start = callable.whole.start, end = callable.whole.end, message },
             }]
         }
     }

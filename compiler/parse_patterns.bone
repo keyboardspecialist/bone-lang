@@ -101,7 +101,7 @@ decreases { 2 * (64 - depth) }
         }
         let upper = integer_literal(inout p)
         if range.kind == Kind.dot_dot && previous(p).kind == Kind.character {
-            report(inout p, error_at("BONE-PARSE-016", range.start,
+            report(inout p, error_at("BONE-PARSE-016", span_of(range),
                 "a range written with '..' leaves out its high bound; write '..=' to include a character bound"))
         }
         return Pattern.range(Span { start = low.start, end = upper.end }, low, upper)

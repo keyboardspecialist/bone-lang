@@ -1,0 +1,289 @@
+module report
+
+use ir.Ir
+use lexer.Diagnostic
+use load.{Build, Located, Naming, Read, load, plain_naming}
+use resolver.resolve
+use syntax.Span
+use typecheck.{Bounded, lower_build}
+
+/// A diagnostic as `bone check` reports it: the file it is in, named as
+/// diagnostics name it, that file's bytes, the diagnostic, and the second
+/// location it may have, the manifest line a boundary error breaks.
+public record Reported { path: Text, bytes: Bytes, diagnostic: Diagnostic, second: Option<(Text, Bytes, Span)> }
+
+/// What the options of `--check`, `--build` and `--build-tests` ask for:
+/// the diagnostics in JSON rather than for people; the prefix of a module's
+/// file names (see build_paths); and how the program's files are named,
+/// when the host names the program as the user wrote it (`--shown=P`), the
+/// directory it grants as source then being `/`.
+public record Options { json: Bool, prefix: Text, naming: Option<Naming> }
+
+/// The options after the mode at the start of arguments, and the paths
+/// after them: `--json`, `--prefix=P` and `--shown=P`. None when an option
+/// is not one of these.
+public function options_of(arguments: List<Text>) -> Option<(Options, List<Text>)> effects { pure } {
+    var options = Options { json = false, prefix = "", naming = Option.none }
+    var first = 1
+    while first < length(arguments) && starts_with(arguments[first], "--") decreases { length(arguments) - first } {
+        let option = arguments[first]
+        if option == "--json" {
+            options.json = true
+        } else if starts_with(option, "--prefix=") {
+            options.prefix = slice(option, byte_length("--prefix="), byte_length(option))
+        } else if starts_with(option, "--shown=") {
+            options.naming = Option.some(Naming {
+                shown = slice(option, byte_length("--shown="), byte_length(option)),
+                rooted = true,
+            })
+        } else {
+            return Option.none
+        }
+        first += 1
+    }
+    return Option.some((options, slice(arguments, first, length(arguments))))
+}
+
+/// How the files of the program at path are named under options.
+public function naming_of(options: Options, path: Text) -> Naming effects { pure } {
+    return match options.naming {
+        some(naming) => naming
+        none => plain_naming(options.prefix + path)
+    }
+}
+
+/// The line and the column of a byte offset into source, both from 1, as
+/// the C compiler counts them (`bone_source_position`): a line ends after
+/// `\n`, `\r\n` or `\r`, a column counts bytes, and an offset past the end
+/// is at the end.
+public function position(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure } {
+    let at = if offset > length(source) { length(source) } else if offset < 0 { 0 } else { offset }
+    var line = 1
+    var line_start = 0
+    var index = 0
+    while index < at decreases { at - index } {
+        var next = index + 1
+        if source[index] == '\r' && next < length(source) && source[next] == '\n' { next += 1 }
+        if source[index] == '\r' || source[index] == '\n' {
+            if next > at { break }
+            line += 1
+            line_start = next
+        }
+        index = next
+    }
+    return (line, at - line_start + 1)
+}
+
+/// The diagnostics a load rejected with, as `bone check` reports them: one
+/// about the package as a whole is at the start of shown, the path the
+/// package is named by.
+public function reported_reads(reads: List<Read>, diagnostics: List<Located>, shown: Text) -> List<Reported> effects { pure } {
+    var reported: List<Reported> = []
+    for located in diagnostics {
+        reported += [if located.source < 0 {
+            Reported { path = shown, bytes = [], diagnostic = located.diagnostic, second = Option.none }
+        } else {
+            let read = reads[located.source]
+            Reported { path = read.shown, bytes = read.bytes, diagnostic = located.diagnostic, second = Option.none }
+        }]
+    }
+    return reported
+}
+
+/// Diagnostics in the source files of a build, as `bone check` reports
+/// them.
+public function reported_sources(build: Build, diagnostics: List<Located>) -> List<Reported> effects { pure } {
+    var reported: List<Reported> = []
+    for located in diagnostics {
+        let file = build.sources[located.source]
+        reported += [Reported { path = file.shown, bytes = file.bytes, diagnostic = located.diagnostic, second = Option.none }]
+    }
+    return reported
+}
+
+/// The errors of the boundary check, as `bone check` reports them.
+public function reported_boundaries(boundaries: List<Bounded>) -> List<Reported> effects { pure } {
+    var reported: List<Reported> = []
+    for bounded in boundaries {
+        reported += [Reported { path = bounded.path, bytes = bounded.bytes, diagnostic = bounded.diagnostic, second = bounded.second }]
+    }
+    return reported
+}
+
+/// What checking the program at path gives: why it cannot be loaded, its
+/// diagnostics, or its build, its IR and the number of declarations in the
+/// files of its root package, lambdas included, as the summary of `bone
+/// check` counts them.
+public enum Checked { unloadable(message: Text), rejected(diagnostics: List<Reported>), accepted(build: Build, ir: Ir, declarations: Int64) }
+
+/// Loads, resolves, checks and lowers the program at path below source as
+/// `bone check` does, its files named by naming.
+public function check_program(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    path: Text, naming: Naming) -> Checked
+effects { filesystem.read<source>, filesystem.read<prelude> }
+{
+    let build = match load(source, prelude, path, naming) {
+        unreadable(message) => { return Checked.unloadable(message) }
+        rejected(reads, diagnostics) => { return Checked.rejected(reported_reads(reads, diagnostics, naming.shown)) }
+        built(found) => found
+    }
+    let resolution = resolve(build)
+    if length(resolution.diagnostics) != 0 { return Checked.rejected(reported_sources(build, resolution.diagnostics)) }
+    return match lower_build(build, resolution, path) {
+        rejected(diagnostics, boundaries) => Checked.rejected(reported_sources(build, diagnostics)
+            + reported_boundaries(boundaries))
+        lowered(ir) => {
+            var declarations = 0
+            for declared in resolution.declarations {
+                if build.sources[declared.source].package == 0 { declarations += 1 }
+            }
+            Checked.accepted(build, ir, declarations)
+        }
+    }
+}
+
+/// Diagnostics for people, as `bone check` prints them: for each
+/// `file:line:col: error[CODE]: message`, and for one with a second
+/// location `file:line:col: note: the line this breaks` after it.
+public function human(diagnostics: List<Reported>) -> List<Text> effects { pure } {
+    var lines: List<Text> = []
+    for reported in diagnostics {
+        lines += [reported.path + ":" + at(reported.bytes, reported.diagnostic.start) + ": error["
+            + reported.diagnostic.code + "]: " + reported.diagnostic.message]
+        if reported.second is some((path, bytes, span)) {
+            lines += [path + ":" + at(bytes, span.start) + ": note: the line this breaks"]
+        }
+    }
+    return lines
+}
+
+function at(bytes: Bytes, offset: Int64) -> Text effects { pure } {
+    let (line, column) = position(bytes, offset)
+    return to_text(line) + ":" + to_text(column)
+}
+
+/// Diagnostics in JSON, on one line, as `bone check
+/// --diagnostic-format=json` prints them: an array of `bone.diagnostic/1`
+/// objects, each with its primary location and its secondary one, when it
+/// has one.
+public function json(diagnostics: List<Reported>) -> Text effects { pure } {
+    var parts: List<Text> = []
+    for reported in diagnostics {
+        var part = "{\"schema\":\"bone.diagnostic/1\",\"code\":" + json_string(reported.diagnostic.code)
+            + ",\"severity\":\"error\",\"message\":" + json_string(reported.diagnostic.message) + ",\"locations\":["
+            + location(reported.path, reported.bytes, reported.diagnostic.start, reported.diagnostic.end, "primary")
+        if reported.second is some((path, bytes, span)) {
+            part += "," + location(path, bytes, span.start, span.end, "secondary")
+        }
+        parts += [part + "]}"]
+    }
+    return "[" + join(parts, ",") + "]"
+}
+
+function location(path: Text, bytes: Bytes, start: Int64, end: Int64, role: Text) -> Text effects { pure } {
+    let (start_line, start_column) = position(bytes, start)
+    let (end_line, end_column) = position(bytes, end)
+    return "{\"file\":" + json_string(path) + ",\"start\":{\"line\":" + to_text(start_line) + ",\"column\":"
+        + to_text(start_column) + "},\"end\":{\"line\":" + to_text(end_line) + ",\"column\":" + to_text(end_column)
+        + "},\"role\":\"" + role + "\"}"
+}
+
+/// text as a JSON string, as the C compiler writes one: `"`, `\` and the
+/// control characters with a short escape are escaped so, the other
+/// control characters as `\u00XX`.
+public function json_string(text: Text) -> Text effects { pure } {
+    let digits = "0123456789abcdef"
+    var out: Bytes = ['"']
+    for byte in to_bytes(text) {
+        if byte == '"' || byte == '\\' {
+            out += ['\\', byte]
+        } else if byte == 8 {
+            out += ['\\', 'b']
+        } else if byte == 12 {
+            out += ['\\', 'f']
+        } else if byte == '\n' {
+            out += ['\\', 'n']
+        } else if byte == '\r' {
+            out += ['\\', 'r']
+        } else if byte == '\t' {
+            out += ['\\', 't']
+        } else if byte < 32 {
+            out += to_bytes("\\u00" + slice(digits, byte / 16, byte / 16 + 1) + slice(digits, byte % 16, byte % 16 + 1))
+        } else {
+            out += [byte]
+        }
+    }
+    out += ['"']
+    let some(escaped) = to_text(out) else { unreachable }
+    return escaped
+}
+
+/// Checks each package directory or file named after `--check`, the first
+/// of arguments, as `bone check` does, after the options options_of reads.
+/// For each it prints `@@ path load 1` and why it cannot be loaded; `@@
+/// path errors N` and the N lines of its diagnostics, for people (human)
+/// or with `--json` as JSON (json); or `@@ path checked N` and the N lines
+/// `bone check` prints of a program without errors: `checked SHOWN: F
+/// file(s), D declaration(s)` for a package, `checked SHOWN: D
+/// declaration(s)` for a file, or `[]` with `--json`. Exits with 3 when a
+/// path is not below the directory, and with 2 when an option is unknown.
+public function check_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let some((options, paths)) = options_of(arguments) else {
+        errors.write("compiler: unknown option\n")
+        return 2
+    }
+    for path in paths {
+        let naming = naming_of(options, path)
+        if !valid_path(path) || (path == "" && !naming.rooted) {
+            errors.write("compiler: " + path + ": not a path below the directory\n")
+            return 3
+        }
+        let lines = match check_program(source, prelude, path, naming) {
+            unloadable(message) => {
+                console.write("@@ " + path + " load 1\n" + message + "\n")
+                continue
+            }
+            rejected(diagnostics) => {
+                let lines = if options.json { [json(diagnostics)] } else { human(diagnostics) }
+                console.write(section(path, "errors", lines))
+                continue
+            }
+            accepted(build, _, declarations) => {
+                if options.json {
+                    ["[]"]
+                } else {
+                    var files = 0
+                    for file in build.sources {
+                        if file.package == 0 { files += 1 }
+                    }
+                    [if build.packaged {
+                        "checked " + naming.shown + ": " + counted(files, "file") + ", " + counted(declarations, "declaration")
+                    } else {
+                        "checked " + naming.shown + ": " + counted(declarations, "declaration")
+                    }]
+                }
+            }
+        }
+        console.write(section(path, "checked", lines))
+    }
+    return 0
+}
+
+function counted(count: Int64, noun: Text) -> Text effects { pure } {
+    return to_text(count) + " " + noun + if count == 1 { "" } else { "s" }
+}
+
+/// `@@ path kind N` and the N lines.
+public function section(path: Text, kind: Text, lines: List<Text>) -> Text effects { pure } {
+    var out = "@@ " + path + " " + kind + " " + to_text(length(lines)) + "\n"
+    for line in lines { out += line + "\n" }
+    return out
+}

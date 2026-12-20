@@ -58,10 +58,10 @@ record Own {
     source: Int64,
 }
 
-function own_error(o: inout Own, start: Int64, code: Text, message: Text) -> () effects { pure } {
+function own_error(o: inout Own, span: Span, code: Text, message: Text) -> () effects { pure } {
     if o.failed { return }
     o.failed = true
-    if !o.quiet { o.found += [Located { source = o.source, diagnostic = Diagnostic { code, start, message } }] }
+    if !o.quiet { o.found += [Located { source = o.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }] }
 }
 
 function union(left: Map<Int64, ()>, right: Map<Int64, ()>) -> Map<Int64, ()> effects { pure } {
@@ -254,8 +254,8 @@ function set_moved(c: Checker, o: inout Own, local: Int64, moved: Bool) -> () ef
     if moved { o.moved[local] = () } else if get(o.moved, local) is some(_) { o.moved = remove(o.moved, local) }
 }
 
-function used_after_move(c: Checker, o: inout Own, local: Int64, start: Int64) -> () effects { pure } {
-    own_error(inout o, start, "BONE-OWNERSHIP-001", "'" + c.resolution.locals[local].name + "' is used after it was moved")
+function used_after_move(c: Checker, o: inout Own, local: Int64, at: Span) -> () effects { pure } {
+    own_error(inout o, at, "BONE-OWNERSHIP-001", "'" + c.resolution.locals[local].name + "' is used after it was moved")
 }
 
 /// Whether a local may be written: a `var`, or an `inout` parameter.
@@ -267,7 +267,7 @@ function writable(c: Checker, local: Int64) -> Bool effects { pure } {
 
 /// An argument passed `inout` whose root is a local that cannot be written,
 /// with the kind of local (`inout_not_writable`).
-function inout_not_writable(c: Checker, o: inout Own, local: Int64, start: Int64) -> () effects { pure } {
+function inout_not_writable(c: Checker, o: inout Own, local: Int64, at: Span) -> () effects { pure } {
     let root = c.resolution.locals[local]
     let name = "'" + root.name + "'"
     let message = match root.kind {
@@ -277,44 +277,44 @@ function inout_not_writable(c: Checker, o: inout Own, local: Int64, start: Int64
             + " cannot be passed as inout: copy " + name + " into a var, or make it an inout parameter"
         pattern => "a name bound by a pattern cannot be passed as inout: copy " + name + " into a var"
     }
-    own_error(inout o, start, "BONE-OWNERSHIP-004", message)
+    own_error(inout o, at, "BONE-OWNERSHIP-004", message)
 }
 
 /// The place a call takes by `inout` or `borrow` (`begin_loan`).
 function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> () effects { pure } {
     if o.failed { return }
-    let start = c_start(c, expression)
+    let at = c_span(c, expression)
     let some((local, steps)) = place_of(c, expression) else {
-        own_error(inout o, start, "BONE-OWNERSHIP-004", "a temporary value cannot be passed as inout: store it in a var first")
+        own_error(inout o, at, "BONE-OWNERSHIP-004", "a temporary value cannot be passed as inout: store it in a var first")
         return
     }
     if is_moved(c, o, local) {
-        used_after_move(c, inout o, local, start)
+        used_after_move(c, inout o, local, at)
         return
     }
     // An element passed by `borrow` is copied, and never reaches here.
     if any step in steps { step is element } {
-        own_error(inout o, start, "BONE-OWNERSHIP-004",
+        own_error(inout o, at, "BONE-OWNERSHIP-004",
             "an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards")
         return
     }
     let root = c.resolution.locals[local]
     if root.mode == Mode.shared && mode == Mode.exclusive {
-        inout_not_writable(c, inout o, local, start)
+        inout_not_writable(c, inout o, local, at)
         return
     }
     if root.mode != Mode.owned && mode == Mode.owned {
-        own_error(inout o, start, "BONE-OWNERSHIP-004", "invalid reborrow of borrowed parameter")
+        own_error(inout o, at, "BONE-OWNERSHIP-004", "invalid reborrow of borrowed parameter")
         return
     }
     if mode == Mode.exclusive {
         if any step in steps { step is value_of } {
-            own_error(inout o, start, "BONE-OWNERSHIP-004",
+            own_error(inout o, at, "BONE-OWNERSHIP-004",
                 "the underlying value of a distinct or refined value cannot be passed as inout: construct a new value instead")
             return
         }
         if !writable(c, local) {
-            inout_not_writable(c, inout o, local, start)
+            inout_not_writable(c, inout o, local, at)
             return
         }
     }
@@ -326,7 +326,7 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
         let own_call = index >= o.call_loans
         index += 1
         if overlaps(local, steps, loan) && (mode == Mode.exclusive || (own_call && loan.mode == Mode.exclusive)) {
-            own_error(inout o, start, "BONE-OWNERSHIP-002", "borrow conflicts with an overlapping loan")
+            own_error(inout o, at, "BONE-OWNERSHIP-002", "borrow conflicts with an overlapping loan")
             return
         }
     }
@@ -727,7 +727,7 @@ function own_name(c: Checker, o: inout Own, span: Span) -> () effects { pure } {
         some(roots) => length(roots) != 0
         none => false
     }
-    read_place(c, inout o, local, [], span.start, moves)
+    read_place(c, inout o, local, [], span, moves)
 }
 
 /// A place whose value is read.
@@ -736,7 +736,7 @@ function own_place(c: Checker, o: inout Own, expression: Expr) -> () effects { p
     if o.failed || !o.reachable { return }
     let some((local, steps)) = place_of(c, expression) else { return }
     if c.resolution.locals[local].owner != o.owner { return }
-    read_place(c, inout o, local, steps, root_span(c, expression).start, moves_value(c, o, expression))
+    read_place(c, inout o, local, steps, root_span(c, expression), moves_value(c, o, expression))
 }
 
 /// The value a chain of projections starts at, when it is not a local,
@@ -768,22 +768,22 @@ function own_root(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
     }
 }
 
-function read_place(c: Checker, o: inout Own, local: Int64, steps: List<Step>, start: Int64, moves: Bool) -> ()
+function read_place(c: Checker, o: inout Own, local: Int64, steps: List<Step>, at: Span, moves: Bool) -> ()
 effects { pure }
 {
     if is_moved(c, o, local) {
-        used_after_move(c, inout o, local, start)
+        used_after_move(c, inout o, local, at)
         return
     }
     if !moves { return }
     // A copy reads the value from before the call that holds the loan; a
     // move would take it away.
     if loaned(o, local, steps) {
-        own_error(inout o, start, "BONE-OWNERSHIP-003", "a capability is moved out of a place its call takes as inout or borrow")
+        own_error(inout o, at, "BONE-OWNERSHIP-003", "a capability is moved out of a place its call takes as inout or borrow")
         return
     }
     if c.resolution.locals[local].mode != Mode.owned {
-        own_error(inout o, start, "BONE-OWNERSHIP-006",
+        own_error(inout o, at, "BONE-OWNERSHIP-006",
             "a capability or bound operation cannot be moved out of a borrow or inout parameter")
         return
     }
@@ -930,7 +930,7 @@ function own_arms(c: Checker, o: inout Own, arms: List<Arm>, falls_through: Bool
             own_expression(c, inout o, guard)
             if o.failed { return }
             if any (local, _) in o.moved { get(baseline, local) is none } {
-                own_error(inout o, c_start(c, guard), "BONE-OWNERSHIP-005",
+                own_error(inout o, c_span(c, guard), "BONE-OWNERSHIP-005",
                     "a capability or bound operation cannot be moved in a guard")
                 return
             }
@@ -1052,11 +1052,11 @@ function own_assignment(c: Checker, o: inout Own, statement: Statement) -> () ef
     // The type checker lets no assignment replace a capability or function
     // value, so a moved local never gets a value again.
     if is_moved(c, o, local) {
-        used_after_move(c, inout o, local, c_start(c, target))
+        used_after_move(c, inout o, local, c_span(c, target))
         return
     }
     if loaned(o, local, steps) {
-        own_error(inout o, span.start, "BONE-OWNERSHIP-003", "an argument assigns to a place its call takes as inout or borrow")
+        own_error(inout o, span, "BONE-OWNERSHIP-003", "an argument assigns to a place its call takes as inout or borrow")
     }
 }
 
