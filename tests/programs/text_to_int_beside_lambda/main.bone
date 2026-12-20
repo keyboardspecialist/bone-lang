@@ -1,0 +1,17 @@
+module programs.text_to_int_beside_lambda
+
+// A program with a lambda of its own that calls to_int: the back end finds
+// the prelude's Option although the program's lambdas come after the
+// prelude's in the IR.
+@entry
+public function main(console: capability Console, arguments: List<Text>) -> Int64
+effects { console.write<console> } {
+    let describe = function(text: Text) -> Text {
+        match to_int(text) {
+            some(value) => "some(" + to_text(value) + ")"
+            none => "none"
+        }
+    }
+    for text in arguments { console.write(describe(text) + "\n") }
+    return length(arguments)
+}
