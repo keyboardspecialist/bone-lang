@@ -590,30 +590,10 @@ function fail_rendered(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, 
 
 /// The prelude's `Option` (`bone_ir_prelude_option`): the address of the
 /// shared enum value `none` and the tag of `some`; none when the prelude
-/// has no such enum.
+/// has no such enum. The prelude's declarations are found by their spans
+/// (option_tags), since the program's lambdas follow them in the IR.
 function option_shape(ir: Ir, e: inout Emitter) -> Option<(Int64, Int64)> effects { pure } {
-    let count = length(ir.definitions)
-    var found = -1
-    for index in count - ir.prelude_definitions .. count {
-        let definition = ir.definitions[index]
-        if definition.kind != DefinitionKind.test_ && definition.name == "Option" {
-            found = index
-            break
-        }
-    }
-    if found < 0 { return Option.none }
-    let definition = ir.definitions[found]
-    if definition.kind != DefinitionKind.enum_ || length(definition.generics) != 1 { return Option.none }
-    var none_tag = -1
-    var some_tag = -1
-    for tag in 0 .. length(definition.variants) {
-        let variant = ir.variants[definition.variants[tag]]
-        if variant.name == "none" && length(variant.fields) == 0 {
-            none_tag = tag
-        } else if variant.name == "some" && length(variant.fields) == 1 {
-            some_tag = tag
-        }
-    }
+    let (none_tag, some_tag) = option_tags(ir)
     if none_tag < 0 || some_tag < 0 { return Option.none }
     return Option.some((static_tag(inout e, none_tag), some_tag))
 }
