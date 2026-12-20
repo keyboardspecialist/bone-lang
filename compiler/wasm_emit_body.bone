@@ -22,8 +22,8 @@ use ir.{
     LoopObligation,
     LoopObligationKind,
     Obligation,
-    Operand,
     ObligationOwner,
+    Operand,
     PatternKind,
     Place,
     ProjectionKind,
@@ -61,13 +61,13 @@ use wasm_encode.{
     i64_gt_s,
     i64_le_s,
     i64_load,
-    i64_store,
     i64_lt_s,
     i64_ne,
     i64_or,
     i64_shl,
     i64_shr_s,
     i64_shr_u,
+    i64_store,
     i64_sub,
     i64_xor,
     local_get,
@@ -1643,6 +1643,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     let recursive = callable.cycle != 0 && callable.kind != CallableKind.lambda
     var caller = Caller { cycle = -1, measure = -1, latest = -1, latest_measure = -1, latest_lambda = -1, latest_base = -1 }
     if recursive { caller = enter_measure(inout e, ir, inout b, callable.cycle) }
+    bind_frame(ir, inout e, inout b)
     let parameters = inputs(ir, b.unit.callable)
     var entry_values: List<Int64> = []
     if checks_result {
@@ -1756,6 +1757,19 @@ function lower_refinement(ir: Ir, e: inout Emitter, b: inout Body, definition: I
     }
 }
 
+/// Binds what a callable's contracts and body read besides its plain
+/// parameters (`bind_frame`): the capability a derived capability's
+/// operation wraps, borrowed from the receiver.
+function bind_frame(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let source = ir.callables[b.unit.callable].capability_source
+    if source < 0 { return }
+    read_local(inout b, 0)
+    i32_wrap_i64(inout b.code)
+    i64_load(inout b.code, 8)
+    let slot = local_slot(ir, inout e, inout b, source)
+    write_local(inout b, slot)
+}
+
 // Dispatch units.
 
 /// The span of the call a dispatch unit serves, as the two i32 its
@@ -1791,15 +1805,8 @@ function lower_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
             close(inout b)
         }
     }
-    // An operation with a body binds its own frame: the capability a
-    // derived capability's operation wraps, borrowed from the receiver.
-    if callable.capability_source >= 0 {
-        read_local(inout b, 0)
-        i32_wrap_i64(inout b.code)
-        i64_load(inout b.code, 8)
-        let slot = local_slot(ir, inout e, inout b, callable.capability_source)
-        write_local(inout b, slot)
-    }
+    // An operation with a body binds its own frame.
+    bind_frame(ir, inout e, inout b)
     if callable.body is none {
         if host_supplies(ir, callable.owner) {
             lower_host_operation(ir, inout e, inout b)
