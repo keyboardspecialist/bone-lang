@@ -1,0 +1,26 @@
+boundary_holding_rejected/src/main.bone:4:24: error[BONE-BOUNDARY-001]: function ui.main::launch holds capability Console, which bone.package:2 denies in ui.*
+boundary_holding_rejected/bone.package:2:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:9:19: error[BONE-BOUNDARY-001]: function ui.forms::by_value holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:13:20: error[BONE-BOUNDARY-001]: function ui.forms::by_borrow holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:17:19: error[BONE-BOUNDARY-001]: function ui.forms::by_inout holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:21:20: error[BONE-BOUNDARY-001]: function ui.forms::made holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:26:9: error[BONE-BOUNDARY-001]: function ui.forms::from_call holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:31:17: error[BONE-BOUNDARY-001]: function ui.forms::passed_on holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:34:22: error[BONE-BOUNDARY-001]: function ui.forms::in_a_record holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:38:21: error[BONE-BOUNDARY-001]: function ui.forms::in_a_tuple holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:42:16: error[BONE-BOUNDARY-001]: function ui.forms::bound holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:47:48: error[BONE-BOUNDARY-001]: function ui.forms::in_a_lambda holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:55:30: error[BONE-BOUNDARY-001]: test ui.forms::"a test holds too" holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks
+boundary_holding_rejected/src/ui.bone:58:17: error[BONE-BOUNDARY-001]: function ui.forms::in_a_pattern holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/bone.package:1:1: note: the line this breaks

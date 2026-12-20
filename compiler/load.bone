@@ -2,7 +2,7 @@ module load
 
 use lexer.Diagnostic
 use parser.parse
-use syntax.File
+use syntax.{File, Span}
 
 /// A source file of a build, parsed.
 public record Source {
@@ -17,9 +17,30 @@ public record Source {
     package: Int64,
 }
 
-/// A package: its directory, and the packages its manifest names, each with
-/// the name the manifest gives it.
-public record Package { directory: Text, dependencies: List<(Text, Int64)> }
+/// A package: its directory, the packages its manifest names, each with
+/// the name the manifest gives it, and its manifest, when it has one.
+public record Package { directory: Text, dependencies: List<(Text, Int64)>, manifest: Option<Manifest> }
+
+/// A package's manifest, `bone.package`: the path diagnostics name it by,
+/// its text and its `confine` and `deny` lines, in order.
+public record Manifest { path: Text, text: Text, bytes: Bytes, boundaries: List<BoundaryLine> }
+
+/// `confine CAPABILITIES to PLACES`, or `deny CAPABILITIES in PLACES` when
+/// confine is false: the line's number, from 1, and its span without the
+/// blanks around it. Spans are offsets into the manifest's text.
+public record BoundaryLine {
+    confine: Bool,
+    number: Int64,
+    span: Span,
+    capabilities: List<BoundaryItem>,
+    places: List<BoundaryItem>,
+}
+
+/// A capability or a place of a boundary line. A capability is `name`
+/// alone (a capability of the prelude, path empty) or `path::name`; a place
+/// is a module `path`, a module and those below it (`path.*`, star), or a
+/// directory (`"path"`, directory, path the span between the quotes).
+public record BoundaryItem { span: Span, path: Span, name: Span, star: Bool, directory: Bool }
 
 /// What `bone check` resolves: the files of the root package in path order,
 /// those of its dependencies, then the prelude, last. A lone file is no
@@ -126,7 +147,7 @@ effects { filesystem.read<source>, fails<Text> }
     if kind != EntryKind.directory { fail "not a directory or regular .bone file: '" + path + "'" }
     var gathered = Gathered {
         paths = [],
-        packages = [Package { directory = path, dependencies = [] }],
+        packages = [Package { directory = path, dependencies = [], manifest = Option.none }],
         loading = [true],
         packaged = true,
     }
@@ -194,13 +215,24 @@ decreases { budget }
         let text = try source.read_text(manifest) recover {
             _: FileError => { fail "cannot read '" + manifest + "'" }
         }
+        let bytes = to_bytes(text)
+        var boundaries: List<BoundaryLine> = []
         var number = 0
+        var line_start = 0
         for line in split(text, "\n") {
             number += 1
+            let start = line_start
+            line_start += byte_length(line) + 1
             let at = manifest + ":" + to_text(number) + ": "
-            let some(parsed) = manifest_line(line) else {
-                fail at + "expected 'dependency NAME = \"PATH\"'"
+            let malformed = at + "expected 'dependency NAME = \"PATH\"', "
+                + "'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'"
+            if any index in start .. start + byte_length(line) { bytes[index] == 0 } { fail malformed }
+            let some(boundary) = boundary_line(bytes, start, start + byte_length(line), number) else { fail malformed }
+            if boundary is some(found) {
+                boundaries += [found]
+                continue
             }
+            let some(parsed) = manifest_line(line) else { fail malformed }
             let some((name, relative)) = parsed else { continue }
             if any (other, _) in gathered.packages[unit].dependencies { other == name } {
                 fail at + "dependency '" + name + "' is declared twice"
@@ -230,7 +262,7 @@ decreases { budget }
                 }
                 if budget == 0 { fail at + "too many packages" }
                 existing = length(gathered.packages)
-                gathered.packages += [Package { directory = target, dependencies = [] }]
+                gathered.packages += [Package { directory = target, dependencies = [], manifest = Option.none }]
                 gathered.loading += [true]
                 let files = sorted(try discover(source, target, deepest_directory()))
                 if length(files) == 0 {
@@ -241,6 +273,7 @@ decreases { budget }
             }
             gathered.packages[unit].dependencies += [(name, existing)]
         }
+        gathered.packages[unit].manifest = Option.some(Manifest { path = manifest, text, bytes, boundaries })
     }
     gathered.loading[unit] = false
 }
@@ -276,6 +309,153 @@ function manifest_line(line: Text) -> Option<Option<(Text, Text)>> effects { pur
     if at == end || at == path_start { return Option.none }
     if blanks(bytes, at + 1, end) != end { return Option.none }
     return Option.some(Option.some((slice(line, name_start, name_end), slice(line, path_start, at))))
+}
+
+/// The `confine` or `deny` line of bytes from start to end, the line
+/// numbered number: none when it is malformed, some(none) when it is
+/// another kind of line (`bone_manifest_parse_boundary`).
+function boundary_line(bytes: Bytes, start: Int64, line_end: Int64, number: Int64) -> Option<Option<BoundaryLine>>
+effects { pure }
+{
+    var end = line_end
+    if end > start && bytes[end - 1] == '\r' { end -= 1 }
+    let first = blanks(bytes, start, end)
+    var at = first
+    var confine = true
+    var separator = "to"
+    if keyword_at(bytes, at, end, "confine") {
+        at += 7
+    } else if keyword_at(bytes, at, end, "deny") {
+        confine = false
+        separator = "in"
+        at += 4
+    } else {
+        return Option.some(Option.none)
+    }
+    var last = end
+    while last > first && bytes[last - 1] is ' ' | '\t' decreases { last } { last -= 1 }
+    var capabilities: List<BoundaryItem> = []
+    var places: List<BoundaryItem> = []
+    for part in 0 .. 2 {
+        let for_capabilities = part == 0
+        loop decreases { end - at } {
+            at = blanks(bytes, at, end)
+            if length(capabilities) + length(places) == 256 { return Option.none }
+            let some((item, after)) = boundary_item(bytes, at, end, for_capabilities) else { return Option.none }
+            if for_capabilities { capabilities += [item] } else { places += [item] }
+            at = blanks(bytes, after, end)
+            if at < end && bytes[at] == ',' {
+                at += 1
+                continue
+            }
+            break
+        }
+        if for_capabilities {
+            if !keyword_at(bytes, at, end, separator) { return Option.none }
+            at += 2
+        }
+    }
+    if at != end { return Option.none }
+    return Option.some(Option.some(BoundaryLine {
+        confine,
+        number,
+        span = Span { start = first, end = last },
+        capabilities,
+        places,
+    }))
+}
+
+/// Whether the bytes at at begin with keyword followed by a blank.
+function keyword_at(bytes: Bytes, at: Int64, end: Int64, keyword: Text) -> Bool effects { pure } {
+    let word = to_bytes(keyword)
+    if end - at <= length(word) { return false }
+    for index in 0 .. length(word) {
+        if bytes[at + index] != word[index] { return false }
+    }
+    return bytes[at + length(word)] is ' ' | '\t'
+}
+
+/// The end of the identifier at at, or at when there is none.
+function identifier_end(bytes: Bytes, at: Int64, end: Int64) -> Int64 effects { pure } {
+    if at >= end || !(bytes[at] is '_' | 'a' ..= 'z' | 'A' ..= 'Z') { return at }
+    var index = at
+    while index < end && bytes[index] is '_' | 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' decreases { end - index } {
+        index += 1
+    }
+    return index
+}
+
+/// The capability (`Name` or `a.b::Name`) when capability, else the place
+/// (`a.b`, `a.b.*` or `"dir"`), at at, and where it ends; none when it is
+/// malformed.
+function boundary_item(bytes: Bytes, at: Int64, end: Int64, for_capabilities: Bool) -> Option<(BoundaryItem, Int64)>
+effects { pure }
+{
+    if !for_capabilities && at < end && bytes[at] == '"' {
+        var close = at + 1
+        while close < end && bytes[close] != '"' decreases { end - close } { close += 1 }
+        if close == end || !directory_valid(bytes, at + 1, close) { return Option.none }
+        return Option.some((BoundaryItem {
+            span = Span { start = at, end = close + 1 },
+            path = Span { start = at + 1, end = close },
+            name = Span { start = at, end = at },
+            star = false,
+            directory = true,
+        }, close + 1))
+    }
+    let segment_end = identifier_end(bytes, at, end)
+    if segment_end == at { return Option.none }
+    var path_end = segment_end
+    var cursor = segment_end
+    var segments = 1
+    var star = false
+    while cursor < end && bytes[cursor] == '.' decreases { end - cursor } {
+        if !for_capabilities && cursor + 1 < end && bytes[cursor + 1] == '*' {
+            star = true
+            cursor += 2
+            break
+        }
+        let next = identifier_end(bytes, cursor + 1, end)
+        if next == cursor + 1 { return Option.none }
+        path_end = next
+        cursor = next
+        segments += 1
+    }
+    var path = Span { start = at, end = path_end }
+    var name = Span { start = at, end = at }
+    if for_capabilities {
+        if cursor + 1 < end && bytes[cursor] == ':' && bytes[cursor + 1] == ':' {
+            let name_end = identifier_end(bytes, cursor + 2, end)
+            if name_end == cursor + 2 { return Option.none }
+            name = Span { start = cursor + 2, end = name_end }
+            cursor = name_end
+        } else {
+            if segments != 1 { return Option.none }
+            path = Span { start = at, end = at }
+            name = Span { start = at, end = path_end }
+        }
+    }
+    return Option.some((BoundaryItem { span = Span { start = at, end = cursor }, path, name, star, directory = false }, cursor))
+}
+
+/// Whether the directory of a boundary from start to end is names
+/// separated by `/`, none of them empty, `.` or `..`.
+function directory_valid(bytes: Bytes, start: Int64, end: Int64) -> Bool effects { pure } {
+    if end == start { return false }
+    var name_start = start
+    for index in start .. end + 1 {
+        if index < end && bytes[index] != '/' {
+            if bytes[index] == 0 || bytes[index] == '\\' { return false }
+            continue
+        }
+        let size = index - name_start
+        if size == 0 || (size == 1 && bytes[name_start] == '.')
+            || (size == 2 && bytes[name_start] == '.' && bytes[name_start + 1] == '.') {
+                return false
+            }
+        name_start = index + 1
+    }
+    return true
 }
 
 /// The offset of the first byte from at on that is not a space or a tab.

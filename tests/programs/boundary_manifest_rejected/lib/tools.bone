@@ -1,0 +1,7 @@
+module tools
+
+public capability Saw {
+    function cut() -> Int64 effects { pure } {
+        return 1
+    }
+}

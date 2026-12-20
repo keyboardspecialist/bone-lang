@@ -234,6 +234,12 @@ BoneCompilationOutcome bone_compilation_compile_source(
  * root: a package directory when is_directory, else exactly one source file.
  * Paths name the files in diagnostics; nothing is read from disk.
  */
+/*
+ * Names the directory compile_files' paths of the root's files are under,
+ * when it is not root (a merge written elsewhere): what directories in
+ * boundaries are matched against. Call before compile_files.
+ */
+bool bone_compilation_set_files_directory(BoneCompilationSession *session, const char *directory);
 BoneCompilationOutcome bone_compilation_compile_files(
     BoneCompilationSession *session,
     const char *root,
@@ -294,6 +300,13 @@ bool bone_compilation_declaration_index(
     const BoneCompilationSession *session,
     BoneDeclarationIndex *index
 );
+/*
+ * The boundaries of a successfully compiled session (bone/boundary.h): the
+ * root manifest's meaning, NULL when out of memory, and what each of the
+ * root's declarations holds. Available only before take_ir.
+ */
+typedef struct BoneBoundaryMeaning BoneBoundaryMeaning;
+BoneBoundaryMeaning *bone_compilation_boundary_meaning(const BoneCompilationSession *session);
 /* Borrowed from the session and valid until bone_compilation_free. */
 const char *bone_compilation_error(const BoneCompilationSession *session);
 /* Names the BoneCompilationLimits budget that stopped compilation, or NULL when

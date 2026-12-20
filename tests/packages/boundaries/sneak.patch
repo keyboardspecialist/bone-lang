@@ -1,0 +1,8 @@
+bone-patch 1
+
+add shop.ui
+<<<
+public function sneak(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("sneaked\n")
+}
+>>>

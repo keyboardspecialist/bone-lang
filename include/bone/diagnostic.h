@@ -17,6 +17,9 @@ typedef struct {
     BoneSeverity severity;
     char message[256];
     BoneSpan span;
+    /* A second location, such as the manifest line a boundary error breaks. */
+    bool has_secondary;
+    BoneSpan secondary;
 } BoneDiagnostic;
 
 typedef struct {
@@ -36,6 +39,8 @@ bool bone_diagnostics_add(
     const char *format,
     ...
 );
+/* Gives the diagnostic added last a second location. */
+void bone_diagnostics_set_secondary(BoneDiagnostics *diagnostics, BoneSpan span);
 bool bone_diagnostics_has_errors(const BoneDiagnostics *diagnostics);
 void bone_diagnostics_render_human(
     FILE *stream,

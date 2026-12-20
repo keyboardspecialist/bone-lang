@@ -1,0 +1,21 @@
+module vault
+
+public capability Key {
+    function turn(times: Int64) -> Int64 effects { pure } {
+        return times + 1
+    }
+}
+
+public record Pocket { key: capability Key }
+
+public function mint() -> capability Key effects { pure } {
+    return Key {}
+}
+
+public function peek(key: borrow capability Key) -> Int64 effects { pure } {
+    return key.turn(0)
+}
+
+public function apply(f: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64 effects { pure } {
+    return f(value)
+}

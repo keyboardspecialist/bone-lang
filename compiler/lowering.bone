@@ -280,7 +280,7 @@ function lower_declaration(c: Checker, w: inout Lowering, declaration: Declarati
 /// dropped values, then ownership, whose first error ends it.
 public function check_lowering(build: Build, resolution: Resolution) -> (Typed, Effected, List<Located>) effects { pure } {
     var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, []) }
+    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, []) }
     var e = effect_state(inout c)
     let effected = effected_of(inout c, inout e)
     if length(e.diagnostics) != 0 || length(effected.contracts) != 0 { return (typed_of(c), effected, []) }

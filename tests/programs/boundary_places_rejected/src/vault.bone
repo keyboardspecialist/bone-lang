@@ -1,0 +1,27 @@
+module vault
+
+public capability Key {
+    function turn() -> Int64 effects { pure } {
+        return 1
+    }
+}
+
+public capability Store {
+    function size() -> Int64 effects { pure }
+}
+
+public capability Disk: Store {
+    function size() -> Int64 effects { pure } {
+        return 2
+    }
+}
+
+public capability Plain: Store {
+    function size() -> Int64 effects { pure } {
+        return 3
+    }
+}
+
+public function keep(store: borrow capability Store) -> Int64 effects { pure } {
+    return store.size()
+}

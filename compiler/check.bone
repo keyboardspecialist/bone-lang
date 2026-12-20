@@ -2,7 +2,7 @@ module check
 
 use lexer.Diagnostic
 use load.{Build, Loaded, Located, Read, load}
-use main.describe
+use main.{describe, line_and_column}
 use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
 use resolver.resolve
 use ir.{description, ir_text}
@@ -18,8 +18,12 @@ use types.{Atom, Ty}
 /// `--references` a resolved build is followed by `@@ path references N`
 /// and N references outside the prelude (see describe_reference). With
 /// `--types` a build that resolved is followed by `@@ path types N` and the
-/// N errors of the type checker, and with `--typed` also by `@@ path typed
-/// N` and N types outside the prelude (see describe_types). Exits with 3
+/// N errors of the type checker, when they are none by `@@ path boundaries
+/// N` and the N errors of the boundary check, each followed, when it has a
+/// second location (the manifest line it breaks), by ` | file:line:col`,
+/// and with `--typed` also by `@@ path typed N` and N types outside the
+/// prelude (see describe_types). When the boundary check reports errors,
+/// no later section follows but `typed`. Exits with 3
 /// when a path is not below the directory. With `--ir` a build the
 /// compiler accepts is followed by `@@ path ir N` and the N lines of its IR
 /// in the canonical text of `bone inspect --ir` without the prelude, with
@@ -104,7 +108,18 @@ effects {
                         let file = build.sources[located.source]
                         report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                     }
-                    if effects_wanted && length(checked.diagnostics) == 0 {
+                    if length(checked.diagnostics) == 0 {
+                        report += "@@ " + path + " boundaries " + to_text(length(checked.boundaries)) + "\n"
+                        for bounded in checked.boundaries {
+                            report += bounded.path + ":" + describe(bounded.bytes, bounded.diagnostic)
+                            if bounded.second is some((second, bytes, start)) {
+                                let (line, column) = line_and_column(bytes, start)
+                                report += " | " + second + ":" + to_text(line) + ":" + to_text(column)
+                            }
+                            report += "\n"
+                        }
+                    }
+                    if effects_wanted && length(checked.diagnostics) == 0 && length(checked.boundaries) == 0 {
                         report += "@@ " + path + " effects " + to_text(length(effected.diagnostics)) + "\n"
                         for located in effected.diagnostics {
                             let file = build.sources[located.source]

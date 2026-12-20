@@ -1,5 +1,6 @@
 #include "bone/compilation.h"
 
+#include "bone/boundary.h"
 #include "bone/contract.h"
 #include "bone/contract_view.h"
 #include "bone/declaration_index.h"
@@ -41,6 +42,9 @@ struct BoneCompilationSession {
     BoneCompilationOutcome outcome;
     char error[512];
     bool frontend_live;
+    /* The directory compile_files names the root's files under, when it is
+       not the root: what their paths in boundaries are relative to. */
+    char *files_directory;
 };
 
 static void bone_compilation_frontend_free(BoneCompilationSession *session) {
@@ -149,6 +153,9 @@ static BoneCompilationOutcome bone_compilation_run(BoneCompilationSession *sessi
     completed = bone_type_check(
         &package->source, &package->syntax, &session->hir, &session->types,
         diagnostics);
+    outcome = bone_compilation_phase_outcome(session, completed);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
+    completed = bone_boundary_check(package, &session->hir, &session->types, diagnostics);
     outcome = bone_compilation_phase_outcome(session, completed);
     if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
     completed = bone_effect_check(
@@ -292,11 +299,28 @@ BoneCompilationOutcome bone_compilation_compile_files(
         }
         return bone_compilation_finish(session, outcome);
     }
+    if (session->files_directory != NULL && session->package.package_count != 0) {
+        BonePackageUnit *root_unit = &session->package.packages[0];
+        free(root_unit->load_directory);
+        root_unit->load_directory = session->files_directory;
+        session->files_directory = NULL;
+    }
     BoneCompilationOutcome outcome = bone_compilation_run(session);
     if (outcome == BONE_COMPILATION_RESOURCE_FAILED) {
         bone_compilation_set_resource_error(session);
     }
     return bone_compilation_finish(session, outcome);
+}
+
+bool bone_compilation_set_files_directory(BoneCompilationSession *session, const char *directory) {
+    if (session == NULL || directory == NULL) return false;
+    size_t length = strlen(directory);
+    char *copy = malloc(length + 1);
+    if (copy == NULL) return false;
+    memcpy(copy, directory, length + 1);
+    free(session->files_directory);
+    session->files_directory = copy;
+    return true;
 }
 
 BoneCompilationOutcome bone_compilation_compile_text(
@@ -467,6 +491,24 @@ bool bone_compilation_contract_view_render(
     return complete;
 }
 
+BoneBoundaryMeaning *bone_compilation_boundary_meaning(const BoneCompilationSession *session) {
+    if (session == NULL || session->state != BONE_SESSION_COMPILED || !session->frontend_live) {
+        return NULL;
+    }
+    return bone_boundary_meaning(&session->package, &session->hir);
+}
+
+bool bone_compilation_boundary_held_names(
+    const BoneCompilationSession *session,
+    BoneHeldName **held,
+    size_t *count
+) {
+    if (session == NULL || session->state != BONE_SESSION_COMPILED || !session->frontend_live) {
+        return false;
+    }
+    return bone_boundary_held_names(&session->package, &session->hir, &session->types, held, count);
+}
+
 bool bone_compilation_declaration_index(
     const BoneCompilationSession *session,
     BoneDeclarationIndex *index
@@ -539,6 +581,7 @@ bool bone_compilation_package_file(const BoneCompilationSession *session, size_t
 }
 
 void bone_compilation_free(BoneCompilationSession *session) {
+    if (session != NULL) free(session->files_directory);
     if (session == NULL) return;
     bone_compilation_frontend_free(session);
     bone_validated_ir_free(session->validated);

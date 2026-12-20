@@ -1,0 +1,10 @@
+module app
+
+use tools.greet
+use ui.label
+
+@entry
+public function launch(console: capability Console) -> () effects { console.write<console> } {
+    greet(console)
+    console.write(label(1) + "\n")
+}

@@ -1,0 +1,7 @@
+module app
+
+use vault.mint
+
+public function dropped() -> () effects { pure } {
+    let _ = mint()
+}

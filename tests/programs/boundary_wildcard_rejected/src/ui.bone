@@ -1,0 +1,25 @@
+module ui
+
+use vault.Pocket
+use vault.mint
+use vault.pocket
+
+function dropped() -> () effects { pure } {
+    let _ = mint()
+}
+
+function paired() -> Int64 effects { pure } {
+    let (_, count) = (mint(), 2)
+    return count
+}
+
+function emptied() -> Int64 effects { pure } {
+    let Pocket { key = _, count } = pocket()
+    return count
+}
+
+function matched() -> Int64 effects { pure } {
+    return match pocket() {
+        Pocket { key = _, count } => count
+    }
+}

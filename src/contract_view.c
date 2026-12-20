@@ -1,5 +1,7 @@
 #include "bone/contract_view.h"
 
+#include "bone/boundary.h"
+
 #include "bone/contract_vacuity.h"
 
 #include "bone/declaration_index.h"
@@ -447,6 +449,33 @@ void bone_contract_view_free(BoneContractView *view) {
     bone_contract_view_init(view);
 }
 
+/* The root manifest's boundary lines, as comments before the view. */
+static bool bone_view_boundary_header(const BonePackage *package, BoneContractView *view) {
+    if (package->package_count == 0 || package->packages[0].boundary_count == 0) return true;
+    const BonePackageUnit *root = &package->packages[0];
+    BoneText header = {0};
+    for (size_t index = 0; index < root->boundary_count; ++index) {
+        char *line = bone_boundary_line_text(root, &root->boundaries[index]);
+        if (line == NULL) {
+            bone_text_free(&header);
+            return false;
+        }
+        bone_text_appendf(&header, "// %s\n", line);
+        free(line);
+    }
+    bone_text_append_string(&header, "\n");
+    if (view->length != 0) bone_text_append(&header, view->text, view->length);
+    if (!bone_text_finish(&header)) {
+        bone_text_free(&header);
+        return false;
+    }
+    free(view->text);
+    view->text = header.text;
+    view->length = header.length;
+    view->capacity = header.length + 1;
+    return true;
+}
+
 bool bone_contract_view_render(
     const BoneDeclarationIndex *index,
     const BonePackage *package,
@@ -473,7 +502,8 @@ bool bone_contract_view_render(
     }
     if (complete && bone_view_select_targets(&state, options, view)) {
         bone_view_select(&state, options);
-        complete = bone_view_assemble(&state, options, view);
+        complete = bone_view_assemble(&state, options, view)
+            && bone_view_boundary_header(package, view);
     } else if (complete) {
         complete = view->unresolved != NULL;
     }

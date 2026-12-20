@@ -65,7 +65,7 @@ record IrBuilder {
 /// reports an error. path is what the build was named by.
 public function build_ir(build: Build, resolution: Resolution, path: Text) -> Option<Ir> effects { pure } {
     var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 { return Option.none }
+    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Option.none }
     var e = effect_state(inout c)
     let effected = effected_of(inout c, inout e)
     if length(e.diagnostics) != 0 || length(effected.contracts) != 0 { return Option.none }

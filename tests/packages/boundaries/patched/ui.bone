@@ -1,0 +1,5 @@
+module shop.ui
+
+public function label(count: Int64) -> Text effects { pure } {
+    return "count " + to_text(count)
+}

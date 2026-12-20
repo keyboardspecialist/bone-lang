@@ -30,6 +30,39 @@ typedef struct {
     size_t package;
 } BonePackageDependency;
 
+/* `confine CAPABILITIES to PLACES` or `deny CAPABILITIES in PLACES`. */
+typedef enum {
+    BONE_BOUNDARY_CONFINE,
+    BONE_BOUNDARY_DENY,
+} BoneBoundaryKind;
+
+/*
+ * A capability or a place of a boundary line. Spans are offsets into the
+ * text of the unit's manifest. A capability is `name` alone (a prelude
+ * capability, path empty) or `path::name`; a place is a module `path`, a
+ * module and those below it (`path.*`, star), or a directory (`"path"`,
+ * directory, the span between the quotes).
+ */
+typedef struct {
+    BoneSpan span;
+    BoneSpan path;
+    BoneSpan name;
+    bool star;
+    bool directory;
+} BoneBoundaryItem;
+
+typedef struct {
+    BoneBoundaryKind kind;
+    /* The line's number, from 1, and the line without its surrounding blanks. */
+    size_t line;
+    BoneSpan span;
+    /* Indices into BonePackageUnit.boundary_items. */
+    size_t first_capability;
+    size_t capability_count;
+    size_t first_place;
+    size_t place_count;
+} BoneBoundaryLine;
+
 /* One package of a build: the root, or a package it depends on. */
 typedef struct {
     /* The directory, resolved to an absolute path without symbolic links. */
@@ -41,6 +74,16 @@ typedef struct {
     BonePackageDependency *dependencies;
     size_t dependency_count;
     bool loading;
+    /* The directory as the files of the package are named under it. */
+    char *load_directory;
+    /* The manifest, when the package has one: its source, at offsets after
+       the aggregate (bone_package_file_at), and its boundary lines. */
+    bool has_manifest;
+    BonePackageFile manifest;
+    BoneBoundaryLine *boundaries;
+    size_t boundary_count;
+    BoneBoundaryItem *boundary_items;
+    size_t boundary_item_count;
 } BonePackageUnit;
 
 typedef struct {

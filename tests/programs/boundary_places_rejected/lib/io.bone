@@ -1,0 +1,6 @@
+module io
+
+/// lib's own line allows this; the root's line for Console does not.
+public function say(console: borrow capability Console, text: Text) -> () effects { console.write<console> } {
+    console.write(text)
+}

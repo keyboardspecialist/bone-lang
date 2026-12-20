@@ -496,7 +496,12 @@ function is_interface(c: Checker, capability_id: Int64) -> Bool effects { pure }
 /// (`bone_type_assignable`); at is where the value is, for the error of a
 /// generic function given for a callback.
 function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64>) -> Bool effects { pure } {
-    if expected is nominal(wanted) && actual is nominal(given) && interface_of(c, given) == wanted { return true }
+    if expected is nominal(wanted) && actual is nominal(given) && interface_of(c, given) == wanted {
+        if at is some(start) && !(any (source, known, _, _) in c.interface_coercions { source == c.source && known == start }) {
+            c.interface_coercions += [(c.source, start, wanted, given)]
+        }
+        return true
+    }
     let signature(parameters, modes, result, row, tail) = expected else { return loosely_equal(expected, actual) }
     let (given_parameters, given_result) = match actual {
         signature(actual_parameters, actual_modes, actual_result, actual_effects, actual_tail) => {
