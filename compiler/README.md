@@ -90,6 +90,19 @@ accept the same files and report the same errors.
   compiler's limit).
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
   `--types`, `--typed`, `--effects` and `--ownership` modes of the entry.
+- `report.bone` (`report`): `--check`, what `bone check` runs. It loads,
+  resolves, checks and lowers each path (`lower_build` in `lower.bone`
+  stops at the first check that reports errors, as `check_lowering` does)
+  and prints `@@ path load 1` and the message, `@@ path errors N` and the
+  diagnostics as `bone check` prints them, for people or with `--json` as
+  `bone.diagnostic/1` objects with their spans and secondary locations, or
+  `@@ path checked N` and its summary. `--shown=P` names the files as the
+  user wrote the path P, the C front end's way: the root package's files P
+  followed by their path in it, a dependency's the path its manifest gives
+  joined to the name of the package that names it, with `.` and the
+  components `..` cancels left out; the compiler then reads from `/`, and
+  P is below it. `--build` and `--build-tests` take the same options and
+  print the same `load` and `errors` sections.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines
@@ -590,14 +603,23 @@ first seed was stage 2 above. A Wasm build makes `bone_bootstrap`, a `bone`
 without a compiler module, which runs the seed with `--build compiler` to
 build A; A builds B; `bone_serialize_compiler` writes Wasmtime's
 compilation of B; and `bone` embeds both, compiling B only when the engine
-refuses that compilation. `bone build`, `bone run --wasm` and `bone test
---wasm` check the program with the C front end, which reports the
-diagnostics, then run B on the C host: the sources from the working
-directory (or from as far up as the path leads with `..`, or from `/`,
-which `--prefix=../` or `--prefix=/` names in the module so files keep the
-names the path gives them), the prelude and the output from in-memory
-roots. `bone test --wasm` reports the explanation the module of tests
-leaves in `bone_test_explanation`. The C back end, Binaryen and `-O` are
+refuses that compilation. `bone check`, `bone build`, `bone run --wasm` and
+`bone test --wasm` run B on the C host, which no longer runs the C front
+end first (stage 2 of `docs/design/retire-c-front-end.md`): the sources
+from `/`, as `--shown` names them, the prelude and the output from
+in-memory roots. B reports the diagnostics (`--check`, or `@@ path errors
+N` from `--build`), the application errors `bone run --wasm` reports for a
+program without an entry point (`BONE-RUN-001`) and for an entry point
+that takes a capability the host does not supply (`BONE-RUN-003`) as `@@
+path application 2`, and with `--build-tests` the list of tests (`@@ path
+tests N`: the offset of each test's definition, its file and its label).
+A module names its files by the shown paths with `.` and the components
+`..` cancels left out; `--prefix=P` still names them by P followed by
+their path below the directory the compiler reads, as the seed's
+`--build compiler` does. `bone test --wasm` reports the explanation the
+module of tests leaves in `bone_test_explanation`. The C front end's
+check is kept, hidden, as `bone inspect --diagnostics`, from which
+`tests/record_verdicts.py` records its verdicts while C exists. The C back end, Binaryen and `-O` are
 gone. `scripts/update-seed.sh` updates the seed: the current seed builds A,
 A builds B, B builds C, B must equal C, and B becomes the seed, in a commit
 of its own.
