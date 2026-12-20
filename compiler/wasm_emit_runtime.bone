@@ -74,8 +74,12 @@ function routine_type(e: inout Emitter, wanted: Routine) -> Int64 effects { pure
         fail_ => function_type(inout e, [i32(), i32(), i32(), i64()], [])
         enter => function_type(inout e, [i32(), i32()], [])
         reset => function_type(inout e, [i64()], [])
-        alloc | text_concat => function_type(inout e, [i64(), i64()], [i64()])
-        bump | class_size | host_alloc | retain => function_type(inout e, [i64()], [i64()])
+        alloc | text_concat | text_compare | text_reserve | text_append | is_boundary => function_type(inout e, [i64(), i64()], [i64()])
+        bump | class_size | host_alloc | retain | text_length | int_to_text => function_type(inout e, [i64()], [i64()])
+        release | free_block => function_type(inout e, [i64()], [])
+        children => function_type(inout e, [i64(), i64(), i64()], [])
+        text_equal => function_type(inout e, [i64(), i64()], [i32()])
+        matches_at | slice => function_type(inout e, [i64(), i64(), i64()], [i64()])
         add | sub | mul | div | rem => function_type(inout e, [i64(), i64(), i32(), i32()], [i64()])
         neg => function_type(inout e, [i64(), i32(), i32()], [i64()])
     }
@@ -140,6 +144,10 @@ function define_routine(ir: Ir, e: inout Emitter, wanted: Routine, target: Int64
             define_text_concat(ir, inout e, inout c)
             locals = 3
         }
+        release | children | free_block | text_equal | text_compare | text_length | int_to_text | text_reserve | text_append | is_boundary
+            | matches_at | slice => {
+                locals = define_data_routine(ir, inout e, inout c, wanted)
+            }
     }
     define_function(inout e, target, locals, c)
 }

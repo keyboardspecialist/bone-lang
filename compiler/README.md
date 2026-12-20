@@ -341,23 +341,43 @@ guarantee. With a Release build on macOS x86-64 and the module built with
 WebAssembly, building its IR as well 2.29 s, and printing the IR (141 000
 lines) 2.53 s (best of five on a loaded machine).
 
-Stage 2 of the back end compiles programs without aggregates to
+Stages 2 and 2.5 of the back end compile programs without aggregates to
 WebAssembly. `wasm_encode.bone` (`wasm_encode`) writes the binary format
 and knows nothing of Bone: LEB128 numbers, one function for each
 instruction, appending to a `Code` (the bytes, and the call targets, each a
 padded five-byte LEB128 number fixed when the `Module` is encoded, so that
 a call can name a function before the imports are all known), and
 `encode`, which writes the sections in order and the custom section `bone`
-last. `wasm_emit.bone`, `wasm_emit_runtime.bone` and `wasm_emit_body.bone`
-(`wasm`) are the emitter, ported construct by construct from
+last. `wasm_emit.bone`, `wasm_emit_runtime.bone`, `wasm_emit_data.bone` and
+`wasm_emit_body.bone` (`wasm`) are the emitter, ported construct by construct from
 `src/wasm_emit*.c` and writing the same module interface
 (`docs/wasm-backend.md`): `build_module` takes the IR and returns the
 module's bytes, the reason `bone build` gives for a program it rejects, or
 the constructs not supported yet with their spans. It never stops at the
 first: an unsupported construct is recorded and becomes `unreachable`.
-Every value is an `Int64`, a `Bool`, `()` or a distinct or refined type
-over one of them, held in one i64; texts appear only as static data, for
-the messages of `panic`. A unit of the module is a callable's body, for
+Every value is an `Int64`, a `Bool`, `()`, a `Text`, a capability or a
+distinct or refined type over one of them, held in one i64. Texts and
+capabilities are counted objects with C's layout, allocator and reference
+counts (`bone:release` with the dead stack and the walk of shapes,
+`wasm_emit_data.bone`): every expression yields a reference its consumer
+owns, operands that are only looked at are borrowed, and locals, held
+temporaries and snapshots are released when their scope, a `break` or the
+function ends, as `src/wasm_emit_body.c` does. Last uses
+(`src/wasm_emit_moves.c`) are not ported yet: a read of a local retains
+where C would move, and the local is released later, so every count is the
+same once the statement is done and only in-place update after a call is
+lost. Text literals are static data; `+`, `+=` (in place when the local
+holds the text alone), `==`, the ordering operators, text patterns,
+`length`, `byte_length`, `to_text` on an `Int64`, `is_boundary`,
+`matches_at` and `slice` are C's routines, and a `Text` entry argument is
+the host's. A capability operation goes through its dispatch unit: the
+host's import (`Console.write`, `ErrorConsole.write`, `Configuration.read`)
+with the receiver's handle and the call's span in the failure globals, the
+implementing capability's operation for an interface, or the operation's
+body; a capability built in the program (`Logger { sink = console }`) is
+`[definition][source]`. An operation that can fail or mints a capability
+is not supported yet, and neither is anything that reads the `Option` of
+`Configuration.read`. A unit of the module is a callable's body, for
 type arguments and trait methods when it is generic, or the check of a
 refined type's predicate; the worklist writes each once. Checked
 arithmetic and the failures and call-depth check are runtime routines, as
@@ -385,17 +405,18 @@ status, stdout, stderr and the files it writes). A program the Bone
 compiler rejects must not build with `bone build` either.
 `tests/programs/bone-backend-unsupported.txt` lists the cases it cannot
 build yet; a listed case must be reported unsupported, and one that builds
-fails the run until it is removed. Of 531 cases, 74 agree (20 built and run
-alike, 54 rejected by both), 451 are listed and 6 have no `run` run. Most
-listed cases print through `Console` or pass a text, a capability, a
-collection or a record; 264 use nothing unsupported but a capability
-operation. With a Release build on macOS x86-64 and the module built with
-`-O`, building one program takes 0.57 s against 0.03 s for `bone build`,
-almost all of it loading the compiler module and checking the prelude
-(checking alone with `--ownership` takes the same); building the 19 corpus
-programs that build in one launch takes 0.97 s against 0.86 s for checking
-them and 0.70 s for 19 runs of `bone build`. The whole `programs_builder`
-run takes about 13 s with 8 workers.
+fails the run until it is removed. Of 531 cases, 196 agree (142 built and
+run alike, 54 rejected by both), 329 are listed and 6 have no `run` run
+(before stage 2.5: 74 agreed and 451 were listed). Of the listed cases 185
+are blocked only by aggregates (records, enum values, lists, maps, tuples,
+bytes, and their fields, patterns, iteration and intrinsics), 46 only by
+failure (`try`, `fail`, `fails`), 6 only by `inout` and 5 only by function
+values; the other 87 by several of these. With a Release build on macOS
+x86-64 and the module built with `-O`, building one program takes 0.71 s
+against 0.03 s for `bone build`, almost all of it loading the compiler
+module and checking the prelude; building 63 corpus programs in one launch
+takes 1.82 s against 2.12 s for 63 runs of `bone build`. The whole
+`programs_builder` run takes about 17 s with 8 workers.
 
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and
