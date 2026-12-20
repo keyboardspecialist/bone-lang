@@ -3,7 +3,7 @@
 @ compiler/format.bone ok 0769a7a0cb97fb8f
 @ compiler/ir.bone ok c8cbdd2ca734eb7d
 @ compiler/ir_text.bone ok 24a333447c91336c
-@ compiler/lexer.bone ok 1de3780e44f77012
+@ compiler/lexer.bone ok 6a275117e7c61651
 @ compiler/load.bone ok a7277b25dd7d90aa
 @ compiler/lower.bone ok d155c93b168cf895
 @ compiler/lower_body.bone ok c3ced9582180406e
@@ -11,7 +11,7 @@
 @ compiler/main.bone ok 75a5d0006ccca9a8
 @ compiler/ownership.bone ok ba1bbf1f983f4b64
 @ compiler/parse_declarations.bone ok 2aa7933170794d36
-@ compiler/parse_expressions.bone ok 856a8e48cf5bbd12
+@ compiler/parse_expressions.bone ok 79cbe669d6dd5461
 @ compiler/parse_patterns.bone ok 0274238e4720dae8
 @ compiler/parse_statements.bone ok 8a6f9bbfcaebd9bf
 @ compiler/parse_types.bone ok e0893a2a9040942d
@@ -724,16 +724,9 @@
 4:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
 7:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 10:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xc0 is not
-10:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xaf is not
 13:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xed is not
-13:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xa0 is not
-13:34: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 16:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xe2 is not
-16:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x82 is not
 19:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xf4 is not
-19:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x90 is not
-19:34: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
-19:35: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 22:35: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
 @ tests/programs/limit_steps/main.bone ok a5e35d119c9abb65
 @ tests/programs/limits_nesting/binding_tests.bone ok db880bf29d55e32a
@@ -1520,7 +1513,7 @@
 40:54: error[BONE-PARSE-024]: single-element tuple expressions are reserved; found )
 41:39: error[BONE-PARSE-024]: single-element tuple types are reserved; found )
 42:24: error[BONE-PARSE-024]: tuple type elements cannot be named; found identifier
-42:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found end of file
+42:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found identifier
 43:81: error[BONE-PARSE-024]: tuple expressions cannot contain more than 16 elements; found )
 44:134: error[BONE-PARSE-024]: tuple types cannot contain more than 16 elements; found )
 45:70: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer

@@ -14,44 +14,8 @@
 524:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__ir_text.dropped.bone ok e30dff1363758623
 @ compiler__lexer.cut.bone error
-525:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__lexer.dropped.bone error
-399:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-400:1: error[BONE-PARSE-011]: expected an expression; found requires
-425:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-426:1: error[BONE-PARSE-011]: expected an expression; found requires
-438:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-439:1: error[BONE-PARSE-011]: expected an expression; found requires
-440:1: error[BONE-PARSE-011]: expected an expression; found ensures
-461:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-462:1: error[BONE-PARSE-011]: expected an expression; found requires
-507:1: error[BONE-PARSE-011]: expected an expression; found public
-507:17: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-508:1: error[BONE-PARSE-011]: expected an expression; found requires
-509:1: error[BONE-PARSE-011]: expected an expression; found ensures
-567:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-568:1: error[BONE-PARSE-011]: expected an expression; found requires
-575:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-576:1: error[BONE-PARSE-011]: expected an expression; found requires
-622:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-623:1: error[BONE-PARSE-011]: expected an expression; found requires
-634:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-636:1: error[BONE-PARSE-011]: expected an expression; found requires
-653:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-664:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-665:1: error[BONE-PARSE-011]: expected an expression; found requires
-666:1: error[BONE-PARSE-011]: expected an expression; found ensures
-691:1: error[BONE-PARSE-011]: expected an expression; found public
-691:17: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-692:1: error[BONE-PARSE-011]: expected an expression; found requires
-719:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-721:1: error[BONE-PARSE-011]: expected an expression; found requires
-757:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-758:1: error[BONE-PARSE-011]: expected an expression; found requires
-773:1: error[BONE-PARSE-011]: expected an expression; found public
-773:17: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-774:1: error[BONE-PARSE-011]: expected an expression; found ensures
-787:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
+526:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__lexer.dropped.bone ok 87265902791fc6c0
 @ compiler__load.cut.bone error
 392:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__load.dropped.bone ok fbe4d2e35c84d5a3
@@ -2547,24 +2511,14 @@
 4:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
 7:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 10:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xc0 is not
-10:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xaf is not
 13:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xed is not
-13:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xa0 is not
-13:34: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 @ tests__programs__lexer_rejected__utf8.dropped.bone error
 4:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
 7:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 10:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xc0 is not
-10:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xaf is not
 12:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xed is not
-12:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xa0 is not
-12:34: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 15:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xe2 is not
-15:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x82 is not
 18:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xf4 is not
-18:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x90 is not
-18:34: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
-18:35: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
 21:35: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
 @ tests__programs__limit_steps__main.cut.bone error
 12:7: error[BONE-PARSE-003]: expected a declaration; found end of file
@@ -4989,7 +4943,7 @@
 40:54: error[BONE-PARSE-024]: single-element tuple expressions are reserved; found )
 41:39: error[BONE-PARSE-024]: single-element tuple types are reserved; found )
 42:24: error[BONE-PARSE-024]: tuple type elements cannot be named; found identifier
-42:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found end of file
+42:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found identifier
 43:81: error[BONE-PARSE-024]: tuple expressions cannot contain more than 16 elements; found )
 44:134: error[BONE-PARSE-024]: tuple types cannot contain more than 16 elements; found )
 45:70: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer
@@ -5021,7 +4975,7 @@
 39:54: error[BONE-PARSE-024]: single-element tuple expressions are reserved; found )
 40:39: error[BONE-PARSE-024]: single-element tuple types are reserved; found )
 41:24: error[BONE-PARSE-024]: tuple type elements cannot be named; found identifier
-41:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found end of file
+41:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found identifier
 42:81: error[BONE-PARSE-024]: tuple expressions cannot contain more than 16 elements; found )
 43:134: error[BONE-PARSE-024]: tuple types cannot contain more than 16 elements; found )
 44:70: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer

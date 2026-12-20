@@ -415,7 +415,8 @@ requires { start >= 0 && start + 2 <= end && end <= length(source) }
     let body_end = if close < 0 { end } else { close }
     while at < body_end decreases { body_end - at } {
         let size = utf8_length(source, at, body_end)
-        if size == 0 { errors += [not_utf8(source, at)] }
+        // One error for a literal, at its first such byte.
+        if size == 0 && length(errors) == 0 { errors += [not_utf8(source, at)] }
         at += max(size, 1)
     }
     if close >= 0 { return errors }
@@ -745,7 +746,8 @@ requires { start >= 0 && start <= end && end <= length(source) }
             at = next
         } else {
             let size = utf8_length(source, at, end)
-            if size == 0 { errors += [not_utf8(source, at)] }
+            // One error for a literal, at its first such byte.
+            if size == 0 && !(any error in errors { error.code == "BONE-LEX-007" }) { errors += [not_utf8(source, at)] }
             at += max(size, 1)
         }
         count += 1

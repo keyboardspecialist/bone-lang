@@ -220,12 +220,13 @@ BoneEscape bone_escape_read(
 
 /* Checks the characters of a quoted literal from start up to end, its
    quotes excluded: every escape (BONE-LEX-003, BONE-LEX-006) and every
-   other byte (BONE-LEX-007). Returns how many characters there are. */
+   other byte (BONE-LEX-007, once). Returns how many characters there are. */
 static size_t bone_lex_literal_body(
     const BoneSource *source, BoneDiagnostics *diagnostics, size_t start, size_t end
 ) {
     size_t count = 0;
     size_t at = start;
+    bool reported = false;
     while (at < end) {
         size_t from = at;
         uint32_t code_point = 0;
@@ -244,10 +245,14 @@ static size_t bone_lex_literal_body(
         } else {
             size_t size = bone_utf8_decode(source->text + at, end - at, &code_point);
             if (size == 0) {
-                bone_diagnostics_add(diagnostics, "BONE-LEX-007", BONE_SEVERITY_ERROR,
-                    (BoneSpan){.start = at, .end = at + 1},
-                    "a literal must be well-formed UTF-8; byte 0x%02x is not",
-                    (unsigned int)(unsigned char)source->text[at]);
+                /* One error for a literal, at its first such byte. */
+                if (!reported) {
+                    bone_diagnostics_add(diagnostics, "BONE-LEX-007", BONE_SEVERITY_ERROR,
+                        (BoneSpan){.start = at, .end = at + 1},
+                        "a literal must be well-formed UTF-8; byte 0x%02x is not",
+                        (unsigned int)(unsigned char)source->text[at]);
+                }
+                reported = true;
                 size = 1;
             }
             at += size;
@@ -293,7 +298,7 @@ static bool bone_lex_string(
 }
 
 /* Checks that the bytes from start up to end are well-formed UTF-8
-   (BONE-LEX-007). */
+   (BONE-LEX-007, once). */
 static void bone_lex_utf8(
     const BoneSource *source, BoneDiagnostics *diagnostics, size_t start, size_t end
 ) {
@@ -301,11 +306,12 @@ static void bone_lex_utf8(
         uint32_t code_point = 0;
         size_t size = bone_utf8_decode(source->text + at, end - at, &code_point);
         if (size == 0) {
+            /* One error for a literal, at its first such byte. */
             bone_diagnostics_add(diagnostics, "BONE-LEX-007", BONE_SEVERITY_ERROR,
                 (BoneSpan){.start = at, .end = at + 1},
                 "a literal must be well-formed UTF-8; byte 0x%02x is not",
                 (unsigned int)(unsigned char)source->text[at]);
-            size = 1;
+            return;
         }
         at += size;
     }

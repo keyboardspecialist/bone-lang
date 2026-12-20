@@ -1028,7 +1028,6 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 572:9: BONE-RESOLVE-002: unresolved name
 573:9: BONE-RESOLVE-002: unresolved name
 573:25: BONE-RESOLVE-002: unresolved name
-573:68: BONE-RESOLVE-002: unresolved name
 580:13: BONE-RESOLVE-002: unresolved name
 582:19: BONE-RESOLVE-002: unresolved name
 583:8: BONE-RESOLVE-002: unresolved name
@@ -9874,16 +9873,9 @@ raw_unterminated.bone:5:1: BONE-PARSE-001: expected '}' after block; found end o
 utf8.bone:4:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 utf8.bone:7:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 utf8.bone:10:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xc0 is not
-utf8.bone:10:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xaf is not
 utf8.bone:13:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xed is not
-utf8.bone:13:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xa0 is not
-utf8.bone:13:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 utf8.bone:16:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xe2 is not
-utf8.bone:16:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x82 is not
 utf8.bone:19:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xf4 is not
-utf8.bone:19:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x90 is not
-utf8.bone:19:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
-utf8.bone:19:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 @ tests/programs/lexer_rejected/carriage_return.bone errors
 2:1: BONE-PARSE-003: expected a declaration; found }
@@ -9909,16 +9901,9 @@ utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 4:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 7:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 10:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xc0 is not
-10:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xaf is not
 13:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xed is not
-13:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xa0 is not
-13:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 16:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xe2 is not
-16:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x82 is not
 19:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xf4 is not
-19:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x90 is not
-19:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
-19:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 @ tests/programs/limit_steps ok
 @ tests/programs/limit_steps/main.bone ok
@@ -11791,7 +11776,7 @@ rejected.bone:37:63: BONE-PARSE-011: expected an expression; found with
 rejected.bone:40:54: BONE-PARSE-024: single-element tuple expressions are reserved; found )
 rejected.bone:41:39: BONE-PARSE-024: single-element tuple types are reserved; found )
 rejected.bone:42:24: BONE-PARSE-024: tuple type elements cannot be named; found identifier
-rejected.bone:42:63: BONE-PARSE-024: tuple expression elements cannot be named; found end of file
+rejected.bone:42:63: BONE-PARSE-024: tuple expression elements cannot be named; found identifier
 rejected.bone:43:81: BONE-PARSE-024: tuple expressions cannot contain more than 16 elements; found )
 rejected.bone:44:134: BONE-PARSE-024: tuple types cannot contain more than 16 elements; found )
 rejected.bone:45:70: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer
@@ -11849,7 +11834,7 @@ rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 40:54: BONE-PARSE-024: single-element tuple expressions are reserved; found )
 41:39: BONE-PARSE-024: single-element tuple types are reserved; found )
 42:24: BONE-PARSE-024: tuple type elements cannot be named; found identifier
-42:63: BONE-PARSE-024: tuple expression elements cannot be named; found end of file
+42:63: BONE-PARSE-024: tuple expression elements cannot be named; found identifier
 43:81: BONE-PARSE-024: tuple expressions cannot contain more than 16 elements; found )
 44:134: BONE-PARSE-024: tuple types cannot contain more than 16 elements; found )
 45:70: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer

@@ -23,7 +23,7 @@ syntax_expressions/rejected.bone:37:63: error[BONE-PARSE-011]: expected an expre
 syntax_expressions/rejected.bone:40:54: error[BONE-PARSE-024]: single-element tuple expressions are reserved; found )
 syntax_expressions/rejected.bone:41:39: error[BONE-PARSE-024]: single-element tuple types are reserved; found )
 syntax_expressions/rejected.bone:42:24: error[BONE-PARSE-024]: tuple type elements cannot be named; found identifier
-syntax_expressions/rejected.bone:42:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found end of file
+syntax_expressions/rejected.bone:42:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found identifier
 syntax_expressions/rejected.bone:43:81: error[BONE-PARSE-024]: tuple expressions cannot contain more than 16 elements; found )
 syntax_expressions/rejected.bone:44:134: error[BONE-PARSE-024]: tuple types cannot contain more than 16 elements; found )
 syntax_expressions/rejected.bone:45:70: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer

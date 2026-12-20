@@ -76,33 +76,33 @@ ir_text.bone:742:23: BONE-TYPE-005: function argument type does not match parame
 ir_text.bone:748:23: BONE-TYPE-005: function argument type does not match parameter type
 ir_text.bone:754:23: BONE-TYPE-005: function argument type does not match parameter type
 ir_text.bone:763:23: BONE-TYPE-005: function argument type does not match parameter type
-lexer.bone:510:11: BONE-TYPE-002: invalid operand types for binary operator
-lexer.bone:520:56: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:524:53: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:527:50: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:532:56: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:535:53: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:543:53: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:546:50: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:549:55: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:557:58: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:561:59: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:564:41: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:577:12: BONE-TYPE-002: invalid operand types for binary operator
-lexer.bone:577:32: BONE-TYPE-002: invalid operand types for binary operator
-lexer.bone:583:21: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:585:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-lexer.bone:587:27: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-lexer.bone:587:62: BONE-TYPE-005: function argument type does not match parameter type
-lexer.bone:587:103: BONE-TYPE-005: function argument type does not match parameter type
-lexer.bone:588:47: BONE-TYPE-005: function argument type does not match parameter type
-lexer.bone:590:49: BONE-TYPE-005: function argument type does not match parameter type
-lexer.bone:594:62: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:599:16: BONE-TYPE-002: invalid operand types for binary operator
-lexer.bone:599:42: BONE-TYPE-002: invalid operand types for binary operator
-lexer.bone:602:23: BONE-TYPE-002: invalid operand types for binary operator
-lexer.bone:614:62: BONE-TYPE-013: record field value has the wrong type
-lexer.bone:775:40: BONE-TYPE-002: invalid operand types for binary operator
+lexer.bone:511:11: BONE-TYPE-002: invalid operand types for binary operator
+lexer.bone:521:56: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:525:53: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:528:50: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:533:56: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:536:53: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:544:53: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:547:50: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:550:55: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:558:58: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:562:59: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:565:41: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:578:12: BONE-TYPE-002: invalid operand types for binary operator
+lexer.bone:578:32: BONE-TYPE-002: invalid operand types for binary operator
+lexer.bone:584:21: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:586:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+lexer.bone:588:27: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+lexer.bone:588:62: BONE-TYPE-005: function argument type does not match parameter type
+lexer.bone:588:103: BONE-TYPE-005: function argument type does not match parameter type
+lexer.bone:589:47: BONE-TYPE-005: function argument type does not match parameter type
+lexer.bone:591:49: BONE-TYPE-005: function argument type does not match parameter type
+lexer.bone:595:62: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:600:16: BONE-TYPE-002: invalid operand types for binary operator
+lexer.bone:600:42: BONE-TYPE-002: invalid operand types for binary operator
+lexer.bone:603:23: BONE-TYPE-002: invalid operand types for binary operator
+lexer.bone:615:62: BONE-TYPE-013: record field value has the wrong type
+lexer.bone:777:40: BONE-TYPE-002: invalid operand types for binary operator
 load.bone:162:110: BONE-TYPE-013: record field value has the wrong type
 load.bone:465:31: BONE-TYPE-013: record field value has the wrong type
 load.bone:502:35: BONE-TYPE-013: record field value has the wrong type
@@ -1304,33 +1304,33 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 405:62: BONE-RESOLVE-002: unresolved name
 703:13: BONE-RESOLVE-002: unresolved name
 @ compiler/lexer.bone errors
-510:11: BONE-TYPE-002: invalid operand types for binary operator
-520:56: BONE-TYPE-013: record field value has the wrong type
-524:53: BONE-TYPE-013: record field value has the wrong type
-527:50: BONE-TYPE-013: record field value has the wrong type
-532:56: BONE-TYPE-013: record field value has the wrong type
-535:53: BONE-TYPE-013: record field value has the wrong type
-543:53: BONE-TYPE-013: record field value has the wrong type
-546:50: BONE-TYPE-013: record field value has the wrong type
-549:55: BONE-TYPE-013: record field value has the wrong type
-557:58: BONE-TYPE-013: record field value has the wrong type
-561:59: BONE-TYPE-013: record field value has the wrong type
-564:41: BONE-TYPE-013: record field value has the wrong type
-577:12: BONE-TYPE-002: invalid operand types for binary operator
-577:32: BONE-TYPE-002: invalid operand types for binary operator
-583:21: BONE-TYPE-013: record field value has the wrong type
-585:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-587:27: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-587:62: BONE-TYPE-005: function argument type does not match parameter type
-587:103: BONE-TYPE-005: function argument type does not match parameter type
-588:47: BONE-TYPE-005: function argument type does not match parameter type
-590:49: BONE-TYPE-005: function argument type does not match parameter type
-594:62: BONE-TYPE-013: record field value has the wrong type
-599:16: BONE-TYPE-002: invalid operand types for binary operator
-599:42: BONE-TYPE-002: invalid operand types for binary operator
-602:23: BONE-TYPE-002: invalid operand types for binary operator
-614:62: BONE-TYPE-013: record field value has the wrong type
-775:40: BONE-TYPE-002: invalid operand types for binary operator
+511:11: BONE-TYPE-002: invalid operand types for binary operator
+521:56: BONE-TYPE-013: record field value has the wrong type
+525:53: BONE-TYPE-013: record field value has the wrong type
+528:50: BONE-TYPE-013: record field value has the wrong type
+533:56: BONE-TYPE-013: record field value has the wrong type
+536:53: BONE-TYPE-013: record field value has the wrong type
+544:53: BONE-TYPE-013: record field value has the wrong type
+547:50: BONE-TYPE-013: record field value has the wrong type
+550:55: BONE-TYPE-013: record field value has the wrong type
+558:58: BONE-TYPE-013: record field value has the wrong type
+562:59: BONE-TYPE-013: record field value has the wrong type
+565:41: BONE-TYPE-013: record field value has the wrong type
+578:12: BONE-TYPE-002: invalid operand types for binary operator
+578:32: BONE-TYPE-002: invalid operand types for binary operator
+584:21: BONE-TYPE-013: record field value has the wrong type
+586:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+588:27: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+588:62: BONE-TYPE-005: function argument type does not match parameter type
+588:103: BONE-TYPE-005: function argument type does not match parameter type
+589:47: BONE-TYPE-005: function argument type does not match parameter type
+591:49: BONE-TYPE-005: function argument type does not match parameter type
+595:62: BONE-TYPE-013: record field value has the wrong type
+600:16: BONE-TYPE-002: invalid operand types for binary operator
+600:42: BONE-TYPE-002: invalid operand types for binary operator
+603:23: BONE-TYPE-002: invalid operand types for binary operator
+615:62: BONE-TYPE-013: record field value has the wrong type
+777:40: BONE-TYPE-002: invalid operand types for binary operator
 @ compiler/load.bone errors
 66:16: BONE-RESOLVE-002: unresolved name
 141:26: BONE-RESOLVE-002: unresolved name
@@ -2769,7 +2769,6 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 573:9: BONE-RESOLVE-002: unresolved name
 574:9: BONE-RESOLVE-002: unresolved name
 574:25: BONE-RESOLVE-002: unresolved name
-574:68: BONE-RESOLVE-002: unresolved name
 581:13: BONE-RESOLVE-002: unresolved name
 583:19: BONE-RESOLVE-002: unresolved name
 584:8: BONE-RESOLVE-002: unresolved name
@@ -9970,33 +9969,33 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/ir_text.bone:748:23: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/ir_text.bone:754:23: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/ir_text.bone:763:23: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/lexer.bone:510:11: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/lexer.bone:520:56: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:524:53: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:527:50: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:532:56: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:535:53: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:543:53: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:546:50: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:549:55: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:557:58: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:561:59: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:564:41: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:577:12: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/lexer.bone:577:32: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/lexer.bone:583:21: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:585:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/lexer.bone:587:27: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/lexer.bone:587:62: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/lexer.bone:587:103: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/lexer.bone:588:47: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/lexer.bone:590:49: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/lexer.bone:594:62: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:599:16: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/lexer.bone:599:42: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/lexer.bone:602:23: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/lexer.bone:614:62: BONE-TYPE-013: record field value has the wrong type
-../../compiler/lexer.bone:775:40: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/lexer.bone:511:11: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/lexer.bone:521:56: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:525:53: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:528:50: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:533:56: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:536:53: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:544:53: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:547:50: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:550:55: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:558:58: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:562:59: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:565:41: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:578:12: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/lexer.bone:578:32: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/lexer.bone:584:21: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:586:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/lexer.bone:588:27: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/lexer.bone:588:62: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/lexer.bone:588:103: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/lexer.bone:589:47: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/lexer.bone:591:49: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/lexer.bone:595:62: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:600:16: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/lexer.bone:600:42: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/lexer.bone:603:23: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/lexer.bone:615:62: BONE-TYPE-013: record field value has the wrong type
+../../compiler/lexer.bone:777:40: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/load.bone:162:110: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/load.bone:465:31: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/load.bone:502:35: BONE-TYPE-013: record field value has the wrong type
@@ -15277,16 +15276,9 @@ raw_unterminated.bone:5:1: BONE-PARSE-001: expected '}' after block; found end o
 utf8.bone:4:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 utf8.bone:7:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 utf8.bone:10:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xc0 is not
-utf8.bone:10:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xaf is not
 utf8.bone:13:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xed is not
-utf8.bone:13:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xa0 is not
-utf8.bone:13:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 utf8.bone:16:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xe2 is not
-utf8.bone:16:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x82 is not
 utf8.bone:19:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xf4 is not
-utf8.bone:19:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x90 is not
-utf8.bone:19:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
-utf8.bone:19:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 @ tests/programs/lexer_rejected/carriage_return.bone errors
 2:1: BONE-PARSE-003: expected a declaration; found }
@@ -15312,16 +15304,9 @@ utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 4:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 7:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 10:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xc0 is not
-10:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xaf is not
 13:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xed is not
-13:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xa0 is not
-13:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 16:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xe2 is not
-16:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x82 is not
 19:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xf4 is not
-19:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x90 is not
-19:34: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
-19:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 @ tests/programs/limit_steps errors
 main.bone:6:11: BONE-TYPE-002: invalid operand types for binary operator
@@ -18932,7 +18917,7 @@ rejected.bone:37:63: BONE-PARSE-011: expected an expression; found with
 rejected.bone:40:54: BONE-PARSE-024: single-element tuple expressions are reserved; found )
 rejected.bone:41:39: BONE-PARSE-024: single-element tuple types are reserved; found )
 rejected.bone:42:24: BONE-PARSE-024: tuple type elements cannot be named; found identifier
-rejected.bone:42:63: BONE-PARSE-024: tuple expression elements cannot be named; found end of file
+rejected.bone:42:63: BONE-PARSE-024: tuple expression elements cannot be named; found identifier
 rejected.bone:43:81: BONE-PARSE-024: tuple expressions cannot contain more than 16 elements; found )
 rejected.bone:44:134: BONE-PARSE-024: tuple types cannot contain more than 16 elements; found )
 rejected.bone:45:70: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer
@@ -18990,7 +18975,7 @@ rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 40:54: BONE-PARSE-024: single-element tuple expressions are reserved; found )
 41:39: BONE-PARSE-024: single-element tuple types are reserved; found )
 42:24: BONE-PARSE-024: tuple type elements cannot be named; found identifier
-42:63: BONE-PARSE-024: tuple expression elements cannot be named; found end of file
+42:63: BONE-PARSE-024: tuple expression elements cannot be named; found identifier
 43:81: BONE-PARSE-024: tuple expressions cannot contain more than 16 elements; found )
 44:134: BONE-PARSE-024: tuple types cannot contain more than 16 elements; found )
 45:70: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer

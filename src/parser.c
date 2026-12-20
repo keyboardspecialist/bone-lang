@@ -1910,7 +1910,8 @@ static BoneExprId bone_parser_parenthesized_expression(BoneParser *parser) {
     if (named) {
         name = bone_parser_advance(parser).span;
         bone_parser_advance(parser);
-        bone_parser_error(parser, "BONE-PARSE-024", (BoneToken){.span = name},
+        bone_parser_error(parser, "BONE-PARSE-024",
+                    (BoneToken){.kind = BONE_TOKEN_IDENTIFIER, .span = name},
             "tuple expression elements cannot be named");
     }
     BoneExprId value = bone_parser_nested_expression(parser, 1);
@@ -1948,7 +1949,8 @@ static BoneExprId bone_parser_parenthesized_expression(BoneParser *parser) {
             if (named) {
                 name = bone_parser_advance(parser).span;
                 bone_parser_advance(parser);
-                bone_parser_error(parser, "BONE-PARSE-024", (BoneToken){.span = name},
+                bone_parser_error(parser, "BONE-PARSE-024",
+                    (BoneToken){.kind = BONE_TOKEN_IDENTIFIER, .span = name},
                     "tuple expression elements cannot be named");
             }
             value = bone_parser_nested_expression(parser, 1);
