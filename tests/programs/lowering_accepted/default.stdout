@@ -15,5 +15,7 @@ places: 7 7 7 7 5 2 2 0
 projected: 6 1 5 4 set set 8 7 1
 values: true 3 7 2 12 5 8 2
 loops: 3 7 9 2
+tuples: 1 true true 6
+patterns: 4 5 0 true false 0 1 2 1 2 true false
 total: 1 1 2 2 4 9
 partial and settle: 1/1 0/0 -1/2 0/1
