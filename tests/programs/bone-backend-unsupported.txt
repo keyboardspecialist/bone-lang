@@ -56,13 +56,11 @@ files_unhandled_not_found
 files_wrapper_propagates
 files_write_read_back
 for_return_fail_try
-function_value_inout_and_depth
 generic_option_result
 inout_call_marker
 inout_sibling_reads
 is_binding
 lambda_basic
-lambda_capture_snapshot
 lambda_captured_callback
 lambda_effects
 lambda_in_contract
@@ -77,9 +75,7 @@ list_inout_failure
 list_refined_elements
 list_slice
 list_stack_calculator
-list_value_semantics_calls
 list_wrapped_in_types
-map_value_semantics_wrappers_and_function_values
 memory_inout_append
 memory_last_use
 memory_recover_churn
@@ -99,7 +95,6 @@ refined_fails_recover
 refined_fails_validated_input
 result_ensures_outcomes
 result_propagation
-return_bare
 text_rendered_controls
 trait_contracts
 value_deep_nesting

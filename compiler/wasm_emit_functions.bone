@@ -157,11 +157,11 @@ function lower_value_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call,
     read_local(inout b, callee)
     i32_wrap_i64(inout b.code)
     i64_load(inout b.code, 8)
-    held += lower_arguments(ir, inout e, inout b, called, 1, x)
+    let arguments = lower_arguments(ir, inout e, inout b, called, 1, x)
     span_operands(inout b, x.span)
     call_function_value(inout e, inout b, callee, length(called.operands))
     end_call(inout e, inout b, saved)
-    drop_borrowed_after(ir, inout e, inout b, held)
+    finish_call(ir, inout e, inout b, called, Arguments { held = held + arguments.held, cells = arguments.cells }, -1, x.span)
 }
 
 /// Calls the function value held in local value (`call_function_value`):
