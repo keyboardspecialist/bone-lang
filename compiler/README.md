@@ -101,8 +101,18 @@ accept the same files and report the same errors.
   followed by their path in it, a dependency's the path its manifest gives
   joined to the name of the package that names it, with `.` and the
   components `..` cancels left out; the compiler then reads from `/`, and
-  P is below it. `--build` and `--build-tests` take the same options and
-  print the same `load` and `errors` sections.
+  the path it is given is below it, the path P resolves to. A package is
+  the directory its path resolves to, after symbolic links (the
+  specification's Packages section), which the compiler cannot find out
+  through a `ReadDirectory`, so the host resolves the paths: it gives the
+  root package's resolved path, and the entry's `resolution`, a
+  `Configuration`, answers the key `/PATH` with the path PATH resolves to,
+  each `..` taken as the operating system takes it, or why it cannot be
+  resolved. `load` asks it for each dependency's path, so it knows a
+  package by one path however it is reached. Run as a program, with no
+  such configuration, the compiler joins the paths of dependencies as
+  written. `--build` and `--build-tests` take the same options and print
+  the same `load` and `errors` sections.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines
@@ -606,8 +616,8 @@ compilation of B; and `bone` embeds both, compiling B only when the engine
 refuses that compilation. `bone check`, `bone build`, `bone run --wasm` and
 `bone test --wasm` run B on the C host, which no longer runs the C front
 end first (stage 2 of `docs/design/retire-c-front-end.md`): the sources
-from `/`, as `--shown` names them, the prelude and the output from
-in-memory roots. B reports the diagnostics (`--check`, or `@@ path errors
+from `/`, as `--shown` names them, with the paths of packages resolved by
+the host, the prelude and the output from in-memory roots. B reports the diagnostics (`--check`, or `@@ path errors
 N` from `--build`), the application errors `bone run --wasm` reports for a
 program without an entry point (`BONE-RUN-001`) and for an entry point
 that takes a capability the host does not supply (`BONE-RUN-003`) as `@@
