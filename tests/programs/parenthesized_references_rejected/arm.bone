@@ -1,0 +1,16 @@
+// A bare name at the top of a match arm, used in parentheses in the arm.
+module programs.parenthesized_references_rejected.arm
+
+enum Shape { dot, line(length: Int64) }
+
+function f(s: Shape) -> Shape effects { pure } {
+    return match s {
+        other => (other)
+        _ => s
+    }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

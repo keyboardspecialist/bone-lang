@@ -249,21 +249,21 @@ function describe_references(build: Build, resolution: Resolution) -> List<Text>
             _ => ""
         }
         if role == "" { continue }
-        let at = short_path(build, reference.source) + " " + to_text(reference.span.start)
+        // A name in an expression is listed at the expression, whose span
+        // takes in parentheses around it, whether it refers to a
+        // declaration or to a local.
+        let parentheses = build.sources[reference.source].file.parentheses
+        let start = match get(parentheses, (reference.span.start, reference.span.end)) {
+            some(span) => span.start
+            none => reference.span.start
+        }
+        let at = short_path(build, reference.source) + " " + to_text(start)
         match reference.target {
             declaration(id) => {
                 lines += [role + " " + at + " -> " + place(build, resolution.declarations[id])]
             }
             local(id) => {
                 let local = resolution.locals[id]
-                // A local is listed at the expression that names it, whose
-                // span takes in parentheses around it.
-                let parentheses = build.sources[reference.source].file.parentheses
-                let start = match get(parentheses, (reference.span.start, reference.span.end)) {
-                    some(span) => span.start
-                    none => reference.span.start
-                }
-                let at = short_path(build, reference.source) + " " + to_text(start)
                 lines += ["local " + at + " -> " + local_kind(local.kind) + " " + local.name + " "
                     + place(build, resolution.declarations[local.owner])]
             }

@@ -36,6 +36,10 @@ record Facts {
     /// The first token of the pattern of a `for` or quantifier header, set
     /// off from the word before it: `for (k, v) in m`, `all (k, v) in m`.
     header_pattern: List<Bool>,
+    /// The first token of the source of a `for` or quantifier header, set
+    /// off from `in`, which is an identifier there and not a callee:
+    /// `for x in (xs)`.
+    header_source: List<Bool>,
     /// A `-` that negates, or that begins an integer pattern.
     negation: List<Bool>,
     /// A `!` that negates.
@@ -331,6 +335,7 @@ function walk_arms(f: inout Facts, arms: List<Arm>) -> () effects { pure } {
 
 function walk_header(f: inout Facts, loop_header: Header) -> () effects { pure } {
     f.header_pattern[index_at(f, pattern_span(loop_header.pattern).start)] = true
+    f.header_source[index_at(f, expr_span(loop_header.source).start)] = true
     walk_pattern(inout f, loop_header.pattern)
     walk_expr(inout f, loop_header.source)
     walk_option(inout f, loop_header.range_end)
@@ -523,6 +528,7 @@ function facts(tokens: List<Token>, file: File) -> Facts effects { pure } {
         list_end = falses(count),
         collection = falses(count),
         header_pattern = falses(count),
+        header_source = falses(count),
         negation = falses(count),
         inversion = falses(count),
         comparison = falses(count),
@@ -762,7 +768,7 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
                 || (is_word(previous) && counted && token.kind == Kind.left_bracket
                     && f.collection[index])
                 || (is_word(previous) && counted && token.kind == Kind.left_paren
-                    && f.header_pattern[index])) {
+                    && (f.header_pattern[index] || f.header_source[index]))) {
             write(inout w, to_bytes(" "))
         }
         let closer = token.kind is right_brace | right_paren | right_bracket

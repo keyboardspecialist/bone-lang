@@ -1,0 +1,30 @@
+// Names in parentheses: each is a parenthesized expression, located with
+// its parentheses whether it names a local or a declaration, as in the
+// references `bone inspect` lists.
+module programs.parenthesized_references
+
+enum Shape { dot, line(length: Int64) }
+
+function read(x: Int64) -> Int64 effects { pure } {
+    return x * 2
+}
+
+function apply(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 effects { pure } {
+    return (f)(x)
+}
+
+function length_of(shape: Shape) -> Int64 effects { pure } {
+    return match (shape) {
+        dot => 0
+        line(length) => (length)
+    }
+}
+
+@entry
+public function main(console: capability Console, x: Int64) -> Int64 effects { console.write<console> } {
+    let called = (read)(x) + ((read))((x))
+    let passed = apply((read), x) + apply(((read)), (x))
+    let shapes = length_of((Shape).line(x)) + length_of(((Shape)).dot) + length_of((Shape.line)(x))
+    console.write(to_text((called) + passed + shapes) + "\n")
+    return 0
+}

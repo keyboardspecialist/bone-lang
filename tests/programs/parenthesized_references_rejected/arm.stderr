@@ -1,0 +1,2 @@
+parenthesized_references_rejected/arm.bone:8:9: error[BONE-MATCH-001]: enum Shape has no variant 'other'
+parenthesized_references_rejected/arm.bone:8:18: error[BONE-RESOLVE-002]: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
