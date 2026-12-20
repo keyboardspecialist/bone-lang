@@ -362,11 +362,7 @@ counts (`bone:release` with the dead stack and the walk of shapes,
 `wasm_emit_data.bone`): every expression yields a reference its consumer
 owns, operands that are only looked at are borrowed, and locals, held
 temporaries and snapshots are released when their scope, a `break` or the
-function ends, as `src/wasm_emit_body.c` does. Last uses
-(`src/wasm_emit_moves.c`) are not ported yet: a read of a local retains
-where C would move, and the local is released later, so every count is the
-same once the statement is done and only in-place update after a call is
-lost. Text literals are static data; `+`, `+=` (in place when the local
+function ends, as `src/wasm_emit_body.c` does. Text literals are static data; `+`, `+=` (in place when the local
 holds the text alone), `==`, the ordering operators, text patterns,
 `length`, `byte_length`, `to_text` on an `Int64`, `is_boundary`,
 `matches_at` and `slice` are C's routines, and a `Text` entry argument is
@@ -376,8 +372,7 @@ with the receiver's handle and the call's span in the failure globals, the
 implementing capability's operation for an interface, or the operation's
 body; a capability built in the program (`Logger { sink = console }`) is
 `[definition][source]`. An operation that can fail or mints a capability
-is not supported yet, and neither is anything that reads the `Option` of
-`Configuration.read`. A unit of the module is a callable's body, for
+is not supported yet. A unit of the module is a callable's body, for
 type arguments and trait methods when it is generic, or the check of a
 refined type's predicate; the worklist writes each once. Checked
 arithmetic and the failures and call-depth check are runtime routines, as
@@ -391,7 +386,38 @@ not, where C compiles it into each construction (written in Bone, a
 predicate inlined into the expression walk would recurse on a node that is
 not a part of the one being walked); and the frame budget counts two
 frames per level of call depth when a predicate check exists, as that
-check runs in a Wasm frame of its own without a level of its own. Without
+check runs in a Wasm frame of its own without a level of its own. Stage 3 adds aggregates and memory, ported from the same files.
+`wasm_emit_moves.bone` finds last uses as `src/wasm_emit_moves.c` does: a
+read of a local on its last use takes the local's reference, and a plain
+function owns the parameters its body moves on, so `state = step(state)`
+updates in place. The C back end knows a read by its expression's index;
+this IR is a tree without indices, so a read is known by its local and its
+span (two reads of one local cannot share a span; if the IR ever held two,
+neither would move), which keeps the IR and its comparison with C as they
+were. `shape` (wasm_emit.bone) gives each type C's shape; records, enum
+values (the prelude's `Option` and `Result` among them, payload-free ones
+as shared static objects), tuples, lists, maps and bytes are built, read
+and written through places with `own` on each object of the path, matched
+in `match`, `let` and `is`, iterated by `for` and the quantifiers, and
+passed as entry arguments, whose refined values are checked as C checks
+them (`wasm_emit_values.bone`, `wasm_emit_body.bone`).
+`wasm_emit_collections.bone` holds C's routines of memory (`copy`, `own`,
+the walk stack), of messages built at run time, and of text, bytes and
+lists; `wasm_emit_types.bone` the helpers of each type: equality, hashing
+that agrees with it, the walks over recursive types on the walk stack, the
+six helpers of each map type and the checks of entry arguments. Not ported
+yet: the renderers of values for unhandled failures, which come with
+failures in stage 4. One choice differs from C: the field types a record
+update retains come from the record under any distinct or refined type
+around it, where C takes them in the outer type's environment; the two
+differ only for a generic record inside a distinct or refined type that is
+not generic. The stress programs of `tests/stress/memory/` and
+`examples/lexer`, built by each back end without `-O`, print the same and
+take the same time and memory within 0.6 MB (macOS x86-64, median of three:
+`text_churn` 1.64 s / 9.7 MB against 1.63 s / 9.6 MB, `deep_chain` 0.35 s
+/ 15.2 MB against 0.36 s, `lexer` 0.63 s / 25.4 MB against 0.64 s /
+26.0 MB), and every `memory_*` case that builds agrees with C within its
+`--max-memory`. Without
 Binaryen there is no `-O`. `wasm_build.bone` is `--build`: it loads,
 resolves, checks and lowers each path and writes the module to the
 directory `out`, which every run of the compiler is now granted.
@@ -405,18 +431,19 @@ status, stdout, stderr and the files it writes). A program the Bone
 compiler rejects must not build with `bone build` either.
 `tests/programs/bone-backend-unsupported.txt` lists the cases it cannot
 build yet; a listed case must be reported unsupported, and one that builds
-fails the run until it is removed. Of 531 cases, 196 agree (142 built and
-run alike, 54 rejected by both), 329 are listed and 6 have no `run` run
-(before stage 2.5: 74 agreed and 451 were listed). Of the listed cases 185
-are blocked only by aggregates (records, enum values, lists, maps, tuples,
-bytes, and their fields, patterns, iteration and intrinsics), 46 only by
-failure (`try`, `fail`, `fails`), 6 only by `inout` and 5 only by function
-values; the other 87 by several of these. With a Release build on macOS
-x86-64 and the module built with `-O`, building one program takes 0.71 s
+fails the run until it is removed. Of 531 cases, 367 agree (313 built and
+run alike, 54 rejected by both), 158 are listed and 6 have no `run` run
+(before stage 3: 196 agreed and 329 were listed; before stage 2.5: 74 and
+451). Of the listed cases 69 are blocked only by failure (`try`, `fail`,
+`fails`), 38 only by `inout` and 14 only by function values; 31 by two or
+three of these, one more by a host operation that returns a capability,
+and 5 multi-program cases also hold programs that do not check. With a Release build on macOS
+x86-64 and the module built with `-O`, building one program takes 1.4 s
 against 0.03 s for `bone build`, almost all of it loading the compiler
-module and checking the prelude; building 63 corpus programs in one launch
-takes 1.82 s against 2.12 s for 63 runs of `bone build`. The whole
-`programs_builder` run takes about 17 s with 8 workers.
+module (2.2 MB, against 1.8 MB before stage 3, which took 1.1 s on the
+same loaded machine) and checking the prelude; building 63 corpus programs
+in one launch takes 3.1 s against 2.8 s for 63 runs of `bone build`. The
+whole `programs_builder` run takes about 29 s with 8 workers.
 
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and
