@@ -646,9 +646,6 @@ public function held_in_i64(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects
     return false
 }
 
-/// The former name of held_in_i64, which the entry's checks still use.
-public function scalar(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } { return held_in_i64(ir, inout e, ty) }
-
 /// The concrete type a value of the concrete type is held as: the type
 /// itself, or what a distinct or refined type is over, all the way down.
 public function underlying(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
