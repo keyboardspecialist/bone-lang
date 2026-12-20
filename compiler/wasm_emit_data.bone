@@ -1,0 +1,11 @@
+module wasm
+
+use ir.Ir
+use wasm_encode.{Code, unreachable_}
+
+/// Writes the code of one of the routines this file defines; the number of
+/// Int64 locals it uses after its parameters.
+public function define_data_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
+    unreachable_(inout c)
+    return 0
+}
