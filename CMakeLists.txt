@@ -515,6 +515,15 @@ if(BUILD_TESTING)
                 --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
         set_tests_properties(programs_builder PROPERTIES
             FIXTURES_REQUIRED compiler_module PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
+        # The JavaScript host's runs on modules its back end built.
+        if(BONE_NODE_EXECUTABLE)
+            bone_add_test(programs_js_host_builder LABELS cli wasm
+                COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/js_host.py
+                    --bone $<TARGET_FILE:bone> --node ${BONE_NODE_EXECUTABLE}
+                    --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+            set_tests_properties(programs_js_host_builder PROPERTIES
+                FIXTURES_REQUIRED compiler_module)
+        endif()
     endif()
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.
