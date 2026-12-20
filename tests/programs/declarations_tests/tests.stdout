@@ -1,0 +1,3 @@
+PASS "decoded\nlabel" (declarations_tests/tests.bone)
+PASS "ordinary function value" (declarations_tests/tests.bone)
+2 tests, 2 passed, 0 failed

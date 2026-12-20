@@ -1,0 +1,140 @@
+module shop.main
+use bank.account.{Account, State, can_withdraw, withdraw}
+use bank.ledger.Entry
+use bank.account.{
+    Account,
+    State, can_withdraw,
+    withdraw,
+}
+use bank.account.{
+    withdraw, // the only write
+    Account,
+}
+record Pair<L, R> {
+    left: L,
+    right: R,
+}
+enum Shape {
+    dot,
+    box(
+        width: Int64,
+        height: Int64,
+    ),
+}
+type Meters = distinct Int64
+capability Clock {
+    function read(
+        scale: Int64,
+    ) -> Int64 effects { clock.read<Self> }
+}
+trait Area {
+    function area(
+        self: Self,
+    ) -> Int64 effects { pure }
+}
+implementation Area for Shape {
+    function area(
+        self: Self,
+    ) -> Int64 effects { pure } { return 0 }
+}
+function apply(
+    f: function(
+        Int64,
+    ) -> Int64 effects { pure },
+    pair: (
+        Int64,
+        Pair<Int64, Int64>,
+    ),
+    clock: capability Clock,
+) -> Int64 effects { clock.read<clock> } {
+    let shape = Shape.box(
+        width = 1,
+        height = 2,
+    )
+    let made = Pair {
+        left = f(
+            1,
+        ),
+        right = Meters(
+            2,
+        ),
+    }
+    let tuple = (
+        clock.read(
+            1,
+        ),
+        shape.area(
+        ),
+        identity<Int64>(3),
+    )
+    return match pair {
+        (
+            first,
+            Pair {
+                left,
+                right = box(
+                    w,
+                    h,
+                ),
+            },
+        ) => first
+    }
+}
+function pick<
+T,
+U,
+>(value: Pair<
+    T,
+    U,
+    >) -> T {
+    return identity<
+    T,
+    >(value.left)
+}
+record Pair<L, R> { left: L, right: R }
+enum Shape { dot, box(width: Int64, height: Int64) }
+function apply(f: function(Int64) -> Int64 effects { pure }, pair: (Int64, Pair<Int64, Int64>)) -> Int64 {
+    let made = Pair { left = f(1), right = Shape.box(width = 1, height = 2) }
+    let tuple = (made.left, identity<Int64>(3))
+    return match pair { (first, Pair { left, right = box(w, h) }) => first }
+}
+function f(a: Int64, b: Int64) -> Int64 {
+    return g(a,
+        b)
+}
+function f(x: Int64) -> Int64 effects { fails<Int64> }
+requires { x > 0,
+    x < 9,
+}
+ensures { result > 0, }
+fails { 3 when x == 3,
+}
+{
+    let grouped = (
+        x + 1
+    )
+    let typed: (
+        Int64
+    ) = grouped
+    while x > 0 invariant { x > 0,
+        x < 9 } { break }
+    return match x > 1 {
+        true => 2,
+        _ => try g(x) recover { _ => 0, },
+    }
+}
+record Pair {
+    left: Int64,
+    right: Int64, // last
+}
+function f() -> Pair {
+    return Pair {
+        left = 1,
+        right = 2, /* block */
+        // trailing note
+    }
+}
+function g(a: Int64, b: Int64 /* last */ ) -> Int64 { return a }
+function h(a: Int64,
+    b: Int64, // misplaced comma follows
+) -> Int64 { return a }

@@ -1,0 +1,10 @@
+module angles
+record Pair < T , U > { value : Outer < Pair < T , U > > , }
+function identity < T > ( value : T ) -> T effects { pure } { return value }
+capability Clock { function read ( ) -> Int64 effects { clock.read < Self > } }
+capability Provider { function read ( ) -> Int64 effects { pure } }
+function sample < T , effects E > ( left : Int64 , right : Int64 , clock : capability Clock , provider : capability Provider , pair : Pair /* type */ < T , Pair < T , Int64 > /* nested */ > ) -> Bool effects { clock.read < clock > } {
+let value = identity < Pair < T , Int64 > > ( pair )
+let compared = left /* lhs */ < /* rhs */ right && right > left
+return compared
+}

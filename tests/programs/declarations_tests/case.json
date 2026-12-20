@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "tests",
+      "command": "test",
+      "program": "tests.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "duplicates",
+      "command": "check",
+      "program": "duplicates.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "recovery",
+      "command": "check",
+      "program": "recovery.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}
