@@ -23,10 +23,6 @@ bool bone_diagnostics_add(
     const char *format,
     ...
 ) {
-    if (!bone_resource_charge_diagnostic()) {
-        diagnostics->allocation_failed = true;
-        return false;
-    }
     if (diagnostics->count == diagnostics->capacity) {
         if (diagnostics->capacity > SIZE_MAX / 2) {
             diagnostics->allocation_failed = true;

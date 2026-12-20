@@ -104,15 +104,13 @@ def in_scope(diagnostic):
 def in_c(verdict):
     """What the C type checker reports for a unit, from its recorded
     verdict: None when it does not get there, else its errors as
-    (description, in scope); and whether it stopped at its limit of 256
-    diagnostics, and so reports only the first."""
+    (description, in scope)."""
     data = verdict.data
     if isinstance(data, dict):
-        return None, False
+        return None
     if any(resolver.from_loader(d) or resolver.from_resolver(d) for d in data):
-        return None, False
-    typing = [(resolver.describe(d), in_scope(d)) for d in data if from_type_checker(d)]
-    return typing, verdict.limited
+        return None
+    return [(resolver.describe(d), in_scope(d)) for d in data if from_type_checker(d)]
 
 
 def compare(label, kind, units, bone, c):
@@ -123,14 +121,12 @@ def compare(label, kind, units, bone, c):
     failures = []
     counts = collections.Counter()
     for unit in units:
-        expected, limited = c[unit]["types"]
+        expected = c[unit]["types"]
         if expected is None:
             counts["unresolved"] += 1
             continue
         sections = bone.get(unit) or {}
         result = sections.get("types")
-        if limited and result is not None:
-            result = result[:len(expected)]
         if result is None:
             failures.append(f"{label} {unit}: the Bone resolver stopped it")
             continue

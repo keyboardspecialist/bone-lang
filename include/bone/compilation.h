@@ -36,7 +36,6 @@ typedef struct {
     size_t directory_entries;
     size_t tokens;
     size_t arena_entries;
-    size_t diagnostics;
     size_t allocation_bytes;
     size_t allocation_count;
 } BoneCompilationLimits;
