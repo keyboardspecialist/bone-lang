@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "main",
+      "command": "check",
+      "program": "main.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "representations",
+      "command": "check",
+      "program": "representations.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

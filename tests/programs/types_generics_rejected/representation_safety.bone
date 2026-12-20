@@ -1,0 +1,28 @@
+module types_generics_rejected.representation_safety
+
+capability Clock {}
+
+record Box<T> {
+    value: T,
+}
+
+enum Envelope<T> {
+    value(item: T),
+    fixed(clock: capability Clock),
+}
+
+record Phantom<T> {}
+
+type Laundered<T> = distinct Box<T>
+
+type Fixed<T> = distinct Envelope<T>
+
+type SafePhantom<T> = distinct Phantom<T>
+
+function safe(clock: capability Clock) -> SafePhantom<capability Clock> {
+    return SafePhantom<capability Clock>(Phantom<capability Clock> {})
+}
+
+function bad(clock: capability Clock) -> Laundered<capability Clock> {
+    return Laundered<capability Clock>(Box<capability Clock> { value = clock })
+}

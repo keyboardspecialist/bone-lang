@@ -1,0 +1,114 @@
+module types_calls_rejected.traits
+
+trait Show {
+    function show(self: Self) -> Text effects { pure }
+}
+
+trait Other {
+    function other(self: Self) -> Text effects { pure }
+}
+
+function render<T: Show>(value: T) -> Text effects { pure } {
+    return value.show()
+}
+
+function bad_bound(value: Bool) -> Text effects { pure } {
+    return render(value)
+}
+
+function different_bound<T: Other>(value: T) -> Text effects { pure } {
+    return render(value)
+}
+
+function no_bound<T>(value: T) -> Text effects { pure } {
+    return render<T>(value)
+}
+
+implementation Show for Int64 {
+    function show(self: Self) -> Int64 effects { pure } {
+        return 1
+    }
+}
+
+trait Name {
+    function name(self: Self) -> Text effects { pure }
+}
+
+implementation Name for Int64 {
+    function name(self: Self) -> Text effects { pure } {
+        return "ok"
+    }
+}
+
+function method_value(value: Int64) -> Int64 effects { pure } {
+    let method = value.name
+    return 1
+}
+
+trait Display {
+    function display(self: borrow Self) -> Text effects { pure }
+}
+
+implementation Display for Int64 {
+    function display(self: inout Self) -> Text effects { pure } {
+        return "bad"
+    }
+}
+
+trait Flag {
+    function flag(self: Self) -> Bool effects { pure }
+}
+
+implementation Flag for (Int64, Bool) {
+    function flag(self: Self) -> Bool effects { pure } {
+        return true
+    }
+}
+
+trait Mix {
+    function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure }
+}
+
+implementation Mix for Int64 {
+    function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } {
+        return left
+    }
+}
+
+function unknown_argument(value: Int64) -> Int64 effects { pure } {
+    return value.mix(missing = 1, right = true)
+}
+
+function duplicate_argument(value: Int64) -> Int64 effects { pure } {
+    return value.mix(left = 1, left = 2)
+}
+
+function missing_argument(value: Int64) -> Int64 effects { pure } {
+    return value.mix(left = 1)
+}
+
+function positional_after(value: Int64) -> Int64 effects { pure } {
+    return value.mix(left = 1, true)
+}
+
+function out_of_order(value: Int64) -> Int64 {
+    return value.mix(right = true, left = 2)
+}
+
+type UserId = distinct Int64
+
+function underlying_type(id: UserId) -> UserId effects { pure } {
+    return id.value
+}
+
+function no_value(x: Int64) -> Int64 effects { pure } {
+    return x.value
+}
+
+record Plain {
+    left: Int64,
+}
+
+function no_value_field(pair: Plain) -> Int64 effects { pure } {
+    return pair.value
+}

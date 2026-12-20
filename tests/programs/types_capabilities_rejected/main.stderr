@@ -1,0 +1,22 @@
+types_capabilities_rejected/main.bone:26:14: error[BONE-TYPE-015]: capability declares the same operation more than once
+types_capabilities_rejected/main.bone:27:44: error[BONE-TYPE-009]: unresolved declared type
+types_capabilities_rejected/main.bone:27:32: error[BONE-TYPE-009]: unresolved declared type
+types_capabilities_rejected/main.bone:72:12: error[BONE-TYPE-015]: derived capability source cycle
+types_capabilities_rejected/main.bone:74:12: error[BONE-TYPE-015]: derived capability source cycle
+types_capabilities_rejected/main.bone:15:30: error[BONE-TYPE-009]: capability type qualifier does not match the declaration
+types_capabilities_rejected/main.bone:8:25: error[BONE-TYPE-005]: function argument type does not match parameter type
+types_capabilities_rejected/main.bone:12:18: error[BONE-TYPE-015]: capability has no operation with this name
+types_capabilities_rejected/main.bone:47:38: error[BONE-TYPE-015]: derived capability source has the wrong capability type
+types_capabilities_rejected/main.bone:51:42: error[BONE-TYPE-015]: derived capability construction only accepts its private source
+types_capabilities_rejected/main.bone:51:12: error[BONE-TYPE-015]: derived capability construction requires exactly one source
+types_capabilities_rejected/main.bone:55:12: error[BONE-TYPE-015]: derived capability construction requires exactly one source
+types_capabilities_rejected/main.bone:60:23: error[BONE-TYPE-015]: capability has no operation with this name
+types_capabilities_rejected/main.bone:64:5: error[BONE-TYPE-004]: return type mismatch: expected nominal type, found nominal type
+types_capabilities_rejected/main.bone:69:39: error[BONE-TYPE-015]: derived capability source has the wrong capability type
+types_capabilities_rejected/main.bone:83:5: error[BONE-AUTHORITY-001]: whole assignment cannot replace untracked nested authority
+types_capabilities_rejected/main.bone:94:5: error[BONE-AUTHORITY-001]: whole assignment cannot replace untracked nested authority
+types_capabilities_rejected/main.bone:100:5: error[BONE-AUTHORITY-001]: projected assignment of authority-bearing values is unsupported
+types_capabilities_rejected/main.bone:105:12: error[BONE-TYPE-015]: an interface cannot be constructed; construct a capability that implements it
+types_capabilities_rejected/main.bone:110:16: error[BONE-TYPE-015]: capability has no operation with this name
+types_capabilities_rejected/main.bone:110:5: error[BONE-FAIL-002]: this call cannot fail, so it must not be marked with 'try'
+types_capabilities_rejected/main.bone:115:12: error[BONE-FAIL-001]: this call can fail with FileError: mark it with 'try'

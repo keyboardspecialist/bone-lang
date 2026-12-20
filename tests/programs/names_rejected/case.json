@@ -9,6 +9,13 @@
       "stdout": ""
     },
     {
+      "name": "bindings",
+      "command": "check",
+      "program": "bindings.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "depth",
       "command": "check",
       "program": "depth.bone",

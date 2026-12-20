@@ -1,0 +1,65 @@
+types_match_rejected/main.bone:9:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:17:9: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:24:9: error[BONE-MATCH-001]: enum State has no variant 'missing'
+types_match_rejected/main.bone:32:9: error[BONE-MATCH-001]: variant pattern has the wrong payload arity
+types_match_rejected/main.bone:30:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:39:9: error[BONE-TYPE-008]: match arms must produce the same type
+types_match_rejected/main.bone:46:9: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:54:9: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:59:12: error[BONE-MATCH-001]: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+types_match_rejected/main.bone:63:12: error[BONE-MATCH-001]: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+types_match_rejected/main.bone:67:12: error[BONE-MATCH-001]: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+types_match_rejected/main.bone:71:40: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:75:33: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:79:37: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:83:32: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:87:34: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:95:24: error[BONE-MATCH-001]: an integer pattern requires an exact Int64 value; match on '.value'
+types_match_rejected/main.bone:96:26: error[BONE-MATCH-001]: a text pattern requires an exact Text value; match on '.value'
+types_match_rejected/main.bone:101:23: error[BONE-MATCH-001]: a text pattern requires an exact Text value
+types_match_rejected/main.bone:102:23: error[BONE-MATCH-001]: an integer pattern requires an exact Int64 value
+types_match_rejected/main.bone:103:23: error[BONE-MATCH-001]: an integer pattern requires an exact Int64 value
+types_match_rejected/main.bone:108:49: error[BONE-TYPE-029]: integer literal is out of range for Int64
+types_match_rejected/main.bone:113:13: error[BONE-TYPE-029]: integer literal is out of range for Int64
+types_match_rejected/main.bone:114:51: error[BONE-TYPE-029]: integer literal is out of range for Int64
+types_match_rejected/main.bone:132:26: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value
+types_match_rejected/main.bone:136:26: error[BONE-MATCH-001]: record pattern head must name the exact record type
+types_match_rejected/main.bone:140:33: error[BONE-MATCH-001]: record pattern contains an unknown field
+types_match_rejected/main.bone:140:48: error[BONE-MATCH-001]: record pattern supplies a field more than once
+types_match_rejected/main.bone:144:39: error[BONE-MATCH-001]: variant pattern has the wrong payload arity
+types_match_rejected/main.bone:144:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:148:42: error[BONE-MATCH-001]: boolean pattern requires an exact Bool value
+types_match_rejected/main.bone:148:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:152:34: error[BONE-TYPE-003]: match guard must have exact type Bool
+types_match_rejected/main.bone:160:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:164:71: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:173:41: error[BONE-MATCH-001]: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+types_match_rejected/main.bone:173:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:177:55: error[BONE-MATCH-001]: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+types_match_rejected/main.bone:188:26: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:201:31: error[BONE-MATCH-001]: 'none' binds a value of Maybe, which has a variant 'none'; write 'none()' to match the variant, or rename the binding
+types_match_rejected/main.bone:201:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:214:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:234:15: error[BONE-MATCH-001]: 'error' binds a value of Expr, which has a variant 'error'; write 'error()' to match the variant, or rename the binding
+types_match_rejected/main.bone:233:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:247:9: error[BONE-MATCH-001]: enum Color has no variant 'other'
+types_match_rejected/main.bone:245:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:254:9: error[BONE-MATCH-001]: enum Color has no variant 'other'
+types_match_rejected/main.bone:254:21: error[BONE-RESOLVE-002]: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+types_match_rejected/main.bone:252:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_match_rejected/main.bone:260:24: error[BONE-RESOLVE-002]: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+types_match_rejected/main.bone:273:27: error[BONE-MATCH-003]: every alternative binds a name with one type, but 'x' has type Text here and Int64 in the first alternative
+types_match_rejected/main.bone:280:9: error[BONE-MATCH-002]: nested match analysis exceeds the deterministic complexity limit
+types_match_rejected/main.bone:289:9: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:291:9: error[BONE-MATCH-001]: match arm is structurally unreachable
+types_match_rejected/main.bone:297:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+types_match_rejected/main.bone:298:9: error[BONE-MATCH-004]: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+types_match_rejected/main.bone:305:25: error[BONE-MATCH-001]: this else block never runs: the pattern matches every value of its type
+types_match_rejected/main.bone:306:26: error[BONE-TYPE-002]: the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'
+types_match_rejected/main.bone:312:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found Text
+types_match_rejected/main.bone:316:12: error[BONE-MATCH-001]: 'is' test always holds: its pattern matches every value
+types_match_rejected/main.bone:320:26: error[BONE-MATCH-001]: 'empty' binds a value of Shape, which has a variant 'empty'; write 'empty()' to match the variant, or rename the binding
+types_match_rejected/main.bone:324:21: error[BONE-MATCH-001]: enum Shape has no variant 'some'
+types_match_rejected/main.bone:328:21: error[BONE-MATCH-001]: boolean pattern requires an exact Bool value
+types_match_rejected/main.bone:332:12: error[BONE-MATCH-001]: 'is' test always holds: its pattern matches every value
+types_match_rejected/main.bone:336:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found Bool

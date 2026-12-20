@@ -1,0 +1,8 @@
+types_failures_rejected/main.bone:12:9: error[BONE-FAIL-004]: the function does not declare this error: add fails<F> to its effects
+types_failures_rejected/main.bone:18:9: error[BONE-FAIL-004]: the function does not declare this error: add fails<E> to its effects
+types_failures_rejected/main.bone:52:18: error[BONE-CONTRACT-001]: contract predicate must have type Bool
+types_failures_rejected/main.bone:33:18: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with E
+types_failures_rejected/main.bone:34:9: error[BONE-FAIL-008]: the error of a fails line cannot fail, but this call can fail with E
+types_failures_rejected/main.bone:64:12: error[BONE-FAIL-001]: this call can fail with E: mark it with 'try'
+types_failures_rejected/main.bone:41:9: error[BONE-TYPE-033]: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
+types_failures_rejected/main.bone:47:13: error[BONE-TYPE-033]: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields

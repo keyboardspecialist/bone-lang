@@ -1,0 +1,69 @@
+module types_failures_rejected
+
+enum E {
+    a,
+}
+
+enum F {
+    c,
+}
+
+function undeclared_guard(x: Int64) -> Int64 effects { fails<E> }
+fails { F.c when x < 0 }
+{
+    return x
+}
+
+function guard_without_fails(x: Int64) -> Int64 effects { pure }
+fails { E.a when x < 0 }
+{
+    return x
+}
+
+function h() -> Bool effects { fails<E> } {
+    return true
+}
+
+function k() -> E effects { fails<E> } {
+    return E.a
+}
+
+function failing_guard(x: Int64) -> Int64 effects { fails<E> }
+fails {
+    E.a when try h()
+    try k() when x > 0
+}
+{
+    return x
+}
+
+function type_guard(x: Int64) -> Int64 effects { fails<E> }
+fails { E when x < 0 }
+{
+    return x
+}
+
+function type_value() -> Int64 {
+    let y = E
+    return 1
+}
+
+function guard_condition(x: Int64) -> Int64 effects { fails<E> }
+fails { E.a when x }
+{
+    return x
+}
+
+function inferred(x: Int64) -> Int64
+fails { E.a when x < 0 }
+{
+    return x
+}
+
+function inferred_caller(x: Int64) -> Int64 {
+    return inferred(x)
+}
+
+function inferred_handled(x: Int64) -> Int64 {
+    return try inferred(x) recover { a => 0 }
+}

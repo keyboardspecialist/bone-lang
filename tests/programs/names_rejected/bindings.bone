@@ -1,0 +1,56 @@
+module names_rejected.bindings
+
+enum Shape {
+    circle(radius: Int64),
+    label(text: Text),
+    empty,
+}
+
+function alternative_names(s: Shape) -> Int64 {
+    return match s {
+        circle(r) | label(_) => 1
+        _ => 0
+    }
+}
+
+function g(flag: Bool) -> Bool {
+    return flag
+}
+
+function test_in_argument(shape: Shape) -> Bool {
+    return g(shape is circle(r)) && r > 0
+}
+
+function test_in_else(shape: Shape) -> Int64 {
+    if shape is circle(r) { return r } else { return r }
+}
+
+function test_after_if(shape: Shape) -> Int64 {
+    if shape is circle(r) { return r }
+    return r
+}
+
+function test_in_loop_clause(shape: Shape) -> () {
+    while shape is circle(r) decreases { r } {}
+}
+
+function two_tests(a: Shape, b: Shape) -> Bool {
+    return a is circle(r) && b is circle(r)
+}
+
+enum E {
+    a,
+}
+
+function old_form(x: Int64) -> Int64 effects { fails<E> }
+fails { a when x < 0 }
+{
+    return x
+}
+
+function invariant_scope(flag: Bool) -> () {
+    while flag invariant { hidden } {
+        let hidden = true
+        break
+    }
+}

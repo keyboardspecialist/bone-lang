@@ -1,0 +1,143 @@
+module types_generics_rejected
+
+record Box<T> {
+    value: T,
+}
+
+record Plain {
+    value: Int64,
+}
+
+enum Either<L, R> {
+    left(value: L),
+    right(value: R),
+}
+
+enum Empty {}
+
+function same<T>(left: T, right: T) -> T {
+    return left
+}
+
+function first<T, U>(left: T, right: U) -> T {
+    return left
+}
+
+function result_only<T>(empty: Empty) -> T {
+    return match empty {}
+}
+
+function conflict() -> Int64 {
+    return same(1, true)
+}
+
+function uninferred(empty: Empty) -> Int64 {
+    return result_only(empty)
+}
+
+function explicit_arity() -> Int64 {
+    return same<Int64, Bool>(1, 2)
+}
+
+function partial() -> Int64 {
+    return first<Int64>(1, true)
+}
+
+function wildcard() -> Int64 {
+    return same<_>(1, 2)
+}
+
+function recur<T>(value: T) -> T {
+    return recur(value)
+}
+
+function recursive_left<T>(value: T) -> T {
+    return recursive_right(value)
+}
+
+function recursive_right<T>(value: T) -> T {
+    return recursive_left(value)
+}
+
+function consume(callback: function(Int64) -> Int64 effects { pure }) -> Int64 {
+    return callback(1)
+}
+
+function generic_callback() -> Int64 {
+    return consume(same)
+}
+
+function invalid_effect_authority<T>(callback: function() -> T effects { service.read<T> }) -> T {
+    return callback()
+}
+
+function wrong_box() -> Box<Int64> {
+    return Box<Int64> { value = true }
+}
+
+function wrong_enum() -> Either<Int64, Text> {
+    return Either<Int64, Text>.left(value = true)
+}
+
+function bare_type(value: Box) -> Box {
+    return value
+}
+
+function applied_plain(value: Plain<Int64>) -> Plain<Int64> {
+    return value
+}
+
+function closed(callback: function() -> Int64 effects { pure }) -> Int64 {
+    return callback()
+}
+
+function open_to_closed<effects E>(callback: function() -> Int64 effects E) -> Int64 effects { E } {
+    return closed(callback)
+}
+
+function recursive_row<effects E>(callback: function() -> Int64 effects E) -> Int64 effects { E } {
+    return recursive_row(callback)
+}
+
+function unparameterized(callback: function() -> Int64 effects { service.read }) -> Int64 {
+    return 1
+}
+
+function static_path(callback: function() -> Int64 effects { database.read<Primary> }) -> Int64 {
+    return 1
+}
+
+capability Clock {}
+
+function capability_parameter<T>(value: capability T) -> T {
+    return value
+}
+
+function capability_application(value: capability Box<Int64>) -> Int64 {
+    return 1
+}
+
+function capability_builtin(value: capability Option<Int64>) -> Int64 {
+    return 1
+}
+
+function capability_valid(clock: capability Clock) -> Int64 {
+    return 1
+}
+
+function generic<T>(value: T) -> T {
+    let ignored = helper()
+    return value
+}
+
+function helper() -> Int64 {
+    return generic(1)
+}
+
+function consume_pair<T>(value: (Option<T>, Bool)) -> () {
+    ()
+}
+
+function generic_context() -> () {
+    consume_pair((Option.none, true))
+}
