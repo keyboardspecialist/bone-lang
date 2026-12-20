@@ -689,7 +689,7 @@ static bool entries(void *context, uint64_t receiver, const BoneHostValue *argum
         resolved.parent = -1;
     } else if (variant < 0) {
         fd = openat(resolved.parent, resolved.last,
-            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            O_RDONLY | O_DIRECTORY | (directory->follow ? 0 : O_NOFOLLOW) | O_CLOEXEC);
         if (fd < 0) {
             error = errno;
             variant = directory_variant(resolved.parent, resolved.last, error);

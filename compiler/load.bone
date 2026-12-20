@@ -340,7 +340,12 @@ decreases { budget }
                 let some(found) = kind else {
                     fail at + "cannot find dependency '" + name + "' at '" + named + "': " + missing()
                 }
-                if found != EntryKind.directory {
+                if found == EntryKind.link {
+                    // A symbolic link is followed, as a package's path is.
+                    let _ = try source.entries(target) recover {
+                        _: FileError => { fail at + "dependency '" + name + "' at '" + named + "' is not a directory" }
+                    }
+                } else if found != EntryKind.directory {
                     fail at + "dependency '" + name + "' at '" + named + "' is not a directory"
                 }
                 if budget == 0 { fail at + "too many packages" }

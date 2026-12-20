@@ -33,9 +33,10 @@ bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char
     const char *path, const char **reason);
 
 /*
- * As bone_host_files_open_root, but the directories on the way to a path may
- * be symbolic links, which are followed: for a root the host grants itself,
- * such as the sources `bone build` reads, not for one a program is given.
+ * As bone_host_files_open_root, but the directories on the way to a path,
+ * and the directory entries lists, may be symbolic links, which are
+ * followed: for a root the host grants itself, such as the sources `bone
+ * build` reads, not for one a program is given.
  */
 bool bone_host_files_open_followed_root(BoneHostFiles *files, uint64_t handle,
     const char *capability, const char *path, const char **reason);
