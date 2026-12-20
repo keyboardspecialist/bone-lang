@@ -2,7 +2,7 @@
 """Checks the resolver and the type checker in compiler/ against the C
 compiler.
 
-    compiler_checks.py --bone build/bone [--module build/compiler.wasm] [--jobs N]
+    compiler_checks.py --bone build/bone --module build/compiler.wasm [--jobs N]
 
 Every Bone file of the program corpus, the examples, the prelude and
 compiler/ itself, each on its own as `bone check FILE` takes it, and every
@@ -26,12 +26,11 @@ compiler_resolver.py says what the resolver's comparison requires, and
 compiler_typecheck.py the type checker's, compiler_ir.py the IR's and
 compiler_description.py the program description's; their lines and
 failures are prefixed `resolver:`, `types:`, `effects:`, `contracts:`,
-`ownership:`, `ir:` and `description:`. The descriptions are compared,
-on the corpus tree, only with --module, which needs the C compiler's
-WebAssembly back end: each unit `bone build` builds against the Bone
-compiler's encoding. The compiler runs from --module, a module `bone build` made
-of compiler/, else in the interpreter; with many units to each run and the
-runs and `bone check` in parallel.
+`ownership:`, `ir:` and `description:`. The descriptions are compared
+on the corpus tree: each unit `bone build` builds against the Bone
+compiler's encoding. The compiler runs from --module, a module `bone build`
+made of compiler/ (never in the interpreter, which takes minutes a run);
+with many units to each run and the runs and `bone check` in parallel.
 """
 
 import argparse
@@ -128,21 +127,18 @@ def in_c(bone, root, unit, listing, lowered, described):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bone", required=True)
-    parser.add_argument("--module", help="compiler/ built with `bone build`")
+    parser.add_argument("--module", required=True, help="compiler/ built with `bone build`")
     bone_runs.add_jobs(parser)
     options = parser.parse_args()
     bone = os.path.abspath(options.bone)
-    program = bone_runs.Program(bone, os.path.abspath(options.module) if options.module else resolver.PACKAGE)
-    print("wasm module" if options.module else "interpreter")
+    program = bone_runs.Program(bone, os.path.abspath(options.module))
     started = time.monotonic()
 
-    trees = TREES
-    if options.module:
-        # `--description` prints the IR and then the description.
-        trees = [(label, change, [option if option != "--ir" else "--description" for option in file_options],
-                  [option if option != "--ir" else "--description" for option in package_options],
-                  comparisons + (("description",) if "ir" in comparisons else ()))
-                 for label, change, file_options, package_options, comparisons in TREES]
+    # `--description` prints the IR and then the description.
+    trees = [(label, change, [option if option != "--ir" else "--description" for option in file_options],
+              [option if option != "--ir" else "--description" for option in package_options],
+              comparisons + (("description",) if "ir" in comparisons else ()))
+             for label, change, file_options, package_options, comparisons in TREES]
 
     with contextlib.ExitStack() as stack, bone_runs.pool(options.jobs) as pool:
         work = []
@@ -227,8 +223,7 @@ def main():
                            "the Bone compiler built no IR" if got is None else ir.first_difference(expected, got)))
     print(f"ir: total: alike {lowered['alike']}/{lowered['built']}, "
           f"with the prelude {'alike' if expected is not None and got == expected else 'different'}")
-    if options.module:
-        print(f"description: total: alike {described['alike']}/{described['built']}")
+    print(f"description: total: alike {described['alike']}/{described['built']}")
     print(f"types: total: (a) {totals['accepted alike']}/{totals['accepted']}, (b) {totals['in scope alike']}/"
           f"{totals['in scope']}, (c) {totals['out of scope']}, types {totals['typed alike']}/{totals['typed']}")
     print(f"{running:.2f} s in compiler runs, {time.monotonic() - started:.2f} s in all")

@@ -111,10 +111,10 @@ it rejects one, the errors must agree in code, line, column and message
 resolver and type checker with the C compiler's diagnostics and with the
 references and types `bone inspect` lists, on the corpus and altered copies
 (`tests/compiler_checks.py`, with the rules of each comparison in
-`tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). In a Wasm
-build both run the module the fixture test `compiler_module` builds with
-`bone build -O` (labels `cli wasm`); without the Wasm backend they run the
-package in the interpreter and are labeled `cli slow`. `compiler_tests` runs
+`tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). Both run
+the module the fixture test `compiler_module` builds with `bone build -O`
+(labels `cli wasm`), and exist only in a Wasm build: the compiler is never
+run in the interpreter, which takes minutes a run. `compiler_tests` runs
 the package's own tests.
 
 `json_example` (label `cli`, and `slow` without the Wasm backend) formats a generated 4 MB JSON document with

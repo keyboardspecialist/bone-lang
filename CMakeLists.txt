@@ -477,8 +477,6 @@ if(BUILD_TESTING)
     else()
         set(BONE_EXAMPLE_WASM "")
         set(BONE_EXAMPLE_LABELS cli slow)
-        set(BONE_COMPILER_LABELS cli slow)
-        set(BONE_COMPILER_MODULE "")
     endif()
     # examples/lexer, which counts tokens with the Bone lexer of compiler/,
     # against the C lexer on every corpus file.
@@ -495,16 +493,18 @@ if(BUILD_TESTING)
     # diagnostics on every corpus file.
     bone_add_test(compiler_tests LABELS cli
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
-    bone_add_test(compiler_front_end LABELS ${BONE_COMPILER_LABELS}
-        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_front_end.py
-            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
-    # Its resolver and type checker against the C compiler's diagnostics on
-    # every corpus file and package and altered copies, and against the
-    # references and types `bone inspect` lists.
-    bone_add_test(compiler_checks LABELS ${BONE_COMPILER_LABELS}
-        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_checks.py
-            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
+    # The comparisons run compiler/ built as a module, never in the
+    # interpreter, which takes minutes a run; they need the Wasm back end.
     if(BONE_ENABLE_WASM_BACKEND)
+        bone_add_test(compiler_front_end LABELS ${BONE_COMPILER_LABELS}
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_front_end.py
+                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
+        # Its resolver and type checker against the C compiler's diagnostics
+        # on every corpus file and package and altered copies, and against
+        # the references and types `bone inspect` lists.
+        bone_add_test(compiler_checks LABELS ${BONE_COMPILER_LABELS}
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_checks.py
+                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
         set_tests_properties(compiler_front_end compiler_checks PROPERTIES
             FIXTURES_REQUIRED compiler_module)
         # Its back end against the C back end on the program corpus: each
@@ -521,9 +521,10 @@ if(BUILD_TESTING)
     bone_add_test(json_example LABELS ${BONE_EXAMPLE_LABELS}
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/json_example.py
             --bone $<TARGET_FILE:bone> ${BONE_EXAMPLE_WASM})
-    set_tests_properties(lexer_example compiler_front_end compiler_checks PROPERTIES
-        PROCESSORS ${BONE_TEST_JOBS})
+    set_tests_properties(lexer_example PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
     if(BONE_ENABLE_WASM_BACKEND)
+        set_tests_properties(compiler_front_end compiler_checks PROPERTIES
+            PROCESSORS ${BONE_TEST_JOBS})
         # Fast on an idle machine, but give a loaded one room.
         set_tests_properties(lexer_example compiler_front_end compiler_checks json_example
             PROPERTIES TIMEOUT 900)

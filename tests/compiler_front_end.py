@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the Bone front end in compiler/ against the C compiler.
 
-    compiler_front_end.py --bone build/bone [--module build/compiler.wasm] [--jobs N]
+    compiler_front_end.py --bone build/bone --module build/compiler.wasm [--jobs N]
 
 The Bone parser reads every Bone file of the program corpus, the examples,
 the prelude and compiler/ itself, and prints each file back as canonical
@@ -12,8 +12,8 @@ those of the lexer, or else those of the parser. Two altered copies
 of each file, one without its middle line and one cut short, go through the
 same comparison, which reaches far more of the parser's errors than the
 corpus does. The compiler runs from --module, a module `bone build` made of
-compiler/, else in the interpreter; with many files to each run and the runs
-and `bone fmt` in parallel. The time the runs take is printed.
+compiler/ (never in the interpreter, which takes minutes a run); with many
+files to each run and the runs and `bone fmt` in parallel. The time the runs take is printed.
 """
 
 import argparse
@@ -28,7 +28,6 @@ import time
 import bone_runs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACKAGE = os.path.join(ROOT, "compiler")
 DIAGNOSTIC = re.compile(r"^.*?:(\d+:\d+: error\[[A-Z0-9-]+\]: .*)$")
 
 
@@ -143,13 +142,11 @@ def compare(paths, runs, checks):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bone", required=True)
-    parser.add_argument("--module", help="compiler/ built with `bone build`")
+    parser.add_argument("--module", required=True, help="compiler/ built with `bone build`")
     bone_runs.add_jobs(parser)
     options = parser.parse_args()
     bone = os.path.abspath(options.bone)
-    program = bone_runs.Program(bone, os.path.abspath(options.module) if options.module else PACKAGE)
-
-    print("wasm module" if options.module else "interpreter")
+    program = bone_runs.Program(bone, os.path.abspath(options.module))
     paths = corpus()
     with tempfile.TemporaryDirectory() as directory, bone_runs.pool(options.jobs) as pool:
         corpus_work = submit(pool, bone, program, ROOT, paths)
