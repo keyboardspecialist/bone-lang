@@ -133,6 +133,14 @@ public function call(code: inout Code, target: Int64) -> () effects { pure } {
     padded(inout code.bytes, 0)
 }
 
+/// `call_indirect` through table 0 with a function of the type at
+/// type_index; the operand on top of the stack is the i32 table index.
+public function call_indirect(code: inout Code, type_index: Int64) -> () effects { pure } {
+    code.bytes += [0x11]
+    unsigned(inout code.bytes, type_index)
+    code.bytes += [0x00]
+}
+
 // Parametric instructions.
 
 public function drop(code: inout Code) -> () effects { pure } { op(inout code, 0x1A) }
@@ -239,7 +247,8 @@ public record Export { name: Text, kind: ExportKind, index: Int64 }
 /// as WebAssembly numbers them: the imports, then the functions defined.
 /// A call target in a function's code is the position of a function
 /// defined, or -1 less the position of an import. The custom sections,
-/// a name and contents each, come last.
+/// a name and contents each, come last. The function table holds the
+/// call targets in table, from index 0 on; it is left out when empty.
 public record Module {
     types: List<FunctionType>,
     imports: List<Import>,
@@ -251,6 +260,7 @@ public record Module {
     data_offset: Int64,
     data: Bytes,
     custom: List<(Text, Bytes)>,
+    table: List<Int64>,
 }
 
 /// A section: its id, then its contents' byte length, then the contents.
@@ -334,6 +344,15 @@ public function encode(module_: Module) -> Bytes effects { pure } {
     for function_ in module_.functions { unsigned(inout declared, function_.type_index) }
     section(inout out, 3, declared)
 
+    let entries = length(module_.table)
+    if entries > 0 {
+        // One funcref table of exactly the entries.
+        var tables: Bytes = [0x01, 0x70, 0x01]
+        unsigned(inout tables, entries)
+        unsigned(inout tables, entries)
+        section(inout out, 4, tables)
+    }
+
     var memory: Bytes = []
     unsigned(inout memory, 1)
     memory += [0x01]
@@ -367,6 +386,14 @@ public function encode(module_: Module) -> Bytes effects { pure } {
         unsigned(inout exported, export.index)
     }
     section(inout out, 7, exported)
+
+    if entries > 0 {
+        // One active segment filling table 0 from index 0.
+        var elements: Bytes = [0x01, 0x00, 0x41, 0x00, 0x0B]
+        unsigned(inout elements, entries)
+        for target in module_.table { unsigned(inout elements, target_index(target, imports)) }
+        section(inout out, 9, elements)
+    }
 
     var bodies: Bytes = []
     unsigned(inout bodies, length(module_.functions))
