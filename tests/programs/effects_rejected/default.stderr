@@ -9,11 +9,11 @@ effects_rejected/main.bone:41:24: error[BONE-EFFECT-008]: an effect parameter mu
 effects_rejected/main.bone:41:96: error[BONE-EFFECT-008]: an unresolved callee row must be present in the caller's declared row
 effects_rejected/main.bone:43:95: error[BONE-EFFECT-007]: effect-row arguments must be authority-independent closed sets
 effects_rejected/main.bone:43:95: error[BONE-EFFECT-007]: function value has authority-dependent effects that a closed callback type cannot represent
-effects_rejected/main.bone:47:46: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
+effects_rejected/main.bone:47:46: error[BONE-EFFECT-002]: call performs panic, which quiet does not declare
 effects_rejected/main.bone:55:61: error[BONE-EFFECT-006]: function value performs effects not permitted by the expected callback type
 effects_rejected/main.bone:58:15: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller
 effects_rejected/main.bone:64:21: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller
-effects_rejected/main.bone:70:69: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
+effects_rejected/main.bone:70:69: error[BONE-EFFECT-002]: call performs clock.read<clock>, which reads does not declare
 effects_rejected/main.bone:72:1: error[BONE-EFFECT-005]: public functions must declare an explicit effects clause
 effects_rejected/main.bone:79:49: error[BONE-EFFECT-009]: an implementation method cannot have an effect the trait's method does not declare
 effects_rejected/main.bone:83:50: error[BONE-EFFECT-009]: trait method effects cannot depend on parameters or Self

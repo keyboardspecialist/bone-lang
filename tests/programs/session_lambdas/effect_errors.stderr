@@ -1,3 +1,3 @@
 session_lambdas/effect_errors.bone:11:22: error[BONE-EFFECT-006]: function value performs effects not permitted by the expected callback type
 session_lambdas/effect_errors.bone:18:21: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller
-session_lambdas/effect_errors.bone:24:12: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
+session_lambdas/effect_errors.bone:24:12: error[BONE-EFFECT-002]: call performs panic, which through_apply does not declare

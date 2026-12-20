@@ -2,28 +2,28 @@
 @ compiler/check.bone errors
 55:15: BONE-RESOLVE-002: unresolved name
 55:43: BONE-RESOLVE-002: unresolved name
-59:32: BONE-RESOLVE-002: unresolved name
-63:60: BONE-RESOLVE-002: unresolved name
-70:34: BONE-RESOLVE-002: unresolved name
-72:32: BONE-RESOLVE-002: unresolved name
-74:49: BONE-RESOLVE-002: unresolved name
-82:24: BONE-RESOLVE-002: unresolved name
-83:36: BONE-RESOLVE-002: unresolved name
-90:50: BONE-RESOLVE-002: unresolved name
-99:25: BONE-RESOLVE-002: unresolved name
-101:64: BONE-RESOLVE-002: unresolved name
-104:26: BONE-RESOLVE-002: unresolved name
-104:58: BONE-RESOLVE-002: unresolved name
-107:36: BONE-RESOLVE-002: unresolved name
-109:53: BONE-RESOLVE-002: unresolved name
-114:60: BONE-RESOLVE-002: unresolved name
-116:54: BONE-RESOLVE-002: unresolved name
-124:40: BONE-RESOLVE-002: unresolved name
-126:57: BONE-RESOLVE-002: unresolved name
-133:44: BONE-RESOLVE-002: unresolved name
-135:61: BONE-RESOLVE-002: unresolved name
-140:44: BONE-RESOLVE-002: unresolved name
-142:61: BONE-RESOLVE-002: unresolved name
+58:35: BONE-RESOLVE-002: unresolved name
+64:60: BONE-RESOLVE-002: unresolved name
+71:34: BONE-RESOLVE-002: unresolved name
+72:38: BONE-RESOLVE-002: unresolved name
+76:49: BONE-RESOLVE-002: unresolved name
+84:24: BONE-RESOLVE-002: unresolved name
+85:36: BONE-RESOLVE-002: unresolved name
+92:50: BONE-RESOLVE-002: unresolved name
+101:25: BONE-RESOLVE-002: unresolved name
+103:64: BONE-RESOLVE-002: unresolved name
+106:26: BONE-RESOLVE-002: unresolved name
+106:58: BONE-RESOLVE-002: unresolved name
+108:40: BONE-RESOLVE-002: unresolved name
+112:53: BONE-RESOLVE-002: unresolved name
+117:60: BONE-RESOLVE-002: unresolved name
+119:54: BONE-RESOLVE-002: unresolved name
+126:45: BONE-RESOLVE-002: unresolved name
+130:57: BONE-RESOLVE-002: unresolved name
+136:51: BONE-RESOLVE-002: unresolved name
+140:61: BONE-RESOLVE-002: unresolved name
+144:51: BONE-RESOLVE-002: unresolved name
+148:61: BONE-RESOLVE-002: unresolved name
 @ compiler/description.bone errors
 316:32: BONE-RESOLVE-002: unresolved name
 318:39: BONE-RESOLVE-002: unresolved name
@@ -109,18 +109,18 @@
 @ compiler/lexer.bone ok
 @ compiler/load.bone errors
 66:16: BONE-RESOLVE-002: unresolved name
-136:26: BONE-RESOLVE-002: unresolved name
-149:24: BONE-RESOLVE-002: unresolved name
-460:16: BONE-RESOLVE-002: unresolved name
-497:20: BONE-RESOLVE-002: unresolved name
-498:20: BONE-RESOLVE-002: unresolved name
-499:20: BONE-RESOLVE-002: unresolved name
-522:16: BONE-RESOLVE-002: unresolved name
-523:16: BONE-RESOLVE-002: unresolved name
-528:20: BONE-RESOLVE-002: unresolved name
-532:20: BONE-RESOLVE-002: unresolved name
+141:26: BONE-RESOLVE-002: unresolved name
+154:24: BONE-RESOLVE-002: unresolved name
+465:16: BONE-RESOLVE-002: unresolved name
+502:20: BONE-RESOLVE-002: unresolved name
+503:20: BONE-RESOLVE-002: unresolved name
+504:20: BONE-RESOLVE-002: unresolved name
+527:16: BONE-RESOLVE-002: unresolved name
+528:16: BONE-RESOLVE-002: unresolved name
 533:20: BONE-RESOLVE-002: unresolved name
-536:47: BONE-RESOLVE-002: unresolved name
+537:20: BONE-RESOLVE-002: unresolved name
+538:20: BONE-RESOLVE-002: unresolved name
+541:47: BONE-RESOLVE-002: unresolved name
 @ compiler/lower.bone errors
 83:13: BONE-RESOLVE-002: unresolved name
 85:13: BONE-RESOLVE-002: unresolved name
@@ -709,7 +709,7 @@
 61:60: BONE-RESOLVE-002: unresolved name
 62:93: BONE-RESOLVE-002: unresolved name
 74:29: BONE-RESOLVE-002: unresolved name
-77:35: BONE-RESOLVE-002: unresolved name
+76:35: BONE-RESOLVE-002: unresolved name
 @ compiler/ownership.bone errors
 64:31: BONE-RESOLVE-002: unresolved name
 64:73: BONE-RESOLVE-002: unresolved name
@@ -2982,34 +2982,34 @@
 1327:27: BONE-RESOLVE-002: unresolved name
 1327:66: BONE-RESOLVE-002: unresolved name
 @ compiler/type_boundaries.bone errors
-26:70: BONE-RESOLVE-002: unresolved name
-142:22: BONE-RESOLVE-002: unresolved name
-197:80: BONE-RESOLVE-002: unresolved name
-262:23: BONE-RESOLVE-002: unresolved name
-262:44: BONE-RESOLVE-002: unresolved name
-264:63: BONE-RESOLVE-002: unresolved name
-302:33: BONE-RESOLVE-002: unresolved name
-345:20: BONE-RESOLVE-002: unresolved name
-346:18: BONE-RESOLVE-002: unresolved name
-348:25: BONE-RESOLVE-002: unresolved name
-356:16: BONE-RESOLVE-002: unresolved name
-359:17: BONE-RESOLVE-002: unresolved name
-371:8: BONE-RESOLVE-002: unresolved name
-371:35: BONE-RESOLVE-002: unresolved name
-439:23: BONE-RESOLVE-002: unresolved name
-439:44: BONE-RESOLVE-002: unresolved name
-441:23: BONE-RESOLVE-002: unresolved name
-441:44: BONE-RESOLVE-002: unresolved name
-494:72: BONE-RESOLVE-002: unresolved name
-507:72: BONE-RESOLVE-002: unresolved name
-513:26: BONE-RESOLVE-002: unresolved name
-514:75: BONE-RESOLVE-002: unresolved name
-528:81: BONE-RESOLVE-002: unresolved name
-550:9: BONE-RESOLVE-002: unresolved name
-625:36: BONE-RESOLVE-002: unresolved name
-635:16: BONE-RESOLVE-002: unresolved name
-670:45: BONE-RESOLVE-002: unresolved name
-713:26: BONE-RESOLVE-002: unresolved name
+27:70: BONE-RESOLVE-002: unresolved name
+149:22: BONE-RESOLVE-002: unresolved name
+204:80: BONE-RESOLVE-002: unresolved name
+269:23: BONE-RESOLVE-002: unresolved name
+269:44: BONE-RESOLVE-002: unresolved name
+271:63: BONE-RESOLVE-002: unresolved name
+309:33: BONE-RESOLVE-002: unresolved name
+352:20: BONE-RESOLVE-002: unresolved name
+353:18: BONE-RESOLVE-002: unresolved name
+355:25: BONE-RESOLVE-002: unresolved name
+363:16: BONE-RESOLVE-002: unresolved name
+366:17: BONE-RESOLVE-002: unresolved name
+378:8: BONE-RESOLVE-002: unresolved name
+378:35: BONE-RESOLVE-002: unresolved name
+446:23: BONE-RESOLVE-002: unresolved name
+446:44: BONE-RESOLVE-002: unresolved name
+448:23: BONE-RESOLVE-002: unresolved name
+448:44: BONE-RESOLVE-002: unresolved name
+501:72: BONE-RESOLVE-002: unresolved name
+514:72: BONE-RESOLVE-002: unresolved name
+520:26: BONE-RESOLVE-002: unresolved name
+521:75: BONE-RESOLVE-002: unresolved name
+535:81: BONE-RESOLVE-002: unresolved name
+557:9: BONE-RESOLVE-002: unresolved name
+632:36: BONE-RESOLVE-002: unresolved name
+642:16: BONE-RESOLVE-002: unresolved name
+677:45: BONE-RESOLVE-002: unresolved name
+720:26: BONE-RESOLVE-002: unresolved name
 @ compiler/type_calls.bone errors
 12:17: BONE-RESOLVE-002: unresolved name
 13:14: BONE-RESOLVE-002: unresolved name
@@ -3454,32 +3454,35 @@
 648:28: BONE-RESOLVE-002: unresolved name
 674:28: BONE-RESOLVE-002: unresolved name
 674:41: BONE-RESOLVE-002: unresolved name
-699:30: BONE-RESOLVE-002: unresolved name
-700:29: BONE-RESOLVE-002: unresolved name
-700:55: BONE-RESOLVE-002: unresolved name
-701:17: BONE-RESOLVE-002: unresolved name
-707:43: BONE-RESOLVE-002: unresolved name
-731:50: BONE-RESOLVE-002: unresolved name
-765:19: BONE-RESOLVE-002: unresolved name
-907:8: BONE-RESOLVE-002: unresolved name
-907:29: BONE-RESOLVE-002: unresolved name
-908:12: BONE-RESOLVE-002: unresolved name
-1006:8: BONE-RESOLVE-002: unresolved name
-1006:29: BONE-RESOLVE-002: unresolved name
-1007:13: BONE-RESOLVE-002: unresolved name
-1007:31: BONE-RESOLVE-002: unresolved name
-1021:20: BONE-RESOLVE-002: unresolved name
-1105:34: BONE-RESOLVE-002: unresolved name
-1106:22: BONE-RESOLVE-002: unresolved name
-1107:53: BONE-RESOLVE-002: unresolved name
-1151:12: BONE-RESOLVE-002: unresolved name
-1151:33: BONE-RESOLVE-002: unresolved name
-1151:62: BONE-RESOLVE-002: unresolved name
-1151:80: BONE-RESOLVE-002: unresolved name
-1157:54: BONE-RESOLVE-002: unresolved name
-1158:21: BONE-RESOLVE-002: unresolved name
-1158:42: BONE-RESOLVE-002: unresolved name
-1162:27: BONE-RESOLVE-002: unresolved name
+700:30: BONE-RESOLVE-002: unresolved name
+701:29: BONE-RESOLVE-002: unresolved name
+701:55: BONE-RESOLVE-002: unresolved name
+702:17: BONE-RESOLVE-002: unresolved name
+708:43: BONE-RESOLVE-002: unresolved name
+732:50: BONE-RESOLVE-002: unresolved name
+771:16: BONE-RESOLVE-002: unresolved name
+771:44: BONE-RESOLVE-002: unresolved name
+774:12: BONE-RESOLVE-002: unresolved name
+799:19: BONE-RESOLVE-002: unresolved name
+941:8: BONE-RESOLVE-002: unresolved name
+941:29: BONE-RESOLVE-002: unresolved name
+942:12: BONE-RESOLVE-002: unresolved name
+1040:8: BONE-RESOLVE-002: unresolved name
+1040:29: BONE-RESOLVE-002: unresolved name
+1041:13: BONE-RESOLVE-002: unresolved name
+1041:31: BONE-RESOLVE-002: unresolved name
+1055:20: BONE-RESOLVE-002: unresolved name
+1139:34: BONE-RESOLVE-002: unresolved name
+1140:22: BONE-RESOLVE-002: unresolved name
+1141:53: BONE-RESOLVE-002: unresolved name
+1185:12: BONE-RESOLVE-002: unresolved name
+1185:33: BONE-RESOLVE-002: unresolved name
+1185:62: BONE-RESOLVE-002: unresolved name
+1185:80: BONE-RESOLVE-002: unresolved name
+1191:54: BONE-RESOLVE-002: unresolved name
+1192:21: BONE-RESOLVE-002: unresolved name
+1192:42: BONE-RESOLVE-002: unresolved name
+1196:27: BONE-RESOLVE-002: unresolved name
 @ compiler/type_expressions.bone errors
 25:47: BONE-RESOLVE-002: unresolved name
 39:18: BONE-RESOLVE-002: unresolved name
@@ -9417,11 +9420,11 @@ main.bone:41:24: BONE-EFFECT-008: an effect parameter must occur in its owning f
 main.bone:41:96: BONE-EFFECT-008: an unresolved callee row must be present in the caller's declared row
 main.bone:43:95: BONE-EFFECT-007: effect-row arguments must be authority-independent closed sets
 main.bone:43:95: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
-main.bone:47:46: BONE-EFFECT-002: call performs an effect not declared by the caller
+main.bone:47:46: BONE-EFFECT-002: call performs panic, which quiet does not declare
 main.bone:55:61: BONE-EFFECT-006: function value performs effects not permitted by the expected callback type
 main.bone:58:15: BONE-EFFECT-002: panic statement performs an effect not declared by the caller
 main.bone:64:21: BONE-EFFECT-002: panic statement performs an effect not declared by the caller
-main.bone:70:69: BONE-EFFECT-002: call performs an effect not declared by the caller
+main.bone:70:69: BONE-EFFECT-002: call performs clock.read<clock>, which reads does not declare
 main.bone:72:1: BONE-EFFECT-005: public functions must declare an explicit effects clause
 main.bone:79:49: BONE-EFFECT-009: an implementation method cannot have an effect the trait's method does not declare
 main.bone:83:50: BONE-EFFECT-009: trait method effects cannot depend on parameters or Self
@@ -9439,11 +9442,11 @@ main.bone:89:11: BONE-EFFECT-008: an effect-row parameter cannot have an authori
 41:96: BONE-EFFECT-008: an unresolved callee row must be present in the caller's declared row
 43:95: BONE-EFFECT-007: effect-row arguments must be authority-independent closed sets
 43:95: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
-47:46: BONE-EFFECT-002: call performs an effect not declared by the caller
+47:46: BONE-EFFECT-002: call performs panic, which quiet does not declare
 55:61: BONE-EFFECT-006: function value performs effects not permitted by the expected callback type
 58:15: BONE-EFFECT-002: panic statement performs an effect not declared by the caller
 64:21: BONE-EFFECT-002: panic statement performs an effect not declared by the caller
-70:69: BONE-EFFECT-002: call performs an effect not declared by the caller
+70:69: BONE-EFFECT-002: call performs clock.read<clock>, which reads does not declare
 72:1: BONE-EFFECT-005: public functions must declare an explicit effects clause
 79:49: BONE-EFFECT-009: an implementation method cannot have an effect the trait's method does not declare
 83:50: BONE-EFFECT-009: trait method effects cannot depend on parameters or Self
@@ -9464,45 +9467,43 @@ rejected.bone:159:74: BONE-TYPE-021: method call is ambiguous across trait imple
 14:63: BONE-EFFECT-010: static authority is unavailable in callback function types
 @ tests/programs/effects_rows/rejected.bone errors
 9:50: BONE-EFFECT-002: panic statement performs an effect not declared by the caller
-18:72: BONE-EFFECT-002: call performs an effect not declared by the caller
-22:61: BONE-EFFECT-002: call performs an effect not declared by the caller
-26:70: BONE-EFFECT-002: call performs an effect not declared by the caller
-31:63: BONE-EFFECT-002: call performs an effect not declared by the caller
-39:71: BONE-EFFECT-002: call performs an effect not declared by the caller
-39:71: BONE-EFFECT-002: call performs an effect not declared by the caller
-47:61: BONE-EFFECT-002: call performs an effect not declared by the caller
+18:72: BONE-EFFECT-002: call performs panic, which cycle_caller does not declare
+22:61: BONE-EFFECT-002: call performs panic, which helper_caller does not declare
+26:70: BONE-EFFECT-002: call performs panic, which undeclared_pure_caller does not declare
+31:63: BONE-EFFECT-002: call performs panic, which forward_observe does not declare
+39:71: BONE-EFFECT-002: call performs panic and diverge, which union_observe does not declare
+47:61: BONE-EFFECT-002: call performs panic, which mixed_observe does not declare
 50:1: BONE-EFFECT-001: pure cannot be combined with other effects
 51:54: BONE-EFFECT-001: pure cannot have an effect argument
 53:57: BONE-EFFECT-001: duplicate effect in function row
 57:59: BONE-EFFECT-010: static authority is unavailable; use a lexical capability parameter
 58:60: BONE-EFFECT-010: static authority is unavailable; use a lexical capability parameter
 59:60: BONE-EFFECT-010: static authority is unavailable; use a lexical capability parameter
-59:82: BONE-EFFECT-002: call performs an effect not declared by the caller
+59:82: BONE-EFFECT-002: call performs database.read<Primary>, which database_wrong does not declare
 60:66: BONE-EFFECT-010: static authority is unavailable; use a lexical capability parameter
 61:69: BONE-EFFECT-010: static authority is unavailable; use a lexical capability parameter
-71:8: BONE-EFFECT-002: call performs an effect not declared by the caller
-77:12: BONE-EFFECT-002: call performs an effect not declared by the caller
-80:40: BONE-EFFECT-002: call performs an effect not declared by the caller
-83:8: BONE-EFFECT-002: call performs an effect not declared by the caller
-90:12: BONE-EFFECT-002: call performs an effect not declared by the caller
-100:61: BONE-EFFECT-002: call performs an effect not declared by the caller
-123:12: BONE-EFFECT-002: call performs an effect not declared by the caller
-123:12: BONE-EFFECT-002: call performs an effect not declared by the caller
-133:51: BONE-EFFECT-002: call performs an effect not declared by the caller
-138:38: BONE-EFFECT-002: call performs an effect not declared by the caller
-144:62: BONE-EFFECT-002: call performs an effect not declared by the caller
-152:16: BONE-EFFECT-002: call performs an effect not declared by the caller
-159:68: BONE-EFFECT-002: call performs an effect not declared by the caller
-165:52: BONE-EFFECT-002: call performs an effect not declared by the caller
-165:71: BONE-EFFECT-002: call performs an effect not declared by the caller
-169:9: BONE-EFFECT-002: call performs an effect not declared by the caller
-172:10: BONE-EFFECT-002: call performs an effect not declared by the caller
-174:66: BONE-EFFECT-002: call performs an effect not declared by the caller
+71:8: BONE-EFFECT-002: call performs clock.read<actual>, which substitution_wrong does not declare
+77:12: BONE-EFFECT-002: call performs clock.read<clock>, which missing_pure does not declare
+80:40: BONE-EFFECT-002: call performs clock.read<clock>, which missing_wrong does not declare
+83:8: BONE-EFFECT-002: call performs clock.read<clock>, which missing_bound_wrong does not declare
+90:12: BONE-EFFECT-002: call performs panic, which alias_bad does not declare
+100:61: BONE-EFFECT-002: call performs panic, which alias_observe does not declare
+123:12: BONE-EFFECT-002: call performs clock.read<second> and clock.observe<second>, which mixed_omitted does not declare
+133:51: BONE-EFFECT-002: call performs clock.read<second>, which mixed_wrapped_observe does not declare
+138:38: BONE-EFFECT-002: call performs panic, which higher_missing does not declare
+144:62: BONE-EFFECT-002: call performs panic, which higher_observe does not declare
+152:16: BONE-EFFECT-002: call performs filesystem.read<source>, which read does not declare
+159:68: BONE-EFFECT-002: call performs panic, which trait_bad does not declare
+165:52: BONE-EFFECT-002: call performs panic, which loop_bad does not declare
+165:71: BONE-EFFECT-002: call performs diverge, which loop_bad does not declare
+169:9: BONE-EFFECT-002: call performs panic, which assign_bad does not declare
+172:10: BONE-EFFECT-002: call performs panic, which compound_bad does not declare
+174:66: BONE-EFFECT-002: call performs panic, which tuple_bad does not declare
 180:10: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
 182:12: BONE-CONTRACT-002: mutable bindings are not allowed in contract or refinement predicates
 183:1: BONE-CONTRACT-002: assignment is not allowed in contract or refinement predicates
-191:9: BONE-EFFECT-002: call performs an effect not declared by the caller
-196:9: BONE-EFFECT-002: call performs an effect not declared by the caller
+191:9: BONE-EFFECT-002: call performs filesystem.write<target>, which directory_save does not declare
+196:9: BONE-EFFECT-002: call performs filesystem.write<target>, which directory_save_below does not declare
 200:38: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 @ tests/programs/entry_arguments errors
 number.bone:5:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -12393,7 +12394,7 @@ result_in_contract.bone:5:50: BONE-CONTRACT-003: 'result' is not available insid
 @ tests/programs/session_lambdas/effect_errors.bone errors
 11:22: BONE-EFFECT-006: function value performs effects not permitted by the expected callback type
 18:21: BONE-EFFECT-002: panic statement performs an effect not declared by the caller
-24:12: BONE-EFFECT-002: call performs an effect not declared by the caller
+24:12: BONE-EFFECT-002: call performs panic, which through_apply does not declare
 @ tests/programs/session_lambdas/ownership_error.bone errors
 10:46: BONE-OWNERSHIP-004: a name a lambda captures cannot be passed as inout: the lambda holds a copy of 'v'
 @ tests/programs/session_lambdas/parse_errors.bone errors
@@ -12475,7 +12476,7 @@ truncated.bone:2:9: BONE-PARSE-001: expected a function name; found end of file
 3:7: BONE-PARSE-025: @entry does not accept arguments
 4:9: BONE-PARSE-026: a declaration may have only one @entry annotation
 @ tests/programs/session_rejections/effect_error.bone errors
-4:51: BONE-EFFECT-002: call performs an effect not declared by the caller
+4:51: BONE-EFFECT-002: call performs panic, which bad does not declare
 @ tests/programs/session_rejections/entries.bone errors
 5:1: BONE-ENTRY-002: a package may declare at most one @entry function
 6:1: BONE-ENTRY-001: @entry requires a public nongeneric function with a body and an explicit closed effects clause

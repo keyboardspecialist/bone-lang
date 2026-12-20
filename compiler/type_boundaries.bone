@@ -21,7 +21,8 @@ public record Bounded { path: Text, bytes: Bytes, diagnostic: Diagnostic, second
 
 /// The errors of the boundary check, which come in source order of their
 /// files and locations, with those at one location ordered as comes_before
-/// orders them.
+/// orders them, of those with the same code, location and message only the
+/// first.
 public function boundaries_in_source_order(boundaries: List<Bounded>) -> List<Bounded> effects { pure } {
     let before = function(first: Bounded, second: Bounded) -> Bool { comes_before(first.diagnostic, second.diagnostic) }
     var ordered: List<Bounded> = []
@@ -34,7 +35,13 @@ public function boundaries_in_source_order(boundaries: List<Bounded>) -> List<Bo
         group += [bounded]
     }
     ordered += sort_by(group, before)
-    return ordered
+    // Of errors with the same code, location and message, only the first.
+    var kept: List<Bounded> = []
+    for bounded in ordered {
+        let last = length(kept) - 1
+        if last < 0 || kept[last].path != bounded.path || before(kept[last], bounded) { kept += [bounded] }
+    }
+    return kept
 }
 
 /// A source file outside the prelude as boundaries see it: its package,

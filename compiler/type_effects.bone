@@ -687,6 +687,7 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
                 "an unresolved callee row must be present in the caller's declared row")
         }
     }
+    var undeclared: List<Text> = []
     for atom in required.atoms {
         if atom.kind == 4 { continue }
         var roots: List<(Int64, Int64)> = []
@@ -734,10 +735,43 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
                     && allowed.name == performed.name) || same_atom(allowed, performed)
             }
             if !found {
-                effect_error(inout e, call_at, "BONE-EFFECT-002", "call performs an effect not declared by the caller")
+                let written = spelled_atom(performed)
+                if !(any listed in undeclared { listed == written }) { undeclared += [written] }
             }
         }
     }
+    if length(undeclared) != 0 {
+        // One error at the call, naming the effects in the callee's order.
+        var listed = ""
+        for at in 0 .. length(undeclared) {
+            if at != 0 { listed += if at + 1 == length(undeclared) { " and " } else { ", " } }
+            listed += undeclared[at]
+        }
+        effect_error(inout e, call_at, "BONE-EFFECT-002",
+            "call performs " + listed + ", which " + caller_name(c, e) + " does not declare")
+    }
+}
+
+/// An effect as a row writes it: its name, and its authority in angle
+/// brackets.
+function spelled_atom(atom: EffectAtom) -> Text effects { pure } {
+    return match atom.kind {
+        1 => atom.name + "<" + atom.argument + ">"
+        2 => atom.name + "<" + atom.parameter_name + ">"
+        3 => atom.name + "<Self>"
+        _ => atom.name
+    }
+}
+
+/// The name of the function, operation or method whose body is checked, or
+/// `the lambda`.
+function caller_name(c: Checker, e: EffectState) -> Text effects { pure } {
+    if e.method >= 0 || e.member >= 0 {
+        let index = if e.method >= 0 { e.method } else { e.member }
+        return declared_text(c, e.current, members_of(c, e.current)[index].name)
+    }
+    if c.entries[e.current].declared.lambda { return "the lambda" }
+    return name_of(c, e.current)
 }
 
 /// The name of the parameter at root.

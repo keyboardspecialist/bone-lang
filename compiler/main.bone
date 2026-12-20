@@ -72,9 +72,10 @@ effects {
             }
         }
         let formatted = try format_source(input) recover {
-            diagnostics: List<Diagnostic> => {
+            found: List<Diagnostic> => {
+                let diagnostics = in_source_order(found)
                 var report = "@@ " + path + " error " + to_text(length(diagnostics)) + "\n"
-                for diagnostic in in_source_order(diagnostics) { report += describe(input, diagnostic) + "\n" }
+                for diagnostic in diagnostics { report += describe(input, diagnostic) + "\n" }
                 console.write(report)
                 continue
             }

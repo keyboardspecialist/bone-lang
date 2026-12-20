@@ -1359,7 +1359,7 @@ Effect names are dotted lowercase paths that name a resource and an action (`con
 
 == Declared and inferred rows <rows>
 
-A public function MUST declare its row. A private function's row is inferred from its body, including through recursion. A declared row MUST contain every effect the body performs. A call performs the callee's row with its capability parameters replaced by the actual arguments.
+A public function MUST declare its row. A private function's row is inferred from its body, including through recursion. A declared row MUST contain every effect the body performs. A call performs the callee's row with its capability parameters replaced by the actual arguments. A call that performs effects its caller does not declare is one `BONE-EFFECT-002`, at the call; its message names those effects in the order of the callee's row: `call performs panic and diverge, which quiet does not declare`. Decided by the owner on 2026-12-20.
 
 `pure` means only "no effects". A pure function may still stop with a runtime error such as overflow; that is a defect, not an effect.
 
@@ -4066,7 +4066,7 @@ Every diagnostic has a code of the form `BONE-AREA-NNN` (for example `BONE-PARSE
 
 *Spans.* A location covers the span of source it names: for an expression, from its first byte to its last. The span of a parenthesized expression includes its parentheses, so a diagnostic or runtime error at `(a + 1)` in `(a + 1) * 2` is located at the `(`, the multiplication spans from the `(` to the `2`, and the false conjunct `(1 < 2) == (3 < 2)` of a test is shown whole (@tests). Decided by the owner on 2026-12-19. It applies to references too: a name in parentheses is a parenthesized expression, whether it names a local, as `(x)` does, or a declaration, as `(read)` does in `(read)(x)`, so a diagnostic at it, such as an unresolved name, is located at the `(`, and so is the reference to it that `bone inspect` lists (@inspection). Decided by the owner on 2026-12-19.
 
-*Reporting.* Every diagnostic is reported; there is no limit on their number. A command reports its diagnostics in source order: by file in package order (the root package's files, then each dependency's, each package's files in byte order of their paths), then by line and column of the primary location; diagnostics at one location are ordered by code, then by message. Decided by the owner on 2026-12-20.
+*Reporting.* Every diagnostic is reported; there is no limit on their number. No two diagnostics have the same code, location and message. A command reports its diagnostics in source order: by file in package order (the root package's files, then each dependency's, each package's files in byte order of their paths), then by line and column of the primary location; diagnostics at one location are ordered by code, then by message. Decided by the owner on 2026-12-20.
 
 *Phases.* A package is checked in phases: loading and syntax; names; types, and then boundaries; effects; contracts; dropped values and ownership; recursion. When a phase reports an error, the later phases do not run, so every diagnostic is about the program as written rather than a consequence of an earlier error. Each code belongs to a phase, listed with the code (@codes). Decided by the owner on 2026-12-20.
 

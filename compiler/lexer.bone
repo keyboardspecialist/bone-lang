@@ -112,10 +112,14 @@ public function comes_before(first: Diagnostic, second: Diagnostic) -> Bool effe
     return first.message < second.message
 }
 
-/// The diagnostics of one file in source order (comes_before), equal ones
-/// in their order.
+/// The diagnostics of one file in source order (comes_before), of those
+/// with the same code, offset and message only the first.
 public function in_source_order(diagnostics: List<Diagnostic>) -> List<Diagnostic> effects { pure } {
-    return sort_by(diagnostics, comes_before)
+    var kept: List<Diagnostic> = []
+    for diagnostic in sort_by(diagnostics, comes_before) {
+        if length(kept) == 0 || comes_before(kept[length(kept) - 1], diagnostic) { kept += [diagnostic] }
+    }
+    return kept
 }
 
 /// The tokens of a source, layout and comments included, and the errors in

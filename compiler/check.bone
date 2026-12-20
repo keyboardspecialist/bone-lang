@@ -54,9 +54,10 @@ effects {
         }
         match load(source, prelude, path, plain_naming(path)) {
             unreadable(message) => console.write("@@ " + path + " load " + message + "\n")
-            rejected(reads, diagnostics) => {
+            rejected(reads, found) => {
+                let diagnostics = located_in_source_order(found)
                 var report = "@@ " + path + " parse " + to_text(length(diagnostics)) + "\n"
-                for located in located_in_source_order(diagnostics) {
+                for located in diagnostics {
                     report += if located.source < 0 {
                         path + ":1:1: error[" + located.diagnostic.code + "]: " + located.diagnostic.message
                     } else {
@@ -68,8 +69,9 @@ effects {
             }
             built(build) => {
                 let resolution = resolve(build)
-                var report = "@@ " + path + " resolve " + to_text(length(resolution.diagnostics)) + "\n"
-                for located in located_in_source_order(resolution.diagnostics) {
+                let resolve_errors = located_in_source_order(resolution.diagnostics)
+                var report = "@@ " + path + " resolve " + to_text(length(resolve_errors)) + "\n"
+                for located in resolve_errors {
                     let file = build.sources[located.source]
                     report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                 }
@@ -103,8 +105,9 @@ effects {
                     } else {
                         (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, [])
                     }
-                    report += "@@ " + path + " types " + to_text(length(checked.diagnostics)) + "\n"
-                    for located in located_in_source_order(checked.diagnostics) {
+                    let typed_errors = located_in_source_order(checked.diagnostics)
+                    report += "@@ " + path + " types " + to_text(length(typed_errors)) + "\n"
+                    for located in typed_errors {
                         let file = build.sources[located.source]
                         report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                     }
@@ -120,8 +123,9 @@ effects {
                         }
                     }
                     if effects_wanted && length(checked.diagnostics) == 0 && length(checked.boundaries) == 0 {
-                        report += "@@ " + path + " effects " + to_text(length(effected.diagnostics)) + "\n"
-                        for located in located_in_source_order(effected.diagnostics) {
+                        let effect_errors = located_in_source_order(effected.diagnostics)
+                        report += "@@ " + path + " effects " + to_text(length(effect_errors)) + "\n"
+                        for located in effect_errors {
                             let file = build.sources[located.source]
                             report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                         }
@@ -129,15 +133,17 @@ effects {
                         report += "@@ " + path + " rows " + to_text(length(lines)) + "\n"
                         for line in lines { report += line + "\n" }
                         if length(effected.diagnostics) == 0 {
-                            report += "@@ " + path + " contracts " + to_text(length(effected.contracts)) + "\n"
-                            for located in located_in_source_order(effected.contracts) {
+                            let contract_errors = located_in_source_order(effected.contracts)
+                            report += "@@ " + path + " contracts " + to_text(length(contract_errors)) + "\n"
+                            for located in contract_errors {
                                 let file = build.sources[located.source]
                                 report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                             }
                         }
                         if ownership_wanted && length(effected.diagnostics) == 0 && length(effected.contracts) == 0 {
-                            report += "@@ " + path + " ownership " + to_text(length(lowered)) + "\n"
-                            for located in located_in_source_order(lowered) {
+                            let lowering_errors = located_in_source_order(lowered)
+                            report += "@@ " + path + " ownership " + to_text(length(lowering_errors)) + "\n"
+                            for located in lowering_errors {
                                 let file = build.sources[located.source]
                                 report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                             }

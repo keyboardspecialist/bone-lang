@@ -138,4 +138,11 @@ void bone_diagnostics_sort(BoneDiagnostics *diagnostics) {
     }
     if (from != diagnostics->items) memcpy(diagnostics->items, from, count * sizeof(*from));
     free(spare);
+    size_t kept = 1;
+    for (size_t index = 1; index < count; ++index) {
+        if (bone_diagnostic_compare(&diagnostics->items[kept - 1], &diagnostics->items[index]) != 0) {
+            diagnostics->items[kept++] = diagnostics->items[index];
+        }
+    }
+    diagnostics->count = kept;
 }
