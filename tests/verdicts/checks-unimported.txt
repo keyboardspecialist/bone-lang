@@ -107,16 +107,16 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 @ compiler/load.bone errors
 125:26: BONE-RESOLVE-002: unresolved name
 138:24: BONE-RESOLVE-002: unresolved name
-444:16: BONE-RESOLVE-002: unresolved name
-481:20: BONE-RESOLVE-002: unresolved name
-482:20: BONE-RESOLVE-002: unresolved name
-483:20: BONE-RESOLVE-002: unresolved name
-506:16: BONE-RESOLVE-002: unresolved name
-507:16: BONE-RESOLVE-002: unresolved name
-512:20: BONE-RESOLVE-002: unresolved name
-516:20: BONE-RESOLVE-002: unresolved name
+449:16: BONE-RESOLVE-002: unresolved name
+486:20: BONE-RESOLVE-002: unresolved name
+487:20: BONE-RESOLVE-002: unresolved name
+488:20: BONE-RESOLVE-002: unresolved name
+511:16: BONE-RESOLVE-002: unresolved name
+512:16: BONE-RESOLVE-002: unresolved name
 517:20: BONE-RESOLVE-002: unresolved name
-520:47: BONE-RESOLVE-002: unresolved name
+521:20: BONE-RESOLVE-002: unresolved name
+522:20: BONE-RESOLVE-002: unresolved name
+525:47: BONE-RESOLVE-002: unresolved name
 @ compiler/lower.bone errors
 3:5: BONE-PARSE-003: expected a declaration; found identifier
 @ compiler/lower_body.bone errors

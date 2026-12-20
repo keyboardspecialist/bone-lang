@@ -108,16 +108,16 @@ lexer.bone:581:42: BONE-TYPE-002: invalid operand types for binary operator
 lexer.bone:584:23: BONE-TYPE-002: invalid operand types for binary operator
 lexer.bone:596:62: BONE-TYPE-013: record field value has the wrong type
 load.bone:147:110: BONE-TYPE-013: record field value has the wrong type
-load.bone:445:31: BONE-TYPE-013: record field value has the wrong type
-load.bone:482:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:483:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:484:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:507:31: BONE-TYPE-013: record field value has the wrong type
-load.bone:508:31: BONE-TYPE-013: record field value has the wrong type
-load.bone:513:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:517:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:450:31: BONE-TYPE-013: record field value has the wrong type
+load.bone:487:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:488:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:489:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:512:31: BONE-TYPE-013: record field value has the wrong type
+load.bone:513:31: BONE-TYPE-013: record field value has the wrong type
 load.bone:518:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:521:62: BONE-TYPE-013: record field value has the wrong type
+load.bone:522:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:523:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:526:62: BONE-TYPE-013: record field value has the wrong type
 lower.bone:90:67: BONE-TYPE-013: record field value has the wrong type
 lower.bone:93:37: BONE-TYPE-002: invalid operand types for binary operator
 lower.bone:94:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -387,16 +387,16 @@ parse_declarations.bone:308:72: BONE-TYPE-002: invalid operand types for binary 
 @ compiler/load.bone errors
 126:26: BONE-RESOLVE-002: unresolved name
 139:24: BONE-RESOLVE-002: unresolved name
-445:16: BONE-RESOLVE-002: unresolved name
-482:20: BONE-RESOLVE-002: unresolved name
-483:20: BONE-RESOLVE-002: unresolved name
-484:20: BONE-RESOLVE-002: unresolved name
-507:16: BONE-RESOLVE-002: unresolved name
-508:16: BONE-RESOLVE-002: unresolved name
-513:20: BONE-RESOLVE-002: unresolved name
-517:20: BONE-RESOLVE-002: unresolved name
+450:16: BONE-RESOLVE-002: unresolved name
+487:20: BONE-RESOLVE-002: unresolved name
+488:20: BONE-RESOLVE-002: unresolved name
+489:20: BONE-RESOLVE-002: unresolved name
+512:16: BONE-RESOLVE-002: unresolved name
+513:16: BONE-RESOLVE-002: unresolved name
 518:20: BONE-RESOLVE-002: unresolved name
-521:47: BONE-RESOLVE-002: unresolved name
+522:20: BONE-RESOLVE-002: unresolved name
+523:20: BONE-RESOLVE-002: unresolved name
+526:47: BONE-RESOLVE-002: unresolved name
 @ compiler/lower.bone errors
 83:13: BONE-RESOLVE-002: unresolved name
 85:13: BONE-RESOLVE-002: unresolved name
@@ -6328,16 +6328,16 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/lexer.bone:584:23: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/lexer.bone:596:62: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/load.bone:147:110: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:445:31: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:482:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:483:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:484:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:507:31: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:508:31: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:513:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:517:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:450:31: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:487:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:488:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:489:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:512:31: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:513:31: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/load.bone:518:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:521:62: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:522:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:523:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:526:62: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/lower.bone:90:67: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/lower.bone:93:37: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/lower.bone:94:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type

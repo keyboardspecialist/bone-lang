@@ -106,16 +106,16 @@ lexer.bone:49:5: BONE-PARSE-001: expected an enum variant; found string
 @ compiler/load.bone errors
 126:26: BONE-RESOLVE-002: unresolved name
 139:24: BONE-RESOLVE-002: unresolved name
-445:16: BONE-RESOLVE-002: unresolved name
-482:20: BONE-RESOLVE-002: unresolved name
-483:20: BONE-RESOLVE-002: unresolved name
-484:20: BONE-RESOLVE-002: unresolved name
-507:16: BONE-RESOLVE-002: unresolved name
-508:16: BONE-RESOLVE-002: unresolved name
-513:20: BONE-RESOLVE-002: unresolved name
-517:20: BONE-RESOLVE-002: unresolved name
+450:16: BONE-RESOLVE-002: unresolved name
+487:20: BONE-RESOLVE-002: unresolved name
+488:20: BONE-RESOLVE-002: unresolved name
+489:20: BONE-RESOLVE-002: unresolved name
+512:16: BONE-RESOLVE-002: unresolved name
+513:16: BONE-RESOLVE-002: unresolved name
 518:20: BONE-RESOLVE-002: unresolved name
-521:47: BONE-RESOLVE-002: unresolved name
+522:20: BONE-RESOLVE-002: unresolved name
+523:20: BONE-RESOLVE-002: unresolved name
+526:47: BONE-RESOLVE-002: unresolved name
 @ compiler/lower.bone errors
 83:13: BONE-RESOLVE-002: unresolved name
 85:13: BONE-RESOLVE-002: unresolved name

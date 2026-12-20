@@ -11,8 +11,8 @@ ir_text.bone:788:10: BONE-RESOLVE-001: duplicate declaration in module
 ir_text.bone:788:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 lexer.bone:771:17: BONE-RESOLVE-001: duplicate declaration in module
 lexer.bone:771:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-load.bone:570:10: BONE-RESOLVE-001: duplicate declaration in module
-load.bone:570:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+load.bone:575:10: BONE-RESOLVE-001: duplicate declaration in module
+load.bone:575:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 lower.bone:755:10: BONE-RESOLVE-001: duplicate declaration in module
 lower.bone:755:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 lower_body.bone:1506:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -303,20 +303,20 @@ wasm_emit.bone:928:26: BONE-RESOLVE-002: unresolved name
 771:17: BONE-RESOLVE-001: duplicate declaration in module
 771:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 @ compiler/load.bone errors
-570:10: BONE-RESOLVE-001: duplicate declaration in module
-570:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+575:10: BONE-RESOLVE-001: duplicate declaration in module
+575:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 126:26: BONE-RESOLVE-002: unresolved name
 139:24: BONE-RESOLVE-002: unresolved name
-445:16: BONE-RESOLVE-002: unresolved name
-482:20: BONE-RESOLVE-002: unresolved name
-483:20: BONE-RESOLVE-002: unresolved name
-484:20: BONE-RESOLVE-002: unresolved name
-507:16: BONE-RESOLVE-002: unresolved name
-508:16: BONE-RESOLVE-002: unresolved name
-513:20: BONE-RESOLVE-002: unresolved name
-517:20: BONE-RESOLVE-002: unresolved name
+450:16: BONE-RESOLVE-002: unresolved name
+487:20: BONE-RESOLVE-002: unresolved name
+488:20: BONE-RESOLVE-002: unresolved name
+489:20: BONE-RESOLVE-002: unresolved name
+512:16: BONE-RESOLVE-002: unresolved name
+513:16: BONE-RESOLVE-002: unresolved name
 518:20: BONE-RESOLVE-002: unresolved name
-521:47: BONE-RESOLVE-002: unresolved name
+522:20: BONE-RESOLVE-002: unresolved name
+523:20: BONE-RESOLVE-002: unresolved name
+526:47: BONE-RESOLVE-002: unresolved name
 @ compiler/lower.bone errors
 755:10: BONE-RESOLVE-001: duplicate declaration in module
 755:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
@@ -6355,8 +6355,8 @@ tests.bone:27:6: BONE-IDENTITY-003: semantic declaration identity collides withi
 ../../compiler/ir_text.bone:788:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 ../../compiler/lexer.bone:771:17: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/lexer.bone:771:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-../../compiler/load.bone:570:10: BONE-RESOLVE-001: duplicate declaration in module
-../../compiler/load.bone:570:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+../../compiler/load.bone:575:10: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/load.bone:575:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 ../../compiler/lower.bone:755:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/lower.bone:755:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 ../../compiler/lower_body.bone:1506:10: BONE-RESOLVE-001: duplicate declaration in module

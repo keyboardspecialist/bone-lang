@@ -20,10 +20,8 @@
 @ compiler__lexer.dropped.bone error
 393:5: error[BONE-PARSE-003]: expected a declaration; found var
 @ compiler__load.cut.bone error
-379:68: error[BONE-PARSE-001]: expected ',' or ')' after tuple expression element; found end of file
-379:68: error[BONE-PARSE-001]: expected a block; found end of file
-379:68: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__load.dropped.bone ok 809f3eea257da062
+382:55: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__load.dropped.bone ok ea379f8bfac7b855
 @ compiler__lower.cut.bone error
 502:53: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 502:53: error[BONE-PARSE-001]: expected '}' after block; found end of file
