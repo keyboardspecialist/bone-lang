@@ -122,6 +122,10 @@ function write_back(ir: Ir, e: inout Emitter, b: inout Body, argument: IrExpr, c
 /// the operands' in parameter order, and what the call borrowed is dropped.
 /// receiver_cell is the cell of an `inout` receiver, or -1.
 function finish_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, arguments: Arguments, receiver_cell: Int64, span: Span) -> () effects { pure } {
+    // A call that can fail is checked first, right after it returns and
+    // before anything is written back (`check_call_failure`), so a failed
+    // call leaves its `inout` arguments as they were.
+    check_call_failure(inout e, inout b, span)
     var any = receiver_cell >= 0
     for cell in arguments.cells {
         if cell >= 0 { any = true }
@@ -131,9 +135,6 @@ function finish_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, argu
         return
     }
     let result = stash(inout b)
-    // A call that can fail is checked here, right after it returns and
-    // before anything is written back (`check_call_failure`), so a failed
-    // call leaves its `inout` arguments as they were.
     if receiver_cell >= 0 {
         if called.receiver is some(receiver) { write_back(ir, inout e, inout b, receiver, receiver_cell, span) }
     }
