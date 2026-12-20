@@ -6,27 +6,28 @@ compiler.
 
 Every Bone file of the program corpus, the examples, the prelude and
 compiler/ itself, each on its own as `bone check FILE` takes it, and every
-directory of the corpus and the examples that holds Bone files, and
-compiler/, as `bone check DIRECTORY` takes it, goes through the compiler in
-compiler/ and through `bone check`, in these trees:
+directory of the corpus and the examples that holds Bone files or a
+manifest, and compiler/, as `bone check DIRECTORY` takes it, goes through
+the compiler in compiler/ and through `bone check`, in these trees:
 
-    corpus      the files as they are: resolver, type checker, effect
-                checker, contract checks and the checks of IR lowering,
-                with the references, types and effect rows of every
-                package `bone check` accepts against those `bone inspect`
-                lists
-    unimported  each file without its first `use` line: both
+    corpus      the files as they are: resolver, type checker, boundary
+                check, effect checker, contract checks and the checks of
+                IR lowering, with the references, types and effect rows
+                of every package `bone check` accepts against those
+                `bone inspect` lists
+    unimported  each file without its first `use` line: resolver, type
+                checker and boundary check
     doubled     each file with its last declaration written twice: resolver
     retyped     each file with its first Int64 written Bool: type checker
-    quoted      each file with its first `true` a text: type checker
-    armless     each file without the last arm of its first one-line match:
-                type checker
+                and boundary check, as in the trees below
+    quoted      each file with its first `true` a text
+    armless     each file without the last arm of its first one-line match
 
 compiler_resolver.py says what the resolver's comparison requires, and
 compiler_typecheck.py the type checker's, compiler_ir.py the IR's and
 compiler_description.py the program description's; their lines and
-failures are prefixed `resolver:`, `types:`, `effects:`, `contracts:`,
-`ownership:`, `ir:` and `description:`. The descriptions are compared,
+failures are prefixed `resolver:`, `types:`, `boundaries:`, `effects:`,
+`contracts:`, `ownership:`, `ir:` and `description:`. The descriptions are compared,
 on the corpus tree, only with --module, which needs the C compiler's
 WebAssembly back end: each unit `bone build` builds against the Bone
 compiler's encoding. The compiler runs from --module, a module `bone build` made
@@ -60,12 +61,12 @@ PRELUDE_UNIT = "tests/programs/arith_add"
 # `--types` run serves both.
 TREES = [
     ("corpus", None, ["--ownership", "--ir"], ["--references", "--typed", "--ownership", "--ir"],
-     ("resolver", "types", "effects", "contracts", "ownership", "ir")),
-    ("unimported", resolver.without_import, ["--types"], ["--types"], ("resolver", "types")),
+     ("resolver", "types", "boundaries", "effects", "contracts", "ownership", "ir")),
+    ("unimported", resolver.without_import, ["--types"], ["--types"], ("resolver", "types", "boundaries")),
     ("doubled", resolver.doubled, ["--resolve"], ["--resolve"], ("resolver",)),
-    ("retyped", typecheck.retyped, ["--types"], ["--types"], ("types",)),
-    ("quoted", typecheck.quoted, ["--types"], ["--types"], ("types",)),
-    ("armless", typecheck.without_last_arm, ["--types"], ["--types"], ("types",)),
+    ("retyped", typecheck.retyped, ["--types"], ["--types"], ("types", "boundaries")),
+    ("quoted", typecheck.quoted, ["--types"], ["--types"], ("types", "boundaries")),
+    ("armless", typecheck.without_last_arm, ["--types"], ["--types"], ("types", "boundaries")),
 ]
 
 
@@ -110,6 +111,7 @@ def in_c(bone, root, unit, listing, lowered, described):
     done = subprocess.run([bone, "check", "--diagnostic-format=json", unit], capture_output=True, cwd=root)
     result = {"resolver": resolver.in_c(done.stdout, done.returncode),
               "types": typecheck.in_c(done.stdout, done.returncode),
+              "boundaries": typecheck.boundaries_in_c(done.stdout),
               "effects": typecheck.effects_in_c(done.stdout),
               "contracts": typecheck.contracts_in_c(done.stdout),
               "ownership": typecheck.ownership_in_c(done.stdout)}
@@ -191,6 +193,10 @@ def main():
                     more, counts = typecheck.compare(label, kind, units, bone_results, c, listing)
                     failures += ["types: " + failure for failure in more]
                     totals.update(counts)
+                if "boundaries" in comparisons:
+                    print("boundaries: ", end="")
+                    more, _ = typecheck.compare_boundaries(label, kind, units, bone_results, c)
+                    failures += ["boundaries: " + failure for failure in more]
                 if "effects" in comparisons:
                     print("effects: ", end="")
                     more, counts = typecheck.compare_effects(label, kind, units, bone_results, c, listing)

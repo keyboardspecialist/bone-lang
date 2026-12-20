@@ -5,10 +5,10 @@ compiler_checks.py compares after type checking.
 The Bone type checker checks every Bone file of the program corpus, the
 examples, the prelude and compiler/ itself, each on its own as `bone check
 FILE` takes it, and every directory of the corpus and the examples that
-holds Bone files, and compiler/, as `bone check DIRECTORY` takes it; then
-the same units altered four ways, so that more of them are rejected. Units
-the C compiler does not resolve are left to the resolver's comparison
-(compiler_resolver.py). For the others:
+holds Bone files or a manifest, and compiler/, as `bone check DIRECTORY`
+takes it; then the same units altered four ways, so that more of them are
+rejected. Units the C compiler does not resolve are left to the resolver's
+comparison (compiler_resolver.py). For the others:
 
 (a) when the C type checker reports nothing, whatever later phases report,
     the Bone one must report nothing either;
@@ -22,7 +22,8 @@ For every package the C compiler checks without errors, the type the Bone
 checker gives each expression and each local outside the prelude must be
 the one `bone inspect` lists.
 
-On the corpus as it is, the effect checker too (see compare_effects).
+Where the types check, the boundary check (see compare_boundaries); on the
+corpus as it is, the effect checker too (see compare_effects).
 """
 
 import collections
@@ -296,8 +297,26 @@ def bone_contracts(found):
     return found.get("contracts")
 
 
-def effects_in_c(output):
-    """The errors of the C effect checker for a unit, from the output of
+# The boundary check (src/boundary.c) runs once the types check, before the
+# effect checker, which does not run when it reports anything. Its errors
+# carry the manifest line they break as a second location, which the Bone
+# compiler prints after ` | `.
+
+
+def from_boundaries(diagnostic):
+    return diagnostic["code"].startswith("BONE-BOUNDARY-")
+
+
+def describe_bounded(diagnostic):
+    """A boundary error as the Bone compiler prints it: the error, and its
+    secondary location, if any."""
+    second = [location for location in diagnostic["locations"] if location.get("role") == "secondary"]
+    return resolver.describe(diagnostic) + "".join(
+        f" | {location['file']}:{location['start']['line']}:{location['start']['column']}" for location in second)
+
+
+def boundaries_in_c(output):
+    """The errors of the C boundary check for a unit, from the output of
     `bone check --diagnostic-format=json`: None when its types do not
     check, else the errors in order."""
     data = json.loads(output.decode().splitlines()[0])
@@ -305,6 +324,45 @@ def effects_in_c(output):
         return None
     errors = [d for d in data if d["severity"] == "error"]
     if any(resolver.from_loader(d) or resolver.from_resolver(d) or from_type_checker(d) for d in errors):
+        return None
+    return [describe_bounded(d) for d in errors if from_boundaries(d)]
+
+
+def compare_boundaries(label, kind, units, bone, c):
+    """Compares the Bone boundary check with the C one on units whose types
+    check: the same errors in order, with their second locations. The
+    failures and the counts."""
+    failures = []
+    counts = collections.Counter()
+    for unit in units:
+        errors = c[unit]["boundaries"]
+        if errors is None:
+            continue
+        found = bone.get(unit, {}).get("boundaries")
+        counts["checked"] += 1
+        counts["rejected"] += bool(errors)
+        if found != errors:
+            failures.append(f"{label} {unit}: boundaries\n  C: {errors!r:.3000}\n  Bone: {found!r:.3000}")
+        elif errors:
+            counts["rejected alike"] += 1
+        else:
+            counts["accepted alike"] += 1
+    print(f"{label} {kind}: {counts['checked']} units whose types check, "
+          f"{counts['accepted alike']}/{counts['checked'] - counts['rejected']} accepted alike, "
+          f"{counts['rejected alike']}/{counts['rejected']} rejected alike")
+    return failures, counts
+
+
+def effects_in_c(output):
+    """The errors of the C effect checker for a unit, from the output of
+    `bone check --diagnostic-format=json`: None when its types or its
+    boundaries do not check, else the errors in order."""
+    data = json.loads(output.decode().splitlines()[0])
+    if isinstance(data, dict):
+        return None
+    errors = [d for d in data if d["severity"] == "error"]
+    if any(resolver.from_loader(d) or resolver.from_resolver(d) or from_type_checker(d) or from_boundaries(d)
+           for d in errors):
         return None
     return [resolver.describe(d) for d in errors if d["code"].startswith("BONE-EFFECT-")]
 

@@ -33,7 +33,8 @@ accept the same files and report the same errors.
 - `load.bone` (`load`): `load`, which reads a lone file, or a package
   directory with its modules and the path dependencies its `bone.package`
   names, and the prelude, in the order `bone check` reads them, and parses
-  each file.
+  each file. It keeps each manifest with its `confine` and `deny` lines;
+  a malformed line stops the load, as in the C loader.
 - `resolved.bone` (`resolved`): what resolution finds. Like the C HIR it is
   a set of flat lists that refer to one another by index: the declarations,
   the locals (parameters, bindings, pattern names, captures), and each name
@@ -72,6 +73,13 @@ accept the same files and report the same errors.
   `src/contract.c`, which `check_effects` runs at the end of the effect
   checker (the guards of arms and the bodies of quantifiers) and, when the
   effects check, after it (contract conditions and loops).
+  `type_boundaries.bone`: the boundary check of `src/boundary.c`, which
+  runs once the types check and, when it reports anything, stops what
+  follows: it resolves the manifests' lines (`BONE-BOUNDARY-003` to
+  `-005`), then reports each declaration that holds a capability where a
+  line does not allow it (`-001`) and each capability given as an
+  interface that may be held where it may not (`-002`), with the line as
+  second location.
   `lowering.bone`: `check_lowering`, which runs `check_effects` and, when
   the effects and contracts check, what `bone_ir_lower_scoped` reports:
   values dropped in statement position (`BONE-TYPE-043`) and calls that
@@ -90,9 +98,11 @@ accept the same files and report the same errors.
   MESSAGE`, `@@ path parse N` or `@@ path resolve N` and the errors;
   `--references` adds `@@ path references N` and every resolved name.
   `--types` checks the types of each build that resolves and prints `@@
-  path types N` and the errors; `--typed` adds `@@ path typed N` and the
+  path types N` and the errors, and when there are none `@@ path
+  boundaries N` and the errors of the boundary check, each followed by `
+  | file:line:col` of the manifest line it breaks; `--typed` adds `@@ path typed N` and the
   type of each expression and local outside the prelude, and `--effects`,
-  when the types check, `@@ path effects N` and the errors of the effect
+  when the types and the boundaries check, `@@ path effects N` and the errors of the effect
   checker, then `@@ path rows N` and the row of each function, lambda and
   test outside the prelude, and when the effects check `@@ path contracts
   N` and the errors of the contract checks. `--ownership` is `--effects`
@@ -204,6 +214,13 @@ the rest of the corpus has none. With a Release build on macOS x86-64,
 loading, resolving and checking the types of this package takes 1.26 s in
 WebAssembly (1.22 s before stage 3), and with its effects 1.38 s;
 `bone check compiler` takes 0.1 s for every phase.
+
+The boundary check is compared in the same trees on every unit whose types
+check: the same errors in order, each with the location of the manifest
+line it breaks (`tests/programs/boundary_*` hold the cases). It collects
+what declarations hold from the checker's tables as `src/boundary.c` does
+from the C ones; an expression's declaration is the one whose text holds
+it, where the C HIR records an owner.
 
 Stage 4a, `type_contracts.bone`, checks what `src/contract.c` checks, in
 the C order. A predicate written in another (a guard, a contract

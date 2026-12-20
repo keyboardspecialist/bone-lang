@@ -5,8 +5,8 @@ compares after name resolution.
 The Bone resolver loads and resolves every Bone file of the program corpus,
 the examples, the prelude and compiler/ itself, each on its own as
 `bone check FILE` takes it, and every directory of the corpus and the
-examples that holds Bone files, and compiler/, as `bone check DIRECTORY`
-takes it: a package with its dependencies. For each, its result must be the
+examples that holds Bone files or a manifest, and compiler/, as `bone check
+DIRECTORY` takes it: a package with its dependencies. For each, its result must be the
 C compiler's up to the end of name resolution: both fail to load, or both
 report the same errors of the lexer and the parser, or both report the same
 errors of the resolver, all of them and in order, in file, line, column, code
@@ -50,7 +50,9 @@ def packages(root):
     found = set()
     for top in ("tests/programs", "examples"):
         for directory, _, names in os.walk(os.path.join(root, top)):
-            if any(name.endswith(".bone") for name in names):
+            # A package's directory may hold no Bone file of its own, only
+            # a manifest and subdirectories.
+            if "bone.package" in names or any(name.endswith(".bone") for name in names):
                 found.add(os.path.relpath(directory, root))
     found.add("compiler")
     return sorted(found)
