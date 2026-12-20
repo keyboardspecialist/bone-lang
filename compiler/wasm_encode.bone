@@ -194,6 +194,7 @@ public function i32_add(code: inout Code) -> () effects { pure } { op(inout code
 public function i32_and(code: inout Code) -> () effects { pure } { op(inout code, 0x71) }
 public function i32_or(code: inout Code) -> () effects { pure } { op(inout code, 0x72) }
 public function i64_clz(code: inout Code) -> () effects { pure } { op(inout code, 0x79) }
+public function i64_ctz(code: inout Code) -> () effects { pure } { op(inout code, 0x7A) }
 public function i64_add(code: inout Code) -> () effects { pure } { op(inout code, 0x7C) }
 public function i64_sub(code: inout Code) -> () effects { pure } { op(inout code, 0x7D) }
 public function i64_mul(code: inout Code) -> () effects { pure } { op(inout code, 0x7E) }

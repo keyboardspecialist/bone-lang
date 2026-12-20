@@ -1,6 +1,7 @@
 module wasm
 
 use ir.{
+    Authority,
     Call,
     CallKind,
     CallableKind,
@@ -12,6 +13,7 @@ use ir.{
     Ir,
     IrArm,
     IrExpr,
+    IrLocalKind,
     IrPattern,
     IrStatement,
     IrType,
@@ -26,6 +28,7 @@ use ir.{
     ProjectionKind,
     Root,
     StatementKind,
+    assigns,
 }
 use lexer.Kind
 use syntax.{Mode, Span}
@@ -56,6 +59,7 @@ use wasm_encode.{
     i64_ge_u,
     i64_gt_s,
     i64_le_s,
+    i64_load,
     i64_lt_s,
     i64_ne,
     i64_or,
@@ -77,14 +81,29 @@ use wasm_encode.{
 // complete, and a statement leaves nothing. Code is written in the order
 // it runs; where the C back end reuses a Binaryen expression, this one
 // keeps the value in a local.
+//
+// References. Every expression leaves a value the code it is lowered for
+// owns: one reference to it is that code's to keep or release. A construct
+// that only looks at an operand borrows it instead where it can (see
+// lower_borrowed). Every local holding a counted value owns its reference;
+// a parameter is borrowed from the caller. The C back end also moves a
+// local's reference on its last use (src/wasm_emit_moves.c); this one does
+// not yet, so it retains where C would move and releases the local later,
+// which leaves every count the same once the statement is done.
+
+/// A loop around the code being written: where `break` and `continue` go,
+/// and how many locals were live when it began, the ones a branch out of it
+/// does not clear.
+record Enclosing { stop: Int64, next: Int64, live: Int64 }
 
 /// One function being written (`BoneWasmFunction`): its code; its
-/// parameters and the locals after them, every one an i64; the blocks,
-/// loops and ifs open around the code being written, innermost last, by
-/// label; the Wasm local of each Bone local it has bound, and of each
-/// `old(...)` snapshot, by obligation and position; and what `result`, the
-/// refined value `self`, `break` and `continue` mean where code is being
-/// written.
+/// parameters and the locals after them, every one an i64 but the span of
+/// a dispatch unit; the blocks, loops and ifs open around the code being
+/// written, innermost last, by label; the Wasm local of each Bone local it
+/// has bound, and of each `old(...)` snapshot, by obligation and position;
+/// the locals whose references the activation owns, and those of them that
+/// hold one now; and what `result`, the refined value `self`, `break` and
+/// `continue` mean where code is being written.
 record Body {
     code: Code,
     parameters: Int64,
@@ -93,15 +112,19 @@ record Body {
     next_label: Int64,
     slots: Map<Int64, Int64>,
     snapshots: Map<(Int64, Int64), Int64>,
+    owned: List<Int64>,
+    live: List<Int64>,
     /// The obligation whose condition is being lowered, by its index.
     obligation: Int64,
     result: Int64,
     self_value: Int64,
-    /// The break and continue label of each loop around the code.
-    loops: List<(Int64, Int64)>,
+    loops: List<Enclosing>,
     unit: Unit,
     env: Env,
     return_label: Int64,
+    /// The first of the two i32 parameters of a dispatch unit, the span of
+    /// the call, or -1.
+    span_parameter: Int64,
     /// Inputs to the frame-size bound: how deeply expressions nest, and the
     /// most operands of a call.
     depth: Int64,
@@ -157,19 +180,19 @@ function read_local(b: inout Body, local: Int64) -> () effects { pure } { local_
 function write_local(b: inout Body, local: Int64) -> () effects { pure } { local_set(inout b.code, local) }
 function constant(b: inout Body, value: Int64) -> () effects { pure } { i64_const(inout b.code, value) }
 
+/// Keeps the value on the stack in a new local, for code that runs after it
+/// is computed; read_local gives it back.
+function stash(b: inout Body) -> Int64 effects { pure } {
+    let kept = new_local(inout b)
+    write_local(inout b, kept)
+    return kept
+}
+
 /// A Bone Bool on the stack as a Wasm condition, and that negated.
 function truthy(b: inout Body) -> () effects { pure } { i32_wrap_i64(inout b.code) }
 function falsy(b: inout Body) -> () effects { pure } {
     i32_wrap_i64(inout b.code)
     i32_eqz(inout b.code)
-}
-
-/// The Wasm local a Bone local is held in, given one on first use.
-function local_slot(b: inout Body, local: Int64) -> Int64 effects { pure } {
-    if get(b.slots, local) is some(slot) { return slot }
-    let slot = new_local(inout b)
-    b.slots[local] = slot
-    return slot
 }
 
 function not_supported(e: inout Emitter, b: inout Body, span: Span, what: Text) -> () effects { pure } {
@@ -192,6 +215,173 @@ function concrete_type(ir: Ir, e: inout Emitter, b: Body, ty: Int64, span: Span)
     return concrete(ir, inout e, b.env, ty, span)
 }
 
+/// Whether a value of the IR type, in this unit, points to a counted object.
+function type_counted(ir: Ir, e: inout Emitter, b: Body, ty: Int64, span: Span) -> Bool effects { pure } {
+    let concrete_id = concrete_type(ir, inout e, b, ty, span)
+    return counted(ir, inout e, concrete_id)
+}
+
+function expression_counted(ir: Ir, e: inout Emitter, b: Body, x: IrExpr) -> Bool effects { pure } {
+    return type_counted(ir, inout e, b, x.ty, x.span)
+}
+
+// References.
+
+/// A new local that holds a reference this activation owns, or 0.
+function owned_local(b: inout Body) -> Int64 effects { pure } {
+    let local = new_local(inout b)
+    b.owned += [local]
+    return local
+}
+
+function is_live(b: Body, local: Int64) -> Bool effects { pure } {
+    for held in b.live {
+        if held == local { return true }
+    }
+    return false
+}
+
+function make_live(b: inout Body, local: Int64) -> () effects { pure } {
+    if !is_live(b, local) { b.live += [local] }
+}
+
+function make_dead(b: inout Body, local: Int64) -> () effects { pure } {
+    var at = length(b.live)
+    while at > 0 decreases { at } {
+        at -= 1
+        if b.live[at] == local {
+            b.live = slice(b.live, 0, at) + slice(b.live, at + 1, length(b.live))
+            return
+        }
+    }
+}
+
+/// One more reference to the value on the stack, which stays there.
+function retain_value(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    call(inout b.code, routine(ir, inout e, Routine.retain))
+}
+
+/// Releases the value on the stack, which it takes off.
+function release_value(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    call(inout b.code, routine(ir, inout e, Routine.release))
+}
+
+/// Releases the reference a local holds and sets the local to 0.
+function clear(ir: Ir, e: inout Emitter, b: inout Body, local: Int64) -> () effects { pure } {
+    read_local(inout b, local)
+    release_value(ir, inout e, inout b)
+    constant(inout b, 0)
+    write_local(inout b, local)
+}
+
+/// Drops the reference a live local holds: clears it, which ends its life.
+function drop_local(ir: Ir, e: inout Emitter, b: inout Body, local: Int64) -> () effects { pure } {
+    make_dead(inout b, local)
+    clear(ir, inout e, inout b, local)
+}
+
+/// The reference a live local holds, onto the stack, which the local gives
+/// up: it is 0 after.
+function take(b: inout Body, local: Int64) -> () effects { pure } {
+    make_dead(inout b, local)
+    read_local(inout b, local)
+    constant(inout b, 0)
+    write_local(inout b, local)
+}
+
+/// Holds the owned value on the stack in a new temporary, live until
+/// dropped or taken.
+function hold(b: inout Body) -> Int64 effects { pure } {
+    let temporary = owned_local(inout b)
+    write_local(inout b, temporary)
+    make_live(inout b, temporary)
+    return temporary
+}
+
+/// Clears every local live since mark, for a branch out past them.
+function clear_live(ir: Ir, e: inout Emitter, b: inout Body, mark: Int64) -> () effects { pure } {
+    let live = b.live
+    var at = length(live)
+    while at > mark decreases { at } {
+        at -= 1
+        clear(ir, inout e, inout b, live[at])
+    }
+}
+
+/// Releases what every owned local holds, at an exit of the function.
+function release_owned(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let owned = b.owned
+    for local in owned {
+        read_local(inout b, local)
+        constant(inout b, 0)
+        i64_ne(inout b.code)
+        let _ = open(inout b, 0x04, empty())
+        read_local(inout b, local)
+        release_value(ir, inout e, inout b)
+        close(inout b)
+    }
+}
+
+/// Whether a Bone local owns the value it holds: one bound in the body.
+function local_owned(ir: Ir, e: inout Emitter, b: Body, local: Int64) -> Bool effects { pure } {
+    let entry = ir.locals[local]
+    // A lambda's captured value is borrowed from its environment.
+    if entry.kind == IrLocalKind.parameter || entry.kind == IrLocalKind.capture { return false }
+    return type_counted(ir, inout e, b, entry.ty, Span { start = 0, end = 0 })
+}
+
+/// The Wasm local a Bone local is held in, given one on first use.
+function local_slot(ir: Ir, e: inout Emitter, b: inout Body, local: Int64) -> Int64 effects { pure } {
+    if get(b.slots, local) is some(slot) { return slot }
+    let slot = if local_owned(ir, inout e, b, local) { owned_local(inout b) } else { new_local(inout b) }
+    b.slots[local] = slot
+    return slot
+}
+
+/// Binds a local to the owned value on the stack. A local is 0 whenever it
+/// is bound: the scope that bound it before cleared it on the way out.
+function bind(ir: Ir, e: inout Emitter, b: inout Body, local: Int64) -> () effects { pure } {
+    let slot = local_slot(ir, inout e, inout b, local)
+    if local_owned(ir, inout e, b, local) { make_live(inout b, slot) }
+    write_local(inout b, slot)
+}
+
+/// Whether leaving a scope with these locals releases any.
+function scope_releases(ir: Ir, e: inout Emitter, b: Body, cleanup: List<Int64>) -> Bool effects { pure } {
+    for local in cleanup {
+        if local_owned(ir, inout e, b, local) && get(b.slots, local) is some(_) { return true }
+    }
+    return false
+}
+
+/// Drops the locals a scope bound, on its way out.
+function release_scope(ir: Ir, e: inout Emitter, b: inout Body, cleanup: List<Int64>) -> () effects { pure } {
+    for local in cleanup {
+        if !local_owned(ir, inout e, b, local) { continue }
+        if get(b.slots, local) is some(slot) { drop_local(ir, inout e, inout b, slot) }
+    }
+}
+
+/// Drops the locals a scope bound after the value on the stack is
+/// computed, which stays on the stack.
+function release_scope_after(ir: Ir, e: inout Emitter, b: inout Body, cleanup: List<Int64>) -> () effects { pure } {
+    if !scope_releases(ir, inout e, b, cleanup) { return }
+    let kept = stash(inout b)
+    release_scope(ir, inout e, inout b, cleanup)
+    read_local(inout b, kept)
+}
+
+/// Makes the names a scope binds live again, for code that runs while they
+/// are bound.
+function relive_scope(ir: Ir, e: inout Emitter, b: inout Body, cleanup: List<Int64>) -> () effects { pure } {
+    for local in cleanup {
+        if local_owned(ir, inout e, b, local) {
+            let slot = local_slot(ir, inout e, inout b, local)
+            make_live(inout b, slot)
+        }
+    }
+}
+
 /// Whether a construct of type outer drops the value of a branch of type
 /// inner and has the value () instead (`bone_ir_drops_value`): a construct
 /// in statement position.
@@ -199,12 +389,88 @@ function drops_value(ir: Ir, outer: Int64, inner: Int64) -> Bool effects { pure 
     return ir.types[outer] is unit && !(ir.types[inner] is unit | never)
 }
 
-/// The value of a branch, on the stack, as the value of a construct.
-function branch_value(ir: Ir, b: inout Body, construct: Int64, branch_type: Int64) -> () effects { pure } {
-    if drops_value(ir, construct, branch_type) {
-        drop(inout b.code)
+/// The value of a branch, on the stack, as the value of a construct: one
+/// the construct drops is released when it is counted.
+function branch_value(ir: Ir, e: inout Emitter, b: inout Body, construct: Int64, branch: IrExpr) -> () effects { pure } {
+    if drops_value(ir, construct, branch.ty) {
+        if expression_counted(ir, inout e, b, branch) { release_value(ir, inout e, inout b) } else { drop(inout b.code) }
         constant(inout b, 0)
     }
+}
+
+/// Evaluates an expression for its effects: an owned result is released.
+function discard(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
+    lower_expression(ir, inout e, inout b, x)
+    if expression_counted(ir, inout e, b, x) { release_value(ir, inout e, inout b) } else { drop(inout b.code) }
+}
+
+/// Lowers an operand that the construct scope only looks at, leaving its
+/// value on the stack. A place in a local is read without a reference of
+/// its own when nothing in the construct can assign to the local, which
+/// keeps the value alive; so are `result`, `old(...)` and `self`, which live
+/// as long as the clause reading them. Anything else counted is held as an
+/// owned value until drop_borrowed; the temporary holding it, or -1.
+function lower_borrowed(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, scope: IrExpr) -> Int64 effects { pure } {
+    if !expression_counted(ir, inout e, b, x) {
+        lower_expression(ir, inout e, inout b, x)
+        return -1
+    }
+    let ty = concrete_type(ir, inout e, b, x.ty, x.span)
+    if !supported_type(ir, inout e, ty) {
+        not_supported(inout e, inout b, x.span, "a value that is not an Int64, a Bool, (), a Text or a capability")
+        return -1
+    }
+    match x.kind {
+        place(place) => {
+            if place.root is local(id) {
+                if !assigns(scope, id) {
+                    read_place(ir, inout e, inout b, place)
+                    return -1
+                }
+            }
+        }
+        result => {
+            read_local(inout b, b.result)
+            return -1
+        }
+        old(snapshot) => {
+            if get(b.snapshots, (b.obligation, snapshot)) is some(slot) {
+                read_local(inout b, slot)
+                return -1
+            }
+        }
+        refinement_self(_) => {
+            read_local(inout b, b.self_value)
+            return -1
+        }
+        _ => ()
+    }
+    lower_expression(ir, inout e, inout b, x)
+    let temporary = hold(inout b)
+    read_local(inout b, temporary)
+    return temporary
+}
+
+/// Drops what lower_borrowed held, if anything.
+function drop_borrowed(ir: Ir, e: inout Emitter, b: inout Body, temporary: Int64) -> () effects { pure } {
+    if temporary >= 0 { drop_local(ir, inout e, inout b, temporary) }
+}
+
+/// Drops the temporaries of operands, the last first, after the value on
+/// the stack is computed, which stays on the stack.
+function drop_borrowed_after(ir: Ir, e: inout Emitter, b: inout Body, temporaries: List<Int64>) -> () effects { pure } {
+    var any = false
+    for temporary in temporaries {
+        if temporary >= 0 { any = true }
+    }
+    if !any { return }
+    let kept = stash(inout b)
+    var at = length(temporaries)
+    while at > 0 decreases { at } {
+        at -= 1
+        drop_borrowed(ir, inout e, inout b, temporaries[at])
+    }
+    read_local(inout b, kept)
 }
 
 // Expressions.
@@ -214,8 +480,8 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
     b.depth += 1
     if b.depth > b.deepest { b.deepest = b.depth }
     let ty = concrete_type(ir, inout e, b, x.ty, x.span)
-    if !(x.kind is text(_)) && !scalar(ir, inout e, ty) {
-        not_supported(inout e, inout b, x.span, "a value that is not an Int64, a Bool or ()")
+    if !supported_type(ir, inout e, ty) {
+        not_supported(inout e, inout b, x.span, "a value that is not an Int64, a Bool, (), a Text or a capability")
         b.depth -= 1
         return
     }
@@ -223,24 +489,28 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
         integer(value) => constant(inout b, value)
         boolean(value) => constant(inout b, if value { 1 } else { 0 })
         unit => constant(inout b, 0)
-        // Static, so never counted.
+        // Static, so never counted: no reference to take.
         text(value) => {
             let address = static_text(inout e, value)
             constant(inout b, address)
         }
-        place(place) => lower_place(ir, inout e, inout b, place, x.span)
+        place(place) => lower_place(ir, inout e, inout b, place, x)
+        // Values a clause or predicate reads are its own: one more reference.
         refinement_self(_) => {
             let self_value = b.self_value
             read_local(inout b, self_value)
+            if counted(ir, inout e, ty) { retain_value(ir, inout e, inout b) }
         }
         result => {
             let result = b.result
             read_local(inout b, result)
+            if counted(ir, inout e, ty) { retain_value(ir, inout e, inout b) }
         }
         old(snapshot) => {
             let key = (b.obligation, snapshot)
             if get(b.snapshots, key) is some(slot) {
                 read_local(inout b, slot)
+                if counted(ir, inout e, ty) { retain_value(ir, inout e, inout b) }
             } else {
                 internal_error(inout e, inout b.code, "old(...) read before it was taken")
             }
@@ -256,24 +526,31 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
             }
         }
         binary(_, _, _) => lower_binary(ir, inout e, inout b, x)
-        call(called) => lower_call(ir, inout e, inout b, called, x.ty, x.span)
-        conditional(condition, then_branch, else_branch, _) => {
+        call(called) => lower_call(ir, inout e, inout b, called, x)
+        conditional(condition, then_branch, else_branch, cleanup) => {
+            // The names the condition's binding tests bound are released
+            // after the then-branch, and before the else-branch for those
+            // bound before the condition turned out false.
             lower_expression(ir, inout e, inout b, condition)
             truthy(inout b)
             let _ = open(inout b, 0x04, i64())
             lower_expression(ir, inout e, inout b, then_branch)
-            branch_value(ir, inout b, x.ty, then_branch.ty)
+            branch_value(ir, inout e, inout b, x.ty, then_branch)
+            release_scope_after(ir, inout e, inout b, cleanup)
             else_(inout b.code)
+            release_scope(ir, inout e, inout b, cleanup)
             if else_branch is some(otherwise) {
                 lower_expression(ir, inout e, inout b, otherwise)
-                branch_value(ir, inout b, x.ty, otherwise.ty)
+                branch_value(ir, inout e, inout b, x.ty, otherwise)
             } else {
                 constant(inout b, 0)
             }
             close(inout b)
         }
         match_(_, _, _) => lower_match(ir, inout e, inout b, x)
-        block(statements, _) => {
+        // A block's value is that of its final expression statement, else
+        // (); the names the block bound are released when it completes.
+        block(statements, cleanup) => {
             let count = length(statements)
             var valued = false
             for index in 0 .. count {
@@ -281,13 +558,14 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
                 if index + 1 == count && statement.kind is expression(_) {
                     let expression(value) = statement.kind else { continue }
                     lower_expression(ir, inout e, inout b, value)
-                    branch_value(ir, inout b, x.ty, value.ty)
+                    branch_value(ir, inout e, inout b, x.ty, value)
                     valued = true
                 } else {
                     lower_statement(ir, inout e, inout b, statement)
                 }
             }
             if !valued { constant(inout b, 0) }
+            release_scope_after(ir, inout e, inout b, cleanup)
         }
         iteration(iteration) => lower_iteration(ir, inout e, inout b, iteration, x.span)
         try_(_, _, _) => not_supported(inout e, inout b, x.span, "try")
@@ -296,19 +574,44 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
     b.depth -= 1
 }
 
-/// A place read: its root, then each projection. Only the projection of a
-/// distinct or refined value to its representation, which is the value
-/// itself, reads a number.
-function lower_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place, span: Span) -> () effects { pure } {
-    match place.root {
-        local(id) => {
-            let slot = local_slot(inout b, id)
-            read_local(inout b, slot)
-        }
-        temporary(value) => lower_expression(ir, inout e, inout b, value)
+/// Reads a place in a local, borrowing the value: the local, then each
+/// projection. Only the projection of a distinct or refined value to its
+/// representation, which is the value itself, is supported.
+function read_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place) -> () effects { pure } {
+    if place.root is local(id) {
+        let slot = local_slot(ir, inout e, inout b, id)
+        read_local(inout b, slot)
     }
     for projection in place.projections {
         if !(projection.kind is value) { not_supported(inout e, inout b, projection.span, "a field or element") }
+    }
+}
+
+/// Reads a place as an owned value: one more reference to what it holds. A
+/// temporary root that is counted is held while the place is read, and
+/// dropped after.
+function lower_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place, x: IrExpr) -> () effects { pure } {
+    let counted_value = expression_counted(ir, inout e, b, x)
+    match place.root {
+        local(_) => {
+            read_place(ir, inout e, inout b, place)
+            if counted_value { retain_value(ir, inout e, inout b) }
+        }
+        temporary(value) => {
+            lower_expression(ir, inout e, inout b, value)
+            let held = expression_counted(ir, inout e, b, value)
+            let root = if held { hold(inout b) } else { stash(inout b) }
+            read_local(inout b, root)
+            for projection in place.projections {
+                if !(projection.kind is value) { not_supported(inout e, inout b, projection.span, "a field or element") }
+            }
+            if counted_value { retain_value(ir, inout e, inout b) }
+            if held {
+                let kept = stash(inout b)
+                drop_local(ir, inout e, inout b, root)
+                read_local(inout b, kept)
+            }
+        }
     }
 }
 
@@ -346,17 +649,38 @@ function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () 
         return
     }
     let operand_type = concrete_type(ir, inout e, b, left.ty, span)
-    if !scalar(ir, inout e, operand_type) {
-        not_supported(inout e, inout b, span, "this operator on values that are not numbers")
+    let equality = operator == Kind.equal_equal || operator == Kind.bang_equal
+    let text_equality = equality && text_based(ir, inout e, operand_type)
+    let text_operands = !equality && e.types[operand_type] is text
+    if !scalar(ir, inout e, operand_type) && !text_equality && !text_operands {
+        not_supported(inout e, inout b, span, "this operator on values that are not numbers or texts")
         return
     }
-    lower_expression(ir, inout e, inout b, left)
-    lower_expression(ir, inout e, inout b, right)
-    if arithmetic(operator) is some(wanted) {
+    let left_held = lower_borrowed(ir, inout e, inout b, left, x)
+    let right_held = lower_borrowed(ir, inout e, inout b, right, x)
+    if text_equality {
+        call(inout b.code, routine(ir, inout e, Routine.text_equal))
+        if operator == Kind.bang_equal { i32_eqz(inout b.code) }
+        i64_extend_i32_u(inout b.code)
+    } else if text_operands {
+        if operator == Kind.plus {
+            call(inout b.code, routine(ir, inout e, Routine.text_concat))
+        } else {
+            call(inout b.code, routine(ir, inout e, Routine.text_compare))
+            constant(inout b, 0)
+            lower_comparison(ir, inout e, inout b, operator, span)
+        }
+    } else if arithmetic(operator) is some(wanted) {
         span_operands(inout b, span)
         call(inout b.code, routine(ir, inout e, wanted))
-        return
+    } else {
+        lower_comparison(ir, inout e, inout b, operator, span)
     }
+    drop_borrowed_after(ir, inout e, inout b, [left_held, right_held])
+}
+
+/// Compares the two Int64 values on the stack, as a Bone Bool.
+function lower_comparison(ir: Ir, e: inout Emitter, b: inout Body, operator: Kind, span: Span) -> () effects { pure } {
     match operator {
         less => i64_lt_s(inout b.code)
         less_equal => i64_le_s(inout b.code)
@@ -375,8 +699,10 @@ function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () 
 // Calls.
 
 /// A call. One that can fail (its row has `fails<E>`, or is open) is not
-/// supported yet.
-function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, ty: Int64, span: Span) -> () effects { pure } {
+/// supported yet. Arguments are borrowed for the call (see lower_borrowed);
+/// what was held for them is dropped once it returns.
+function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: IrExpr) -> () effects { pure } {
+    let span = x.span
     var may_fail = called.effect_parameter >= 0
     for effect in called.effects_ {
         if effect.error >= 0 { may_fail = true }
@@ -393,9 +719,10 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, ty: I
                 return
             }
             let saved = begin_call(ir, inout e, inout b, called.callable, span)
-            lower_arguments(ir, inout e, inout b, called, 0, span)
+            let held = lower_arguments(ir, inout e, inout b, called, 0, x)
             let target = callee_function(ir, inout e, b, called, span)
             call_body(ir, inout e, inout b, target, saved, span)
+            drop_borrowed_after(ir, inout e, inout b, held)
         }
         method => {
             var method = -1
@@ -414,33 +741,38 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, ty: I
                 return
             }
             let saved = begin_call(ir, inout e, inout b, method, span)
-            if called.receiver is some(receiver) { lower_expression(ir, inout e, inout b, receiver) }
-            lower_arguments(ir, inout e, inout b, called, 1, span)
+            var held: List<Int64> = []
+            if called.receiver is some(receiver) { held += [lower_borrowed(ir, inout e, inout b, receiver, x)] }
+            held += lower_arguments(ir, inout e, inout b, called, 1, x)
             let target = body_function(ir, inout e, method)
             call_body(ir, inout e, inout b, target, saved, span)
+            drop_borrowed_after(ir, inout e, inout b, held)
         }
         distinct_constructor => {
             for operand in called.operands { lower_expression(ir, inout e, inout b, operand.value) }
-            refined_value(ir, inout e, inout b, called.definition, span)
+            refined_value(ir, inout e, inout b, called.definition, x)
         }
         enum_constructor => not_supported(inout e, inout b, span, "an enum value")
         callback => not_supported(inout e, inout b, span, "a call of a function value")
-        capability_ => not_supported(inout e, inout b, span, "a capability operation")
+        capability_ => lower_operation_call(ir, inout e, inout b, called, x)
     }
 }
 
-/// The operands of a call, in order, onto the stack. An `inout` one, which
-/// is passed in a cell of linear memory, is not supported yet.
-function lower_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, leading: Int64, span: Span) -> () effects { pure } {
+/// The operands of a call, in order, onto the stack, each borrowed for the
+/// call; what was held for each, or -1. An `inout` one, which is passed in a
+/// cell of linear memory, is not supported yet.
+function lower_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, leading: Int64, scope: IrExpr) -> List<Int64> effects { pure } {
     let count = leading + length(called.operands)
     if count > b.operands { b.operands = count }
+    var held: List<Int64> = []
     for operand in called.operands {
         if operand.mode == Mode.exclusive {
-            not_supported(inout e, inout b, span, "an inout argument")
-            return
+            not_supported(inout e, inout b, scope.span, "an inout argument")
+            return held
         }
-        lower_expression(ir, inout e, inout b, operand.value)
+        held += [lower_borrowed(ir, inout e, inout b, operand.value, scope)]
     }
+    return held
 }
 
 /// Whether a callable is the prelude's (`bone_ir_callable_in_prelude`).
@@ -466,6 +798,15 @@ function begin_call(ir: Ir, e: inout Emitter, b: inout Body, callee: Int64, span
     return saved
 }
 
+/// Restores the call span begin_call saved.
+function end_call(e: inout Emitter, b: inout Body, saved: Int64) -> () effects { pure } {
+    if saved >= 0 {
+        let call_span = call_span_global(inout e)
+        read_local(inout b, saved)
+        global_set(inout b.code, call_span)
+    }
+}
+
 /// Calls a body unit the way the interpreter invokes a callable: the
 /// arguments, already on the stack, then the depth check at the call's
 /// span, then the body; then restores the call span begin_call saved.
@@ -473,11 +814,30 @@ function call_body(ir: Ir, e: inout Emitter, b: inout Body, target: Int64, saved
     span_operands(inout b, span)
     call(inout b.code, routine(ir, inout e, Routine.enter))
     call(inout b.code, target)
-    if saved >= 0 {
-        let call_span = call_span_global(inout e)
-        read_local(inout b, saved)
-        global_set(inout b.code, call_span)
+    end_call(inout e, inout b, saved)
+}
+
+/// `receiver.operation(operands)`: straight to the operation's dispatch
+/// unit, with the receiver and the arguments borrowed, then the call's
+/// span, with which the unit makes the depth check itself.
+function lower_operation_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: IrExpr) -> () effects { pure } {
+    let operation(receiver, callable) = called.callee.kind else {
+        not_supported(inout e, inout b, x.span, "a call of a function value")
+        return
     }
+    if callable != called.callable {
+        not_supported(inout e, inout b, x.span, "a call of a function value")
+        return
+    }
+    let count = 3 + length(called.operands)
+    if count > b.operands { b.operands = count }
+    let saved = begin_call(ir, inout e, inout b, called.callable, x.span)
+    var held = [lower_borrowed(ir, inout e, inout b, receiver, x)]
+    held += lower_arguments(ir, inout e, inout b, called, 1, x)
+    span_operands(inout b, x.span)
+    call(inout b.code, operation_function(ir, inout e, called.callable))
+    end_call(inout e, inout b, saved)
+    drop_borrowed_after(ir, inout e, inout b, held)
 }
 
 /// The implementation method a piece of call-site evidence selects;
@@ -536,18 +896,18 @@ function refinement_obligations(ir: Ir, definition: Int64) -> List<Int64> effect
 }
 
 /// A distinct or refined value is its underlying value, on the stack. Making
-/// a refined one first checks the type's predicate on it: a line that does
-/// not hold is a failure at that line.
-function refined_value(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, span: Span) -> () effects { pure } {
+/// a refined one first checks the type's predicate on it, which is held
+/// meanwhile: a line that does not hold is a failure at that line.
+function refined_value(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, x: IrExpr) -> () effects { pure } {
     let declared = ir.definitions[definition]
     if declared.kind != DefinitionKind.refined_ { return }
     if length(declared.generics) != 0 {
-        not_supported(inout e, inout b, span, "a generic refined type")
+        not_supported(inout e, inout b, x.span, "a generic refined type")
         return
     }
-    let value = new_local(inout b)
+    let held = expression_counted(ir, inout e, b, x)
+    let value = if held { hold(inout b) } else { stash(inout b) }
     let found = new_local(inout b)
-    write_local(inout b, value)
     read_local(inout b, value)
     call(inout b.code, refinement_function(ir, inout e, definition))
     write_local(inout b, found)
@@ -561,7 +921,7 @@ function refined_value(ir: Ir, e: inout Emitter, b: inout Body, definition: Int6
         fail_here(ir, inout e, inout b, code_refinement_violation(), predicate.span, "refined type predicate was not satisfied")
         close(inout b)
     }
-    read_local(inout b, value)
+    if held { take(inout b, value) } else { read_local(inout b, value) }
 }
 
 // match.
@@ -588,6 +948,13 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
             i64_ne(inout b.code)
             branch_if(inout b, miss)
         }
+        text(value) => {
+            read_local(inout b, subject)
+            constant(inout b, static_text(inout e, value))
+            call(inout b.code, routine(ir, inout e, Routine.text_equal))
+            i32_eqz(inout b.code)
+            branch_if(inout b, miss)
+        }
         range(children) => {
             if length(children) == 2 && children[0].pattern.kind is integer(low) && children[1].pattern.kind is integer(high) {
                 read_local(inout b, subject)
@@ -610,7 +977,7 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
                 let next = open_block(inout b, empty())
                 var bound: List<(Int64, Int64)> = []
                 lower_pattern(ir, inout e, inout b, child.pattern, subject, next, inout bound)
-                bind_all(inout b, bound)
+                bind_all(ir, inout e, inout b, bound)
                 branch(inout b, matched)
                 close(inout b)
             }
@@ -621,39 +988,52 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
     }
 }
 
-function bind_all(b: inout Body, bindings: List<(Int64, Int64)>) -> () effects { pure } {
+/// Binds each name a pattern found; a name that owns its value holds a
+/// reference of its own.
+function bind_all(ir: Ir, e: inout Emitter, b: inout Body, bindings: List<(Int64, Int64)>) -> () effects { pure } {
     for (subject, local) in bindings {
-        let slot = local_slot(inout b, local)
         read_local(inout b, subject)
-        write_local(inout b, slot)
+        if local_owned(ir, inout e, b, local) { retain_value(ir, inout e, inout b) }
+        bind(ir, inout e, inout b, local)
     }
 }
 
 /// Arms are tried in order: pattern, then bindings, then guard. A false
-/// guard falls through to the next arm; no arm at all is a failure.
+/// guard gives the names back and falls through to the next arm; no arm at
+/// all is a failure. The scrutinee is borrowed; held, it is dropped before
+/// the body of the arm that matches.
 function lower_match(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
     let match_(scrutinee, arms, _) = x.kind else { return }
     let ty = x.ty
     let span = x.span
     let done = open_block(inout b, i64())
-    lower_expression(ir, inout e, inout b, scrutinee)
+    let held = lower_borrowed(ir, inout e, inout b, scrutinee, x)
     let subject = new_local(inout b)
     write_local(inout b, subject)
     for arm in arms {
         let miss = open_block(inout b, empty())
         var bindings: List<(Int64, Int64)> = []
         lower_pattern(ir, inout e, inout b, arm.pattern, subject, miss, inout bindings)
-        bind_all(inout b, bindings)
+        bind_all(ir, inout e, inout b, bindings)
         if arm.guard is some(guard) {
             lower_expression(ir, inout e, inout b, guard)
             falsy(inout b)
-            branch_if(inout b, miss)
+            let _ = open(inout b, 0x04, empty())
+            release_scope(ir, inout e, inout b, arm.cleanup)
+            branch(inout b, miss)
+            close(inout b)
+            // The names are bound again for the body.
+            relive_scope(ir, inout e, inout b, arm.cleanup)
         }
+        if held >= 0 { drop_local(ir, inout e, inout b, held) }
         lower_expression(ir, inout e, inout b, arm.body)
-        branch_value(ir, inout b, ty, arm.body.ty)
+        branch_value(ir, inout e, inout b, ty, arm.body)
+        release_scope_after(ir, inout e, inout b, arm.cleanup)
         branch(inout b, done)
         close(inout b)
+        if held >= 0 { make_live(inout b, held) }
     }
+    if held >= 0 { make_dead(inout b, held) }
     fail_here(ir, inout e, inout b, code_no_match(), span, "match has no runtime arm")
     close(inout b)
 }
@@ -681,6 +1061,7 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
     write_local(inout b, position)
     constant(inout b, if iteration.kind == Iterating.all { 1 } else { 0 })
     write_local(inout b, result)
+    let mark = length(b.live)
     let finished = open_block(inout b, empty())
     let top = open(inout b, 0x03, empty())
     read_local(inout b, position)
@@ -691,12 +1072,12 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
     write_local(inout b, element)
     var bindings: List<(Int64, Int64)> = []
     lower_pattern(ir, inout e, inout b, iteration.pattern, element, finished, inout bindings)
-    bind_all(inout b, bindings)
+    bind_all(ir, inout e, inout b, bindings)
     let outer_loops = b.loops
     if iteration.kind == Iterating.for_ {
         // `continue` leaves the body's block and goes on to the next element.
         let next = open_block(inout b, empty())
-        b.loops += [(finished, next)]
+        b.loops += [Enclosing { stop = finished, next, live = mark }]
         lower_expression(ir, inout e, inout b, iteration.body)
         drop(inout b.code)
         close(inout b)
@@ -720,17 +1101,21 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
                 write_local(inout b, result)
             }
             _ => {
+                // The first element that decides the answer ends the iteration.
                 read_local(inout b, value)
                 if iteration.kind == Iterating.any { truthy(inout b) } else { falsy(inout b) }
                 let _ = open(inout b, 0x04, empty())
                 constant(inout b, if iteration.kind == Iterating.any { 1 } else { 0 })
                 write_local(inout b, result)
+                clear_live(ir, inout e, inout b, mark)
                 branch(inout b, finished)
                 close(inout b)
             }
         }
     }
     b.loops = outer_loops
+    // The element's names are bound afresh for the next one.
+    release_scope(ir, inout e, inout b, iteration.cleanup)
     read_local(inout b, position)
     constant(inout b, 1)
     i64_add(inout b.code)
@@ -750,32 +1135,31 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
                 lower_let_pattern(ir, inout e, inout b, statement)
             } else {
                 lower_expression(ir, inout e, inout b, value)
-                let slot = local_slot(inout b, local)
-                write_local(inout b, slot)
+                bind(ir, inout e, inout b, local)
             }
         }
         assignment(target, operator, value) => lower_assignment(ir, inout e, inout b, target, operator, value, statement.span)
+        // What the function holds is released at its exit.
         return_(value) => {
             lower_expression(ir, inout e, inout b, value)
             let label = b.return_label
             branch(inout b, label)
         }
-        expression(value) => {
-            lower_expression(ir, inout e, inout b, value)
-            drop(inout b.code)
-        }
+        expression(value) => discard(ir, inout e, inout b, value)
         for_(iteration) => {
             lower_expression(ir, inout e, inout b, iteration)
             drop(inout b.code)
         }
         loop_(_, _) | while_(_, _, _, _) => lower_loop(ir, inout e, inout b, statement)
+        // What the loop's body has live is dropped on the way out.
         break_ | continue_ => {
             let count = length(b.loops)
             if count == 0 {
                 internal_error(inout e, inout b.code, "break or continue outside a loop")
             } else {
-                let (stop, next) = b.loops[count - 1]
-                branch(inout b, if statement.kind is break_ { stop } else { next })
+                let enclosing = b.loops[count - 1]
+                clear_live(ir, inout e, inout b, enclosing.live)
+                branch(inout b, if statement.kind is break_ { enclosing.stop } else { enclosing.next })
             }
         }
         panic_(message) => {
@@ -791,8 +1175,7 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
             lower_expression(ir, inout e, inout b, condition)
             falsy(inout b)
             let _ = open(inout b, 0x04, empty())
-            lower_expression(ir, inout e, inout b, else_block)
-            drop(inout b.code)
+            discard(ir, inout e, inout b, else_block)
             fail_here(ir, inout e, inout b, code_require_fallback_returned(), statement.span,
                 "require fallback returned a value instead of terminating")
             close(inout b)
@@ -801,8 +1184,26 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
     }
 }
 
+/// Stores the owned value on the stack in a local's slot; what the slot
+/// held before is released after.
+function assign_slot(ir: Ir, e: inout Emitter, b: inout Body, slot: Int64, counted_value: Bool) -> () effects { pure } {
+    if !counted_value {
+        write_local(inout b, slot)
+        return
+    }
+    let computed = stash(inout b)
+    let old = new_local(inout b)
+    read_local(inout b, slot)
+    write_local(inout b, old)
+    read_local(inout b, computed)
+    write_local(inout b, slot)
+    read_local(inout b, old)
+    release_value(ir, inout e, inout b)
+}
+
 /// `place = value` and `place op= value` for a place in a local; a compound
-/// assignment reads the place before the right-hand side runs.
+/// assignment reads the place before the right-hand side runs, but for `+=`
+/// on a text, which appends.
 function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExpr, operator: Kind, value: IrExpr, span: Span) -> () effects { pure } {
     let place(place) = target.kind else {
         internal_error(inout e, inout b.code, "an assignment to what is not a place")
@@ -813,8 +1214,8 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExp
         return
     }
     let ty = concrete_type(ir, inout e, b, target.ty, span)
-    if !scalar(ir, inout e, ty) {
-        not_supported(inout e, inout b, span, "assignment of a value that is not an Int64, a Bool or ()")
+    if !supported_type(ir, inout e, ty) {
+        not_supported(inout e, inout b, span, "assignment of a value that is not an Int64, a Bool, (), a Text or a capability")
         return
     }
     for projection in place.projections {
@@ -823,14 +1224,19 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExp
             return
         }
     }
-    let slot = local_slot(inout b, local)
+    let slot = local_slot(ir, inout e, inout b, local)
+    let counted_value = counted(ir, inout e, ty)
     if operator == Kind.equal {
         lower_expression(ir, inout e, inout b, value)
-        write_local(inout b, slot)
+        assign_slot(ir, inout e, inout b, slot, counted_value)
         return
     }
     let some(wanted) = arithmetic(operator) else {
         not_supported(inout e, inout b, span, "this assignment operator")
+        return
+    }
+    if operator == Kind.plus_equal && e.types[ty] is text {
+        lower_extend(ir, inout e, inout b, local, slot, value)
         return
     }
     read_local(inout b, slot)
@@ -840,9 +1246,39 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExp
     write_local(inout b, slot)
 }
 
-/// A destructuring `let`: the value is evaluated once and matched against
-/// the pattern, whose names are bound once every test has passed. A miss
-/// runs the else block, which leaves.
+/// `text += more` on a local: the old text followed by more's bytes. When
+/// the right-hand side can assign to the local, the text is read first and
+/// kept, and the result is a new text. Otherwise the right-hand side is
+/// evaluated first, and the text is extended in place when the local holds
+/// it alone and its block has room, so building a text piece by piece
+/// copies each piece a bounded number of times.
+function lower_extend(ir: Ir, e: inout Emitter, b: inout Body, local: Int64, slot: Int64, value: IrExpr) -> () effects { pure } {
+    if assigns(value, local) {
+        read_local(inout b, slot)
+        retain_value(ir, inout e, inout b)
+        let current = hold(inout b)
+        lower_expression(ir, inout e, inout b, value)
+        let more = hold(inout b)
+        read_local(inout b, current)
+        read_local(inout b, more)
+        call(inout b.code, routine(ir, inout e, Routine.text_concat))
+        assign_slot(ir, inout e, inout b, slot, true)
+        drop_local(ir, inout e, inout b, more)
+        drop_local(ir, inout e, inout b, current)
+        return
+    }
+    let held = lower_borrowed(ir, inout e, inout b, value, value)
+    let more = stash(inout b)
+    read_local(inout b, slot)
+    read_local(inout b, more)
+    call(inout b.code, routine(ir, inout e, Routine.text_append))
+    write_local(inout b, slot)
+    drop_borrowed(ir, inout e, inout b, held)
+}
+
+/// A destructuring `let`: the value is evaluated once, borrowed, and matched
+/// against the pattern, whose names are bound once every test has passed.
+/// A miss runs the else block, which leaves.
 function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatement) -> () effects { pure } {
     let let_(_, value, destructured, _, else_block) = statement.kind else { return }
     let some(pattern) = destructured else { return }
@@ -850,17 +1286,17 @@ function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: I
     let done = open_block(inout b, empty())
     let miss = open_block(inout b, empty())
     let subject = new_local(inout b)
-    lower_expression(ir, inout e, inout b, value)
+    let held = lower_borrowed(ir, inout e, inout b, value, value)
     write_local(inout b, subject)
     var bindings: List<(Int64, Int64)> = []
     lower_pattern(ir, inout e, inout b, pattern, subject, miss, inout bindings)
-    bind_all(inout b, bindings)
+    bind_all(ir, inout e, inout b, bindings)
+    drop_borrowed(ir, inout e, inout b, held)
     branch(inout b, done)
     close(inout b)
-    if else_block is some(otherwise) {
-        lower_expression(ir, inout e, inout b, otherwise)
-        drop(inout b.code)
-    }
+    if held >= 0 { make_live(inout b, held) }
+    if else_block is some(otherwise) { discard(ir, inout e, inout b, otherwise) }
+    if held >= 0 { make_dead(inout b, held) }
     fail_here(ir, inout e, inout b, code_no_match(), span, "let pattern did not match")
     close(inout b)
 }
@@ -870,24 +1306,32 @@ function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: I
 /// that goes round again; the measure each time the body begins, which, when
 /// the body begins again, must have been non-negative the last time and be
 /// smaller now. `previous` holds the measure when the body last began, and
-/// `begun` is 1 once it has.
+/// `begun` is 1 once it has. What the condition's binding tests bound is
+/// released when it is false and after each run of the body.
 function lower_loop(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatement) -> () effects { pure } {
     let previous = new_local(inout b)
     let begun = new_local(inout b)
+    let mark = length(b.live)
     let stop = open_block(inout b, empty())
     constant(inout b, 0)
     write_local(inout b, begun)
     let next = open(inout b, 0x03, empty())
     let outer_loops = b.loops
-    b.loops += [(stop, next)]
+    b.loops += [Enclosing { stop, next, live = mark }]
+    var cleanup: List<Int64> = []
     match statement.kind {
         loop_(_, obligations) => lower_loop_clauses(ir, inout e, inout b, obligations, false, previous, begun)
         // `break` and `continue` in the condition belong to this loop too.
-        while_(condition, _, _, obligations) => {
+        while_(condition, _, released, obligations) => {
+            cleanup = released
             lower_loop_clauses(ir, inout e, inout b, obligations, false, previous, begun)
             lower_expression(ir, inout e, inout b, condition)
             falsy(inout b)
-            branch_if(inout b, stop)
+            let _ = open(inout b, 0x04, empty())
+            release_scope(ir, inout e, inout b, cleanup)
+            branch(inout b, stop)
+            close(inout b)
+            relive_scope(ir, inout e, inout b, cleanup)
         }
         _ => ()
     }
@@ -903,6 +1347,7 @@ function lower_loop(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatem
         _ => constant(inout b, 0)
     }
     drop(inout b.code)
+    release_scope(ir, inout e, inout b, cleanup)
     branch(inout b, next)
     b.loops = outer_loops
     close(inout b)
@@ -1072,17 +1517,17 @@ function inputs(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
 /// A trait method's clauses read the trait method's own parameters: checked
 /// for an implementation method, they read the method's receiver and
 /// parameters by position, wherever those are held at this point.
-function alias_requirement_inputs(ir: Ir, b: inout Body) -> () effects { pure } {
+function alias_requirement_inputs(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let callable = ir.callables[b.unit.callable]
     if callable.requirement < 0 { return }
     let requirement = ir.callables[callable.requirement]
     if callable.receiver >= 0 && requirement.receiver >= 0 {
-        let slot = local_slot(inout b, callable.receiver)
+        let slot = local_slot(ir, inout e, inout b, callable.receiver)
         b.slots[requirement.receiver] = slot
     }
     for index in 0 .. length(callable.parameters) {
         if index >= length(requirement.parameters) { break }
-        let slot = local_slot(inout b, callable.parameters[index])
+        let slot = local_slot(ir, inout e, inout b, callable.parameters[index])
         b.slots[requirement.parameters[index]] = slot
     }
 }
@@ -1098,20 +1543,59 @@ function check_predicate(ir: Ir, e: inout Emitter, b: inout Body, index: Int64, 
     close(inout b)
 }
 
-/// A callable's body with its contracts (`bone_wasm_lower_function`):
-/// requires, then the `old(...)` snapshots, then the measure, then the
-/// body, then ensures, reading the parameters as they were on entry.
-function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+/// requires, then the `old(...)` snapshots the ensures clauses read
+/// (`lower_preconditions`). Whether the callable has a `fails` line, which
+/// is not supported yet.
+function lower_preconditions(ir: Ir, e: inout Emitter, b: inout Body) -> Bool effects { pure } {
     let callable = ir.callables[b.unit.callable]
-    let contracts = callable.contracts
-    var checks_result = false
-    for index in contracts {
+    for index in callable.contracts {
         let clause = ir.obligations[index]
-        if clause.kind == ClauseKind.ensures_ { checks_result = true }
         if clause.kind == ClauseKind.fails_ {
             not_supported(inout e, inout b, clause.span, "a fails clause")
-            return
+            return false
         }
+    }
+    alias_requirement_inputs(ir, inout e, inout b)
+    for index in callable.contracts {
+        if ir.obligations[index].kind == ClauseKind.requires_ {
+            check_predicate(ir, inout e, inout b, index, code_require_violation(), "requires contract was not satisfied")
+        }
+    }
+    for index in callable.contracts {
+        let clause = ir.obligations[index]
+        if clause.kind != ClauseKind.ensures_ { continue }
+        for position in 0 .. length(clause.snapshots) {
+            let operand = clause.snapshots[position].operand
+            lower_expression(ir, inout e, inout b, operand)
+            let slot = if expression_counted(ir, inout e, b, operand) { owned_local(inout b) } else { new_local(inout b) }
+            write_local(inout b, slot)
+            b.snapshots[(index, position)] = slot
+        }
+    }
+    return true
+}
+
+/// ensures, on every normal return, with `result` the value in local result.
+function lower_postconditions(ir: Ir, e: inout Emitter, b: inout Body, result: Int64) -> () effects { pure } {
+    alias_requirement_inputs(ir, inout e, inout b)
+    b.result = result
+    for index in ir.callables[b.unit.callable].contracts {
+        if ir.obligations[index].kind == ClauseKind.ensures_ {
+            check_predicate(ir, inout e, inout b, index, code_ensure_violation(), "ensures contract was not satisfied")
+        }
+    }
+    b.result = -1
+}
+
+/// A callable's body with its contracts (`bone_wasm_lower_function`):
+/// requires, then the `old(...)` snapshots, then the measure, then the
+/// body, then ensures, reading the parameters as they were on entry; then
+/// what the activation holds is released.
+function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let callable = ir.callables[b.unit.callable]
+    var checks_result = false
+    for index in callable.contracts {
+        if ir.obligations[index].kind == ClauseKind.ensures_ { checks_result = true }
     }
     for local in inputs(ir, b.unit.callable) {
         if ir.locals[local].mode == Mode.exclusive || (local == callable.receiver && callable.receiver_mode == Mode.exclusive) {
@@ -1132,23 +1616,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
             entry_values += [kept]
         }
     }
-
-    alias_requirement_inputs(ir, inout b)
-    for index in contracts {
-        if ir.obligations[index].kind == ClauseKind.requires_ {
-            check_predicate(ir, inout e, inout b, index, code_require_violation(), "requires contract was not satisfied")
-        }
-    }
-    for index in contracts {
-        let clause = ir.obligations[index]
-        if clause.kind != ClauseKind.ensures_ { continue }
-        for position in 0 .. length(clause.snapshots) {
-            let slot = new_local(inout b)
-            lower_expression(ir, inout e, inout b, clause.snapshots[position].operand)
-            write_local(inout b, slot)
-            b.snapshots[(index, position)] = slot
-        }
-    }
+    if !lower_preconditions(ir, inout e, inout b) { return }
     let measured = recursive && check_recursion_measure(ir, inout e, inout b, caller, callable.cycle)
 
     let result = new_local(inout b)
@@ -1170,13 +1638,9 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     }
 
     for index in 0 .. length(entry_values) { b.slots[parameters[index]] = entry_values[index] }
-    alias_requirement_inputs(ir, inout b)
-    b.result = result
-    for index in contracts {
-        if ir.obligations[index].kind == ClauseKind.ensures_ {
-            check_predicate(ir, inout e, inout b, index, code_ensure_violation(), "ensures contract was not satisfied")
-        }
-    }
+    lower_postconditions(ir, inout e, inout b, result)
+    // Every exit releases what the activation holds.
+    release_owned(ir, inout e, inout b)
     // Leave the call depth this function's caller entered.
     let depth = depth_global(inout e)
     global_get(inout b.code, depth)
@@ -1188,12 +1652,31 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
 }
 
 /// An intrinsic's body, which is the compiler's: the operations on Int64
-/// bits. The others work on texts and collections.
+/// bits and the text operations this part of the back end compiles.
 function lower_intrinsic(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let callable = ir.callables[b.unit.callable]
     let first = if callable.receiver >= 0 { 1 } else { 0 }
     let intrinsic = ir.definitions[callable.owner].intrinsic
+    let wanted = match intrinsic {
+        text_length => Option.some(Routine.text_length)
+        int_to_text => Option.some(Routine.int_to_text)
+        text_is_boundary => Option.some(Routine.is_boundary)
+        text_matches_at => Option.some(Routine.matches_at)
+        text_slice => Option.some(Routine.slice)
+        _ => Option.none
+    }
+    if wanted is some(text_routine) {
+        for index in 0 .. length(callable.parameters) { read_local(inout b, first + index) }
+        call(inout b.code, routine(ir, inout e, text_routine))
+        return
+    }
     read_local(inout b, first)
+    if intrinsic == Intrinsic.text_byte_length {
+        // The length slot of the text.
+        i32_wrap_i64(inout b.code)
+        i64_load(inout b.code, 0)
+        return
+    }
     if intrinsic == Intrinsic.int_bit_not {
         constant(inout b, -1)
         i64_xor(inout b.code)
@@ -1229,6 +1712,174 @@ function lower_refinement(ir: Ir, e: inout Emitter, b: inout Body, definition: I
     }
     constant(inout b, 0)
     close(inout b)
+    if length(b.owned) != 0 {
+        let kept = stash(inout b)
+        release_owned(ir, inout e, inout b)
+        read_local(inout b, kept)
+    }
+}
+
+// Dispatch units.
+
+/// The span of the call a dispatch unit serves, as the two i32 its
+/// routines take.
+function span_parameters(b: inout Body) -> () effects { pure } {
+    local_get(inout b.code, b.span_parameter)
+    local_get(inout b.code, b.span_parameter + 1)
+}
+
+/// Dispatch of a capability operation, as the interpreter's
+/// invoke_operation() does it (`bone_wasm_lower_operation`). An interface's
+/// operation runs the operation of the capability the receiver is, or calls
+/// the host's import when the host supplied the receiver; any other
+/// operation's body runs as an ordinary call.
+function lower_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let operation = b.unit.callable
+    let callable = ir.callables[operation]
+    let count = length(callable.parameters)
+    if callable.body is none {
+        for index in 0 .. length(ir.callables) {
+            let implementing = ir.callables[index]
+            if implementing.kind != CallableKind.capability_ || implementing.requirement != operation { continue }
+            read_local(inout b, 0)
+            i32_wrap_i64(inout b.code)
+            i64_load(inout b.code, 0)
+            constant(inout b, implementing.owner)
+            i64_eq(inout b.code)
+            let _ = open(inout b, 0x04, empty())
+            for parameter in 0 .. 1 + count { read_local(inout b, parameter) }
+            span_parameters(inout b)
+            call(inout b.code, operation_function(ir, inout e, index))
+            return_(inout b.code)
+            close(inout b)
+        }
+    }
+    // An operation with a body binds its own frame: the capability a
+    // derived capability's operation wraps, borrowed from the receiver.
+    if callable.capability_source >= 0 {
+        read_local(inout b, 0)
+        i32_wrap_i64(inout b.code)
+        i64_load(inout b.code, 8)
+        let slot = local_slot(ir, inout e, inout b, callable.capability_source)
+        write_local(inout b, slot)
+    }
+    if callable.body is none {
+        if host_supplies(ir, callable.owner) {
+            lower_host_operation(ir, inout e, inout b)
+        } else {
+            unreachable_(inout b.code)
+        }
+        return
+    }
+    if callable.receiver < 0 {
+        not_supported(inout e, inout b, callable.span, "an operation without a receiver")
+        return
+    }
+    for parameter in 0 .. 1 + count { read_local(inout b, parameter) }
+    span_parameters(inout b)
+    call(inout b.code, routine(ir, inout e, Routine.enter))
+    call(inout b.code, body_function(ir, inout e, operation))
+}
+
+/// Whether the entry point takes a capability of this definition.
+function entry_takes(ir: Ir, granted_by: Int64) -> Bool effects { pure } {
+    for definition in ir.definitions {
+        if !definition.entry || definition.callable < 0 { continue }
+        for local in ir.callables[definition.callable].parameters {
+            if ir.types[ir.locals[local].ty] is nominal(granted, _) {
+                if granted == granted_by { return true }
+            }
+        }
+    }
+    return false
+}
+
+/// The capability a host operation mints, a result that derives from Self,
+/// or -1 when it returns data.
+function minted_capability(ir: Ir, callable: Int64) -> Int64 effects { pure } {
+    let entry = ir.callables[callable]
+    if entry.body is some(_) || !(entry.result_authority is receiver) { return -1 }
+    if ir.types[entry.result] is nominal(definition, _) {
+        if ir.definitions[definition].kind == DefinitionKind.capability_ { return definition }
+    }
+    return -1
+}
+
+/// Whether the host supplies capabilities of this definition: the entry
+/// point takes one, or an operation of a capability the host supplies mints
+/// one. Capabilities come into a program only there.
+function host_supplies(ir: Ir, granted_by: Int64) -> Bool effects { pure } {
+    var supplied: Map<Int64, ()> = [:]
+    for index in 0 .. length(ir.definitions) {
+        if ir.definitions[index].kind == DefinitionKind.capability_ && entry_takes(ir, index) { supplied[index] = () }
+    }
+    var grew = true
+    while grew decreases { length(ir.definitions) - length(supplied) } {
+        grew = false
+        for index in 0 .. length(ir.callables) {
+            let callable = ir.callables[index]
+            let minted = minted_capability(ir, index)
+            if callable.kind != CallableKind.capability_ || minted < 0 { continue }
+            if get(supplied, callable.owner) is none || get(supplied, minted) is some(_) { continue }
+            supplied[minted] = ()
+            grew = true
+        }
+        if length(supplied) >= length(ir.definitions) { break }
+    }
+    return get(supplied, granted_by) is some(_)
+}
+
+/// An operation the host serves: its `requires`, then the call of the
+/// import with the host's handle, the payload of the receiver, and the
+/// arguments, then its `ensures`. Before the call the span of the call goes
+/// into the failure globals, since a failing host call has no code of its
+/// own to say where it was made.
+function lower_host_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let operation = b.unit.callable
+    let callable = ir.callables[operation]
+    for local in callable.parameters {
+        if ir.locals[local].mode == Mode.exclusive {
+            i32_const(inout b.code, code_unbound_operation())
+            span_parameters(inout b)
+            i64_const(inout b.code, static_text(inout e, "bodyless capability operations do not support inout writeback"))
+            call(inout b.code, routine(ir, inout e, Routine.fail_))
+            unreachable_(inout b.code)
+            return
+        }
+    }
+    for effect in callable.effects_ {
+        if effect.error >= 0 {
+            not_supported(inout e, inout b, callable.span, "a host operation that can fail")
+            return
+        }
+    }
+    if minted_capability(ir, operation) >= 0 {
+        not_supported(inout e, inout b, callable.span, "a host operation that returns a capability")
+        return
+    }
+    if !lower_preconditions(ir, inout e, inout b) { return }
+    local_get(inout b.code, b.span_parameter)
+    global_set(inout b.code, failure_start_global(inout e))
+    local_get(inout b.code, b.span_parameter + 1)
+    global_set(inout b.code, failure_end_global(inout e))
+    let name = ir.definitions[callable.owner].name + "." + callable.name
+    if get(e.import_ids, name) is none {
+        for imported in e.imports {
+            if imported.name == name {
+                not_supported(inout e, inout b, callable.span, "two host capabilities with the same name and operation")
+            }
+        }
+    }
+    read_local(inout b, 0)
+    i32_wrap_i64(inout b.code)
+    i64_load(inout b.code, 8)
+    for index in 0 .. length(callable.parameters) { read_local(inout b, 1 + index) }
+    let type_index = values_type(inout e, 1 + length(callable.parameters))
+    call(inout b.code, import_function(inout e, name, type_index))
+    let result = stash(inout b)
+    lower_postconditions(ir, inout e, inout b, result)
+    release_owned(ir, inout e, inout b)
+    read_local(inout b, result)
 }
 
 /// Writes the function of the unit at index (`emit_unit`), and accounts
@@ -1237,11 +1888,19 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
     let unit = e.units[index]
     let target = e.unit_functions[index]
     let refinement = unit.kind == UnitKind.refinement
+    let dispatch = unit.kind == UnitKind.operation
     var parameters = 1
     var env = no_env()
+    var span_parameter = -1
     if !refinement {
         let callable = ir.callables[unit.callable]
         parameters = length(inputs(ir, unit.callable))
+        if dispatch {
+            // A dispatch unit always has a leading receiver slot and a
+            // trailing span.
+            parameters = 1 + length(callable.parameters) + 2
+            span_parameter = parameters - 2
+        }
         env = Env { generics = callable.generics, arguments = unit.arguments, self_type = -1 }
         if callable.kind == CallableKind.method && ir.definitions[callable.owner].kind == DefinitionKind.implementation_ {
             env.self_type = concrete(ir, inout e, no_env(), ir.definitions[callable.owner].target, callable.span)
@@ -1255,6 +1914,8 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         next_label = 0,
         slots = [:],
         snapshots = [:],
+        owned = [],
+        live = [],
         obligation = -1,
         result = -1,
         self_value = -1,
@@ -1262,12 +1923,18 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         unit,
         env,
         return_label = -1,
+        span_parameter,
         depth = 0,
         deepest = 0,
         operands = 0,
     }
     if refinement {
         lower_refinement(ir, inout e, inout b, unit.callable)
+    } else if dispatch {
+        let callable = ir.callables[unit.callable]
+        if callable.receiver >= 0 { b.slots[callable.receiver] = 0 }
+        for position in 0 .. length(callable.parameters) { b.slots[callable.parameters[position]] = 1 + position }
+        lower_operation(ir, inout e, inout b)
     } else {
         let parameter_locals = inputs(ir, unit.callable)
         for position in 0 .. length(parameter_locals) { b.slots[parameter_locals[position]] = position }

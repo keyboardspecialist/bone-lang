@@ -48,6 +48,7 @@ use wasm_encode.{
 
 // The codes a module reports a runtime failure with (`bone_failure_code`).
 
+public function code_unbound_operation() -> Int64 effects { pure } { return 5 }
 public function code_integer_overflow() -> Int64 effects { pure } { return 7 }
 public function code_division_by_zero() -> Int64 effects { pure } { return 8 }
 public function code_call_depth_limit() -> Int64 effects { pure } { return 10 }
@@ -80,9 +81,9 @@ function unit_limit() -> Int64 effects { pure } { return 1000000 }
 function memory_page_limit() -> Int64 effects { pure } { return 65536 }
 
 /// What a unit of the module is (`BoneWasmUnitKind`): a callable's body,
-/// or the check of a refined type's predicate, whose definition stands in
-/// `callable`.
-public enum UnitKind { body, refinement }
+/// the dispatch of a capability operation, or the check of a refined type's
+/// predicate, whose definition stands in `callable`.
+public enum UnitKind { body, operation, refinement }
 
 /// A trait method a generic unit calls, resolved when the unit is
 /// requested: the method that the requirement resolves to for the type
@@ -164,6 +165,10 @@ public record Emitter {
     /// Whether some unit is a refinement check, which runs on top of the
     /// frame of the unit that calls it without a level of call depth.
     checks_refinements: Bool,
+    /// Whether some unit is the dispatch of an operation, which a call
+    /// passes through, with the implementing operation's, on its way to a
+    /// body.
+    dispatches: Bool,
     unsupported: List<Unsupported>,
     /// What went wrong in the back end itself.
     internal: List<Text>,
@@ -325,7 +330,14 @@ public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 eff
         let callable = ir.callables[unit.callable]
         count = length(callable.parameters) + if callable.receiver >= 0 { 1 } else { 0 }
     }
-    let type_index = values_type(inout e, count)
+    var type_index = values_type(inout e, count)
+    if unit.kind == UnitKind.operation {
+        // The receiver, the operation's parameters, then the call's span.
+        e.dispatches = true
+        var parameters: List<Int64> = []
+        for _ in 0 .. 1 + length(ir.callables[unit.callable].parameters) { parameters += [i64()] }
+        type_index = function_type(inout e, parameters + [i32(), i32()], [i64()])
+    }
     let target = reserve_function(inout e, type_index)
     e.unit_ids[unit] = length(e.units)
     e.units += [unit]
@@ -336,6 +348,12 @@ public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 eff
 /// The body unit of a callable that is not generic.
 public function body_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure } {
     return unit_function(ir, inout e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] })
+}
+
+/// The dispatch unit of a capability operation: (receiver, arguments...,
+/// span start, span end) -> the operation's result.
+public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure } {
+    return unit_function(ir, inout e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] })
 }
 
 /// The check of a refined type's predicate: (value) -> 0 when every line of
@@ -455,6 +473,50 @@ public function scalar(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pu
     return false
 }
 
+/// The concrete type a value of the concrete type is held as: the type
+/// itself, or what a distinct or refined type is over, all the way down.
+public function underlying(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    var current = ty
+    for _ in 0 .. type_depth() {
+        let next = representation(ir, inout e, current)
+        if next < 0 { return current }
+        current = next
+    }
+    return current
+}
+
+/// Whether a value of the concrete type is a Text, or a distinct or refined
+/// type over one.
+public function text_based(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+    let held = underlying(ir, inout e, ty)
+    return e.types[held] is text
+}
+
+/// Whether the concrete type is a capability.
+public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
+    if e.types[ty] is nominal(definition, _) { return ir.definitions[definition].kind == DefinitionKind.capability_ }
+    return false
+}
+
+/// Whether this part of the back end compiles values of the concrete type:
+/// Int64, Bool, (), Never, Text, the distinct and refined types over them,
+/// and capabilities.
+public function supported_type(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+    return scalar(ir, inout e, ty) || text_based(ir, inout e, ty) || capability_type(ir, e, ty)
+}
+
+/// Whether a value of the concrete type points to a counted object
+/// (`bone_wasm_type_counted`): a Text, a tuple, a function value, or any
+/// named type but a distinct or refined one over a type that is not
+/// counted.
+public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+    let held = underlying(ir, inout e, ty)
+    return match e.types[held] {
+        text | tuple(_) | signature(_, _, _, _, _, _) | nominal(_, _) => true
+        _ => false
+    }
+}
+
 /// The refined definitions a value of the concrete type holds, the
 /// outermost first, when it is a scalar type: `Count` over `Positive` over
 /// Int64 holds those two.
@@ -514,6 +576,7 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         texts = [:],
         frame_slots = 0,
         checks_refinements = false,
+        dispatches = false,
         unsupported = [],
         internal = [],
         prelude_start = ir.prelude_start,
@@ -604,9 +667,11 @@ public function build_module(ir: Ir) -> Built effects { pure } {
         Export { name = "bone_alloc", kind = ExportKind.function_, index = length(e.imports) + routine(ir, inout e, Routine.host_alloc) },
     ] + e.exports
 
-    // One level of call depth is one body frame, and the frame of a
-    // refinement check it may call.
-    let frames = if e.checks_refinements { 2 } else { 1 }
+    // One level of call depth is one body frame, the frame of a refinement
+    // check it may call, and the frames of the dispatch units a call passes
+    // through: the operation's own and, through an interface, the
+    // implementing operation's.
+    let frames = 1 + (if e.checks_refinements { 1 } else { 0 }) + if e.dispatches { 2 } else { 0 }
     let frame_bytes = frames * (128 + 16 * e.frame_slots)
     let some(described) = description(ir, frame_bytes) else { return Built.rejected("the entry point's parameters cannot be described") }
     var section: Bytes = []
@@ -648,7 +713,7 @@ function prepare_entry(ir: Ir, e: inout Emitter, entry: Int64, written: List<Tex
         if capability_of(ir, local.ty) >= 0 { continue }
         let _ = argument_import(inout e)
         let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
-        if !scalar(ir, inout e, ty) {
+        if !scalar(ir, inout e, ty) && !text_based(ir, inout e, ty) {
             var scratch = code()
             unsupported(inout e, inout scratch, callable.span, "an entry argument of this type")
         } else if length(refined_layers(ir, inout e, ty)) != 0 {
