@@ -1,0 +1,47 @@
+// The assignments to places that hold a capability that the authority
+// check allows: a value whose sources are those of the value it replaces,
+// and data beside a capability.
+module programs.authority_assignment
+
+capability Restricted {
+    function size() -> Int64 effects { pure } { 2 }
+}
+
+capability Root {
+    function restrict() -> capability Restricted
+    authority { result derives_from Self }
+    effects { pure }
+}
+
+capability Fixed {
+    function get() -> Int64 effects { pure } { 1 }
+}
+
+record Holder { fixed: capability Fixed, count: Int64 }
+
+function built() -> Int64 effects { pure } {
+    var fixed = Fixed {}
+    fixed = Fixed {}
+    return fixed.get()
+}
+
+function restricted(root: capability Root) -> Int64 effects { pure } {
+    var narrow = root.restrict()
+    narrow = root.restrict()
+    var pair = (root.restrict(), 1)
+    pair = (root.restrict(), 2)
+    pair.1 += 3
+    return narrow.size() + pair.1
+}
+
+function counted() -> Int64 effects { pure } {
+    var holder = Holder { fixed = Fixed {}, count = 1 }
+    holder.count += 4
+    return holder.count
+}
+
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    console.write(to_text(built()) + " " + to_text(counted()) + "\n")
+    return 0
+}
