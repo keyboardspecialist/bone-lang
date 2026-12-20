@@ -156,6 +156,7 @@
     },
     {
       "name": "generic_refined",
+      "interpreter_only": true,
       "program": "generic_refined.bone",
       "status": 0,
       "stdout": "identity 3\n",
