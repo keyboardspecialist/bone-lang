@@ -180,6 +180,13 @@ record Checker {
     /// type alone, and whether it is a `recover` arm's for the call's result
     /// (`pattern_types`, `pattern_type_tests`, `pattern_results`).
     patterns: Map<(Int64, Int64, Int64), (Ty, Bool, Bool)>,
+    /// The capabilities given where an interface they implement is
+    /// expected, once per expression: (source, start, interface,
+    /// capability), in the order they are checked.
+    interface_coercions: List<(Int64, Int64, Int64, Int64)>,
+    /// The errors of the boundary check (type_boundaries.bone), which runs
+    /// once the types check.
+    boundaries: List<Bounded>,
 }
 
 /// The text of span in the source being checked.
@@ -431,7 +438,7 @@ public function check_types(build: Build, resolution: Resolution) -> Typed effec
 /// check, its effects (`bone_effect_check`), as `bone check` does.
 public function check_effects(build: Build, resolution: Resolution) -> (Typed, Effected) effects { pure } {
     var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 {
+    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 {
         return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] })
     }
     let effected = check_effects_of(inout c)
@@ -441,6 +448,7 @@ public function check_effects(build: Build, resolution: Resolution) -> (Typed, E
 function typed_of(c: Checker) -> Typed effects { pure } {
     return Typed {
         diagnostics = c.diagnostics,
+        boundaries = c.boundaries,
         expressions = c.expressions,
         locals = c.locals,
         definitions = c.definitions,
@@ -466,14 +474,16 @@ function checked_build(build: Build, resolution: Resolution) -> Checker effects 
     reject_recursive_generics(inout c)
     after_bodies(inout c)
     entrypoints(inout c)
+    if length(c.diagnostics) == 0 { check_boundaries(inout c) }
     return c
 }
 
-/// What checking a build found: its errors, and the types of its
-/// expressions, by (source, start, end), of its locals and of its
-/// declarations.
+/// What checking a build found: its errors, those of its boundaries, and
+/// the types of its expressions, by (source, start, end), of its locals and
+/// of its declarations.
 public record Typed {
     diagnostics: List<Located>,
+    boundaries: List<Bounded>,
     expressions: Map<(Int64, Int64, Int64), (Int64, Ty)>,
     locals: List<Ty>,
     definitions: List<Ty>,
@@ -565,6 +575,8 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         refinement_errors = map(entries, function(entry: Entry) -> Ty effects { pure } { Ty.unknown }),
         targets = map(entries, function(entry: Entry) -> Ty effects { pure } { Ty.unknown }),
         diagnostics = [],
+        interface_coercions = [],
+        boundaries = [],
         list_type = -1,
         map_type = -1,
         bytes_type = -1,
