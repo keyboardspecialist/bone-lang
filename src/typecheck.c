@@ -3007,7 +3007,8 @@ static bool bone_type_closed_target(BoneTypeChecker *checker, BoneType type, siz
     const BoneTypeApplication *application = bone_type_application(checker->types, type);
     const BoneType *arguments = NULL;
     size_t count = 0;
-    if (application == NULL || application->constructor != BONE_TYPE_CONSTRUCTOR_USER
+    if (application == NULL || (application->constructor != BONE_TYPE_CONSTRUCTOR_USER
+            && application->constructor != BONE_TYPE_CONSTRUCTOR_TUPLE)
         || !bone_type_application_arguments(checker->types, type, &arguments, &count)) {
         return false;
     }
@@ -9021,6 +9022,20 @@ static BoneType bone_type_expression_contextual(
                     && base_application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE) {
                     const BoneType *elements = NULL;
                     size_t count = 0;
+                    if (!numeric) {
+                        /* A name that is not an index can only be a method
+                           of an implementation for the tuple's type. */
+                        BoneDefId trait;
+                        BoneDefId implementation;
+                        BoneTraitMethodId method = bone_type_resolve_method(
+                            checker, base, expression->as.field.name,
+                            &trait, &implementation
+                        );
+                        if (method != BONE_AST_NONE) {
+                            type = (BoneType){BONE_TYPE_TRAIT_METHOD, method};
+                            break;
+                        }
+                    }
                     if (!numeric || !bone_type_application_arguments(
                             checker->types, base, &elements, &count)) {
                         bone_type_error(checker, "BONE-TYPE-021", expression->as.field.name,
@@ -10419,7 +10434,7 @@ bool bone_type_check(
             checker.types->implementation_targets[index] = target;
             if (!bone_type_closed_target(&checker, target, 0)) {
                 bone_type_error(&checker, "BONE-TYPE-023", item->span,
-                    "implementation target must be one concrete type: Int64, Bool, Text, (), or a record, enum, distinct or refined type whose type arguments are concrete");
+                    "implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete");
             }
         }
         if (item->kind == BONE_ITEM_RECORD) {

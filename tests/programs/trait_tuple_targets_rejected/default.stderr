@@ -1,0 +1,4 @@
+trait_tuple_targets_rejected/main.bone:11:1: error[BONE-TYPE-040]: implementation must be in the package that declares the trait or the one that declares the type
+trait_tuple_targets_rejected/main.bone:15:1: error[BONE-TYPE-040]: implementation must be in the package that declares the trait or the one that declares the type
+trait_tuple_targets_rejected/main.bone:19:1: error[BONE-TYPE-040]: implementation must be in the package that declares the trait or the one that declares the type
+trait_tuple_targets_rejected/describing/describe.bone:8:1: error[BONE-TYPE-023]: duplicate coherent implementation for trait and target

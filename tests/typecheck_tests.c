@@ -2874,12 +2874,14 @@ static void test_tuple_types_expressions_and_projections(void) {
     CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
-    static const char no_tuple_impl[] =
+    /* A tuple belongs to no package: its implementation goes with the trait. */
+    static const char tuple_impl[] =
         "module tuple_impl\n"
         "trait Show { function show(self: Self) -> Bool effects { pure } }\n"
-        "implementation Show for (Int64, Bool) { function show(self: Self) -> Bool effects { pure } { return true } }\n";
-    CHECK(compile_source(&compilation, no_tuple_impl));
-    CHECK(has_diagnostic(&compilation, "BONE-TYPE-023"));
+        "implementation Show for (Int64, Bool) { function show(self: Self) -> Bool effects { pure } { return self.1 } }\n"
+        "function shown() -> Bool { return (1, true).show() }\n";
+    CHECK(compile_source(&compilation, tuple_impl));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 

@@ -1,0 +1,10 @@
+module describe
+
+public trait Describe {
+    function describe(self: Self) -> Text effects { pure }
+}
+
+/// A tuple belongs to no package, so its implementations go with the trait.
+implementation Describe for (Int64, Bool) {
+    function describe(self: Self) -> Text effects { pure } { return "pair" }
+}
