@@ -428,7 +428,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
 - a statement of a block that is not the block's last expression, and the last expression of a block whose value is not used: the body of a `while`, `loop` or `for`, the block of an `if` without `else`, the body of a function or lambda whose result type is `()`, and a block in statement position;
 - the branches of an `if` with `else`, the arms of a `match`, and the arms of a `recover`, when the `if`, `match` or `try` is itself in statement position.
 
-A block, `if`, `match` or `try … recover` in statement position has type `()` (`Never` when none of its branches completes), and its branches need not have one type.
+A block, `if`, `match` or `try … recover` in statement position has type `()` (`never` when none of its branches completes), and its branches need not have one type.
 
 *Dropped values.* The value of an expression in statement position is dropped. A value of type `()` is dropped silently. Any other value may be dropped only when the expression is a call --- of a function, an operation, a method or a function value, with or without `try` --- that can change something besides producing its value: it passes an `inout` argument or receiver, or its effect row is not empty, counting `panic`, `diverge`, `fails<E>` and an effect-row parameter. So `advance(inout p)`, `inout seen.insert(key)` and `try parse(text)` may stand alone. Any other expression in statement position whose type is not `()` is `BONE-TYPE-043`: a comparison (`x == 1`, where `x = 1` was meant), a name, a literal, a field, an operator, a record update, a lambda, or a call of a pure function without `inout` arguments, which computes a value and throws it away. To drop such a value deliberately, bind it to `_`: `let _ = width(span)`. Decided by the owner on 2026-12-15.
 
@@ -2127,7 +2127,7 @@ So a function that passes itself, or anything that calls it, as a value is recur
 
 *Names known to hold a lambda.* A name is _known to hold a lambda_ when a `let` binds it to a lambda, or when a lambda captures it from a name known to hold a lambda: a capture is an immutable copy (@lambdas), so it holds the same lambda. Calling such a name runs that lambda, so the call's edge goes to that lambda only. Decided by the owner on 2026-12-15.
 
-*Matching types.* A call through any other function value can run only a function, operation or lambda that was stored in a value of the called value's type, and a value of a function type holds only what is assignable to that type: the same number of parameters, each with the same mode and an equal type, and an equal result type; the row may be smaller. So the edges go only to those whose type matches. The type of a function named as a value, of an operation taken as a value and of a lambda is its parameters with their modes, its result type and its row. A function type _matches_ another when they have the same number of parameters, each parameter has the same mode in both, and the parameter types and the result types match in turn. Two other types match when they are the same type, or have the same constructor (the same declared type, or both tuples of the same length) and arguments that match in turn. A type parameter, `Self` and `Never` match any type, on either side: a lambda in a generic function may be called through a value whose type has the type argument in place of the parameter, and a function whose result is `Never` may be stored where any result is expected. Effect rows are not compared, so no edge depends on which effects, or which capabilities' effects, a row names. Matching keeps every edge a real call can follow, because whatever a value holds was assignable to its type where it was stored. Decided by the owner on 2026-12-15.
+*Matching types.* A call through any other function value can run only a function, operation or lambda that was stored in a value of the called value's type, and a value of a function type holds only what is assignable to that type: the same number of parameters, each with the same mode and an equal type, and an equal result type; the row may be smaller. So the edges go only to those whose type matches. The type of a function named as a value, of an operation taken as a value and of a lambda is its parameters with their modes, its result type and its row. A function type _matches_ another when they have the same number of parameters, each parameter has the same mode in both, and the parameter types and the result types match in turn. Two other types match when they are the same type, or have the same constructor (the same declared type, or both tuples of the same length) and arguments that match in turn. A type parameter, `Self` and `never` match any type, on either side: a lambda in a generic function may be called through a value whose type has the type argument in place of the parameter, and a function whose result is `never` may be stored where any result is expected. Effect rows are not compared, so no edge depends on which effects, or which capabilities' effects, a row names. Matching keeps every edge a real call can follow, because whatever a value holds was assignable to its type where it was stored. Decided by the owner on 2026-12-15.
 
 *Open callbacks.* A function value whose type's row is the effect-row parameter of the function making the call, or of the function of the lambda making it, is an _open callback_. The row parameter occurs in no result type and in no type argument, so an open callback can only hold a value the caller passed in, or a lambda whose row is that parameter, created by the function or one of its lambdas. So the edge for calling it is placed where the value is chosen, and the call itself has none:
 
@@ -4071,7 +4071,7 @@ Every diagnostic has a code of the form `BONE-AREA-NNN` (for example `BONE-PARSE
 
 *Phases.* A package is checked in phases: loading and syntax; names; types, and then boundaries; effects; contracts; dropped values and ownership; recursion. When a phase reports an error, the later phases do not run, so every diagnostic is about the program as written rather than a consequence of an earlier error. Each code belongs to a phase, listed with the code (@codes). Decided by the owner on 2026-12-20.
 
-*Syntax errors.* After a lexical or syntax error, nothing more is reported, and parsing resumes, at the next line whose first token is `public`, `private`, `@`, `record`, `enum`, `type`, `capability`, `trait`, `implementation`, `test`, or `function` not followed by `(`. So the part of a file between two such lines has at most one lexical or syntax error, the first one found: a lexical error when there is one, since a file is read into tokens before it is parsed. An error found at the first token of such a line, as when a function's body is missing, is in the part before that line, and parsing resumes at the line. A text, character or raw text literal whose bytes are not well-formed UTF-8 is one `BONE-LEX-007`, at the first byte that is not part of a well-formed sequence. A syntax error's message ends with what was found at its location, `found =`, or `found end of file` at the end; the end of the file is located just after its last byte, at column 1 of the next line when the file ends with a line feed. Decided by the owner on 2026-12-20.
+*Syntax errors.* After a lexical or syntax error, nothing more is reported, and parsing resumes, at the next line that begins in column 1 with `public`, `private`, `@`, `record`, `enum`, `type`, `capability`, `trait`, `implementation`, `test`, or `function` not followed by `(`. A declaration word that does not start in column 1, such as the `function` of a method in a trait, an implementation or a capability, begins no such line. The part of a file between two such lines therefore has at most one lexical or syntax error, the first one found: a lexical error when there is one, since a file is read into tokens before it is parsed. An error found at the first token of such a line, as when a function's body is missing, is in the part before that line, and parsing resumes at the line. A text, character or raw text literal whose bytes are not well-formed UTF-8 is one `BONE-LEX-007`, at the first byte that is not part of a well-formed sequence. A syntax error's message ends with what was found at its location, `found =`, or `found end of file` at the end; the end of the file is located just after its last byte, at column 1 of the next line when the file ends with a line feed. Decided by the owner on 2026-12-20.
 
 *Words.* A message names a type as source writes it, `Point`, `Option<Int64>`, `()`, `T`, `function(Int64) -> Bool effects { pure }`, and the type of expressions that do not complete as `never`. Messages use the words of this specification. Decided by the owner on 2026-12-20.
 
@@ -4256,7 +4256,7 @@ A mistake is reported once: a function whose body misuses failure is not also re
 
 == Codes <codes>
 
-Every code a command reports, other than a runtime error's, is listed here once, with the phase that reports it, or each phase when more than one does, and its meaning, which is the one any table above gives it. Decided by the owner on 2026-12-20.
+Every code a command reports is listed here once, with the phase that reports it, or each phase when more than one does, and its meaning, which is the one any table above gives it. Decided by the owner on 2026-12-20.
 
 #spec-table(
   (1.25fr, 1fr, 2.6fr),
@@ -4310,7 +4310,7 @@ Every code a command reports, other than a runtime error's, is listed here once,
     ([`BONE-RESOLVE-009`], [names], [An import of a name its module does not declare, or declares ambiguously.]),
     ([`BONE-RESOLVE-010`], [names], [An import of a private declaration.]),
     ([`BONE-RESOLVE-011`], [names], [A name imported twice, or ambiguously.]),
-    ([`BONE-RESOLVE-012`], [names], [An imported name that the importing module also declares; a `break` or `continue` outside a loop that the parser has not reported.]),
+    ([`BONE-RESOLVE-012`], [names], [An imported name that the importing module also declares.]),
     ([`BONE-RESOLVE-013`], [names], [A module named `bone.prelude`.]),
     ([`BONE-RESOLVE-014`], [names], [`@intrinsic` outside the prelude, or naming nothing the compiler supplies.]),
     ([`BONE-RESOLVE-015`], [names], [A module path that begins with the name of a dependency of its package.]),
@@ -4341,7 +4341,7 @@ Every code a command reports, other than a runtime error's, is listed here once,
     ([`BONE-TYPE-020`], [types], [A generic function, or an enum variant with a payload, used as a value.]),
     ([`BONE-TYPE-021`], [types], [A method call with no trait method for its receiver, or more than one, or whose receiver does not match; a trait method used other than in a call; a trait method whose first parameter is not `self`; a tuple index out of range or not written as a number, or a number used as a record field.]),
     ([`BONE-TYPE-022`], [types], [A type argument that does not implement the trait of its bound.]),
-    ([`BONE-TYPE-023`], [types], [An implementation that misses a method of its trait, adds one, declares one twice or changes its signature, repeats another implementation, or is for something other than one concrete type; a capability that does not conform to the interface it names (@interfaces).]),
+    ([`BONE-TYPE-023`], [types], [An implementation that misses a method of its trait, adds one, declares one twice or changes its signature, repeats another implementation, or is for something other than one concrete type: `Int64`, `Bool`, `Text`, `()`, a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete; a capability that does not conform to the interface it names (@interfaces).]),
     ([`BONE-TYPE-024`], [types], [A distinct or refined type whose representation is or holds a capability, or is itself through other distinct and refined types; a construction that does not take exactly one positional argument of the representation's type (@distinct, @refined).]),
     ([`BONE-TYPE-025`], [types], [An assignment to a place not rooted in a `var` or an `inout` parameter (@mutation).]),
     ([`BONE-TYPE-027`], [types], [Equality of capabilities, of functions, or of values that hold one (@equality).]),
@@ -4410,12 +4410,34 @@ Every code a command reports, other than a runtime error's, is listed here once,
     ([`BONE-RUN-002`], [`bone run`], [An entry point's `Int64` result outside 0 to 255 (@entry).]),
     ([`BONE-RUN-003`], [`bone run`, `bone build`], [An entry point that takes a capability the host does not supply (@host).]),
     ([`BONE-FMT-001`], [`bone fmt`], [The formatter's output does not lex, changes the tokens or is not stable: a fault of the formatter.]),
-    ([`BONE-FMT-002`], [`bone fmt`], [A source given to `bone fmt` that holds a NUL byte.]),
     ([`BONE-INTERNAL-…`], [any], [A fault of the compiler, including running out of memory, not of the program.]),
+    ([`BONE-RUNTIME-REQUIRE-VIOLATION`], [running], [A `requires` condition that is false at a call.]),
+    ([`BONE-RUNTIME-ENSURE-VIOLATION`], [running], [An `ensures` condition that is false when the function returns.]),
+    ([`BONE-RUNTIME-FAILS-VIOLATION`], [running], [A body that failed with an error no line of its `fails` block allows (@failure-contracts).]),
+    ([`BONE-RUNTIME-REFINEMENT-VIOLATION`], [running], [A value that does not satisfy the predicate of its refined type (@refined).]),
+    ([`BONE-RUNTIME-INVARIANT-VIOLATION`], [running], [A loop's `invariant` that is false at the head of the loop (@loops).]),
+    ([`BONE-RUNTIME-DECREASES-VIOLATION`], [running], [A loop's or a recursion's measure that is negative or no smaller (@loops, @recursion).]),
+    ([`BONE-RUNTIME-PANIC`], [running], [`panic` (@defects).]),
+    ([`BONE-RUNTIME-REACHED-UNREACHABLE`], [running], [Reaching `unreachable` (@defects).]),
+    ([`BONE-RUNTIME-NO-MATCH`], [running], [A value that no arm of a `match`, or the pattern of a `let`, matches.]),
+    ([`BONE-RUNTIME-INTEGER-OVERFLOW`], [running], [`Int64` arithmetic whose result does not fit (@expressions).]),
+    ([`BONE-RUNTIME-DIVISION-BY-ZERO`], [running], [`/` or `%` by zero.]),
+    ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [running], [An index or a position outside a list or text (@lists, @text).]),
+    ([`BONE-RUNTIME-BYTE-OUT-OF-RANGE`], [running], [A byte value outside 0 to 255 (@bytes).]),
+    ([`BONE-RUNTIME-KEY-NOT-FOUND`], [running], [Reading a key a map does not hold (@maps).]),
+    ([`BONE-RUNTIME-UNHANDLED-FAILURE`], [running], [A failure that reached the host (@unhandled).]),
+    ([`BONE-RUNTIME-TYPE-INVARIANT`], [running], [A host operation's result or error that is not of a type the operation returns or fails with (@host).]),
+    ([`BONE-RUNTIME-HOST-ERROR`], [running], [A host operation the host could not carry out, with no error the operation declares.]),
+    ([`BONE-RUNTIME-STEP-LIMIT`], [running], [The step limit exceeded (@reference-interpreter).]),
+    ([`BONE-RUNTIME-CALL-DEPTH-LIMIT`], [running], [The call depth limit exceeded.]),
+    ([`BONE-RUNTIME-HOST-CALL-LIMIT`], [running], [The limit on host calls exceeded.]),
+    ([`BONE-RUNTIME-VALUE-LIMIT`], [running], [The interpreter's budget of values, or WebAssembly's memory limit, exceeded.]),
+    ([`BONE-RUNTIME-TEXT-LIMIT`], [running], [The interpreter's budget of text and bytes exceeded.]),
+    ([`BONE-RUNTIME-INTERNAL`], [running], [A fault of a back end or the host, not of the program.]),
   ),
 )
 
-The codes of runtime errors, `BONE-RUNTIME-…`, are not listed here (@runtime-errors).
+The "running" phase is `bone run` and `bone test`, in either back end (@runtime-errors).
 
 == Exit status
 

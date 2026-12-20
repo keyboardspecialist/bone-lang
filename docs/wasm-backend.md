@@ -258,12 +258,15 @@ corpus checks the two against each other (`list_value_semantics_*`,
 
 ### What it costs
 
-- A list or map passed as an `inout` argument: the caller's variable keeps
-  its reference while the call runs, so the callee copies the list before its
-  first write, in every call; the caller receives the callee's object back. A
-  function that appends one element per call to an `inout` list is therefore
-  quadratic; build the list inside one function, or return it. (The
-  interpreter also copies once per call.)
+- A list or map passed as an `inout` argument is copied before the callee's
+  first write when the call can fail, when the argument is part of a variable
+  (`inout order.items`), or when the callee's contract takes `old(...)` of it
+  other than as the argument of `length` or `byte_length`: the caller's place
+  keeps its reference while the call runs. A function that appends one
+  element per such call is therefore quadratic; build the list inside one
+  function, or return it. A whole local passed to a call that cannot fail
+  gives its reference to the cell (Values), so the callee writes in place.
+  The interpreter copies in the same cases.
 - A `for` loop over a variable that the body writes copies that variable's
   list or bytes once, since the loop holds it.
 - A value passed to a function that changes it is copied first, unless the
@@ -288,13 +291,15 @@ shared value is written.
 
 ### Limits
 
-- An `inout` list or map is copied on each call that writes it (above).
-- A refinement predicate is compiled in place where its type is
-  constructed, so predicates that construct values of other refined types
-  more than 16 deep are rejected with `BONE-WASM-001`. One that constructs its
-  own type, directly or through others, is rejected by the recursion check
-  (`BONE-CONTRACT-006`), in both back ends. No corpus case is rejected by the
-  backend.
+- An `inout` list or map is copied once in each call that writes it when
+  the call can fail, the argument is part of a variable, or the callee's
+  contract takes `old(...)` of it (above).
+- A refinement predicate is a function of its own, called where a value of
+  its type is constructed. One that constructs its own type, directly or
+  through others, is rejected by the recursion check (`BONE-CONTRACT-006`),
+  in both back ends. The backend rejects no
+  checked program other than for its entry point (`BONE-RUN-001`,
+  `BONE-RUN-003`).
 - A map key whose type nests map keys of its own type (a key holding a map
   keyed by such values) is compared, hashed and rendered with one walk per
   level of that nesting, on the Wasm stack. Nesting through anything else takes no

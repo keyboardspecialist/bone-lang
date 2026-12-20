@@ -181,9 +181,9 @@ bool bone_parse(
     BoneDiagnostics *diagnostics
 );
 /* Whether the token at index begins a line on which a top-level declaration
-   may begin: its first token is `public`, `private`, `@`, `record`, `enum`,
-   `type`, `capability`, `trait`, `implementation`, `test`, or `function` not
-   followed by `(`. */
+   may begin: it is in column 1 and is `public`, `private`, `@`, `record`,
+   `enum`, `type`, `capability`, `trait`, `implementation`, `test`, or
+   `function` not followed by `(`. */
 bool bone_parse_resumes_at(const BoneSource *source, const BoneTokens *tokens, size_t index);
 /* Keeps, of the lexical and syntax errors of one file from first on, in the
    order they were found, only the first of each region between lines

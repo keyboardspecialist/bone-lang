@@ -59,7 +59,7 @@ trait Flag {
     function flag(self: Self) -> Bool effects { pure }
 }
 
-implementation Flag for (Int64, Bool) {
+implementation Flag for capability Console {
     function flag(self: Self) -> Bool effects { pure } {
         return true
     }

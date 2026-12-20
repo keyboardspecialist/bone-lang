@@ -50,7 +50,6 @@ function resolve_declaration(r: inout Resolver, id: Int64) -> () effects { pure 
     r.parameters = []
     r.bound = 0
     r.depth = 0
-    r.loops = 0
     match declaration.item {
         record_item(_, _, fields) => {
             for field in fields { walk_type(inout r, field.written) }
@@ -868,7 +867,7 @@ function walk(r: inout Resolver, written: Expr, kept: Bool) -> () effects { pure
             expression(inout r, value, false)
             arms(inout r, written_arms, true)
         }
-        quantified(_, _, header) => iteration(inout r, header, false)
+        quantified(_, _, header) => iteration(inout r, header)
         try_expr(_, operation, recovery) => {
             expression(inout r, operation, false)
             if recovery is some(recover_arms) { arms(inout r, recover_arms, false) }
@@ -898,25 +897,20 @@ function walk(r: inout Resolver, written: Expr, kept: Bool) -> () effects { pure
 }
 
 /// What a `for` loop or a quantifier goes through is evaluated outside the
-/// scope of the names the pattern binds, which only the body sees. `break`
-/// and `continue` belong to a `for` loop; a quantifier has none, whatever
-/// loop it is written in.
-function iteration(r: inout Resolver, header: Header, for_loop: Bool) -> () effects { pure } {
+/// scope of the names the pattern binds, which only the body sees.
+function iteration(r: inout Resolver, header: Header) -> () effects { pure } {
     expression(inout r, header.source, false)
     if header.range_end is some(range_end) { expression(inout r, range_end, false) }
     let mark = r.bound
     r.depth += 1
     bind_pattern(inout r, header.pattern, -1)
-    let outer_loops = r.loops
-    r.loops = if for_loop { outer_loops + 1 } else { 0 }
     block(inout r, header.body)
-    r.loops = outer_loops
     r.bound = mark
     r.depth -= 1
 }
 
 /// What a lambda's body changes in the state, to be restored after it.
-record Outside { owner: Int64, refinement: Int64, loops: Int64, bound: Int64 }
+record Outside { owner: Int64, refinement: Int64, bound: Int64 }
 
 /// Declares the lambda at span and makes its body the one being resolved.
 function enter_lambda(r: inout Resolver, span: Span) -> Outside effects { pure } {
@@ -931,7 +925,7 @@ function enter_lambda(r: inout Resolver, span: Span) -> Outside effects { pure }
         exported = false,
         lambda = true,
     }]
-    let outer = Outside { owner = r.owner, refinement = r.refinement, loops = r.loops, bound = r.bound }
+    let outer = Outside { owner = r.owner, refinement = r.refinement, bound = r.bound }
     let scope = Enclosing { lambda = id, boundary = r.bound }
     if r.lambda_count < length(r.lambdas) {
         r.lambdas[r.lambda_count] = scope
@@ -941,7 +935,6 @@ function enter_lambda(r: inout Resolver, span: Span) -> Outside effects { pure }
     r.lambda_count += 1
     r.owner = id
     r.refinement = -1
-    r.loops = 0
     r.depth += 1
     return outer
 }
@@ -949,7 +942,6 @@ function enter_lambda(r: inout Resolver, span: Span) -> Outside effects { pure }
 function leave_lambda(r: inout Resolver, outer: Outside) -> () effects { pure } {
     r.depth -= 1
     r.bound = outer.bound
-    r.loops = outer.loops
     r.refinement = outer.refinement
     r.owner = outer.owner
     r.lambda_count -= 1
@@ -973,7 +965,6 @@ function block_at(r: inout Resolver, written: Block, at: Span) -> () effects { p
     for statement in written.statements {
         match statement {
             while_loop(_, tested, clauses, body) => {
-                r.loops += 1
                 loop_clauses(inout r, clauses)
                 // The names the condition binds are visible in the body, not
                 // in the clauses.
@@ -983,28 +974,17 @@ function block_at(r: inout Resolver, written: Block, at: Span) -> () effects { p
                 block(inout r, body)
                 r.bound = condition_mark
                 r.depth -= 1
-                r.loops -= 1
             }
             loop_forever(_, clauses, body) => {
-                r.loops += 1
                 loop_clauses(inout r, clauses)
                 let condition_mark = r.bound
                 r.depth += 1
                 block(inout r, body)
                 r.bound = condition_mark
                 r.depth -= 1
-                r.loops -= 1
             }
-            break_statement(span) => {
-                if r.loops == 0 {
-                    report_body(inout r, span, "BONE-RESOLVE-012", "break is only valid inside a loop")
-                }
-            }
-            continue_statement(span) => {
-                if r.loops == 0 {
-                    report_body(inout r, span, "BONE-RESOLVE-012", "continue is only valid inside a loop")
-                }
-            }
+            // Names nothing; one outside a loop is a syntax error.
+            break_statement(_) | continue_statement(_) => ()
             let_binding(_, pattern, annotation, value, else_block) => {
                 if annotation is some(written_type) { walk_type(inout r, written_type) }
                 expression(inout r, value, false)
@@ -1033,7 +1013,7 @@ function block_at(r: inout Resolver, written: Block, at: Span) -> () effects { p
             // A `for` loop is an expression of its own.
             for_loop(span, header) => {
                 if enter(inout r, span) {
-                    iteration(inout r, header, true)
+                    iteration(inout r, header)
                     r.traversal -= 1
                 }
             }

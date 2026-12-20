@@ -792,7 +792,7 @@ function declarations(c: inout Checker) -> () effects { pure } {
                 c.targets[index] = target
                 if !closed_target(c, target, 0) {
                     report(inout c, item_span(c, index), "BONE-TYPE-023",
-                        "implementation target must be one concrete type: Int64, Bool, Text, (), or a record, enum, distinct or refined type whose type arguments are concrete")
+                        "implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete")
                 }
             }
             trait_item(_, _) => ()
@@ -841,6 +841,7 @@ function closed_target(c: Checker, ty: Ty, depth: Int64) -> Bool effects { pure 
         int64 | boolean | text | unit => true
         nominal(declaration) => kind_of(c, declaration) is record_ | enum_ | type_ && parameter_count(c, declaration) == 0
         applied(_, arguments) => all argument in arguments { closed_target(c, argument, depth + 1) }
+        tuple(elements) => all element in elements { closed_target(c, element, depth + 1) }
         _ => false
     }
 }

@@ -851,6 +851,12 @@ effects { pure }
     let ordinal = field_ordinal(c, name)
     if base is tuple(elements) {
         let some(position) = ordinal else {
+            // A name that is not an index can only be a method of an
+            // implementation for the tuple's type.
+            let (trait_id, implementation_id, method) = resolve_method(inout c, base, name)
+            if method >= 0 {
+                return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
+            }
             report(inout c, name, "BONE-TYPE-021", "tuple fields require a canonical numeric index")
             return Ty.error
         }

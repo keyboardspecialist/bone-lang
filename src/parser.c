@@ -5102,13 +5102,10 @@ bool bone_parse_resumes_at(const BoneSource *source, const BoneTokens *tokens, s
         size_t next = bone_parse_next_significant(tokens, index + 1);
         if (next < tokens->count && tokens->items[next].kind == BONE_TOKEN_LEFT_PAREN) return false;
     }
-    size_t previous = index;
-    while (previous > 0 && bone_token_is_trivia(tokens->items[previous - 1].kind)) --previous;
-    if (previous == 0) return true;
-    for (size_t at = tokens->items[previous - 1].span.end; at < tokens->items[index].span.start; ++at) {
-        if (source->text[at] == '\n') return true;
-    }
-    return false;
+    /* Only a declaration word in column 1 begins a region, so a member of
+       a trait, implementation or capability body does not. */
+    size_t start = tokens->items[index].span.start;
+    return start == 0 || source->text[start - 1] == '\n';
 }
 
 void bone_parse_first_error_per_region(

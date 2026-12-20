@@ -411,7 +411,8 @@ static void test_embedded_nul_is_rejected(void) {
     CHECK(formatted.text == NULL);
     CHECK(diagnostics.count == 1);
     if (diagnostics.count == 1) {
-        CHECK(strcmp(diagnostics.items[0].code, "BONE-FMT-002") == 0);
+        CHECK(strcmp(diagnostics.items[0].code, "BONE-LEX-001") == 0);
+        CHECK(diagnostics.items[0].span.start == 22);
     }
 
     bone_diagnostics_free(&diagnostics);

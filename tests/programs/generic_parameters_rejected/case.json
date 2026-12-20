@@ -5,7 +5,8 @@
       "name": "capability",
       "program": "capability.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/capability.bone:3:17: error[BONE-PARSE-018]: a capability is not generic; found <\n"
     },
     {
       "name": "default",
@@ -67,7 +68,8 @@
       "name": "trait",
       "program": "trait.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/trait.bone:3:11: error[BONE-PARSE-018]: a trait is not generic; found <\n"
     },
     {
       "name": "trait_method",

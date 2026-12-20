@@ -39,7 +39,7 @@ capability ReadFileSystem from source: capability FileSystem {
 }
 function recovered() -> Int64 { return 1 }
 
-// test_malformed_trait_method_recovery: a trait method without its return type; the next method is parsed
+// test_malformed_trait_method_recovery: a trait method without its return type; parsing resumes at the next line with a declaration word in column 1
 trait Recover {
  function broken(self: Self) -> effects { pure }
  function good(self: Self) -> Text effects { pure }

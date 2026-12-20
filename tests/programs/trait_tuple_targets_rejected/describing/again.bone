@@ -1,0 +1,9 @@
+module again
+
+use describe.Describe
+
+/// A second implementation of the trait for the same tuple type, in another
+/// module of the trait's package.
+implementation Describe for (Int64, Bool) {
+    function describe(self: Self) -> Text effects { pure } { return "again" }
+}

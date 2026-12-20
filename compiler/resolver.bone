@@ -91,7 +91,6 @@ record Resolver {
     steps: List<Step>,
     step: Int64,
     skipped: Int64,
-    loops: Int64,
     /// The patterns of the match arms whose guard or value is resolved,
     /// innermost last.
     arms: List<Pattern>,
@@ -172,7 +171,6 @@ public function resolve(build: Build) -> Resolution effects { pure } {
         steps = [],
         step = 0,
         skipped = 0,
-        loops = 0,
         arms = [],
         arm_count = 0,
         lambdas = [],

@@ -1,2 +1,0 @@
-session_recursion_measures/operation_measure.bone:5:5: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found function
-session_recursion_measures/operation_measure.bone:6:1: error[BONE-PARSE-001]: expected a function body; found }

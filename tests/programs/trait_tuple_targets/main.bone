@@ -1,0 +1,76 @@
+module programs.trait_tuple_targets
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+trait Describe {
+    function describe(self: Self) -> Text effects { pure }
+}
+
+trait Bump {
+    function bump(self: inout Self) -> () effects { pure }
+}
+
+implementation Describe for (Int64, Text) {
+    function describe(self: Self) -> Text effects { pure } {
+        let (number, word) = self
+        return to_text(number) + ":" + word
+    }
+}
+
+implementation Describe for () {
+    function describe(self: Self) -> Text effects { pure } { return "unit" }
+}
+
+implementation Describe for ((Int64, Bool), Text) {
+    function describe(self: Self) -> Text effects { pure } {
+        let ((number, flag), word) = self
+        if flag { return word + "=" + to_text(number) }
+        return word
+    }
+}
+
+implementation Describe for (Point, List<Int64>) {
+    function describe(self: Self) -> Text effects { pure } {
+        return to_text(self.0.x + self.0.y) + "/" + to_text(length(self.1))
+    }
+}
+
+implementation Bump for (Int64, Int64) {
+    function bump(self: inout Self) -> () effects { pure } {
+        self = (self.0 + 1, self.1 + 10)
+    }
+}
+
+function through<T: Describe>(value: T) -> Text effects { pure } {
+    return "[" + value.describe() + "]"
+}
+
+function twice<T: Describe>(value: T) -> Text effects { pure } {
+    return through(value) + through(value)
+}
+
+function bumped<T: Bump>(value: T) -> T effects { pure } {
+    var result = value
+    inout result.bump()
+    inout result.bump()
+    return result
+}
+
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    let pair = (7, "seven")
+    let nested = ((3, true), "three")
+    let mixed = (Point { x = 1, y = 2 }, [4, 5, 6])
+    console.write(pair.describe() + "\n")
+    console.write(().describe() + "\n")
+    console.write(nested.describe() + " " + ((4, false), "four").describe() + "\n")
+    console.write(through(pair) + " " + through(()) + " " + twice(nested) + " " + through(mixed) + "\n")
+    var counter = (0, 0)
+    inout counter.bump()
+    let (a, b) = bumped(counter)
+    console.write(to_text(a) + "," + to_text(b) + "\n")
+    return 0
+}

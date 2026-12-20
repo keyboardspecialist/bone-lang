@@ -1685,12 +1685,14 @@ static void test_trait_method_authority_rejected(void) {
         authority_errors += strcmp(diagnostics.items[index].code, "BONE-PARSE-019") == 0;
     }
     CHECK(authority_errors == 2);
-    CHECK(tree.item_count == 2);
+    /* Parsing resumes only at a declaration word in column 1, so each
+       broken body is skipped whole and only `after` remains. */
+    CHECK(tree.item_count == 1);
     CHECK(tree.trait_method_count == 0);
     CHECK(tree.items[0].kind == BONE_ITEM_FUNCTION);
-    CHECK(tree.items[1].kind == BONE_ITEM_FUNCTION);
-    CHECK(tree.parameter_count == 1);
-    CHECK(tree.effect_count == 1);
+    CHECK(span_text_equal(&source, tree.items[0].name, "after"));
+    CHECK(tree.parameter_count == 0);
+    CHECK(tree.effect_count == 0);
     check_ast_links(&tree);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
