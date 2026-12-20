@@ -93,8 +93,8 @@ static bool bone_source_same_file(
 }
 
 BoneSourceLoadOutcome bone_source_load_expected(
-    BoneSource *source, const char *path, const BoneSourceIdentity *expected,
-    char *error, size_t error_size
+    BoneSource *source, const char *path, const char *opened,
+    const BoneSourceIdentity *expected, char *error, size_t error_size
 ) {
     memset(source, 0, sizeof(*source));
     source->path = path;
@@ -106,7 +106,7 @@ BoneSourceLoadOutcome bone_source_load_expected(
 #ifdef O_NOFOLLOW
     flags |= O_NOFOLLOW;
 #endif
-    int descriptor = open(path, flags);
+    int descriptor = open(opened == NULL ? path : opened, flags);
     if (descriptor < 0) {
         snprintf(error, error_size, "cannot open '%s': %s", path, strerror(errno));
         return BONE_SOURCE_LOAD_IO_FAILED;

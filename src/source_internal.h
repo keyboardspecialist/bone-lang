@@ -16,9 +16,12 @@ typedef struct {
     uintmax_t inode;
 } BoneSourceIdentity;
 
+/* Reads the source named path from the file at opened, or at path when
+   opened is NULL. */
 BoneSourceLoadOutcome bone_source_load_expected(
     BoneSource *source,
     const char *path,
+    const char *opened,
     const BoneSourceIdentity *expected,
     char *error,
     size_t error_size

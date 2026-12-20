@@ -1,6 +1,6 @@
 @ compiler errors
 check.bone:6:47: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-check.bone:340:10: BONE-RESOLVE-001: duplicate declaration in module
+check.bone:342:10: BONE-RESOLVE-001: duplicate declaration in module
 description.bone:349:10: BONE-RESOLVE-001: duplicate declaration in module
 format.bone:3:69: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 format.bone:23:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -18,16 +18,16 @@ format.bone:860:25: BONE-RESOLVE-002: unresolved name
 ir.bone:485:10: BONE-RESOLVE-001: duplicate declaration in module
 ir_text.bone:788:10: BONE-RESOLVE-001: duplicate declaration in module
 lexer.bone:800:17: BONE-RESOLVE-001: duplicate declaration in module
-load.bone:590:10: BONE-RESOLVE-001: duplicate declaration in module
+load.bone:617:10: BONE-RESOLVE-001: duplicate declaration in module
 lower.bone:24:43: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 lower.bone:755:10: BONE-RESOLVE-001: duplicate declaration in module
 lower_body.bone:1506:10: BONE-RESOLVE-001: duplicate declaration in module
 lowering.bone:5:32: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 lowering.bone:383:10: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:4:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-main.bone:74:29: BONE-RESOLVE-002: unresolved name
-main.bone:90:17: BONE-RESOLVE-001: duplicate declaration in module
-main.bone:117:29: BONE-RESOLVE-002: unresolved name
+main.bone:77:29: BONE-RESOLVE-002: unresolved name
+main.bone:93:17: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:122:29: BONE-RESOLVE-002: unresolved name
 ownership.bone:1188:10: BONE-RESOLVE-001: duplicate declaration in module
 parse_declarations.bone:794:10: BONE-RESOLVE-001: duplicate declaration in module
 parse_expressions.bone:20:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -41,7 +41,7 @@ parser.bone:3:66: BONE-RESOLVE-009: import refers to an unknown or ambiguous sym
 parser.bone:110:36: BONE-RESOLVE-002: unresolved name
 parser.bone:345:10: BONE-RESOLVE-001: duplicate declaration in module
 recursion.bone:1967:10: BONE-RESOLVE-001: duplicate declaration in module
-report.bone:291:17: BONE-RESOLVE-001: duplicate declaration in module
+report.bone:293:17: BONE-RESOLVE-001: duplicate declaration in module
 resolve_bodies.bone:1052:10: BONE-RESOLVE-001: duplicate declaration in module
 resolved.bone:111:15: BONE-RESOLVE-001: duplicate declaration in module
 resolver.bone:10:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -103,13 +103,13 @@ typecheck.bone:866:12: BONE-RESOLVE-002: unresolved name
 typecheck.bone:1250:10: BONE-RESOLVE-001: duplicate declaration in module
 types.bone:239:17: BONE-RESOLVE-001: duplicate declaration in module
 wasm_build.bone:6:73: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-wasm_build.bone:64:31: BONE-RESOLVE-002: unresolved name
-wasm_build.bone:68:31: BONE-RESOLVE-002: unresolved name
-wasm_build.bone:84:38: BONE-RESOLVE-002: unresolved name
-wasm_build.bone:88:17: BONE-RESOLVE-002: unresolved name
-wasm_build.bone:90:17: BONE-RESOLVE-002: unresolved name
-wasm_build.bone:106:31: BONE-RESOLVE-002: unresolved name
-wasm_build.bone:179:10: BONE-RESOLVE-001: duplicate declaration in module
+wasm_build.bone:65:31: BONE-RESOLVE-002: unresolved name
+wasm_build.bone:69:31: BONE-RESOLVE-002: unresolved name
+wasm_build.bone:85:38: BONE-RESOLVE-002: unresolved name
+wasm_build.bone:89:17: BONE-RESOLVE-002: unresolved name
+wasm_build.bone:91:17: BONE-RESOLVE-002: unresolved name
+wasm_build.bone:107:31: BONE-RESOLVE-002: unresolved name
+wasm_build.bone:180:10: BONE-RESOLVE-001: duplicate declaration in module
 wasm_emit.bone:18:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 wasm_emit.bone:930:26: BONE-RESOLVE-002: unresolved name
 wasm_emit.bone:1097:17: BONE-RESOLVE-001: duplicate declaration in module
@@ -126,31 +126,31 @@ wasm_emit_types.bone:1505:10: BONE-RESOLVE-001: duplicate declaration in module
 wasm_emit_values.bone:659:10: BONE-RESOLVE-001: duplicate declaration in module
 wasm_encode.bone:423:17: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/check.bone errors
-55:15: BONE-RESOLVE-002: unresolved name
-55:43: BONE-RESOLVE-002: unresolved name
-58:35: BONE-RESOLVE-002: unresolved name
-64:60: BONE-RESOLVE-002: unresolved name
-71:34: BONE-RESOLVE-002: unresolved name
-72:38: BONE-RESOLVE-002: unresolved name
-76:49: BONE-RESOLVE-002: unresolved name
-84:24: BONE-RESOLVE-002: unresolved name
-85:36: BONE-RESOLVE-002: unresolved name
-92:50: BONE-RESOLVE-002: unresolved name
-101:25: BONE-RESOLVE-002: unresolved name
-103:64: BONE-RESOLVE-002: unresolved name
-106:26: BONE-RESOLVE-002: unresolved name
-106:58: BONE-RESOLVE-002: unresolved name
-108:40: BONE-RESOLVE-002: unresolved name
-112:53: BONE-RESOLVE-002: unresolved name
-117:60: BONE-RESOLVE-002: unresolved name
-119:54: BONE-RESOLVE-002: unresolved name
-126:45: BONE-RESOLVE-002: unresolved name
-130:57: BONE-RESOLVE-002: unresolved name
-136:51: BONE-RESOLVE-002: unresolved name
-140:61: BONE-RESOLVE-002: unresolved name
-144:51: BONE-RESOLVE-002: unresolved name
-148:61: BONE-RESOLVE-002: unresolved name
-340:10: BONE-RESOLVE-001: duplicate declaration in module
+57:15: BONE-RESOLVE-002: unresolved name
+57:55: BONE-RESOLVE-002: unresolved name
+60:35: BONE-RESOLVE-002: unresolved name
+66:60: BONE-RESOLVE-002: unresolved name
+73:34: BONE-RESOLVE-002: unresolved name
+74:38: BONE-RESOLVE-002: unresolved name
+78:49: BONE-RESOLVE-002: unresolved name
+86:24: BONE-RESOLVE-002: unresolved name
+87:36: BONE-RESOLVE-002: unresolved name
+94:50: BONE-RESOLVE-002: unresolved name
+103:25: BONE-RESOLVE-002: unresolved name
+105:64: BONE-RESOLVE-002: unresolved name
+108:26: BONE-RESOLVE-002: unresolved name
+108:58: BONE-RESOLVE-002: unresolved name
+110:40: BONE-RESOLVE-002: unresolved name
+114:53: BONE-RESOLVE-002: unresolved name
+119:60: BONE-RESOLVE-002: unresolved name
+121:54: BONE-RESOLVE-002: unresolved name
+128:45: BONE-RESOLVE-002: unresolved name
+132:57: BONE-RESOLVE-002: unresolved name
+138:51: BONE-RESOLVE-002: unresolved name
+142:61: BONE-RESOLVE-002: unresolved name
+146:51: BONE-RESOLVE-002: unresolved name
+150:61: BONE-RESOLVE-002: unresolved name
+342:10: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/description.bone errors
 316:32: BONE-RESOLVE-002: unresolved name
 318:39: BONE-RESOLVE-002: unresolved name
@@ -254,19 +254,19 @@ wasm_encode.bone:423:17: BONE-RESOLVE-001: duplicate declaration in module
 800:17: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/load.bone errors
 66:16: BONE-RESOLVE-002: unresolved name
-141:26: BONE-RESOLVE-002: unresolved name
-154:24: BONE-RESOLVE-002: unresolved name
-465:16: BONE-RESOLVE-002: unresolved name
-502:20: BONE-RESOLVE-002: unresolved name
-503:20: BONE-RESOLVE-002: unresolved name
-504:20: BONE-RESOLVE-002: unresolved name
-527:16: BONE-RESOLVE-002: unresolved name
-528:16: BONE-RESOLVE-002: unresolved name
-533:20: BONE-RESOLVE-002: unresolved name
-537:20: BONE-RESOLVE-002: unresolved name
-538:20: BONE-RESOLVE-002: unresolved name
-541:47: BONE-RESOLVE-002: unresolved name
-590:10: BONE-RESOLVE-001: duplicate declaration in module
+143:26: BONE-RESOLVE-002: unresolved name
+156:24: BONE-RESOLVE-002: unresolved name
+477:16: BONE-RESOLVE-002: unresolved name
+514:20: BONE-RESOLVE-002: unresolved name
+515:20: BONE-RESOLVE-002: unresolved name
+516:20: BONE-RESOLVE-002: unresolved name
+539:16: BONE-RESOLVE-002: unresolved name
+540:16: BONE-RESOLVE-002: unresolved name
+545:20: BONE-RESOLVE-002: unresolved name
+549:20: BONE-RESOLVE-002: unresolved name
+550:20: BONE-RESOLVE-002: unresolved name
+553:47: BONE-RESOLVE-002: unresolved name
+617:10: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/lower.bone errors
 83:13: BONE-RESOLVE-002: unresolved name
 85:13: BONE-RESOLVE-002: unresolved name
@@ -883,17 +883,17 @@ wasm_encode.bone:423:17: BONE-RESOLVE-001: duplicate declaration in module
 363:17: BONE-RESOLVE-002: unresolved name
 383:10: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/main.bone errors
-59:20: BONE-RESOLVE-002: unresolved name
-61:60: BONE-RESOLVE-002: unresolved name
-62:93: BONE-RESOLVE-002: unresolved name
-74:29: BONE-RESOLVE-002: unresolved name
-76:35: BONE-RESOLVE-002: unresolved name
-90:17: BONE-RESOLVE-001: duplicate declaration in module
-102:20: BONE-RESOLVE-002: unresolved name
-104:60: BONE-RESOLVE-002: unresolved name
-105:93: BONE-RESOLVE-002: unresolved name
-117:29: BONE-RESOLVE-002: unresolved name
-119:35: BONE-RESOLVE-002: unresolved name
+62:20: BONE-RESOLVE-002: unresolved name
+64:60: BONE-RESOLVE-002: unresolved name
+65:93: BONE-RESOLVE-002: unresolved name
+77:29: BONE-RESOLVE-002: unresolved name
+79:35: BONE-RESOLVE-002: unresolved name
+93:17: BONE-RESOLVE-001: duplicate declaration in module
+107:20: BONE-RESOLVE-002: unresolved name
+109:60: BONE-RESOLVE-002: unresolved name
+110:93: BONE-RESOLVE-002: unresolved name
+122:29: BONE-RESOLVE-002: unresolved name
+124:35: BONE-RESOLVE-002: unresolved name
 @ compiler/ownership.bone errors
 64:31: BONE-RESOLVE-002: unresolved name
 64:73: BONE-RESOLVE-002: unresolved name
@@ -2628,7 +2628,7 @@ wasm_encode.bone:423:17: BONE-RESOLVE-001: duplicate declaration in module
 125:23: BONE-RESOLVE-002: unresolved name
 130:22: BONE-RESOLVE-002: unresolved name
 132:18: BONE-RESOLVE-002: unresolved name
-291:17: BONE-RESOLVE-001: duplicate declaration in module
+293:17: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/resolve_bodies.bone errors
 34:28: BONE-RESOLVE-002: unresolved name
 34:70: BONE-RESOLVE-002: unresolved name
@@ -4596,30 +4596,30 @@ wasm_encode.bone:423:17: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/types.bone errors
 239:17: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/wasm_build.bone errors
-51:34: BONE-RESOLVE-002: unresolved name
-57:22: BONE-RESOLVE-002: unresolved name
-62:38: BONE-RESOLVE-002: unresolved name
-64:31: BONE-RESOLVE-002: unresolved name
-68:31: BONE-RESOLVE-002: unresolved name
-68:74: BONE-RESOLVE-002: unresolved name
-68:102: BONE-RESOLVE-002: unresolved name
-74:32: BONE-RESOLVE-002: unresolved name
-74:69: BONE-RESOLVE-002: unresolved name
-84:38: BONE-RESOLVE-002: unresolved name
-88:17: BONE-RESOLVE-002: unresolved name
-90:17: BONE-RESOLVE-002: unresolved name
-100:50: BONE-RESOLVE-002: unresolved name
-106:31: BONE-RESOLVE-002: unresolved name
-124:31: BONE-RESOLVE-002: unresolved name
-154:27: BONE-RESOLVE-002: unresolved name
-155:61: BONE-RESOLVE-002: unresolved name
-159:25: BONE-RESOLVE-002: unresolved name
-165:27: BONE-RESOLVE-002: unresolved name
-179:10: BONE-RESOLVE-001: duplicate declaration in module
-183:27: BONE-RESOLVE-002: unresolved name
-184:61: BONE-RESOLVE-002: unresolved name
-188:25: BONE-RESOLVE-002: unresolved name
-194:27: BONE-RESOLVE-002: unresolved name
+52:34: BONE-RESOLVE-002: unresolved name
+58:22: BONE-RESOLVE-002: unresolved name
+63:38: BONE-RESOLVE-002: unresolved name
+65:31: BONE-RESOLVE-002: unresolved name
+69:31: BONE-RESOLVE-002: unresolved name
+69:74: BONE-RESOLVE-002: unresolved name
+69:102: BONE-RESOLVE-002: unresolved name
+75:32: BONE-RESOLVE-002: unresolved name
+75:69: BONE-RESOLVE-002: unresolved name
+85:38: BONE-RESOLVE-002: unresolved name
+89:17: BONE-RESOLVE-002: unresolved name
+91:17: BONE-RESOLVE-002: unresolved name
+101:50: BONE-RESOLVE-002: unresolved name
+107:31: BONE-RESOLVE-002: unresolved name
+125:31: BONE-RESOLVE-002: unresolved name
+155:27: BONE-RESOLVE-002: unresolved name
+156:61: BONE-RESOLVE-002: unresolved name
+160:25: BONE-RESOLVE-002: unresolved name
+166:27: BONE-RESOLVE-002: unresolved name
+180:10: BONE-RESOLVE-001: duplicate declaration in module
+184:27: BONE-RESOLVE-002: unresolved name
+185:61: BONE-RESOLVE-002: unresolved name
+189:25: BONE-RESOLVE-002: unresolved name
+195:27: BONE-RESOLVE-002: unresolved name
 @ compiler/wasm_emit.bone errors
 241:5: BONE-RESOLVE-002: unresolved name
 246:5: BONE-RESOLVE-002: unresolved name
@@ -9202,7 +9202,7 @@ main.bone:24:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:35:19: BONE-RESOLVE-002: unresolved name
 tests.bone:27:6: BONE-RESOLVE-001: duplicate test label in module
 ../../compiler/check.bone:6:47: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-../../compiler/check.bone:340:10: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/check.bone:342:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/description.bone:349:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/format.bone:3:69: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 ../../compiler/format.bone:23:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -9220,16 +9220,16 @@ tests.bone:27:6: BONE-RESOLVE-001: duplicate test label in module
 ../../compiler/ir.bone:485:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/ir_text.bone:788:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/lexer.bone:800:17: BONE-RESOLVE-001: duplicate declaration in module
-../../compiler/load.bone:590:10: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/load.bone:617:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/lower.bone:24:43: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 ../../compiler/lower.bone:755:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/lower_body.bone:1506:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/lowering.bone:5:32: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 ../../compiler/lowering.bone:383:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/main.bone:4:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-../../compiler/main.bone:74:29: BONE-RESOLVE-002: unresolved name
-../../compiler/main.bone:90:17: BONE-RESOLVE-001: duplicate declaration in module
-../../compiler/main.bone:117:29: BONE-RESOLVE-002: unresolved name
+../../compiler/main.bone:77:29: BONE-RESOLVE-002: unresolved name
+../../compiler/main.bone:93:17: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/main.bone:122:29: BONE-RESOLVE-002: unresolved name
 ../../compiler/ownership.bone:1188:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/parse_declarations.bone:794:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/parse_expressions.bone:20:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -9243,7 +9243,7 @@ tests.bone:27:6: BONE-RESOLVE-001: duplicate test label in module
 ../../compiler/parser.bone:110:36: BONE-RESOLVE-002: unresolved name
 ../../compiler/parser.bone:345:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/recursion.bone:1967:10: BONE-RESOLVE-001: duplicate declaration in module
-../../compiler/report.bone:291:17: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/report.bone:293:17: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/resolve_bodies.bone:1052:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/resolved.bone:111:15: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/resolver.bone:10:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -9305,13 +9305,13 @@ tests.bone:27:6: BONE-RESOLVE-001: duplicate test label in module
 ../../compiler/typecheck.bone:1250:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/types.bone:239:17: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/wasm_build.bone:6:73: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-../../compiler/wasm_build.bone:64:31: BONE-RESOLVE-002: unresolved name
-../../compiler/wasm_build.bone:68:31: BONE-RESOLVE-002: unresolved name
-../../compiler/wasm_build.bone:84:38: BONE-RESOLVE-002: unresolved name
-../../compiler/wasm_build.bone:88:17: BONE-RESOLVE-002: unresolved name
-../../compiler/wasm_build.bone:90:17: BONE-RESOLVE-002: unresolved name
-../../compiler/wasm_build.bone:106:31: BONE-RESOLVE-002: unresolved name
-../../compiler/wasm_build.bone:179:10: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/wasm_build.bone:65:31: BONE-RESOLVE-002: unresolved name
+../../compiler/wasm_build.bone:69:31: BONE-RESOLVE-002: unresolved name
+../../compiler/wasm_build.bone:85:38: BONE-RESOLVE-002: unresolved name
+../../compiler/wasm_build.bone:89:17: BONE-RESOLVE-002: unresolved name
+../../compiler/wasm_build.bone:91:17: BONE-RESOLVE-002: unresolved name
+../../compiler/wasm_build.bone:107:31: BONE-RESOLVE-002: unresolved name
+../../compiler/wasm_build.bone:180:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/wasm_emit.bone:18:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 ../../compiler/wasm_emit.bone:930:26: BONE-RESOLVE-002: unresolved name
 ../../compiler/wasm_emit.bone:1097:17: BONE-RESOLVE-001: duplicate declaration in module

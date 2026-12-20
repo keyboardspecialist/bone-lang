@@ -354,6 +354,12 @@ if(BUILD_TESTING)
         "[^\n]*/malformed/bone.package:2: expected 'dependency NAME = \"PATH\"'")
     bone_add_load_error_test(cli_dependency_duplicate_name duplicate_name
         "[^\n]*/duplicate_name/bone.package:2: dependency 'lib' is declared twice")
+    # Package paths through symbolic links and `..`.
+    bone_add_test(cli_package_symbolic_links LABELS cli
+        COMMAND ${CMAKE_COMMAND}
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/package_symbolic_links
+            -P ${BONE_TESTS_DIR}/packages/test_symbolic_links.cmake)
     # Boundaries at the command line: tests/packages/boundaries.
     bone_add_test(cli_boundaries LABELS cli
         COMMAND ${CMAKE_COMMAND}
