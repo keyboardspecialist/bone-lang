@@ -1,0 +1,9 @@
+module ui
+
+use vault.Key
+
+/// Would break the first confine line for vault::Key, but the manifest's
+/// own errors come first and alone.
+public function hold(key: capability Key) -> () effects { pure } {
+    return ()
+}

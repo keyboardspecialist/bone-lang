@@ -1,0 +1,20 @@
+module app
+
+use counting.tally.show
+use tools.log.wrap
+use tools.sum.sum
+use ui.greet
+use ui.shelf_size
+use vault.Key
+use vault.measure
+
+/// counting's own line confines Console to its module tally; it does not
+/// govern this package.
+@entry
+public function launch(console: capability Console) -> () effects { console.write<console> } {
+    show(console, sum([1, 2, 3]))
+    let key = Key {}
+    show(console, key.size() + shelf_size())
+    let logger = wrap(console)
+    greet(logger, "bone")
+}

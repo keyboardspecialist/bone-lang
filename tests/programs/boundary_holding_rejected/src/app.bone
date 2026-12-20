@@ -1,0 +1,8 @@
+module app
+
+use vault.Key
+use vault.peek
+
+public function allowed(key: borrow capability Key) -> Int64 effects { pure } {
+    return peek(key)
+}

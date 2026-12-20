@@ -1,0 +1,5 @@
+module tally
+
+public function show(console: borrow capability Console, count: Int64) -> () effects { console.write<console> } {
+    console.write("count " + to_text(count) + "\n")
+}

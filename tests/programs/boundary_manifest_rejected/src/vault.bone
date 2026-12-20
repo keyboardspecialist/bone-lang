@@ -1,0 +1,11 @@
+module vault
+
+public capability Key {
+    function turn() -> Int64 effects { pure } {
+        return 1
+    }
+}
+
+public function mint() -> capability Key effects { pure } {
+    return Key {}
+}

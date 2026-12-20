@@ -1,0 +1,16 @@
+module ui
+
+use tools.log.Logger
+use vault.Shelf
+use vault.measure
+
+/// Holds the wrapper, not the Console in it.
+public function greet(logger: borrow capability Logger, name: Text) -> () effects { console.write<logger> } {
+    logger.info("hello, " + name)
+}
+
+/// No line names Shelf, so it may stand where a Store is expected anywhere.
+public function shelf_size() -> Int64 effects { pure } {
+    let shelf = Shelf {}
+    return measure(shelf)
+}
