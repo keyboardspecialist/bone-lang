@@ -1,0 +1,92 @@
+// What the error of a refined type may not do: it is a predicate.
+module programs.refined_error_purity
+
+capability Console {
+    function write(text: Text) -> () effects { panic }
+    function size() -> Int64 effects { pure }
+}
+
+record Counter { value: Int64 }
+
+function bump(counter: inout Counter) -> Text effects { pure } {
+    counter.value += 1
+    return "bumped"
+}
+
+function noisy(x: Int64) -> Text effects { panic } {
+    if x < 0 { panic "negative" }
+    return "noisy"
+}
+
+function apply<effects E>(f: function(Int64) -> Text effects E, x: Int64) -> Text effects { E } {
+    return f(x)
+}
+
+function plain(x: Int64) -> Text effects { pure } {
+    return "plain"
+}
+
+trait Label {
+    function label(self: Self) -> Text effects { pure }
+    function loud(self: Self) -> Text effects { panic }
+}
+
+record Box { content: Int64 }
+
+implementation Label for Box {
+    function label(self: Self) -> Text effects { pure } { "box" }
+    function loud(self: Self) -> Text effects { panic } {
+        if self.content < 0 { panic "negative" }
+        "loud"
+    }
+}
+
+type Calls = refined Int64 where self > 0 fails noisy(self)
+
+type Callbacks = refined Int64 where self > 0 fails apply(noisy, self)
+
+type PureCallbacks = refined Int64 where self > 0 fails apply(plain, self)
+
+type Methods = refined Int64 where self > 0 fails Box { content = self }.loud()
+
+type PureMethods = refined Int64 where self > 0 fails Box { content = self }.label()
+
+type Writes = refined Int64 where self > 0 fails {
+    var copy = Counter { value = self }
+    bump(inout copy)
+}
+
+type Assigns = refined Int64 where self > 0 fails {
+    var text = "small"
+    text = "smaller"
+    text
+}
+
+type LetElse = refined Int64 where self > 0 fails {
+    let some(y) = Option.some(self) else { unreachable }
+    "small"
+}
+
+type Unreachable = refined Int64 where self > 0 fails {
+    if self < -100 { unreachable }
+    "small"
+}
+
+type Requires = refined Int64 where self > 0 fails {
+    require self > -100 else { unreachable }
+    "small"
+}
+
+type Quantified = refined Int64 where self > 0 fails {
+    if any i in 0 .. 3 { noisy(i) == "x" } { "odd" } else { "small" }
+}
+
+type Guarded = refined Int64 where self > 0 fails match self {
+    0 if noisy(self) == "x" => "odd",
+    _ => "small",
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}
