@@ -36,6 +36,8 @@ typedef enum {
     BONE_WASM_CLI_RUN,
     /* Build the module of its tests and open it, for `bone test --wasm`. */
     BONE_WASM_CLI_TESTS,
+    /* Format the files of its root package, as `bone fmt`. */
+    BONE_WASM_CLI_FORMAT,
 } BoneWasmCliMode;
 
 /* What the embedded compiler made of a program. */
@@ -58,6 +60,10 @@ typedef enum {
     /* The back end does not support the program yet: text is the lines of
        the constructs, each `file:line:col: what`. */
     BONE_WASM_CLI_UNSUPPORTED,
+    /* The files of the root package are formatted: files, in order. When
+       the formatter stops at a file, that file is the last, and text is
+       its errors, as `bone check` prints them for people. */
+    BONE_WASM_CLI_FORMATTED,
 } BoneWasmCliVerdict;
 
 /* A test of a module of tests: the offset of its definition, the path of
@@ -67,6 +73,17 @@ typedef struct {
     char *path;
     char *label;
 } BoneWasmCliTest;
+
+/* A file of the root package as the formatter read it, named as
+   diagnostics name it, and the file formatted: formatted is NULL when
+   formatting leaves it as it is. */
+typedef struct {
+    char *path;
+    char *original;
+    size_t original_length;
+    char *formatted;
+    size_t formatted_length;
+} BoneWasmCliFormatted;
 
 typedef struct {
     BoneWasmCliVerdict verdict;
@@ -78,11 +95,14 @@ typedef struct {
     /* For BONE_WASM_CLI_TESTS, the tests in the order of the module's. */
     BoneWasmCliTest *tests;
     size_t test_count;
+    /* For BONE_WASM_CLI_FORMATTED, the files it formatted. */
+    BoneWasmCliFormatted *files;
+    size_t file_count;
 } BoneWasmCliCompiled;
 
 /*
  * Gives the program at path to the compiler module `bone` embeds, which
- * checks it and, as mode asks, builds it. Diagnostics are in JSON when json
+ * checks it and, as mode asks, builds it, or formats it. Diagnostics are in JSON when json
  * is true, else for people. Fills compiled; free it with
  * bone_wasm_cli_compiled_free.
  */
