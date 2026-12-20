@@ -10,8 +10,9 @@ change or files are added to the corpus, the examples or compiler/, and
 review the change to tests/verdicts/ like any other expected output. It
 runs `bone inspect --diagnostics`, which prints what the C front end's
 `bone check --diagnostic-format=json` printed, on every unit of each tree of
-compiler_checks.py and `bone fmt --stdout` on every file and altered copy
-of compiler_front_end.py, and rewrites every recording; with --check, the
+compiler_checks.py and `bone inspect --format`, which prints what the C
+formatter's `bone fmt --stdout` printed, on every file and altered copy of
+compiler_front_end.py, and rewrites every recording; with --check, the
 `recorded_verdicts` test, it writes nothing and fails when a recording is
 not what the C front end says now.
 """
