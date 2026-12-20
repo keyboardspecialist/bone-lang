@@ -49,8 +49,9 @@
 @ compiler__parse_statements.dropped.bone ok 4347b8796da0f5d8
 @ compiler__parse_types.cut.bone ok 1405eeacc7176129
 @ compiler__parse_types.dropped.bone ok 38575411e3a7719f
-@ compiler__parser.cut.bone ok d234de9c37f8fa8f
-@ compiler__parser.dropped.bone ok 5004aee1e9caa80a
+@ compiler__parser.cut.bone ok 69e10419d8a2c4d8
+@ compiler__parser.dropped.bone error
+173:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ compiler__recursion.cut.bone error
 1310:18: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__recursion.dropped.bone error
@@ -96,8 +97,8 @@
 @ compiler__type_effects.dropped.bone error
 607:5: error[BONE-PARSE-003]: expected a declaration; found if
 @ compiler__type_expressions.cut.bone error
-936:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__type_expressions.dropped.bone ok 87d199850a10c6c2
+940:32: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__type_expressions.dropped.bone ok 4bede114df73889a
 @ compiler__type_patterns.cut.bone error
 373:50: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__type_patterns.dropped.bone error
@@ -109,8 +110,8 @@
 234:73: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__type_survey.dropped.bone ok 940c7ec6819d9790
 @ compiler__typecheck.cut.bone error
-832:75: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__typecheck.dropped.bone ok 22be2d3470da1044
+833:35: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__typecheck.dropped.bone ok 114545abebe202d1
 @ compiler__types.cut.bone error
 158:53: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__types.dropped.bone ok e45f612cb210dca6
@@ -1536,10 +1537,8 @@
 28:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__generic_parameters_rejected__capability.cut.bone error
 3:17: error[BONE-PARSE-018]: a capability is not generic; found <
-5:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__generic_parameters_rejected__capability.dropped.bone error
 3:17: error[BONE-PARSE-018]: a capability is not generic; found <
-6:1: error[BONE-PARSE-001]: expected a function body; found function
 @ tests__programs__generic_parameters_rejected__default.cut.bone error
 3:14: error[BONE-PARSE-018]: a generic parameter has no default; found =
 @ tests__programs__generic_parameters_rejected__default.dropped.bone error
@@ -1574,10 +1573,8 @@
 3:20: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
 @ tests__programs__generic_parameters_rejected__trait.cut.bone error
 3:11: error[BONE-PARSE-018]: a trait is not generic; found <
-5:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__generic_parameters_rejected__trait.dropped.bone error
 3:11: error[BONE-PARSE-018]: a trait is not generic; found <
-6:1: error[BONE-PARSE-001]: expected a function body; found function
 @ tests__programs__generic_parameters_rejected__trait_method.cut.bone error
 4:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
 @ tests__programs__generic_parameters_rejected__trait_method.dropped.bone error
@@ -3423,8 +3420,6 @@
 9:59: error[BONE-PARSE-019]: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
 16:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 19:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
-21:5: error[BONE-PARSE-001]: expected a function body; found function
-22:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__session_capability_interfaces__type_errors.cut.bone error
 17:26: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
 @ tests__programs__session_capability_interfaces__type_errors.dropped.bone error
@@ -3528,7 +3523,6 @@
 9:58: error[BONE-PARSE-019]: an implementation method cannot declare requires; state the precondition on the trait method; found requires
 @ tests__programs__session_method_contracts__parse_errors.dropped.bone error
 9:58: error[BONE-PARSE-019]: an implementation method cannot declare requires; state the precondition on the trait method; found requires
-12:1: error[BONE-PARSE-003]: expected a declaration; found }
 16:68: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found decreases
 @ tests__programs__session_method_contracts__unknown_method.cut.bone error
 4:15: error[BONE-PARSE-001]: expected '}' after methods; found end of file
@@ -3636,7 +3630,6 @@
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 17:1: error[BONE-PARSE-001]: expected a function body; found function
 21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-23:1: error[BONE-PARSE-001]: expected a function body; found }
 26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
@@ -3647,7 +3640,6 @@
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 17:1: error[BONE-PARSE-001]: expected a function body; found function
 21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-23:1: error[BONE-PARSE-001]: expected a function body; found }
 26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 37:1: error[BONE-PARSE-001]: expected a function body; found capability
@@ -3674,11 +3666,8 @@
 30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
 39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 44:33: error[BONE-PARSE-001]: expected a type name; found effects
-46:1: error[BONE-PARSE-001]: expected a function body; found }
 51:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
-53:1: error[BONE-PARSE-001]: expected a function body; found }
 55:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
-57:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__syntax_declarations__rejected.dropped.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
 11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
@@ -3690,9 +3679,7 @@
 39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 44:33: error[BONE-PARSE-001]: expected a type name; found effects
 50:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
-52:1: error[BONE-PARSE-001]: expected a function body; found }
 54:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
-56:1: error[BONE-PARSE-003]: expected a declaration; found }
 60:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
 63:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
 66:34: error[BONE-PARSE-003]: expected a declaration; found =
@@ -4234,10 +4221,20 @@
 @ tests__programs__trait_self_result__main.cut.bone ok 9dd1361b3ed99480
 @ tests__programs__trait_self_result__main.dropped.bone error
 31:9: error[BONE-PARSE-001]: expected 'function'; found return
-34:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__trait_static_dispatch__main.cut.bone error
 48:80: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__trait_static_dispatch__main.dropped.bone ok 950406d24b5d8d95
+@ tests__programs__trait_tuple_targets__main.cut.bone error
+51:65: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__trait_tuple_targets__main.dropped.bone error
+40:1: error[BONE-PARSE-001]: expected 'function'; found implementation
+@ tests__programs__trait_tuple_targets_rejected__describing__again.cut.bone ok 06b07553ea63f12c
+@ tests__programs__trait_tuple_targets_rejected__describing__again.dropped.bone ok d53f6c7237f2091f
+@ tests__programs__trait_tuple_targets_rejected__describing__describe.cut.bone ok 9dbd122c9dd87810
+@ tests__programs__trait_tuple_targets_rejected__describing__describe.dropped.bone ok c79a8ccbe1f0f3e5
+@ tests__programs__trait_tuple_targets_rejected__main.cut.bone ok 941b3d6bc792ac18
+@ tests__programs__trait_tuple_targets_rejected__main.dropped.bone error
+18:1: error[BONE-PARSE-001]: expected 'function'; found implementation
 @ tests__programs__tuple_assignment__main.cut.bone ok 2f0f392b8e114d8e
 @ tests__programs__tuple_assignment__main.dropped.bone ok b20c4c23f3749139
 @ tests__programs__tuple_equality__main.cut.bone ok 12f816b6f2baebc3
@@ -4285,7 +4282,7 @@
 @ tests__programs__types_calls_rejected__main.cut.bone error
 113:47: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__types_calls_rejected__main.dropped.bone ok 3ac1aa1194af324d
-@ tests__programs__types_calls_rejected__traits.cut.bone ok 6290bada54c79709
+@ tests__programs__types_calls_rejected__traits.cut.bone ok 878bae6fd0800bb4
 @ tests__programs__types_calls_rejected__traits.dropped.bone error
 59:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__types_capabilities_rejected__main.cut.bone error

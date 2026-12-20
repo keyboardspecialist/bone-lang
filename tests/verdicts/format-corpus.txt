@@ -15,7 +15,7 @@
 @ compiler/parse_patterns.bone ok 0274238e4720dae8
 @ compiler/parse_statements.bone ok 8a6f9bbfcaebd9bf
 @ compiler/parse_types.bone ok e0893a2a9040942d
-@ compiler/parser.bone ok c09aaabe55b9ed95
+@ compiler/parser.bone ok f8a39ed56b388249
 @ compiler/recursion.bone ok de17ddd35e4dfae7
 @ compiler/report.bone ok c5c9dff4464158b4
 @ compiler/resolve_bodies.bone ok d5dd4b030ac21f2f
@@ -29,11 +29,11 @@
 @ compiler/type_calls.bone ok 45af4d45e52b02a3
 @ compiler/type_contracts.bone ok b5b06ad993f89883
 @ compiler/type_effects.bone ok 3a8ca22cd4eb51e5
-@ compiler/type_expressions.bone ok aca8226eb84e12f2
+@ compiler/type_expressions.bone ok 66a7f5644fec3a2f
 @ compiler/type_patterns.bone ok b0285f9e091d84e3
 @ compiler/type_rules.bone ok a3165b8f5f6018eb
 @ compiler/type_survey.bone ok e1b08cb6c5ffb128
-@ compiler/typecheck.bone ok d31e8e67722b6118
+@ compiler/typecheck.bone ok 458551092963d991
 @ compiler/types.bone ok 13e9389fff1d36f3
 @ compiler/wasm_build.bone ok e51d2fff8d2aa94f
 @ compiler/wasm_emit.bone ok 0d2ae5de92318800
@@ -535,7 +535,6 @@
 @ tests/programs/generic_option_result/main.bone ok ba904e02ba24f01c
 @ tests/programs/generic_parameters_rejected/capability.bone error
 3:17: error[BONE-PARSE-018]: a capability is not generic; found <
-5:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests/programs/generic_parameters_rejected/default.bone error
 3:14: error[BONE-PARSE-018]: a generic parameter has no default; found =
 @ tests/programs/generic_parameters_rejected/effect_bound.bone error
@@ -554,7 +553,6 @@
 3:20: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
 @ tests/programs/generic_parameters_rejected/trait.bone error
 3:11: error[BONE-PARSE-018]: a trait is not generic; found <
-5:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests/programs/generic_parameters_rejected/trait_method.bone error
 4:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
 @ tests/programs/generic_parameters_rejected/two_effect_parameters.bone error
@@ -1208,8 +1206,6 @@
 9:59: error[BONE-PARSE-019]: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
 17:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 20:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
-22:5: error[BONE-PARSE-001]: expected a function body; found function
-23:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests/programs/session_capability_interfaces/type_errors.bone ok f3b7e5d6e4c302f9
 @ tests/programs/session_capability_interfaces/unresolved_interface.bone ok 65a05e1bda7ed271
 @ tests/programs/session_collections/defects.bone ok 9e1421801e7a9254
@@ -1252,7 +1248,6 @@
 @ tests/programs/session_method_contracts/clause_types.bone ok 7cdefcd54635328e
 @ tests/programs/session_method_contracts/parse_errors.bone error
 9:58: error[BONE-PARSE-019]: an implementation method cannot declare requires; state the precondition on the trait method; found requires
-13:1: error[BONE-PARSE-003]: expected a declaration; found }
 17:68: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found decreases
 @ tests/programs/session_method_contracts/unknown_method.bone ok a2c279fa9d2c1467
 @ tests/programs/session_places_a_call_takes/accepted.bone ok 3108fd7b3dee43df
@@ -1266,7 +1261,6 @@
 @ tests/programs/session_recursion_measures/measure_type.bone ok 9a75f40237fb302b
 @ tests/programs/session_recursion_measures/operation_measure.bone error
 5:5: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found function
-6:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests/programs/session_recursion_measures/parts_rejected.bone ok 47a397f47c820b82
 @ tests/programs/session_recursion_measures/rejected.bone ok 2d46bf6a75929306
 @ tests/programs/session_rejections/annotations.bone error
@@ -1301,7 +1295,6 @@
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 17:1: error[BONE-PARSE-001]: expected a function body; found function
 21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-23:1: error[BONE-PARSE-001]: expected a function body; found }
 26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
@@ -1328,11 +1321,8 @@
 30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
 39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 44:33: error[BONE-PARSE-001]: expected a type name; found effects
-46:1: error[BONE-PARSE-001]: expected a function body; found }
 51:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
-53:1: error[BONE-PARSE-001]: expected a function body; found }
 55:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
-57:1: error[BONE-PARSE-003]: expected a declaration; found }
 61:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
 64:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
 67:34: error[BONE-PARSE-003]: expected a declaration; found =
@@ -1598,6 +1588,10 @@
 @ tests/programs/trait_method_recursion/main.bone ok 94aa325888e3c1cf
 @ tests/programs/trait_self_result/main.bone ok a1143ae535106e85
 @ tests/programs/trait_static_dispatch/main.bone ok d9f7acdb0dd220f8
+@ tests/programs/trait_tuple_targets/main.bone ok e7332f0dd42d057b
+@ tests/programs/trait_tuple_targets_rejected/describing/again.bone ok 4fa2e891cbaa5ffd
+@ tests/programs/trait_tuple_targets_rejected/describing/describe.bone ok 32e512682439adee
+@ tests/programs/trait_tuple_targets_rejected/main.bone ok a61a0dd5bf8314b7
 @ tests/programs/tuple_assignment/main.bone ok def5d3503f854fb1
 @ tests/programs/tuple_equality/main.bone ok 4f23985e48881958
 @ tests/programs/tuple_fields/main.bone ok ed458b2ee93bd452
@@ -1614,7 +1608,7 @@
 @ tests/programs/types_accepted/traits.bone ok ac5fe9ad3c039850
 @ tests/programs/types_basic_rejected/main.bone ok e31f8b44bc02a758
 @ tests/programs/types_calls_rejected/main.bone ok f7a6c478bd33a3fa
-@ tests/programs/types_calls_rejected/traits.bone ok 1aa2a39bfa880af6
+@ tests/programs/types_calls_rejected/traits.bone ok 431db00fed556d7f
 @ tests/programs/types_capabilities_rejected/main.bone ok 1f0dc126cde5994f
 @ tests/programs/types_collections_rejected/bytes.bone ok 322d170f956024eb
 @ tests/programs/types_collections_rejected/main.bone ok 175f63807efb0f07
