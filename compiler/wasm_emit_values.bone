@@ -130,6 +130,8 @@ function tagged(ir: Ir, e: inout Emitter, b: inout Body, object_shape: Int64, ta
 function lower_record_update(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
     let record_(definition, fields, updated, wrapper) = x.kind else { return }
     let some(base) = updated else { return }
+    // A `try` covers the update alone, not its base or new values.
+    let (tried, failure_label) = take_try(inout b)
     let held = lower_borrowed(ir, inout e, inout b, base, x)
     let base_value = stash(inout b)
     let kept = lower_kept(ir, inout e, inout b, fields)
@@ -156,7 +158,12 @@ function lower_record_update(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr)
     }
     read_local(inout b, object)
     drop_borrowed_after(ir, inout e, inout b, [held])
-    if wrapper >= 0 { refined_value(ir, inout e, inout b, wrapper, x) }
+    if wrapper >= 0 {
+        let outer_label = b.call_failure_label
+        b.call_failure_label = failure_label
+        refined_value(ir, inout e, inout b, wrapper, x, tried)
+        b.call_failure_label = outer_label
+    }
 }
 
 /// A list, map or bytes literal. A list has no room to spare. A map starts

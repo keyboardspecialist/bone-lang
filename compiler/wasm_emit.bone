@@ -84,8 +84,9 @@ function memory_page_limit() -> Int64 effects { pure } { return 65536 }
 
 /// What a unit of the module is (`BoneWasmUnitKind`): a callable's body,
 /// the dispatch of a capability operation, or the check of a refined type's
-/// predicate, whose definition stands in `callable`.
-public enum UnitKind { body, operation, refinement }
+/// predicate, whose definition stands in `callable`; or the raising of the
+/// error a line of that predicate names, for a value made under `try`.
+public enum UnitKind { body, operation, refinement, refinement_error }
 
 /// A trait method a generic unit calls, resolved when the unit is
 /// requested: the method that the requirement resolves to for the type
@@ -208,6 +209,9 @@ public record Emitter {
     /// The helpers of each concrete type: equality, hashing, maps
     /// (wasm_emit_types.bone).
     helpers: TypeHelpers,
+    /// Failure: the pending failure, error types and the render helpers
+    /// (wasm_emit_failure.bone).
+    failures: Failures,
 }
 
 /// What building a module came to: its bytes, a reason the program cannot be
@@ -503,6 +507,7 @@ public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 eff
         let callable = ir.callables[unit.callable]
         count = length(callable.parameters) + if callable.receiver >= 0 { 1 } else { 0 }
     }
+    if unit.kind == UnitKind.refinement_error { count = 2 }
     var type_index = values_type(inout e, count)
     if unit.kind == UnitKind.operation {
         // The receiver, the operation's parameters, then the call's span.
@@ -535,6 +540,14 @@ public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) ->
 public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64) -> Int64 effects { pure } {
     e.checks_refinements = true
     return unit_function(ir, inout e, Unit { kind = UnitKind.refinement, callable = definition, arguments = [], evidence = [] })
+}
+
+/// The raising of a refined type's errors: (value, line) makes the error
+/// that line `line` of the predicate names, counted from 1, the pending
+/// failure, for that value; it returns 0.
+public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64) -> Int64 effects { pure } {
+    e.checks_refinements = true
+    return unit_function(ir, inout e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments = [], evidence = [] })
 }
 
 // Concrete types.
@@ -762,6 +775,7 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         type_shapes = [:],
         tag_objects = [:],
         helpers = no_type_helpers(),
+        failures = no_failures(),
     }
     // Static data begins with the free-list heads, all empty.
     for _ in 0 .. class_count() { little_endian(inout e.data, 0) }
@@ -835,6 +849,7 @@ public function build_module(ir: Ir) -> Built effects { pure } {
         }
     }
     if e.next_unit < length(e.units) { return Built.internal("the program needs more than " + to_text(unit_limit()) + " functions") }
+    define_failure_helpers(ir, inout e)
     define_walks(ir, inout e)
     define_runtime(ir, inout e)
     if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
@@ -1027,9 +1042,11 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
     i32_const(inout c, offset(callable.span.start))
     i32_const(inout c, offset(callable.span.end))
     call(inout c, routine(ir, inout e, Routine.enter))
+    entry_failure(inout e, inout c, false)
     for index in 0 .. count { local_get(inout c, first + index) }
     call(inout c, body)
     local_set(inout c, result)
+    entry_failure(inout e, inout c, true)
     local_get(inout c, result)
     var parameters: List<Int64> = []
     for _ in 0 .. handles { parameters += [i64()] }
