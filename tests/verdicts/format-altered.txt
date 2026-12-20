@@ -59,15 +59,14 @@
 @ compiler__report.cut.bone ok 20f7f86ba05baef8
 @ compiler__report.dropped.bone ok f503ebca434ffe02
 @ compiler__resolve_bodies.cut.bone error
-700:35: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
-@ compiler__resolve_bodies.dropped.bone error
-526:20: error[BONE-PARSE-011]: expected an expression; found =>
+687:66: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__resolve_bodies.dropped.bone ok 4b1cc531ede1585d
 @ compiler__resolved.cut.bone error
 73:42: error[BONE-PARSE-001]: expected an enum variant; found end of file
 @ compiler__resolved.dropped.bone ok 294759132671f8cf
 @ compiler__resolver.cut.bone error
-526:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__resolver.dropped.bone ok d651a5f1beeec88e
+525:14: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__resolver.dropped.bone ok 74540cf0841ab05a
 @ compiler__syntax.cut.bone error
 209:49: error[BONE-PARSE-001]: expected an enum variant; found end of file
 @ compiler__syntax.dropped.bone ok 6db84e22a3522ea4
