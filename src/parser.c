@@ -5059,7 +5059,7 @@ static BoneParsedAnnotation bone_parser_annotation(BoneParser *parser) {
         return (BoneParsedAnnotation){0};
     }
     BoneToken argument = bone_parser_current(parser);
-    if (!bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a string annotation argument")) {
+    if (!bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a text literal as the annotation argument")) {
         return (BoneParsedAnnotation){0};
     }
     if (parser->source->text[argument.span.start] == 'R') {
@@ -5360,7 +5360,7 @@ static void bone_parser_declaration(BoneParser *parser) {
                 "test declarations do not accept annotations or modifiers"
             );
         }
-        if (bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a test label string")) {
+        if (bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a text literal as the test label")) {
             name = label.span;
             body = bone_parser_expression(parser, 1);
             if (body != BONE_AST_NONE) {

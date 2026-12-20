@@ -799,25 +799,6 @@ static bool bone_type_exact_equal(BoneType left, BoneType right) {
     return left.kind == right.kind && left.definition == right.definition;
 }
 
-static const char *bone_type_name(BoneType type) {
-    switch (type.kind) {
-        case BONE_TYPE_INT64: return "Int64";
-        case BONE_TYPE_BOOL: return "Bool";
-        case BONE_TYPE_TEXT: return "Text";
-        case BONE_TYPE_UNIT: return "Unit";
-        case BONE_TYPE_NOMINAL: return "nominal type";
-        case BONE_TYPE_APPLICATION: return "generic type";
-        case BONE_TYPE_FUNCTION: return "function";
-        case BONE_TYPE_FUNCTION_SIGNATURE: return "function type";
-        case BONE_TYPE_CAPABILITY_OPERATION: return "capability operation";
-        case BONE_TYPE_VARIANT: return "enum constructor";
-        case BONE_TYPE_NEVER: return "Never";
-        case BONE_TYPE_PARAMETER: return "type parameter";
-        case BONE_TYPE_ERROR: return "error";
-        default: return "unknown type";
-    }
-}
-
 static int bone_type_effect_path_next_byte(
     const BoneSource *source,
     BoneSpan span,
@@ -1412,7 +1393,7 @@ static BoneType bone_type_from_id(BoneTypeChecker *checker, BoneTypeId type_id) 
                 syntax_type->span,
                 resolution.kind == BONE_TYPE_RESOLUTION_PARAMETER
                     ? "type parameters cannot be applied"
-                    : "generic type application has incorrect arity or constructor"
+                    : "type arguments do not match the type parameters of the type"
             );
         } else if (!checker->allocation_failed) {
             type = bone_type_intern_application(
@@ -1440,7 +1421,7 @@ static BoneType bone_type_from_id(BoneTypeChecker *checker, BoneTypeId type_id) 
                     checker,
                     "BONE-TYPE-009",
                     syntax_type->span,
-                    "generic type constructor requires explicit arguments"
+                    "a generic type is written with its type arguments"
                 );
             }
         } else if (resolution.kind == BONE_TYPE_RESOLUTION_DEFINITION) {
@@ -1459,7 +1440,7 @@ static BoneType bone_type_from_id(BoneTypeChecker *checker, BoneTypeId type_id) 
                     checker,
                     "BONE-TYPE-009",
                     syntax_type->span,
-                    "generic type constructor requires explicit arguments"
+                    "a generic type is written with its type arguments"
                 );
             } else {
                 type = (BoneType){.kind = BONE_TYPE_NOMINAL, .definition = resolution.target};
@@ -3779,7 +3760,110 @@ static BoneErrorSet bone_type_store_errors(
     return set;
 }
 
-/* Writes the source spelling of a type, for diagnostics. */
+/* Appends formatted text to a spelling, keeping it terminated when it is cut. */
+static void bone_type_spell_append(char *buffer, size_t size, size_t *length, const char *text) {
+    if (*length >= size) return;
+    int written = snprintf(buffer + *length, size - *length, "%s", text);
+    *length += written < 0 ? 0 : (size_t)written;
+    if (*length >= size) *length = size;
+}
+
+static void bone_type_spell(
+    const BoneTypeChecker *checker, BoneType type, char *buffer, size_t size, size_t depth);
+
+/* Appends a span as source writes it without layout: an effect's name or argument. */
+static void bone_type_spell_compact(
+    const BoneTypeChecker *checker, BoneSpan span, char *buffer, size_t size, size_t *length
+) {
+    size_t cursor = span.start;
+    for (int byte; (byte = bone_type_effect_path_next_byte(checker->source, span, &cursor)) >= 0;) {
+        char text[2] = {(char)byte, '\0'};
+        bone_type_spell_append(buffer, size, length, text);
+    }
+}
+
+static int bone_type_spell_compare(const void *left, const void *right) {
+    return strcmp(*(char *const *)left, *(char *const *)right);
+}
+
+/* A function type as source writes it: `function(Int64, inout T) -> Bool effects { pure }`.
+   The effects of its row are in byte order of their spellings, then its
+   effect-row parameter. */
+static void bone_type_spell_function(
+    const BoneTypeChecker *checker, const BoneFunctionType *function,
+    char *buffer, size_t size, size_t depth
+) {
+    size_t length = 0;
+    char part[256];
+    bone_type_spell_append(buffer, size, &length, "function(");
+    for (size_t index = 0; index < function->parameter_count; ++index) {
+        if (index != 0) bone_type_spell_append(buffer, size, &length, ", ");
+        if (function->accesses[index] == BONE_ACCESS_SHARED) {
+            bone_type_spell_append(buffer, size, &length, "borrow ");
+        } else if (function->accesses[index] == BONE_ACCESS_EXCLUSIVE) {
+            bone_type_spell_append(buffer, size, &length, "inout ");
+        }
+        bone_type_spell(checker, function->parameters[index], part, sizeof(part), depth + 1);
+        bone_type_spell_append(buffer, size, &length, part);
+    }
+    bone_type_spell_append(buffer, size, &length, ") -> ");
+    bone_type_spell(checker, function->result, part, sizeof(part), depth + 1);
+    bone_type_spell_append(buffer, size, &length, part);
+    size_t count = function->effects.count;
+    char (*atoms)[128] = count == 0 ? NULL : calloc(count, sizeof(*atoms));
+    char **order = count == 0 ? NULL : calloc(count, sizeof(*order));
+    if (count != 0 && (atoms == NULL || order == NULL)) count = 0;
+    for (size_t index = 0; index < count; ++index) {
+        const BoneEffectAtom *atom = &function->effects.atoms[index];
+        size_t written = 0;
+        if (atom->argument_kind == BONE_EFFECT_ATOM_ERROR) {
+            bone_type_spell_append(atoms[index], sizeof(atoms[index]), &written, "fails<");
+            bone_type_spell(checker, atom->error, part, sizeof(part), depth + 1);
+            bone_type_spell_append(atoms[index], sizeof(atoms[index]), &written, part);
+            bone_type_spell_append(atoms[index], sizeof(atoms[index]), &written, ">");
+        } else {
+            bone_type_spell_compact(checker, atom->name, atoms[index], sizeof(atoms[index]), &written);
+            if (atom->argument_kind != BONE_EFFECT_ATOM_NO_ARGUMENT) {
+                bone_type_spell_append(atoms[index], sizeof(atoms[index]), &written, "<");
+                bone_type_spell_compact(
+                    checker, atom->argument, atoms[index], sizeof(atoms[index]), &written);
+                bone_type_spell_append(atoms[index], sizeof(atoms[index]), &written, ">");
+            }
+        }
+        order[index] = atoms[index];
+    }
+    if (count > 1) qsort(order, count, sizeof(*order), bone_type_spell_compare);
+    const char *tail = NULL;
+    int tail_length = 0;
+    if (function->effect_parameter < checker->syntax->effect_parameter_count) {
+        BoneSpan name = checker->syntax->effect_parameters[function->effect_parameter].name;
+        tail = checker->source->text + name.start;
+        tail_length = (int)(name.end - name.start);
+    }
+    if (tail != NULL && count == 0) {
+        snprintf(part, sizeof(part), " effects %.*s", tail_length, tail);
+        bone_type_spell_append(buffer, size, &length, part);
+    } else {
+        bone_type_spell_append(buffer, size, &length, " effects { ");
+        if (count == 0) bone_type_spell_append(buffer, size, &length, "pure");
+        for (size_t index = 0; index < count; ++index) {
+            if (index != 0) bone_type_spell_append(buffer, size, &length, ", ");
+            bone_type_spell_append(buffer, size, &length, order[index]);
+        }
+        if (tail != NULL) {
+            snprintf(part, sizeof(part), ", %.*s", tail_length, tail);
+            bone_type_spell_append(buffer, size, &length, part);
+        }
+        bone_type_spell_append(buffer, size, &length, " }");
+    }
+    free(atoms);
+    free(order);
+}
+
+/* Writes a type as source writes it, for diagnostics (@diagnostics): `Point`,
+   `Option<Int64>`, `()`, `T`, a function type, and `never` for the type of
+   expressions that do not complete. What is no written type is named in the
+   specification's words. */
 static void bone_type_spell(
     const BoneTypeChecker *checker, BoneType type, char *buffer, size_t size, size_t depth
 ) {
@@ -3791,11 +3875,25 @@ static void bone_type_spell(
         case BONE_TYPE_BOOL: fixed = "Bool"; break;
         case BONE_TYPE_TEXT: fixed = "Text"; break;
         case BONE_TYPE_UNIT: fixed = "()"; break;
-        case BONE_TYPE_NEVER: fixed = "Never"; break;
+        case BONE_TYPE_NEVER: fixed = "never"; break;
+        case BONE_TYPE_SELF: fixed = "Self"; break;
+        case BONE_TYPE_FUNCTION: fixed = "function value"; break;
+        case BONE_TYPE_CAPABILITY_OPERATION: fixed = "capability operation"; break;
+        case BONE_TYPE_VARIANT: fixed = "variant"; break;
+        case BONE_TYPE_TRAIT_METHOD: fixed = "trait method"; break;
+        case BONE_TYPE_ERROR: fixed = "error"; break;
+        case BONE_TYPE_UNKNOWN: fixed = "unknown"; break;
         default: break;
     }
     if (fixed != NULL) {
         snprintf(buffer, size, "%s", fixed);
+        return;
+    }
+    if (type.kind == BONE_TYPE_FUNCTION_SIGNATURE) {
+        if (type.definition < checker->types->function_type_count) {
+            bone_type_spell_function(checker,
+                &checker->types->function_types[type.definition], buffer, size, depth);
+        }
         return;
     }
     const BoneTypeApplication *application = bone_type_application(checker->types, type);
@@ -3814,7 +3912,6 @@ static void bone_type_spell(
             (int)(name.end - name.start), checker->source->text + name.start);
         return;
     } else if (application == NULL) {
-        snprintf(buffer, size, "%s", bone_type_name(type));
         return;
     }
     const BoneType *arguments = NULL;
@@ -3832,6 +3929,19 @@ static void bone_type_spell(
     if (length < size) snprintf(buffer + length, size - length, "%s", tuple ? ")" : ">");
 }
 
+/* Reports a mismatch of an expected and a found type, spelling both. */
+static void bone_type_error_mismatch(
+    BoneTypeChecker *checker, BoneSpan span, const char *what, BoneType expected, BoneType found
+) {
+    char here[256];
+    char there[256];
+    char message[640];
+    bone_type_spell(checker, expected, here, sizeof(here), 0);
+    bone_type_spell(checker, found, there, sizeof(there), 0);
+    snprintf(message, sizeof(message), "%s type mismatch: expected %s, found %s", what, here, there);
+    bone_type_error(checker, "BONE-TYPE-004", span, message);
+}
+
 static void bone_type_error_named(
     BoneTypeChecker *checker,
     const char *code,
@@ -3840,7 +3950,7 @@ static void bone_type_error_named(
     BoneType type,
     const char *after
 ) {
-    char spelling[96];
+    char spelling[256];
     char message[320];
     bone_type_spell(checker, type, spelling, sizeof(spelling), 0);
     snprintf(message, sizeof(message), "%s%s%s", before, spelling, after);
@@ -4452,7 +4562,7 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block,
             if (fallback.kind != BONE_TYPE_NEVER && fallback.kind != BONE_TYPE_ERROR) {
                 bone_type_error(checker, "BONE-TYPE-002",
                     checker->syntax->expressions[fallback_id].span,
-                    "require fallback must have type Never");
+                    "require fallback must have type never");
             }
             if (!terminated) result = (BoneType){.kind = BONE_TYPE_UNIT};
         } else if (statement->kind == BONE_STATEMENT_LET
@@ -4660,15 +4770,8 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block,
                     value,
                     statement->as.expression
                 )) {
-                    char message[160];
-                    snprintf(
-                        message,
-                        sizeof(message),
-                        "return type mismatch: expected %s, found %s",
-                        bone_type_name(checker->expected_return),
-                        bone_type_name(value)
-                    );
-                    bone_type_error(checker, "BONE-TYPE-004", statement->span, message);
+                    bone_type_error_mismatch(checker, statement->span, "return",
+                        checker->expected_return, value);
                 }
                 if (!terminated) {
                     result = (BoneType){.kind = BONE_TYPE_NEVER};
@@ -5835,7 +5938,7 @@ static BoneType bone_type_variant_call(
                 argument->is_named
                     ? argument->name
                     : checker->syntax->expressions[argument->value].span,
-                "enum constructor has an unknown payload argument"
+                "variant has an unknown payload argument"
             );
         } else if (used[matched]) {
             bone_type_expression(checker, argument->value);
@@ -5845,7 +5948,7 @@ static BoneType bone_type_variant_call(
                 argument->is_named
                     ? argument->name
                     : checker->syntax->expressions[argument->value].span,
-                "enum constructor supplies a payload field more than once"
+                "variant payload field is given more than once"
             );
         } else {
             used[matched] = true;
@@ -5867,7 +5970,7 @@ static BoneType bone_type_variant_call(
                     checker,
                     "BONE-TYPE-014",
                     checker->syntax->expressions[argument->value].span,
-                    "enum constructor payload has the wrong type"
+                    "variant payload has the wrong type"
                 );
             }
         }
@@ -5890,7 +5993,7 @@ static BoneType bone_type_variant_call(
                         checker,
                         "BONE-TYPE-014",
                         checker->syntax->expressions[argument->value].span,
-                        "enum constructor payload has the wrong type"
+                        "variant payload has the wrong type"
                     );
                 }
             }
@@ -5913,7 +6016,7 @@ static BoneType bone_type_variant_call(
             checker,
             "BONE-TYPE-014",
             call->span,
-            "enum constructor has the wrong number of payload arguments"
+            "variant has the wrong number of payload arguments"
         );
     }
     free(field_ids);
@@ -6349,9 +6452,9 @@ static bool bone_type_pattern(
         if (checker->later_alternative != 0 && first.kind != BONE_TYPE_ERROR
             && first.kind != BONE_TYPE_UNKNOWN && expected.kind != BONE_TYPE_ERROR
             && !bone_type_exact_equal(first, expected)) {
-            char here[96];
-            char there[96];
-            char message[320];
+            char here[256];
+            char there[256];
+            char message[768];
             bone_type_spell(checker, expected, here, sizeof(here), 0);
             bone_type_spell(checker, first, there, sizeof(there), 0);
             snprintf(message, sizeof(message),
@@ -6370,8 +6473,8 @@ static bool bone_type_pattern(
             && checker->syntax->items[definition].kind == BONE_ITEM_ENUM
             && bone_type_find_variant(checker, definition, pattern->name) != BONE_AST_NONE) {
             /* The enum is the type of this position, not the one matched. */
-            char spelling[96];
-            char message[320];
+            char spelling[256];
+            char message[768];
             bone_type_spell(checker, expected, spelling, sizeof(spelling), 0);
             snprintf(message, sizeof(message),
                 "'%.*s' binds a value of %s, which has a variant '%.*s'; write '%.*s()' "
@@ -8642,10 +8745,8 @@ static BoneType bone_type_lambda(BoneTypeChecker *checker, size_t item_index) {
     }
     BoneType body = bone_type_body(checker, item->body, result);
     if (body.kind != BONE_TYPE_NEVER && !bone_type_assignable(checker, result, body, item->body)) {
-        char message[160];
-        snprintf(message, sizeof(message), "lambda body type mismatch: expected %s, found %s",
-            bone_type_name(result), bone_type_name(body));
-        bone_type_error(checker, "BONE-TYPE-004", syntax->expressions[item->body].span, message);
+        bone_type_error_mismatch(checker, syntax->expressions[item->body].span, "lambda body",
+            result, body);
     }
     checker->function_error_states[item_index] = BONE_FUNCTION_ERRORS_KNOWN;
     checker->current_definition = definition;
@@ -9966,17 +10067,9 @@ static void bone_type_function_body(BoneTypeChecker *checker, BoneDefId index) {
             body_type,
             item->body
         )) {
-        char message[160];
-        snprintf(
-            message,
-            sizeof(message),
-            item->kind == BONE_ITEM_TEST
-                ? "test body type mismatch: expected %s, found %s"
-                : "function body type mismatch: expected %s, found %s",
-            bone_type_name(checker->expected_return),
-            bone_type_name(body_type)
-        );
-        bone_type_error(checker, "BONE-TYPE-004", item->span, message);
+        bone_type_error_mismatch(checker, item->span,
+            item->kind == BONE_ITEM_TEST ? "test body" : "function body",
+            checker->expected_return, body_type);
     }
 }
 
@@ -10326,7 +10419,7 @@ bool bone_type_check(
             checker.types->implementation_targets[index] = target;
             if (!bone_type_closed_target(&checker, target, 0)) {
                 bone_type_error(&checker, "BONE-TYPE-023", item->span,
-                    "implementation target must be an exact closed builtin or nominal type");
+                    "implementation target must be one concrete type: Int64, Bool, Text, (), or a record, enum, distinct or refined type whose type arguments are concrete");
             }
         }
         if (item->kind == BONE_ITEM_RECORD) {
@@ -10754,7 +10847,7 @@ bool bone_type_check(
                 &checker,
                 "BONE-TYPE-016",
                 syntax->expressions[index].span,
-                "generic type constructors require explicit type arguments"
+                "a generic type is constructed with its type arguments written"
             );
         }
     }

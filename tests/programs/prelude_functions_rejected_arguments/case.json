@@ -47,7 +47,7 @@
       "program": "length_of_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "prelude_functions_rejected_arguments/length_of_function.bone:9:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type function\n"
+      "stderr": "prelude_functions_rejected_arguments/length_of_function.bone:9:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type function value\n"
     },
     {
       "name": "length_of_integer",

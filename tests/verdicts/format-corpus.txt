@@ -3,14 +3,14 @@
 @ compiler/format.bone ok 0769a7a0cb97fb8f
 @ compiler/ir.bone ok c8cbdd2ca734eb7d
 @ compiler/ir_text.bone ok 24a333447c91336c
-@ compiler/lexer.bone ok 380322a85da79688
+@ compiler/lexer.bone ok 82cab46b192374ae
 @ compiler/load.bone ok a7277b25dd7d90aa
 @ compiler/lower.bone ok d155c93b168cf895
 @ compiler/lower_body.bone ok c3ced9582180406e
 @ compiler/lowering.bone ok cc2166d33bb15754
 @ compiler/main.bone ok 75a5d0006ccca9a8
 @ compiler/ownership.bone ok ba1bbf1f983f4b64
-@ compiler/parse_declarations.bone ok 806e60aca0295dee
+@ compiler/parse_declarations.bone ok 316f2f1d368f09cc
 @ compiler/parse_expressions.bone ok 79cbe669d6dd5461
 @ compiler/parse_patterns.bone ok 0274238e4720dae8
 @ compiler/parse_statements.bone ok 8a6f9bbfcaebd9bf
@@ -24,17 +24,17 @@
 @ compiler/syntax.bone ok dcb980af2b81d58d
 @ compiler/tests.bone ok 9dbcbf313d979dc8
 @ compiler/type_authority.bone ok 848f62ba2a2c4873
-@ compiler/type_blocks.bone ok fe5ac7f680ad22b6
+@ compiler/type_blocks.bone ok fe6994f0981ba2ed
 @ compiler/type_boundaries.bone ok b99869736a3b8b92
-@ compiler/type_calls.bone ok bb100d5ff430b4da
+@ compiler/type_calls.bone ok 45af4d45e52b02a3
 @ compiler/type_contracts.bone ok b5b06ad993f89883
 @ compiler/type_effects.bone ok 3a8ca22cd4eb51e5
-@ compiler/type_expressions.bone ok 94b681f6f409be39
+@ compiler/type_expressions.bone ok aca8226eb84e12f2
 @ compiler/type_patterns.bone ok b0285f9e091d84e3
-@ compiler/type_rules.bone ok b28be15a8e4e1159
-@ compiler/type_survey.bone ok 2e20b44aac50f0ef
-@ compiler/typecheck.bone ok a72a610ae905feb2
-@ compiler/types.bone ok f1b7675ebebad50b
+@ compiler/type_rules.bone ok a3165b8f5f6018eb
+@ compiler/type_survey.bone ok e1b08cb6c5ffb128
+@ compiler/typecheck.bone ok d31e8e67722b6118
+@ compiler/types.bone ok 13e9389fff1d36f3
 @ compiler/wasm_build.bone ok e51d2fff8d2aa94f
 @ compiler/wasm_emit.bone ok 0d2ae5de92318800
 @ compiler/wasm_emit_body.bone ok c0b20305762fc34f
@@ -269,7 +269,7 @@
 @ tests/programs/declarations_tests/duplicates.bone ok c5bc3501b39181ac
 @ tests/programs/declarations_tests/recovery.bone error
 2:1: error[BONE-PARSE-021]: test declarations do not accept annotations or modifiers
-3:6: error[BONE-PARSE-001]: expected a test label string; found integer
+3:6: error[BONE-PARSE-001]: expected a text literal as the test label; found integer
 @ tests/programs/declarations_tests/tests.bone ok c1d6c340134e07cc
 @ tests/programs/distinct_types/main.bone ok 48913be4939519a6
 @ tests/programs/dropped_values/main.bone ok 0fcb6760f2ec7e3b
@@ -776,7 +776,7 @@
 @ tests/programs/literal_text_raw/crlf.bone ok d73d1c2997e402e5
 @ tests/programs/literal_text_raw/main.bone ok b728445a7efff61d
 @ tests/programs/literal_text_raw_rejected/annotation.bone error
-3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found string
+3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found text
 @ tests/programs/literal_text_raw_rejected/long_delimiter.bone error
 4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 @ tests/programs/literal_text_raw_rejected/no_parenthesis.bone error

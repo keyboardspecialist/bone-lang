@@ -2,7 +2,7 @@ module typecheck
 
 use resolved.{DeclarationKind, Target}
 use syntax.{Arm, Block, Clause, Declaration, Expr, FailsLine, Function, Header, Span, Statement, expr_span}
-use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
 // What the checker needs to know of every body before and after it checks
 // them: the lambdas, the names each declaration mentions, how locals are
@@ -329,7 +329,7 @@ function after_bodies(c: inout Checker) -> () effects { pure } {
                 continue
             }
         c.source = source
-        report(inout c, Span { start, end }, "BONE-TYPE-016", "generic type constructors require explicit type arguments")
+        report(inout c, Span { start, end }, "BONE-TYPE-016", "a generic type is constructed with its type arguments written")
     }
     for node in c.survey.nodes {
         if !(node.kind is 0 | 1) || get(heads, node.key) is some(_) || type_at(c, node.key) == Ty.error { continue }

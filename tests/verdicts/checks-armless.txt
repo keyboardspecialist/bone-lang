@@ -2505,7 +2505,7 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 50:11: BONE-TYPE-009: unresolved declared type
 53:11: BONE-TYPE-009: unresolved declared type
 100:60: BONE-TYPE-009: unresolved declared type
-108:18: BONE-TYPE-009: generic type application has incorrect arity or constructor
+108:18: BONE-TYPE-009: type arguments do not match the type parameters of the type
 108:23: BONE-TYPE-009: unresolved declared type
 @ compiler/resolver.bone errors
 124:23: BONE-RESOLVE-002: unresolved name
@@ -2683,7 +2683,7 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 121:80: BONE-RESOLVE-002: unresolved name
 122:17: BONE-RESOLVE-002: unresolved name
 123:23: BONE-RESOLVE-002: unresolved name
-123:67: BONE-RESOLVE-002: unresolved name
+123:69: BONE-RESOLVE-002: unresolved name
 125:21: BONE-RESOLVE-002: unresolved name
 129:17: BONE-RESOLVE-002: unresolved name
 130:52: BONE-RESOLVE-002: unresolved name
@@ -3905,7 +3905,7 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 1380:34: BONE-RESOLVE-002: unresolved name
 1381:9: BONE-RESOLVE-002: unresolved name
 1382:15: BONE-RESOLVE-002: unresolved name
-1382:48: BONE-RESOLVE-002: unresolved name
+1382:50: BONE-RESOLVE-002: unresolved name
 1401:24: BONE-RESOLVE-002: unresolved name
 1402:12: BONE-RESOLVE-002: unresolved name
 @ compiler/type_patterns.bone errors
@@ -4043,143 +4043,144 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 431:23: BONE-RESOLVE-002: unresolved name
 433:23: BONE-RESOLVE-002: unresolved name
 433:50: BONE-RESOLVE-002: unresolved name
-460:33: BONE-RESOLVE-002: unresolved name
-462:24: BONE-RESOLVE-002: unresolved name
-467:30: BONE-RESOLVE-002: unresolved name
-468:45: BONE-RESOLVE-002: unresolved name
-470:14: BONE-RESOLVE-002: unresolved name
-482:29: BONE-RESOLVE-002: unresolved name
-482:58: BONE-RESOLVE-002: unresolved name
-483:12: BONE-RESOLVE-002: unresolved name
-489:29: BONE-RESOLVE-002: unresolved name
-489:58: BONE-RESOLVE-002: unresolved name
-504:82: BONE-RESOLVE-002: unresolved name
-507:68: BONE-RESOLVE-002: unresolved name
-509:60: BONE-RESOLVE-002: unresolved name
-513:53: BONE-RESOLVE-002: unresolved name
-516:16: BONE-RESOLVE-002: unresolved name
-516:56: BONE-RESOLVE-002: unresolved name
-518:21: BONE-RESOLVE-002: unresolved name
-523:14: BONE-RESOLVE-002: unresolved name
-526:29: BONE-RESOLVE-002: unresolved name
-527:36: BONE-RESOLVE-002: unresolved name
-529:23: BONE-RESOLVE-002: unresolved name
-538:30: BONE-RESOLVE-002: unresolved name
-539:13: BONE-RESOLVE-002: unresolved name
-541:9: BONE-RESOLVE-002: unresolved name
-556:36: BONE-RESOLVE-002: unresolved name
-557:20: BONE-RESOLVE-002: unresolved name
-619:24: BONE-RESOLVE-002: unresolved name
-619:51: BONE-RESOLVE-002: unresolved name
-619:80: BONE-RESOLVE-002: unresolved name
-620:28: BONE-RESOLVE-002: unresolved name
-623:33: BONE-RESOLVE-002: unresolved name
-630:42: BONE-RESOLVE-002: unresolved name
-667:29: BONE-RESOLVE-002: unresolved name
-668:12: BONE-RESOLVE-002: unresolved name
-675:19: BONE-RESOLVE-002: unresolved name
-678:16: BONE-RESOLVE-002: unresolved name
-678:43: BONE-RESOLVE-002: unresolved name
-682:25: BONE-RESOLVE-002: unresolved name
-690:47: BONE-RESOLVE-002: unresolved name
-690:67: BONE-RESOLVE-002: unresolved name
-696:13: BONE-RESOLVE-002: unresolved name
-699:18: BONE-RESOLVE-002: unresolved name
-706:57: BONE-RESOLVE-002: unresolved name
-708:47: BONE-RESOLVE-002: unresolved name
-708:67: BONE-RESOLVE-002: unresolved name
-709:12: BONE-RESOLVE-002: unresolved name
-718:8: BONE-RESOLVE-002: unresolved name
-718:35: BONE-RESOLVE-002: unresolved name
-718:64: BONE-RESOLVE-002: unresolved name
-719:12: BONE-RESOLVE-002: unresolved name
-722:20: BONE-RESOLVE-002: unresolved name
-724:51: BONE-RESOLVE-002: unresolved name
-725:21: BONE-RESOLVE-002: unresolved name
-730:24: BONE-RESOLVE-002: unresolved name
-733:12: BONE-RESOLVE-002: unresolved name
-748:12: BONE-RESOLVE-002: unresolved name
-807:16: BONE-RESOLVE-002: unresolved name
-808:16: BONE-RESOLVE-002: unresolved name
-809:16: BONE-RESOLVE-002: unresolved name
-843:56: BONE-RESOLVE-002: unresolved name
-855:9: BONE-RESOLVE-002: unresolved name
-855:25: BONE-RESOLVE-002: unresolved name
-856:16: BONE-RESOLVE-002: unresolved name
-856:43: BONE-RESOLVE-002: unresolved name
-869:20: BONE-RESOLVE-002: unresolved name
-871:20: BONE-RESOLVE-002: unresolved name
-876:23: BONE-RESOLVE-002: unresolved name
-879:67: BONE-RESOLVE-002: unresolved name
-882:17: BONE-RESOLVE-002: unresolved name
-884:24: BONE-RESOLVE-002: unresolved name
-886:17: BONE-RESOLVE-002: unresolved name
-890:20: BONE-RESOLVE-002: unresolved name
-891:24: BONE-RESOLVE-002: unresolved name
-894:21: BONE-RESOLVE-002: unresolved name
-898:17: BONE-RESOLVE-002: unresolved name
-898:33: BONE-RESOLVE-002: unresolved name
-902:55: BONE-RESOLVE-002: unresolved name
-902:79: BONE-RESOLVE-002: unresolved name
-903:16: BONE-RESOLVE-002: unresolved name
-904:17: BONE-RESOLVE-002: unresolved name
-904:33: BONE-RESOLVE-002: unresolved name
-908:25: BONE-RESOLVE-002: unresolved name
-909:25: BONE-RESOLVE-002: unresolved name
-909:47: BONE-RESOLVE-002: unresolved name
-911:17: BONE-RESOLVE-002: unresolved name
-911:33: BONE-RESOLVE-002: unresolved name
-914:17: BONE-RESOLVE-002: unresolved name
-919:16: BONE-RESOLVE-002: unresolved name
-919:42: BONE-RESOLVE-002: unresolved name
-920:17: BONE-RESOLVE-002: unresolved name
-926:49: BONE-RESOLVE-002: unresolved name
-927:23: BONE-RESOLVE-002: unresolved name
-928:21: BONE-RESOLVE-002: unresolved name
-937:12: BONE-RESOLVE-002: unresolved name
-954:24: BONE-RESOLVE-002: unresolved name
-954:37: BONE-RESOLVE-002: unresolved name
-955:25: BONE-RESOLVE-002: unresolved name
-955:38: BONE-RESOLVE-002: unresolved name
-958:17: BONE-RESOLVE-002: unresolved name
-958:30: BONE-RESOLVE-002: unresolved name
-959:17: BONE-RESOLVE-002: unresolved name
-959:30: BONE-RESOLVE-002: unresolved name
-963:20: BONE-RESOLVE-002: unresolved name
+470:33: BONE-RESOLVE-002: unresolved name
+472:24: BONE-RESOLVE-002: unresolved name
+477:30: BONE-RESOLVE-002: unresolved name
+478:45: BONE-RESOLVE-002: unresolved name
+514:32: BONE-RESOLVE-002: unresolved name
+515:77: BONE-RESOLVE-002: unresolved name
+541:29: BONE-RESOLVE-002: unresolved name
+541:58: BONE-RESOLVE-002: unresolved name
+542:12: BONE-RESOLVE-002: unresolved name
+548:29: BONE-RESOLVE-002: unresolved name
+548:58: BONE-RESOLVE-002: unresolved name
+563:82: BONE-RESOLVE-002: unresolved name
+566:68: BONE-RESOLVE-002: unresolved name
+568:60: BONE-RESOLVE-002: unresolved name
+572:53: BONE-RESOLVE-002: unresolved name
+575:16: BONE-RESOLVE-002: unresolved name
+575:56: BONE-RESOLVE-002: unresolved name
+577:21: BONE-RESOLVE-002: unresolved name
+582:14: BONE-RESOLVE-002: unresolved name
+585:29: BONE-RESOLVE-002: unresolved name
+586:36: BONE-RESOLVE-002: unresolved name
+588:23: BONE-RESOLVE-002: unresolved name
+597:30: BONE-RESOLVE-002: unresolved name
+598:13: BONE-RESOLVE-002: unresolved name
+600:9: BONE-RESOLVE-002: unresolved name
+615:36: BONE-RESOLVE-002: unresolved name
+616:20: BONE-RESOLVE-002: unresolved name
+678:24: BONE-RESOLVE-002: unresolved name
+678:51: BONE-RESOLVE-002: unresolved name
+678:80: BONE-RESOLVE-002: unresolved name
+679:28: BONE-RESOLVE-002: unresolved name
+682:33: BONE-RESOLVE-002: unresolved name
+689:42: BONE-RESOLVE-002: unresolved name
+726:29: BONE-RESOLVE-002: unresolved name
+727:12: BONE-RESOLVE-002: unresolved name
+734:19: BONE-RESOLVE-002: unresolved name
+737:16: BONE-RESOLVE-002: unresolved name
+737:43: BONE-RESOLVE-002: unresolved name
+741:25: BONE-RESOLVE-002: unresolved name
+749:47: BONE-RESOLVE-002: unresolved name
+749:67: BONE-RESOLVE-002: unresolved name
+755:13: BONE-RESOLVE-002: unresolved name
+758:18: BONE-RESOLVE-002: unresolved name
+765:57: BONE-RESOLVE-002: unresolved name
+767:47: BONE-RESOLVE-002: unresolved name
+767:67: BONE-RESOLVE-002: unresolved name
+768:12: BONE-RESOLVE-002: unresolved name
+777:8: BONE-RESOLVE-002: unresolved name
+777:35: BONE-RESOLVE-002: unresolved name
+777:64: BONE-RESOLVE-002: unresolved name
+778:12: BONE-RESOLVE-002: unresolved name
+781:20: BONE-RESOLVE-002: unresolved name
+783:51: BONE-RESOLVE-002: unresolved name
+784:21: BONE-RESOLVE-002: unresolved name
+789:24: BONE-RESOLVE-002: unresolved name
+792:12: BONE-RESOLVE-002: unresolved name
+807:12: BONE-RESOLVE-002: unresolved name
+866:16: BONE-RESOLVE-002: unresolved name
+867:16: BONE-RESOLVE-002: unresolved name
+868:16: BONE-RESOLVE-002: unresolved name
+902:56: BONE-RESOLVE-002: unresolved name
+914:9: BONE-RESOLVE-002: unresolved name
+914:25: BONE-RESOLVE-002: unresolved name
+915:16: BONE-RESOLVE-002: unresolved name
+915:43: BONE-RESOLVE-002: unresolved name
+928:20: BONE-RESOLVE-002: unresolved name
+930:20: BONE-RESOLVE-002: unresolved name
+935:23: BONE-RESOLVE-002: unresolved name
+938:67: BONE-RESOLVE-002: unresolved name
+941:17: BONE-RESOLVE-002: unresolved name
+943:24: BONE-RESOLVE-002: unresolved name
+945:17: BONE-RESOLVE-002: unresolved name
+949:20: BONE-RESOLVE-002: unresolved name
+950:24: BONE-RESOLVE-002: unresolved name
+953:21: BONE-RESOLVE-002: unresolved name
+957:17: BONE-RESOLVE-002: unresolved name
+957:33: BONE-RESOLVE-002: unresolved name
+961:55: BONE-RESOLVE-002: unresolved name
+961:79: BONE-RESOLVE-002: unresolved name
+962:16: BONE-RESOLVE-002: unresolved name
+963:17: BONE-RESOLVE-002: unresolved name
 963:33: BONE-RESOLVE-002: unresolved name
-964:21: BONE-RESOLVE-002: unresolved name
-964:34: BONE-RESOLVE-002: unresolved name
-967:23: BONE-RESOLVE-002: unresolved name
-967:36: BONE-RESOLVE-002: unresolved name
-968:24: BONE-RESOLVE-002: unresolved name
-968:37: BONE-RESOLVE-002: unresolved name
-979:9: BONE-RESOLVE-002: unresolved name
-983:21: BONE-RESOLVE-002: unresolved name
-984:21: BONE-RESOLVE-002: unresolved name
-984:43: BONE-RESOLVE-002: unresolved name
-986:13: BONE-RESOLVE-002: unresolved name
-986:29: BONE-RESOLVE-002: unresolved name
-989:13: BONE-RESOLVE-002: unresolved name
-1010:16: BONE-RESOLVE-002: unresolved name
-1010:74: BONE-RESOLVE-002: unresolved name
-1016:12: BONE-RESOLVE-002: unresolved name
-1016:69: BONE-RESOLVE-002: unresolved name
-1022:52: BONE-RESOLVE-002: unresolved name
-1034:22: BONE-RESOLVE-002: unresolved name
-1035:22: BONE-RESOLVE-002: unresolved name
-1039:17: BONE-RESOLVE-002: unresolved name
-1039:33: BONE-RESOLVE-002: unresolved name
-1039:70: BONE-RESOLVE-002: unresolved name
-1051:12: BONE-RESOLVE-002: unresolved name
-1051:33: BONE-RESOLVE-002: unresolved name
-1055:24: BONE-RESOLVE-002: unresolved name
-1057:86: BONE-RESOLVE-002: unresolved name
-1058:12: BONE-RESOLVE-002: unresolved name
-1064:54: BONE-RESOLVE-002: unresolved name
-1065:21: BONE-RESOLVE-002: unresolved name
-1065:42: BONE-RESOLVE-002: unresolved name
-1069:27: BONE-RESOLVE-002: unresolved name
-1072:21: BONE-RESOLVE-002: unresolved name
+967:25: BONE-RESOLVE-002: unresolved name
+968:25: BONE-RESOLVE-002: unresolved name
+968:47: BONE-RESOLVE-002: unresolved name
+970:17: BONE-RESOLVE-002: unresolved name
+970:33: BONE-RESOLVE-002: unresolved name
+973:17: BONE-RESOLVE-002: unresolved name
+978:16: BONE-RESOLVE-002: unresolved name
+978:42: BONE-RESOLVE-002: unresolved name
+979:17: BONE-RESOLVE-002: unresolved name
+985:49: BONE-RESOLVE-002: unresolved name
+986:23: BONE-RESOLVE-002: unresolved name
+987:21: BONE-RESOLVE-002: unresolved name
+996:12: BONE-RESOLVE-002: unresolved name
+1013:24: BONE-RESOLVE-002: unresolved name
+1013:37: BONE-RESOLVE-002: unresolved name
+1014:25: BONE-RESOLVE-002: unresolved name
+1014:38: BONE-RESOLVE-002: unresolved name
+1017:17: BONE-RESOLVE-002: unresolved name
+1017:30: BONE-RESOLVE-002: unresolved name
+1018:17: BONE-RESOLVE-002: unresolved name
+1018:30: BONE-RESOLVE-002: unresolved name
+1022:20: BONE-RESOLVE-002: unresolved name
+1022:33: BONE-RESOLVE-002: unresolved name
+1023:21: BONE-RESOLVE-002: unresolved name
+1023:34: BONE-RESOLVE-002: unresolved name
+1026:23: BONE-RESOLVE-002: unresolved name
+1026:36: BONE-RESOLVE-002: unresolved name
+1027:24: BONE-RESOLVE-002: unresolved name
+1027:37: BONE-RESOLVE-002: unresolved name
+1038:9: BONE-RESOLVE-002: unresolved name
+1042:21: BONE-RESOLVE-002: unresolved name
+1043:21: BONE-RESOLVE-002: unresolved name
+1043:43: BONE-RESOLVE-002: unresolved name
+1045:13: BONE-RESOLVE-002: unresolved name
+1045:29: BONE-RESOLVE-002: unresolved name
+1048:13: BONE-RESOLVE-002: unresolved name
+1069:16: BONE-RESOLVE-002: unresolved name
+1069:74: BONE-RESOLVE-002: unresolved name
+1075:12: BONE-RESOLVE-002: unresolved name
+1075:69: BONE-RESOLVE-002: unresolved name
+1081:52: BONE-RESOLVE-002: unresolved name
+1093:22: BONE-RESOLVE-002: unresolved name
+1094:22: BONE-RESOLVE-002: unresolved name
+1098:17: BONE-RESOLVE-002: unresolved name
+1098:33: BONE-RESOLVE-002: unresolved name
+1098:70: BONE-RESOLVE-002: unresolved name
+1110:12: BONE-RESOLVE-002: unresolved name
+1110:33: BONE-RESOLVE-002: unresolved name
+1114:24: BONE-RESOLVE-002: unresolved name
+1116:86: BONE-RESOLVE-002: unresolved name
+1117:12: BONE-RESOLVE-002: unresolved name
+1123:54: BONE-RESOLVE-002: unresolved name
+1124:21: BONE-RESOLVE-002: unresolved name
+1124:42: BONE-RESOLVE-002: unresolved name
+1128:27: BONE-RESOLVE-002: unresolved name
+1131:21: BONE-RESOLVE-002: unresolved name
 @ compiler/type_survey.bone errors
 38:64: BONE-RESOLVE-002: unresolved name
 148:16: BONE-RESOLVE-002: unresolved name
@@ -4297,7 +4298,7 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 1080:21: BONE-RESOLVE-002: unresolved name
 1080:34: BONE-RESOLVE-002: unresolved name
 1083:20: BONE-RESOLVE-002: unresolved name
-1083:64: BONE-RESOLVE-002: unresolved name
+1083:66: BONE-RESOLVE-002: unresolved name
 1095:30: BONE-RESOLVE-002: unresolved name
 1141:13: BONE-RESOLVE-002: unresolved name
 1142:35: BONE-RESOLVE-002: unresolved name
@@ -4308,7 +4309,7 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 1234:76: BONE-RESOLVE-002: unresolved name
 1238:24: BONE-RESOLVE-002: unresolved name
 @ compiler/types.bone errors
-30:44: BONE-TYPE-009: generic type application has incorrect arity or constructor
+30:44: BONE-TYPE-009: type arguments do not match the type parameters of the type
 30:49: BONE-TYPE-009: unresolved declared type
 58:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
 75:12: BONE-MATCH-001: match expression is not exhaustive
@@ -9380,19 +9381,19 @@ using.bone:3:45: BONE-PARSE-001: 'using' is not part of Bone; a refined type sta
 @ tests/programs/declaration_forms_rejected/using.bone errors
 3:45: BONE-PARSE-001: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
 @ tests/programs/declaration_forms_rejected/wildcard_argument.bone errors
-3:24: BONE-TYPE-009: generic type application has incorrect arity or constructor
+3:24: BONE-TYPE-009: type arguments do not match the type parameters of the type
 3:29: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 @ tests/programs/declaration_forms_rejected/wildcard_type.bone errors
 4:12: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 @ tests/programs/declarations_tests errors
 recovery.bone:2:1: BONE-PARSE-021: test declarations do not accept annotations or modifiers
-recovery.bone:3:6: BONE-PARSE-001: expected a test label string; found integer
+recovery.bone:3:6: BONE-PARSE-001: expected a text literal as the test label; found integer
 @ tests/programs/declarations_tests/duplicates.bone errors
 3:6: BONE-RESOLVE-001: duplicate test label in module
 4:34: BONE-RESOLVE-002: unresolved name
 @ tests/programs/declarations_tests/recovery.bone errors
 2:1: BONE-PARSE-021: test declarations do not accept annotations or modifiers
-3:6: BONE-PARSE-001: expected a test label string; found integer
+3:6: BONE-PARSE-001: expected a text literal as the test label; found integer
 @ tests/programs/declarations_tests/tests.bone ok
 @ tests/programs/distinct_types ok
 @ tests/programs/distinct_types/main.bone ok
@@ -9818,7 +9819,7 @@ reserved_words.bone:19:20: BONE-PARSE-001: expected a parameter name; found when
 15:21: BONE-PARSE-001: expected a parameter name; found fails
 19:20: BONE-PARSE-001: expected a parameter name; found when
 @ tests/programs/failure_rejected_removed/result_type.bone errors
-7:34: BONE-TYPE-009: generic type application has incorrect arity or constructor
+7:34: BONE-TYPE-009: type arguments do not match the type parameters of the type
 @ tests/programs/failure_rejected_syntax errors
 clause_order.bone:9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 clause_order.bone:16:1: BONE-PARSE-008: duplicate function clause
@@ -10007,7 +10008,7 @@ three_dots.bone:5:18: BONE-PARSE-011: expected an expression; found .
 @ tests/programs/for_rejected/over_a_capability.bone errors
 5:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Console
 @ tests/programs/for_rejected/over_a_function.bone errors
-7:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function
+7:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
 @ tests/programs/for_rejected/over_a_tuple.bone errors
 5:13: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
 @ tests/programs/for_rejected/over_an_integer.bone errors
@@ -10250,7 +10251,7 @@ spacing.bone:200:14: BONE-RESOLVE-002: unresolved name
 205:12: BONE-RESOLVE-001: duplicate declaration in module
 206:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/formatting_spacing/spaced_angles.bone errors
-2:33: BONE-TYPE-009: generic type application has incorrect arity or constructor
+2:33: BONE-TYPE-009: type arguments do not match the type parameters of the type
 7:47: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/formatting_spacing/spacing.bone errors
 36:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -10297,7 +10298,7 @@ records_holding_functions_compared.bone:18:1: BONE-ENTRY-002: a package may decl
 tuples_holding_functions_compared.bone:18:1: BONE-ENTRY-002: a package may declare at most one @entry function
 wrong_signature_assigned.bone:18:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/function_values_rejected/box_of_function.bone errors
-20:19: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
+20:19: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
 @ tests/programs/function_values_rejected/called_with_wrong_arity.bone errors
 21:12: BONE-TYPE-006: function call has the wrong number of arguments
 @ tests/programs/function_values_rejected/compared_equal.bone errors
@@ -10305,13 +10306,13 @@ wrong_signature_assigned.bone:18:1: BONE-ENTRY-002: a package may declare at mos
 @ tests/programs/function_values_rejected/compared_not_equal.bone errors
 21:8: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
 @ tests/programs/function_values_rejected/generic_argument.bone errors
-20:16: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
+20:16: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/function_values_rejected/generic_record_holding_function.bone errors
 20:15: BONE-TYPE-032: a type argument must be data, but Rule is or holds a capability or a function
 @ tests/programs/function_values_rejected/list_of_lambdas.bone errors
-5:17: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
+5:17: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/function_values_rejected/option_of_function.bone errors
-20:17: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
+20:17: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/function_values_rejected/ordered.bone errors
 21:8: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/function_values_rejected/records_holding_functions_compared.bone errors
@@ -10346,7 +10347,7 @@ main.bone:21:30: BONE-TYPE-016: cannot infer the type arguments of this generic 
 main.bone:22:41: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:23:19: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:23:28: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-main.bone:24:48: BONE-TYPE-014: enum constructor payload has the wrong type
+main.bone:24:48: BONE-TYPE-014: variant payload has the wrong type
 main.bone:25:8: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:25:23: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 @ tests/programs/generic_inference_rejected/main.bone errors
@@ -10356,7 +10357,7 @@ main.bone:25:23: BONE-TYPE-016: cannot infer the type arguments of this generic 
 22:41: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 23:19: BONE-TYPE-018: generic call has an uninferred type argument
 23:28: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-24:48: BONE-TYPE-014: enum constructor payload has the wrong type
+24:48: BONE-TYPE-014: variant payload has the wrong type
 25:8: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 25:23: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 @ tests/programs/generic_option_result errors
@@ -10765,9 +10766,9 @@ unclosed_literal.bone:6:5: BONE-PARSE-001: expected ',' or ']' after a list elem
 @ tests/programs/list_rejected/entry_then_element.bone errors
 5:21: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
 @ tests/programs/list_rejected/function_element.bone errors
-7:21: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
+7:21: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/list_rejected/function_element_type.bone errors
-3:25: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
+3:25: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
 @ tests/programs/list_rejected/get_as_a_value.bone errors
 5:18: BONE-TYPE-034: this function of the standard prelude is not a value: it can only be called
 @ tests/programs/list_rejected/length_as_a_method.bone errors
@@ -10796,7 +10797,7 @@ unclosed_literal.bone:6:5: BONE-PARSE-001: expected ',' or ']' after a list elem
 @ tests/programs/list_rejected/unclosed_literal.bone errors
 6:5: BONE-PARSE-001: expected ',' or ']' after a list element; found return
 @ tests/programs/list_rejected/wrong_type_argument_count.bone errors
-5:13: BONE-TYPE-009: generic type application has incorrect arity or constructor
+5:13: BONE-TYPE-009: type arguments do not match the type parameters of the type
 @ tests/programs/list_shadowed_names errors
 keyword_like_loop_names.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
 own_length.bone:15:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -10891,13 +10892,13 @@ main.bone:7:12: BONE-MATCH-001: match expression is not exhaustive: a literal pa
 31:23: BONE-RESOLVE-002: unresolved name
 31:81: BONE-RESOLVE-002: unresolved name
 @ tests/programs/literal_text_raw_rejected errors
-annotation.bone:3:9: BONE-PARSE-001: an annotation argument is a text in double quotes, not a raw text; found string
+annotation.bone:3:9: BONE-PARSE-001: an annotation argument is a text in double quotes, not a raw text; found text
 long_delimiter.bone:4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 no_parenthesis.bone:4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 space_in_delimiter.bone:4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 unterminated.bone:4:12: BONE-LEX-002: unterminated raw text literal
 @ tests/programs/literal_text_raw_rejected/annotation.bone errors
-3:9: BONE-PARSE-001: an annotation argument is a text in double quotes, not a raw text; found string
+3:9: BONE-PARSE-001: an annotation argument is a text in double quotes, not a raw text; found text
 @ tests/programs/literal_text_raw_rejected/long_delimiter.bone errors
 4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 @ tests/programs/literal_text_raw_rejected/no_parenthesis.bone errors
@@ -11024,10 +11025,10 @@ list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be foll
 @ tests/programs/map_rejected/for_pair_over_list.bone errors
 6:9: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
 @ tests/programs/map_rejected/function_key.bone errors
-5:16: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
-5:68: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
+5:16: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
+5:68: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
 @ tests/programs/map_rejected/function_value.bone errors
-7:13: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
+7:13: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/map_rejected/indexing_a_record.bone errors
 8:12: BONE-TYPE-036: only a list, a map or bytes can be indexed, but this value has type Pair
 @ tests/programs/map_rejected/list_element_then_entry.bone errors
@@ -11517,7 +11518,7 @@ remove_value_bound.bone:3:1: BONE-ENTRY-002: a package may declare at most one @
 @ tests/programs/prelude_functions_rejected_arguments/length_as_typed_value.bone errors
 5:62: BONE-TYPE-034: this function of the standard prelude is not a value: it can only be called
 @ tests/programs/prelude_functions_rejected_arguments/length_of_function.bone errors
-9:12: BONE-TYPE-034: no function of this name takes a first argument of type function
+9:12: BONE-TYPE-034: no function of this name takes a first argument of type function value
 @ tests/programs/prelude_functions_rejected_arguments/length_of_integer.bone errors
 5:12: BONE-TYPE-034: no function of this name takes a first argument of type Int64
 @ tests/programs/prelude_functions_rejected_arguments/length_of_option.bone errors
@@ -11698,7 +11699,7 @@ while_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body
 @ tests/programs/quantifier_rejected/return_inside.bone errors
 6:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
 @ tests/programs/quantifier_rejected/source_is_a_function.bone errors
-9:23: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type function
+9:23: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
 @ tests/programs/quantifier_rejected/source_is_a_tuple.bone errors
 5:22: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
 @ tests/programs/quantifier_rejected/source_is_an_integer.bone errors
@@ -12058,9 +12059,9 @@ main.bone:8:5: BONE-RESOLVE-008: import refers to an unknown module
 @ tests/programs/return_bare ok
 @ tests/programs/return_bare/main.bone ok
 @ tests/programs/return_bare_rejected errors
-main.bone:7:9: BONE-TYPE-004: return type mismatch: expected Int64, found Unit
+main.bone:7:9: BONE-TYPE-004: return type mismatch: expected Int64, found ()
 @ tests/programs/return_bare_rejected/main.bone errors
-7:9: BONE-TYPE-004: return type mismatch: expected Int64, found Unit
+7:9: BONE-TYPE-004: return type mismatch: expected Int64, found ()
 @ tests/programs/runtime_blocks_and_loops ok
 @ tests/programs/runtime_blocks_and_loops/main.bone ok
 @ tests/programs/runtime_contracts_and_guards errors
@@ -12151,7 +12152,7 @@ parse_errors.bone:10:1: BONE-PARSE-012: an expression-valued 'if' requires an 'e
 3:45: BONE-TYPE-009: unresolved declared type
 6:34: BONE-TYPE-029: integer literal is out of range for Int64
 7:37: BONE-TYPE-029: integer literal is out of range for Int64
-10:1: BONE-TYPE-004: function body type mismatch: expected Int64, found Unit
+10:1: BONE-TYPE-004: function body type mismatch: expected Int64, found ()
 @ tests/programs/session_grouped_imports/empty_group errors
 main.bone:3:19: BONE-PARSE-001: an import group must name at least one declaration; found }
 @ tests/programs/session_grouped_imports/empty_group/account.bone ok
@@ -12193,7 +12194,7 @@ result_in_contract.bone:5:50: BONE-CONTRACT-003: 'result' is not available insid
 7:9: BONE-TYPE-025: a lambda cannot assign to a name it captures: it holds a copy
 16:9: BONE-TYPE-042: a lambda cannot capture a capability or a value that holds one, but this name has type Console
 22:22: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Console
-28:14: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
+28:14: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/session_method_contracts errors
 parse_errors.bone:9:58: BONE-PARSE-019: an implementation method cannot declare requires; state the precondition on the trait method; found requires
 parse_errors.bone:13:1: BONE-PARSE-003: expected a declaration; found }
@@ -12983,7 +12984,7 @@ to_text_used_as_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one 
 5:12: BONE-MATCH-001: match expression is not exhaustive
 5:25: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/text_rejected_operands/to_int_used_as_int.bone errors
-5:5: BONE-TYPE-004: return type mismatch: expected Int64, found generic type
+5:5: BONE-TYPE-004: return type mismatch: expected Int64, found Option<Int64>
 @ tests/programs/text_rejected_operands/to_text_of_text.bone errors
 5:16: BONE-TYPE-034: no function of this name takes a first argument of type Text
 @ tests/programs/text_rejected_operands/to_text_used_as_int.bone errors
@@ -13078,19 +13079,19 @@ main.bone:28:12: BONE-TYPE-008: if branches must produce the same type
 main.bone:31:30: BONE-TYPE-009: unresolved declared type
 main.bone:31:42: BONE-TYPE-009: unresolved declared type
 main.bone:35:1: BONE-TYPE-004: function body type mismatch: expected Int64, found Bool
-main.bone:39:1: BONE-TYPE-004: function body type mismatch: expected Int64, found Unit
-main.bone:46:5: BONE-TYPE-004: return type mismatch: expected Int64, found function
+main.bone:39:1: BONE-TYPE-004: function body type mismatch: expected Int64, found ()
+main.bone:46:5: BONE-TYPE-004: return type mismatch: expected Int64, found function value
 main.bone:50:12: BONE-TYPE-010: expression is not callable
 main.bone:58:12: BONE-TYPE-006: function call has the wrong number of arguments
 main.bone:58:19: BONE-TYPE-012: named argument does not match a parameter
 main.bone:62:12: BONE-TYPE-006: function call has the wrong number of arguments
 main.bone:62:29: BONE-TYPE-012: parameter is supplied more than once
-main.bone:65:35: BONE-TYPE-009: generic type application has incorrect arity or constructor
+main.bone:65:35: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:65:42: BONE-TYPE-009: unresolved declared type
-main.bone:65:55: BONE-TYPE-009: generic type application has incorrect arity or constructor
+main.bone:65:55: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:65:62: BONE-TYPE-009: unresolved declared type
-main.bone:69:23: BONE-TYPE-009: generic type application has incorrect arity or constructor
-main.bone:69:47: BONE-TYPE-009: generic type application has incorrect arity or constructor
+main.bone:69:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:69:47: BONE-TYPE-009: type arguments do not match the type parameters of the type
 @ tests/programs/types_basic_rejected/main.bone errors
 4:12: BONE-TYPE-002: invalid operand types for binary operator
 8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -13101,21 +13102,21 @@ main.bone:69:47: BONE-TYPE-009: generic type application has incorrect arity or 
 31:30: BONE-TYPE-009: unresolved declared type
 31:42: BONE-TYPE-009: unresolved declared type
 35:1: BONE-TYPE-004: function body type mismatch: expected Int64, found Bool
-39:1: BONE-TYPE-004: function body type mismatch: expected Int64, found Unit
-46:5: BONE-TYPE-004: return type mismatch: expected Int64, found function
+39:1: BONE-TYPE-004: function body type mismatch: expected Int64, found ()
+46:5: BONE-TYPE-004: return type mismatch: expected Int64, found function value
 50:12: BONE-TYPE-010: expression is not callable
 58:12: BONE-TYPE-006: function call has the wrong number of arguments
 58:19: BONE-TYPE-012: named argument does not match a parameter
 62:12: BONE-TYPE-006: function call has the wrong number of arguments
 62:29: BONE-TYPE-012: parameter is supplied more than once
-65:35: BONE-TYPE-009: generic type application has incorrect arity or constructor
+65:35: BONE-TYPE-009: type arguments do not match the type parameters of the type
 65:42: BONE-TYPE-009: unresolved declared type
-65:55: BONE-TYPE-009: generic type application has incorrect arity or constructor
+65:55: BONE-TYPE-009: type arguments do not match the type parameters of the type
 65:62: BONE-TYPE-009: unresolved declared type
-69:23: BONE-TYPE-009: generic type application has incorrect arity or constructor
-69:47: BONE-TYPE-009: generic type application has incorrect arity or constructor
+69:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+69:47: BONE-TYPE-009: type arguments do not match the type parameters of the type
 @ tests/programs/types_calls_rejected errors
-main.bone:4:5: BONE-TYPE-004: return type mismatch: expected function type, found function type
+main.bone:4:5: BONE-TYPE-004: return type mismatch: expected function(Int64) -> Bool effects { diverge }, found function(Int64) -> Bool effects { panic }
 main.bone:7:71: BONE-EFFECT-001: duplicate effect in function type row
 main.bone:7:87: BONE-EFFECT-001: pure cannot be combined with other effects in a function type row
 main.bone:12:21: BONE-TYPE-005: function argument type does not match parameter type
@@ -13135,13 +13136,13 @@ main.bone:113:36: BONE-TYPE-030: named arguments must be written in declaration 
 main.bone:121:33: BONE-TYPE-030: named arguments must be written in declaration order
 main.bone:129:40: BONE-TYPE-030: named arguments must be written in declaration order
 main.bone:133:12: BONE-TYPE-006: function call has the wrong number of arguments
-main.bone:143:34: BONE-TYPE-014: enum constructor payload has the wrong type
-main.bone:147:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
-main.bone:151:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
-main.bone:151:26: BONE-TYPE-014: enum constructor has an unknown payload argument
-main.bone:155:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
-main.bone:155:33: BONE-TYPE-014: enum constructor has an unknown payload argument
+main.bone:143:34: BONE-TYPE-014: variant payload has the wrong type
+main.bone:147:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+main.bone:151:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+main.bone:151:26: BONE-TYPE-014: variant has an unknown payload argument
+main.bone:155:12: BONE-TYPE-014: variant has the wrong number of payload arguments
 main.bone:155:33: BONE-TYPE-014: positional payload arguments cannot follow named arguments
+main.bone:155:33: BONE-TYPE-014: variant has an unknown payload argument
 main.bone:159:18: BONE-TYPE-021: no trait method candidate for receiver type
 main.bone:163:18: BONE-TYPE-014: enum type has no variant with this name
 main.bone:167:33: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
@@ -13152,7 +13153,7 @@ traits.bone:24:12: BONE-TYPE-022: type argument does not satisfy its trait bound
 traits.bone:28:5: BONE-TYPE-023: implementation method signature does not match its requirement
 traits.bone:44:18: BONE-TYPE-021: trait methods can only be used as immediate dot calls
 traits.bone:53:5: BONE-TYPE-023: implementation method signature does not match its requirement
-traits.bone:62:1: BONE-TYPE-023: implementation target must be an exact closed builtin or nominal type
+traits.bone:62:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), or a record, enum, distinct or refined type whose type arguments are concrete
 traits.bone:79:12: BONE-TYPE-006: method call has the wrong number of arguments
 traits.bone:79:22: BONE-TYPE-012: named argument does not match a parameter
 traits.bone:83:12: BONE-TYPE-006: method call has the wrong number of arguments
@@ -13161,11 +13162,11 @@ traits.bone:87:12: BONE-TYPE-006: method call has the wrong number of arguments
 traits.bone:91:12: BONE-TYPE-006: method call has the wrong number of arguments
 traits.bone:91:32: BONE-TYPE-012: positional arguments cannot follow named arguments
 traits.bone:95:36: BONE-TYPE-030: named arguments must be written in declaration order
-traits.bone:101:5: BONE-TYPE-004: return type mismatch: expected nominal type, found Int64
+traits.bone:101:5: BONE-TYPE-004: return type mismatch: expected UserId, found Int64
 traits.bone:105:12: BONE-TYPE-021: no trait method candidate for receiver type
 traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
 @ tests/programs/types_calls_rejected/main.bone errors
-4:5: BONE-TYPE-004: return type mismatch: expected function type, found function type
+4:5: BONE-TYPE-004: return type mismatch: expected function(Int64) -> Bool effects { diverge }, found function(Int64) -> Bool effects { panic }
 7:71: BONE-EFFECT-001: duplicate effect in function type row
 7:87: BONE-EFFECT-001: pure cannot be combined with other effects in a function type row
 12:21: BONE-TYPE-005: function argument type does not match parameter type
@@ -13185,13 +13186,13 @@ traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
 121:33: BONE-TYPE-030: named arguments must be written in declaration order
 129:40: BONE-TYPE-030: named arguments must be written in declaration order
 133:12: BONE-TYPE-006: function call has the wrong number of arguments
-143:34: BONE-TYPE-014: enum constructor payload has the wrong type
-147:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
-151:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
-151:26: BONE-TYPE-014: enum constructor has an unknown payload argument
-155:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
-155:33: BONE-TYPE-014: enum constructor has an unknown payload argument
+143:34: BONE-TYPE-014: variant payload has the wrong type
+147:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+151:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+151:26: BONE-TYPE-014: variant has an unknown payload argument
+155:12: BONE-TYPE-014: variant has the wrong number of payload arguments
 155:33: BONE-TYPE-014: positional payload arguments cannot follow named arguments
+155:33: BONE-TYPE-014: variant has an unknown payload argument
 159:18: BONE-TYPE-021: no trait method candidate for receiver type
 163:18: BONE-TYPE-014: enum type has no variant with this name
 167:33: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
@@ -13203,7 +13204,7 @@ traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
 28:5: BONE-TYPE-023: implementation method signature does not match its requirement
 44:18: BONE-TYPE-021: trait methods can only be used as immediate dot calls
 53:5: BONE-TYPE-023: implementation method signature does not match its requirement
-62:1: BONE-TYPE-023: implementation target must be an exact closed builtin or nominal type
+62:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), or a record, enum, distinct or refined type whose type arguments are concrete
 79:12: BONE-TYPE-006: method call has the wrong number of arguments
 79:22: BONE-TYPE-012: named argument does not match a parameter
 83:12: BONE-TYPE-006: method call has the wrong number of arguments
@@ -13212,7 +13213,7 @@ traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
 91:12: BONE-TYPE-006: method call has the wrong number of arguments
 91:32: BONE-TYPE-012: positional arguments cannot follow named arguments
 95:36: BONE-TYPE-030: named arguments must be written in declaration order
-101:5: BONE-TYPE-004: return type mismatch: expected nominal type, found Int64
+101:5: BONE-TYPE-004: return type mismatch: expected UserId, found Int64
 105:12: BONE-TYPE-021: no trait method candidate for receiver type
 113:17: BONE-TYPE-021: no trait method candidate for receiver type
 @ tests/programs/types_capabilities_rejected errors
@@ -13227,7 +13228,7 @@ main.bone:51:12: BONE-TYPE-015: derived capability construction requires exactly
 main.bone:51:42: BONE-TYPE-015: derived capability construction only accepts its private source
 main.bone:55:12: BONE-TYPE-015: derived capability construction requires exactly one source
 main.bone:60:23: BONE-TYPE-015: capability has no operation with this name
-main.bone:64:5: BONE-TYPE-004: return type mismatch: expected nominal type, found nominal type
+main.bone:64:5: BONE-TYPE-004: return type mismatch: expected ReadFileSystem, found FileSystem
 main.bone:69:39: BONE-TYPE-015: derived capability source has the wrong capability type
 main.bone:72:12: BONE-TYPE-015: derived capability source cycle
 main.bone:74:12: BONE-TYPE-015: derived capability source cycle
@@ -13250,7 +13251,7 @@ main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with
 51:42: BONE-TYPE-015: derived capability construction only accepts its private source
 55:12: BONE-TYPE-015: derived capability construction requires exactly one source
 60:23: BONE-TYPE-015: capability has no operation with this name
-64:5: BONE-TYPE-004: return type mismatch: expected nominal type, found nominal type
+64:5: BONE-TYPE-004: return type mismatch: expected ReadFileSystem, found FileSystem
 69:39: BONE-TYPE-015: derived capability source has the wrong capability type
 72:12: BONE-TYPE-015: derived capability source cycle
 74:12: BONE-TYPE-015: derived capability source cycle
@@ -13290,7 +13291,7 @@ main.bone:55:14: BONE-TYPE-036: this map is indexed by its keys, which have type
 main.bone:59:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)
 main.bone:63:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>
 main.bone:67:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
-main.bone:75:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function
+main.bone:75:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
 main.bone:79:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 main.bone:83:9: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
 main.bone:87:9: BONE-MATCH-004: a 'for' loop visits every element, so its pattern must match every one; test the element in the body instead
@@ -13309,8 +13310,8 @@ main.bone:138:5: BONE-TYPE-025: assignment target must be a mutable local or ino
 main.bone:142:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 main.bone:147:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 main.bone:152:38: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
-main.bone:154:36: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
-main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
+main.bone:154:36: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
+main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function() -> Int64 effects { pure } is or holds a capability or a function
 @ tests/programs/types_collections_rejected/bytes.bone errors
 4:21: BONE-TYPE-041: 256 is not a byte (0 to 255)
 4:35: BONE-TYPE-041: -1 is not a byte (0 to 255)
@@ -13341,7 +13342,7 @@ main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function type
 59:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)
 63:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>
 67:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
-75:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function
+75:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
 79:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 83:9: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
 87:9: BONE-MATCH-004: a 'for' loop visits every element, so its pattern must match every one; test the element in the body instead
@@ -13360,8 +13361,8 @@ main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function type
 142:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 147:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 152:38: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
-154:36: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
-156:39: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
+154:36: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
+156:39: BONE-TYPE-032: a type argument must be data, but function() -> Int64 effects { pure } is or holds a capability or a function
 @ tests/programs/types_failures_rejected errors
 arms.bone:8:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
 arms.bone:12:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
@@ -13414,19 +13415,19 @@ main.bone:64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
 @ tests/programs/types_generics_rejected errors
 data_arguments.bone:19:38: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 data_arguments.bone:23:41: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
-data_arguments.bone:28:22: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
+data_arguments.bone:28:22: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
 data_arguments.bone:33:15: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 data_arguments.bone:38:16: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 data_arguments.bone:42:38: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 main.bone:31:20: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
-main.bone:35:5: BONE-TYPE-004: return type mismatch: expected Int64, found type parameter
+main.bone:35:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 main.bone:35:12: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-main.bone:43:5: BONE-TYPE-004: return type mismatch: expected Int64, found type parameter
+main.bone:43:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 main.bone:43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
 main.bone:43:12: BONE-TYPE-018: generic call has an uninferred type argument
-main.bone:47:5: BONE-TYPE-004: return type mismatch: expected Int64, found type parameter
+main.bone:47:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 main.bone:47:12: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 main.bone:50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -13436,11 +13437,11 @@ main.bone:67:20: BONE-TYPE-005: function argument type does not match parameter 
 main.bone:67:20: BONE-TYPE-020: generic functions cannot be coerced to callbacks
 main.bone:70:87: BONE-EFFECT-010: static authority is unavailable in callback function types
 main.bone:75:33: BONE-TYPE-013: record field value has the wrong type
-main.bone:79:45: BONE-TYPE-014: enum constructor payload has the wrong type
-main.bone:82:27: BONE-TYPE-009: generic type constructor requires explicit arguments
-main.bone:82:35: BONE-TYPE-009: generic type constructor requires explicit arguments
-main.bone:86:31: BONE-TYPE-009: generic type application has incorrect arity or constructor
-main.bone:86:48: BONE-TYPE-009: generic type application has incorrect arity or constructor
+main.bone:79:45: BONE-TYPE-014: variant payload has the wrong type
+main.bone:82:27: BONE-TYPE-009: a generic type is written with its type arguments
+main.bone:82:35: BONE-TYPE-009: a generic type is written with its type arguments
+main.bone:86:31: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:86:48: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:95:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:98:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 main.bone:102:66: BONE-EFFECT-010: callback effects require an explicit lexical capability authority
@@ -13461,20 +13462,20 @@ representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, b
 @ tests/programs/types_generics_rejected/data_arguments.bone errors
 19:38: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 23:41: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
-28:22: BONE-TYPE-032: a type argument must be data, but function type is or holds a capability or a function
+28:22: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
 33:15: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 38:16: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 42:38: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @ tests/programs/types_generics_rejected/main.bone errors
 31:20: BONE-TYPE-005: function argument type does not match parameter type
 31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
-35:5: BONE-TYPE-004: return type mismatch: expected Int64, found type parameter
+35:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 35:12: BONE-TYPE-018: generic call has an uninferred type argument
 39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-43:5: BONE-TYPE-004: return type mismatch: expected Int64, found type parameter
+43:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
 43:12: BONE-TYPE-018: generic call has an uninferred type argument
-47:5: BONE-TYPE-004: return type mismatch: expected Int64, found type parameter
+47:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 47:12: BONE-TYPE-018: generic call has an uninferred type argument
 47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -13484,11 +13485,11 @@ representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, b
 67:20: BONE-TYPE-020: generic functions cannot be coerced to callbacks
 70:87: BONE-EFFECT-010: static authority is unavailable in callback function types
 75:33: BONE-TYPE-013: record field value has the wrong type
-79:45: BONE-TYPE-014: enum constructor payload has the wrong type
-82:27: BONE-TYPE-009: generic type constructor requires explicit arguments
-82:35: BONE-TYPE-009: generic type constructor requires explicit arguments
-86:31: BONE-TYPE-009: generic type application has incorrect arity or constructor
-86:48: BONE-TYPE-009: generic type application has incorrect arity or constructor
+79:45: BONE-TYPE-014: variant payload has the wrong type
+82:27: BONE-TYPE-009: a generic type is written with its type arguments
+82:35: BONE-TYPE-009: a generic type is written with its type arguments
+86:31: BONE-TYPE-009: type arguments do not match the type parameters of the type
+86:48: BONE-TYPE-009: type arguments do not match the type parameters of the type
 95:19: BONE-TYPE-005: function argument type does not match parameter type
 98:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 102:66: BONE-EFFECT-010: callback effects require an explicit lexical capability authority
@@ -13692,8 +13693,8 @@ representations.bone:53:6: BONE-TYPE-031: every variant of this enum contains th
 representations.bone:59:6: BONE-TYPE-024: type representation cycle
 representations.bone:61:6: BONE-TYPE-024: type representation cycle
 representations.bone:63:27: BONE-TYPE-024: type representations cannot contain capabilities
-representations.bone:68:5: BONE-TYPE-004: return type mismatch: expected nominal type, found Int64
-representations.bone:72:12: BONE-TYPE-016: generic type constructors require explicit type arguments
+representations.bone:68:5: BONE-TYPE-004: return type mismatch: expected First, found Int64
+representations.bone:72:12: BONE-TYPE-016: a generic type is constructed with its type arguments written
 representations.bone:76:12: BONE-TYPE-024: type construction requires exactly one positional argument
 representations.bone:80:27: BONE-TYPE-024: type constructor argument does not match its representation
 @ tests/programs/types_records_rejected/main.bone errors
@@ -13728,8 +13729,8 @@ representations.bone:80:27: BONE-TYPE-024: type constructor argument does not ma
 59:6: BONE-TYPE-024: type representation cycle
 61:6: BONE-TYPE-024: type representation cycle
 63:27: BONE-TYPE-024: type representations cannot contain capabilities
-68:5: BONE-TYPE-004: return type mismatch: expected nominal type, found Int64
-72:12: BONE-TYPE-016: generic type constructors require explicit type arguments
+68:5: BONE-TYPE-004: return type mismatch: expected First, found Int64
+72:12: BONE-TYPE-016: a generic type is constructed with its type arguments written
 76:12: BONE-TYPE-024: type construction requires exactly one positional argument
 80:27: BONE-TYPE-024: type constructor argument does not match its representation
 @ tests/programs/types_statements_rejected errors
@@ -13750,7 +13751,7 @@ main.bone:56:5: BONE-TYPE-002: initializer does not have the binding's declared 
 main.bone:61:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 main.bone:65:11: BONE-TYPE-002: panic message must have type Text
 main.bone:69:13: BONE-TYPE-003: require condition must have type Bool
-main.bone:73:23: BONE-TYPE-002: require fallback must have type Never
+main.bone:73:23: BONE-TYPE-002: require fallback must have type never
 main.bone:78:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 main.bone:87:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 main.bone:93:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -13785,7 +13786,7 @@ markers.bone:94:31: BONE-TYPE-039: a constructor has no inout parameters, so no 
 61:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 65:11: BONE-TYPE-002: panic message must have type Text
 69:13: BONE-TYPE-003: require condition must have type Bool
-73:23: BONE-TYPE-002: require fallback must have type Never
+73:23: BONE-TYPE-002: require fallback must have type never
 78:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 87:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 93:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -13880,7 +13881,7 @@ moved_in_loop.bone:25:1: BONE-ENTRY-002: a package may declare at most one @entr
 20:15: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
 24:16: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
 28:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
-32:16: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
+32:16: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 35:28: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
 @ tests/programs/value_semantics_moves/field_moved_out.bone ok
 @ tests/programs/value_semantics_moves/function_called_twice.bone ok

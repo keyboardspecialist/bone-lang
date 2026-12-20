@@ -228,7 +228,7 @@ public function kind_name(kind: Kind) -> Text effects { pure } {
         block_comment => "block comment"
         identifier => "identifier"
         integer => "integer"
-        text => "string"
+        text => "text"
         character => "character"
         module_ => "module"
         use_ => "use"
@@ -636,7 +636,7 @@ requires { start >= 0 && start < end && end <= length(source) }
     let terminated = end - start >= 2 && source[end - 1] == '"' && !escaped_quote(source, start, end)
     let (errors, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
     if terminated { return errors }
-    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end, message = "unterminated string literal" }]
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end, message = "unterminated text literal" }]
 }
 
 /// The errors in the character literal from start to end: those in its

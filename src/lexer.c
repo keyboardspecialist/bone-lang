@@ -291,7 +291,7 @@ static bool bone_lex_string(
             "BONE-LEX-002",
             BONE_SEVERITY_ERROR,
             (BoneSpan){.start = start, .end = *cursor},
-            "unterminated string literal"
+            "unterminated text literal"
         );
     }
     return bone_tokens_add(tokens, BONE_TOKEN_STRING, start, *cursor);
@@ -864,7 +864,7 @@ bool bone_text_literals_equal(
 const char *bone_token_kind_name(BoneTokenKind kind) {
     static const char *names[] = {
         "end of file", "invalid token", "whitespace", "newline", "line comment",
-        "block comment", "identifier", "integer", "string", "character", "module",
+        "block comment", "identifier", "integer", "text", "character", "module",
         "use", "public", "private", "record", "enum", "type", "distinct", "refined", "where", "capability",
         "trait", "implementation", "for", "function", "borrow", "inout", "test", "effects", "requires", "ensures", "pure", "require", "panic", "unreachable", "let", "var", "return",
         "if", "else", "match", "with", "true", "false", "loop", "while", "invariant", "decreases", "break", "continue",

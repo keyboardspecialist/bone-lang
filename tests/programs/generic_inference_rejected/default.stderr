@@ -4,6 +4,6 @@ generic_inference_rejected/main.bone:21:30: error[BONE-TYPE-016]: cannot infer t
 generic_inference_rejected/main.bone:22:41: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 generic_inference_rejected/main.bone:23:19: error[BONE-TYPE-018]: generic call has an uninferred type argument
 generic_inference_rejected/main.bone:23:28: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-generic_inference_rejected/main.bone:24:48: error[BONE-TYPE-014]: enum constructor payload has the wrong type
+generic_inference_rejected/main.bone:24:48: error[BONE-TYPE-014]: variant payload has the wrong type
 generic_inference_rejected/main.bone:25:8: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 generic_inference_rejected/main.bone:25:23: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
