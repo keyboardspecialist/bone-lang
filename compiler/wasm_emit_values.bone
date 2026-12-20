@@ -1,0 +1,650 @@
+module wasm
+
+use ir.{DefinitionKind, Intrinsic, Ir, IrExpr, Operand, Place, ProjectionKind}
+use wasm_encode.{call, else_, i32_wrap_i64, i64, i64_add, i64_load, i64_lt_s, i64_ne, i64_shl, i64_store, i64_store8}
+
+// Aggregates and data in bodies, ported from src/wasm_emit_body.c and
+// src/wasm_emit_data.c: the construction of records, enum values, tuples,
+// lists, maps and bytes; places, read through fields, elements and indexes
+// and written in place (docs/wasm-backend.md, In-place update); and the
+// intrinsics of lists, maps and bytes, and those of text that build an
+// Option. A record or tuple is one slot per field, an enum value its tag
+// and then its payload's slots, a list or map a header of three slots and
+// then its elements or entries, bytes their length and then the bytes.
+
+// Slots.
+
+/// The position of item in items, or -1.
+function position_of(items: List<Int64>, item: Int64) -> Int64 effects { pure } {
+    for at in 0 .. length(items) {
+        if items[at] == item { return at }
+    }
+    return -1
+}
+
+/// The slot of a record's field: its position among the record's fields.
+function field_slot(ir: Ir, field: Int64) -> Int64 effects { pure } {
+    return position_of(ir.definitions[ir.fields[field].owner].fields, field)
+}
+
+/// The tag of an enum variant: its position in its declaration.
+function variant_tag(ir: Ir, variant: Int64) -> Int64 effects { pure } {
+    return position_of(ir.definitions[ir.variants[variant].owner].variants, variant)
+}
+
+/// Loads slot `slot` of the object on the stack, in its place.
+function load_slot(b: inout Body, slot: Int64) -> () effects { pure } {
+    i32_wrap_i64(inout b.code)
+    i64_load(inout b.code, 8 * slot)
+}
+
+/// The address of the object in local object, as a store takes it; the
+/// value and the store follow.
+function object_address(b: inout Body, object: Int64) -> () effects { pure } {
+    read_local(inout b, object)
+    i32_wrap_i64(inout b.code)
+}
+
+/// A new object of size bytes of the shape, in a new local.
+function allocate(ir: Ir, e: inout Emitter, b: inout Body, size: Int64, object_shape: Int64) -> Int64 effects { pure } {
+    constant(inout b, size)
+    constant(inout b, object_shape)
+    call(inout b.code, routine(ir, inout e, Routine.alloc))
+    return stash(inout b)
+}
+
+/// The tags of the prelude's Option, none's and some's; (-1, -1) when it has
+/// none.
+function option_tags(ir: Ir) -> (Int64, Int64) effects { pure } {
+    for definition in ir.definitions {
+        if definition.name != "Option" || definition.kind != DefinitionKind.enum_ || definition.span.start < ir.prelude_start { continue }
+        var none = -1
+        var some = -1
+        for at in 0 .. length(definition.variants) {
+            let variant = ir.variants[definition.variants[at]]
+            if variant.name == "none" && length(variant.fields) == 0 { none = at }
+            if variant.name == "some" && length(variant.fields) == 1 { some = at }
+        }
+        return (none, some)
+    }
+    return (-1, -1)
+}
+
+// Construction.
+
+/// Lowers operands, in order, into locals: each local, and whether it holds
+/// an owned value that something evaluated after it could branch away
+/// from, which is held until taken (give_kept).
+function lower_kept(ir: Ir, e: inout Emitter, b: inout Body, operands: List<Operand>) -> List<(Int64, Bool)> effects { pure } {
+    var kept: List<(Int64, Bool)> = []
+    let count = length(operands)
+    for operand in operands {
+        lower_expression(ir, inout e, inout b, operand.value)
+        let held = length(kept) + 1 < count && expression_counted(ir, inout e, b, operand.value)
+        let local = if held { hold(inout b) } else { stash(inout b) }
+        kept += [(local, held)]
+    }
+    return kept
+}
+
+/// A value lower_kept kept, onto the stack, taken from its holder when held.
+function give_kept(b: inout Body, kept: (Int64, Bool)) -> () effects { pure } {
+    let (local, held) = kept
+    if held { take(inout b, local) } else { read_local(inout b, local) }
+}
+
+/// A new object of the shape: leading constant slots, then the operands'
+/// values, which it takes over. The operands are evaluated first, so the
+/// object exists only once nothing can branch away from it.
+function construct(ir: Ir, e: inout Emitter, b: inout Body, object_shape: Int64, leading: List<Int64>, operands: List<Operand>) -> () effects { pure } {
+    let kept = lower_kept(ir, inout e, inout b, operands)
+    let first = length(leading)
+    let object = allocate(ir, inout e, inout b, 8 * (first + length(kept)), object_shape)
+    for at in 0 .. first {
+        object_address(inout b, object)
+        constant(inout b, leading[at])
+        i64_store(inout b.code, 8 * at)
+    }
+    for at in 0 .. length(kept) {
+        object_address(inout b, object)
+        give_kept(inout b, kept[at])
+        i64_store(inout b.code, 8 * (first + at))
+    }
+    read_local(inout b, object)
+}
+
+/// `[tag][payload...]`; a value without a payload is the variant's shared
+/// static object.
+function tagged(ir: Ir, e: inout Emitter, b: inout Body, object_shape: Int64, tag: Int64, operands: List<Operand>) -> () effects { pure } {
+    if length(operands) == 0 {
+        constant(inout b, static_tag(inout e, tag))
+        return
+    }
+    construct(ir, inout e, inout b, object_shape, [tag], operands)
+}
+
+/// `base with { ... }`: the base, borrowed, then the new values in
+/// declaration order, then a new record holding each new value or the
+/// base's field, which it shares. A distinct or refined value is the record
+/// it wraps; a refined one is checked as its construction is.
+function lower_record_update(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
+    let record_(definition, fields, updated, wrapper) = x.kind else { return }
+    let some(base) = updated else { return }
+    let held = lower_borrowed(ir, inout e, inout b, base, x)
+    let base_value = stash(inout b)
+    let kept = lower_kept(ir, inout e, inout b, fields)
+    let ty = concrete_type(ir, inout e, b, x.ty, x.span)
+    let env = nominal_env(ir, e, underlying(ir, inout e, ty))
+    let declared = ir.definitions[definition].fields
+    let object_shape = shape(ir, inout e, ty)
+    let object = allocate(ir, inout e, inout b, 8 * length(declared), object_shape)
+    for at in 0 .. length(declared) {
+        object_address(inout b, object)
+        var given = -1
+        for position in 0 .. length(fields) {
+            if fields[position].formal == declared[at] { given = position }
+        }
+        if given >= 0 {
+            give_kept(inout b, kept[given])
+        } else {
+            read_local(inout b, base_value)
+            load_slot(inout b, at)
+            let field_type = concrete(ir, inout e, env, ir.fields[declared[at]].ty, x.span)
+            if counted(ir, inout e, field_type) { retain_value(ir, inout e, inout b) }
+        }
+        i64_store(inout b.code, 8 * at)
+    }
+    read_local(inout b, object)
+    drop_borrowed_after(ir, inout e, inout b, [held])
+    if wrapper >= 0 { refined_value(ir, inout e, inout b, wrapper, x) }
+}
+
+/// A list, map or bytes literal. A list has no room to spare. A map starts
+/// empty with room for every entry and inserts them one by one, so a key
+/// written twice keeps its first position and its last value. Bytes are
+/// allocated at their final size, each element checked to be a byte as it
+/// is evaluated.
+function lower_collection(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, is_map: Bool, operands: List<Operand>) -> () effects { pure } {
+    let ty = concrete_type(ir, inout e, b, x.ty, x.span)
+    let count = length(operands)
+    if is_bytes(ir, e, ty) {
+        let checked = check_bytes(ir, inout e, inout b, operands)
+        let result = allocate(ir, inout e, inout b, 8 + count, 0)
+        object_address(inout b, result)
+        constant(inout b, count)
+        i64_store(inout b.code, 0)
+        store_bytes(inout b, result, checked)
+        read_local(inout b, result)
+        return
+    }
+    if is_map {
+        lower_map_literal(ir, inout e, inout b, x, ty, operands)
+        return
+    }
+    let object_shape = shape(ir, inout e, ty)
+    construct(ir, inout e, inout b, object_shape, [0, count, count], operands)
+}
+
+/// Evaluates the elements of a bytes literal, each checked to be a byte
+/// (byte_check) as it is evaluated, into locals.
+function check_bytes(ir: Ir, e: inout Emitter, b: inout Body, operands: List<Operand>) -> List<Int64> effects { pure } {
+    var checked: List<Int64> = []
+    for operand in operands {
+        lower_expression(ir, inout e, inout b, operand.value)
+        constant(inout b, operand.value.span.start)
+        constant(inout b, operand.value.span.end)
+        call(inout b.code, routine(ir, inout e, Routine.byte_check))
+        checked += [stash(inout b)]
+    }
+    return checked
+}
+
+/// Stores the bytes in locals checked one after the other from the first
+/// byte after the length of the bytes in local object.
+function store_bytes(b: inout Body, object: Int64, checked: List<Int64>) -> () effects { pure } {
+    for index in 0 .. length(checked) {
+        object_address(inout b, object)
+        read_local(inout b, checked[index])
+        i64_store8(inout b.code, 8 + index)
+    }
+}
+
+function lower_map_literal(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, ty: Int64, operands: List<Operand>) -> () effects { pure } {
+    let nominal(_, arguments) = e.types[ty] else {
+        internal_error(inout e, inout b.code, "a map literal of a type that is not a map")
+        return
+    }
+    let keys_counted = counted(ir, inout e, arguments[0])
+    let values_counted = counted(ir, inout e, arguments[1])
+    let count = length(operands)
+    let value = new_local(inout b)
+    let old = new_local(inout b)
+    let map_shape = shape(ir, inout e, ty)
+    let map = allocate(ir, inout e, inout b, 8 * (collection_header() + count), map_shape)
+    for (slot, word) in [(0, 0), (1, 0), (2, count / 2)] {
+        object_address(inout b, map)
+        constant(inout b, word)
+        i64_store(inout b.code, 8 * slot)
+    }
+    // Held while the entries are evaluated.
+    read_local(inout b, map)
+    let held = hold(inout b)
+    // Each entry is its key's operand, then its value's.
+    var key = -1
+    for operand in operands {
+        lower_expression(ir, inout e, inout b, operand.value)
+        if key < 0 {
+            key = if keys_counted { hold(inout b) } else { stash(inout b) }
+            continue
+        }
+        write_local(inout b, value)
+        read_local(inout b, held)
+        read_local(inout b, key)
+        map_call(ir, inout e, inout b.code, ty, MapHelper.insert)
+        write_local(inout b, held)
+        read_local(inout b, held)
+        read_local(inout b, key)
+        constant(inout b, x.span.start)
+        constant(inout b, x.span.end)
+        map_call(ir, inout e, inout b.code, ty, MapHelper.slot)
+        let slot = stash(inout b)
+        if values_counted {
+            read_local(inout b, slot)
+            load_slot(inout b, 0)
+            write_local(inout b, old)
+        }
+        object_address(inout b, slot)
+        read_local(inout b, value)
+        i64_store(inout b.code, 0)
+        if values_counted {
+            read_local(inout b, old)
+            release_value(ir, inout e, inout b)
+        }
+        if keys_counted { drop_local(ir, inout e, inout b, key) }
+        key = -1
+    }
+    take(inout b, held)
+}
+
+// Places.
+
+/// The type of what projection index of a place reads from: the root's, or
+/// what the projection before it reads.
+function projection_base(ir: Ir, place: Place, index: Int64) -> Int64 effects { pure } {
+    if index > 0 { return place.projections[index - 1].ty }
+    return match place.root {
+        local(id) => ir.locals[id].ty
+        temporary(value) => value.ty
+    }
+}
+
+/// Evaluates the indexes of a place, in written order, into locals: for
+/// each projection the local holding its index, or -1 when it is not an
+/// index. A counted index is held until drop_keys.
+function lower_place_keys(ir: Ir, e: inout Emitter, b: inout Body, place: Place) -> List<Int64> effects { pure } {
+    var keys: List<Int64> = []
+    for projection in place.projections {
+        if projection.kind is index(key) {
+            lower_expression(ir, inout e, inout b, key)
+            let local = if expression_counted(ir, inout e, b, key) { hold(inout b) } else { stash(inout b) }
+            keys += [local]
+        } else {
+            keys += [-1]
+        }
+    }
+    return keys
+}
+
+/// Whether drop_keys has anything to drop.
+function keys_held(ir: Ir, e: inout Emitter, b: Body, place: Place) -> Bool effects { pure } {
+    for projection in place.projections {
+        if projection.kind is index(key) {
+            if expression_counted(ir, inout e, b, key) { return true }
+        }
+    }
+    return false
+}
+
+/// Drops the indexes lower_place_keys held, the last first.
+function drop_keys(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>) -> () effects { pure } {
+    var at = length(keys)
+    while at > 0 decreases { at } {
+        at -= 1
+        if place.projections[at].kind is index(key) {
+            if expression_counted(ir, inout e, b, key) { drop_local(ir, inout e, inout b, keys[at]) }
+        }
+    }
+}
+
+/// What projection index of a place reads from the value on the stack,
+/// which it replaces; key is the local holding an index's value.
+function read_projection(ir: Ir, e: inout Emitter, b: inout Body, place: Place, index: Int64, key: Int64) -> () effects { pure } {
+    let projection = place.projections[index]
+    match projection.kind {
+        // A distinct or refined value is its underlying value.
+        value => ()
+        field(id) => load_slot(inout b, field_slot(ir, id))
+        element(ordinal) => load_slot(inout b, ordinal)
+        index(_) => {
+            let ty = concrete_type(ir, inout e, b, projection_base(ir, place, index), projection.span)
+            read_local(inout b, key)
+            constant(inout b, projection.span.start)
+            constant(inout b, projection.span.end)
+            if is_list(ir, e, ty) {
+                call(inout b.code, routine(ir, inout e, Routine.list_slot))
+                load_slot(inout b, 0)
+            } else if is_bytes(ir, e, ty) {
+                call(inout b.code, routine(ir, inout e, Routine.bytes_at))
+            } else {
+                map_call(ir, inout e, inout b.code, ty, MapHelper.slot)
+                load_slot(inout b, 0)
+            }
+        }
+    }
+}
+
+/// Reads a place, borrowing the value: the root value, then one step per
+/// projection. The indexes of a place that has any are evaluated first,
+/// after a temporary root. A temporary root that is counted is held; the
+/// temporary holding it, which the caller drops once done with the value,
+/// or -1.
+function read_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place) -> Int64 effects { pure } {
+    var root = -1
+    var held = -1
+    match place.root {
+        local(id) => { root = local_slot(ir, inout e, inout b, id) }
+        temporary(value) => {
+            lower_expression(ir, inout e, inout b, value)
+            if expression_counted(ir, inout e, b, value) {
+                held = hold(inout b)
+                root = held
+            } else {
+                root = stash(inout b)
+            }
+        }
+    }
+    var indexed = false
+    for projection in place.projections {
+        if projection.kind is index(_) { indexed = true }
+    }
+    if !indexed {
+        read_local(inout b, root)
+        for index in 0 .. length(place.projections) { read_projection(ir, inout e, inout b, place, index, -1) }
+        return held
+    }
+    let keys = lower_place_keys(ir, inout e, inout b, place)
+    read_local(inout b, root)
+    for index in 0 .. length(place.projections) { read_projection(ir, inout e, inout b, place, index, keys[index]) }
+    // The value outlives the keys that found it.
+    if keys_held(ir, inout e, b, place) {
+        let kept = stash(inout b)
+        drop_keys(ir, inout e, inout b, place, keys)
+        read_local(inout b, kept)
+    }
+    return held
+}
+
+/// As read_place, for a place in a local whose indexes are already in keys.
+function read_place_keyed(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>) -> () effects { pure } {
+    let local(id) = place.root else { return }
+    let slot = local_slot(ir, inout e, inout b, id)
+    read_local(inout b, slot)
+    for index in 0 .. length(place.projections) { read_projection(ir, inout e, inout b, place, index, keys[index]) }
+}
+
+/// Walks a place in a local for a write, top down: each object on the path
+/// is made one its holder holds alone (`own`, a copy when it was shared),
+/// and a list index is checked. With insert, a map the place ends in gets
+/// an entry for a key it has none for; otherwise that is a failure. The
+/// local holding the address of the place's slot, or -1 when the place is
+/// the local itself.
+function walk_to_slot(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>, insert: Bool) -> Int64 effects { pure } {
+    let local(id) = place.root else { return -1 }
+    let root = local_slot(ir, inout e, inout b, id)
+    var address = -1
+    var last = -1
+    for index in 0 .. length(place.projections) {
+        if !(place.projections[index].kind is value) { last = index }
+    }
+    for index in 0 .. length(place.projections) {
+        let projection = place.projections[index]
+        if projection.kind is value { continue }
+        let ty = concrete_type(ir, inout e, b, projection_base(ir, place, index), projection.span)
+        if address < 0 {
+            read_local(inout b, root)
+        } else {
+            read_local(inout b, address)
+            load_slot(inout b, 0)
+        }
+        constant(inout b, shape(ir, inout e, ty))
+        call(inout b.code, routine(ir, inout e, Routine.own))
+        let object = stash(inout b)
+        let map = is_map(ir, e, ty)
+        let indexed = projection.kind is index(_)
+        if indexed && map && insert && index == last {
+            // `map[key] = value` gives a key the map lacks an entry.
+            read_local(inout b, object)
+            read_local(inout b, keys[index])
+            map_call(ir, inout e, inout b.code, ty, MapHelper.insert)
+            write_local(inout b, object)
+        }
+        if address < 0 {
+            read_local(inout b, object)
+            write_local(inout b, root)
+        } else {
+            object_address(inout b, address)
+            read_local(inout b, object)
+            i64_store(inout b.code, 0)
+        }
+        if indexed {
+            if !map && !is_list(ir, e, ty) {
+                not_supported(inout e, inout b, projection.span, "assignment to this element")
+                return -1
+            }
+            read_local(inout b, object)
+            read_local(inout b, keys[index])
+            constant(inout b, projection.span.start)
+            constant(inout b, projection.span.end)
+            if map {
+                map_call(ir, inout e, inout b.code, ty, MapHelper.slot)
+            } else {
+                call(inout b.code, routine(ir, inout e, Routine.list_slot))
+            }
+        } else {
+            let slot = match projection.kind {
+                field(field) => field_slot(ir, field)
+                element(ordinal) => ordinal
+                _ => 0
+            }
+            read_local(inout b, object)
+            constant(inout b, 8 * slot)
+            i64_add(inout b.code)
+        }
+        address = stash(inout b)
+    }
+    return address
+}
+
+/// What the slot walk_to_slot found holds, onto the stack.
+function slot_value(ir: Ir, e: inout Emitter, b: inout Body, place: Place, address: Int64) -> () effects { pure } {
+    if address >= 0 {
+        read_local(inout b, address)
+        load_slot(inout b, 0)
+        return
+    }
+    let local(id) = place.root else { return }
+    let slot = local_slot(ir, inout e, inout b, id)
+    read_local(inout b, slot)
+}
+
+/// Puts the value in local value in the slot walk_to_slot found, which
+/// takes it over.
+function set_slot(ir: Ir, e: inout Emitter, b: inout Body, place: Place, address: Int64, value: Int64) -> () effects { pure } {
+    if address >= 0 {
+        object_address(inout b, address)
+        read_local(inout b, value)
+        i64_store(inout b.code, 0)
+        return
+    }
+    let local(id) = place.root else { return }
+    let slot = local_slot(ir, inout e, inout b, id)
+    read_local(inout b, value)
+    write_local(inout b, slot)
+}
+
+/// Assigns the owned value on the stack to a place in a local whose indexes
+/// are in keys: the value is computed first, then the place is walked, and
+/// what the slot held before is released.
+function assign_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>, insert: Bool, ty: Int64) -> () effects { pure } {
+    let computed = stash(inout b)
+    let address = walk_to_slot(ir, inout e, inout b, place, keys, insert)
+    if !counted(ir, inout e, ty) {
+        set_slot(ir, inout e, inout b, place, address, computed)
+        return
+    }
+    slot_value(ir, inout e, inout b, place, address)
+    let old = stash(inout b)
+    set_slot(ir, inout e, inout b, place, address, computed)
+    read_local(inout b, old)
+    release_value(ir, inout e, inout b)
+}
+
+// Intrinsics.
+
+/// The body of an intrinsic of lists, maps or bytes, or of one of text that
+/// builds an Option, on the parameters from local first on; whether it is
+/// one.
+function lower_data_intrinsic(ir: Ir, e: inout Emitter, b: inout Body, intrinsic: Intrinsic, first: Int64) -> Bool effects { pure } {
+    let callable = ir.callables[b.unit.callable]
+    match intrinsic {
+        text_to_int => {
+            read_local(inout b, first)
+            call(inout b.code, routine(ir, inout e, Routine.text_to_int))
+        }
+        bytes_length => {
+            read_local(inout b, first)
+            load_slot(inout b, 0)
+        }
+        list_length | map_length => {
+            read_local(inout b, first)
+            load_slot(inout b, 1)
+        }
+        text_find_from => found_option(ir, inout e, inout b, first, true)
+        bytes_find_from => found_option(ir, inout e, inout b, first, false)
+        // The same bytes, one more reference to them.
+        text_to_bytes => {
+            read_local(inout b, first)
+            retain_value(ir, inout e, inout b)
+        }
+        bytes_slice => {
+            for index in 0 .. 3 { read_local(inout b, first + index) }
+            call(inout b.code, routine(ir, inout e, Routine.slice))
+        }
+        bytes_to_text => {
+            let (none, some) = option_tags(ir)
+            if none < 0 {
+                internal_error(inout e, inout b.code, "the standard prelude has no Option")
+                return true
+            }
+            let result_type = concrete_type(ir, inout e, b, callable.result, callable.span)
+            read_local(inout b, first)
+            call(inout b.code, routine(ir, inout e, Routine.utf8_valid))
+            constant(inout b, 0)
+            i64_ne(inout b.code)
+            let _ = open(inout b, 0x04, i64())
+            let result_shape = shape(ir, inout e, result_type)
+            let found = allocate(ir, inout e, inout b, 16, result_shape)
+            object_address(inout b, found)
+            constant(inout b, some)
+            i64_store(inout b.code, 0)
+            object_address(inout b, found)
+            read_local(inout b, first)
+            retain_value(ir, inout e, inout b)
+            i64_store(inout b.code, 8)
+            read_local(inout b, found)
+            else_(inout b.code)
+            constant(inout b, static_tag(inout e, none))
+            close(inout b)
+        }
+        map_get | map_remove => {
+            // The map type of this instance: its first parameter's.
+            let map = concrete_type(ir, inout e, b, ir.locals[callable.parameters[0]].ty, callable.span)
+            read_local(inout b, first)
+            read_local(inout b, first + 1)
+            if intrinsic == Intrinsic.map_remove {
+                map_call(ir, inout e, inout b.code, map, MapHelper.remove)
+                return true
+            }
+            map_call(ir, inout e, inout b.code, map, MapHelper.find)
+            let entry = stash(inout b)
+            lower_map_get(ir, inout e, inout b, map, first, entry)
+        }
+        _ => { return false }
+    }
+    return true
+}
+
+/// `get(map, key)` once the key's entry is in local entry: `none` for -1,
+/// else `some` of the entry's value, which it shares.
+function lower_map_get(ir: Ir, e: inout Emitter, b: inout Body, map: Int64, first: Int64, entry: Int64) -> () effects { pure } {
+    let (none, some) = option_tags(ir)
+    let nominal(_, arguments) = e.types[map] else { return }
+    if none < 0 {
+        internal_error(inout e, inout b.code, "the standard prelude has no Option")
+        return
+    }
+    let callable = ir.callables[b.unit.callable]
+    let result_type = concrete_type(ir, inout e, b, callable.result, callable.span)
+    read_local(inout b, entry)
+    constant(inout b, 0)
+    i64_lt_s(inout b.code)
+    let _ = open(inout b, 0x04, i64())
+    constant(inout b, static_tag(inout e, none))
+    else_(inout b.code)
+    let result_shape = shape(ir, inout e, result_type)
+    let found = allocate(ir, inout e, inout b, 16, result_shape)
+    object_address(inout b, found)
+    constant(inout b, some)
+    i64_store(inout b.code, 0)
+    object_address(inout b, found)
+    read_local(inout b, first)
+    read_local(inout b, entry)
+    constant(inout b, 4)
+    i64_shl(inout b.code)
+    i64_add(inout b.code)
+    load_slot(inout b, collection_header() + 1)
+    if counted(ir, inout e, arguments[1]) { retain_value(ir, inout e, inout b) }
+    i64_store(inout b.code, 8)
+    read_local(inout b, found)
+    close(inout b)
+}
+
+/// The Option<Int64> of what `find` returns for the parameters from local
+/// first on (text or bytes, what to find, where to start): `none` for -1,
+/// else `some` of the position. Text is searched from boundaries only.
+function found_option(ir: Ir, e: inout Emitter, b: inout Body, first: Int64, boundaries: Bool) -> () effects { pure } {
+    let (none, some) = option_tags(ir)
+    if none < 0 {
+        internal_error(inout e, inout b.code, "the standard prelude has no Option")
+        return
+    }
+    for index in 0 .. 3 { read_local(inout b, first + index) }
+    constant(inout b, if boundaries { 1 } else { 0 })
+    call(inout b.code, routine(ir, inout e, Routine.find))
+    let position = stash(inout b)
+    read_local(inout b, position)
+    constant(inout b, 0)
+    i64_lt_s(inout b.code)
+    let _ = open(inout b, 0x04, i64())
+    constant(inout b, static_tag(inout e, none))
+    else_(inout b.code)
+    let found = allocate(ir, inout e, inout b, 16, 0)
+    object_address(inout b, found)
+    constant(inout b, some)
+    i64_store(inout b.code, 0)
+    object_address(inout b, found)
+    read_local(inout b, position)
+    i64_store(inout b.code, 8)
+    read_local(inout b, found)
+    close(inout b)
+}

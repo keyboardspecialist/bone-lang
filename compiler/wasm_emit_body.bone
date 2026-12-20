@@ -24,6 +24,7 @@ use ir.{
     Obligation,
     ObligationOwner,
     Operand,
+    PatternChild,
     PatternKind,
     Place,
     ProjectionKind,
@@ -61,6 +62,7 @@ use wasm_encode.{
     i64_gt_s,
     i64_le_s,
     i64_load,
+    i64_load8_u,
     i64_lt_s,
     i64_ne,
     i64_or,
@@ -426,7 +428,7 @@ function lower_borrowed(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, scop
         place(place) => {
             if place.root is local(id) {
                 if !assigns(scope, id) {
-                    read_place(ir, inout e, inout b, place)
+                    let _ = read_place(ir, inout e, inout b, place)
                     return -1
                 }
             }
@@ -570,14 +572,25 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
             if !valued { constant(inout b, 0) }
             release_scope_after(ir, inout e, inout b, cleanup)
         }
-        iteration(iteration) => lower_iteration(ir, inout e, inout b, iteration, x.span)
-        record_(definition, fields, _, _) => {
+        iteration(iteration) => lower_iteration(ir, inout e, inout b, iteration, x)
+        record_(definition, fields, base, _) => {
             if ir.definitions[definition].kind == DefinitionKind.capability_ {
                 lower_capability(ir, inout e, inout b, definition, fields)
+            } else if base is some(_) {
+                lower_record_update(ir, inout e, inout b, x)
             } else {
-                not_supported(inout e, inout b, x.span, "a record")
+                // Field operands are already in declaration order.
+                let object_shape = shape(ir, inout e, ty)
+                construct(ir, inout e, inout b, object_shape, [], fields)
             }
         }
+        tuple(operands) => {
+            let object_shape = shape(ir, inout e, ty)
+            construct(ir, inout e, inout b, object_shape, [], operands)
+        }
+        // A variant without a payload is its shared static object.
+        variant(id) => constant(inout b, static_tag(inout e, variant_tag(ir, id)))
+        collection(is_map, operands) => lower_collection(ir, inout e, inout b, x, is_map, operands)
         try_(_, _, _) => not_supported(inout e, inout b, x.span, "try")
         _ => not_supported(inout e, inout b, x.span, "this expression")
     }
@@ -610,19 +623,6 @@ function lower_capability(ir: Ir, e: inout Emitter, b: inout Body, definition: I
     read_local(inout b, payload)
     i64_store(inout b.code, 8)
     read_local(inout b, object)
-}
-
-/// Reads a place in a local, borrowing the value: the local, then each
-/// projection. Only the projection of a distinct or refined value to its
-/// representation, which is the value itself, is supported.
-function read_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place) -> () effects { pure } {
-    if place.root is local(id) {
-        let slot = local_slot(ir, inout e, inout b, id)
-        read_local(inout b, slot)
-    }
-    for projection in place.projections {
-        if !(projection.kind is value) { not_supported(inout e, inout b, projection.span, "a field or element") }
-    }
 }
 
 /// Whether the callable of this body unit owns its parameter at position.
@@ -660,26 +660,12 @@ function lower_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place, x: I
             return
         }
     }
-    match place.root {
-        local(_) => {
-            read_place(ir, inout e, inout b, place)
-            if counted_value { retain_value(ir, inout e, inout b) }
-        }
-        temporary(value) => {
-            lower_expression(ir, inout e, inout b, value)
-            let held = expression_counted(ir, inout e, b, value)
-            let root = if held { hold(inout b) } else { stash(inout b) }
-            read_local(inout b, root)
-            for projection in place.projections {
-                if !(projection.kind is value) { not_supported(inout e, inout b, projection.span, "a field or element") }
-            }
-            if counted_value { retain_value(ir, inout e, inout b) }
-            if held {
-                let kept = stash(inout b)
-                drop_local(ir, inout e, inout b, root)
-                read_local(inout b, kept)
-            }
-        }
+    let root = read_place(ir, inout e, inout b, place)
+    if counted_value { retain_value(ir, inout e, inout b) }
+    if root >= 0 {
+        let kept = stash(inout b)
+        drop_local(ir, inout e, inout b, root)
+        read_local(inout b, kept)
     }
 }
 
@@ -718,18 +704,15 @@ function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () 
     }
     let operand_type = concrete_type(ir, inout e, b, left.ty, span)
     let equality = operator == Kind.equal_equal || operator == Kind.bang_equal
-    let text_equality = equality && text_based(ir, inout e, operand_type)
-    let text_operands = !equality && e.types[operand_type] is text
-    if !scalar(ir, inout e, operand_type) && !text_equality && !text_operands {
-        not_supported(inout e, inout b, span, "this operator on values that are not numbers or texts")
-        return
-    }
+    // Bytes are laid out, joined and ordered as text is.
+    let text_operands = !equality && (e.types[operand_type] is text || is_bytes(ir, e, operand_type))
+    let joins_lists = operator == Kind.plus && is_list(ir, e, operand_type)
     let left_held = lower_borrowed(ir, inout e, inout b, left, x)
     let right_held = lower_borrowed(ir, inout e, inout b, right, x)
-    if text_equality {
-        call(inout b.code, routine(ir, inout e, Routine.text_equal))
-        if operator == Kind.bang_equal { i32_eqz(inout b.code) }
-        i64_extend_i32_u(inout b.code)
+    if joins_lists {
+        let result_type = concrete_type(ir, inout e, b, x.ty, span)
+        constant(inout b, shape(ir, inout e, result_type))
+        call(inout b.code, routine(ir, inout e, Routine.list_concat))
     } else if text_operands {
         if operator == Kind.plus {
             call(inout b.code, routine(ir, inout e, Routine.text_concat))
@@ -741,10 +724,30 @@ function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () 
     } else if arithmetic(operator) is some(wanted) {
         span_operands(inout b, span)
         call(inout b.code, routine(ir, inout e, wanted))
+    } else if equality {
+        lower_equality(ir, inout e, inout b, operand_type, operator, span)
     } else {
         lower_comparison(ir, inout e, inout b, operator, span)
     }
     drop_borrowed_after(ir, inout e, inout b, [left_held, right_held])
+}
+
+/// `==` or `!=` on the two values of the concrete type on the stack, as a
+/// Bone Bool: an Int64, a Bool or () compares as a number, text and bytes
+/// byte by byte, anything else structurally (equal_values).
+function lower_equality(ir: Ir, e: inout Emitter, b: inout Body, ty: Int64, operator: Kind, span: Span) -> () effects { pure } {
+    let held = underlying(ir, inout e, ty)
+    if held_in_i64(ir, inout e, held) {
+        lower_comparison(ir, inout e, inout b, operator, span)
+        return
+    }
+    if e.types[held] is text || is_bytes(ir, e, held) {
+        call(inout b.code, routine(ir, inout e, Routine.text_equal))
+    } else {
+        equal_values(ir, inout e, inout b.code, ty, span)
+    }
+    if operator == Kind.bang_equal { i32_eqz(inout b.code) }
+    i64_extend_i32_u(inout b.code)
 }
 
 /// Compares the two Int64 values on the stack, as a Bone Bool.
@@ -820,7 +823,11 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
             for operand in called.operands { lower_expression(ir, inout e, inout b, operand.value) }
             refined_value(ir, inout e, inout b, called.definition, x)
         }
-        enum_constructor => not_supported(inout e, inout b, span, "an enum value")
+        enum_constructor => {
+            let ty = concrete_type(ir, inout e, b, x.ty, span)
+            let object_shape = shape(ir, inout e, ty)
+            tagged(ir, inout e, inout b, object_shape, variant_tag(ir, called.variant), called.operands)
+        }
         callback => not_supported(inout e, inout b, span, "a call of a function value")
         capability_ => lower_operation_call(ir, inout e, inout b, called, x)
     }
@@ -1088,7 +1095,33 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
             branch(inout b, miss)
             close(inout b)
         }
-        _ => not_supported(inout e, inout b, pattern.span, "this pattern")
+        // The tag is tested first, so a payload is only read once the tag
+        // is known to match.
+        variant(id, children) => {
+            read_local(inout b, subject)
+            load_slot(inout b, 0)
+            constant(inout b, variant_tag(ir, id))
+            i64_ne(inout b.code)
+            branch_if(inout b, miss)
+            lower_parts(ir, inout e, inout b, children, 1, subject, miss, inout bindings)
+        }
+        record_(_, children) | tuple(children) => lower_parts(ir, inout e, inout b, children, 0, subject, miss, inout bindings)
+    }
+}
+
+/// Tests the parts of the record, tuple or enum value in local subject, the
+/// first at slot first, against the patterns of children: a field's by its
+/// position among the record's fields, a positional one's by its ordinal.
+function lower_parts(ir: Ir, e: inout Emitter, b: inout Body, children: List<PatternChild>, first: Int64, subject: Int64, miss: Int64,
+    bindings: inout List<(Int64, Int64)>) -> () effects { pure }
+{
+    for child in children {
+        if child.pattern.kind is wildcard { continue }
+        let slot = if child.field >= 0 { field_slot(ir, child.field) } else { child.ordinal }
+        read_local(inout b, subject)
+        load_slot(inout b, first + slot)
+        let part = stash(inout b)
+        lower_pattern(ir, inout e, inout b, child.pattern, part, miss, inout bindings)
     }
 }
 
@@ -1144,38 +1177,82 @@ function lower_match(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () e
 
 // Iteration.
 
-/// A `for` loop or a quantifier over a range of integers. The range is
-/// evaluated once, before the first iteration; `all` and `any` leave at the
-/// first element that decides them.
-function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Iteration, span: Span) -> () effects { pure } {
-    let some(range_end) = iteration.range_end else {
-        not_supported(inout e, inout b, span, "iteration over a collection")
-        return
-    }
+/// A `for` loop or a quantifier. What is gone through is evaluated once,
+/// into locals, before the first iteration, which fixes the number of
+/// iterations: a list's or bytes' length, a map's count, or `end - start`
+/// for a range that is not empty. The list, bytes or map is borrowed, or
+/// held when the body can assign to where it came from. `all` and `any`
+/// leave at the first element that decides them.
+function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Iteration, x: IrExpr) -> () effects { pure } {
+    let span = x.span
     let source = new_local(inout b)
     let limit = new_local(inout b)
     let position = new_local(inout b)
     let element = new_local(inout b)
     let result = new_local(inout b)
-    lower_expression(ir, inout e, inout b, iteration.source)
+    let gone_through = lower_borrowed(ir, inout e, inout b, iteration.source, x)
     write_local(inout b, source)
-    lower_expression(ir, inout e, inout b, range_end)
-    write_local(inout b, limit)
-    read_local(inout b, source)
-    write_local(inout b, position)
+    let source_type = concrete_type(ir, inout e, b, iteration.source.ty, span)
+    let range = iteration.range_end is some(_)
+    let bytes = !range && is_bytes(ir, e, source_type)
+    let map = !range && !bytes && !is_list(ir, e, source_type)
+    if iteration.range_end is some(range_end) {
+        lower_expression(ir, inout e, inout b, range_end)
+        write_local(inout b, limit)
+        read_local(inout b, source)
+        write_local(inout b, position)
+    } else {
+        // `[length][bytes...]`, or the count slot of a list or map.
+        read_local(inout b, source)
+        load_slot(inout b, if bytes { 0 } else { 1 })
+        write_local(inout b, limit)
+        constant(inout b, 0)
+        write_local(inout b, position)
+    }
     constant(inout b, if iteration.kind == Iterating.all { 1 } else { 0 })
     write_local(inout b, result)
     let mark = length(b.live)
     let finished = open_block(inout b, empty())
     let top = open(inout b, 0x03, empty())
+    // A range compares signed, a position in a collection unsigned.
     read_local(inout b, position)
     read_local(inout b, limit)
-    i64_ge_s(inout b.code)
+    if range { i64_ge_s(inout b.code) } else { i64_ge_u(inout b.code) }
     branch_if(inout b, finished)
-    read_local(inout b, position)
-    write_local(inout b, element)
     var bindings: List<(Int64, Int64)> = []
-    lower_pattern(ir, inout e, inout b, iteration.pattern, element, finished, inout bindings)
+    if range {
+        read_local(inout b, position)
+        write_local(inout b, element)
+    } else if bytes {
+        // A byte is loaded unsigned, so 0xFF is 255.
+        read_local(inout b, source)
+        read_local(inout b, position)
+        i64_add(inout b.code)
+        i32_wrap_i64(inout b.code)
+        i64_load8_u(inout b.code, 8)
+        write_local(inout b, element)
+    } else {
+        // An element is one slot; an entry of a map is two, its key first.
+        entry_slot(inout b, source, position, if map { 4 } else { 3 }, 0)
+        write_local(inout b, element)
+    }
+    if map {
+        // `(key, value)` names the two parts; no tuple is built.
+        let value = new_local(inout b)
+        entry_slot(inout b, source, position, 4, 1)
+        write_local(inout b, value)
+        if iteration.pattern.kind is tuple(children) {
+            var part = element
+            for child in children {
+                lower_pattern(ir, inout e, inout b, child.pattern, part, finished, inout bindings)
+                part = value
+            }
+        } else {
+            internal_error(inout e, inout b.code, "an iteration over a map whose pattern is not a pair")
+        }
+    } else {
+        lower_pattern(ir, inout e, inout b, iteration.pattern, element, finished, inout bindings)
+    }
     bind_all(ir, inout e, inout b, bindings)
     let outer_loops = b.loops
     if iteration.kind == Iterating.for_ {
@@ -1227,7 +1304,19 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
     branch(inout b, top)
     close(inout b)
     close(inout b)
+    drop_borrowed(ir, inout e, inout b, gone_through)
     read_local(inout b, result)
+}
+
+/// Loads slot `slot` of the element or entry at position in the list or map
+/// in local source, whose elements or entries are 2^`scale` bytes apart.
+function entry_slot(b: inout Body, source: Int64, position: Int64, scale: Int64, slot: Int64) -> () effects { pure } {
+    read_local(inout b, source)
+    read_local(inout b, position)
+    constant(inout b, scale)
+    i64_shl(inout b.code)
+    i64_add(inout b.code)
+    load_slot(inout b, collection_header() + slot)
 }
 
 // Statements.
@@ -1242,7 +1331,7 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
                 bind(ir, inout e, inout b, local)
             }
         }
-        assignment(target, operator, value) => lower_assignment(ir, inout e, inout b, target, operator, value, statement.span)
+        assignment(_, _, _) => lower_assignment(ir, inout e, inout b, statement)
         // What the function holds is released at its exit.
         return_(value) => {
             lower_expression(ir, inout e, inout b, value)
@@ -1288,32 +1377,18 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
     }
 }
 
-/// Stores the owned value on the stack in a local's slot; what the slot
-/// held before is released after.
-function assign_slot(ir: Ir, e: inout Emitter, b: inout Body, slot: Int64, counted_value: Bool) -> () effects { pure } {
-    if !counted_value {
-        write_local(inout b, slot)
-        return
-    }
-    let computed = stash(inout b)
-    let old = new_local(inout b)
-    read_local(inout b, slot)
-    write_local(inout b, old)
-    read_local(inout b, computed)
-    write_local(inout b, slot)
-    read_local(inout b, old)
-    release_value(ir, inout e, inout b)
-}
-
-/// `place = value` and `place op= value` for a place in a local; a compound
-/// assignment reads the place before the right-hand side runs, but for `+=`
-/// on a text, which appends.
-function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExpr, operator: Kind, value: IrExpr, span: Span) -> () effects { pure } {
+/// `place = value` and `place op= value`. The indexes of the place are
+/// evaluated first, then the right-hand side, and only then is the place
+/// walked and written; a compound assignment reads the place in between,
+/// but for `+=` on a list, text or bytes, which appends.
+function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatement) -> () effects { pure } {
+    let assignment(target, operator, value) = statement.kind else { return }
+    let span = statement.span
     let place(place) = target.kind else {
         internal_error(inout e, inout b.code, "an assignment to what is not a place")
         return
     }
-    let local(local) = place.root else {
+    if place.root is temporary(_) {
         not_supported(inout e, inout b, span, "assignment to a temporary place")
         return
     }
@@ -1323,62 +1398,114 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, target: IrExp
         not_supported(inout e, inout b, span, "assignment of " + kind)
         return
     }
-    for projection in place.projections {
-        if !(projection.kind is value) {
-            not_supported(inout e, inout b, projection.span, "assignment to a field or element")
-            return
-        }
-    }
-    let slot = local_slot(ir, inout e, inout b, local)
-    let counted_value = counted(ir, inout e, ty)
+    let keys = lower_place_keys(ir, inout e, inout b, place)
     if operator == Kind.equal {
         lower_expression(ir, inout e, inout b, value)
-        assign_slot(ir, inout e, inout b, slot, counted_value)
-        return
-    }
-    let some(wanted) = arithmetic(operator) else {
+        assign_place(ir, inout e, inout b, place, keys, true, ty)
+    } else if arithmetic(operator) is some(wanted) {
+        if operator == Kind.plus_equal && (is_list(ir, e, ty) || e.types[ty] is text || is_bytes(ir, e, ty)) {
+            lower_extend(ir, inout e, inout b, place, keys, ty, value)
+        } else {
+            // The target, a number, is read before the right-hand side runs.
+            read_place_keyed(ir, inout e, inout b, place, keys)
+            let current = stash(inout b)
+            read_local(inout b, current)
+            lower_expression(ir, inout e, inout b, value)
+            span_operands(inout b, span)
+            call(inout b.code, routine(ir, inout e, wanted))
+            assign_place(ir, inout e, inout b, place, keys, false, ty)
+        }
+    } else {
         not_supported(inout e, inout b, span, "this assignment operator")
-        return
     }
-    if operator == Kind.plus_equal && e.types[ty] is text {
-        lower_extend(ir, inout e, inout b, local, slot, value)
-        return
-    }
-    read_local(inout b, slot)
-    lower_expression(ir, inout e, inout b, value)
-    span_operands(inout b, span)
-    call(inout b.code, routine(ir, inout e, wanted))
-    write_local(inout b, slot)
+    drop_keys(ir, inout e, inout b, place, keys)
 }
 
-/// `text += more` on a local: the old text followed by more's bytes. When
-/// the right-hand side can assign to the local, the text is read first and
-/// kept, and the result is a new text. Otherwise the right-hand side is
-/// evaluated first, and the text is extended in place when the local holds
-/// it alone and its block has room, so building a text piece by piece
-/// copies each piece a bounded number of times.
-function lower_extend(ir: Ir, e: inout Emitter, b: inout Body, local: Int64, slot: Int64, value: IrExpr) -> () effects { pure } {
+/// `place += more` on a list, a text or bytes, whose indexes are in keys.
+/// When the right-hand side can assign to the place's local, the place is
+/// read first and kept, and the result is a new value. `bytes += [a, b]`
+/// checks each byte, then makes room after the old ones and stores them,
+/// without building the literal. Otherwise the right-hand side is evaluated
+/// first, and the value is extended in place when the place holds it alone
+/// and its block has room, so building it piece by piece copies each piece
+/// a bounded number of times.
+function lower_extend(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>, ty: Int64, value: IrExpr) -> () effects { pure } {
+    let list_place = is_list(ir, e, ty)
+    let place_shape = shape(ir, inout e, ty)
+    let local(local) = place.root else { return }
     if assigns(value, local) {
-        read_local(inout b, slot)
+        read_place_keyed(ir, inout e, inout b, place, keys)
         retain_value(ir, inout e, inout b)
         let current = hold(inout b)
         lower_expression(ir, inout e, inout b, value)
         let more = hold(inout b)
         read_local(inout b, current)
         read_local(inout b, more)
-        call(inout b.code, routine(ir, inout e, Routine.text_concat))
-        assign_slot(ir, inout e, inout b, slot, true)
+        if list_place {
+            constant(inout b, place_shape)
+            call(inout b.code, routine(ir, inout e, Routine.list_concat))
+        } else {
+            call(inout b.code, routine(ir, inout e, Routine.text_concat))
+        }
+        assign_place(ir, inout e, inout b, place, keys, false, ty)
         drop_local(ir, inout e, inout b, more)
         drop_local(ir, inout e, inout b, current)
         return
     }
+    if !list_place && value.kind is collection(_, _) {
+        let value_type = concrete_type(ir, inout e, b, value.ty, value.span)
+        if is_bytes(ir, e, value_type) {
+            let collection(_, operands) = value.kind else { return }
+            extend_bytes(ir, inout e, inout b, place, keys, operands)
+            return
+        }
+    }
     let held = lower_borrowed(ir, inout e, inout b, value, value)
     let more = stash(inout b)
-    read_local(inout b, slot)
+    let address = walk_to_slot(ir, inout e, inout b, place, keys, false)
+    slot_value(ir, inout e, inout b, place, address)
     read_local(inout b, more)
-    call(inout b.code, routine(ir, inout e, Routine.text_append))
-    write_local(inout b, slot)
+    if list_place {
+        constant(inout b, place_shape)
+        call(inout b.code, routine(ir, inout e, Routine.list_append))
+    } else {
+        call(inout b.code, routine(ir, inout e, Routine.text_append))
+    }
+    let extended = stash(inout b)
+    set_slot(ir, inout e, inout b, place, address, extended)
     drop_borrowed(ir, inout e, inout b, held)
+}
+
+/// `bytes += [a, b]` on a place whose indexes are in keys: each byte is
+/// evaluated and checked, then room is made after the old bytes
+/// (text_reserve) and they are stored there.
+function extend_bytes(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>, operands: List<Operand>) -> () effects { pure } {
+    let checked = check_bytes(ir, inout e, inout b, operands)
+    let count = length(checked)
+    let address = walk_to_slot(ir, inout e, inout b, place, keys, false)
+    slot_value(ir, inout e, inout b, place, address)
+    let old = stash(inout b)
+    read_local(inout b, old)
+    constant(inout b, count)
+    call(inout b.code, routine(ir, inout e, Routine.text_reserve))
+    let extended = stash(inout b)
+    set_slot(ir, inout e, inout b, place, address, extended)
+    read_local(inout b, extended)
+    read_local(inout b, old)
+    i64_ne(inout b.code)
+    let _ = open(inout b, 0x04, empty())
+    read_local(inout b, old)
+    release_value(ir, inout e, inout b)
+    close(inout b)
+    // The address of the first new byte, less the header.
+    read_local(inout b, extended)
+    read_local(inout b, extended)
+    load_slot(inout b, 0)
+    i64_add(inout b.code)
+    constant(inout b, count)
+    i64_sub(inout b.code)
+    let end_address = stash(inout b)
+    store_bytes(inout b, end_address, checked)
 }
 
 /// A destructuring `let`: the value is evaluated once, borrowed, and matched
@@ -1781,6 +1908,7 @@ function lower_intrinsic(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
         call(inout b.code, routine(ir, inout e, text_routine))
         return
     }
+    if lower_data_intrinsic(ir, inout e, inout b, intrinsic, first) { return }
     read_local(inout b, first)
     if intrinsic == Intrinsic.text_byte_length {
         // The length slot of the text.

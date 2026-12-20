@@ -469,7 +469,7 @@ decreases { depth }
                 }
                 distinct_ | refined_ => {
                     let held = concrete(ir, inout e, env, declared.representation, declared.span)
-                    shape_at(ir, inout e, held, depth)
+                    shape_at(ir, inout e, held, depth - 1)
                 }
                 // A capability's payload is a handle or a source capability;
                 // the emitter says which where it builds one.
@@ -623,10 +623,10 @@ public function representation(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 eff
     return concrete(ir, inout e, env, declared.representation, declared.span)
 }
 
-/// Whether a value of the concrete type is a plain number, Int64, Bool, ()
-/// or Never, or a distinct or refined type over one: the values this part
-/// of the back end compiles.
-public function scalar(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+/// Whether a value of the concrete type is an Int64, a Bool, () or Never,
+/// or a distinct or refined type over one: a value that is the i64 itself
+/// rather than a reference to an object.
+public function held_in_i64(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
     var current = ty
     for _ in 0 .. type_depth() {
         match e.types[current] {
@@ -641,6 +641,9 @@ public function scalar(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pu
     }
     return false
 }
+
+/// The former name of held_in_i64, which the entry's checks still use.
+public function scalar(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } { return held_in_i64(ir, inout e, ty) }
 
 /// The concrete type a value of the concrete type is held as: the type
 /// itself, or what a distinct or refined type is over, all the way down.
@@ -668,10 +671,11 @@ public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects {
 }
 
 /// Whether this part of the back end compiles values of the concrete type:
-/// Int64, Bool, (), Never, Text, the distinct and refined types over them,
-/// and capabilities.
+/// every type but a function type, and the distinct and refined types over
+/// one.
 public function supported_type(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
-    return scalar(ir, inout e, ty) || text_based(ir, inout e, ty) || capability_type(ir, e, ty)
+    let held = underlying(ir, inout e, ty)
+    return !(e.types[held] is signature(_, _, _, _, _, _))
 }
 
 /// What a value of the concrete type is, in the words of the specification,
