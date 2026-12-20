@@ -1,0 +1,37 @@
+{
+  "program": "chains.bone",
+  "runs": [
+    {
+      "name": "chains",
+      "command": "check",
+      "program": "chains.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "limits_nesting/chains.bone:10:5: error[BONE-RESOLVE-004]: expression structure exceeds the semantic traversal limit of 256\n"
+    },
+    {
+      "name": "binding_tests",
+      "command": "check",
+      "program": "binding_tests.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "limits_nesting/binding_tests.bone:6:2308: error[BONE-RESOLVE-004]: expression structure exceeds the semantic traversal limit of 256\n"
+    },
+    {
+      "name": "within",
+      "command": "check",
+      "program": "within.bone",
+      "status": 0,
+      "stdout": "checked limits_nesting/within.bone: 1 declaration\n",
+      "stderr": ""
+    },
+    {
+      "name": "parenthesized",
+      "command": "check",
+      "program": "parenthesized.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "limits_nesting/parenthesized.bone:8:5: error[BONE-RESOLVE-004]: expression structure exceeds the semantic traversal limit of 256\n"
+    }
+  ]
+}
