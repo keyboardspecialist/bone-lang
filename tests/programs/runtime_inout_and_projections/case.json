@@ -1,0 +1,32 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unhandled_failure_after_inout_change",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_inout_and_projections/main.bone:46:5: unhandled failure: \"stop\"\n"
+    },
+    {
+      "name": "field_assignment_fails",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_inout_and_projections/main.bone:34:17: integer division by zero\n"
+    },
+    {
+      "name": "failed_call_does_not_write_back",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_inout_and_projections/main.bone:57:15: integer division by zero\n"
+    }
+  ]
+}

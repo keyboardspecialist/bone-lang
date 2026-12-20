@@ -1,0 +1,2 @@
+session_capability_interfaces/effect_errors.bone:9:52: error[BONE-EFFECT-011]: an operation cannot have an effect the interface's operation does not declare
+session_capability_interfaces/effect_errors.bone:12:52: error[BONE-EFFECT-011]: an operation cannot have an effect the interface's operation does not declare

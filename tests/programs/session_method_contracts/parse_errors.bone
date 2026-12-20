@@ -1,0 +1,18 @@
+module programs.session_method_contracts.parse_errors
+
+// Implementation methods take the clauses a function takes, except requires.
+trait Priced {
+    function price(self: Self) -> Int64 effects { pure } requires { self.ok() }
+    function ok(self: Self) -> Bool effects { pure }
+}
+implementation Priced for Int64 {
+    function price(self: Self) -> Int64 effects { pure } requires { self >= 0 } {
+        return self
+    }
+    function ok(self: Self) -> Bool effects { pure } { return true }
+}
+
+// Only a declaration with a body takes decreases.
+trait Counter {
+    function count(self: Self, n: Int64) -> Int64 effects { pure } decreases { n }
+}

@@ -1,0 +1,60 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "test",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "changed_after",
+      "command": "check",
+      "program": "changed_after.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_places_a_call_takes/changed_after.bone:12:90: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan\n"
+    },
+    {
+      "name": "changed_before",
+      "command": "check",
+      "program": "changed_before.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_places_a_call_takes/changed_before.bone:12:84: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan\n"
+    },
+    {
+      "name": "overlapping",
+      "command": "check",
+      "program": "overlapping.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_places_a_call_takes/overlapping.bone:12:84: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan\n"
+    },
+    {
+      "name": "borrowed_beside",
+      "command": "check",
+      "program": "borrowed_beside.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_places_a_call_takes/borrowed_beside.bone:12:82: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan\n"
+    },
+    {
+      "name": "assigned_in_argument",
+      "command": "check",
+      "program": "assigned_in_argument.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_places_a_call_takes/assigned_in_argument.bone:14:9: error[BONE-OWNERSHIP-003]: an argument assigns to a place its call takes as inout or borrow\n"
+    },
+    {
+      "name": "moved_in_argument",
+      "command": "check",
+      "program": "moved_in_argument.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_places_a_call_takes/moved_in_argument.bone:8:22: error[BONE-OWNERSHIP-003]: a capability is moved out of a place its call takes as inout or borrow\n"
+    }
+  ]
+}

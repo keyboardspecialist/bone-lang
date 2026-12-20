@@ -1,0 +1,3 @@
+module programs.session_rejections.entry_bool_result
+
+@entry public function run() -> Bool effects { pure } { true }

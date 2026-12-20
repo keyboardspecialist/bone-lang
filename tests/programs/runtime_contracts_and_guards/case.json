@@ -1,0 +1,165 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "requires_violated",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] runtime_contracts_and_guards/main.bone:8:50: requires contract was not satisfied\n"
+    },
+    {
+      "name": "ensures_violated",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] runtime_contracts_and_guards/main.bone:12:51: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "requires_defect",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_contracts_and_guards/main.bone:13:60: integer division by zero\n"
+    },
+    {
+      "name": "guard_holds",
+      "args": ["4"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:27:42: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "ensures_violated_beside_fails",
+      "args": ["5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] runtime_contracts_and_guards/main.bone:34:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "guard_holds_before_body",
+      "args": ["6"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:38:9: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "body_defect_without_guard",
+      "args": ["7"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_contracts_and_guards/main.bone:39:12: integer division by zero\n"
+    },
+    {
+      "name": "ensures_defect_without_guard",
+      "args": ["8"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_contracts_and_guards/main.bone:42:11: integer division by zero\n"
+    },
+    {
+      "name": "guard_holds_before_ensures",
+      "args": ["9"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:42:32: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "error_no_line_allows",
+      "args": ["10"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] runtime_contracts_and_guards/main.bone:48:5: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+    },
+    {
+      "name": "error_no_line_allows_not_recovered",
+      "args": ["11"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] runtime_contracts_and_guards/main.bone:48:5: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+    },
+    {
+      "name": "refinement_violated",
+      "args": ["12"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] runtime_contracts_and_guards/main.bone:5:37: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "first_guard_wins",
+      "args": ["13"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:58:5: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "second_guard_error_from_arguments",
+      "args": ["14"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:59:5: unhandled failure: Other.odd(10)\n"
+    },
+    {
+      "name": "requires_before_guards",
+      "args": ["15"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] runtime_contracts_and_guards/main.bone:68:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "guard_after_requires",
+      "args": ["16"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:68:33: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "no_snapshot_when_guard_holds",
+      "args": ["17"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:73:48: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "guards_only_body_fails",
+      "args": ["18"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-FAILS-VIOLATION] runtime_contracts_and_guards/main.bone:99:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+    },
+    {
+      "name": "guards_only_guard_holds",
+      "args": ["19"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:98:9: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "rethrown_whole_error",
+      "args": ["20"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:104:71: unhandled failure: Other.odd(7)\n"
+    },
+    {
+      "name": "success_arm_error_propagates",
+      "args": ["21"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:90:21: unhandled failure: Other.odd(7)\n"
+    },
+    {
+      "name": "generic_refined",
+      "program": "generic_refined.bone",
+      "status": 0,
+      "stdout": "identity 3\n",
+      "stderr": ""
+    }
+  ]
+}

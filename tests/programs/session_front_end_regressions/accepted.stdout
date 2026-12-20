@@ -1,0 +1,13 @@
+PASS "separator" (session_front_end_regressions/accepted.bone)
+PASS "maximum" (session_front_end_regressions/accepted.bone)
+PASS "contract literal" (session_front_end_regressions/accepted.bone)
+PASS "callable" (session_front_end_regressions/accepted.bone)
+PASS "plain" (session_front_end_regressions/accepted.bone)
+PASS "else if" (session_front_end_regressions/accepted.bone)
+PASS "then" (session_front_end_regressions/accepted.bone)
+PASS "return" (session_front_end_regressions/accepted.bone)
+PASS "compound" (session_front_end_regressions/accepted.bone)
+PASS "tail" (session_front_end_regressions/accepted.bone)
+PASS "unmeasured" (session_front_end_regressions/accepted.bone)
+PASS "measured" (session_front_end_regressions/accepted.bone)
+12 tests, 12 passed, 0 failed

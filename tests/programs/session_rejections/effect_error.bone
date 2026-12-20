@@ -1,0 +1,4 @@
+module programs.session_rejections.effect_error
+
+function impure() -> Int64 effects { panic } { return 1 }
+function bad() -> Int64 effects { pure } { return impure() }

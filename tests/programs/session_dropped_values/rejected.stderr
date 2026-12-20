@@ -1,0 +1,5 @@
+session_dropped_values/rejected.bone:12:5: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it; did you mean '='?
+session_dropped_values/rejected.bone:16:5: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+session_dropped_values/rejected.bone:20:5: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+session_dropped_values/rejected.bone:23:51: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+session_dropped_values/rejected.bone:26:52: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it

@@ -1,0 +1,51 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "lists",
+      "command": "test",
+      "program": "lists.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "maps",
+      "command": "test",
+      "program": "maps.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "read_past_the_end",
+      "program": "defects.bone",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] session_collections/defects.bone:7:12: index 7 is out of range for a list of length 4\n"
+    },
+    {
+      "name": "write_negative",
+      "program": "defects.bone",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] session_collections/defects.bone:11:5: index -1 is out of range for a list of length 2\n"
+    },
+    {
+      "name": "read_missing_key",
+      "program": "defects.bone",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-KEY-NOT-FOUND] session_collections/defects.bone:16:12: the map has no entry for this key\n"
+    },
+    {
+      "name": "update_missing_key",
+      "program": "defects.bone",
+      "args": ["4"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-KEY-NOT-FOUND] session_collections/defects.bone:20:5: the map has no entry for this key\n"
+    }
+  ]
+}

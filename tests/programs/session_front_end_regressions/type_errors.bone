@@ -1,0 +1,12 @@
+module programs.session_front_end_regressions.type_errors
+
+trait Marker { function mark(self: Self) -> Missing effects { pure } }
+
+// Literals out of the Int64 range.
+function big() -> Int64 { return 9223372036854775808 }
+function bigger() -> Int64 { return 99_999_999_999_999_999_999_999 }
+
+// A statement 'if' without 'else' produces ().
+function last(n: Int64) -> Int64 effects { pure } {
+    if n > 0 { 1 }
+}

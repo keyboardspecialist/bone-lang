@@ -1,0 +1,3 @@
+module programs.session_front_end_regressions.loop_measure_type
+
+function flagged(flag: Bool) -> () effects { pure } { while flag decreases { flag } { continue } }

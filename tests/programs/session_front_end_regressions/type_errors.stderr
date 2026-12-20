@@ -1,0 +1,4 @@
+session_front_end_regressions/type_errors.bone:3:45: error[BONE-TYPE-009]: unresolved declared type
+session_front_end_regressions/type_errors.bone:6:34: error[BONE-TYPE-029]: integer literal is out of range for Int64
+session_front_end_regressions/type_errors.bone:7:37: error[BONE-TYPE-029]: integer literal is out of range for Int64
+session_front_end_regressions/type_errors.bone:10:1: error[BONE-TYPE-004]: function body type mismatch: expected Int64, found Unit

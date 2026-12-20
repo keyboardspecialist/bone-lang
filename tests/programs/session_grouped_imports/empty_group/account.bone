@@ -1,0 +1,5 @@
+module bank.account
+
+public record Account { balance: Int64 }
+public function opened() -> Account effects { pure } { return Account { balance = 1 } }
+function audit() -> Int64 effects { pure } { return 0 }

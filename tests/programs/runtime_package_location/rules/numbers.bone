@@ -1,0 +1,9 @@
+module programs.runtime_package_location.rules
+
+public function nonnegative(value: Int64) -> Bool effects { pure } {
+    return value >= 0
+}
+
+public function ratio(value: Int64, divisor: Int64) -> Int64 effects { pure } {
+    return value / divisor
+}

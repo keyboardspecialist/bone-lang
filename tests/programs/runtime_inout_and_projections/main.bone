@@ -1,0 +1,152 @@
+module programs.runtime_inout_and_projections
+
+record Payload<T> { value: T }
+record AffinePair { payload: Payload<Int64>, right: Int64 }
+record Pair { left: Int64, right: Int64 }
+trait Bump { function bump(self: inout Self) -> () effects { pure } }
+implementation Bump for Pair {
+    function bump(self: inout Self) -> () effects { pure } { self.left = 6 }
+}
+trait SetValue { function set_value(self: inout Self) -> () effects { pure } }
+implementation SetValue for Int64 {
+    function set_value(self: inout Self) -> () effects { pure } { self = 12 }
+}
+
+// Moves out of a field, and assignments to one.
+function hole() -> Int64 effects { pure } {
+    let pair = AffinePair { payload = Payload<Int64> { value = 1 }, right = 9 }
+    let moved = pair.payload
+    return pair.right
+}
+function reinit() -> Int64 effects { pure } {
+    var pair = AffinePair { payload = Payload<Int64> { value = 1 }, right = 4 }
+    let moved = pair.payload
+    pair.payload = moved
+    return pair.payload.value + pair.right
+}
+function replaced() -> Int64 {
+    var pair = Pair { left = 1, right = 3 }
+    pair.left = 2
+    return pair.left + pair.right
+}
+function failed() -> Int64 {
+    var pair = Pair { left = 1, right = 3 }
+    pair.left = 1 / 0
+    return pair.left
+}
+
+// inout arguments.
+function set(value: inout Int64) -> () { value = 7 }
+function early(value: inout Int64) -> () {
+    value = 10
+    return ()
+}
+function changed(value: inout Int64) -> () effects { fails<Text> } {
+    value = 11
+    fail "stop"
+}
+function swap_in(pair: inout Pair) -> () effects { fails<Text> } {
+    pair = Pair { left = 40, right = 50 }
+    fail "whole"
+}
+function forward(value: inout Int64) -> () { set(inout value) }
+function apply(callback: function(inout Int64) -> () effects { pure }, value: inout Int64) -> ()
+effects { pure } { callback(inout value) }
+function trap(value: inout Int64) -> () {
+    value = 8
+    let bad = 1 / 0
+}
+function scalar() -> Int64 {
+    var value = 1
+    set(inout value)
+    return value
+}
+function early_return() -> Int64 {
+    var value = 1
+    early(inout value)
+    return value
+}
+function propagation() -> Int64 effects { fails<Text> } {
+    var value = 1
+    try changed(inout value)
+    return value
+}
+// A failed call leaves its inout arguments as they were.
+function rolled_back() -> Int64 {
+    var value = 1
+    try changed(inout value) recover { Text => () }
+    return value
+}
+function rolled_back_field() -> Int64 {
+    var pair = Pair { left = 1, right = 2 }
+    try changed(inout pair.left) recover { Text => () }
+    return pair.left * 10 + pair.right
+}
+function rolled_back_record() -> Int64 {
+    var pair = Pair { left = 1, right = 2 }
+    try swap_in(inout pair) recover { Text => () }
+    return pair.left * 10 + pair.right
+}
+function retried() -> Int64 {
+    var value = 1
+    try changed(inout value) recover { Text => { set(inout value) } }
+    return value
+}
+function nested() -> Int64 {
+    var pair = Pair { left = 1, right = 2 }
+    set(inout pair.left)
+    return pair.left + pair.right
+}
+function recursive() -> Int64 {
+    var value = 1
+    forward(inout value)
+    return value
+}
+function callback() -> Int64 effects { pure } {
+    var value = 1
+    apply(set, inout value)
+    return value
+}
+function method() -> Int64 effects { pure } {
+    var pair = Pair { left = 1, right = 2 }
+    inout pair.bump()
+    return pair.left + pair.right
+}
+function projected_method() -> Int64 effects { pure } {
+    var pair = Pair { left = 1, right = 2 }
+    inout pair.left.set_value()
+    return pair.left + pair.right
+}
+function failed_writeback() -> Int64 {
+    var value = 1
+    trap(inout value)
+    return value
+}
+
+function line(console: borrow capability Console, name: Text, value: Int64) -> ()
+effects { console.write<console> } {
+    console.write(name + " " + to_text(value) + "\n")
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, fails<Text> } {
+    if mode == 1 { return try propagation() }
+    if mode == 2 { return failed() }
+    if mode == 3 { return failed_writeback() }
+    line(console, "hole", hole())
+    line(console, "reinit", reinit())
+    line(console, "replaced", replaced())
+    line(console, "scalar", scalar())
+    line(console, "early_return", early_return())
+    line(console, "nested", nested())
+    line(console, "recursive", recursive())
+    line(console, "callback", callback())
+    line(console, "method", method())
+    line(console, "projected_method", projected_method())
+    line(console, "rolled_back", rolled_back())
+    line(console, "rolled_back_field", rolled_back_field())
+    line(console, "rolled_back_record", rolled_back_record())
+    line(console, "retried", retried())
+    return 0
+}

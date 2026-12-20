@@ -1,0 +1,10 @@
+PASS "join" (session_data_layer/accepted.bone)
+PASS "append" (session_data_layer/accepted.bone)
+PASS "order" (session_data_layer/accepted.bone)
+PASS "length" (session_data_layer/accepted.bone)
+PASS "to_text" (session_data_layer/accepted.bone)
+PASS "to_int" (session_data_layer/accepted.bone)
+PASS "accepted" (session_data_layer/accepted.bone)
+PASS "failed" (session_data_layer/accepted.bone)
+PASS "distinct value" (session_data_layer/accepted.bone)
+9 tests, 9 passed, 0 failed

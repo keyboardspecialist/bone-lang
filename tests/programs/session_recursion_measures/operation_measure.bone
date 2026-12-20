@@ -1,0 +1,6 @@
+module programs.session_recursion_measures.operation_measure
+
+// An operation the host provides has no body to measure.
+capability Counter {
+    function next(n: Int64) -> Int64 effects { pure } decreases { n }
+}

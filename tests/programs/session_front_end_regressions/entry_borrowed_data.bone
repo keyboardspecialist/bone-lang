@@ -1,0 +1,3 @@
+module programs.session_front_end_regressions.entry_borrowed_data
+
+@entry public function launch(value: borrow Int64) -> Int64 effects { pure } { return 1 }

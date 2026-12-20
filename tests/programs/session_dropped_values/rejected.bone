@@ -1,0 +1,27 @@
+module programs.session_dropped_values.rejected
+
+// Anything else is BONE-TYPE-043.
+record Span { start: Int64, end: Int64 }
+function width(span: Span) -> Int64 effects { pure } { return span.end - span.start }
+function grow(span: inout Span) -> Int64 effects { pure } {
+    span.end += 1
+    return span.end
+}
+function compared(x: Int64) -> Int64 effects { pure } {
+    var v = x
+    v == 2
+    return v
+}
+function pure_call(span: Span) -> Int64 effects { pure } {
+    width(span)
+    return 0
+}
+function field(span: Span) -> () effects { pure } {
+    span.start
+}
+function if_branches(span: inout Span) -> () effects { pure } {
+    if span.start > 0 { grow(inout span) } else { width(span) }
+}
+function match_arms(span: inout Span) -> () effects { pure } {
+    match span.start { 0 => grow(inout span), _ => span.end }
+}

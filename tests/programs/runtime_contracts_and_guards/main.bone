@@ -1,0 +1,173 @@
+module programs.runtime_contracts_and_guards
+
+enum Failure { bad }
+enum Other { odd(code: Int64) }
+type Positive = refined Int64 where self > 0
+
+// requires, ensures and old.
+function exact(value: Int64) -> Int64 requires { value > 0 } ensures { result == old(value) } {
+    return value
+}
+function call_exact(value: Int64) -> Int64 { return exact(value) }
+function changed(value: Int64) -> Int64 ensures { result == old(value) } { return value + 1 }
+function panicking_check(value: Int64) -> Int64 requires { 1 / 0 == 0 } { return value }
+function update(value: inout Int64) -> Int64 ensures { result == value && old(value) == 1 } {
+    value = 2
+    return value
+}
+function invoke_update() -> Int64 {
+    var value = 1
+    return update(inout value)
+}
+function positive(value: Int64) -> Positive { return Positive(value) }
+
+// ensures speaks of a normal return and fails of a failure; a guard that
+// holds fails the call on entry, before the body and before ensures.
+function outcome(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
+ensures { result == old(value) } fails { Failure.bad when failing } {
+    return value
+}
+function settled(value: Int64, failing: Bool) -> Int64 {
+    return try outcome(value, failing) recover { bad => 0 - value }
+}
+function bad_success(value: Int64) -> Int64 effects { fails<Failure> }
+ensures { result == old(value) } fails { bad } {
+    return value + 1
+}
+function silent(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
+fails { Failure.bad when failing } {
+    return value / 0
+}
+function eager(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
+ensures { 1 / 0 == 0 } fails { Failure.bad when failing } {
+    return value
+}
+// Failing with an error no line allows is a contract violation where it was
+// raised, which the caller's arm for that error does not get to see.
+function unlisted(value: Int64) -> Int64 effects { fails<Failure>, fails<Other> } fails { bad } {
+    fail Other.odd(value)
+}
+function call_unlisted(value: Int64) -> Int64 {
+    return try unlisted(value) recover { bad => 1, odd(code) => code }
+}
+
+// Guards in order: a later condition relies on the earlier ones being false,
+// and the error is computed from the arguments.
+function ordered(value: Int64) -> Int64 effects { fails<Failure>, fails<Other> }
+fails {
+    Failure.bad when value == 0
+    Other.odd(value * 2) when 100 / value > 1
+} {
+    return value
+}
+function order_of(value: Int64) -> Int64 {
+    return try ordered(value) recover { bad => -1, odd(code) => code }
+}
+// requires is checked before the guards.
+function gated(value: Int64) -> Int64 effects { fails<Failure> }
+requires { value != 0 } fails { Failure.bad when 100 / value > 1 } {
+    return value
+}
+// The snapshots are taken after the guards.
+function snapshot(value: Int64) -> Int64 effects { fails<Failure> }
+ensures { result == old(100 / value) } fails { Failure.bad when value == 0 } {
+    return 100 / value
+}
+// An inout argument is untouched when a guard holds.
+function take(balance: inout Int64, amount: Int64) -> Int64 effects { fails<Failure> }
+fails { Failure.bad when amount > balance } {
+    balance = balance - amount
+    return balance
+}
+function take_from_ten(amount: Int64) -> Int64 {
+    var balance = 10
+    let left = try take(inout balance, amount) recover { bad => -1 }
+    return balance * 1000 + left
+}
+// The body may fail with what a pattern line allows.
+function body_fail(value: Int64) -> Int64 effects { fails<Failure>, fails<Other> }
+fails { Failure.bad when value < 0, odd(_) } {
+    if value == 7 { fail Other.odd(value) }
+    return value
+}
+function body_code(value: Int64) -> Int64 {
+    return try body_fail(value) recover { bad => -1, odd(code) => code * 10 }
+}
+// A clause with only guards forbids the body to fail.
+function guards_only(value: Int64) -> Int64 effects { fails<Failure> }
+fails { Failure.bad when value < 0 } {
+    if value == 1 { fail Failure.bad }
+    return value
+}
+// A whole error bound by type and raised again.
+function rethrow(value: Int64) -> Int64 effects { fails<Other> } {
+    return try body_fail(value) recover { bad => 0, other: Other => { fail other } }
+}
+// A success arm: every arm produces Text.
+function classify(value: Int64) -> Text {
+    return try body_fail(value) recover {
+        bad => "bad"
+        v: Int64 => if v > 5 { "large" } else { "small" }
+        odd(_) => "odd"
+    }
+}
+// With a success arm, an error type no arm mentions propagates.
+function partial(value: Int64) -> Text effects { fails<Other> } {
+    return try body_fail(value) recover { Int64 => "value", bad => "bad" }
+}
+
+function line(console: borrow capability Console, name: Text, value: Int64) -> ()
+effects { console.write<console> } {
+    console.write(name + " " + to_text(value) + "\n")
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, fails<Failure>, fails<Other> } {
+    if mode == 1 { return call_exact(0) }
+    if mode == 2 { return changed(4) }
+    if mode == 3 { return panicking_check(4) }
+    if mode == 4 { return try outcome(4, true) }
+    if mode == 5 { return try bad_success(4) }
+    if mode == 6 { return try silent(4, true) }
+    if mode == 7 { return try silent(4, false) }
+    if mode == 8 { return try eager(4, false) }
+    if mode == 9 { return try eager(4, true) }
+    if mode == 10 { return try unlisted(4) }
+    if mode == 11 { return call_unlisted(4) }
+    if mode == 12 { return positive(0).value }
+    if mode == 13 { return try ordered(0) }
+    if mode == 14 { return try ordered(5) }
+    if mode == 15 { return try gated(0) }
+    if mode == 16 { return try gated(4) }
+    if mode == 17 { return try snapshot(0) }
+    if mode == 18 { return try guards_only(1) }
+    if mode == 19 { return try guards_only(-1) }
+    if mode == 20 { return try rethrow(7) }
+    if mode == 21 {
+        console.write(try partial(7) + "\n")
+        return 0
+    }
+    line(console, "exact", exact(4))
+    line(console, "outcome", try outcome(4, false))
+    line(console, "settled", settled(4, false))
+    line(console, "settled_failing", settled(4, true))
+    line(console, "positive", positive(1).value)
+    line(console, "invoke_update", invoke_update())
+    line(console, "order_of_0", order_of(0))
+    line(console, "order_of_5", order_of(5))
+    line(console, "order_of_200", order_of(200))
+    line(console, "gated_200", try gated(200))
+    line(console, "snapshot_4", try snapshot(4))
+    line(console, "take_from_ten_15", take_from_ten(15))
+    line(console, "take_from_ten_3", take_from_ten(3))
+    line(console, "body_code_7", body_code(7))
+    line(console, "body_code_minus_3", body_code(-3))
+    line(console, "body_code_2", body_code(2))
+    line(console, "guards_only_2", try guards_only(2))
+    line(console, "rethrow_minus_1", try rethrow(-1))
+    line(console, "rethrow_3", try rethrow(3))
+    console.write("classify " + classify(9) + " " + classify(2) + " " + classify(-2) + " " + classify(7) + "\n")
+    console.write("partial " + try partial(3) + " " + try partial(-3) + "\n")
+    return 0
+}

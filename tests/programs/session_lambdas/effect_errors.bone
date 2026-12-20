@@ -1,0 +1,28 @@
+module programs.session_lambdas.effect_errors
+
+// Inferred effects must fit where the lambda goes; written ones bind.
+function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 effects { E } {
+    return f(x)
+}
+function call_pure(f: function(Int64) -> Int64 effects { pure }) -> Int64 effects { pure } {
+    return f(1)
+}
+function to_pure() -> Int64 effects { panic } {
+    return call_pure(function(x: Int64) -> Int64 {
+        if x == 1 { panic "no" }
+        x
+    })
+}
+function written_pure() -> Int64 effects { panic } {
+    let f = function(x: Int64) -> Int64 effects { pure } {
+        if x == 1 { panic "no" }
+        x
+    }
+    return f(1)
+}
+function through_apply() -> Int64 effects { pure } {
+    return apply(function(x: Int64) -> Int64 {
+        if x == 1 { panic "no" }
+        x
+    }, 1)
+}

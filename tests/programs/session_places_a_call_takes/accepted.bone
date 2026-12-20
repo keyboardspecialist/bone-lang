@@ -1,0 +1,16 @@
+module programs.session_places_a_call_takes
+
+// Other arguments may read a place a call takes `inout` or `borrow`, wherever
+// they are written.
+record Parser { at: Int64, log: Text }
+function put(p: inout Parser, value: Int64) -> () effects { pure } { p.at = value }
+function first(value: Int64, p: inout Parser) -> () effects { pure } { p.at = value }
+function log_of(p: borrow Parser) -> Text effects { pure } { return p.log }
+function reads() -> Int64 effects { pure } {
+    var p = Parser { at = 1, log = "" }
+    put(inout p, p.at + 10)
+    first(p.at * 2, inout p)
+    put(inout p, length(log_of(p)) + p.at + 1)
+    return p.at
+}
+test "reads see the value before the call" reads() == 23

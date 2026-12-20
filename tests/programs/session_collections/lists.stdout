@@ -1,0 +1,13 @@
+PASS "build" (session_collections/lists.bone)
+PASS "index" (session_collections/lists.bone)
+PASS "join" (session_collections/lists.bone)
+PASS "value semantics" (session_collections/lists.bone)
+PASS "copies across calls" (session_collections/lists.bone)
+PASS "inout" (session_collections/lists.bone)
+PASS "get" (session_collections/lists.bone)
+PASS "get out of range" (session_collections/lists.bone)
+PASS "nested" (session_collections/lists.bone)
+PASS "for break continue" (session_collections/lists.bone)
+PASS "source evaluated once" (session_collections/lists.bone)
+PASS "return from for" (session_collections/lists.bone)
+12 tests, 12 passed, 0 failed
