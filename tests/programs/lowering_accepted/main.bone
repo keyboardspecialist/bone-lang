@@ -1,0 +1,485 @@
+// Programs lowering accepts, run: records, enums and nested generic types,
+// method calls through a trait bound, every kind of call, places and their
+// projections, assignment and compound assignment, copies of data and
+// loans of capabilities, loops, loop and function contracts, failures and
+// their recovery, tuples, and nested patterns with guards. Functions that
+// take a capability the program cannot make are checked but not called.
+module programs.lowering_accepted
+
+function show_bool(value: Bool) -> Text effects { pure } { return if value { "true" } else { "false" } }
+function show_option(value: Option<Int64>) -> Text effects { pure } {
+    return match value { some(number) => "some(" + to_text(number) + ")", none => "none" }
+}
+
+// Records, enums, nested Option, contracts.
+record Pair { left: Option<Int64>, right: Int64 }
+enum Choice { yes(value: Int64), no }
+function complete_make() -> Option<Option<Int64>> effects { panic, diverge } { return Option.some(Option.none) }
+function complete_get(pair: Pair) -> Int64 { return pair.right }
+function complete_choose(choice: Choice) -> Int64 ensures { result == result }
+{ return match choice { yes(value) => value, no => 0 } }
+
+// A method call through a trait bound, with a renamed parameter.
+trait Show { function show(self: Self, prefix: Text) -> Text effects { pure } }
+implementation Show for Int64 { function show(self: Self, renamed: Text) -> Text effects { pure } { return renamed } }
+function render<T: Show>(value: T) -> Text effects { pure } { return value.show(prefix = "x") }
+function concrete(value: Int64) -> Text effects { pure } { return render(value) }
+function empty() -> Choice { return Choice.no }
+function nested(flag: Bool, choice: Choice) -> Int64 { return { if flag { match choice { yes(value) => value, no => 0 } } else { 1 } } }
+
+// Option.none where its type comes from the context, and text escapes.
+enum Failure { bad }
+type Wrapped = distinct Option<Int64>
+function probe() -> Option<Int64> { { let unrelated = 1
+Option.none } }
+function wrapped() -> Wrapped { return Wrapped(Option.none) }
+function matched(flag: Bool) -> Option<Int64>
+{ return match flag { true => Option.none, false => Option.some(1) } }
+function raises() -> Int64 effects { fails<Failure> } { fail Failure.bad }
+function failed() -> Int64 effects { fails<Failure> } { try raises()
+return 1 }
+function contract() -> Option<Int64> ensures { result == Option.none } { return Option.none }
+function escaped() -> Text { return "a\n\t\\\"b" }
+function equality_left() -> Bool { return Option.none == Option.some(1) }
+function equality_right() -> Bool { return Option.some(1) == Option.none }
+function equality_nested_left() -> Bool
+{ return Option.some(Option.none) == Option.some(Option.some(1)) }
+function equality_nested_right() -> Bool
+{ return Option.some(Option.some(1)) == Option.some(Option.none) }
+
+// Generic parameters with and without a bound.
+trait Describe { function describe(self: Self) -> Text effects { pure } }
+implementation Describe for Int64 { function describe(self: Self) -> Text effects { pure } { return "ok" } }
+function generic_f<A: Describe, B>(x: B, y: A) -> A { return y }
+
+// Method, capability and contract metadata.
+capability Read { function read() -> Int64 effects { service.read<Self> } }
+capability Mock { function read() -> Int64 effects { pure } }
+function classified_render(value: Int64) -> Text effects { pure } ensures { result == result } { return value.describe() }
+function retained(value: Int64) -> Int64
+ensures { result == old(value) } { return value }
+function classified_read(source: capability Read) -> Int64 effects { service.read<source> }
+{ return source.read() }
+
+// Option.none and Option.some in every position that gives them a type.
+enum Outcome<T, E> { ok(value: T), err(error: E) }
+record Values { value: Option<Int64> }
+function wrap(value: Option<Int64>) -> Option<Int64> { return value }
+function context_nested() -> Outcome<Option<Int64>, Failure>
+{ return Outcome.ok(Option.none) }
+function raised() -> Option<Int64> effects { fails<Failure> }
+{ fail Failure.bad }
+function recovered() -> Option<Int64>
+{ return try raised() recover { bad => Option.none } }
+function branch(flag: Bool) -> Option<Int64>
+{ return if flag { Option.none } else { Option.some(1) } }
+function later(flag: Bool) -> Option<Int64>
+{ let value = if flag { Option.some(1) } else { Option.none }
+return value }
+function field() -> Values { return Values { value = Option.none } }
+function argument() -> Option<Int64> { return wrap(Option.none) }
+function generic_choose<T>(first: T, second: Option<T>) -> Option<T> { return second }
+function generic_good() -> Option<Int64> { return generic_choose(1, Option.none) }
+
+// Record fields named in another order.
+record Ordered { left: Int64, right: Int64 }
+record Other { value: Int64 }
+function ordered() -> Ordered { return Ordered { right = 2, left = 1 } }
+
+// Every kind of call.
+type Meter = distinct Int64
+capability Root { function read(value: Int64) -> Int64 effects { pure } }
+capability Wrapper from source: capability Root {}
+function direct(value: Int64) -> Int64 { return value }
+function direct_call() -> Int64 { return direct(1) }
+function callback_call(callback: function(Int64) -> Int64 effects { pure }) -> Int64
+{ return callback(1) }
+function capability_call(root: capability Root) -> Int64 effects { pure }
+{ return root.read(1) }
+function method_call<T: Show>(value: T) -> Text effects { pure }
+{ return value.show(prefix = "x") }
+function make_failing(value: Int64) -> Int64 effects { fails<Text> }
+{ fail "x" }
+function make_tried() -> Int64
+{ return try make_failing(1) recover { Text => 1 } }
+function make_propagating() -> Int64 effects { fails<Text> }
+{ return try make_failing(value = 2) }
+function make_some() -> Option<Int64> { return Option.some(1) }
+function make_none() -> Option<Int64> { return Option.none }
+function make_meter() -> Meter { return Meter(1) }
+function make_choice() -> Choice { return Choice.yes(value = 1) }
+function make_wrapper(root: capability Root) -> capability Wrapper
+{ return Wrapper { source = root } }
+
+// Copies of data, reads of a capability, loans and joins.
+record TextPair { left: Int64, right: Text }
+enum Payload { pair(left: Int64, right: Int64) }
+capability Clock { function read() -> Int64 effects { pure } }
+function copies(value: TextPair) -> Text { let first = value
+return value.right }
+function two(first: Int64, second: Int64) -> Int64 { return first + second }
+function unpack(value: Payload) -> Int64
+{ return match value { pair(left, right) => left + right } }
+function repeated(clock: capability Clock) -> Int64 effects { pure }
+{ let first = clock.read()
+return clock.read() + first }
+function scope(clock: capability Clock) -> capability Clock
+{ let outer = { let inner = clock
+inner }
+return outer }
+capability Token { function read() -> Int64 effects { pure } }
+function inspect_token(value: borrow capability Token) -> Int64 effects { pure }
+{ return value.read() }
+function apply_token(callback: function(borrow capability Token) -> Int64
+effects { pure }, value: borrow capability Token) -> Int64 effects { pure }
+{ return callback(value) }
+function entry_token(value: capability Token) -> Int64 effects { pure }
+{ return apply_token(inspect_token, value) }
+function clash(left: inout Text, right: Text) -> Int64 { return 0 }
+function exclusive_copy(value: Text) -> Int64 { var local = value
+return clash(inout local, local) }
+function inspect_text(value: borrow Text) -> Int64 { return 0 }
+function borrow_temporary(flag: Bool, left: Text, right: Text) -> Int64
+{ return inspect_text(if flag { left } else { right }) }
+record Holder { value: Text }
+function make_holder() -> Holder { return Holder { value = "x" } }
+function inspect_unit(value: borrow Text) -> () {}
+function computed_loan() -> () { inspect_unit(make_holder().value) }
+function terminating_join(flag: Bool, clock: capability Clock) -> capability Clock
+{ if flag { return clock } else { () }
+return clock }
+function checked_token(value: capability Token) -> capability Token
+effects { fails<Text> } { return value }
+function block_result(value: capability Token)
+-> Int64 effects { fails<Text> } { {
+let token = try checked_token(value) }
+return 1 }
+
+// Assignment and compound assignment.
+function update(flag: Bool) -> Int64 { var value = 1
+if flag { let moved = value } else { () }
+value = 2
+return value }
+function declaration_order() -> Int64 { var first = 1
+first = 2
+var later = 3
+return later }
+function typed(flag: Bool) -> Int64 { var value: Int64 = if flag { 1 }
+else { 2 }
+value += 1
+return value }
+function compound() -> Int64 { var value = 10
+value += 2
+value -= 1
+value *= 3
+value /= 2
+value %= 8
+return value }
+function set(value: inout Int64) -> () { value = 9 }
+function exclusive() -> Int64 { var value = 1
+set(inout value)
+return value }
+
+// Places: locals, fields of fields, generic fields, temporaries.
+record Box<T> { value: T }
+record Outer<T> { box: Box<T> }
+record One { value: Int64 }
+function place_make() -> Outer<Int64> { return Outer<Int64> {
+box = Box<Int64> { value = 7 } } }
+function place_local(value: Outer<Int64>) -> Int64 { return value.box.value }
+function place_generic<T>(value: Outer<T>) -> T { return value.box.value }
+function place_computed() -> Int64 { return place_make().box.value }
+function place_computed_if(flag: Bool) -> Int64 {
+return (if flag { place_make() } else { place_make() }).box.value }
+function place_one(value: One) -> Int64 { return value.value }
+function place_update() -> Int64 { var value = 1
+value = 2
+return value }
+record Single { value: Int64 }
+function projected_assignment() -> Int64 { var pair = Single { value = 1 }
+pair.value = 2
+return pair.value }
+function projected_borrow(pair: Holder) -> Int64 { return inspect_text(pair.value) }
+
+// Projections that copy data, reinitialize a field and lend two fields.
+record Numbers { left: Int64, right: Int64 }
+function copy_leaf(value: Numbers) -> Int64 { return value.left + value.left }
+record Twin<T> { left: T, right: T }
+record Nest<T> { box: Box<T>, other: T }
+function exact(input: Twin<Box<Int64>>) -> Twin<Box<Int64>> { var value = input
+let moved = value.left
+value.left = moved
+return value }
+function ancestor(input: Nest<Box<Int64>>, replacement: Box<Box<Int64>>)
+-> Nest<Box<Int64>> {
+var value = input
+let moved = value.box.value
+value.box = replacement
+return value }
+record Texts { left: Text, right: Text }
+function both(left: inout Text, right: inout Text) -> () {}
+function read2(left: borrow Texts, right: borrow Text) -> () {}
+function apply_text(callback: function(inout Text) -> () effects { pure },
+value: inout Text) -> () effects { pure } { callback(inout value) }
+function set_text(value: inout Text) -> () effects { pure } { value = "set" }
+function loans(callback: function(inout Text) -> () effects { pure }) -> Texts
+effects { pure } { var pair = Texts { left = "a", right = "b" }
+both(inout pair.left, inout pair.right)
+read2(pair, pair.left)
+callback(inout pair.left)
+apply_text(set_text, inout pair.right)
+return pair }
+record Tokens { left: capability Token, right: capability Token }
+function terminated_move(flag: Bool, value: Tokens) -> capability Token { if flag {
+return value.left } else { () }
+return value.right }
+record Both<T> { value: T, other: T }
+record Around<T> { box: Both<T> }
+function generic_copy<T>(input: Around<T>, replacement: T) -> Around<T> {
+var value = input
+let copied = value.box
+value.box.value = replacement
+let again = value.box.other
+return value }
+enum Chain { end, next(value: Chain) }
+record ChainHolder { value: Chain }
+function replace_chain(target: inout ChainHolder, source: Chain) -> () {
+target.value = source }
+function chain_depth(value: Chain) -> Int64 decreases { 0 } { return match value { end => 0, next(inner) => 1 } }
+
+// Values are copied; capabilities are lent to borrow parameters.
+record Slot { count: Int64, callback: function() -> Int64 effects { pure } }
+function consume(token: capability Token) -> Int64 { return 0 }
+function swap(left: inout Int64, right: inout Int64) -> () {
+let saved = left
+left = right
+right = saved }
+function same<T>(value: T) -> Bool { let copy = value
+return copy == value && value == copy }
+function same_call() -> Bool { return same(3) }
+record Point { x: Int64 }
+function take(point: Point) -> Int64 { return point.x }
+function reuse() -> Int64 { let point = Point { x = 1 }
+let first = take(point)
+return first + take(point) + point.x }
+function read_slot(slot: Slot) -> Int64 effects { pure } {
+let count = slot.count
+return count + slot.count + slot.callback() }
+function run_token(token: capability Token) -> Int64 effects { pure } {
+let first = inspect_token(token)
+let second = inspect_token(token)
+let third = token.read()
+return first + second + third + consume(token) }
+function swap_pair() -> Int64 { var pair = (1, 2)
+swap(inout pair.0, inout pair.1)
+return pair.0 }
+function twice(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64
+effects { pure } { return f(f(x)) }
+function read_after_call(slot: Slot) -> Int64 effects { pure } {
+let first = slot.callback()
+return first + slot.count }
+function copy_out(slot: Slot) -> Int64 { let copied = slot.callback
+return slot.count + copied() + slot.callback() }
+function keep(f: function() -> Int64 effects { pure }) -> Int64 { return 0 }
+function each(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0
+while n < 2 decreases { 2 - n } { n += keep(f) + 1 }
+return n }
+function three() -> Int64 effects { pure } { return 3 }
+function double(value: Int64) -> Int64 effects { pure } { return value * 2 }
+
+// Loops.
+function count() -> Int64 { var n = 0
+while n < 3 decreases { 3 - n } { n += 1 }
+return n }
+function initialized() -> Int64 { var value = 0
+loop { value = 7
+break }
+return value }
+function nested_loops() -> Int64 { var value = 0
+loop { loop { break }
+value = 9
+break }
+return value }
+function forever() -> Int64 effects { diverge } { loop {} }
+function never_condition() -> Int64 effects { diverge } { var value = 0
+while { loop {} } {}
+return value }
+function valid(value: Int64) -> Bool effects { pure } { return value >= 0 }
+function noisy(value: Int64) -> Bool effects { panic } { return value >= 0 }
+function counted() -> Int64 requires { true } { var n = 0
+while n < 2 invariant { valid(n), n <= 2 } decreases { 2 - n } { n += 1 }
+return n }
+function other() -> () { () }
+
+// panic, unreachable and require.
+function panic_value(message: Text) -> () effects { panic } { panic message }
+function impossible(flag: Bool) -> ()
+{ while flag invariant { flag } { break }
+unreachable }
+function guarded(flag: Bool) -> Int64 effects { panic }
+{ require flag else { panic "required" }
+return 1 }
+function contracted(flag: Bool) -> () requires { flag }
+{ unreachable }
+
+// Failures: two error types, fails lines, recovery by variant, by type and
+// by the call's result. (The body fails as the guards of its fails lines
+// say for negative values and 7, which the C test's body did not.)
+enum Problem { low(by: Int64), odd }
+function check(value: Int64) -> Int64 effects { fails<Problem>, fails<Text> }
+requires { value < 100 }
+ensures { result == value }
+fails {
+    Problem.low(0 - value) when value < 0
+    odd
+    "seven" when value == 7
+    Text
+}
+{
+    if value == 5 { fail "five" }
+    if value == 3 { fail Problem.odd }
+    if value < 0 { fail Problem.low(0 - value) }
+    if value == 7 { fail "seven" }
+    return value
+}
+function forwards(value: Int64) -> Int64 { return try check(value) }
+function partial(value: Int64) -> Int64 effects { fails<Text> }
+{ return try check(value) recover { Problem => 0 } }
+function total(value: Int64) -> Int64 effects { pure }
+{ return try check(value) recover { low(by) if by > 9 => 9, low(by) => by, odd => 1, Text => 2 } }
+function settle(value: Int64) -> Bool effects { fails<Text> }
+{ return try check(value) recover { odd => false, v: Int64 => v > 0, Problem => true } }
+
+function settle_code(value: Int64) -> Int64 effects { fails<Text> } {
+    return if try settle(value) { 1 } else { 0 }
+}
+function settle_text(value: Int64) -> Text {
+    return to_text(try settle_code(value) recover { Text => 2 })
+}
+
+// Tuples.
+function construct() -> (Int64, Bool) { return (1, true,) }
+function tuple_nested(value: ((Int64, Bool), Text)) -> Bool
+{ return value.0.1 }
+function tuple_partial(value: (capability Token, Int64)) -> Int64 {
+let data = value.1
+return value.1 + data }
+capability Reader { function read() -> Int64 effects { token.read<Self> } }
+function tuple_authority(token: capability Reader) -> Int64
+effects { token.read<token> } { let pair = (token, 1)
+return pair.0.read() }
+function tuple_generic_copy<T>(value: (T, Int64)) -> Int64 {
+let copied = value.0
+let whole = value
+return whole.1 }
+
+// Nested record, tuple and variant patterns with guards.
+record Packet<T> { ignored: Bool, data: (T, Bool) }
+record Flags { pair: (Bool, Bool) }
+enum Envelope<T> { wrapped(packet: Packet<T>), empty }
+function select(value: Envelope<Int64>, gate: Bool) -> Int64 {
+return match value {
+wrapped(Packet { data = (number, true) }) if gate => number,
+wrapped(Packet { data = (number, true), ignored = _ }) => number + 1,
+_ => 0 } }
+function flags(value: Flags) -> Bool { return match value {
+Flags { pair = (left, right) } => left && right } }
+enum Links { nil, cons(tail: Links) }
+function links(value: Links, gate: Bool) -> Int64 { return match value {
+nil => 0, cons(_) if gate => 1, cons(_) => 2 } }
+function effectful() -> Bool effects { panic } { panic "effect" }
+function call_effect() -> Bool effects { panic } { return effectful() }
+function raise(value: Bool) -> Bool effects { fails<Bool> } {
+if value { fail value }
+return value }
+function propagate(value: Bool) -> Bool effects { fails<Bool> } {
+return try raise(value) }
+function imperative(flag: Bool) -> Bool { return if flag {
+var changed = false
+changed = true
+changed } else { false } }
+
+// Matches with no arms on types that have no values.
+enum Never {}
+enum Loop { stop(never: Never), next(value: Loop) }
+enum First { stop(never: Never), second(value: Second) }
+enum Second { first(value: First) }
+record NestedHolder { value: Nested }
+enum Nested { stop(never: Never), tuple(value: (Nested, Bool)),
+boxed(value: NestedHolder) }
+enum Generic<T> { stop(never: Never), next(value: Generic<T>) }
+function uninhabited_direct(value: Loop) -> Int64 { return match value {} }
+function uninhabited_mutual(value: First) -> Int64 { return match value {} }
+function uninhabited_nested(value: Nested) -> Int64 { return match value {} }
+function uninhabited_generic(value: Generic<Int64>) -> Int64 { return match value {} }
+function inhabited(value: Links) -> Int64 { return match value {
+nil => 0, cons(_) => 1 } }
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    console.write("complete: " + to_text(complete_get(Pair { left = Option.none, right = 4 }))
+        + " " + to_text(complete_choose(Choice.yes(5))) + " " + to_text(complete_choose(empty())) + "\n")
+    console.write("render: " + concrete(7) + " " + method_call(8) + "\n")
+    console.write("nested: " + to_text(nested(true, Choice.yes(3))) + " " + to_text(nested(true, Choice.no))
+        + " " + to_text(nested(false, Choice.yes(3))) + "\n")
+    console.write("probe: " + show_option(probe()) + " " + show_option(wrapped().value) + " "
+        + show_option(matched(true)) + " " + show_option(matched(false)) + " "
+        + show_option(contract()) + " " + to_text(try failed() recover { bad => 0 - 1 }) + "\n")
+    console.write("escaped: [" + escaped() + "]\n")
+    console.write("equality: " + show_bool(equality_left()) + " " + show_bool(equality_right()) + " "
+        + show_bool(equality_nested_left()) + " " + show_bool(equality_nested_right()) + "\n")
+    console.write("generic: " + to_text(generic_f(true, 5)) + " " + classified_render(1) + " "
+        + to_text(retained(6)) + "\n")
+    let context = match context_nested() { ok(value) => show_option(value), err(_) => "err" }
+    console.write("context: " + context + " " + show_option(recovered()) + " "
+        + show_option(branch(true)) + " " + show_option(branch(false)) + " "
+        + show_option(later(true)) + " " + show_option(later(false)) + " "
+        + show_option(field().value) + " " + show_option(argument()) + " "
+        + show_option(generic_good()) + "\n")
+    let pair = ordered()
+    console.write("ordered: " + to_text(pair.left) + " " + to_text(pair.right) + "\n")
+    let propagated = try make_propagating() recover { Text => 5 }
+    let choice = match make_choice() { yes(value) => value, no => 0 }
+    console.write("calls: " + to_text(direct_call()) + " " + to_text(callback_call(double)) + " "
+        + to_text(make_tried()) + " " + to_text(propagated) + " " + show_option(make_some()) + " "
+        + show_option(make_none()) + " " + to_text(make_meter().value) + " " + to_text(choice) + "\n")
+    computed_loan()
+    console.write("copies: " + copies(TextPair { left = 1, right = "r" }) + " " + to_text(two(1, 2)) + " "
+        + to_text(unpack(Payload.pair(3, 4))) + " " + to_text(exclusive_copy("t")) + " "
+        + to_text(borrow_temporary(true, "l", "r")) + "\n")
+    console.write("assign: " + to_text(update(true)) + " " + to_text(update(false)) + " "
+        + to_text(declaration_order()) + " " + to_text(typed(true)) + " " + to_text(typed(false)) + " "
+        + to_text(compound()) + " " + to_text(exclusive()) + "\n")
+    console.write("places: " + to_text(place_local(place_make())) + " " + to_text(place_generic(place_make()))
+        + " " + to_text(place_computed()) + " " + to_text(place_computed_if(false)) + " "
+        + to_text(place_one(One { value = 5 })) + " " + to_text(place_update()) + " "
+        + to_text(projected_assignment()) + " " + to_text(projected_borrow(make_holder())) + "\n")
+    let twin = exact(Twin { left = Box { value = 1 }, right = Box { value = 2 } })
+    let nest = ancestor(Nest { box = Box { value = Box { value = 3 } }, other = Box { value = 4 } },
+        Box { value = Box { value = 5 } })
+    let lent = loans(set_text)
+    let around = generic_copy(Around { box = Both { value = 6, other = 7 } }, 8)
+    var holder = ChainHolder { value = Chain.end }
+    replace_chain(inout holder, Chain.next(Chain.end))
+    console.write("projected: " + to_text(copy_leaf(Numbers { left = 3, right = 4 })) + " "
+        + to_text(twin.left.value) + " " + to_text(nest.box.value.value) + " " + to_text(nest.other.value) + " "
+        + lent.left + " " + lent.right + " " + to_text(around.box.value) + " " + to_text(around.box.other) + " "
+        + to_text(chain_depth(holder.value)) + "\n")
+    let slot = Slot { count = 2, callback = three }
+    console.write("values: " + show_bool(same_call()) + " " + to_text(reuse()) + " " + to_text(read_slot(slot))
+        + " " + to_text(swap_pair()) + " " + to_text(twice(double, 3)) + " " + to_text(read_after_call(slot))
+        + " " + to_text(copy_out(slot)) + " " + to_text(each(three)) + "\n")
+    console.write("loops: " + to_text(count()) + " " + to_text(initialized()) + " " + to_text(nested_loops())
+        + " " + to_text(counted()) + "\n")
+    console.write("total:")
+    for value in [1, 3, 5, 7, 0 - 4, 0 - 20] {
+        console.write(" " + to_text(total(value)))
+    }
+    console.write("\n")
+    console.write("partial and settle:")
+    for value in [1, 3, 5, 0 - 4] {
+        console.write(" " + to_text(try partial(value) recover { Text => 0 - 1 }) + "/"
+            + settle_text(value))
+    }
+    console.write("\n")
+}

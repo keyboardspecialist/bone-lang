@@ -1,0 +1,10 @@
+// Nor in a guard whose arm does not move it, when another arm does.
+module programs.lowering_rejected.guard_move_false
+
+capability Token {}
+record Box { value: capability Token }
+enum Hold { one(item: Box) }
+function consume(value: Box, result: Bool) -> Bool { return result }
+function outer_false(value: Hold, box: Box) -> Bool {
+return match value { one(_) if consume(box, false) => true,
+one(_) => consume(box, true) } }

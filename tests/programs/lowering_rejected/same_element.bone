@@ -1,0 +1,10 @@
+// The same tuple element passed inout twice.
+module programs.lowering_rejected.same_element
+
+function swap(left: inout Int64, right: inout Int64) -> () {
+let saved = left
+left = right
+right = saved }
+function bad() -> Int64 { var pair = (1, 2)
+swap(inout pair.0, inout pair.0)
+return pair.0 }
