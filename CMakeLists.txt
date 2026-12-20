@@ -515,6 +515,19 @@ if(BUILD_TESTING)
                 --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
         set_tests_properties(programs_builder PROPERTIES
             FIXTURES_REQUIRED compiler_module PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
+        # The examples with large inputs, built by its back end.
+        bone_add_test(lexer_example_builder LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
+                --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
+                --jobs ${BONE_TEST_JOBS} --wasm
+                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+        bone_add_test(json_example_builder LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/json_example.py
+                --bone $<TARGET_FILE:bone> --wasm
+                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+        set_tests_properties(lexer_example_builder json_example_builder PROPERTIES
+            FIXTURES_REQUIRED compiler_module TIMEOUT 900)
+        set_tests_properties(lexer_example_builder PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
         # The JavaScript host's runs on modules its back end built.
         if(BONE_NODE_EXECUTABLE)
             bone_add_test(programs_js_host_builder LABELS cli wasm

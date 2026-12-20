@@ -39,9 +39,20 @@ def run(command, **keywords):
     return done.stdout
 
 
-def built(bone, path, module, optimized=False):
-    """Builds the program at path into module with `bone build`; module."""
-    run([bone, "build"] + (["-O"] if optimized else []) + [path, "-o", module])
+def built(bone, path, module, optimized=False, compiler=None):
+    """Builds the program at path into module with `bone build`, or with the
+    Bone compiler's back end when compiler names its module; module."""
+    if compiler is None:
+        run([bone, "build"] + (["-O"] if optimized else []) + [path, "-o", module])
+        return module
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    relative = os.path.relpath(os.path.abspath(path), root)
+    out = os.path.dirname(os.path.abspath(module))
+    report = run([bone, "run", compiler, "--dir=source=" + root, "--dir=prelude=" + os.path.join(root, "src"),
+                  "--dir=out=" + out, "--", "--build", relative]).decode("utf-8", "replace")
+    if not report.startswith(f"@@ {relative} built "):
+        raise RuntimeError(f"the Bone compiler does not build {relative}:\n{report}")
+    os.replace(os.path.join(out, relative.replace("/", "_") + ".wasm"), module)
     return module
 
 

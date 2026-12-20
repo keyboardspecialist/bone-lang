@@ -2,7 +2,7 @@
 """Checks examples/lexer, which counts tokens with the Bone lexer of compiler/,
 against the C lexer.
 
-    lexer_example.py --bone build/bone --counts build/bone_lexer_counts [--wasm] [--jobs N]
+    lexer_example.py --bone build/bone --counts build/bone_lexer_counts [--wasm [--builder build/compiler.wasm]] [--jobs N]
 
 Every Bone file of the program corpus and the examples is lexed by both, and
 the number of tokens of each kind must agree. Then a 1 MB input, the
@@ -74,6 +74,8 @@ def main():
     parser.add_argument("--bone", required=True)
     parser.add_argument("--counts", required=True)
     parser.add_argument("--wasm", action="store_true")
+    parser.add_argument("--builder", metavar="COMPILER_WASM",
+                        help="with --wasm, build the example with this module of the Bone compiler")
     bone_runs.add_jobs(parser)
     options = parser.parse_args()
     bone = os.path.abspath(options.bone)
@@ -83,7 +85,8 @@ def main():
     interpreter = bone_runs.Program(bone, EXAMPLE)
     with tempfile.TemporaryDirectory() as directory, bone_runs.pool(options.jobs) as pool:
         if options.wasm:
-            module = bone_runs.built(bone, EXAMPLE, os.path.join(directory, "lexer.wasm"))
+            module = bone_runs.built(bone, EXAMPLE, os.path.join(directory, "lexer.wasm"),
+                                     compiler=options.builder and os.path.abspath(options.builder))
             program, label = bone_runs.Program(bone, module), "wasm"
         else:
             program, label = interpreter, "interpreter"
