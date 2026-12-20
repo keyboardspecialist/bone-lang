@@ -88,10 +88,9 @@ use wasm_encode.{
 // owns: one reference to it is that code's to keep or release. A construct
 // that only looks at an operand borrows it instead where it can (see
 // lower_borrowed). Every local holding a counted value owns its reference;
-// a parameter is borrowed from the caller. The C back end also moves a
-// local's reference on its last use (src/wasm_emit_moves.c); this one does
-// not yet, so it retains where C would move and releases the local later,
-// which leaves every count the same once the statement is done.
+// a parameter is borrowed from the caller unless the callable owns it. A
+// read of a local on its last use takes the local's reference
+// (wasm_emit_moves.bone).
 
 /// A loop around the code being written: where `break` and `continue` go,
 /// and how many locals were live when it began, the ones a branch out of it
@@ -626,11 +625,41 @@ function read_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place) -> ()
     }
 }
 
-/// Reads a place as an owned value: one more reference to what it holds. A
+/// Whether the callable of this body unit owns its parameter at position.
+function parameter_owned(ir: Ir, e: inout Emitter, b: Body, position: Int64) -> Bool effects { pure } {
+    if b.unit.kind != UnitKind.body || !parameter_owned_by(ir, inout e, b.unit.callable, position) { return false }
+    let callable = ir.callables[b.unit.callable]
+    return type_counted(ir, inout e, b, ir.locals[callable.parameters[position]].ty, callable.span)
+}
+
+/// Whether a read of the whole local at span takes the local's reference:
+/// the local owns one, and nothing reads the local after it.
+function moves_local(ir: Ir, e: inout Emitter, b: Body, local: Int64, span: Span) -> Bool effects { pure } {
+    if b.unit.kind != UnitKind.body || !is_move(ir, inout e, b.unit.callable, local, span) { return false }
+    if local_owned(ir, inout e, b, local) { return true }
+    let parameters = ir.callables[b.unit.callable].parameters
+    for position in 0 .. length(parameters) {
+        if parameters[position] == local { return parameter_owned(ir, inout e, b, position) }
+    }
+    return false
+}
+
+/// Reads a place as an owned value: one more reference to what it holds, or
+/// the local's own on its last use, which leaves 0 in the local. A
 /// temporary root that is counted is held while the place is read, and
 /// dropped after.
 function lower_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place, x: IrExpr) -> () effects { pure } {
     let counted_value = expression_counted(ir, inout e, b, x)
+    if place.root is local(id) {
+        if length(place.projections) == 0 && moves_local(ir, inout e, b, id, x.span) {
+            // Still live for a `break` on a path that did not move it.
+            let slot = local_slot(ir, inout e, inout b, id)
+            read_local(inout b, slot)
+            constant(inout b, 0)
+            write_local(inout b, slot)
+            return
+        }
+    }
     match place.root {
         local(_) => {
             read_place(ir, inout e, inout b, place)
@@ -758,7 +787,7 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
                 return
             }
             let saved = begin_call(ir, inout e, inout b, called.callable, span)
-            let held = lower_arguments(ir, inout e, inout b, called, 0, x)
+            let held = lower_owned_arguments(ir, inout e, inout b, called, x)
             let target = callee_function(ir, inout e, b, called, span)
             call_body(ir, inout e, inout b, target, saved, span)
             drop_borrowed_after(ir, inout e, inout b, held)
@@ -810,6 +839,42 @@ function lower_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, 
             return held
         }
         held += [lower_borrowed(ir, inout e, inout b, operand.value, scope)]
+    }
+    return held
+}
+
+/// The operands of a call of a function, which may own some of its
+/// parameters: such a parameter is passed a reference of its own, held until
+/// every operand is evaluated, so that a `break` in a later operand releases
+/// it. Then the operands are pushed in order.
+function lower_owned_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, scope: IrExpr) -> List<Int64> effects { pure } {
+    var any = false
+    for operand in called.operands {
+        if operand.mode != Mode.exclusive && parameter_owned_by(ir, inout e, called.callable, operand.formal)
+            && expression_counted(ir, inout e, b, operand.value) {
+                any = true
+            }
+    }
+    if !any { return lower_arguments(ir, inout e, inout b, called, 0, scope) }
+    let count = length(called.operands)
+    if count > b.operands { b.operands = count }
+    var held: List<Int64> = []
+    var values: List<(Int64, Bool)> = []
+    for operand in called.operands {
+        if operand.mode == Mode.exclusive {
+            not_supported(inout e, inout b, scope.span, "an inout argument")
+            return held
+        }
+        if parameter_owned_by(ir, inout e, called.callable, operand.formal) && expression_counted(ir, inout e, b, operand.value) {
+            lower_expression(ir, inout e, inout b, operand.value)
+            values += [(hold(inout b), true)]
+        } else {
+            held += [lower_borrowed(ir, inout e, inout b, operand.value, scope)]
+            values += [(stash(inout b), false)]
+        }
+    }
+    for (local, owned) in values {
+        if owned { take(inout b, local) } else { read_local(inout b, local) }
     }
     return held
 }
@@ -1647,6 +1712,11 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     var caller = Caller { cycle = -1, measure = -1, latest = -1, latest_measure = -1, latest_lambda = -1, latest_base = -1 }
     if recursive { caller = enter_measure(inout e, ir, inout b, callable.cycle) }
     bind_frame(ir, inout e, inout b)
+    // A parameter the caller passed a reference of its own is released on
+    // exit, unless the body moved it on.
+    for position in 0 .. length(callable.parameters) {
+        if parameter_owned(ir, inout e, b, position) { b.owned += [position] }
+    }
     let parameters = inputs(ir, b.unit.callable)
     var entry_values: List<Int64> = []
     if checks_result {

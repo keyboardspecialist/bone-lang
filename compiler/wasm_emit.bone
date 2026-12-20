@@ -175,6 +175,8 @@ public record Emitter {
     /// What went wrong in the back end itself.
     internal: List<Text>,
     prelude_start: Int64,
+    /// The last uses of each callable's body analyzed so far.
+    moves: Map<Int64, Moves>,
 }
 
 /// What building a module came to: its bytes, a reason the program cannot be
@@ -634,6 +636,7 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         unsupported = [],
         internal = [],
         prelude_start = ir.prelude_start,
+        moves = [:],
     }
     // Static data begins with the free-list heads, all empty.
     for _ in 0 .. class_count() { little_endian(inout e.data, 0) }
