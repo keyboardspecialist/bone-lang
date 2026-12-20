@@ -453,7 +453,7 @@ public function check_effects(build: Build, resolution: Resolution) -> (Typed, E
 function typed_of(c: Checker) -> Typed effects { pure } {
     return Typed {
         diagnostics = c.diagnostics,
-        boundaries = c.boundaries,
+        boundaries = boundaries_in_source_order(c.boundaries),
         expressions = c.expressions,
         locals = c.locals,
         definitions = c.definitions,

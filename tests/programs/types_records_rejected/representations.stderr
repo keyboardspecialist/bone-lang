@@ -1,8 +1,3 @@
-types_records_rejected/representations.bone:41:6: error[BONE-TYPE-024]: type representation cycle
-types_records_rejected/representations.bone:47:6: error[BONE-TYPE-024]: type representation cycle
-types_records_rejected/representations.bone:59:6: error[BONE-TYPE-024]: type representation cycle
-types_records_rejected/representations.bone:61:6: error[BONE-TYPE-024]: type representation cycle
-types_records_rejected/representations.bone:63:27: error[BONE-TYPE-024]: type representations cannot contain capabilities
 types_records_rejected/representations.bone:3:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
 types_records_rejected/representations.bone:8:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
 types_records_rejected/representations.bone:12:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
@@ -10,10 +5,15 @@ types_records_rejected/representations.bone:16:8: error[BONE-TYPE-031]: a record
 types_records_rejected/representations.bone:24:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
 types_records_rejected/representations.bone:28:6: error[BONE-TYPE-031]: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
 types_records_rejected/representations.bone:37:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+types_records_rejected/representations.bone:41:6: error[BONE-TYPE-024]: type representation cycle
 types_records_rejected/representations.bone:43:6: error[BONE-TYPE-031]: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+types_records_rejected/representations.bone:47:6: error[BONE-TYPE-024]: type representation cycle
 types_records_rejected/representations.bone:49:8: error[BONE-TYPE-031]: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
 types_records_rejected/representations.bone:53:6: error[BONE-TYPE-031]: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+types_records_rejected/representations.bone:59:6: error[BONE-TYPE-024]: type representation cycle
+types_records_rejected/representations.bone:61:6: error[BONE-TYPE-024]: type representation cycle
+types_records_rejected/representations.bone:63:27: error[BONE-TYPE-024]: type representations cannot contain capabilities
 types_records_rejected/representations.bone:68:5: error[BONE-TYPE-004]: return type mismatch: expected nominal type, found Int64
+types_records_rejected/representations.bone:72:12: error[BONE-TYPE-016]: generic type constructors require explicit type arguments
 types_records_rejected/representations.bone:76:12: error[BONE-TYPE-024]: type construction requires exactly one positional argument
 types_records_rejected/representations.bone:80:27: error[BONE-TYPE-024]: type constructor argument does not match its representation
-types_records_rejected/representations.bone:72:12: error[BONE-TYPE-016]: generic type constructors require explicit type arguments

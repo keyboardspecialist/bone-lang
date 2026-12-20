@@ -1,22 +1,22 @@
-types_basic_rejected/main.bone:31:42: error[BONE-TYPE-009]: unresolved declared type
-types_basic_rejected/main.bone:65:62: error[BONE-TYPE-009]: unresolved declared type
-types_basic_rejected/main.bone:65:55: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
-types_basic_rejected/main.bone:69:47: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
-types_basic_rejected/main.bone:31:30: error[BONE-TYPE-009]: unresolved declared type
-types_basic_rejected/main.bone:65:42: error[BONE-TYPE-009]: unresolved declared type
-types_basic_rejected/main.bone:65:35: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
-types_basic_rejected/main.bone:69:23: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
 types_basic_rejected/main.bone:4:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_basic_rejected/main.bone:8:5: error[BONE-TYPE-004]: return type mismatch: expected Bool, found Int64
 types_basic_rejected/main.bone:12:15: error[BONE-TYPE-003]: if condition must have type Bool
 types_basic_rejected/main.bone:20:16: error[BONE-TYPE-005]: function argument type does not match parameter type
 types_basic_rejected/main.bone:24:12: error[BONE-TYPE-006]: function call has the wrong number of arguments
 types_basic_rejected/main.bone:28:12: error[BONE-TYPE-008]: if branches must produce the same type
+types_basic_rejected/main.bone:31:30: error[BONE-TYPE-009]: unresolved declared type
+types_basic_rejected/main.bone:31:42: error[BONE-TYPE-009]: unresolved declared type
 types_basic_rejected/main.bone:35:1: error[BONE-TYPE-004]: function body type mismatch: expected Int64, found Bool
 types_basic_rejected/main.bone:39:1: error[BONE-TYPE-004]: function body type mismatch: expected Int64, found Unit
 types_basic_rejected/main.bone:46:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found function
 types_basic_rejected/main.bone:50:12: error[BONE-TYPE-010]: expression is not callable
-types_basic_rejected/main.bone:58:19: error[BONE-TYPE-012]: named argument does not match a parameter
 types_basic_rejected/main.bone:58:12: error[BONE-TYPE-006]: function call has the wrong number of arguments
-types_basic_rejected/main.bone:62:29: error[BONE-TYPE-012]: parameter is supplied more than once
+types_basic_rejected/main.bone:58:19: error[BONE-TYPE-012]: named argument does not match a parameter
 types_basic_rejected/main.bone:62:12: error[BONE-TYPE-006]: function call has the wrong number of arguments
+types_basic_rejected/main.bone:62:29: error[BONE-TYPE-012]: parameter is supplied more than once
+types_basic_rejected/main.bone:65:35: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
+types_basic_rejected/main.bone:65:42: error[BONE-TYPE-009]: unresolved declared type
+types_basic_rejected/main.bone:65:55: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
+types_basic_rejected/main.bone:65:62: error[BONE-TYPE-009]: unresolved declared type
+types_basic_rejected/main.bone:69:23: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
+types_basic_rejected/main.bone:69:47: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor

@@ -2,7 +2,7 @@ module main
 
 use check.check_paths
 use format.format_source
-use lexer.Diagnostic
+use lexer.{Diagnostic, in_source_order}
 use report.check_main
 use wasm.build_paths
 
@@ -74,7 +74,7 @@ effects {
         let formatted = try format_source(input) recover {
             diagnostics: List<Diagnostic> => {
                 var report = "@@ " + path + " error " + to_text(length(diagnostics)) + "\n"
-                for diagnostic in diagnostics { report += describe(input, diagnostic) + "\n" }
+                for diagnostic in in_source_order(diagnostics) { report += describe(input, diagnostic) + "\n" }
                 console.write(report)
                 continue
             }

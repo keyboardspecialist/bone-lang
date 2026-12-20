@@ -30,10 +30,10 @@ syntax_statements/rejected.bone:52:36: error[BONE-PARSE-001]: expected a newline
 syntax_statements/rejected.bone:55:48: error[BONE-PARSE-001]: expected a newline or ',' between effects; found identifier
 syntax_statements/rejected.bone:58:34: error[BONE-PARSE-011]: expected an expression; found ,
 syntax_statements/rejected.bone:61:32: error[BONE-PARSE-011]: expected an expression; found ..
-syntax_statements/rejected.bone:64:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 syntax_statements/rejected.bone:64:43: error[BONE-PARSE-001]: expected a block; found identifier
-syntax_statements/rejected.bone:67:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+syntax_statements/rejected.bone:64:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 syntax_statements/rejected.bone:67:44: error[BONE-PARSE-001]: expected a block; found identifier
-syntax_statements/rejected.bone:70:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
-syntax_statements/rejected.bone:70:41: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
+syntax_statements/rejected.bone:67:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 syntax_statements/rejected.bone:70:41: error[BONE-PARSE-001]: expected a block; found integer
+syntax_statements/rejected.bone:70:41: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
+syntax_statements/rejected.bone:70:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer

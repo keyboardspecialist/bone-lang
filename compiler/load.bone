@@ -1,6 +1,6 @@
 module load
 
-use lexer.Diagnostic
+use lexer.{Diagnostic, comes_before}
 use parser.parse
 use syntax.{File, Span}
 
@@ -56,6 +56,16 @@ public record Read { path: Text, shown: Text, bytes: Bytes, package: Int64 }
 /// A diagnostic in the source at an index of the build, or -1 for one about
 /// the package as a whole.
 public record Located { source: Int64, diagnostic: Diagnostic }
+
+/// Diagnostics in source order: by file in package order, the order of the
+/// build's sources, then as comes_before orders them in one file; equal
+/// ones in their order.
+public function located_in_source_order(diagnostics: List<Located>) -> List<Located> effects { pure } {
+    return sort_by(diagnostics, function(first: Located, second: Located) -> Bool {
+        if first.source != second.source { first.source < second.source }
+        else { comes_before(first.diagnostic, second.diagnostic) }
+    })
+}
 
 /// The result of loading: an error that stops the C compiler before it
 /// reports diagnostics, the errors of the lexer and the parser in every file,

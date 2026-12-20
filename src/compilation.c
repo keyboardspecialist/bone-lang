@@ -63,6 +63,7 @@ static BoneCompilationOutcome bone_compilation_finish(
     BoneCompilationOutcome outcome
 ) {
     bone_resource_end(&session->resources);
+    bone_diagnostics_sort(&session->diagnostics);
     session->outcome = outcome;
     session->state = outcome == BONE_COMPILATION_SUCCEEDED
         ? BONE_SESSION_COMPILED : BONE_SESSION_FAILED;

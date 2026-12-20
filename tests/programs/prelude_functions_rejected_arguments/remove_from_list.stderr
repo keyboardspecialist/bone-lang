@@ -1,2 +1,2 @@
-prelude_functions_rejected_arguments/remove_from_list.bone:5:21: error[BONE-TYPE-017]: generic argument inference produced conflicting exact types
 prelude_functions_rejected_arguments/remove_from_list.bone:5:14: error[BONE-TYPE-018]: generic call has an uninferred type argument
+prelude_functions_rejected_arguments/remove_from_list.bone:5:21: error[BONE-TYPE-017]: generic argument inference produced conflicting exact types

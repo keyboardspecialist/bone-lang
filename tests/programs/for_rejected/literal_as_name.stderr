@@ -1,3 +1,3 @@
-for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
-for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
 for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-001]: expected a block; found integer
+for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
+for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer

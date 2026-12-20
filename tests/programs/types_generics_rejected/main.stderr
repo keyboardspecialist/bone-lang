@@ -1,33 +1,33 @@
-types_generics_rejected/main.bone:82:35: error[BONE-TYPE-009]: generic type constructor requires explicit arguments
-types_generics_rejected/main.bone:86:48: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
+types_generics_rejected/main.bone:31:20: error[BONE-TYPE-005]: function argument type does not match parameter type
+types_generics_rejected/main.bone:31:20: error[BONE-TYPE-017]: generic argument inference produced conflicting exact types
+types_generics_rejected/main.bone:35:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found type parameter
+types_generics_rejected/main.bone:35:12: error[BONE-TYPE-018]: generic call has an uninferred type argument
+types_generics_rejected/main.bone:39:12: error[BONE-TYPE-016]: explicit type argument count does not match the declaration
+types_generics_rejected/main.bone:43:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found type parameter
+types_generics_rejected/main.bone:43:12: error[BONE-TYPE-016]: explicit type argument count does not match the declaration
+types_generics_rejected/main.bone:43:12: error[BONE-TYPE-018]: generic call has an uninferred type argument
+types_generics_rejected/main.bone:47:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found type parameter
+types_generics_rejected/main.bone:47:12: error[BONE-TYPE-018]: generic call has an uninferred type argument
+types_generics_rejected/main.bone:47:17: error[BONE-TYPE-009]: '_' is not a type: every type and type argument is written explicitly
+types_generics_rejected/main.bone:50:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:54:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:58:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:67:20: error[BONE-TYPE-005]: function argument type does not match parameter type
+types_generics_rejected/main.bone:67:20: error[BONE-TYPE-020]: generic functions cannot be coerced to callbacks
 types_generics_rejected/main.bone:70:87: error[BONE-EFFECT-010]: static authority is unavailable in callback function types
+types_generics_rejected/main.bone:75:33: error[BONE-TYPE-013]: record field value has the wrong type
+types_generics_rejected/main.bone:79:45: error[BONE-TYPE-014]: enum constructor payload has the wrong type
 types_generics_rejected/main.bone:82:27: error[BONE-TYPE-009]: generic type constructor requires explicit arguments
+types_generics_rejected/main.bone:82:35: error[BONE-TYPE-009]: generic type constructor requires explicit arguments
 types_generics_rejected/main.bone:86:31: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
+types_generics_rejected/main.bone:86:48: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor
+types_generics_rejected/main.bone:95:19: error[BONE-TYPE-005]: function argument type does not match parameter type
+types_generics_rejected/main.bone:98:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 types_generics_rejected/main.bone:102:66: error[BONE-EFFECT-010]: callback effects require an explicit lexical capability authority
 types_generics_rejected/main.bone:106:76: error[BONE-EFFECT-010]: static authority is unavailable in callback function types
 types_generics_rejected/main.bone:112:41: error[BONE-TYPE-009]: capability qualifies only a direct capability declaration
 types_generics_rejected/main.bone:116:40: error[BONE-TYPE-009]: capability qualifies only a direct capability declaration
 types_generics_rejected/main.bone:120:36: error[BONE-TYPE-009]: capability qualifies only a direct capability declaration
-types_generics_rejected/main.bone:31:20: error[BONE-TYPE-017]: generic argument inference produced conflicting exact types
-types_generics_rejected/main.bone:31:20: error[BONE-TYPE-005]: function argument type does not match parameter type
-types_generics_rejected/main.bone:35:12: error[BONE-TYPE-018]: generic call has an uninferred type argument
-types_generics_rejected/main.bone:35:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found type parameter
-types_generics_rejected/main.bone:39:12: error[BONE-TYPE-016]: explicit type argument count does not match the declaration
-types_generics_rejected/main.bone:43:12: error[BONE-TYPE-016]: explicit type argument count does not match the declaration
-types_generics_rejected/main.bone:43:12: error[BONE-TYPE-018]: generic call has an uninferred type argument
-types_generics_rejected/main.bone:43:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found type parameter
-types_generics_rejected/main.bone:47:17: error[BONE-TYPE-009]: '_' is not a type: every type and type argument is written explicitly
-types_generics_rejected/main.bone:47:12: error[BONE-TYPE-018]: generic call has an uninferred type argument
-types_generics_rejected/main.bone:47:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found type parameter
-types_generics_rejected/main.bone:67:20: error[BONE-TYPE-020]: generic functions cannot be coerced to callbacks
-types_generics_rejected/main.bone:67:20: error[BONE-TYPE-005]: function argument type does not match parameter type
-types_generics_rejected/main.bone:75:33: error[BONE-TYPE-013]: record field value has the wrong type
-types_generics_rejected/main.bone:79:45: error[BONE-TYPE-014]: enum constructor payload has the wrong type
-types_generics_rejected/main.bone:95:19: error[BONE-TYPE-005]: function argument type does not match parameter type
-types_generics_rejected/main.bone:142:19: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-types_generics_rejected/main.bone:142:5: error[BONE-TYPE-018]: generic call has an uninferred type argument
-types_generics_rejected/main.bone:50:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-types_generics_rejected/main.bone:54:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-types_generics_rejected/main.bone:58:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-types_generics_rejected/main.bone:98:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 types_generics_rejected/main.bone:128:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:142:5: error[BONE-TYPE-018]: generic call has an uninferred type argument
+types_generics_rejected/main.bone:142:19: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected

@@ -24,8 +24,8 @@ types_collections_rejected/main.bone:99:24: error[BONE-TYPE-037]: the body of 'a
 types_collections_rejected/main.bone:103:26: error[BONE-TYPE-037]: the body of 'all', 'any' and 'count' is a condition of type Bool
 types_collections_rejected/main.bone:107:24: error[BONE-TYPE-037]: the body of 'sum' is the Int64 value to add for each element
 types_collections_rejected/main.bone:111:14: error[BONE-TYPE-038]: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'
-types_collections_rejected/main.bone:116:23: error[BONE-TYPE-038]: a list or a map has no fields for a pattern to match
 types_collections_rejected/main.bone:116:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_collections_rejected/main.bone:116:23: error[BONE-TYPE-038]: a list or a map has no fields for a pattern to match
 types_collections_rejected/main.bone:121:9: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
 types_collections_rejected/main.bone:127:9: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
 types_collections_rejected/main.bone:133:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place

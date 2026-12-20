@@ -1,11 +1,11 @@
 syntax_expressions/rejected.bone:4:41: error[BONE-PARSE-011]: expected an expression; found }
-syntax_expressions/rejected.bone:7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
 syntax_expressions/rejected.bone:7:5149: error[BONE-PARSE-001]: expected a block; found identifier
 syntax_expressions/rejected.bone:7:5149: error[BONE-PARSE-012]: an expression-valued 'if' requires an 'else' branch; found identifier
+syntax_expressions/rejected.bone:7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
 syntax_expressions/rejected.bone:7:5157: error[BONE-PARSE-001]: expected a record field name; found integer
 syntax_expressions/rejected.bone:7:5161: error[BONE-PARSE-003]: expected a declaration; found else
-syntax_expressions/rejected.bone:10:45: error[BONE-PARSE-011]: expected an expression; found }
 syntax_expressions/rejected.bone:10:45: error[BONE-PARSE-001]: expected ',' between arguments; found }
+syntax_expressions/rejected.bone:10:45: error[BONE-PARSE-011]: expected an expression; found }
 syntax_expressions/rejected.bone:13:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 syntax_expressions/rejected.bone:17:17: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 syntax_expressions/rejected.bone:21:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'

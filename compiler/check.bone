@@ -1,7 +1,7 @@
 module check
 
 use lexer.Diagnostic
-use load.{Build, Loaded, Located, Read, load, plain_naming}
+use load.{Build, Loaded, Located, Read, load, located_in_source_order, plain_naming}
 use main.{describe, line_and_column}
 use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
 use resolver.resolve
@@ -56,7 +56,7 @@ effects {
             unreadable(message) => console.write("@@ " + path + " load " + message + "\n")
             rejected(reads, diagnostics) => {
                 var report = "@@ " + path + " parse " + to_text(length(diagnostics)) + "\n"
-                for located in diagnostics {
+                for located in located_in_source_order(diagnostics) {
                     report += if located.source < 0 {
                         path + ":1:1: error[" + located.diagnostic.code + "]: " + located.diagnostic.message
                     } else {
@@ -69,7 +69,7 @@ effects {
             built(build) => {
                 let resolution = resolve(build)
                 var report = "@@ " + path + " resolve " + to_text(length(resolution.diagnostics)) + "\n"
-                for located in resolution.diagnostics {
+                for located in located_in_source_order(resolution.diagnostics) {
                     let file = build.sources[located.source]
                     report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                 }
@@ -104,7 +104,7 @@ effects {
                         (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, [])
                     }
                     report += "@@ " + path + " types " + to_text(length(checked.diagnostics)) + "\n"
-                    for located in checked.diagnostics {
+                    for located in located_in_source_order(checked.diagnostics) {
                         let file = build.sources[located.source]
                         report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                     }
@@ -121,7 +121,7 @@ effects {
                     }
                     if effects_wanted && length(checked.diagnostics) == 0 && length(checked.boundaries) == 0 {
                         report += "@@ " + path + " effects " + to_text(length(effected.diagnostics)) + "\n"
-                        for located in effected.diagnostics {
+                        for located in located_in_source_order(effected.diagnostics) {
                             let file = build.sources[located.source]
                             report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                         }
@@ -130,14 +130,14 @@ effects {
                         for line in lines { report += line + "\n" }
                         if length(effected.diagnostics) == 0 {
                             report += "@@ " + path + " contracts " + to_text(length(effected.contracts)) + "\n"
-                            for located in effected.contracts {
+                            for located in located_in_source_order(effected.contracts) {
                                 let file = build.sources[located.source]
                                 report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                             }
                         }
                         if ownership_wanted && length(effected.diagnostics) == 0 && length(effected.contracts) == 0 {
                             report += "@@ " + path + " ownership " + to_text(length(lowered)) + "\n"
-                            for located in lowered {
+                            for located in located_in_source_order(lowered) {
                                 let file = build.sources[located.source]
                                 report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
                             }

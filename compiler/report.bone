@@ -2,7 +2,7 @@ module report
 
 use ir.Ir
 use lexer.Diagnostic
-use load.{Build, Located, Naming, Read, load, plain_naming}
+use load.{Build, Located, Naming, Read, load, located_in_source_order, plain_naming}
 use resolver.resolve
 use syntax.Span
 use typecheck.{Bounded, lower_build}
@@ -79,7 +79,7 @@ public function position(source: Bytes, offset: Int64) -> (Int64, Int64) effects
 /// package is named by.
 public function reported_reads(reads: List<Read>, diagnostics: List<Located>, shown: Text) -> List<Reported> effects { pure } {
     var reported: List<Reported> = []
-    for located in diagnostics {
+    for located in located_in_source_order(diagnostics) {
         reported += [if located.source < 0 {
             Reported { path = shown, bytes = [], diagnostic = located.diagnostic, second = Option.none }
         } else {
@@ -94,7 +94,7 @@ public function reported_reads(reads: List<Read>, diagnostics: List<Located>, sh
 /// them.
 public function reported_sources(build: Build, diagnostics: List<Located>) -> List<Reported> effects { pure } {
     var reported: List<Reported> = []
-    for located in diagnostics {
+    for located in located_in_source_order(diagnostics) {
         let file = build.sources[located.source]
         reported += [Reported { path = file.shown, bytes = file.bytes, diagnostic = located.diagnostic, second = Option.none }]
     }

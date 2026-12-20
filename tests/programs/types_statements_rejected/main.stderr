@@ -1,11 +1,11 @@
-types_statements_rejected/main.bone:25:36: error[BONE-CONTRACT-001]: contract predicate must have type Bool
-types_statements_rejected/main.bone:4:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:4:5: error[BONE-TYPE-004]: return type mismatch: expected Text, found Int64
+types_statements_rejected/main.bone:4:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:8:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:12:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:17:5: error[BONE-TYPE-002]: assignment value is not assignable to the mutable local's fixed type
-types_statements_rejected/main.bone:22:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:22:5: error[BONE-TYPE-004]: return type mismatch: expected Text, found Int64
+types_statements_rejected/main.bone:22:12: error[BONE-TYPE-002]: invalid operand types for binary operator
+types_statements_rejected/main.bone:25:36: error[BONE-CONTRACT-001]: contract predicate must have type Bool
 types_statements_rejected/main.bone:36:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:40:11: error[BONE-TYPE-003]: while condition must have type Bool
 types_statements_rejected/main.bone:44:22: error[BONE-CONTRACT-001]: loop invariant must have type Bool

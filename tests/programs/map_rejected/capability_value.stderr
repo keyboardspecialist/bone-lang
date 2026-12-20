@@ -1,2 +1,2 @@
-map_rejected/capability_value.bone:5:45: error[BONE-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
 map_rejected/capability_value.bone:5:23: error[BONE-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
+map_rejected/capability_value.bone:5:45: error[BONE-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function

@@ -1,6 +1,6 @@
-types_generics_rejected/data_arguments.bone:33:15: error[BONE-TYPE-032]: a type argument must be data, but Token is or holds a capability or a function
-types_generics_rejected/data_arguments.bone:38:16: error[BONE-TYPE-032]: a type argument must be data, but Token is or holds a capability or a function
 types_generics_rejected/data_arguments.bone:19:38: error[BONE-TYPE-032]: a type argument must be data, but Token is or holds a capability or a function
 types_generics_rejected/data_arguments.bone:23:41: error[BONE-TYPE-032]: a type argument must be data, but Token is or holds a capability or a function
 types_generics_rejected/data_arguments.bone:28:22: error[BONE-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function
+types_generics_rejected/data_arguments.bone:33:15: error[BONE-TYPE-032]: a type argument must be data, but Token is or holds a capability or a function
+types_generics_rejected/data_arguments.bone:38:16: error[BONE-TYPE-032]: a type argument must be data, but Token is or holds a capability or a function
 types_generics_rejected/data_arguments.bone:42:38: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function

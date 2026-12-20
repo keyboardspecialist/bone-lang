@@ -104,6 +104,20 @@ public record Token { kind: Kind, start: Int64, end: Int64 }
 /// and its message, as the C compiler reports them.
 public record Diagnostic { code: Text, start: Int64, end: Int64, message: Text }
 
+/// Whether diagnostic first comes before second in one file: by the offset
+/// it is reported at, then by code, then by message.
+public function comes_before(first: Diagnostic, second: Diagnostic) -> Bool effects { pure } {
+    if first.start != second.start { return first.start < second.start }
+    if first.code != second.code { return first.code < second.code }
+    return first.message < second.message
+}
+
+/// The diagnostics of one file in source order (comes_before), equal ones
+/// in their order.
+public function in_source_order(diagnostics: List<Diagnostic>) -> List<Diagnostic> effects { pure } {
+    return sort_by(diagnostics, comes_before)
+}
+
 /// The tokens of a source, layout and comments included, and the errors in
 /// it. Lexing goes on after an error, as the C lexer does.
 public record Lexed { tokens: List<Token>, errors: List<Diagnostic> }

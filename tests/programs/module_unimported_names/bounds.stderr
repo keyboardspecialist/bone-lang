@@ -1,2 +1,2 @@
-module_unimported_names/bounds/main.bone:7:16: error[BONE-RESOLVE-007]: unresolved trait in implementation
 module_unimported_names/bounds/main.bone:3:21: error[BONE-RESOLVE-007]: unresolved trait bound
+module_unimported_names/bounds/main.bone:7:16: error[BONE-RESOLVE-007]: unresolved trait in implementation

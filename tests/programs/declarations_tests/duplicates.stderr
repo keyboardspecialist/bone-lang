@@ -1,3 +1,3 @@
-declarations_tests/duplicates.bone:3:6: error[BONE-RESOLVE-001]: duplicate test label in module
 declarations_tests/duplicates.bone:3:6: error[BONE-IDENTITY-003]: semantic declaration identity collides within the package
+declarations_tests/duplicates.bone:3:6: error[BONE-RESOLVE-001]: duplicate test label in module
 declarations_tests/duplicates.bone:4:34: error[BONE-RESOLVE-002]: unresolved name

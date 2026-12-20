@@ -1,14 +1,14 @@
-@ compiler/check.bone ok 9a0323de93961e9f
+@ compiler/check.bone ok 1bc83a71f084c251
 @ compiler/description.bone ok 23e9c45ab1f27203
 @ compiler/format.bone ok 0769a7a0cb97fb8f
 @ compiler/ir.bone ok c8cbdd2ca734eb7d
 @ compiler/ir_text.bone ok 24a333447c91336c
-@ compiler/lexer.bone ok 4b13a19cb60bd259
-@ compiler/load.bone ok dac92266ebdb0c1a
+@ compiler/lexer.bone ok b188a683e3a25815
+@ compiler/load.bone ok 27f3769e64764198
 @ compiler/lower.bone ok d155c93b168cf895
 @ compiler/lower_body.bone ok c3ced9582180406e
 @ compiler/lowering.bone ok cc2166d33bb15754
-@ compiler/main.bone ok 7fe913e3fbc5057a
+@ compiler/main.bone ok 555ad4c514015324
 @ compiler/ownership.bone ok ba1bbf1f983f4b64
 @ compiler/parse_declarations.bone ok 2aa7933170794d36
 @ compiler/parse_expressions.bone ok 856a8e48cf5bbd12
@@ -17,7 +17,7 @@
 @ compiler/parse_types.bone ok e0893a2a9040942d
 @ compiler/parser.bone ok 66532e8935f8d447
 @ compiler/recursion.bone ok de17ddd35e4dfae7
-@ compiler/report.bone ok 75b141c9e019758e
+@ compiler/report.bone ok c5c9dff4464158b4
 @ compiler/resolve_bodies.bone ok d5dd4b030ac21f2f
 @ compiler/resolved.bone ok 95e0253341aac03e
 @ compiler/resolver.bone ok 1c8d7ec599483b4a
@@ -25,7 +25,7 @@
 @ compiler/tests.bone ok 01fde223a898e55d
 @ compiler/type_authority.bone ok 848f62ba2a2c4873
 @ compiler/type_blocks.bone ok fe5ac7f680ad22b6
-@ compiler/type_boundaries.bone ok 1a5ebb6e6af4f1f7
+@ compiler/type_boundaries.bone ok 817501fc5f447c58
 @ compiler/type_calls.bone ok bb100d5ff430b4da
 @ compiler/type_contracts.bone ok b5b06ad993f89883
 @ compiler/type_effects.bone ok 52b113117e813ea3
@@ -33,7 +33,7 @@
 @ compiler/type_patterns.bone ok b0285f9e091d84e3
 @ compiler/type_rules.bone ok b28be15a8e4e1159
 @ compiler/type_survey.bone ok 2e20b44aac50f0ef
-@ compiler/typecheck.bone ok ac2266b9444bf95c
+@ compiler/typecheck.bone ok a72a610ae905feb2
 @ compiler/types.bone ok f1b7675ebebad50b
 @ compiler/wasm_build.bone ok e51d2fff8d2aa94f
 @ compiler/wasm_emit.bone ok 0d2ae5de92318800
@@ -229,26 +229,26 @@
 18:53: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
 20:40: error[BONE-PARSE-011]: expected an expression; found var
 20:44: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-20:50: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
 20:50: error[BONE-PARSE-011]: expected an expression; found =
+20:50: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
 20:52: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 20:57: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-20:63: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
 20:63: error[BONE-PARSE-011]: expected an expression; found =
+20:63: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
 20:65: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found false
 20:71: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 21:49: error[BONE-PARSE-011]: expected an expression; found var
 21:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-21:58: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found :
 21:58: error[BONE-PARSE-011]: expected an expression; found :
+21:58: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found :
 21:60: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 21:65: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-21:71: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
 21:71: error[BONE-PARSE-011]: expected an expression; found =
+21:71: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
 21:73: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 21:78: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-21:84: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found +=
 21:84: error[BONE-PARSE-011]: expected an expression; found +=
+21:84: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found +=
 21:87: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 21:92: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 24:36: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
@@ -405,11 +405,11 @@
 @ tests/programs/failure_rejected_recursive_recover/main.bone ok 77352f95138715bc
 @ tests/programs/failure_rejected_removed/ok_err.bone ok bea52ce44a5c252d
 @ tests/programs/failure_rejected_removed/outcome_qualifiers.bone error
-9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 9:13: error[BONE-PARSE-011]: expected an expression; found =>
+9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 9:16: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-10:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 10:13: error[BONE-PARSE-011]: expected an expression; found =>
+10:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 10:16: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 @ tests/programs/failure_rejected_removed/question_operator.bone error
 13:24: error[BONE-LEX-001]: invalid source byte 0x3f
@@ -485,8 +485,8 @@
 7:9: error[BONE-PARSE-001]: 'break' must be the final statement in its block; found let
 @ tests/programs/for_rejected/c_style_header.bone error
 5:10: error[BONE-PARSE-016]: expected a match pattern; found var
-5:14: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 5:14: error[BONE-PARSE-001]: expected a block; found identifier
+5:14: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 5:19: error[BONE-PARSE-011]: expected an expression; found ,
 5:26: error[BONE-PARSE-011]: expected an expression; found ,
 5:34: error[BONE-PARSE-011]: expected an expression; found )
@@ -505,14 +505,14 @@
 4:18: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 4:21: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 @ tests/programs/for_rejected/literal_as_name.bone error
-5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
-5:9: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
 5:9: error[BONE-PARSE-001]: expected a block; found integer
+5:9: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
+5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/for_rejected/missing_body.bone error
 6:5: error[BONE-PARSE-001]: expected a block; found return
 @ tests/programs/for_rejected/missing_in.bone error
-5:11: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found [
 5:11: error[BONE-PARSE-001]: expected a block; found [
+5:11: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found [
 @ tests/programs/for_rejected/one_name_over_a_map.bone ok 2952efaf40d8e7ea
 @ tests/programs/for_rejected/over_a_capability.bone ok 552d82feb3f012a5
 @ tests/programs/for_rejected/over_a_function.bone ok b96961ffb5d4aadf
@@ -844,14 +844,14 @@
 3:16: error[BONE-PARSE-003]: expected a declaration; found )
 @ tests/programs/literal_text_raw_rejected/long_delimiter.bone error
 4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
-4:54: error[BONE-LEX-002]: unterminated string literal
 4:30: error[BONE-PARSE-001]: expected a newline between statements; found identifier
+4:54: error[BONE-LEX-002]: unterminated string literal
 @ tests/programs/literal_text_raw_rejected/no_parenthesis.bone error
 4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 @ tests/programs/literal_text_raw_rejected/space_in_delimiter.bone error
 4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
-4:26: error[BONE-LEX-002]: unterminated string literal
 4:16: error[BONE-PARSE-001]: expected a newline between statements; found identifier
+4:26: error[BONE-LEX-002]: unterminated string literal
 @ tests/programs/literal_text_raw_rejected/unterminated.bone error
 4:12: error[BONE-LEX-002]: unterminated raw text literal
 6:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -1171,8 +1171,8 @@
 7:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests/programs/quantifier_rejected/header_pair_without_comma.bone error
 5:21: error[BONE-PARSE-001]: expected ',' between tuple pattern elements; found identifier
-5:21: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 5:21: error[BONE-PARSE-001]: expected a block; found identifier
+5:21: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 5:22: error[BONE-PARSE-011]: expected an expression; found )
 5:31: error[BONE-PARSE-001]: expected ']' after the index; found :
 5:31: error[BONE-PARSE-011]: expected an expression; found :
@@ -1425,8 +1425,8 @@
 @ tests/programs/syntax_contracts/rejected.bone error
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 7:5: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
-8:15: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
 8:15: error[BONE-PARSE-011]: expected an expression; found when
+8:15: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
 8:20: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 9:10: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found false
 11:1: error[BONE-PARSE-008]: a function has one requires clause; write each condition on its own line in it
@@ -1450,11 +1450,11 @@
 43:37: error[BONE-PARSE-001]: expected 'function'; found ->
 43:40: error[BONE-PARSE-001]: expected 'function'; found identifier
 49:17: error[BONE-PARSE-008]: duplicate function clause
-52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
 52:56: error[BONE-PARSE-011]: expected an expression; found when
+52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
 52:61: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
-55:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 55:53: error[BONE-PARSE-011]: expected an expression; found =>
+55:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 55:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 59:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
 63:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found function
@@ -1496,13 +1496,13 @@
 @ tests/programs/syntax_expressions/accepted.bone ok c5a671d51f612cbd
 @ tests/programs/syntax_expressions/rejected.bone error
 4:41: error[BONE-PARSE-011]: expected an expression; found }
-7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
 7:5149: error[BONE-PARSE-001]: expected a block; found identifier
 7:5149: error[BONE-PARSE-012]: an expression-valued 'if' requires an 'else' branch; found identifier
+7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
 7:5157: error[BONE-PARSE-001]: expected a record field name; found integer
 7:5161: error[BONE-PARSE-003]: expected a declaration; found else
-10:45: error[BONE-PARSE-011]: expected an expression; found }
 10:45: error[BONE-PARSE-001]: expected ',' between arguments; found }
+10:45: error[BONE-PARSE-011]: expected an expression; found }
 13:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 17:17: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 21:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -1558,8 +1558,8 @@
 4:10: error[BONE-PARSE-001]: expected a function name; found fail
 7:12: error[BONE-PARSE-001]: expected a parameter name; found fail
 10:12: error[BONE-PARSE-001]: expected a name; found fail
-13:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fail
 13:29: error[BONE-PARSE-001]: expected '=' after binding name; found fail
+13:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fail
 13:29: error[BONE-PARSE-011]: expected an expression; found fail
 13:34: error[BONE-PARSE-011]: expected an expression; found =
 17:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fail
@@ -1567,16 +1567,16 @@
 20:10: error[BONE-PARSE-001]: expected a function name; found try
 23:12: error[BONE-PARSE-001]: expected a parameter name; found try
 26:12: error[BONE-PARSE-001]: expected a name; found try
-29:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found try
 29:29: error[BONE-PARSE-001]: expected '=' after binding name; found try
+29:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found try
 29:33: error[BONE-PARSE-011]: expected an expression; found =
 33:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found try
 33:46: error[BONE-PARSE-011]: expected an expression; found }
 36:10: error[BONE-PARSE-001]: expected a function name; found recover
 39:12: error[BONE-PARSE-001]: expected a parameter name; found recover
 42:12: error[BONE-PARSE-001]: expected a name; found recover
-45:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found recover
 45:29: error[BONE-PARSE-001]: expected '=' after binding name; found recover
+45:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found recover
 45:29: error[BONE-PARSE-011]: expected an expression; found recover
 45:37: error[BONE-PARSE-011]: expected an expression; found =
 49:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found recover
@@ -1584,8 +1584,8 @@
 52:10: error[BONE-PARSE-001]: expected a function name; found fails
 55:12: error[BONE-PARSE-001]: expected a parameter name; found fails
 58:12: error[BONE-PARSE-001]: expected a name; found fails
-61:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fails
 61:29: error[BONE-PARSE-001]: expected '=' after binding name; found fails
+61:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fails
 61:29: error[BONE-PARSE-011]: expected an expression; found fails
 61:35: error[BONE-PARSE-011]: expected an expression; found =
 65:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fails
@@ -1593,8 +1593,8 @@
 68:10: error[BONE-PARSE-001]: expected a function name; found when
 71:12: error[BONE-PARSE-001]: expected a parameter name; found when
 74:12: error[BONE-PARSE-001]: expected a name; found when
-77:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found when
 77:29: error[BONE-PARSE-001]: expected '=' after binding name; found when
+77:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found when
 77:29: error[BONE-PARSE-011]: expected an expression; found when
 77:34: error[BONE-PARSE-011]: expected an expression; found =
 81:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found when
@@ -1718,13 +1718,13 @@
 55:48: error[BONE-PARSE-001]: expected a newline or ',' between effects; found identifier
 58:34: error[BONE-PARSE-011]: expected an expression; found ,
 61:32: error[BONE-PARSE-011]: expected an expression; found ..
-64:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 64:43: error[BONE-PARSE-001]: expected a block; found identifier
-67:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+64:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 67:44: error[BONE-PARSE-001]: expected a block; found identifier
-70:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
-70:41: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
+67:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
 70:41: error[BONE-PARSE-001]: expected a block; found integer
+70:41: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
+70:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/test_declarations/main.bone ok d0eb5ee40a85b1b2
 @ tests/programs/test_declarations_independent/main.bone ok ad5670d252efa573
 @ tests/programs/test_declarations_none/main.bone ok 04325bad9f1a0270
