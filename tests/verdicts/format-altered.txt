@@ -13,8 +13,9 @@
 524:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__ir_text.dropped.bone ok e30dff1363758623
 @ compiler__lexer.cut.bone error
-526:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__lexer.dropped.bone ok 87265902791fc6c0
+532:82: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__lexer.dropped.bone error
+400:1: error[BONE-PARSE-003]: expected a declaration; found requires
 @ compiler__load.cut.bone error
 392:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__load.dropped.bone ok fbe4d2e35c84d5a3
@@ -70,8 +71,9 @@
 209:49: error[BONE-PARSE-001]: expected an enum variant; found end of file
 @ compiler__syntax.dropped.bone ok 6db84e22a3522ea4
 @ compiler__tests.cut.bone error
-69:90: error[BONE-PARSE-001]: expected '=' after binding name; found end of file
-@ compiler__tests.dropped.bone ok 3277addf01f20500
+73:90: error[BONE-PARSE-001]: expected '=' after binding name; found end of file
+@ compiler__tests.dropped.bone error
+57:1: error[BONE-PARSE-011]: expected an expression; found test
 @ compiler__type_authority.cut.bone error
 227:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__type_authority.dropped.bone ok 8a9683d8fb35dcbe

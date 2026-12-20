@@ -578,6 +578,15 @@ function token_errors(source: Bytes, token: Token) -> List<Diagnostic> effects {
 requires { token.start >= 0 && token.start < token.end && token.end <= length(source) }
 {
     let Token { kind, start, end } = token
+    // A NUL byte is an error in a literal or a comment as well, and the
+    // only one reported in its token.
+    if kind is text | character | line_comment | block_comment {
+        for at in start .. end {
+            if source[at] == 0 {
+                return [Diagnostic { code = "BONE-LEX-001", start = at, end = at + 1, message = "invalid source byte 0x00" }]
+            }
+        }
+    }
     return match kind {
         invalid => [Diagnostic {
             code = "BONE-LEX-001",

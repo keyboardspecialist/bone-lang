@@ -17,7 +17,7 @@ format.bone:856:18: BONE-RESOLVE-002: unresolved name
 format.bone:860:25: BONE-RESOLVE-002: unresolved name
 ir.bone:485:10: BONE-RESOLVE-001: duplicate declaration in module
 ir_text.bone:788:10: BONE-RESOLVE-001: duplicate declaration in module
-lexer.bone:791:17: BONE-RESOLVE-001: duplicate declaration in module
+lexer.bone:800:17: BONE-RESOLVE-001: duplicate declaration in module
 load.bone:590:10: BONE-RESOLVE-001: duplicate declaration in module
 lower.bone:24:43: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 lower.bone:755:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -56,7 +56,7 @@ tests.bone:10:16: BONE-RESOLVE-002: unresolved name
 tests.bone:19:22: BONE-RESOLVE-002: unresolved name
 tests.bone:31:5: BONE-RESOLVE-002: unresolved name
 tests.bone:51:5: BONE-RESOLVE-002: unresolved name
-tests.bone:105:6: BONE-RESOLVE-001: duplicate test label in module
+tests.bone:111:6: BONE-RESOLVE-001: duplicate test label in module
 type_authority.bone:342:10: BONE-RESOLVE-001: duplicate declaration in module
 type_blocks.bone:19:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 type_blocks.bone:21:34: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -249,7 +249,7 @@ wasm_encode.bone:423:17: BONE-RESOLVE-001: duplicate declaration in module
 703:13: BONE-RESOLVE-002: unresolved name
 788:10: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/lexer.bone errors
-791:17: BONE-RESOLVE-001: duplicate declaration in module
+800:17: BONE-RESOLVE-001: duplicate declaration in module
 @ compiler/load.bone errors
 66:16: BONE-RESOLVE-002: unresolved name
 141:26: BONE-RESOLVE-002: unresolved name
@@ -2822,7 +2822,7 @@ wasm_encode.bone:423:17: BONE-RESOLVE-001: duplicate declaration in module
 66:20: BONE-RESOLVE-002: unresolved name
 76:24: BONE-RESOLVE-002: unresolved name
 76:49: BONE-RESOLVE-002: unresolved name
-105:6: BONE-RESOLVE-001: duplicate test label in module
+111:6: BONE-RESOLVE-001: duplicate test label in module
 @ compiler/type_authority.bone errors
 80:8: BONE-RESOLVE-002: unresolved name
 80:35: BONE-RESOLVE-002: unresolved name
@@ -9216,7 +9216,7 @@ tests.bone:27:6: BONE-RESOLVE-001: duplicate test label in module
 ../../compiler/format.bone:860:25: BONE-RESOLVE-002: unresolved name
 ../../compiler/ir.bone:485:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/ir_text.bone:788:10: BONE-RESOLVE-001: duplicate declaration in module
-../../compiler/lexer.bone:791:17: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/lexer.bone:800:17: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/load.bone:590:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/lower.bone:24:43: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 ../../compiler/lower.bone:755:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -9255,7 +9255,7 @@ tests.bone:27:6: BONE-RESOLVE-001: duplicate test label in module
 ../../compiler/tests.bone:19:22: BONE-RESOLVE-002: unresolved name
 ../../compiler/tests.bone:31:5: BONE-RESOLVE-002: unresolved name
 ../../compiler/tests.bone:51:5: BONE-RESOLVE-002: unresolved name
-../../compiler/tests.bone:105:6: BONE-RESOLVE-001: duplicate test label in module
+../../compiler/tests.bone:111:6: BONE-RESOLVE-001: duplicate test label in module
 ../../compiler/type_authority.bone:342:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/type_blocks.bone:19:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 ../../compiler/type_blocks.bone:21:34: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol

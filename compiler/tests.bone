@@ -95,6 +95,12 @@ test "a declaration reports its first error found, a lexical one before any synt
     formatted("module m\nfunction ( ? {") == "2:12: error[BONE-LEX-001]: invalid source byte 0x3f"
 }
 
+test "a NUL byte is an invalid byte in a comment and in a literal as well" {
+    formatted("module m\n// \u{0}\nfunction f() -> Text effects { pure } { \"a\u{0}\u{0}\" }")
+        == "2:4: error[BONE-LEX-001]: invalid source byte 0x00\n"
+        + "3:43: error[BONE-LEX-001]: invalid source byte 0x00"
+}
+
 test "after an error, the parse goes on at the next declaration" {
     formatted("module m\nrecord R { x: }\nfunction f() -> Int64 effects { pure } { 1 + }\nenum E { a b }")
         == "2:15: error[BONE-PARSE-001]: expected a type name; found }\n"
