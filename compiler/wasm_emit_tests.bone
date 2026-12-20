@@ -138,9 +138,9 @@ function one_line(source: Bytes, start: Int64, stop: Int64) -> Text effects { pu
             out = slice(out, 0, kept)
             while index + 1 < stop && index + 1 < length(source)
                 && (source[index + 1] == ' ' || source[index + 1] == '\t' || source[index + 1] == '\n' || source[index + 1] == '\r')
-                decreases { length(source) - index } {
-                    index += 1
-                }
+            decreases { length(source) - index } {
+                index += 1
+            }
             byte = ' '
         }
         out += [byte]

@@ -1,6 +1,6 @@
 module wasm
 
-use ir.{CallableKind, Call, DefinitionKind, Ir, IrExpr}
+use ir.{Call, CallableKind, DefinitionKind, Ir, IrExpr}
 use syntax.Span
 use wasm_encode.{call, call_indirect, empty, global_get, global_set, i32, i32_and, i32_eqz, i32_or, i32_wrap_i64, i64, i64_add, i64_eq, i64_load, i64_ne, i64_store, little_endian}
 
