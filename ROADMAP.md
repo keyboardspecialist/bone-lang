@@ -82,6 +82,9 @@ address that). Open:
 - The interpreter still moves values the checker marked as moves (`local_use`
   and its validator); under value semantics both can go.
 - `bone run` accepts at most 256 arguments.
+- The embedded compiler gets resolved package paths through an extra
+  `Configuration` parameter (2026-12-20); replace it with a real host
+  operation when the host design for tools lands.
 
 ## After v0.1
 
