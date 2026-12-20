@@ -121,10 +121,8 @@ bool bone_program_description_build(const BoneIr *ir, BoneIrCallableId entry,
     BoneProgramDescription *description, const char **reason);
 void bone_program_description_free(BoneProgramDescription *description);
 
-/* The description as `bone build` records it; NULL when memory runs out. */
-uint8_t *bone_program_description_encode(const BoneProgramDescription *description,
-    size_t *length);
-/* Reads a recorded description; NULL on success, else why not (static). */
+/* Reads a description a module records (compiler/description.bone writes
+   it); NULL on success, else why not (static). */
 const char *bone_program_description_decode(const uint8_t *bytes, size_t length,
     BoneProgramDescription *description);
 

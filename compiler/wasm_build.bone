@@ -1,6 +1,7 @@
 module wasm
 
-use load.{load}
+use ir.{Ir, IrFile}
+use load.{Source, load, prelude_path}
 use main.{describe, line_and_column}
 use resolver.resolve
 use typecheck.build_ir
@@ -17,7 +18,10 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// Builds each package directory or file named after `--build`, the first
 /// of arguments, as `bone build` does, or its module of tests after
 /// `--build-tests`, as `bone test` does, and writes the module to out (see
-/// module_file). For each it prints `@@ path built N` with the module's size
+/// module_file). With `--prefix=P` right after the mode, the module names
+/// each file of the program P followed by its path below source, as `bone
+/// build` does when the directory it grants as source is not the working
+/// directory (P is then `/` or `../`). For each it prints `@@ path built N` with the module's size
 /// in bytes; `@@ path rejected N` and N lines saying why, when the compiler
 /// rejects the program; or `@@ path unsupported N` and the N constructs this
 /// back end cannot compile yet, each `file:line:col: what`. Exits with 3 when
@@ -34,7 +38,13 @@ effects {
     error_console.write<errors>,
 }
 {
-    for path in slice(arguments, 1, length(arguments)) {
+    var first = 1
+    var prefix = ""
+    if length(arguments) > 1 && starts_with(arguments[1], "--prefix=") {
+        prefix = slice(arguments[1], byte_length("--prefix="), byte_length(arguments[1]))
+        first = 2
+    }
+    for path in slice(arguments, first, length(arguments)) {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
@@ -59,7 +69,8 @@ effects {
             console.write("@@ " + path + " rejected 1\nthe program does not check\n")
             continue
         }
-        let built = if arguments[0] == "--build-tests" { build_tests(lowered, build.sources) } else { build_module(lowered) }
+        let (named, sources) = prefixed(lowered, build.sources, prefix)
+        let built = if arguments[0] == "--build-tests" { build_tests(named, sources) } else { build_module(named) }
         match built {
             module_(bytes) => {
                 try out.write_bytes(module_file(path), bytes) recover {
@@ -94,4 +105,24 @@ effects {
         }
     }
     return 0
+}
+
+/// The IR and the sources with prefix before the path of each file of the
+/// program, but not the prelude's.
+function prefixed(ir: Ir, sources: List<Source>, prefix: Text) -> (Ir, List<Source>) effects { pure } {
+    if prefix == "" { return (ir, sources) }
+    var named = ir
+    named.source_path = prefix + ir.source_path
+    var files: List<IrFile> = []
+    for file in ir.files {
+        files += [if file.path == prelude_path() { file } else { IrFile { path = prefix + file.path, start = file.start, end = file.end } }]
+    }
+    named.files = files
+    var read: List<Source> = []
+    for source in sources {
+        var renamed = source
+        if source.path != prelude_path() { renamed.path = prefix + source.path }
+        read += [renamed]
+    }
+    return (named, read)
 }

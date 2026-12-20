@@ -25,7 +25,9 @@ cmake --build build
 ctest --test-dir build -LE slow -j 8
 ```
 
-The Wasm backend needs Binaryen and Wasmtime; see
+The Wasm backend needs only Wasmtime (the build bootstraps the compiler in
+Bone from `seed/compiler.wasm`; update the seed with `scripts/update-seed.sh`,
+in a commit of its own); see
 [docs/wasm-toolchain.md](docs/wasm-toolchain.md). Run the whole fast suite in
 both the default and the Wasm-enabled build before committing.
 

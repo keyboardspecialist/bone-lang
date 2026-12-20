@@ -1,7 +1,12 @@
 # Wasm backend
 
 This is the design of the Bone → WebAssembly backend behind `bone build` and
-`bone run --wasm`.
+`bone run --wasm`. It was first written in C (`src/wasm_emit*.c`, with
+Binaryen); since the bootstrap (docs/design/bone-wasm-backend.md, stage 6)
+it is the compiler in Bone, `compiler/wasm_emit*.bone`, which ports it
+function by function and writes the binary itself, and the C back end is
+deleted. File names below that point into `src/wasm_emit*.c` name the C
+original of the Bone file of the same name.
 
 ## Principle
 
@@ -11,15 +16,15 @@ interpreter's structure construct by construct. The interpreter defines the
 semantics; the backend is correct when `bone run --wasm` and `bone run` produce
 the same stdout, stderr and exit status for every program. That equivalence is
 checked by the program corpus in `tests/programs/` (`tests/programs/run.py`
-describes the case format; `wasm-unsupported.txt` lists what is still missing).
+describes the case format).
 
-There is no intermediate IR between `BoneIr` and Binaryen. Bone's control flow is
+There is no intermediate IR between `BoneIr` and the module. Bone's control flow is
 structured (`if`, `match`, `while`, `loop`, `break`, `continue`, `return`,
 `fail`, `try`), so it maps directly onto Wasm blocks and loops.
 
 ```text
 source → check → BoneIr ──► interpreter            (bone run, bone test)
-                    └────► src/wasm_emit*.c → Binaryen → module bytes
+                    └────► compiler/wasm_emit*.bone → module bytes
                                                (bone build, bone run --wasm)
 ```
 
@@ -289,7 +294,7 @@ shared value is written.
   more than 16 deep are rejected with `BONE-WASM-001`. One that constructs its
   own type, directly or through others, is rejected by the recursion check
   (`BONE-CONTRACT-006`), in both back ends. No corpus case is rejected by the
-  backend (`tests/programs/wasm-unsupported.txt` is empty).
+  backend.
 - A map key whose type nests map keys of its own type (a key holding a map
   keyed by such values) is compared, hashed and rendered with one walk per
   level of that nesting, on the Wasm stack. Nesting through anything else takes no
@@ -1033,6 +1038,10 @@ compares them with `bone run`'s expected output.
 
 ## Optimization
 
+There is none since the bootstrap: the compiler in Bone refuses `-O` until
+there is an optimizer (docs/design/bone-wasm-backend.md, section 10, item
+1). What follows describes the C back end's `-O`, as a record.
+
 The emitted code is deliberately naive: every checked operation calls a small
 runtime routine, every value is an `i64`, locals are never reused. With `-O`
 the validated module goes through Binaryen's standard pipeline, is validated
@@ -1070,27 +1079,27 @@ under both modes.
 
 ## Commands
 
-- `bone build [-O] <file.bone|package-directory> -o <out.wasm>` writes the
+- `bone build <file.bone|package-directory> -o <out.wasm>` checks the
+  program with the front end, then the compiler `bone` embeds writes the
   module, followed by its description (see Module interface).
 - `bone run <out.wasm> …` runs such a module from its description alone: no
-  source, no front end and no Binaryen. A module whose description has a
+  source, no front end and no compiler. A module whose description has a
   version other than 1, 2 or 3 is refused.
-- `bone run --wasm [-O] …` builds the same module in memory and runs it the
+- `bone run --wasm …` builds the same module in memory and runs it the
   same way; it accepts the same arguments as `bone run`. A construct the
-  backend does not support yet is a compile-time `BONE-WASM-001` diagnostic.
-- `bone test --wasm [-O] …` runs authored tests through the backend: one module
+  backend does not support yet is reported as such, and the build fails.
+- `bone test --wasm …` runs authored tests through the backend: one module
   exports every test (as `test:<callable id>`, since labels are free text),
-  is compiled and instantiated once, and each test is called in turn on that
-  instance with the output `bone test` would print. Tests stay independent
-  because every exported call resets the module's state.
-  When a test is false, the interpreter evaluates it again to name the false
-  conjunct and the operands of a false comparison, so the module needs no
-  value printer; if the interpreter does not find it false, the report says
-  so.
+  in the order of the tests, is compiled and instantiated once, and each
+  test is called in turn on that instance with the output `bone test` would
+  print. Tests stay independent because every exported call resets the
+  module's state. When a test is false, the module leaves in the exported
+  global `bone_test_explanation` a `Text` naming the false conjunct and the
+  operands of a false comparison (compiler/wasm_emit_tests.bone), which the
+  host prints.
 
-`-O` optimizes the module (see Optimization). With `bone run` or `bone test` it
-requires `--wasm`; elsewhere it is an unknown option.
+`-O` is refused: there is no optimizer (see Optimization).
 
 The backend is available when the compiler is built with
-`BONE_ENABLE_WASM_BACKEND=ON` (Binaryen builds the module, Wasmtime executes it;
-see [wasm-toolchain.md](wasm-toolchain.md)).
+`BONE_ENABLE_WASM_BACKEND=ON` (the compiler in Bone builds the module,
+Wasmtime executes it; see [wasm-toolchain.md](wasm-toolchain.md)).

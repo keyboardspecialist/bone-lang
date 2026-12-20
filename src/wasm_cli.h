@@ -10,12 +10,13 @@
 
 /*
  * Command-line front of the Wasm backend: `bone build` and the pieces `bone run
- * --wasm` substitutes for the interpreter. The run functions fill the same
- * BoneInterpreterResult the interpreter would, so main.c renders outcomes of
- * both back ends with the same code.
+ * --wasm` and `bone test --wasm` substitute for the interpreter. The compiler
+ * module `bone` embeds builds every module (embedded_compiler.h). The run
+ * functions fill the same BoneInterpreterResult the interpreter would, so
+ * main.c renders outcomes of both back ends with the same code.
  */
 
-/* A program compiled for `bone run --wasm`. */
+/* A program compiled for `bone run --wasm`, or its tests for `bone test --wasm`. */
 typedef struct BoneWasmCliProgram BoneWasmCliProgram;
 
 /*
@@ -25,36 +26,35 @@ typedef struct BoneWasmCliProgram BoneWasmCliProgram;
 bool bone_wasm_cli_enabled(const char *command);
 
 /*
- * `bone build [-O] <file.bone|package-directory> -o <out.wasm>`; returns the
- * exit status. call_depth_limit is the limit a host gets unless it sets its
- * own.
+ * `bone build <file.bone|package-directory> -o <out.wasm>`; returns the exit
+ * status. `-O` names an optimizer, and there is none yet: it is refused.
  */
-int bone_wasm_cli_build(int argc, char **argv, size_t call_depth_limit);
+int bone_wasm_cli_build(int argc, char **argv);
 
 /*
- * Compiles the validated program's entry point into the module `bone build`
- * would write, and opens that module as `bone run` opens a built one, so `bone
- * run --wasm` exercises exactly what a built module does. call_depth_limit
- * becomes the module's built-in limit, and optimize runs Binaryen's optimizer
- * (`-O`). On failure the diagnostics have been rendered (human on stderr,
- * JSON on stdout) and false is returned.
+ * Builds the program at path, which the front end has checked, into the
+ * module `bone build` would write, and opens that module as `bone run` opens
+ * a built one, so `bone run --wasm` exercises exactly what a built module
+ * does. On failure says why on stderr and returns false.
  */
-bool bone_wasm_cli_compile(
-    const BoneValidatedIr *validated,
-    bool json,
-    size_t call_depth_limit,
-    bool optimize,
-    BoneWasmCliProgram **program
-);
-/* As bone_wasm_cli_compile, for every authored test of the program instead. */
-bool bone_wasm_cli_compile_tests(
-    const BoneValidatedIr *validated,
-    bool json,
-    size_t call_depth_limit,
-    bool optimize,
-    BoneWasmCliProgram **program
-);
+bool bone_wasm_cli_compile(const char *path, BoneWasmCliProgram **program);
+/*
+ * As bone_wasm_cli_compile, the module of the program's tests: one export
+ * per test, in the order of the tests. call_depth_limit is the limit a test
+ * gets when its request sets none.
+ */
+bool bone_wasm_cli_compile_tests(const char *path, size_t call_depth_limit,
+    BoneWasmCliProgram **program);
+/* The number of tests in a module of tests. */
+size_t bone_wasm_cli_test_count(const BoneWasmCliProgram *program);
 void bone_wasm_cli_program_free(BoneWasmCliProgram *program);
+
+/*
+ * Writes Wasmtime's compilation of the compiler module at module to output,
+ * for the engine `bone` runs the compiler on; returns the exit status. For
+ * the build of `bone` (src/serialize_compiler.c).
+ */
+int bone_wasm_cli_serialize_compiler(const char *module, const char *output);
 
 /* Whether `bone run` should treat path as a built module: it ends in ".wasm". */
 bool bone_wasm_cli_is_module(const char *path);
@@ -109,16 +109,21 @@ BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(
 );
 
 /*
- * Counterpart of bone_validated_ir_interpret for one test callable; only the
- * request's limits are read. The module is instantiated by the first test run
- * and reused, so every run of a program must have the same limits.
+ * Counterpart of bone_validated_ir_interpret for the test at this position
+ * of a module of tests, whose source begins at offset; only the request's
+ * limits are read. The module is instantiated by the first test run and
+ * reused, so every run of a program must have the same limits. When the
+ * test is false, explanation, if not NULL, receives the module's explanation
+ * of it (bone_test_explanation), with conjunct 0, or is left as it is when
+ * there is none.
  */
 bool bone_wasm_cli_run_test(
     BoneWasmCliProgram *program,
-    const BoneValidatedIr *validated,
-    size_t callable,
+    size_t test,
+    size_t offset,
     const BoneInterpreterRequest *request,
-    BoneInterpreterResult *result
+    BoneInterpreterResult *result,
+    BoneInterpreterExplanation *explanation
 );
 
 #endif

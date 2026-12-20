@@ -3,7 +3,7 @@
 
     run.py --bone build/bone [--runs 5] [--only NAME] [--mode MODE]
 
-Each program, and examples/lexer on a 4 MB input, runs with `bone run`, `bone run --wasm` and `bone run --wasm -O`.
+Each program, and examples/lexer on a 4 MB input, runs with `bone run` and `bone run --wasm`.
 For each the median wall time of the runs and the largest peak resident
 memory are printed, as `/usr/bin/time` reports it (`-l` on macOS, `-v` on
 Linux). A run that fails or times out prints its error instead. These are run
@@ -37,7 +37,7 @@ BENCHMARKS = [
     ("lexer", [LEXER_SOURCE, str((4 << 20) // len(LEXER_SOURCE.encode()) + 1)]),
 ]
 
-MODES = [("interpreter", []), ("wasm", ["--wasm"]), ("wasm -O", ["--wasm", "-O"])]
+MODES = [("interpreter", []), ("wasm", ["--wasm"])]
 
 
 def peak_bytes(stderr):

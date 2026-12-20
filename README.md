@@ -130,7 +130,8 @@ cmake --build build
 ctest --test-dir build -LE slow -j 8
 ```
 
-The Wasm backend is optional and needs Binaryen and Wasmtime; see
+The Wasm backend is optional and needs only Wasmtime; the build bootstraps
+the compiler in Bone from `seed/compiler.wasm` and embeds it in `bone`; see
 [docs/wasm-toolchain.md](docs/wasm-toolchain.md).
 
 ## Use
@@ -163,7 +164,6 @@ With the Wasm backend enabled (here in `build-wasm`):
 ./build-wasm/bone build examples/game_of_life -o life.wasm   # write a Wasm module
 ./build-wasm/bone run life.wasm                              # run the module as built (it carries no source)
 ./build-wasm/bone run --wasm examples/game_of_life           # compile and run it
-./build-wasm/bone run --wasm -O examples/game_of_life        # the same, optimized by Binaryen
 ./build-wasm/bone test --wasm examples/expense_policy        # authored tests in Wasm
 ```
 

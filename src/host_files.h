@@ -32,6 +32,30 @@ void bone_host_files_free(BoneHostFiles *files);
 bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *capability,
     const char *path, const char **reason);
 
+/*
+ * As bone_host_files_open_root, but the directories on the way to a path may
+ * be symbolic links, which are followed: for a root the host grants itself,
+ * such as the sources `bone build` reads, not for one a program is given.
+ */
+bool bone_host_files_open_followed_root(BoneHostFiles *files, uint64_t handle,
+    const char *capability, const char *path, const char **reason);
+
+/*
+ * An in-memory directory as the root with this handle, as host/bone.mjs
+ * grants a Map: count files, each a path (as valid_path requires, not "")
+ * and its bytes, which must outlive files. The directories on the way to a
+ * file are there too. What a program writes there stays in memory; read it
+ * with bone_host_files_memory_file.
+ */
+bool bone_host_files_memory_root(BoneHostFiles *files, uint64_t handle, const char *capability,
+    const char *const *paths, const uint8_t *const *contents, const size_t *lengths,
+    size_t count, const char **reason);
+
+/* The file at path in the in-memory root with this handle: false when there
+   is none. The bytes last until the next operation writes it. */
+bool bone_host_files_memory_file(const BoneHostFiles *files, uint64_t handle, const char *path,
+    const uint8_t **bytes, size_t *length);
+
 /* What the handle was given as, a root or a minted capability, or NULL when
    the host gave no such handle. */
 const char *bone_host_files_capability(const BoneHostFiles *files, uint64_t handle);

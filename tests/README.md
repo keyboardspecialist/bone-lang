@@ -37,23 +37,33 @@ corpus and the Bone-program scripts), slow tests after 1800 s. `ctest -N -L <lab
 
 ## Wasm backend tests
 
-The Wasm backend is optional and needs Binaryen 129 and Wasmtime 49.0.1.
-`scripts/fetch-wasm-deps.sh` downloads the pinned release archives (SHA-256
+The Wasm backend is optional and needs only Wasmtime 49.0.1's C API.
+`scripts/fetch-wasm-deps.sh` downloads the pinned release archive (SHA-256
 checked) into `.deps/wasm` and prints the configure arguments:
 
 ```sh
 scripts/fetch-wasm-deps.sh
 cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DBONE_ENABLE_WASM_BACKEND=ON \
-  -DBONE_BINARYEN_ROOT="$PWD/.deps/wasm/binaryen-129" \
   -DBONE_WASMTIME_ROOT="$PWD/.deps/wasm/wasmtime-49.0.1"
 cmake --build build-wasm
-ctest --test-dir build-wasm -j 8
+ctest --test-dir build-wasm -LE slow -j 8
 ```
+
+The build bootstraps the compiler in Bone (`compiler/README.md`, stage 6):
+`bone_bootstrap` runs `seed/compiler.wasm` on `compiler/` to build A
+(`build-wasm/bootstrap/a.wasm`), A builds B (`b.wasm`), and `bone` embeds B,
+which builds every module. `bootstrap_fixed_point` builds `compiler/` with
+`bone build` (B builds C) and requires C = B byte for byte;
+`bootstrap_seed` requires A = seed when `seed/source.sha256` is the digest
+of the current sources (`scripts/source-digest.sh`), and is skipped
+otherwise. After a change to `compiler/` or the prelude that the seed must
+know, `scripts/update-seed.sh build-wasm/bone` updates the seed, to be
+committed on its own.
 
 A Wasm build has no `slow` tests: the scripts that run Bone programs build
 them once and run the modules. `wasm_backend_config_rejections` checks that configuring with a
-missing dependency root or a wrong Binaryen or Wasmtime version fails.
+missing Wasmtime root or a wrong Wasmtime version fails.
 
 ## Program corpus
 
@@ -65,21 +75,18 @@ library only) drives it, running cases in parallel:
 
 ```sh
 python3 tests/programs/run.py --bone build/bone              # check `bone run`
-python3 tests/programs/run.py --bone build-wasm/bone --wasm  # and `bone run --wasm`
-python3 tests/programs/run.py --bone build-wasm/bone --wasm-optimized  # and `bone run --wasm -O`
+python3 tests/programs/run.py --bone build-wasm/bone --wasm  # and `bone run --wasm`, `bone test --wasm`
 python3 tests/programs/run.py --bone build/bone --update     # re-record expectations
 python3 tests/programs/run.py --bone build/bone arith_add    # selected cases
 ```
 
-With `--wasm` every run is also executed through the Wasm backend and must
-match the interpreter byte for byte. `wasm-unsupported.txt` lists the cases
-the backend cannot compile yet; each must be rejected with `BONE-WASM-001`, and
-a listed case that starts working fails the run until it is removed, so the
-list only shrinks. CTest runs the corpus as `programs_interpreter` (label
-`cli`) in a build without the Wasm backend. A Wasm build runs `programs_wasm`
-(labels `cli wasm`) instead, since it checks every interpreter run as well,
-and compares both `bone run --wasm` and `bone run --wasm -O` (with `bone test`
-likewise) with it (`--wasm --wasm-optimized`). Each
+With `--wasm` every run is also executed through the Wasm backend, each
+program built once by the compiler `bone` embeds, and must match the
+interpreter byte for byte; a `test` run's explanation of a false test comes
+from the module of tests. CTest runs the corpus as `programs_interpreter`
+(label `cli`) in a build without the Wasm backend. A Wasm build runs
+`programs_wasm` (labels `cli wasm`) instead, since it checks every
+interpreter run against the expected outputs as well. Each
 uses one worker per logical core (`BONE_TEST_JOBS`) and tells CTest so through
 the test's `PROCESSORS` property, so `ctest -j` does not oversubscribe the
 machine.
@@ -112,8 +119,8 @@ resolver and type checker with the C compiler's diagnostics and with the
 references and types `bone inspect` lists, on the corpus and altered copies
 (`tests/compiler_checks.py`, with the rules of each comparison in
 `tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). Both run
-the module the fixture test `compiler_module` builds with `bone build -O`
-(labels `cli wasm`), and exist only in a Wasm build: the compiler is never
+B, the compiler module the build bootstraps (labels `cli wasm`), and exist
+only in a Wasm build: the compiler is never
 run in the interpreter, which takes minutes a run. `compiler_tests` runs
 the package's own tests.
 

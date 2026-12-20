@@ -11,10 +11,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The default, macOS and sanitizer jobs run the fast suite (`ctest -LE slow`),
-# which without the Wasm backend leaves out the compiler/ comparisons that run
-# in the interpreter (`compiler_front_end`, `compiler_checks`). The Wasm job
-# runs every test in the Wasm build, where nothing is `slow`.
+# Every job runs the fast suite (`ctest -LE slow`). Without the Wasm backend
+# it leaves out what runs Bone programs many times in the interpreter; the
+# Wasm jobs run the compiler/ comparisons on B, the compiler bone embeds.
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -50,10 +49,27 @@ jobs:
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build -LE slow --output-on-failure -j 2
 
-  # The Wasm backend links the pinned Binaryen 129 and Wasmtime 49.0.1 release
-  # archives. This runs on macOS because the Linux Binaryen release archive
-  # ships only a static C++ library, which the C-only build cannot link yet.
-  wasm:
+  # The Wasm build needs only Wasmtime's C API release archive: bone_bootstrap
+  # runs seed/compiler.wasm on compiler/ to build A, A builds B, and bone
+  # embeds B. The bootstrap checks come first: the fixed point (B builds C,
+  # B = C) and the seed reproducing itself (A = seed when seed/source.sha256
+  # matches the sources; skipped otherwise).
+  wasm-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
+      - run: >
+          cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_WASM_BACKEND=ON
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
+      - run: cmake --build build-wasm --parallel 2
+      - run: ctest --test-dir build-wasm -R '^bootstrap_' --output-on-failure
+      - run: ctest --test-dir build-wasm -LE slow -E '^bootstrap_' --output-on-failure -j 2
+
+  wasm-macos:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -63,10 +79,10 @@ jobs:
       - run: >
           cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug
           -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_WASM_BACKEND=ON
-          "-DBONE_BINARYEN_ROOT=$RUNNER_TEMP/wasm-deps/binaryen-129"
           "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build-wasm --parallel 3
-      - run: ctest --test-dir build-wasm --output-on-failure -j 3
+      - run: ctest --test-dir build-wasm -R '^bootstrap_' --output-on-failure
+      - run: ctest --test-dir build-wasm -LE slow -E '^bootstrap_' --output-on-failure -j 3
 
   fuzz-smoke:
     runs-on: ubuntu-latest

@@ -6,12 +6,37 @@
 #include <stdint.h>
 
 /*
- * Runs a module produced by bone_wasm_emit in Wasmtime: instantiates it with
+ * Runs a module the Bone compiler built in Wasmtime: instantiates it with
  * the given host functions, calls one exported entry, and reports the value
  * it returned or the Bone failure it published before trapping (see
  * "Failures" in docs/wasm-backend.md). Values cross this interface in the
  * module's own representation, one int64_t each.
  */
+
+/* Names the module exports besides its entry points. */
+#define BONE_WASM_EXPORT_MEMORY "memory"
+#define BONE_WASM_EXPORT_ALLOC "bone_alloc"
+#define BONE_WASM_EXPORT_FAILURE_CODE "bone_failure_code"
+#define BONE_WASM_EXPORT_FAILURE_SPAN_START "bone_failure_span_start"
+#define BONE_WASM_EXPORT_FAILURE_SPAN_END "bone_failure_span_end"
+#define BONE_WASM_EXPORT_FAILURE_MESSAGE "bone_failure_message"
+/* Mutable i64: a host may set the call-depth limit before calling an entry. */
+#define BONE_WASM_EXPORT_CALL_DEPTH_LIMIT "bone_call_depth_limit"
+/* In a module of tests: the Text explaining the last false test, or 0. */
+#define BONE_WASM_EXPORT_TEST_EXPLANATION "bone_test_explanation"
+
+/* Module name of every import. */
+#define BONE_WASM_IMPORT_MODULE "bone"
+/*
+ * The import an entry point with data parameters calls, once per data
+ * parameter and after the heap is reset, with the parameter's position: the
+ * host returns the argument's value, allocated through bone_alloc.
+ */
+#define BONE_WASM_IMPORT_ARGUMENT "bone:argument"
+/* The host's capability operations: `<Capability>.<operation>`. */
+#define BONE_WASM_IMPORT_CONSOLE_WRITE "Console.write"
+#define BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE "ErrorConsole.write"
+#define BONE_WASM_IMPORT_CONFIGURATION_READ "Configuration.read"
 
 /* Access to the guest during one host-function call. */
 typedef struct BoneWasmHostCall BoneWasmHostCall;
@@ -39,6 +64,13 @@ typedef struct {
 typedef struct {
     const uint8_t *bytes;
     size_t length;
+    /*
+     * Optional: Wasmtime's compilation of bytes, as bone_wasm_host_serialize
+     * wrote it with the same stack_bytes and fuel metering, which is used
+     * instead of compiling bytes unless the engine refuses it.
+     */
+    const uint8_t *serialized;
+    size_t serialized_length;
     /* Export to call. */
     const char *entry;
     const int64_t *arguments;
@@ -95,6 +127,15 @@ typedef struct {
     char error[256];
 } BoneWasmHostOutcome;
 
+/*
+ * Wasmtime's compilation of the request's module for the engine a request
+ * with the same stack_bytes and fuel metering runs it on, to give as its
+ * serialized compilation. On failure fills outcome with BONE_WASM_HOST_ERROR
+ * and returns false; the bytes are the caller's to free.
+ */
+bool bone_wasm_host_serialize(const BoneWasmHostRequest *request, uint8_t **bytes,
+    size_t *length, BoneWasmHostOutcome *outcome);
+
 /* Always fills outcome; returns false when the status is BONE_WASM_HOST_ERROR. */
 bool bone_wasm_host_run(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
 void bone_wasm_host_outcome_free(BoneWasmHostOutcome *outcome);
@@ -117,6 +158,12 @@ bool bone_wasm_host_open(const BoneWasmHostRequest *request,
 bool bone_wasm_host_call(BoneWasmHostInstance *instance,
     const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
 void bone_wasm_host_close(BoneWasmHostInstance *instance);
+
+/* The value of an exported global of type i64; false when there is none. */
+bool bone_wasm_host_global(BoneWasmHostInstance *instance, const char *name, int64_t *value);
+/* The instance's linear memory, between calls; NULL when it has none. */
+bool bone_wasm_host_instance_memory(BoneWasmHostInstance *instance, const uint8_t **data,
+    size_t *size);
 
 /* Guest linear memory; the view is invalidated by bone_wasm_host_alloc. */
 bool bone_wasm_host_memory(BoneWasmHostCall *call, uint8_t **data, size_t *size);

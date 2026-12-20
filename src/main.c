@@ -38,9 +38,9 @@ static void bone_print_usage(FILE *stream) {
         "       bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.bone|package-directory> <patch-file|->\n"
         "       bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       bone merge-file <base.bone> <ours.bone> <theirs.bone> [<path-label>]\n"
-        "       bone test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] <file.bone|package-directory>\n"
-        "       bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
-        "       bone build [-O] <file.bone|package-directory> -o <out.wasm>\n"
+        "       bone test [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] <file.bone|package-directory>\n"
+        "       bone run [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
+        "       bone build <file.bone|package-directory> -o <out.wasm>\n"
         "       bone fmt [--check|--stdout] <file.bone|package-directory>\n"
         "       bone --version\n",
         stream
@@ -804,8 +804,6 @@ typedef struct {
     bool json;
     /* Execute through the Wasm backend instead of the interpreter. */
     bool wasm;
-    /* With wasm: optimize the module (`-O`). */
-    bool optimize;
     /* The program arguments, bound to the entry point's data parameters. */
     const char **arguments;
     size_t argument_count;
@@ -1323,9 +1321,8 @@ static int bone_run_program(const char *path, bool json, BoneRunHost *host,
     if (host->wasm) {
         bone_host_registry_free(registry);
         BoneWasmCliProgram *program = NULL;
-        bool compiled = bone_wasm_cli_compile(validated, json, limits->max_depth,
-            host->optimize, &program);
         bone_validated_ir_free(validated);
+        bool compiled = bone_wasm_cli_compile(path, &program);
         return compiled ? bone_run_module(program, json, host, limits) : 1;
     }
     size_t parameter_count = entrypoint.parameter_count;
@@ -1386,7 +1383,7 @@ static int bone_run_path(const char *path, bool json, BoneRunHost *host,
 }
 
 static int bone_test_path(const char *path, bool json, const BoneRunLimits *limits,
-    bool wasm, bool optimize) {
+    bool wasm) {
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
         if (json) bone_render_cli_error(stdout, "infrastructure",
@@ -1429,14 +1426,28 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
             "validated compilation result is unavailable");
     }
     BoneWasmCliProgram *wasm_program = NULL;
-    if (wasm && !bone_wasm_cli_compile_tests(validated, json, limits->max_depth, optimize,
-            &wasm_program)) {
+    if (wasm && !bone_wasm_cli_compile_tests(path, limits->max_depth, &wasm_program)) {
         bone_validated_ir_free(validated);
         return 1;
+    }
+    /* The module exports the package's tests in their order. */
+    size_t test_count = 0;
+    for (size_t id = 0; wasm && id < bone_validated_ir_definition_count(validated); ++id) {
+        BoneValidatedDefinitionView test;
+        if (bone_validated_ir_definition_at(validated, id, &test)
+            && test.kind == BONE_VALIDATED_DEFINITION_TEST && !test.in_dependency) ++test_count;
+    }
+    if (wasm && test_count != bone_wasm_cli_test_count(wasm_program)) {
+        bone_wasm_cli_program_free(wasm_program);
+        bone_validated_ir_free(validated);
+        return bone_cli_infrastructure_failure(path, json,
+            "the module of tests does not hold the package's tests");
     }
 
     size_t total = 0;
     size_t passed = 0;
+    /* The position of the next test among the module's tests. */
+    size_t tested = 0;
     if (json) fputs("{\"schema\":\"bone.test-results\",\"version\":1,\"tests\":[", stdout);
     size_t definition_count = bone_validated_ir_definition_count(validated);
     for (size_t id = 0; id < definition_count; ++id) {
@@ -1453,27 +1464,20 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
             .test_entry = true,
         };
         bone_run_apply_limits(&request, limits);
+        /* Why a false test is false: the first conjunct that is, as the
+           interpreter or the module of tests finds it. */
+        BoneInterpreterExplanation explanation = {.conjunct = BONE_IR_NONE};
+        request.explain = &explanation;
         BoneInterpreterResult result;
         bool executed = wasm
-            ? bone_wasm_cli_run_test(wasm_program, validated, test.callable, &request, &result)
+            ? bone_wasm_cli_run_test(wasm_program, tested, test.span.start, &request, &result,
+                &explanation)
             : bone_validated_ir_interpret(validated, &request, &result);
+        ++tested;
         bool truth = executed && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
             && result.value.as.boolean;
         const char *status = truth ? "passed" : executed ? "false" : "runtime_error";
-        /* Why a false test is false: the interpreter evaluates it again,
-           which gives the same result since a test receives no capabilities. */
-        BoneInterpreterExplanation explanation = {.conjunct = BONE_IR_NONE};
-        bool again_false = false;
-        if (executed && !truth) {
-            BoneInterpreterRequest again = request;
-            again.explain = &explanation;
-            BoneInterpreterResult second;
-            again_false = bone_validated_ir_interpret(validated, &again, &second)
-                && second.value.kind == BONE_INTERPRETER_VALUE_BOOL
-                && !second.value.as.boolean;
-            bone_interpreter_result_free(&second);
-        }
-        bool explained = again_false && explanation.conjunct != BONE_IR_NONE;
+        bool explained = executed && !truth && explanation.conjunct != BONE_IR_NONE;
         const char *source_path = bone_validated_ir_path_at(validated, test.span);
         if (source_path == NULL || test.name == NULL) {
             bone_interpreter_explanation_free(&explanation);
@@ -1529,9 +1533,6 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
                         explanation.left == NULL ? "?" : explanation.left,
                         explanation.right == NULL ? "?" : explanation.right);
                 }
-            } else if (executed && !truth && !again_false) {
-                fputs(": evaluated to false, but not when evaluated again in the interpreter",
-                    stdout);
             } else if (executed && !truth) fputs(": evaluated to false", stdout);
             else if (!executed) printf(": runtime at %s:%zu:%zu: %s",
                 result.diagnostic.file, result.diagnostic.line,
@@ -1556,9 +1557,8 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
 
 typedef struct {
     bool testing;
-    /* For `bone test`: execute through the Wasm backend, optimized with `-O`. */
+    /* For `bone test`: execute through the Wasm backend. */
     bool wasm;
-    bool optimize;
     const char *path;
     bool json;
     BoneRunHost *host;
@@ -1569,7 +1569,7 @@ typedef struct {
 static void *bone_run_task_main(void *opaque) {
     BoneRunTask *task = opaque;
     task->result = task->testing
-        ? bone_test_path(task->path, task->json, task->limits, task->wasm, task->optimize)
+        ? bone_test_path(task->path, task->json, task->limits, task->wasm)
         : bone_run_path(task->path, task->json, task->host, task->limits);
     return NULL;
 }
@@ -1928,7 +1928,6 @@ static int bone_main(int argc, char **argv) {
     if (strcmp(argv[1], "run") == 0) {
         bool json = false;
         bool wasm = false;
-        bool optimize = false;
         bool arguments_started = false;
         const char *path = NULL;
         const char *arguments[BONE_RUN_INPUT_LIMIT];
@@ -1968,7 +1967,9 @@ static int bone_main(int argc, char **argv) {
             } else if (strcmp(current, "--wasm") == 0) {
                 wasm = true;
             } else if (strcmp(current, "-O") == 0) {
-                optimize = true;
+                /* It names an optimizer, and there is none yet. */
+                fputs("bone: -O: there is no optimizer yet\n", stderr);
+                return 2;
             } else if (strncmp(current, "--config=", 9) == 0) {
                 const char *entry = current + 9;
                 const char *equal = strchr(entry, '=');
@@ -2030,15 +2031,10 @@ static int bone_main(int argc, char **argv) {
             bone_print_usage(stderr);
             return 2;
         }
-        if (optimize && !wasm) {
-            fputs("bone: -O requires --wasm\n", stderr);
-            return 2;
-        }
         if (wasm && !bone_wasm_cli_enabled("run --wasm")) return 1;
         BoneRunHost host = {
             .json = json,
             .wasm = wasm,
-            .optimize = optimize,
             .arguments = arguments,
             .argument_count = argument_count,
             .configuration = configuration,
@@ -2213,7 +2209,6 @@ static int bone_main(int argc, char **argv) {
 
     bool json = false;
     bool wasm = false;
-    bool optimize = false;
     const char *path = NULL;
     BoneRunLimits limits = bone_run_default_limits();
     for (int index = 2; index < argc; ++index) {
@@ -2223,7 +2218,8 @@ static int bone_main(int argc, char **argv) {
         if (testing && strcmp(argv[index], "--wasm") == 0) {
             wasm = true;
         } else if (testing && strcmp(argv[index], "-O") == 0) {
-            optimize = true;
+            fputs("bone: -O: there is no optimizer yet\n", stderr);
+            return 2;
         } else if (strcmp(argv[index], "--diagnostic-format=json") == 0) {
             json = true;
         } else if (strcmp(argv[index], "--diagnostic-format=human") == 0) {
@@ -2244,13 +2240,9 @@ static int bone_main(int argc, char **argv) {
         return 2;
     }
     if (testing) {
-        if (optimize && !wasm) {
-            fputs("bone: -O requires --wasm\n", stderr);
-            return 2;
-        }
         if (wasm && !bone_wasm_cli_enabled("test --wasm")) return 1;
         BoneRunTask task = {
-            .testing = true, .wasm = wasm, .optimize = optimize, .path = path, .json = json,
+            .testing = true, .wasm = wasm, .path = path, .json = json,
             .limits = &limits,
         };
         return bone_run_task_execute(&task);
@@ -2260,7 +2252,7 @@ static int bone_main(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "build") == 0) {
-        return bone_wasm_cli_build(argc, argv, BONE_RUN_DEFAULT_MAX_DEPTH);
+        return bone_wasm_cli_build(argc, argv);
     }
     int result = bone_main(argc, argv);
     bool output_failed = fflush(stdout) == EOF || ferror(stdout) != 0;
