@@ -1,0 +1,44 @@
+module programs.record_update_generic_wrapped
+
+// A record update on a distinct or refined type over an instance of a
+// generic record keeps the fields it does not name, typed by the record's
+// own type arguments.
+
+record Tagged<T> {
+    item: T,
+    note: Text,
+    count: Int64,
+}
+
+record Pair<L, R> {
+    left: L,
+    right: R,
+}
+
+type Named = distinct Tagged<Text>
+type Counted = refined Tagged<Text> where self.count >= 0
+type Flipped<A, B> = distinct Pair<B, A>
+
+function bumped(named: Named) -> Named effects { pure } {
+    return named with { count = named.value.count + 1 }
+}
+
+function moved(flipped: Flipped<Text, Int64>) -> Flipped<Text, Int64> effects { pure } {
+    return flipped with { left = flipped.value.left * 2 }
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    let first = Named(Tagged { item = "kept " + "item", note = "kept " + "note", count = 1 })
+    let second = bumped(first)
+    let third = Counted(Tagged { item = "counted " + "item", note = "n", count = 0 })
+    let fourth = third with { count = 5 }
+    let fifth = Flipped<Text, Int64>(Pair { left = 21, right = "right " + "text" })
+    let sixth = moved(fifth)
+    console.write(first.value.item + ", " + first.value.note + ", " + to_text(first.value.count) + "\n")
+    console.write(second.value.item + ", " + second.value.note + ", " + to_text(second.value.count) + "\n")
+    console.write(third.value.item + ", " + to_text(third.value.count) + "; " + fourth.value.item + ", " + to_text(fourth.value.count) + "\n")
+    console.write(to_text(fifth.value.left) + ", " + fifth.value.right + "; " + to_text(sixth.value.left) + ", " + sixth.value.right + "\n")
+    return 0
+}
