@@ -3768,7 +3768,7 @@ trait           := "trait" NAME "{" (member effects contract*)* "}"
 implementation  := "implementation" NAME "for" type
                    "{" (member effects contract* measure? block)* "}"
 capability      := "capability" NAME (":" NAME)? ("from" NAME ":" "capability" NAME)?
-                   "{" (member effects contract* (measure? block)?)* "}"
+                   "{" (member authority? effects contract* (measure? block)?)* "}"
                                          (all operations have a block, or none)
 
 function        := signature authority? effects? contract* measure? block
@@ -3781,7 +3781,7 @@ fn_param        := NAME (":" NAME)? | "effects" NAME
 param_list      := param ("," param)* ","?
 param           := NAME ":" mode? type
 mode            := "borrow" | "inout"
-authority       := "authority" "{" "result" "derives_from" NAME "}"
+authority       := "authority" "{" "result" "derives_from" (NAME | "Self") "}"
 effects         := "effects" "{" effect* "}"
 effect          := "pure" | "panic" | "diverge" | NAME
                  | "fails" "<" type ">"
