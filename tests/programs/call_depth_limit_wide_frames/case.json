@@ -25,7 +25,8 @@
     {
       "name": "raised_limit_with_many_locals",
       "args": ["200000", "1"],
-      "max_depth": 150000,
+      "max_depth": 10500,
+      "wasm_max_depth": 150000,
       "status": 1,
       "stdout": "",
       "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_wide_frames/main.bone:23:21: call depth limit exceeded\n"

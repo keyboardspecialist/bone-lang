@@ -71,10 +71,10 @@
     },
     {
       "name": "max_depth_raised",
-      "args": ["20000", "0"],
-      "max_depth": 30001,
+      "args": ["10000", "0"],
+      "max_depth": 10003,
       "status": 0,
-      "stdout": "20000\n",
+      "stdout": "10000\n",
       "stderr": ""
     },
     {

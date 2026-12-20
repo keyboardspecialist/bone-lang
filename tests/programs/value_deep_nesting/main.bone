@@ -15,9 +15,13 @@ enum Problem {
     deep(chain: Chain),
 }
 
-function build(depth: Int64) -> Chain effects { pure } decreases { depth } {
-    if depth == 0 { return Chain.end }
-    return Chain.link(depth, build(depth - 1))
+/// Built by a loop, so the runs need no call depth to match the value's.
+function build(depth: Int64) -> Chain effects { pure } {
+    var chain = Chain.end
+    for level in 1 .. depth + 1 {
+        chain = Chain.link(level, chain)
+    }
+    return chain
 }
 
 function top(chain: Chain) -> Int64 effects { pure } {
