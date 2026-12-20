@@ -31,6 +31,9 @@ case.json:
                                       entry point's data parameters
           "json": false,              pass --diagnostic-format=json
           "max_depth": 128,           --max-depth=N
+          "wasm_max_depth": 150000,   --max-depth=N in the Wasm modes instead, for a
+                                      run that fails at the limit either way: the
+                                      interpreter takes far more memory per call
           "max_steps": 1000,          --max-steps=N
           "max_memory": 64,           --max-memory=N (MiB)
           "wasm_max_memory": 256,     --max-memory=N in the Wasm modes only, for a
@@ -189,7 +192,9 @@ def command(bone, case, run, mode, module=None, directories=()):
         argv += WASM_MODES.get(mode, [])
     if run.get("json"):
         argv.append("--diagnostic-format=json")
-    if "max_depth" in run:
+    if mode in WASM_MODES and "wasm_max_depth" in run:
+        argv.append(f"--max-depth={run['wasm_max_depth']}")
+    elif "max_depth" in run:
         argv.append(f"--max-depth={run['max_depth']}")
     if "max_steps" in run:
         argv.append(f"--max-steps={run['max_steps']}")
