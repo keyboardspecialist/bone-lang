@@ -1,6 +1,7 @@
 # Design: retiring the C front end and the interpreter
 
-Status: draft for the owner's decision. Nothing depends on it yet. It plans
+Status: decided by the owner on 2026-12-20, with every recommendation of
+section 8 accepted, the language freeze from stage 1 to stage 6 included. It plans
 stage 7 of [bone-wasm-backend.md](bone-wasm-backend.md) (section 9) under
 section 10, items 5 and 6: the C front end and the interpreter are deleted,
 `check`, `fmt` and `inspect` run on the embedded compiler, and what only the
@@ -585,7 +586,7 @@ build now).
 - **`--evidence` and behavior lines** for as long as the probes take, if
   question 1 is answered "do not wait".
 
-## 8. Open questions
+## 8. Open questions (decided on 2026-12-20: every recommendation accepted)
 
 1. **Does the deletion wait for the probes?** Recommended: no. Stage 6
    deletes C once `contracts`, `show`, `diff`, `patch` and `merge` work

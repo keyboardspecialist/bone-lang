@@ -31,11 +31,10 @@ built in both back ends with programs in `tests/programs`.
    every corpus file (`tests/compiler_front_end.py`). Every check the C
    front end reports is ported, and the IR is built in Bone; both agree with
    C on the whole corpus (stages in `compiler/README.md`).
-3. **A back end in Bone** ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md)):
-   bootstrapped from `seed/compiler.wasm`, embedded in `bone`; the C back end
-   and Binaryen are gone. Next: the C front end and the interpreter go,
-   with `check`, `fmt` and `inspect` on the embedded compiler (section 10,
-   item 6).
+3. **One compiler, in Bone:** bootstrapped from `seed/compiler.wasm` and
+   embedded in `bone`. Now the C front end and the interpreter go, in the
+   stages of [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md)
+   (decided 2026-12-20); the language is frozen until stage 6 is done.
 4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
    `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
    system tool on the same inputs. First a host design: streaming standard
