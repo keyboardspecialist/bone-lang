@@ -1,4 +1,2 @@
 failure_rejected_syntax/fail_in_predicate.bone:7:65: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
 failure_rejected_syntax/fail_in_predicate.bone:10:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
-failure_rejected_syntax/fail_in_predicate.bone:11:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
-failure_rejected_syntax/fail_in_predicate.bone:12:55: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail

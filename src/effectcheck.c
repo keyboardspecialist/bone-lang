@@ -188,6 +188,37 @@ static bool bone_effect_span_equal(const BoneSource *source, BoneSpan left, Bone
     }
 }
 
+/* Appends the path at span to text, as compactly as the checker compares it. */
+static void bone_effect_append_path(
+    const BoneSource *source, BoneSpan span, char *text, size_t size, size_t *length
+) {
+    size_t cursor = span.start;
+    for (int byte = bone_effect_path_next_byte(source, span, &cursor); byte >= 0;
+            byte = bone_effect_path_next_byte(source, span, &cursor)) {
+        if (*length + 1 < size) text[(*length)++] = (char)byte;
+    }
+    text[*length] = '\0';
+}
+
+static void bone_effect_append_text(const char *part, char *text, size_t size, size_t *length) {
+    for (; *part != '\0'; ++part) {
+        if (*length + 1 < size) text[(*length)++] = *part;
+    }
+    text[*length] = '\0';
+}
+
+/* An effect as a row writes it: its name, and its authority in angle
+   brackets. */
+static void bone_effect_append_atom(
+    const BoneSource *source, const BoneEffectAtom *atom, char *text, size_t size, size_t *length
+) {
+    bone_effect_append_path(source, atom->name, text, size, length);
+    if (atom->argument_kind == BONE_EFFECT_ATOM_NO_ARGUMENT) return;
+    bone_effect_append_text("<", text, size, length);
+    bone_effect_append_path(source, atom->argument, text, size, length);
+    bone_effect_append_text(">", text, size, length);
+}
+
 static bool bone_effect_span_text_equal(
     const BoneSource *source,
     BoneSpan span,
@@ -965,6 +996,8 @@ static void bone_effect_process_call(BoneEffectChecker *checker, const BoneExpr 
             );
         }
     }
+    char undeclared[16][128];
+    size_t undeclared_count = 0;
     for (size_t index = 0; index < required_count; ++index) {
         BoneEffectAtom instantiated;
         BoneProvenance roots;
@@ -1022,14 +1055,51 @@ static void bone_effect_process_call(BoneEffectChecker *checker, const BoneExpr 
                 }
             }
             if (!found) {
-                bone_effect_error(
-                    checker,
-                    "BONE-EFFECT-002",
-                    call->span,
-                    "call performs an effect not declared by the caller"
-                );
+                char atom[128];
+                size_t atom_length = 0;
+                atom[0] = '\0';
+                bone_effect_append_atom(checker->source, &instantiated, atom, sizeof(atom), &atom_length);
+                bool listed = false;
+                for (size_t at = 0; at < undeclared_count && !listed; ++at) {
+                    listed = strcmp(undeclared[at], atom) == 0;
+                }
+                if (!listed && undeclared_count < sizeof(undeclared) / sizeof(undeclared[0])) {
+                    memcpy(undeclared[undeclared_count++], atom, atom_length + 1);
+                }
             }
         }
+    }
+    if (undeclared_count != 0) {
+        /* One error at the call, naming the effects in the callee's order. */
+        char message[256];
+        size_t length = 0;
+        message[0] = '\0';
+        bone_effect_append_text("call performs ", message, sizeof(message), &length);
+        for (size_t at = 0; at < undeclared_count; ++at) {
+            if (at != 0) {
+                bone_effect_append_text(at + 1 == undeclared_count ? " and " : ", ",
+                    message, sizeof(message), &length);
+            }
+            bone_effect_append_text(undeclared[at], message, sizeof(message), &length);
+        }
+        bone_effect_append_text(", which ", message, sizeof(message), &length);
+        if (checker->current_trait_method != BONE_AST_NONE) {
+            bone_effect_append_path(checker->source,
+                checker->syntax->trait_methods[checker->current_trait_method].name,
+                message, sizeof(message), &length);
+        } else if (checker->current_member != BONE_AST_NONE) {
+            bone_effect_append_path(checker->source,
+                checker->syntax->capability_members[checker->current_member].name,
+                message, sizeof(message), &length);
+        } else if (checker->syntax->items[checker->current_function].is_lambda) {
+            bone_effect_append_text("the lambda", message, sizeof(message), &length);
+        } else {
+            bone_effect_append_path(checker->source,
+                checker->syntax->items[checker->current_function].name,
+                message, sizeof(message), &length);
+        }
+        bone_effect_append_text(" does not declare", message, sizeof(message), &length);
+        bone_effect_error(checker, "BONE-EFFECT-002", call->span, message);
     }
     free(instantiated_arguments.atoms);
     free(instantiated_row.atoms);

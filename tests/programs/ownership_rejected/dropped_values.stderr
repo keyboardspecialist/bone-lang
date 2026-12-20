@@ -1,0 +1,7 @@
+ownership_rejected/dropped_values.bone:20:5: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+ownership_rejected/dropped_values.bone:22:5: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it; did you mean '='?
+ownership_rejected/dropped_values.bone:24:9: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+ownership_rejected/dropped_values.bone:26:9: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+ownership_rejected/dropped_values.bone:29:16: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+ownership_rejected/dropped_values.bone:39:9: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+ownership_rejected/dropped_values.bone:42:5: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it

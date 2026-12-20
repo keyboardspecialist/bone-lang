@@ -1049,7 +1049,8 @@ static void test_mixed_authority_effect_expansion(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 2);
+    /* One error for each call, naming every effect its caller lacks. */
+    CHECK(diagnostic_count(&compilation, "BONE-EFFECT-002") == 1);
     const BoneEffectRow *inferred = &compilation.effects.functions[4];
     BoneParameterId parameter = compilation.syntax.items[4].first_parameter;
     BoneParameterId first = compilation.syntax.parameters[parameter].next;

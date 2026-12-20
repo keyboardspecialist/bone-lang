@@ -1,2 +1,2 @@
 declarations_tests/recovery.bone:2:1: error[BONE-PARSE-021]: test declarations do not accept annotations or modifiers
-declarations_tests/recovery.bone:3:6: error[BONE-PARSE-001]: expected a test label string; found integer
+declarations_tests/recovery.bone:3:6: error[BONE-PARSE-001]: expected a text literal as the test label; found integer

@@ -108,7 +108,7 @@
       "program": "function_value.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/function_value.bone:7:13: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+      "stderr": "map_rejected/function_value.bone:7:13: error[BONE-TYPE-032]: a type argument must be data, but function value is or holds a capability or a function\n"
     },
     {
       "name": "indexing_a_record",

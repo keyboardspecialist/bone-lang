@@ -1,41 +1,39 @@
+effects_rows/rejected.bone:9:50: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller
+effects_rows/rejected.bone:18:72: error[BONE-EFFECT-002]: call performs panic, which cycle_caller does not declare
+effects_rows/rejected.bone:22:61: error[BONE-EFFECT-002]: call performs panic, which helper_caller does not declare
+effects_rows/rejected.bone:26:70: error[BONE-EFFECT-002]: call performs panic, which undeclared_pure_caller does not declare
+effects_rows/rejected.bone:31:63: error[BONE-EFFECT-002]: call performs panic, which forward_observe does not declare
+effects_rows/rejected.bone:39:71: error[BONE-EFFECT-002]: call performs panic and diverge, which union_observe does not declare
+effects_rows/rejected.bone:47:61: error[BONE-EFFECT-002]: call performs panic, which mixed_observe does not declare
 effects_rows/rejected.bone:50:1: error[BONE-EFFECT-001]: pure cannot be combined with other effects
 effects_rows/rejected.bone:51:54: error[BONE-EFFECT-001]: pure cannot have an effect argument
+effects_rows/rejected.bone:53:57: error[BONE-EFFECT-001]: duplicate effect in function row
 effects_rows/rejected.bone:57:59: error[BONE-EFFECT-010]: static authority is unavailable; use a lexical capability parameter
 effects_rows/rejected.bone:58:60: error[BONE-EFFECT-010]: static authority is unavailable; use a lexical capability parameter
 effects_rows/rejected.bone:59:60: error[BONE-EFFECT-010]: static authority is unavailable; use a lexical capability parameter
+effects_rows/rejected.bone:59:82: error[BONE-EFFECT-002]: call performs database.read<Primary>, which database_wrong does not declare
 effects_rows/rejected.bone:60:66: error[BONE-EFFECT-010]: static authority is unavailable; use a lexical capability parameter
 effects_rows/rejected.bone:61:69: error[BONE-EFFECT-010]: static authority is unavailable; use a lexical capability parameter
-effects_rows/rejected.bone:53:57: error[BONE-EFFECT-001]: duplicate effect in function row
-effects_rows/rejected.bone:200:38: error[BONE-EFFECT-011]: an operation cannot have an effect the interface's operation does not declare
-effects_rows/rejected.bone:9:50: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller
-effects_rows/rejected.bone:18:72: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:22:61: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:26:70: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:31:63: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:39:71: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:39:71: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:47:61: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:59:82: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:71:8: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:77:12: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:80:40: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:83:8: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:90:12: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:100:61: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:123:12: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:123:12: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:133:51: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:138:38: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:144:62: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:159:68: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:165:52: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:165:71: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:169:9: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:172:10: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:174:66: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:191:9: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:196:9: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
-effects_rows/rejected.bone:152:16: error[BONE-EFFECT-002]: call performs an effect not declared by the caller
+effects_rows/rejected.bone:71:8: error[BONE-EFFECT-002]: call performs clock.read<actual>, which substitution_wrong does not declare
+effects_rows/rejected.bone:77:12: error[BONE-EFFECT-002]: call performs clock.read<clock>, which missing_pure does not declare
+effects_rows/rejected.bone:80:40: error[BONE-EFFECT-002]: call performs clock.read<clock>, which missing_wrong does not declare
+effects_rows/rejected.bone:83:8: error[BONE-EFFECT-002]: call performs clock.read<clock>, which missing_bound_wrong does not declare
+effects_rows/rejected.bone:90:12: error[BONE-EFFECT-002]: call performs panic, which alias_bad does not declare
+effects_rows/rejected.bone:100:61: error[BONE-EFFECT-002]: call performs panic, which alias_observe does not declare
+effects_rows/rejected.bone:123:12: error[BONE-EFFECT-002]: call performs clock.read<second> and clock.observe<second>, which mixed_omitted does not declare
+effects_rows/rejected.bone:133:51: error[BONE-EFFECT-002]: call performs clock.read<second>, which mixed_wrapped_observe does not declare
+effects_rows/rejected.bone:138:38: error[BONE-EFFECT-002]: call performs panic, which higher_missing does not declare
+effects_rows/rejected.bone:144:62: error[BONE-EFFECT-002]: call performs panic, which higher_observe does not declare
+effects_rows/rejected.bone:152:16: error[BONE-EFFECT-002]: call performs filesystem.read<source>, which read does not declare
+effects_rows/rejected.bone:159:68: error[BONE-EFFECT-002]: call performs panic, which trait_bad does not declare
+effects_rows/rejected.bone:165:52: error[BONE-EFFECT-002]: call performs panic, which loop_bad does not declare
+effects_rows/rejected.bone:165:71: error[BONE-EFFECT-002]: call performs diverge, which loop_bad does not declare
+effects_rows/rejected.bone:169:9: error[BONE-EFFECT-002]: call performs panic, which assign_bad does not declare
+effects_rows/rejected.bone:172:10: error[BONE-EFFECT-002]: call performs panic, which compound_bad does not declare
+effects_rows/rejected.bone:174:66: error[BONE-EFFECT-002]: call performs panic, which tuple_bad does not declare
 effects_rows/rejected.bone:180:10: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
 effects_rows/rejected.bone:182:12: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
 effects_rows/rejected.bone:183:1: error[BONE-CONTRACT-002]: assignment is not allowed in contract or refinement predicates
+effects_rows/rejected.bone:191:9: error[BONE-EFFECT-002]: call performs filesystem.write<target>, which directory_save does not declare
+effects_rows/rejected.bone:196:9: error[BONE-EFFECT-002]: call performs filesystem.write<target>, which directory_save_below does not declare
+effects_rows/rejected.bone:200:38: error[BONE-EFFECT-011]: an operation cannot have an effect the interface's operation does not declare

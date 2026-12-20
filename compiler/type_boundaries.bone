@@ -1,6 +1,6 @@
 module typecheck
 
-use lexer.Diagnostic
+use lexer.{Diagnostic, comes_before}
 use load.{BoundaryItem, BoundaryLine, Manifest}
 use resolved.DeclarationKind
 use syntax.{Span, Type, type_span}
@@ -18,6 +18,31 @@ use types.Ty
 /// by that file's path and bytes, with, for BONE-BOUNDARY-001 and -002, the
 /// manifest line it breaks as a second location: (path, bytes, offset).
 public record Bounded { path: Text, bytes: Bytes, diagnostic: Diagnostic, second: Option<(Text, Bytes, Span)> }
+
+/// The errors of the boundary check, which come in source order of their
+/// files and locations, with those at one location ordered as comes_before
+/// orders them, of those with the same code, location and message only the
+/// first.
+public function boundaries_in_source_order(boundaries: List<Bounded>) -> List<Bounded> effects { pure } {
+    let before = function(first: Bounded, second: Bounded) -> Bool { comes_before(first.diagnostic, second.diagnostic) }
+    var ordered: List<Bounded> = []
+    var group: List<Bounded> = []
+    for bounded in boundaries {
+        if length(group) != 0 && (bounded.path != group[0].path || bounded.diagnostic.start != group[0].diagnostic.start) {
+            ordered += sort_by(group, before)
+            group = []
+        }
+        group += [bounded]
+    }
+    ordered += sort_by(group, before)
+    // Of errors with the same code, location and message, only the first.
+    var kept: List<Bounded> = []
+    for bounded in ordered {
+        let last = length(kept) - 1
+        if last < 0 || kept[last].path != bounded.path || before(kept[last], bounded) { kept += [bounded] }
+    }
+    return kept
+}
 
 /// A source file outside the prelude as boundaries see it: its package,
 /// its module and its path below its package's directory.

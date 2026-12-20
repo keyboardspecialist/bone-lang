@@ -122,16 +122,15 @@ def describe(diagnostic):
 def in_c(verdict):
     """What the C compiler made of a unit up to the end of name resolution,
     from its recorded verdict: ("load", message), ("parse", errors) or
-    ("resolve", errors); and whether it stopped at its limit of 256
-    diagnostics, and so reports only the first."""
+    ("resolve", errors)."""
     data = verdict.data
     if isinstance(data, dict):
-        return ("load", data["message"]), False
+        return ("load", data["message"])
     if any(from_loader(d) for d in data):
-        return ("parse", [describe(d) for d in data]), verdict.limited
+        return ("parse", [describe(d) for d in data])
     if data and all(from_resolver(d) for d in data):
-        return ("resolve", [describe(d) for d in data]), verdict.limited
-    return ("resolve", []), False
+        return ("resolve", [describe(d) for d in data])
+    return ("resolve", [])
 
 
 def in_bone(sections):
@@ -158,18 +157,14 @@ def compare(label, kind, units, bone, c):
     clean = 0
     alike = 0
     for unit in units:
-        expected, limited = c[unit]["resolver"]
+        expected = c[unit]["resolver"]
         sections = bone.get(unit)
         stages[expected[0]] += 1
         if expected[0] == "resolve":
             errors += len(expected[1])
             clean += not expected[1]
         got = in_bone(sections)
-        result = got
-        if limited and result is not None and result[0] != "load":
-            # The C compiler reports the first 256 and stops.
-            result = (result[0], result[1][:len(expected[1])])
-        if result == expected:
+        if got == expected:
             alike += 1
         else:
             failures.append(f"{label} {unit}:\n  C: {expected!r:.2000}\n  Bone: {got!r:.2000}")

@@ -19,7 +19,8 @@
       "name": "break_inside",
       "program": "break_inside.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "quantifier_rejected/break_inside.bone:8:39: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break\n"
     },
     {
       "name": "compound_assignment",
@@ -88,13 +89,15 @@
       "name": "header_missing_in",
       "program": "header_missing_in.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "quantifier_rejected/header_missing_in.bone:6:18: error[BONE-PARSE-001]: expected a newline between statements; found identifier\n"
     },
     {
       "name": "header_pair_without_comma",
       "program": "header_pair_without_comma.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "quantifier_rejected/header_pair_without_comma.bone:5:21: error[BONE-PARSE-001]: expected ',' between tuple pattern elements; found identifier\n"
     },
     {
       "name": "inout_argument_call",
@@ -121,7 +124,8 @@
       "name": "nested_statements",
       "program": "nested_statements.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "quantifier_rejected/nested_statements.bone:9:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return\n"
     },
     {
       "name": "old_of_bound_map_value",
@@ -177,7 +181,7 @@
       "program": "source_is_a_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/source_is_a_function.bone:9:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type function\n"
+      "stderr": "quantifier_rejected/source_is_a_function.bone:9:23: error[BONE-TYPE-037]: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type function value\n"
     },
     {
       "name": "source_is_a_tuple",

@@ -118,7 +118,7 @@
       "program": "to_int_used_as_int.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "text_rejected_operands/to_int_used_as_int.bone:5:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found generic type\n"
+      "stderr": "text_rejected_operands/to_int_used_as_int.bone:5:5: error[BONE-TYPE-004]: return type mismatch: expected Int64, found Option<Int64>\n"
     },
     {
       "name": "to_text_of_text",

@@ -5,6 +5,6 @@ session_recursion_measures/rejected.bone:19:1: error[BONE-CONTRACT-006]: a recur
 session_recursion_measures/rejected.bone:26:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 session_recursion_measures/rejected.bone:34:1: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
 session_recursion_measures/rejected.bone:38:1: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
-session_recursion_measures/rejected.bone:60:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
-session_recursion_measures/rejected.bone:54:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 session_recursion_measures/rejected.bone:43:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/rejected.bone:54:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_recursion_measures/rejected.bone:60:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect

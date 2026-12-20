@@ -1,16 +1,9 @@
 syntax_statements/rejected.bone:4:37: error[BONE-PARSE-001]: expected a record field name; found let
-syntax_statements/rejected.bone:4:53: error[BONE-PARSE-003]: expected a declaration; found }
 syntax_statements/rejected.bone:7:58: error[BONE-PARSE-001]: expected ',' between record fields; found +=
-syntax_statements/rejected.bone:7:65: error[BONE-PARSE-003]: expected a declaration; found return
 syntax_statements/rejected.bone:11:1: error[BONE-PARSE-001]: a var binding must be initialized; found identifier
-syntax_statements/rejected.bone:11:7: error[BONE-PARSE-011]: expected an expression; found =
 syntax_statements/rejected.bone:15:39: error[BONE-PARSE-001]: a var binding must be initialized; found }
-syntax_statements/rejected.bone:15:39: error[BONE-PARSE-011]: expected an expression; found }
 syntax_statements/rejected.bone:19:38: error[BONE-PARSE-001]: a var binding must be initialized; found }
-syntax_statements/rejected.bone:19:38: error[BONE-PARSE-011]: expected an expression; found }
 syntax_statements/rejected.bone:22:28: error[BONE-PARSE-001]: 'break' is only valid inside a loop; found break
-syntax_statements/rejected.bone:22:34: error[BONE-PARSE-001]: 'break' must be the final statement in its block; found continue
-syntax_statements/rejected.bone:22:34: error[BONE-PARSE-001]: 'continue' is only valid inside a loop; found continue
 syntax_statements/rejected.bone:23:41: error[BONE-PARSE-001]: 'break' must be the final statement in its block; found integer
 syntax_statements/rejected.bone:24:45: error[BONE-PARSE-001]: 'continue' must be the final statement in its block; found let
 syntax_statements/rejected.bone:25:56: error[BONE-PARSE-001]: expected a block; found }
@@ -31,9 +24,5 @@ syntax_statements/rejected.bone:55:48: error[BONE-PARSE-001]: expected a newline
 syntax_statements/rejected.bone:58:34: error[BONE-PARSE-011]: expected an expression; found ,
 syntax_statements/rejected.bone:61:32: error[BONE-PARSE-011]: expected an expression; found ..
 syntax_statements/rejected.bone:64:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
-syntax_statements/rejected.bone:64:43: error[BONE-PARSE-001]: expected a block; found identifier
 syntax_statements/rejected.bone:67:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
-syntax_statements/rejected.bone:67:44: error[BONE-PARSE-001]: expected a block; found identifier
 syntax_statements/rejected.bone:70:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
-syntax_statements/rejected.bone:70:41: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found integer
-syntax_statements/rejected.bone:70:41: error[BONE-PARSE-001]: expected a block; found integer

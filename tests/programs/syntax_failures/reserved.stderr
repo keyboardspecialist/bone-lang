@@ -2,43 +2,24 @@ syntax_failures/reserved.bone:4:10: error[BONE-PARSE-001]: expected a function n
 syntax_failures/reserved.bone:7:12: error[BONE-PARSE-001]: expected a parameter name; found fail
 syntax_failures/reserved.bone:10:12: error[BONE-PARSE-001]: expected a name; found fail
 syntax_failures/reserved.bone:13:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fail
-syntax_failures/reserved.bone:13:29: error[BONE-PARSE-001]: expected '=' after binding name; found fail
-syntax_failures/reserved.bone:13:29: error[BONE-PARSE-011]: expected an expression; found fail
-syntax_failures/reserved.bone:13:34: error[BONE-PARSE-011]: expected an expression; found =
 syntax_failures/reserved.bone:17:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fail
-syntax_failures/reserved.bone:17:47: error[BONE-PARSE-011]: expected an expression; found }
 syntax_failures/reserved.bone:20:10: error[BONE-PARSE-001]: expected a function name; found try
 syntax_failures/reserved.bone:23:12: error[BONE-PARSE-001]: expected a parameter name; found try
 syntax_failures/reserved.bone:26:12: error[BONE-PARSE-001]: expected a name; found try
 syntax_failures/reserved.bone:29:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found try
-syntax_failures/reserved.bone:29:29: error[BONE-PARSE-001]: expected '=' after binding name; found try
-syntax_failures/reserved.bone:29:33: error[BONE-PARSE-011]: expected an expression; found =
 syntax_failures/reserved.bone:33:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found try
-syntax_failures/reserved.bone:33:46: error[BONE-PARSE-011]: expected an expression; found }
 syntax_failures/reserved.bone:36:10: error[BONE-PARSE-001]: expected a function name; found recover
 syntax_failures/reserved.bone:39:12: error[BONE-PARSE-001]: expected a parameter name; found recover
 syntax_failures/reserved.bone:42:12: error[BONE-PARSE-001]: expected a name; found recover
 syntax_failures/reserved.bone:45:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found recover
-syntax_failures/reserved.bone:45:29: error[BONE-PARSE-001]: expected '=' after binding name; found recover
-syntax_failures/reserved.bone:45:29: error[BONE-PARSE-011]: expected an expression; found recover
-syntax_failures/reserved.bone:45:37: error[BONE-PARSE-011]: expected an expression; found =
 syntax_failures/reserved.bone:49:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found recover
-syntax_failures/reserved.bone:49:42: error[BONE-PARSE-011]: expected an expression; found recover
 syntax_failures/reserved.bone:52:10: error[BONE-PARSE-001]: expected a function name; found fails
 syntax_failures/reserved.bone:55:12: error[BONE-PARSE-001]: expected a parameter name; found fails
 syntax_failures/reserved.bone:58:12: error[BONE-PARSE-001]: expected a name; found fails
 syntax_failures/reserved.bone:61:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fails
-syntax_failures/reserved.bone:61:29: error[BONE-PARSE-001]: expected '=' after binding name; found fails
-syntax_failures/reserved.bone:61:29: error[BONE-PARSE-011]: expected an expression; found fails
-syntax_failures/reserved.bone:61:35: error[BONE-PARSE-011]: expected an expression; found =
 syntax_failures/reserved.bone:65:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fails
-syntax_failures/reserved.bone:65:42: error[BONE-PARSE-011]: expected an expression; found fails
 syntax_failures/reserved.bone:68:10: error[BONE-PARSE-001]: expected a function name; found when
 syntax_failures/reserved.bone:71:12: error[BONE-PARSE-001]: expected a parameter name; found when
 syntax_failures/reserved.bone:74:12: error[BONE-PARSE-001]: expected a name; found when
 syntax_failures/reserved.bone:77:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found when
-syntax_failures/reserved.bone:77:29: error[BONE-PARSE-001]: expected '=' after binding name; found when
-syntax_failures/reserved.bone:77:29: error[BONE-PARSE-011]: expected an expression; found when
-syntax_failures/reserved.bone:77:34: error[BONE-PARSE-011]: expected an expression; found =
 syntax_failures/reserved.bone:81:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found when
-syntax_failures/reserved.bone:81:42: error[BONE-PARSE-011]: expected an expression; found when

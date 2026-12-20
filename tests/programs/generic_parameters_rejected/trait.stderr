@@ -1,0 +1,2 @@
+generic_parameters_rejected/trait.bone:3:11: error[BONE-PARSE-018]: a trait is not generic; found <
+generic_parameters_rejected/trait.bone:5:1: error[BONE-PARSE-001]: expected a function body; found }

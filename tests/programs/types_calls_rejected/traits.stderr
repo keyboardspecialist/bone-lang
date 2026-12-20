@@ -1,18 +1,18 @@
-types_calls_rejected/traits.bone:62:1: error[BONE-TYPE-023]: implementation target must be an exact closed builtin or nominal type
-types_calls_rejected/traits.bone:28:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
-types_calls_rejected/traits.bone:53:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
 types_calls_rejected/traits.bone:16:12: error[BONE-TYPE-022]: type argument does not satisfy its trait bound
 types_calls_rejected/traits.bone:20:12: error[BONE-TYPE-022]: type argument does not satisfy its trait bound
 types_calls_rejected/traits.bone:24:12: error[BONE-TYPE-022]: type argument does not satisfy its trait bound
-types_calls_rejected/traits.bone:79:22: error[BONE-TYPE-012]: named argument does not match a parameter
+types_calls_rejected/traits.bone:28:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
+types_calls_rejected/traits.bone:44:18: error[BONE-TYPE-021]: trait methods can only be used as immediate dot calls
+types_calls_rejected/traits.bone:53:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
+types_calls_rejected/traits.bone:62:1: error[BONE-TYPE-023]: implementation target must be one concrete type: Int64, Bool, Text, (), or a record, enum, distinct or refined type whose type arguments are concrete
 types_calls_rejected/traits.bone:79:12: error[BONE-TYPE-006]: method call has the wrong number of arguments
-types_calls_rejected/traits.bone:83:32: error[BONE-TYPE-012]: parameter is supplied more than once
+types_calls_rejected/traits.bone:79:22: error[BONE-TYPE-012]: named argument does not match a parameter
 types_calls_rejected/traits.bone:83:12: error[BONE-TYPE-006]: method call has the wrong number of arguments
+types_calls_rejected/traits.bone:83:32: error[BONE-TYPE-012]: parameter is supplied more than once
 types_calls_rejected/traits.bone:87:12: error[BONE-TYPE-006]: method call has the wrong number of arguments
-types_calls_rejected/traits.bone:91:32: error[BONE-TYPE-012]: positional arguments cannot follow named arguments
 types_calls_rejected/traits.bone:91:12: error[BONE-TYPE-006]: method call has the wrong number of arguments
+types_calls_rejected/traits.bone:91:32: error[BONE-TYPE-012]: positional arguments cannot follow named arguments
 types_calls_rejected/traits.bone:95:36: error[BONE-TYPE-030]: named arguments must be written in declaration order
-types_calls_rejected/traits.bone:101:5: error[BONE-TYPE-004]: return type mismatch: expected nominal type, found Int64
+types_calls_rejected/traits.bone:101:5: error[BONE-TYPE-004]: return type mismatch: expected UserId, found Int64
 types_calls_rejected/traits.bone:105:12: error[BONE-TYPE-021]: no trait method candidate for receiver type
 types_calls_rejected/traits.bone:113:17: error[BONE-TYPE-021]: no trait method candidate for receiver type
-types_calls_rejected/traits.bone:44:18: error[BONE-TYPE-021]: trait methods can only be used as immediate dot calls

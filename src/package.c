@@ -870,12 +870,13 @@ static bool bone_package_parse_file(
     BoneSyntaxTree local;
     bone_tokens_init(&tokens);
     bone_syntax_tree_init(&local);
-    /* The file's diagnostics go straight into the package's list, so each is
-       charged against the diagnostic limit once and those reported before a
-       limit stopped parsing are kept; their spans are made package-relative. */
+    /* The file's diagnostics go straight into the package's list, so those
+       reported before a limit stopped parsing are kept; their spans are made
+       package-relative. */
     size_t first_diagnostic = diagnostics->count;
     bool complete = bone_lex(&file->source, &tokens, diagnostics);
     if (complete) complete = bone_parse(&file->source, &tokens, &local, diagnostics);
+    if (complete) bone_parse_first_error_per_region(&file->source, &tokens, diagnostics, first_diagnostic);
     for (size_t index = first_diagnostic; index < diagnostics->count; ++index) {
         diagnostics->items[index].span = bone_relocate_span(
             diagnostics->items[index].span, file->aggregate_start);

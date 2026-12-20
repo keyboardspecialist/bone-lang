@@ -1,2 +1,0 @@
-for_rejected/missing_in.bone:5:11: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found [
-for_rejected/missing_in.bone:5:11: error[BONE-PARSE-001]: expected a block; found [

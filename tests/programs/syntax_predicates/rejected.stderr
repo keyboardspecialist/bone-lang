@@ -6,7 +6,6 @@ syntax_predicates/rejected.bone:20:96: error[BONE-PARSE-022]: this statement is 
 syntax_predicates/rejected.bone:24:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found return
 syntax_predicates/rejected.bone:28:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found return
 syntax_predicates/rejected.bone:32:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
-syntax_predicates/rejected.bone:33:1: error[BONE-PARSE-001]: 'break' must be the final statement in its block; found identifier
 syntax_predicates/rejected.bone:36:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
 syntax_predicates/rejected.bone:40:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found break
 syntax_predicates/rejected.bone:44:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found break
@@ -14,7 +13,6 @@ syntax_predicates/rejected.bone:48:96: error[BONE-PARSE-022]: this statement is 
 syntax_predicates/rejected.bone:52:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found break
 syntax_predicates/rejected.bone:56:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found break
 syntax_predicates/rejected.bone:60:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found continue
-syntax_predicates/rejected.bone:61:1: error[BONE-PARSE-001]: 'continue' must be the final statement in its block; found identifier
 syntax_predicates/rejected.bone:64:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found continue
 syntax_predicates/rejected.bone:68:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found continue
 syntax_predicates/rejected.bone:72:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found continue
@@ -57,4 +55,3 @@ syntax_predicates/rejected.bone:216:96: error[BONE-PARSE-022]: this statement is
 syntax_predicates/rejected.bone:220:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found fail
 syntax_predicates/rejected.bone:224:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found fail
 syntax_predicates/rejected.bone:228:73: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
-syntax_predicates/rejected.bone:229:1: error[BONE-PARSE-001]: 'break' must be the final statement in its block; found identifier

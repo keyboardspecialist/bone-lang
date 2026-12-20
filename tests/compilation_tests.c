@@ -1054,7 +1054,6 @@ static void test_resource_limits(void) {
     CHECK(defaults.source_files != 0);
     CHECK(defaults.tokens != 0);
     CHECK(defaults.arena_entries != 0);
-    CHECK(defaults.diagnostics != 0);
     CHECK(defaults.allocation_bytes != 0);
     CHECK(defaults.allocation_count != 0);
     /* A file at the per-file byte limit must fit the cumulative budgets. */
@@ -1079,9 +1078,6 @@ static void test_resource_limits(void) {
     limits = defaults;
     limits.arena_entries = 1;
     check_resource_limit(limits, source, "compiler arena limit exceeded");
-    limits = defaults;
-    limits.diagnostics = 1;
-    check_resource_limit(limits, "@ @ @", "diagnostic limit exceeded");
     limits = defaults;
     limits.allocation_bytes = 1;
     check_resource_limit(limits, source, "compiler allocation byte limit exceeded");
@@ -1997,7 +1993,7 @@ static void test_capability_interfaces(void) {
         "    let value = handle clock.now<clock> with clock { clock.now(1) }\n"
         "    return value\n"
         "}\n",
-        "BONE-PARSE-001", "");
+        "BONE-PARSE-011", "expected an expression; found with");
 }
 
 /* Implementation methods take the clauses a function takes, except

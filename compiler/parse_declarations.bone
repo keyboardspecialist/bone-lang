@@ -39,8 +39,22 @@ function parse_file(p: inout Parser) -> File effects { pure } {
     var declarations: List<Declaration> = []
     while kind(p) != Kind.eof decreases { length(p.tokens) - p.at } {
         let failed_at = p.at
+        let errors_before = length(p.diagnostics)
         let parsed = declaration(inout p)
-        if p.abandoned {
+        if length(p.diagnostics) > errors_before {
+            // After a syntax error nothing more is reported, and parsing
+            // resumes at the next line where a declaration may begin, at
+            // the error or after it.
+            let first = p.diagnostics[errors_before]
+            p.diagnostics = slice(p.diagnostics, 0, errors_before + 1)
+            p.abandoned = false
+            var next = failed_at + 1
+            while next < length(p.tokens) && (p.tokens[next].start < first.start || !resumes_at(p.source, p.tokens, next))
+            decreases { length(p.tokens) - next } {
+                next += 1
+            }
+            p.at = min(next, length(p.tokens) - 1)
+        } else if p.abandoned {
             p.abandoned = false
             skip_declaration(inout p, failed_at)
         } else {
@@ -122,7 +136,7 @@ function annotation(p: inout Parser) -> Option<Annotation> effects { pure } {
     }
     if !expect(inout p, Kind.left_paren, "expected '(' after annotation name") { return Option.none }
     let argument = current(p)
-    if !expect(inout p, Kind.text, "expected a string annotation argument") { return Option.none }
+    if !expect(inout p, Kind.text, "expected a text literal as the annotation argument") { return Option.none }
     if p.source[argument.start] == 'R' {
         // An identity or intrinsic name is read as written.
         report(inout p, found("BONE-PARSE-001", argument,
@@ -192,7 +206,7 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
                 report(inout p, error_at("BONE-PARSE-021", Span { start, end = test_token.end },
                     "test declarations do not accept annotations or modifiers"))
             }
-            let label = need(inout p, Kind.text, "expected a test label string")
+            let label = need(inout p, Kind.text, "expected a text literal as the test label")
             Item.test_item(span_of(label), expression(inout p, 0, 1))
         }
         _ => {

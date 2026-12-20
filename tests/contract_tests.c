@@ -412,7 +412,8 @@ static void test_contract_type_errors(void) {
         "    Failure.invalid when result == 1, Failure.invalid when old(value) == 1\n"
         "} { return 1 }\n";
     CHECK(compile_source(&compilation, fails_entry_state));
-    CHECK(diagnostic_count(&compilation, "BONE-PARSE-017") == 2);
+    /* One syntax error for the declaration. */
+    CHECK(diagnostic_count(&compilation, "BONE-PARSE-017") == 1);
     CHECK(!has_diagnostic(&compilation, "BONE-CONTRACT-003"));
     free_compilation(&compilation);
     static const char fails_entry_error[] =
@@ -420,7 +421,8 @@ static void test_contract_type_errors(void) {
         "function sample(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { result when value > 1, old(value) when value > 2 } { return 1 }\n";
     CHECK(compile_source(&compilation, fails_entry_error));
-    CHECK(diagnostic_count(&compilation, "BONE-PARSE-017") == 2);
+    /* One syntax error for the declaration. */
+    CHECK(diagnostic_count(&compilation, "BONE-PARSE-017") == 1);
     CHECK(!has_diagnostic(&compilation, "BONE-CONTRACT-003"));
     free_compilation(&compilation);
 

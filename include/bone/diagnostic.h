@@ -42,6 +42,11 @@ bool bone_diagnostics_add(
 /* Gives the diagnostic added last a second location. */
 void bone_diagnostics_set_secondary(BoneDiagnostics *diagnostics, BoneSpan span);
 bool bone_diagnostics_has_errors(const BoneDiagnostics *diagnostics);
+/* Puts the diagnostics in source order: by the start of the primary
+   location, whose offsets list the files in package order, then by code,
+   then by message; the order is otherwise kept. Of diagnostics with the
+   same code, location and message, only the first is kept. */
+void bone_diagnostics_sort(BoneDiagnostics *diagnostics);
 void bone_diagnostics_render_human(
     FILE *stream,
     const BoneSource *source,

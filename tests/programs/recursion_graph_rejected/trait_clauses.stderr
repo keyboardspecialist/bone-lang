@@ -1,0 +1,2 @@
+recursion_graph_rejected/trait_clauses.bone:25:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+recursion_graph_rejected/trait_clauses.bone:28:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts

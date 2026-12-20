@@ -14,7 +14,7 @@ types_collections_rejected/main.bone:55:14: error[BONE-TYPE-036]: this map is in
 types_collections_rejected/main.bone:59:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)
 types_collections_rejected/main.bone:63:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>
 types_collections_rejected/main.bone:67:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
-types_collections_rejected/main.bone:75:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function
+types_collections_rejected/main.bone:75:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
 types_collections_rejected/main.bone:79:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 types_collections_rejected/main.bone:83:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value
 types_collections_rejected/main.bone:87:9: error[BONE-MATCH-004]: a 'for' loop visits every element, so its pattern must match every one; test the element in the body instead
@@ -24,8 +24,8 @@ types_collections_rejected/main.bone:99:24: error[BONE-TYPE-037]: the body of 'a
 types_collections_rejected/main.bone:103:26: error[BONE-TYPE-037]: the body of 'all', 'any' and 'count' is a condition of type Bool
 types_collections_rejected/main.bone:107:24: error[BONE-TYPE-037]: the body of 'sum' is the Int64 value to add for each element
 types_collections_rejected/main.bone:111:14: error[BONE-TYPE-038]: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'
-types_collections_rejected/main.bone:116:23: error[BONE-TYPE-038]: a list or a map has no fields for a pattern to match
 types_collections_rejected/main.bone:116:12: error[BONE-MATCH-001]: match expression is not exhaustive
+types_collections_rejected/main.bone:116:23: error[BONE-TYPE-038]: a list or a map has no fields for a pattern to match
 types_collections_rejected/main.bone:121:9: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
 types_collections_rejected/main.bone:127:9: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
 types_collections_rejected/main.bone:133:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
@@ -33,5 +33,5 @@ types_collections_rejected/main.bone:138:5: error[BONE-TYPE-025]: assignment tar
 types_collections_rejected/main.bone:142:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
 types_collections_rejected/main.bone:147:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
 types_collections_rejected/main.bone:152:38: error[BONE-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
-types_collections_rejected/main.bone:154:36: error[BONE-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function
-types_collections_rejected/main.bone:156:39: error[BONE-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function
+types_collections_rejected/main.bone:154:36: error[BONE-TYPE-032]: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
+types_collections_rejected/main.bone:156:39: error[BONE-TYPE-032]: a type argument must be data, but function() -> Int64 effects { pure } is or holds a capability or a function

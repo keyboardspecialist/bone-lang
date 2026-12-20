@@ -203,12 +203,13 @@ function lower_fail(ir: Ir, e: inout Emitter, b: inout Body, error: IrExpr, span
 
 /// A line of a refined type's predicate that did not hold on a value made
 /// under `try`, when the line names an error: the error, evaluated by the
-/// type's refinement_error unit with `self` the value in local value, is
-/// raised at the line, as a call whose guard held raises it.
-function raise_refined_failure(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, value: Int64, line: Int64, span: Span) -> () effects { pure } {
+/// type's refinement_error unit for the instance's type arguments, with
+/// `self` the value in local value, is raised at the line, as a call whose
+/// guard held raises it.
+function raise_refined_failure(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, arguments: List<Int64>, value: Int64, line: Int64, span: Span) -> () effects { pure } {
     read_local(inout b, value)
     constant(inout b, line)
-    call(inout b.code, refinement_error_function(ir, inout e, definition))
+    call(inout b.code, refinement_error_function(ir, inout e, definition, arguments))
     drop(inout b.code)
     leave_call_failed(inout e, inout b, span)
 }

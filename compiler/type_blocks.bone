@@ -18,7 +18,7 @@ use syntax.{
     pattern_span,
     type_span,
 }
-use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
 // Blocks and statements, `match`, `try … recover`, patterns, contracts,
 // and the settling of failure once every body is checked.
@@ -96,7 +96,7 @@ effects { pure }
                 report(inout c, c_span(c, condition), "BONE-TYPE-003", "require condition must have type Bool")
             }
             if !(fallback is never | error) {
-                report(inout c, else_block.span, "BONE-TYPE-002", "require fallback must have type Never")
+                report(inout c, else_block.span, "BONE-TYPE-002", "require fallback must have type never")
             }
             reached(Ty.unit)
         }
@@ -121,7 +121,7 @@ effects { pure }
             }
             if !assignable(inout c, c.expected_return, value_type, Option.some(c_span(c, value))) {
                 report(inout c, span, "BONE-TYPE-004", "return type mismatch: expected "
-                    + kind_name(c.expected_return) + ", found " + kind_name(value_type))
+                    + spell(c, c.expected_return, 0) + ", found " + spell(c, value_type, 0))
             }
             reached(Ty.never)
         }

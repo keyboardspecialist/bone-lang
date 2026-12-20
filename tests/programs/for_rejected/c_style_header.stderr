@@ -1,6 +1,0 @@
-for_rejected/c_style_header.bone:5:10: error[BONE-PARSE-016]: expected a match pattern; found var
-for_rejected/c_style_header.bone:5:14: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
-for_rejected/c_style_header.bone:5:14: error[BONE-PARSE-001]: expected a block; found identifier
-for_rejected/c_style_header.bone:5:19: error[BONE-PARSE-011]: expected an expression; found ,
-for_rejected/c_style_header.bone:5:26: error[BONE-PARSE-011]: expected an expression; found ,
-for_rejected/c_style_header.bone:5:34: error[BONE-PARSE-011]: expected an expression; found )

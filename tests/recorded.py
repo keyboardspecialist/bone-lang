@@ -8,8 +8,7 @@ check --diagnostic-format=json` makes of a unit (compiler_checks.py):
 
     @ UNIT ok                      no errors
     @ UNIT load MESSAGE            the unit does not load
-    @ UNIT errors [limited]        the errors that follow, in order; limited
-                                   when C stopped at its limit of 256
+    @ UNIT errors                  the errors that follow, in order
     [FILE:]LINE:COLUMN: CODE: MESSAGE
       & [FILE:]LINE:COLUMN         a secondary location of the error above
 
@@ -50,12 +49,10 @@ def digest(formatted):
 class Verdict:
     """What C made of a unit: data, the diagnostics of `bone check
     --diagnostic-format=json` reduced to their errors (a list of objects in
-    its schema), or the object of a load error; and whether it stopped at
-    its limit of diagnostics."""
+    its schema), or the object of a load error."""
 
-    def __init__(self, data, limited=False):
+    def __init__(self, data):
         self.data = data
-        self.limited = limited
 
 
 def location(file, line, column, role=None):
@@ -71,7 +68,6 @@ def from_check(output):
     data = json.loads(lines[0])
     if isinstance(data, dict):
         return Verdict({"message": data["message"]})
-    limited = len(lines) > 1 and "diagnostic limit exceeded" in lines[1]
     errors = []
     for diagnostic in data:
         if diagnostic["severity"] != "error":
@@ -85,7 +81,7 @@ def from_check(output):
                  for place in places[1:] if place.get("role") == "secondary"]
         errors.append({"severity": "error", "code": diagnostic["code"], "message": diagnostic["message"],
                        "locations": kept})
-    return Verdict(errors, limited)
+    return Verdict(errors)
 
 
 def directory_of(unit):
@@ -123,7 +119,7 @@ def check_lines(verdicts):
         elif not verdict.data:
             lines.append(f"@ {unit} ok")
         else:
-            lines.append(f"@ {unit} errors" + (" limited" if verdict.limited else ""))
+            lines.append(f"@ {unit} errors")
             for error in verdict.data:
                 first, *rest = error["locations"]
                 lines.append(f"{written(unit, first)}: {error['code']}: {error['message']}")
@@ -145,7 +141,7 @@ def parse_checks(lines):
             if kind == "load":
                 verdicts[unit] = Verdict({"message": rest[0] if rest else ""})
             else:
-                verdicts[unit] = Verdict([], rest == ["limited"])
+                verdicts[unit] = Verdict([])
             current = verdicts[unit]
         elif (secondary := SECONDARY.match(line)) is not None:
             current.data[-1]["locations"].append(placed(unit, *secondary.groups(), "secondary"))

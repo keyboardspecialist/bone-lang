@@ -906,5 +906,6 @@ cleanup:
     bone_formatted_free(&second);
     free(original_edits);
     free(first_edits);
+    bone_diagnostics_sort(diagnostics);
     return success && !diagnostics->allocation_failed;
 }

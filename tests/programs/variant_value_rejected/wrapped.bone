@@ -1,0 +1,24 @@
+module programs.variant_value_rejected.wrapped
+
+// Wrapped in a lambda, the call of a variant is a function value; a variant
+// without a payload is a value of its enum.
+
+enum Shape { circle(radius: Int64), empty }
+
+function apply(build: function(Int64) -> Shape effects { pure }, radius: Int64) -> Shape {
+    return build(radius)
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    let nothing = Shape.empty
+    let built = apply(function(radius: Int64) -> Shape { Shape.circle(radius) }, 5)
+    let first = match built {
+        circle(r) => r
+        empty => 0
+    }
+    return match nothing {
+        circle(r) => r
+        empty => first
+    }
+}

@@ -1910,7 +1910,8 @@ static BoneExprId bone_parser_parenthesized_expression(BoneParser *parser) {
     if (named) {
         name = bone_parser_advance(parser).span;
         bone_parser_advance(parser);
-        bone_parser_error(parser, "BONE-PARSE-024", (BoneToken){.span = name},
+        bone_parser_error(parser, "BONE-PARSE-024",
+                    (BoneToken){.kind = BONE_TOKEN_IDENTIFIER, .span = name},
             "tuple expression elements cannot be named");
     }
     BoneExprId value = bone_parser_nested_expression(parser, 1);
@@ -1948,7 +1949,8 @@ static BoneExprId bone_parser_parenthesized_expression(BoneParser *parser) {
             if (named) {
                 name = bone_parser_advance(parser).span;
                 bone_parser_advance(parser);
-                bone_parser_error(parser, "BONE-PARSE-024", (BoneToken){.span = name},
+                bone_parser_error(parser, "BONE-PARSE-024",
+                    (BoneToken){.kind = BONE_TOKEN_IDENTIFIER, .span = name},
                     "tuple expression elements cannot be named");
             }
             value = bone_parser_nested_expression(parser, 1);
@@ -5057,7 +5059,7 @@ static BoneParsedAnnotation bone_parser_annotation(BoneParser *parser) {
         return (BoneParsedAnnotation){0};
     }
     BoneToken argument = bone_parser_current(parser);
-    if (!bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a string annotation argument")) {
+    if (!bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a text literal as the annotation argument")) {
         return (BoneParsedAnnotation){0};
     }
     if (parser->source->text[argument.span.start] == 'R') {
@@ -5087,6 +5089,78 @@ static bool bone_parser_is_declaration_start(BoneTokenKind kind) {
         || kind == BONE_TOKEN_TEST;
 }
 
+static size_t bone_parse_next_significant(const BoneTokens *tokens, size_t index) {
+    while (index < tokens->count && bone_token_is_trivia(tokens->items[index].kind)) ++index;
+    return index;
+}
+
+bool bone_parse_resumes_at(const BoneSource *source, const BoneTokens *tokens, size_t index) {
+    if (index >= tokens->count) return false;
+    BoneTokenKind kind = tokens->items[index].kind;
+    if (!bone_parser_is_declaration_start(kind)) return false;
+    if (kind == BONE_TOKEN_FUNCTION) {
+        size_t next = bone_parse_next_significant(tokens, index + 1);
+        if (next < tokens->count && tokens->items[next].kind == BONE_TOKEN_LEFT_PAREN) return false;
+    }
+    size_t previous = index;
+    while (previous > 0 && bone_token_is_trivia(tokens->items[previous - 1].kind)) --previous;
+    if (previous == 0) return true;
+    for (size_t at = tokens->items[previous - 1].span.end; at < tokens->items[index].span.start; ++at) {
+        if (source->text[at] == '\n') return true;
+    }
+    return false;
+}
+
+void bone_parse_first_error_per_region(
+    const BoneSource *source,
+    const BoneTokens *tokens,
+    BoneDiagnostics *diagnostics,
+    size_t first
+) {
+    if (diagnostics->count <= first + 1) return;
+    /* The region of an error is the number of lines bone_parse_resumes_at
+       that begin before it, so that an error at the first token of such a
+       line, which the line's declaration did not cause, belongs to what
+       comes before it; each region keeps the first error found in it, a
+       lexical one when there is one, since the lexer runs first. */
+    size_t *starts = malloc((tokens->count + 1) * sizeof(*starts));
+    if (starts == NULL) {
+        diagnostics->allocation_failed = true;
+        return;
+    }
+    size_t start_count = 0;
+    for (size_t token = 0; token < tokens->count; ++token) {
+        if (bone_parse_resumes_at(source, tokens, token)) {
+            starts[start_count++] = tokens->items[token].span.start;
+        }
+    }
+    size_t kept = first;
+    size_t *regions = malloc((diagnostics->count - first) * sizeof(*regions));
+    if (regions == NULL) {
+        free(starts);
+        diagnostics->allocation_failed = true;
+        return;
+    }
+    for (size_t index = first; index < diagnostics->count; ++index) {
+        BoneDiagnostic error = diagnostics->items[index];
+        size_t low = 0;
+        size_t high = start_count;
+        while (low < high) {
+            size_t middle = low + (high - low) / 2;
+            if (starts[middle] < error.span.start) low = middle + 1; else high = middle;
+        }
+        size_t held = first;
+        while (held < kept && regions[held - first] != low) ++held;
+        if (held == kept) {
+            regions[kept - first] = low;
+            diagnostics->items[kept++] = error;
+        }
+    }
+    diagnostics->count = kept;
+    free(regions);
+    free(starts);
+}
+
 static void bone_parser_recover_declaration(BoneParser *parser, size_t failed_at) {
     bone_parser_significant_index(parser);
     if (parser->cursor <= failed_at && bone_parser_kind(parser) != BONE_TOKEN_EOF) {
@@ -5102,6 +5176,7 @@ static void bone_parser_recover_declaration(BoneParser *parser, size_t failed_at
 
 static void bone_parser_declaration(BoneParser *parser) {
     size_t failed_at = bone_parser_significant_index(parser);
+    size_t diagnostics_mark = parser->diagnostics->count;
     size_t parameter_mark = parser->tree->parameter_count;
     size_t type_mark = parser->tree->type_count;
     size_t type_argument_mark = parser->tree->type_argument_count;
@@ -5114,6 +5189,7 @@ static void bone_parser_declaration(BoneParser *parser) {
     size_t trait_method_mark = parser->tree->trait_method_count;
     size_t expression_mark = parser->tree->expression_count;
     size_t statement_mark = parser->tree->statement_count;
+    size_t loop_invariant_mark = parser->tree->loop_invariant_count;
     size_t argument_mark = parser->tree->argument_count;
     size_t pattern_mark = parser->tree->pattern_count;
     size_t pattern_binding_mark = parser->tree->pattern_binding_count;
@@ -5284,7 +5360,7 @@ static void bone_parser_declaration(BoneParser *parser) {
                 "test declarations do not accept annotations or modifiers"
             );
         }
-        if (bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a test label string")) {
+        if (bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a text literal as the test label")) {
             name = label.span;
             body = bone_parser_expression(parser, 1);
             if (body != BONE_AST_NONE) {
@@ -5319,6 +5395,16 @@ static void bone_parser_declaration(BoneParser *parser) {
         intrinsic = (BoneSpan){0};
     }
     parser->intrinsic_declaration = false;
+    /* After a syntax error nothing more is reported, and parsing resumes at
+       the next line where a declaration may begin, at the error or after
+       it. */
+    bool resumes = parser->diagnostics->count > diagnostics_mark;
+    size_t error_at = 0;
+    if (resumes) {
+        parser->diagnostics->count = diagnostics_mark + 1;
+        error_at = parser->diagnostics->items[diagnostics_mark].span.start;
+        parsed = false;
+    }
     if (parsed) {
         whole.start = start;
         bone_parser_add_item(parser, (BoneSyntaxItem){
@@ -5370,13 +5456,24 @@ static void bone_parser_declaration(BoneParser *parser) {
         parser->tree->trait_method_count = trait_method_mark;
         parser->tree->expression_count = expression_mark;
         parser->tree->statement_count = statement_mark;
+        parser->tree->loop_invariant_count = loop_invariant_mark;
         parser->tree->argument_count = argument_mark;
         parser->tree->pattern_count = pattern_mark;
         parser->tree->pattern_binding_count = pattern_binding_mark;
         parser->tree->match_arm_count = match_arm_mark;
         parser->tree->contract_clause_count = contract_clause_mark;
         parser->tree->contract_condition_count = contract_condition_mark;
-        bone_parser_recover_declaration(parser, failed_at);
+        if (resumes) {
+            size_t next = failed_at + 1;
+            while (next < parser->tokens->count
+                && (parser->tokens->items[next].span.start < error_at
+                    || !bone_parse_resumes_at(parser->source, parser->tokens, next))) {
+                ++next;
+            }
+            parser->cursor = next;
+        } else {
+            bone_parser_recover_declaration(parser, failed_at);
+        }
     }
 }
 

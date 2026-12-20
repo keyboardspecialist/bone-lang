@@ -180,5 +180,20 @@ bool bone_parse(
     BoneSyntaxTree *tree,
     BoneDiagnostics *diagnostics
 );
+/* Whether the token at index begins a line on which a top-level declaration
+   may begin: its first token is `public`, `private`, `@`, `record`, `enum`,
+   `type`, `capability`, `trait`, `implementation`, `test`, or `function` not
+   followed by `(`. */
+bool bone_parse_resumes_at(const BoneSource *source, const BoneTokens *tokens, size_t index);
+/* Keeps, of the lexical and syntax errors of one file from first on, in the
+   order they were found, only the first of each region between lines
+   bone_parse_resumes_at; an error at the first token of such a line is in
+   the region before it. */
+void bone_parse_first_error_per_region(
+    const BoneSource *source,
+    const BoneTokens *tokens,
+    BoneDiagnostics *diagnostics,
+    size_t first
+);
 
 #endif

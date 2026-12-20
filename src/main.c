@@ -434,6 +434,7 @@ static int bone_fmt_path(const char *path, bool check, bool to_stdout) {
         return 2;
     }
     if (diagnostics.count != 0) {
+        bone_diagnostics_sort(&diagnostics);
         bone_package_diagnostics_render_human(stderr, &package, &diagnostics);
         bone_diagnostics_free(&diagnostics);
         bone_package_free(&package);

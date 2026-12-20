@@ -24,7 +24,6 @@ void bone_compilation_limits_default(BoneCompilationLimits *limits) {
            allocation bytes per source byte. */
         .tokens = 16000000,
         .arena_entries = 64000000,
-        .diagnostics = 256,
         .allocation_bytes = UINT64_C(4294967296) > SIZE_MAX
             ? SIZE_MAX : (size_t)UINT64_C(4294967296),
         .allocation_count = 16000000,
@@ -97,12 +96,6 @@ bool bone_resource_charge_arena(size_t entries) {
     if (bone_active_budget == NULL) return true;
     return bone_resource_charge(&bone_active_budget->arena_entries, entries,
         bone_active_budget->limits.arena_entries, "compiler arena limit exceeded");
-}
-
-bool bone_resource_charge_diagnostic(void) {
-    if (bone_active_budget == NULL) return true;
-    return bone_resource_charge(&bone_active_budget->diagnostics, 1,
-        bone_active_budget->limits.diagnostics, "diagnostic limit exceeded");
 }
 
 static bool bone_resource_charge_allocation(size_t size) {

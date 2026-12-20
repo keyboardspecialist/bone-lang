@@ -65,7 +65,7 @@ def main():
                 lines = recorded.check_lines(verdicts)
                 again = recorded.parse_checks(lines)
                 for unit, verdict in verdicts.items():
-                    if (again[unit].data, again[unit].limited) != (verdict.data, verdict.limited):
+                    if again[unit].data != verdict.data:
                         raise SystemExit(f"{label}: {unit} does not read back as it was written")
                 store(compiler_checks.recording(label), lines)
         paths = compiler_front_end.corpus()

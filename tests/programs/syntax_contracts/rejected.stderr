@@ -1,36 +1,16 @@
 syntax_contracts/rejected.bone:6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
-syntax_contracts/rejected.bone:7:5: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
-syntax_contracts/rejected.bone:8:15: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
-syntax_contracts/rejected.bone:8:15: error[BONE-PARSE-011]: expected an expression; found when
-syntax_contracts/rejected.bone:8:20: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
-syntax_contracts/rejected.bone:9:10: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found false
-syntax_contracts/rejected.bone:11:1: error[BONE-PARSE-008]: a function has one requires clause; write each condition on its own line in it
 syntax_contracts/rejected.bone:17:1: error[BONE-PARSE-001]: expected a function body; found function
 syntax_contracts/rejected.bone:21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-syntax_contracts/rejected.bone:22:5: error[BONE-PARSE-001]: expected an effects block; found function
+syntax_contracts/rejected.bone:23:1: error[BONE-PARSE-001]: expected a function body; found }
 syntax_contracts/rejected.bone:26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 syntax_contracts/rejected.bone:30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 syntax_contracts/rejected.bone:35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 syntax_contracts/rejected.bone:38:20: error[BONE-PARSE-001]: expected 'function'; found identifier
-syntax_contracts/rejected.bone:38:30: error[BONE-PARSE-001]: expected 'function'; found identifier
-syntax_contracts/rejected.bone:38:34: error[BONE-PARSE-001]: expected 'function'; found (
-syntax_contracts/rejected.bone:38:35: error[BONE-PARSE-001]: expected 'function'; found )
-syntax_contracts/rejected.bone:38:37: error[BONE-PARSE-001]: expected 'function'; found ->
-syntax_contracts/rejected.bone:38:40: error[BONE-PARSE-001]: expected 'function'; found identifier
 syntax_contracts/rejected.bone:40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 syntax_contracts/rejected.bone:43:20: error[BONE-PARSE-001]: expected 'function'; found identifier
-syntax_contracts/rejected.bone:43:30: error[BONE-PARSE-001]: expected 'function'; found identifier
-syntax_contracts/rejected.bone:43:34: error[BONE-PARSE-001]: expected 'function'; found (
-syntax_contracts/rejected.bone:43:35: error[BONE-PARSE-001]: expected 'function'; found )
-syntax_contracts/rejected.bone:43:37: error[BONE-PARSE-001]: expected 'function'; found ->
-syntax_contracts/rejected.bone:43:40: error[BONE-PARSE-001]: expected 'function'; found identifier
 syntax_contracts/rejected.bone:49:17: error[BONE-PARSE-008]: duplicate function clause
 syntax_contracts/rejected.bone:52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
-syntax_contracts/rejected.bone:52:56: error[BONE-PARSE-011]: expected an expression; found when
-syntax_contracts/rejected.bone:52:61: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 syntax_contracts/rejected.bone:55:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
-syntax_contracts/rejected.bone:55:53: error[BONE-PARSE-011]: expected an expression; found =>
-syntax_contracts/rejected.bone:55:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 syntax_contracts/rejected.bone:59:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
 syntax_contracts/rejected.bone:63:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found function
 syntax_contracts/rejected.bone:67:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found type

@@ -1,0 +1,17 @@
+module programs.variant_value_rejected.generic
+
+// An enum variant with a payload is not a value, in a generic enum too.
+
+enum Choice<T> { some(value: T), none }
+
+function apply(build: function(Int64) -> Choice<Int64> effects { pure }) -> Choice<Int64> {
+    return build(7)
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return match apply(Choice<Int64>.some) {
+        some(value) => value
+        none => 0
+    }
+}

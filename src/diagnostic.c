@@ -23,10 +23,6 @@ bool bone_diagnostics_add(
     const char *format,
     ...
 ) {
-    if (!bone_resource_charge_diagnostic()) {
-        diagnostics->allocation_failed = true;
-        return false;
-    }
     if (diagnostics->count == diagnostics->capacity) {
         if (diagnostics->capacity > SIZE_MAX / 2) {
             diagnostics->allocation_failed = true;
@@ -100,4 +96,53 @@ void bone_diagnostics_render_human(
             diagnostic->message
         );
     }
+}
+
+static int bone_diagnostic_compare(const BoneDiagnostic *left, const BoneDiagnostic *right) {
+    if (left->span.start != right->span.start) {
+        return left->span.start < right->span.start ? -1 : 1;
+    }
+    int code = strcmp(left->code, right->code);
+    if (code != 0) return code;
+    return strcmp(left->message, right->message);
+}
+
+void bone_diagnostics_sort(BoneDiagnostics *diagnostics) {
+    size_t count = diagnostics->count;
+    if (count < 2) return;
+    BoneDiagnostic *spare = malloc(count * sizeof(*spare));
+    if (spare == NULL) {
+        diagnostics->allocation_failed = true;
+        return;
+    }
+    /* A bottom-up merge sort, which keeps equal diagnostics in their order. */
+    BoneDiagnostic *from = diagnostics->items;
+    BoneDiagnostic *to = spare;
+    for (size_t width = 1; width < count; width *= 2) {
+        for (size_t low = 0; low < count; low += 2 * width) {
+            size_t middle = low + width < count ? low + width : count;
+            size_t high = middle + width < count ? middle + width : count;
+            size_t left = low;
+            size_t right = middle;
+            size_t at = low;
+            while (left < middle && right < high) {
+                to[at++] = bone_diagnostic_compare(&from[right], &from[left]) < 0
+                    ? from[right++] : from[left++];
+            }
+            while (left < middle) to[at++] = from[left++];
+            while (right < high) to[at++] = from[right++];
+        }
+        BoneDiagnostic *swap = from;
+        from = to;
+        to = swap;
+    }
+    if (from != diagnostics->items) memcpy(diagnostics->items, from, count * sizeof(*from));
+    free(spare);
+    size_t kept = 1;
+    for (size_t index = 1; index < count; ++index) {
+        if (bone_diagnostic_compare(&diagnostics->items[kept - 1], &diagnostics->items[index]) != 0) {
+            diagnostics->items[kept++] = diagnostics->items[index];
+        }
+    }
+    diagnostics->count = kept;
 }

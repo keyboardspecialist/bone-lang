@@ -2,8 +2,6 @@ module accepted.types
 
 public type Identifier = distinct Int64
 
-public record Text {}
-
 public function External() -> Int64 effects { pure } {
     return 1
 }

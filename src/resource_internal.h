@@ -13,7 +13,6 @@ typedef struct {
     size_t directory_entries;
     size_t tokens;
     size_t arena_entries;
-    size_t diagnostics;
     size_t allocation_bytes;
     size_t allocation_count;
     const char *failure;
@@ -27,7 +26,6 @@ bool bone_resource_charge_file(void);
 bool bone_resource_charge_directory(size_t depth);
 bool bone_resource_charge_token(void);
 bool bone_resource_charge_arena(size_t entries);
-bool bone_resource_charge_diagnostic(void);
 
 void *bone_resource_malloc(size_t size);
 void *bone_resource_calloc(size_t count, size_t size);

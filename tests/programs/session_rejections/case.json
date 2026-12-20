@@ -31,7 +31,7 @@
       "program": "effect_error.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "session_rejections/effect_error.bone:4:51: error[BONE-EFFECT-002]: call performs an effect not declared by the caller\n"
+      "stderr": "session_rejections/effect_error.bone:4:51: error[BONE-EFFECT-002]: call performs panic, which bad does not declare\n"
     },
     {
       "name": "ownership_error",

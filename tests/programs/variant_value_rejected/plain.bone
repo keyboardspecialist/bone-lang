@@ -1,0 +1,18 @@
+module programs.variant_value_rejected.plain
+
+// An enum variant with a payload is not a value: it can only be called.
+
+enum Shape { circle(radius: Int64), empty }
+
+function make() -> Shape {
+    let build = Shape.circle
+    return build(2)
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return match make() {
+        circle(r) => r
+        empty => 0
+    }
+}

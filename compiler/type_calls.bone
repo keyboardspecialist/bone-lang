@@ -2,7 +2,7 @@ module typecheck
 
 use resolved.{DeclarationKind, Target}
 use syntax.{Argument, Expr, FieldValue, Mode, Parameter, Span, expr_span}
-use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
 // Calls, constructions, record literals and updates (`bone_type_call` and
 // the functions around it), and what a call can fail with.
@@ -121,7 +121,7 @@ effects { pure }
         let accepts = if declared_definition >= 0 {
             nominal_declaration(actual) == declared_definition
         } else {
-            kind_name(declared) == kind_name(actual) && loosely_equal(declared, actual)
+            kind_code(declared) == kind_code(actual) && loosely_equal(declared, actual)
         }
         if accepts { return other }
     }
@@ -166,8 +166,9 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         if named == declared_type && kind_of(c, named) == DeclarationKind.type_ {
             let explicit = bare(callee) is type_application(_, _, _)
             if parameter_count(c, named) != 0 && !explicit {
+                // BONE-TYPE-016 reports the missing type arguments, once,
+                // after the bodies.
                 argument_types(inout c, arguments)
-                report(inout c, c_span(c, callee), "BONE-TYPE-024", "generic type construction requires explicit type arguments")
                 return Ty.error
             }
             unmarked_arguments(inout c, arguments)
@@ -542,11 +543,11 @@ effects { pure }
         }
         if matched < 0 {
             let _ = plain_type(inout c, argument.value)
-            report(inout c, argument_at(argument), "BONE-TYPE-014", "enum constructor has an unknown payload argument")
+            report(inout c, argument_at(argument), "BONE-TYPE-014", "variant has an unknown payload argument")
         } else if used[matched] {
             let _ = plain_type(inout c, argument.value)
             report(inout c, argument_at(argument), "BONE-TYPE-014",
-                "enum constructor supplies a payload field more than once")
+                "variant payload field is given more than once")
         } else {
             used[matched] = true
             matched_fields += [(argument.value, matched)]
@@ -562,7 +563,7 @@ effects { pure }
                 var conflict = false
                 let _ = infer_argument(inout c, declared, actual, owner, inout inferred, inout conflict)
             } else if !assignable(inout c, expected, actual, Option.some(c_span(c, argument.value))) {
-                report(inout c, c_span(c, argument.value), "BONE-TYPE-014", "enum constructor payload has the wrong type")
+                report(inout c, c_span(c, argument.value), "BONE-TYPE-014", "variant payload has the wrong type")
             }
         }
     }
@@ -572,7 +573,7 @@ effects { pure }
             for (value, field) in matched_fields {
                 let expected = member_template(owner_type, written_in(inout c, source, fields[field].written))
                 if !assignable(inout c, expected, type_at(c, key_of(c, value)), Option.some(c_span(c, value))) {
-                    report(inout c, c_span(c, value), "BONE-TYPE-014", "enum constructor payload has the wrong type")
+                    report(inout c, c_span(c, value), "BONE-TYPE-014", "variant payload has the wrong type")
                 }
             }
         }
@@ -584,7 +585,7 @@ effects { pure }
         })
     }
     if (any flag in used { !flag }) || length(arguments) != field_count {
-        report(inout c, call_at, "BONE-TYPE-014", "enum constructor has the wrong number of payload arguments")
+        report(inout c, call_at, "BONE-TYPE-014", "variant has the wrong number of payload arguments")
     }
     return if owner_type == Ty.unknown { Ty.nominal(owner) } else { owner_type }
 }

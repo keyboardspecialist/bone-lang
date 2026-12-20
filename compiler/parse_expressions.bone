@@ -571,7 +571,7 @@ function skip_tuple_element_name(p: inout Parser) -> () effects { pure } {
     if kind(p) == Kind.identifier && peek(p, 1) == Kind.equal {
         let name = advance(inout p)
         advance(inout p)
-        report(inout p, found("BONE-PARSE-024", name with { kind = Kind.eof },
+        report(inout p, found("BONE-PARSE-024", name,
             "tuple expression elements cannot be named"))
     }
 }

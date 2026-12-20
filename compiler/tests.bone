@@ -81,10 +81,9 @@ test "a source formatted as bone fmt formats it" {
     formatted(source) == "module m\nuse a.b.{Y, x, z}\nfunction f(xs: List<Int64>,\n) -> Bool effects { pure } {\n    let n = [1,\n        2]\n\n    return xs[0] < -n[1] && !(xs == [])\n}\n"
 }
 
-test "a list is not a pattern, and the parse goes on after it" {
+test "a list is not a pattern, and nothing more is reported in its declaration" {
     formatted("module m\nfunction f(xs: List<Int64>) -> Bool effects { pure } { xs is [] }")
-        == "2:62: error[BONE-PARSE-016]: expected a match pattern; found [\n"
-        + "2:63: error[BONE-PARSE-011]: expected an expression; found ]"
+        == "2:62: error[BONE-PARSE-016]: expected a match pattern; found ["
 }
 
 test "a parse error, as the C compiler reports it" {
@@ -92,9 +91,14 @@ test "a parse error, as the C compiler reports it" {
         == "5:1: error[BONE-PARSE-011]: expected an expression; found }"
 }
 
-test "the errors of the lexer come before those of the parser" {
-    formatted("module m\nfunction ( ? {") == "2:12: error[BONE-LEX-001]: invalid source byte 0x3f\n"
-        + "2:10: error[BONE-PARSE-001]: expected a function name; found ("
+test "a declaration reports its first error found, a lexical one before any syntax error" {
+    formatted("module m\nfunction ( ? {") == "2:12: error[BONE-LEX-001]: invalid source byte 0x3f"
+}
+
+test "a NUL byte is an invalid byte in a comment and in a literal as well" {
+    formatted("module m\n// \u{0}\nfunction f() -> Text effects { pure } { \"a\u{0}\u{0}\" }")
+        == "2:4: error[BONE-LEX-001]: invalid source byte 0x00\n"
+        + "3:43: error[BONE-LEX-001]: invalid source byte 0x00"
 }
 
 test "after an error, the parse goes on at the next declaration" {

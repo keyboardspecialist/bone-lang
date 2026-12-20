@@ -1,2 +1,0 @@
-literal_text_raw_rejected/annotation.bone:3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found string
-literal_text_raw_rejected/annotation.bone:3:16: error[BONE-PARSE-003]: expected a declaration; found )

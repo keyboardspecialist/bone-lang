@@ -438,13 +438,20 @@ function collect(r: inout Resolver) -> () effects { pure } {
             }]
             r.trees += [declaration]
             index += 1
+            var duplicate = false
             if kind == DeclarationKind.test_ {
                 let value = text_value(source, name_span)
                 if any (scope, label) in tests { scope == r.scopes[file] && label == value } {
                     report(inout r, file, name_span, "BONE-RESOLVE-001", "duplicate test label in module")
+                    duplicate = true
                 }
                 tests += [(r.scopes[file], value)]
-            } else {
+            } else if kind != DeclarationKind.implementation_ && kind != DeclarationKind.function_
+                && (name == "Int64" || name == "Bool" || name == "Text") {
+                    report(inout r, file, name_span, "BONE-RESOLVE-001",
+                        "Int64, Bool and Text name the primitive types; no type may be declared with one of these names")
+                    duplicate = true
+                } else {
                 for previous in declarations_named(r, name) {
                     let other = r.declarations[previous]
                     if other.kind == DeclarationKind.test_ { continue }
@@ -456,12 +463,16 @@ function collect(r: inout Resolver) -> () effects { pure } {
                         }
                     if r.scopes[other.source] == r.scopes[file] {
                         report(inout r, file, name_span, "BONE-RESOLVE-001", "duplicate declaration in module")
+                        duplicate = true
                         break
                     }
                 }
             }
             if get(r.named, name) is none { r.named[name] = [] }
             r.named[name] += [id]
+            // A repeated name is otherwise not checked: it has no identity
+            // and is not an entry point.
+            if duplicate { continue }
             let tested = kind == DeclarationKind.test_
             if !tested && annotation(source, declaration.annotations, "intrinsic") is some(argument) {
                 let known = if argument.end - argument.start < 2 {
@@ -492,11 +503,11 @@ function collect(r: inout Resolver) -> () effects { pure } {
                     _ => false
                 }
                 if !valid {
+                    // An invalid entry point is not counted.
                     report(inout r, file, declaration.span, "BONE-ENTRY-001",
                         "@entry requires a public nongeneric function with a body and an explicit closed effects clause")
-                }
-                // Only the root package's entry point is the program's.
-                if source.package == 0 {
+                } else if source.package == 0 {
+                    // Only the root package's entry point is the program's.
                     if entries > 0 {
                         report(inout r, file, declaration.span, "BONE-ENTRY-002",
                             "a package may declare at most one @entry function")

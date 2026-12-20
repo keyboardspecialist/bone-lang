@@ -6,7 +6,7 @@
       "program": "box_of_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "function_values_rejected/box_of_function.bone:20:19: error[BONE-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function\n"
+      "stderr": "function_values_rejected/box_of_function.bone:20:19: error[BONE-TYPE-032]: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function\n"
     },
     {
       "name": "called_with_wrong_arity",
@@ -34,14 +34,14 @@
       "program": "generic_argument.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "function_values_rejected/generic_argument.bone:20:16: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+      "stderr": "function_values_rejected/generic_argument.bone:20:16: error[BONE-TYPE-032]: a type argument must be data, but function value is or holds a capability or a function\n"
     },
     {
       "name": "list_of_lambdas",
       "program": "list_of_lambdas.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "function_values_rejected/list_of_lambdas.bone:5:17: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+      "stderr": "function_values_rejected/list_of_lambdas.bone:5:17: error[BONE-TYPE-032]: a type argument must be data, but function value is or holds a capability or a function\n"
     },
     {
       "name": "generic_record_holding_function",
@@ -55,7 +55,7 @@
       "program": "option_of_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "function_values_rejected/option_of_function.bone:20:17: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+      "stderr": "function_values_rejected/option_of_function.bone:20:17: error[BONE-TYPE-032]: a type argument must be data, but function value is or holds a capability or a function\n"
     },
     {
       "name": "ordered",

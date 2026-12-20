@@ -104,6 +104,24 @@ public record Token { kind: Kind, start: Int64, end: Int64 }
 /// and its message, as the C compiler reports them.
 public record Diagnostic { code: Text, start: Int64, end: Int64, message: Text }
 
+/// Whether diagnostic first comes before second in one file: by the offset
+/// it is reported at, then by code, then by message.
+public function comes_before(first: Diagnostic, second: Diagnostic) -> Bool effects { pure } {
+    if first.start != second.start { return first.start < second.start }
+    if first.code != second.code { return first.code < second.code }
+    return first.message < second.message
+}
+
+/// The diagnostics of one file in source order (comes_before), of those
+/// with the same code, offset and message only the first.
+public function in_source_order(diagnostics: List<Diagnostic>) -> List<Diagnostic> effects { pure } {
+    var kept: List<Diagnostic> = []
+    for diagnostic in sort_by(diagnostics, comes_before) {
+        if length(kept) == 0 || comes_before(kept[length(kept) - 1], diagnostic) { kept += [diagnostic] }
+    }
+    return kept
+}
+
 /// The tokens of a source, layout and comments included, and the errors in
 /// it. Lexing goes on after an error, as the C lexer does.
 public record Lexed { tokens: List<Token>, errors: List<Diagnostic> }
@@ -210,7 +228,7 @@ public function kind_name(kind: Kind) -> Text effects { pure } {
         block_comment => "block comment"
         identifier => "identifier"
         integer => "integer"
-        text => "string"
+        text => "text"
         character => "character"
         module_ => "module"
         use_ => "use"
@@ -397,7 +415,8 @@ requires { start >= 0 && start + 2 <= end && end <= length(source) }
     let body_end = if close < 0 { end } else { close }
     while at < body_end decreases { body_end - at } {
         let size = utf8_length(source, at, body_end)
-        if size == 0 { errors += [not_utf8(source, at)] }
+        // One error for a literal, at its first such byte.
+        if size == 0 && length(errors) == 0 { errors += [not_utf8(source, at)] }
         at += max(size, 1)
     }
     if close >= 0 { return errors }
@@ -559,6 +578,15 @@ function token_errors(source: Bytes, token: Token) -> List<Diagnostic> effects {
 requires { token.start >= 0 && token.start < token.end && token.end <= length(source) }
 {
     let Token { kind, start, end } = token
+    // A NUL byte is an error in a literal or a comment as well, and the
+    // only one reported in its token.
+    if kind is text | character | line_comment | block_comment {
+        for at in start .. end {
+            if source[at] == 0 {
+                return [Diagnostic { code = "BONE-LEX-001", start = at, end = at + 1, message = "invalid source byte 0x00" }]
+            }
+        }
+    }
     return match kind {
         invalid => [Diagnostic {
             code = "BONE-LEX-001",
@@ -608,7 +636,7 @@ requires { start >= 0 && start < end && end <= length(source) }
     let terminated = end - start >= 2 && source[end - 1] == '"' && !escaped_quote(source, start, end)
     let (errors, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
     if terminated { return errors }
-    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end, message = "unterminated string literal" }]
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end, message = "unterminated text literal" }]
 }
 
 /// The errors in the character literal from start to end: those in its
@@ -727,7 +755,8 @@ requires { start >= 0 && start <= end && end <= length(source) }
             at = next
         } else {
             let size = utf8_length(source, at, end)
-            if size == 0 { errors += [not_utf8(source, at)] }
+            // One error for a literal, at its first such byte.
+            if size == 0 && !(any error in errors { error.code == "BONE-LEX-007" }) { errors += [not_utf8(source, at)] }
             at += max(size, 1)
         }
         count += 1
