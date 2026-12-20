@@ -1,0 +1,8 @@
+module programs.for_rejected.variant_over_a_map
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    var count = 0
+    for some(x) in [Option.some(a): 2] { count += x }
+    return count
+}
