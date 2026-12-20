@@ -18,3 +18,13 @@ types_calls_rejected/main.bone:113:36: error[BONE-TYPE-030]: named arguments mus
 types_calls_rejected/main.bone:121:33: error[BONE-TYPE-030]: named arguments must be written in declaration order
 types_calls_rejected/main.bone:129:40: error[BONE-TYPE-030]: named arguments must be written in declaration order
 types_calls_rejected/main.bone:133:12: error[BONE-TYPE-006]: function call has the wrong number of arguments
+types_calls_rejected/main.bone:143:34: error[BONE-TYPE-014]: enum constructor payload has the wrong type
+types_calls_rejected/main.bone:147:12: error[BONE-TYPE-014]: enum constructor has the wrong number of payload arguments
+types_calls_rejected/main.bone:151:26: error[BONE-TYPE-014]: enum constructor has an unknown payload argument
+types_calls_rejected/main.bone:151:12: error[BONE-TYPE-014]: enum constructor has the wrong number of payload arguments
+types_calls_rejected/main.bone:155:33: error[BONE-TYPE-014]: positional payload arguments cannot follow named arguments
+types_calls_rejected/main.bone:155:33: error[BONE-TYPE-014]: enum constructor has an unknown payload argument
+types_calls_rejected/main.bone:155:12: error[BONE-TYPE-014]: enum constructor has the wrong number of payload arguments
+types_calls_rejected/main.bone:159:18: error[BONE-TYPE-021]: no trait method candidate for receiver type
+types_calls_rejected/main.bone:163:18: error[BONE-TYPE-014]: enum type has no variant with this name
+types_calls_rejected/main.bone:167:23: error[BONE-TYPE-008]: if branches must produce the same type

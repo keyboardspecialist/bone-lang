@@ -132,3 +132,38 @@ function payload_out_of_order() -> Shape {
 function gap() -> Int64 {
     return target(left = 1, right = true)
 }
+
+enum State {
+    idle,
+    running(speed: Int64),
+    pair(left: Int64, ready: Bool),
+}
+
+function constructor_wrong_type() -> State {
+    return State.running(speed = true)
+}
+
+function constructor_wrong_count() -> State {
+    return State.running()
+}
+
+function constructor_wrong_name() -> State {
+    return State.running(value = 1)
+}
+
+function constructor_mixed() -> State {
+    return State.pair(left = 1, true)
+}
+
+function constructor_on_value(state: State) -> State {
+    return state.running(1)
+}
+
+function constructor_unknown() -> State {
+    return State.missing
+}
+
+function constructor_choice(flag: Bool) -> State {
+    let constructor = if flag { State.running } else { State.pair }
+    return constructor(1)
+}
