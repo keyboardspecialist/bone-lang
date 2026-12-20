@@ -1,0 +1,8 @@
+boundary_wildcard_rejected/src/ui.bone:8:9: error[BONE-BOUNDARY-001]: function ui::dropped holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_wildcard_rejected/bone.package:1:1: note: the line this breaks
+boundary_wildcard_rejected/src/ui.bone:12:10: error[BONE-BOUNDARY-001]: function ui::paired holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_wildcard_rejected/bone.package:1:1: note: the line this breaks
+boundary_wildcard_rejected/src/ui.bone:17:24: error[BONE-BOUNDARY-001]: function ui::emptied holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_wildcard_rejected/bone.package:1:1: note: the line this breaks
+boundary_wildcard_rejected/src/ui.bone:22:18: error[BONE-BOUNDARY-001]: function ui::matched holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_wildcard_rejected/bone.package:1:1: note: the line this breaks

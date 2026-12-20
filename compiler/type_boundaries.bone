@@ -465,8 +465,9 @@ function top_declarations(c: Checker) -> Map<Int64, List<(Int64, Int64, Int64)>>
 
 /// What every declaration outside the prelude holds, each capability once,
 /// where it first holds it, ordered by declaration and capability
-/// (`bone_boundary_collect`): the types of its expressions, its locals,
-/// its results, its operations' and methods' results and its source.
+/// (`bone_boundary_collect`): the types of its expressions, its locals and
+/// the parts of its patterns written `_`, its results, its operations' and
+/// methods' results and its source.
 function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure } {
     let tops = top_declarations(c)
     var holds: List<Hold> = []
@@ -478,6 +479,14 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
         let local = c.resolution.locals[id]
         if local.source == c.prelude || local.owner < 0 { continue }
         holds += holds_of(c, inout b, c.entries[local.owner].owner, c.locals[id], local.span.start)
+    }
+    // The parts of a pattern written `_`, which bind no local.
+    for ((source, start, end), (ty, _, _)) in c.patterns {
+        if source == c.prelude || end != start + 1 || slice(c.build.sources[source].text, start, end) != "_" {
+            continue
+        }
+        if !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _) | self_type(_)) { continue }
+        holds += holds_of(c, inout b, top_at(tops, source, start), ty, start)
     }
     for id in 0 .. length(c.entries) {
         let entry = c.entries[id]

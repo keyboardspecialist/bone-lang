@@ -22,5 +22,5 @@ boundary_holding_rejected/src/ui.bone:47:48: error[BONE-BOUNDARY-001]: function 
 boundary_holding_rejected/bone.package:1:1: note: the line this breaks
 boundary_holding_rejected/src/ui.bone:55:30: error[BONE-BOUNDARY-001]: test ui.forms::"a test holds too" holds capability vault::Key, which bone.package:1 confines to app, vault
 boundary_holding_rejected/bone.package:1:1: note: the line this breaks
-boundary_holding_rejected/src/ui.bone:58:22: error[BONE-BOUNDARY-001]: function ui.forms::in_a_pattern holds capability vault::Key, which bone.package:1 confines to app, vault
+boundary_holding_rejected/src/ui.bone:58:17: error[BONE-BOUNDARY-001]: function ui.forms::in_a_pattern holds capability vault::Key, which bone.package:1 confines to app, vault
 boundary_holding_rejected/bone.package:1:1: note: the line this breaks

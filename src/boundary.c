@@ -313,6 +313,24 @@ static bool bone_boundary_collect(BoneBoundaryChecker *checker, BoneHoldList *ho
         if (!bone_boundary_occurs(checker, holds, hir->locals[local].owner, types->locals[local],
                 hir->locals[local].name)) return false;
     }
+    /* The parts of a pattern written `_`, which bind no local: the
+       declaration whose text holds one holds its type. */
+    for (size_t pattern = 0; types->pattern_types != NULL && pattern < syntax->pattern_count;
+        ++pattern) {
+        const BonePattern *entry = &syntax->patterns[pattern];
+        BoneType type = types->pattern_types[pattern];
+        if (entry->kind != BONE_PATTERN_WILDCARD || entry->has_type
+            || (type.kind != BONE_TYPE_NOMINAL && type.kind != BONE_TYPE_APPLICATION
+                && type.kind != BONE_TYPE_CAPABILITY_OPERATION && type.kind != BONE_TYPE_SELF)) continue;
+        size_t owner = BONE_AST_NONE;
+        for (size_t item = 0; owner == BONE_AST_NONE && item < syntax->item_count; ++item) {
+            const BoneSyntaxItem *candidate = &syntax->items[item];
+            if (!candidate->is_lambda && entry->span.start >= candidate->span.start
+                && entry->span.start < candidate->span.end) owner = item;
+        }
+        if (owner != BONE_AST_NONE
+            && !bone_boundary_occurs(checker, holds, owner, type, entry->span)) return false;
+    }
     for (size_t item = 0; item < syntax->item_count; ++item) {
         const BoneSyntaxItem *entry = &syntax->items[item];
         if (entry->return_type_id != BONE_AST_NONE && entry->kind == BONE_ITEM_FUNCTION
