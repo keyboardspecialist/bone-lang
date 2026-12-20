@@ -1034,6 +1034,36 @@ static bool bone_package_aggregate(
  * Loads the sources of paths, in order, after the files already loaded. The
  * root package's files come first, so they stay contiguous.
  */
+/*
+ * Where the file named file->path is opened, in *opened, or NULL to open it
+ * by that name: a package's files are named under the directory as its path
+ * was written (load_directory), and read under the directory that path
+ * resolves to, after symbolic links, where a `..` after a symbolic link
+ * leads where the operating system takes it, not where its name says. A
+ * lone file is read where its path resolves to, so that a symbolic link
+ * names it as it names a directory. False when memory runs out.
+ */
+static bool bone_package_opened_path(const BonePackage *package, const BonePackageFile *file,
+    char **opened) {
+    *opened = NULL;
+    if (package->package_count == 0) {
+        if (package->is_directory) return true;
+        *opened = realpath(file->path, NULL);
+        return *opened != NULL || errno != ENOMEM;
+    }
+    if (file->package >= package->package_count) return true;
+    const BonePackageUnit *unit = &package->packages[file->package];
+    size_t length = unit->load_directory == NULL ? 0 : strlen(unit->load_directory);
+    if (unit->load_directory == NULL || strncmp(file->path, unit->load_directory, length) != 0
+        || (file->path[length] != '/' && (length == 0 || file->path[length - 1] != '/'))) {
+        return true;
+    }
+    const char *rest = file->path + length;
+    while (*rest == '/') ++rest;
+    *opened = bone_package_join_path(unit->directory, rest);
+    return *opened != NULL;
+}
+
 static bool bone_package_append_sources(
     BonePackage *package,
     BonePathList *paths,
@@ -1067,9 +1097,16 @@ static bool bone_package_append_sources(
         paths->items[index].path = NULL;
         if (file->package == 0) ++package->file_count;
         else ++package->dependency_file_count;
+        char *opened = NULL;
+        if (!bone_package_opened_path(package, file, &opened)) {
+            diagnostics->allocation_failed = true;
+            bone_package_error(error, error_size, "out of memory while loading '%s'", file->path);
+            return false;
+        }
         BoneSourceLoadOutcome source_outcome = bone_source_load_expected(
-            &file->source, file->path, &paths->items[index].identity,
+            &file->source, file->path, opened, &paths->items[index].identity,
             error, error_size);
+        free(opened);
         if (source_outcome != BONE_SOURCE_LOAD_SUCCEEDED) {
             if (source_outcome == BONE_SOURCE_LOAD_RESOURCE_FAILED) {
                 diagnostics->allocation_failed = true;
@@ -1426,20 +1463,31 @@ static char *bone_manifest_read(const char *path, size_t *length, bool *missing)
 
 static size_t bone_package_add_unit(
     BoneDependencyLoader *loader,
+    const char *reached,
     const char *directory,
     const char *manifest,
     size_t line,
     const char *name
 );
 
-/* Loads the packages the manifest of unit, in directory, depends on. */
+/*
+ * Loads the packages the manifest of unit depends on. The manifest is read
+ * in the directory the package's path resolves to and named under the
+ * directory as written (load_directory); a dependency's path is resolved
+ * from the former, as the operating system resolves it, and named from the
+ * latter (bone_package_dependency_path).
+ */
 static bool bone_package_load_manifest(
     BoneDependencyLoader *loader,
-    size_t unit,
-    const char *directory
+    size_t unit
 ) {
+    const char *directory = loader->package->packages[unit].load_directory;
+    char *resolved_manifest = bone_package_join_path(
+        loader->package->packages[unit].directory, BONE_PACKAGE_MANIFEST);
     char *manifest = bone_package_join_path(directory, BONE_PACKAGE_MANIFEST);
-    if (manifest == NULL) {
+    if (manifest == NULL || resolved_manifest == NULL) {
+        free(manifest);
+        free(resolved_manifest);
         loader->allocation_failed = true;
         bone_package_error(loader->error, loader->error_size,
             "out of memory while loading '%s'", directory);
@@ -1447,7 +1495,8 @@ static bool bone_package_load_manifest(
     }
     size_t length = 0;
     bool missing = false;
-    char *text = bone_manifest_read(manifest, &length, &missing);
+    char *text = bone_manifest_read(resolved_manifest, &length, &missing);
+    free(resolved_manifest);
     if (text == NULL) {
         if (!missing && loader->error != NULL && loader->error_size != 0) {
             snprintf(loader->error, loader->error_size, "cannot read '%s'", manifest);
@@ -1513,12 +1562,15 @@ static bool bone_package_load_manifest(
         char *name = malloc(parsed.name_length + 1);
         char *relative = malloc(parsed.path_length + 1);
         char *target = NULL;
+        char *reached = NULL;
         if (name != NULL && relative != NULL) {
             memcpy(name, parsed.name, parsed.name_length);
             name[parsed.name_length] = '\0';
             memcpy(relative, parsed.path, parsed.path_length);
             relative[parsed.path_length] = '\0';
             target = bone_package_dependency_path(directory, relative);
+            reached = relative[0] == '/' ? bone_package_copy_string(relative)
+                : bone_package_join_path(loader->package->packages[unit].directory, relative);
         }
         BonePackageUnit *owner = &loader->package->packages[unit];
         bool duplicate = false;
@@ -1526,7 +1578,7 @@ static bool bone_package_load_manifest(
             duplicate = duplicate || strcmp(owner->dependencies[index].name, name) == 0;
         }
         BonePackageDependency *grown = NULL;
-        if (target == NULL) {
+        if (target == NULL || reached == NULL) {
             loader->allocation_failed = true;
             bone_package_error(loader->error, loader->error_size,
                 "out of memory while loading '%s'", manifest);
@@ -1538,7 +1590,8 @@ static bool bone_package_load_manifest(
             }
             complete = false;
         } else {
-            size_t target_unit = bone_package_add_unit(loader, target, manifest, number, name);
+            size_t target_unit = bone_package_add_unit(loader, reached, target, manifest, number,
+                name);
             owner = &loader->package->packages[unit];
             if (target_unit == SIZE_MAX) {
                 complete = false;
@@ -1562,6 +1615,7 @@ static bool bone_package_load_manifest(
         free(name);
         free(relative);
         free(target);
+        free(reached);
     }
     free(boundary);
     BonePackageUnit *owner = &loader->package->packages[unit];
@@ -1585,7 +1639,8 @@ static bool bone_package_load_manifest(
     return complete;
 }
 
-/* Finds the source files of a dependency in directory, in path order. */
+/* Finds the source files of a dependency in path order: those in the
+   directory its path resolves to, named under directory, as it is written. */
 static bool bone_package_discover_unit(
     BoneDependencyLoader *loader,
     size_t unit,
@@ -1596,8 +1651,9 @@ static bool bone_package_discover_unit(
 ) {
     struct stat status;
     int descriptor = -1;
-    if (lstat(directory, &status) == 0 && S_ISDIR(status.st_mode)) {
-        descriptor = open(directory, bone_package_directory_flags());
+    const char *resolved = loader->package->packages[unit].directory;
+    if (lstat(resolved, &status) == 0 && S_ISDIR(status.st_mode)) {
+        descriptor = open(resolved, bone_package_directory_flags());
     }
     if (descriptor < 0) {
         if (loader->error != NULL && loader->error_size != 0) {
@@ -1629,19 +1685,23 @@ static bool bone_package_discover_unit(
 }
 
 /*
- * Adds the package in directory, unless it is already part of the build, and
- * everything it depends on; its index, or SIZE_MAX after an error. manifest,
- * line and name say where it was named, and are NULL for the root package.
+ * Adds the package at the path reached, named directory, unless it is
+ * already part of the build, and everything it depends on; its index, or
+ * SIZE_MAX after an error. A package is the directory reached resolves to,
+ * after symbolic links (the Packages section of the specification).
+ * manifest, line and name say where it was named, and are NULL for the
+ * root package.
  */
 static size_t bone_package_add_unit(
     BoneDependencyLoader *loader,
+    const char *reached,
     const char *directory,
     const char *manifest,
     size_t line,
     const char *name
 ) {
     BonePackage *package = loader->package;
-    char *canonical = realpath(directory, NULL);
+    char *canonical = realpath(reached, NULL);
     if (canonical == NULL) {
         if (errno == ENOMEM) loader->allocation_failed = true;
         if (loader->error != NULL && loader->error_size != 0 && manifest == NULL) {
@@ -1702,7 +1762,7 @@ static size_t bone_package_add_unit(
             return SIZE_MAX;
         }
     }
-    if (!bone_package_load_manifest(loader, unit, directory)) return SIZE_MAX;
+    if (!bone_package_load_manifest(loader, unit)) return SIZE_MAX;
     package->packages[unit].loading = false;
     return unit;
 }
@@ -1729,7 +1789,7 @@ static bool bone_package_load_dependencies(
         .error = error,
         .error_size = error_size,
     };
-    bool complete = bone_package_add_unit(&loader, root, NULL, 0, NULL) != SIZE_MAX;
+    bool complete = bone_package_add_unit(&loader, root, root, NULL, 0, NULL) != SIZE_MAX;
     if (loader.allocation_failed) diagnostics->allocation_failed = true;
     return complete;
 }
@@ -1818,8 +1878,11 @@ static bool bone_package_load_kind(
     bone_package_free(package);
     bone_package_init(package);
     if (error != NULL && error_size != 0) error[0] = '\0';
+    /* A package's path is followed through symbolic links (Packages). */
     struct stat status;
-    if (lstat(path, &status) != 0) {
+    char *resolved = stat(path, &status) == 0 ? realpath(path, NULL) : NULL;
+    if (resolved == NULL) {
+        if (errno == ENOMEM) diagnostics->allocation_failed = true;
         if (error != NULL && error_size != 0) {
             snprintf(error, error_size, "cannot inspect '%s': %s", path, strerror(errno));
         }
@@ -1830,7 +1893,7 @@ static bool bone_package_load_kind(
     bool complete;
     if (S_ISDIR(status.st_mode)) {
         package->is_directory = true;
-        int descriptor = open(path, bone_package_directory_flags());
+        int descriptor = open(resolved, bone_package_directory_flags());
         if (descriptor < 0) {
             if (error != NULL && error_size != 0) {
                 snprintf(error, error_size, "cannot open directory '%s': %s",
@@ -1869,6 +1932,7 @@ static bool bone_package_load_kind(
         complete = bone_package_load_paths(package, path, &paths, diagnostics, error, error_size);
     }
     bone_path_list_free(&paths);
+    free(resolved);
     return complete;
 }
 

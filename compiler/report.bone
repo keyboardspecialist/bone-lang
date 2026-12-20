@@ -119,10 +119,10 @@ public enum Checked { unloadable(message: Text), rejected(diagnostics: List<Repo
 /// Loads, resolves, checks and lowers the program at path below source as
 /// `bone check` does, its files named by naming.
 public function check_program(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    path: Text, naming: Naming) -> Checked
-effects { filesystem.read<source>, filesystem.read<prelude> }
+    resolution: borrow capability Configuration, path: Text, naming: Naming) -> Checked
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
 {
-    let build = match load(source, prelude, path, naming) {
+    let build = match load(source, prelude, resolution, path, naming) {
         unreadable(message) => { return Checked.unloadable(message) }
         rejected(reads, diagnostics) => { return Checked.rejected(reported_reads(reads, diagnostics, naming.shown)) }
         built(found) => found
@@ -228,10 +228,12 @@ public function json_string(text: Text) -> Text effects { pure } {
 /// declaration(s)` for a file, or `[]` with `--json`. Exits with 3 when a
 /// path is not below the directory, and with 2 when an option is unknown.
 public function check_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+    resolution: borrow capability Configuration, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
+    configuration.read<resolution>,
     console.write<console>,
     error_console.write<errors>,
 }
@@ -246,7 +248,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let lines = match check_program(source, prelude, path, naming) {
+        let lines = match check_program(source, prelude, resolution, path, naming) {
             unloadable(message) => {
                 console.write("@@ " + path + " load 1\n" + message + "\n")
                 continue

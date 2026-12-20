@@ -38,11 +38,12 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// written, with 2 when an option is unknown, and with 4 when the back end
 /// fails itself.
 public function build_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    out: borrow capability Directory, console: borrow capability Console, errors: borrow capability ErrorConsole,
-    arguments: List<Text>) -> Int64
+    resolution: borrow capability Configuration, out: borrow capability Directory, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
+    configuration.read<resolution>,
     filesystem.write<out>,
     console.write<console>,
     error_console.write<errors>,
@@ -59,7 +60,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let (build, lowered) = match check_program(source, prelude, path, naming) {
+        let (build, lowered) = match check_program(source, prelude, resolution, path, naming) {
             unloadable(message) => {
                 console.write(section(path, "load", [message]))
                 continue

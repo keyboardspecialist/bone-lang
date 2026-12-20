@@ -1,19 +1,19 @@
 @ compiler errors
-check.bone:53:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-check.bone:162:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-check.bone:192:43: BONE-TYPE-002: invalid operand types for binary operator
-check.bone:202:8: BONE-TYPE-002: invalid operand types for binary operator
-check.bone:204:39: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-check.bone:204:55: BONE-TYPE-002: invalid operand types for binary operator
-check.bone:222:30: BONE-TYPE-005: function argument type does not match parameter type
-check.bone:222:55: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-check.bone:243:31: BONE-TYPE-002: invalid operand types for binary operator
-check.bone:244:54: BONE-TYPE-005: function argument type does not match parameter type
-check.bone:244:79: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-check.bone:262:44: BONE-TYPE-005: function argument type does not match parameter type
-check.bone:262:44: BONE-TYPE-017: generic argument inference produced conflicting exact types
-check.bone:266:62: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-check.bone:318:76: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+check.bone:55:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+check.bone:164:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+check.bone:194:43: BONE-TYPE-002: invalid operand types for binary operator
+check.bone:204:8: BONE-TYPE-002: invalid operand types for binary operator
+check.bone:206:39: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+check.bone:206:55: BONE-TYPE-002: invalid operand types for binary operator
+check.bone:224:30: BONE-TYPE-005: function argument type does not match parameter type
+check.bone:224:55: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+check.bone:245:31: BONE-TYPE-002: invalid operand types for binary operator
+check.bone:246:54: BONE-TYPE-005: function argument type does not match parameter type
+check.bone:246:79: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+check.bone:264:44: BONE-TYPE-005: function argument type does not match parameter type
+check.bone:264:44: BONE-TYPE-017: generic argument inference produced conflicting exact types
+check.bone:268:62: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+check.bone:320:76: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 description.bone:10:66: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 description.bone:79:27: BONE-TYPE-005: function argument type does not match parameter type
 description.bone:82:27: BONE-TYPE-005: function argument type does not match parameter type
@@ -104,17 +104,17 @@ lexer.bone:609:42: BONE-TYPE-002: invalid operand types for binary operator
 lexer.bone:612:23: BONE-TYPE-002: invalid operand types for binary operator
 lexer.bone:624:62: BONE-TYPE-013: record field value has the wrong type
 lexer.bone:786:40: BONE-TYPE-002: invalid operand types for binary operator
-load.bone:162:110: BONE-TYPE-013: record field value has the wrong type
-load.bone:465:31: BONE-TYPE-013: record field value has the wrong type
-load.bone:502:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:503:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:504:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:527:31: BONE-TYPE-013: record field value has the wrong type
-load.bone:528:31: BONE-TYPE-013: record field value has the wrong type
-load.bone:533:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:537:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:538:35: BONE-TYPE-013: record field value has the wrong type
-load.bone:541:62: BONE-TYPE-013: record field value has the wrong type
+load.bone:164:110: BONE-TYPE-013: record field value has the wrong type
+load.bone:477:31: BONE-TYPE-013: record field value has the wrong type
+load.bone:514:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:515:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:516:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:539:31: BONE-TYPE-013: record field value has the wrong type
+load.bone:540:31: BONE-TYPE-013: record field value has the wrong type
+load.bone:545:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:549:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:550:35: BONE-TYPE-013: record field value has the wrong type
+load.bone:553:62: BONE-TYPE-013: record field value has the wrong type
 lower.bone:90:67: BONE-TYPE-013: record field value has the wrong type
 lower.bone:93:37: BONE-TYPE-002: invalid operand types for binary operator
 lower.bone:94:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -224,8 +224,8 @@ lowering.bone:372:5: BONE-TYPE-002: assignment value is not assignable to the mu
 main.bone:15:11: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:26:19: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:31:50: BONE-TYPE-005: function argument type does not match parameter type
-main.bone:59:13: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-main.bone:62:86: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+main.bone:62:13: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+main.bone:65:86: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 ownership.bone:64:100: BONE-TYPE-013: record field value has the wrong type
 ownership.bone:93:73: BONE-TYPE-005: function argument type does not match parameter type
 ownership.bone:97:90: BONE-TYPE-005: function argument type does not match parameter type
@@ -481,7 +481,7 @@ report.bone:161:42: BONE-TYPE-005: function argument type does not match paramet
 report.bone:176:49: BONE-TYPE-005: function argument type does not match parameter type
 report.bone:184:54: BONE-TYPE-005: function argument type does not match parameter type
 report.bone:185:50: BONE-TYPE-005: function argument type does not match parameter type
-report.bone:265:28: BONE-TYPE-002: invalid operand types for binary operator
+report.bone:267:28: BONE-TYPE-002: invalid operand types for binary operator
 resolve_bodies.bone:34:97: BONE-TYPE-013: record field value has the wrong type
 resolve_bodies.bone:43:31: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 resolve_bodies.bone:44:31: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
@@ -1066,21 +1066,21 @@ typecheck.bone:1237:49: BONE-TYPE-005: function argument type does not match par
 types.bone:76:40: BONE-MATCH-003: every alternative binds a name with one type, but 'declaration' has type Int64 here and Bool in the first alternative
 types.bone:77:9: BONE-TYPE-008: match arms must produce the same type
 types.bone:172:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-wasm_build.bone:53:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-wasm_build.bone:60:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-wasm_build.bone:80:25: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-wasm_build.bone:95:47: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-wasm_build.bone:97:28: BONE-TYPE-002: invalid operand types for binary operator
-wasm_build.bone:97:60: BONE-TYPE-002: invalid operand types for binary operator
-wasm_build.bone:100:78: BONE-TYPE-002: invalid operand types for binary operator
-wasm_build.bone:100:78: BONE-TYPE-005: function argument type does not match parameter type
-wasm_build.bone:110:17: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-wasm_build.bone:114:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-wasm_build.bone:127:16: BONE-TYPE-002: invalid operand types for binary operator
-wasm_build.bone:127:54: BONE-TYPE-002: invalid operand types for binary operator
-wasm_build.bone:133:19: BONE-TYPE-002: invalid operand types for binary operator
-wasm_build.bone:133:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-wasm_build.bone:133:19: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Text
+wasm_build.bone:54:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+wasm_build.bone:61:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+wasm_build.bone:81:25: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+wasm_build.bone:96:47: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+wasm_build.bone:98:28: BONE-TYPE-002: invalid operand types for binary operator
+wasm_build.bone:98:60: BONE-TYPE-002: invalid operand types for binary operator
+wasm_build.bone:101:78: BONE-TYPE-002: invalid operand types for binary operator
+wasm_build.bone:101:78: BONE-TYPE-005: function argument type does not match parameter type
+wasm_build.bone:111:17: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+wasm_build.bone:115:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+wasm_build.bone:128:16: BONE-TYPE-002: invalid operand types for binary operator
+wasm_build.bone:128:54: BONE-TYPE-002: invalid operand types for binary operator
+wasm_build.bone:134:19: BONE-TYPE-002: invalid operand types for binary operator
+wasm_build.bone:134:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+wasm_build.bone:134:19: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Text
 wasm_emit.bone:428:70: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 wasm_emit.bone:468:44: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 wasm_emit.bone:478:43: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
@@ -1204,30 +1204,30 @@ wasm_encode.bone:399:28: BONE-TYPE-005: function argument type does not match pa
 wasm_encode.bone:405:30: BONE-TYPE-005: function argument type does not match parameter type
 wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match parameter type
 @ compiler/check.bone errors
-55:15: BONE-RESOLVE-002: unresolved name
-55:43: BONE-RESOLVE-002: unresolved name
-58:35: BONE-RESOLVE-002: unresolved name
-64:60: BONE-RESOLVE-002: unresolved name
-71:34: BONE-RESOLVE-002: unresolved name
-72:38: BONE-RESOLVE-002: unresolved name
-76:49: BONE-RESOLVE-002: unresolved name
-84:24: BONE-RESOLVE-002: unresolved name
-85:36: BONE-RESOLVE-002: unresolved name
-92:50: BONE-RESOLVE-002: unresolved name
-101:25: BONE-RESOLVE-002: unresolved name
-103:64: BONE-RESOLVE-002: unresolved name
-106:26: BONE-RESOLVE-002: unresolved name
-106:58: BONE-RESOLVE-002: unresolved name
-108:40: BONE-RESOLVE-002: unresolved name
-112:53: BONE-RESOLVE-002: unresolved name
-117:60: BONE-RESOLVE-002: unresolved name
-119:54: BONE-RESOLVE-002: unresolved name
-126:45: BONE-RESOLVE-002: unresolved name
-130:57: BONE-RESOLVE-002: unresolved name
-136:51: BONE-RESOLVE-002: unresolved name
-140:61: BONE-RESOLVE-002: unresolved name
-144:51: BONE-RESOLVE-002: unresolved name
-148:61: BONE-RESOLVE-002: unresolved name
+57:15: BONE-RESOLVE-002: unresolved name
+57:55: BONE-RESOLVE-002: unresolved name
+60:35: BONE-RESOLVE-002: unresolved name
+66:60: BONE-RESOLVE-002: unresolved name
+73:34: BONE-RESOLVE-002: unresolved name
+74:38: BONE-RESOLVE-002: unresolved name
+78:49: BONE-RESOLVE-002: unresolved name
+86:24: BONE-RESOLVE-002: unresolved name
+87:36: BONE-RESOLVE-002: unresolved name
+94:50: BONE-RESOLVE-002: unresolved name
+103:25: BONE-RESOLVE-002: unresolved name
+105:64: BONE-RESOLVE-002: unresolved name
+108:26: BONE-RESOLVE-002: unresolved name
+108:58: BONE-RESOLVE-002: unresolved name
+110:40: BONE-RESOLVE-002: unresolved name
+114:53: BONE-RESOLVE-002: unresolved name
+119:60: BONE-RESOLVE-002: unresolved name
+121:54: BONE-RESOLVE-002: unresolved name
+128:45: BONE-RESOLVE-002: unresolved name
+132:57: BONE-RESOLVE-002: unresolved name
+138:51: BONE-RESOLVE-002: unresolved name
+142:61: BONE-RESOLVE-002: unresolved name
+146:51: BONE-RESOLVE-002: unresolved name
+150:61: BONE-RESOLVE-002: unresolved name
 @ compiler/description.bone errors
 316:32: BONE-RESOLVE-002: unresolved name
 318:39: BONE-RESOLVE-002: unresolved name
@@ -1341,18 +1341,18 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 786:40: BONE-TYPE-002: invalid operand types for binary operator
 @ compiler/load.bone errors
 66:16: BONE-RESOLVE-002: unresolved name
-141:26: BONE-RESOLVE-002: unresolved name
-154:24: BONE-RESOLVE-002: unresolved name
-465:16: BONE-RESOLVE-002: unresolved name
-502:20: BONE-RESOLVE-002: unresolved name
-503:20: BONE-RESOLVE-002: unresolved name
-504:20: BONE-RESOLVE-002: unresolved name
-527:16: BONE-RESOLVE-002: unresolved name
-528:16: BONE-RESOLVE-002: unresolved name
-533:20: BONE-RESOLVE-002: unresolved name
-537:20: BONE-RESOLVE-002: unresolved name
-538:20: BONE-RESOLVE-002: unresolved name
-541:47: BONE-RESOLVE-002: unresolved name
+143:26: BONE-RESOLVE-002: unresolved name
+156:24: BONE-RESOLVE-002: unresolved name
+477:16: BONE-RESOLVE-002: unresolved name
+514:20: BONE-RESOLVE-002: unresolved name
+515:20: BONE-RESOLVE-002: unresolved name
+516:20: BONE-RESOLVE-002: unresolved name
+539:16: BONE-RESOLVE-002: unresolved name
+540:16: BONE-RESOLVE-002: unresolved name
+545:20: BONE-RESOLVE-002: unresolved name
+549:20: BONE-RESOLVE-002: unresolved name
+550:20: BONE-RESOLVE-002: unresolved name
+553:47: BONE-RESOLVE-002: unresolved name
 @ compiler/lower.bone errors
 83:13: BONE-RESOLVE-002: unresolved name
 85:13: BONE-RESOLVE-002: unresolved name
@@ -1937,11 +1937,11 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 360:27: BONE-RESOLVE-002: unresolved name
 363:17: BONE-RESOLVE-002: unresolved name
 @ compiler/main.bone errors
-59:20: BONE-RESOLVE-002: unresolved name
-61:60: BONE-RESOLVE-002: unresolved name
-62:93: BONE-RESOLVE-002: unresolved name
-74:29: BONE-RESOLVE-002: unresolved name
-76:35: BONE-RESOLVE-002: unresolved name
+62:20: BONE-RESOLVE-002: unresolved name
+64:60: BONE-RESOLVE-002: unresolved name
+65:93: BONE-RESOLVE-002: unresolved name
+77:29: BONE-RESOLVE-002: unresolved name
+79:35: BONE-RESOLVE-002: unresolved name
 @ compiler/ownership.bone errors
 64:31: BONE-RESOLVE-002: unresolved name
 64:73: BONE-RESOLVE-002: unresolved name
@@ -5518,25 +5518,25 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 203:9: BONE-MATCH-001: variant pattern requires an exact enum value
 214:57: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
 @ compiler/wasm_build.bone errors
-51:34: BONE-RESOLVE-002: unresolved name
-57:22: BONE-RESOLVE-002: unresolved name
-62:38: BONE-RESOLVE-002: unresolved name
-64:31: BONE-RESOLVE-002: unresolved name
-68:31: BONE-RESOLVE-002: unresolved name
-68:74: BONE-RESOLVE-002: unresolved name
-68:102: BONE-RESOLVE-002: unresolved name
-74:32: BONE-RESOLVE-002: unresolved name
-74:69: BONE-RESOLVE-002: unresolved name
-84:38: BONE-RESOLVE-002: unresolved name
-88:17: BONE-RESOLVE-002: unresolved name
-90:17: BONE-RESOLVE-002: unresolved name
-100:50: BONE-RESOLVE-002: unresolved name
-106:31: BONE-RESOLVE-002: unresolved name
-124:31: BONE-RESOLVE-002: unresolved name
-154:27: BONE-RESOLVE-002: unresolved name
-155:61: BONE-RESOLVE-002: unresolved name
-159:25: BONE-RESOLVE-002: unresolved name
-165:27: BONE-RESOLVE-002: unresolved name
+52:34: BONE-RESOLVE-002: unresolved name
+58:22: BONE-RESOLVE-002: unresolved name
+63:38: BONE-RESOLVE-002: unresolved name
+65:31: BONE-RESOLVE-002: unresolved name
+69:31: BONE-RESOLVE-002: unresolved name
+69:74: BONE-RESOLVE-002: unresolved name
+69:102: BONE-RESOLVE-002: unresolved name
+75:32: BONE-RESOLVE-002: unresolved name
+75:69: BONE-RESOLVE-002: unresolved name
+85:38: BONE-RESOLVE-002: unresolved name
+89:17: BONE-RESOLVE-002: unresolved name
+91:17: BONE-RESOLVE-002: unresolved name
+101:50: BONE-RESOLVE-002: unresolved name
+107:31: BONE-RESOLVE-002: unresolved name
+125:31: BONE-RESOLVE-002: unresolved name
+155:27: BONE-RESOLVE-002: unresolved name
+156:61: BONE-RESOLVE-002: unresolved name
+160:25: BONE-RESOLVE-002: unresolved name
+166:27: BONE-RESOLVE-002: unresolved name
 @ compiler/wasm_emit.bone errors
 241:5: BONE-RESOLVE-002: unresolved name
 246:5: BONE-RESOLVE-002: unresolved name
@@ -9908,21 +9908,21 @@ main.bone:16:11: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:16:37: BONE-TYPE-002: invalid operand types for binary operator
 tests.bone:8:12: BONE-TYPE-002: invalid operand types for binary operator
 tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/check.bone:53:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-../../compiler/check.bone:162:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-../../compiler/check.bone:192:43: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/check.bone:202:8: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/check.bone:204:39: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/check.bone:204:55: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/check.bone:222:30: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/check.bone:222:55: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-../../compiler/check.bone:243:31: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/check.bone:244:54: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/check.bone:244:79: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-../../compiler/check.bone:262:44: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/check.bone:262:44: BONE-TYPE-017: generic argument inference produced conflicting exact types
-../../compiler/check.bone:266:62: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-../../compiler/check.bone:318:76: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/check.bone:55:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+../../compiler/check.bone:164:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+../../compiler/check.bone:194:43: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/check.bone:204:8: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/check.bone:206:39: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/check.bone:206:55: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/check.bone:224:30: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/check.bone:224:55: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+../../compiler/check.bone:245:31: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/check.bone:246:54: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/check.bone:246:79: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+../../compiler/check.bone:264:44: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/check.bone:264:44: BONE-TYPE-017: generic argument inference produced conflicting exact types
+../../compiler/check.bone:268:62: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+../../compiler/check.bone:320:76: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 ../../compiler/description.bone:10:66: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 ../../compiler/description.bone:79:27: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/description.bone:82:27: BONE-TYPE-005: function argument type does not match parameter type
@@ -10013,17 +10013,17 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/lexer.bone:612:23: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/lexer.bone:624:62: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/lexer.bone:786:40: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/load.bone:162:110: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:465:31: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:502:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:503:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:504:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:527:31: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:528:31: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:533:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:537:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:538:35: BONE-TYPE-013: record field value has the wrong type
-../../compiler/load.bone:541:62: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:164:110: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:477:31: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:514:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:515:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:516:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:539:31: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:540:31: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:545:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:549:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:550:35: BONE-TYPE-013: record field value has the wrong type
+../../compiler/load.bone:553:62: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/lower.bone:90:67: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/lower.bone:93:37: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/lower.bone:94:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -10133,8 +10133,8 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/main.bone:15:11: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/main.bone:26:19: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/main.bone:31:50: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/main.bone:59:13: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-../../compiler/main.bone:62:86: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+../../compiler/main.bone:62:13: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+../../compiler/main.bone:65:86: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 ../../compiler/ownership.bone:64:100: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/ownership.bone:93:73: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/ownership.bone:97:90: BONE-TYPE-005: function argument type does not match parameter type
@@ -10390,7 +10390,7 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/report.bone:176:49: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/report.bone:184:54: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/report.bone:185:50: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/report.bone:265:28: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/report.bone:267:28: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/resolve_bodies.bone:34:97: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/resolve_bodies.bone:43:31: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 ../../compiler/resolve_bodies.bone:44:31: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
@@ -10975,21 +10975,21 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/types.bone:76:40: BONE-MATCH-003: every alternative binds a name with one type, but 'declaration' has type Int64 here and Bool in the first alternative
 ../../compiler/types.bone:77:9: BONE-TYPE-008: match arms must produce the same type
 ../../compiler/types.bone:172:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-../../compiler/wasm_build.bone:53:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-../../compiler/wasm_build.bone:60:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-../../compiler/wasm_build.bone:80:25: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-../../compiler/wasm_build.bone:95:47: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-../../compiler/wasm_build.bone:97:28: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/wasm_build.bone:97:60: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/wasm_build.bone:100:78: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/wasm_build.bone:100:78: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/wasm_build.bone:110:17: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-../../compiler/wasm_build.bone:114:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-../../compiler/wasm_build.bone:127:16: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/wasm_build.bone:127:54: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/wasm_build.bone:133:19: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/wasm_build.bone:133:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-../../compiler/wasm_build.bone:133:19: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Text
+../../compiler/wasm_build.bone:54:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+../../compiler/wasm_build.bone:61:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+../../compiler/wasm_build.bone:81:25: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+../../compiler/wasm_build.bone:96:47: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+../../compiler/wasm_build.bone:98:28: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/wasm_build.bone:98:60: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/wasm_build.bone:101:78: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/wasm_build.bone:101:78: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/wasm_build.bone:111:17: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+../../compiler/wasm_build.bone:115:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+../../compiler/wasm_build.bone:128:16: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/wasm_build.bone:128:54: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/wasm_build.bone:134:19: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/wasm_build.bone:134:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+../../compiler/wasm_build.bone:134:19: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Text
 ../../compiler/wasm_emit.bone:428:70: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 ../../compiler/wasm_emit.bone:468:44: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
 ../../compiler/wasm_emit.bone:478:43: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64

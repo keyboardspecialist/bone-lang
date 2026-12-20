@@ -1,6 +1,6 @@
 @ compiler__check.cut.bone error
-226:24: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
-@ compiler__check.dropped.bone ok fec09edb1fb73cfa
+227:64: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__check.dropped.bone ok 5a0fcff64a07da47
 @ compiler__description.cut.bone error
 232:41: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__description.dropped.bone ok 30c7619e831e4553
@@ -17,8 +17,8 @@
 @ compiler__lexer.dropped.bone error
 400:1: error[BONE-PARSE-003]: expected a declaration; found requires
 @ compiler__load.cut.bone error
-392:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__load.dropped.bone ok fbe4d2e35c84d5a3
+410:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__load.dropped.bone ok fb940c9b5cc240d6
 @ compiler__lower.cut.bone error
 502:53: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__lower.dropped.bone error
@@ -29,8 +29,8 @@
 @ compiler__lowering.cut.bone ok c75ae08af1b84a5c
 @ compiler__lowering.dropped.bone ok b38f512681f0b128
 @ compiler__main.cut.bone error
-58:41: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__main.dropped.bone ok b914dc3dfb635531
+60:132: error[BONE-PARSE-001]: expected a block; found end of file
+@ compiler__main.dropped.bone ok f8519bda868491eb
 @ compiler__ownership.cut.bone error
 791:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__ownership.dropped.bone ok e785acac266214ba
@@ -56,8 +56,9 @@
 1310:18: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__recursion.dropped.bone error
 990:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-@ compiler__report.cut.bone ok 20f7f86ba05baef8
-@ compiler__report.dropped.bone ok f503ebca434ffe02
+@ compiler__report.cut.bone error
+194:67: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__report.dropped.bone ok e4b93045766e3dd2
 @ compiler__resolve_bodies.cut.bone error
 687:66: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__resolve_bodies.dropped.bone ok 4b1cc531ede1585d
@@ -114,8 +115,9 @@
 @ compiler__types.cut.bone error
 158:53: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__types.dropped.bone ok e45f612cb210dca6
-@ compiler__wasm_build.cut.bone ok e995d810237dc39d
-@ compiler__wasm_build.dropped.bone ok b6feec7e662ee1e8
+@ compiler__wasm_build.cut.bone ok 0d547e4d19b34d4b
+@ compiler__wasm_build.dropped.bone error
+91:14: error[BONE-PARSE-012]: an expression-valued 'if' requires an 'else' branch; found )
 @ compiler__wasm_emit.cut.bone error
 730:48: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__wasm_emit.dropped.bone ok 6f97ffcd690548ab
