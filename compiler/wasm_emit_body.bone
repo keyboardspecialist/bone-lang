@@ -133,6 +133,14 @@ record Body {
     depth: Int64,
     deepest: Int64,
     operands: Int64,
+    /// The local holding the address of this activation's `inout` cells,
+    /// or -1, and whether each cell holds a counted value
+    /// (wasm_emit_inout.bone).
+    cells: Int64,
+    cell_counted: List<Bool>,
+    /// Each `inout` input of the callable: the parameter holding its cell's
+    /// address, and the local holding its value.
+    inouts: List<(Int64, Int64)>,
 }
 
 // Builders.
@@ -790,10 +798,10 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
                 return
             }
             let saved = begin_call(ir, inout e, inout b, called.callable, span)
-            let held = lower_owned_arguments(ir, inout e, inout b, called, x)
+            let arguments = lower_owned_arguments(ir, inout e, inout b, called, x)
             let target = callee_function(ir, inout e, b, called, span)
             call_body(ir, inout e, inout b, target, saved, span)
-            drop_borrowed_after(ir, inout e, inout b, held)
+            finish_call(ir, inout e, inout b, called, arguments, -1, span)
         }
         method => {
             var method = -1
@@ -807,17 +815,23 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
                 internal_error(inout e, inout b.code, "a trait method call has no implementation evidence")
                 return
             }
-            if called.receiver_mode == Mode.exclusive {
-                not_supported(inout e, inout b, span, "an inout receiver")
-                return
-            }
+            // An `inout` receiver is passed and written back like any other
+            // `inout` argument, before them.
             let saved = begin_call(ir, inout e, inout b, method, span)
             var held: List<Int64> = []
-            if called.receiver is some(receiver) { held += [lower_borrowed(ir, inout e, inout b, receiver, x)] }
-            held += lower_arguments(ir, inout e, inout b, called, 1, x)
+            var receiver_cell = -1
+            if called.receiver is some(receiver) {
+                if called.receiver_mode == Mode.exclusive {
+                    receiver_cell = pass_inout(ir, inout e, inout b, receiver)
+                } else {
+                    held += [lower_borrowed(ir, inout e, inout b, receiver, x)]
+                }
+            }
+            var arguments = lower_arguments(ir, inout e, inout b, called, 1, x)
+            arguments.held = held + arguments.held
             let target = body_function(ir, inout e, method)
             call_body(ir, inout e, inout b, target, saved, span)
-            drop_borrowed_after(ir, inout e, inout b, held)
+            finish_call(ir, inout e, inout b, called, arguments, receiver_cell, span)
         }
         distinct_constructor => {
             for operand in called.operands { lower_expression(ir, inout e, inout b, operand.value) }
@@ -834,27 +848,29 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
 }
 
 /// The operands of a call, in order, onto the stack, each borrowed for the
-/// call; what was held for each, or -1. An `inout` one, which is passed in a
-/// cell of linear memory, is not supported yet.
-function lower_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, leading: Int64, scope: IrExpr) -> List<Int64> effects { pure } {
+/// call, or an `inout` one passed in a cell (see pass_inout); what was held
+/// for each, and the cells.
+function lower_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, leading: Int64, scope: IrExpr) -> Arguments effects { pure } {
     let count = leading + length(called.operands)
     if count > b.operands { b.operands = count }
-    var held: List<Int64> = []
+    var arguments = Arguments { held = [], cells = [] }
     for operand in called.operands {
         if operand.mode == Mode.exclusive {
-            not_supported(inout e, inout b, scope.span, "an inout argument")
-            return held
+            arguments.cells += [pass_inout(ir, inout e, inout b, operand.value)]
+        } else {
+            arguments.held += [lower_borrowed(ir, inout e, inout b, operand.value, scope)]
+            arguments.cells += [-1]
         }
-        held += [lower_borrowed(ir, inout e, inout b, operand.value, scope)]
     }
-    return held
+    give_up_inout_locals(ir, inout e, inout b, called, arguments.cells)
+    return arguments
 }
 
 /// The operands of a call of a function, which may own some of its
 /// parameters: such a parameter is passed a reference of its own, held until
 /// every operand is evaluated, so that a `break` in a later operand releases
 /// it. Then the operands are pushed in order.
-function lower_owned_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, scope: IrExpr) -> List<Int64> effects { pure } {
+function lower_owned_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: Call, scope: IrExpr) -> Arguments effects { pure } {
     var any = false
     for operand in called.operands {
         if operand.mode != Mode.exclusive && parameter_owned_by(ir, inout e, called.callable, operand.formal)
@@ -866,12 +882,15 @@ function lower_owned_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: 
     let count = length(called.operands)
     if count > b.operands { b.operands = count }
     var held: List<Int64> = []
+    var cells: List<Int64> = []
     var values: List<(Int64, Bool)> = []
     for operand in called.operands {
         if operand.mode == Mode.exclusive {
-            not_supported(inout e, inout b, scope.span, "an inout argument")
-            return held
+            cells += [pass_inout(ir, inout e, inout b, operand.value)]
+            values += [(stash(inout b), false)]
+            continue
         }
+        cells += [-1]
         if parameter_owned_by(ir, inout e, called.callable, operand.formal) && expression_counted(ir, inout e, b, operand.value) {
             lower_expression(ir, inout e, inout b, operand.value)
             values += [(hold(inout b), true)]
@@ -883,7 +902,8 @@ function lower_owned_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: 
     for (local, owned) in values {
         if owned { take(inout b, local) } else { read_local(inout b, local) }
     }
-    return held
+    give_up_inout_locals(ir, inout e, inout b, called, cells)
+    return Arguments { held, cells }
 }
 
 /// Whether a callable is the prelude's (`bone_ir_callable_in_prelude`).
@@ -943,12 +963,13 @@ function lower_operation_call(ir: Ir, e: inout Emitter, b: inout Body, called: C
     let count = 3 + length(called.operands)
     if count > b.operands { b.operands = count }
     let saved = begin_call(ir, inout e, inout b, called.callable, x.span)
-    var held = [lower_borrowed(ir, inout e, inout b, receiver, x)]
-    held += lower_arguments(ir, inout e, inout b, called, 1, x)
+    let held = lower_borrowed(ir, inout e, inout b, receiver, x)
+    var arguments = lower_arguments(ir, inout e, inout b, called, 1, x)
+    arguments.held = [held] + arguments.held
     span_operands(inout b, x.span)
     call(inout b.code, operation_function(ir, inout e, called.callable))
     end_call(inout e, inout b, saved)
-    drop_borrowed_after(ir, inout e, inout b, held)
+    finish_call(ir, inout e, inout b, called, arguments, -1, x.span)
 }
 
 /// The implementation method a piece of call-site evidence selects;
@@ -1829,16 +1850,11 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     for index in callable.contracts {
         if ir.obligations[index].kind == ClauseKind.ensures_ { checks_result = true }
     }
-    for local in inputs(ir, b.unit.callable) {
-        if ir.locals[local].mode == Mode.exclusive || (local == callable.receiver && callable.receiver_mode == Mode.exclusive) {
-            not_supported(inout e, inout b, callable.span, "an inout parameter")
-            return
-        }
-    }
     let recursive = callable.cycle != 0 && callable.kind != CallableKind.lambda
     var caller = Caller { cycle = -1, measure = -1, latest = -1, latest_measure = -1, latest_lambda = -1, latest_base = -1 }
     if recursive { caller = enter_measure(inout e, ir, inout b, callable.cycle) }
     bind_frame(ir, inout e, inout b)
+    bind_inouts(ir, inout e, inout b)
     // A parameter the caller passed a reference of its own is released on
     // exit, unless the body moved it on.
     for position in 0 .. length(callable.parameters) {
@@ -1847,7 +1863,12 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     let parameters = inputs(ir, b.unit.callable)
     var entry_values: List<Int64> = []
     if checks_result {
+        // An `inout` parameter is seen as the body left it.
         for index in 0 .. length(parameters) {
+            if input_exclusive(ir, b.unit.callable, parameters[index]) {
+                entry_values += [-1]
+                continue
+            }
             let kept = new_local(inout b)
             read_local(inout b, index)
             write_local(inout b, kept)
@@ -1875,9 +1896,13 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
         }
     }
 
-    for index in 0 .. length(entry_values) { b.slots[parameters[index]] = entry_values[index] }
+    for index in 0 .. length(entry_values) {
+        if entry_values[index] >= 0 { b.slots[parameters[index]] = entry_values[index] }
+    }
     lower_postconditions(ir, inout e, inout b, result)
-    // Every exit releases what the activation holds.
+    return_inouts(inout b)
+    // Every exit releases what the activation holds, its inout cells too.
+    own_cells(inout b)
     release_owned(ir, inout e, inout b)
     // Leave the call depth this function's caller entered.
     let depth = depth_global(inout e)
@@ -1951,6 +1976,7 @@ function lower_refinement(ir: Ir, e: inout Emitter, b: inout Body, definition: I
     }
     constant(inout b, 0)
     close(inout b)
+    own_cells(inout b)
     if length(b.owned) != 0 {
         let kept = stash(inout b)
         release_owned(ir, inout e, inout b)
@@ -2172,6 +2198,8 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         depth = 0,
         deepest = 0,
         operands = 0,
+        cells = -1,
+        cell_counted = [],    inouts = [],
     }
     if refinement {
         lower_refinement(ir, inout e, inout b, unit.callable)
@@ -2185,6 +2213,7 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         for position in 0 .. length(parameter_locals) { b.slots[parameter_locals[position]] = position }
         lower_function(ir, inout e, inout b)
     }
+    allocate_cells(ir, inout e, inout b)
     define_function(inout e, target, b.locals, b.code)
     // Everything live in a frame is a parameter, a local, or a temporary of
     // the expression being evaluated; lowering one Bone expression never

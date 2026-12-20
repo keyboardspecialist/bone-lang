@@ -1,0 +1,218 @@
+module wasm
+
+use ir.{Call, Ir, IrExpr}
+use syntax.{Mode, Span}
+use wasm_encode.{append, call, code, i64_add, i64_load, i64_store}
+
+// `inout`, ported from src/wasm_emit_body.c. An `inout` argument is passed
+// as the address of a cell: one slot of a block of linear memory each
+// activation that passes any allocates once at its start, one cell for each
+// `inout` argument in its code, and releases at every exit. The cell holds
+// one reference to the argument place's value; the callee takes it over in
+// a local of its own, and on its way out leaves the value to write back in
+// the cell. After the call returns, each cell's value is assigned back to
+// its argument place, in parameter order, the receiver first.
+
+/// What lowering a call's operands leaves for after the call: the
+/// temporaries held for operands borrowed for the call (-1 for none), and
+/// the cell of each operand, in order, or -1 for one not passed `inout`.
+record Arguments { held: List<Int64>, cells: List<Int64> }
+
+/// The cell the next `inout` argument of this activation uses: owned too,
+/// but only from the function's start to its exits (see allocate_cells).
+function reserve_cell(b: inout Body, holds_counted: Bool) -> Int64 effects { pure } {
+    if b.cells < 0 { b.cells = new_local(inout b) }
+    b.cell_counted += [holds_counted]
+    return length(b.cell_counted) - 1
+}
+
+/// The address of a cell, as an i64 value.
+function cell_address(b: inout Body, cell: Int64) -> () effects { pure } {
+    read_local(inout b, b.cells)
+    constant(inout b, 8 * cell)
+    i64_add(inout b.code)
+}
+
+/// An `inout` argument (`pass_inout`): the address of a cell holding the
+/// argument place's current value, one more reference to it, onto the
+/// stack; the cell. The callee takes the reference over and, when it
+/// returns, leaves the one to write back. A cell a failed call left a value
+/// in is released before it is used again.
+function pass_inout(ir: Ir, e: inout Emitter, b: inout Body, place: IrExpr) -> Int64 effects { pure } {
+    let holds_counted = expression_counted(ir, inout e, b, place)
+    let cell = reserve_cell(inout b, holds_counted)
+    lower_expression(ir, inout e, inout b, place)
+    let value = stash(inout b)
+    if holds_counted {
+        object_address(inout b, b.cells)
+        i64_load(inout b.code, 8 * cell)
+        release_value(ir, inout e, inout b)
+    }
+    object_address(inout b, b.cells)
+    read_local(inout b, value)
+    i64_store(inout b.code, 8 * cell)
+    cell_address(inout b, cell)
+    return cell
+}
+
+/// Whether a call can fail: its effect row has a `fails<E>`, or is open,
+/// since an effect-row parameter of the calling function may stand for one.
+function call_can_fail(called: Call) -> Bool effects { pure } {
+    if called.effect_parameter >= 0 { return true }
+    for effect in called.effects_ {
+        if effect.error >= 0 { return true }
+    }
+    return false
+}
+
+/// Once every operand of a call is evaluated: a call that cannot fail
+/// writes every `inout` argument back, so a whole local passed `inout`
+/// gives its reference up: the cell holds the only one, the callee changes
+/// the value in place, and the write-back stores it in the local again. A
+/// call that can fail leaves its `inout` arguments as they were, so they
+/// keep it.
+function give_up_inout_locals(ir: Ir, e: inout Emitter, b: inout Body, called: Call, cells: List<Int64>) -> () effects { pure } {
+    if call_can_fail(called) { return }
+    for index in 0 .. length(cells) {
+        if cells[index] < 0 || !b.cell_counted[cells[index]] { continue }
+        let place(place) = called.operands[index].value.kind else { continue }
+        let local(id) = place.root else { continue }
+        if length(place.projections) != 0 { continue }
+        let slot = local_slot(ir, inout e, inout b, id)
+        clear(ir, inout e, inout b, slot)
+    }
+}
+
+/// Assigns what the callee left in a cell back to the argument place
+/// (`write_back`), which takes the reference over.
+function write_back(ir: Ir, e: inout Emitter, b: inout Body, argument: IrExpr, cell: Int64, span: Span) -> () effects { pure } {
+    let place(place) = argument.kind else {
+        internal_error(inout e, inout b.code, "an inout argument that is not a place")
+        return
+    }
+    if place.root is temporary(_) {
+        not_supported(inout e, inout b, span, "assignment to a temporary place")
+        return
+    }
+    var keys: List<Int64> = []
+    for projection in place.projections {
+        // Its index would be evaluated again for the write-back; the
+        // checker rejects one (BONE-OWNERSHIP-004).
+        if projection.kind is index(_) {
+            not_supported(inout e, inout b, projection.span, "assignment to this element")
+            return
+        }
+        keys += [-1]
+    }
+    object_address(inout b, b.cells)
+    i64_load(inout b.code, 8 * cell)
+    if b.cell_counted[cell] {
+        let taken = stash(inout b)
+        object_address(inout b, b.cells)
+        constant(inout b, 0)
+        i64_store(inout b.code, 8 * cell)
+        read_local(inout b, taken)
+    }
+    let ty = concrete_type(ir, inout e, b, argument.ty, span)
+    assign_place(ir, inout e, inout b, place, keys, false, ty)
+}
+
+/// After a call whose result is on the stack (`finish_call`): each cell's
+/// value is assigned back to its argument place, the receiver's first, then
+/// the operands' in parameter order, and what the call borrowed is dropped.
+/// receiver_cell is the cell of an `inout` receiver, or -1.
+function finish_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, arguments: Arguments, receiver_cell: Int64, span: Span) -> () effects { pure } {
+    var any = receiver_cell >= 0
+    for cell in arguments.cells {
+        if cell >= 0 { any = true }
+    }
+    if !any {
+        drop_borrowed_after(ir, inout e, inout b, arguments.held)
+        return
+    }
+    let result = stash(inout b)
+    // A call that can fail is checked here, right after it returns and
+    // before anything is written back (`check_call_failure`), so a failed
+    // call leaves its `inout` arguments as they were.
+    if receiver_cell >= 0 {
+        if called.receiver is some(receiver) { write_back(ir, inout e, inout b, receiver, receiver_cell, span) }
+    }
+    for index in 0 .. length(arguments.cells) {
+        if arguments.cells[index] >= 0 { write_back(ir, inout e, inout b, called.operands[index].value, arguments.cells[index], span) }
+    }
+    var at = length(arguments.held)
+    while at > 0 decreases { at } {
+        at -= 1
+        drop_borrowed(ir, inout e, inout b, arguments.held[at])
+    }
+    read_local(inout b, result)
+}
+
+// The callee's side.
+
+/// Whether the callable's input, its receiver or a parameter, is `inout`:
+/// passed as a cell address, written back on return.
+function input_exclusive(ir: Ir, callable: Int64, local: Int64) -> Bool effects { pure } {
+    let entry = ir.callables[callable]
+    if local == entry.receiver { return entry.receiver_mode == Mode.exclusive }
+    return ir.locals[local].mode == Mode.exclusive
+}
+
+/// Binds a local holding each `inout` input of the callable (`bind_frame`
+/// with `inouts`), which arrives as a cell address in the parameter the
+/// input is bound to, taking over the reference the cell holds.
+function bind_inouts(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let callable = b.unit.callable
+    for local in inputs(ir, callable) {
+        if !input_exclusive(ir, callable, local) { continue }
+        let some(address) = get(b.slots, local) else { continue }
+        let held = type_counted(ir, inout e, b, ir.locals[local].ty, ir.callables[callable].span)
+        let slot = if held { owned_local(inout b) } else { new_local(inout b) }
+        b.slots[local] = slot
+        b.inouts += [(address, slot)]
+        object_address(inout b, address)
+        i64_load(inout b.code, 0)
+        write_local(inout b, slot)
+        if held {
+            object_address(inout b, address)
+            constant(inout b, 0)
+            i64_store(inout b.code, 0)
+        }
+    }
+}
+
+/// Each `inout` local's reference goes back to its cell, after the
+/// postconditions, on a normal exit.
+function return_inouts(b: inout Body) -> () effects { pure } {
+    for (address, slot) in b.inouts {
+        object_address(inout b, address)
+        read_local(inout b, slot)
+        i64_store(inout b.code, 0)
+        constant(inout b, 0)
+        write_local(inout b, slot)
+    }
+}
+
+/// Every exit releases what the activation holds, its cells too: called
+/// before the releases at the exits are written.
+function own_cells(b: inout Body) -> () effects { pure } {
+    if b.cells >= 0 { b.owned += [b.cells] }
+}
+
+/// The cells, allocated once at the function's start however often they
+/// are used, every one 0: the code written so far comes after.
+function allocate_cells(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    if b.cells < 0 { return }
+    let body = b.code
+    b.code = code()
+    constant(inout b, 8 * length(b.cell_counted))
+    constant(inout b, slots_shape(inout e, b.cell_counted))
+    call(inout b.code, routine(ir, inout e, Routine.alloc))
+    write_local(inout b, b.cells)
+    for cell in 0 .. length(b.cell_counted) {
+        object_address(inout b, b.cells)
+        constant(inout b, 0)
+        i64_store(inout b.code, 8 * cell)
+    }
+    append(inout b.code, body)
+}
