@@ -2,6 +2,8 @@
 
 #include "bone/merge.h"
 
+#include "bone/boundary.h"
+
 #include "bone/compilation.h"
 #include "bone/contract_diff.h"
 #include "bone/declaration_index.h"
@@ -111,6 +113,11 @@ typedef struct {
     size_t file_capacity;
     size_t conflicts[4];
     size_t module_conflicts;
+    /* Boundaries (bone/boundary.h): how ours and theirs changed base's, one
+       line each or empty, and whether theirs changed them where ours' do
+       not mean the same: the manifest is not merged. */
+    BoneText boundary_changes[BONE_SIDES];
+    bool boundary_conflict;
     bool failed;
 } BoneMerge;
 
@@ -606,7 +613,8 @@ static bool bone_merge_place(BoneMerge *merge) {
 static size_t bone_merge_conflict_total(const BoneMerge *merge) {
     return merge->conflicts[BONE_CONFLICT_CHANGED_BOTH]
         + merge->conflicts[BONE_CONFLICT_REMOVED_CHANGED]
-        + merge->conflicts[BONE_CONFLICT_ADDED_BOTH] + merge->module_conflicts;
+        + merge->conflicts[BONE_CONFLICT_ADDED_BOTH] + merge->module_conflicts
+        + (merge->boundary_conflict ? 1 : 0);
 }
 
 /* ---- Rendering merged files ------------------------------------------------ */
@@ -991,7 +999,9 @@ static void bone_merge_conflict_summary(BoneText *out, const BoneMerge *merge) {
     if (merge->module_conflicts != 0) {
         bone_text_appendf(out, "%s%zu module line%s", separator, merge->module_conflicts,
             merge->module_conflicts == 1 ? "" : "s");
+        separator = ", ";
     }
+    if (merge->boundary_conflict) bone_text_appendf(out, "%s1 boundary change", separator);
     bone_text_append_string(out, "\n");
 }
 
@@ -1020,9 +1030,45 @@ static bool bone_merge_conflict_report(BoneText *out, const BoneMerge *merge) {
         bone_text_append_string(out, "\n");
     }
     free(sorted);
+    if (merge->boundary_conflict) {
+        bone_text_append_string(out, "conflict  boundaries of " BONE_PACKAGE_MANIFEST
+            "  (changed by theirs; the manifest is not merged)\n");
+        for (int side = BONE_OURS; side <= BONE_THEIRS; ++side) {
+            const BoneText *change = &merge->boundary_changes[side];
+            bone_text_appendf(out, "  %s:%s %s\n", bone_merge_side_name[side],
+                side == BONE_OURS ? "  " : "", change->length == 0 ? "unchanged" : change->text);
+        }
+        bone_text_append_string(out, "\n");
+    }
     bone_merge_conflict_summary(out, merge);
     bone_text_append_string(out, "nothing was written\n");
     return !out->failed;
+}
+
+/* How ours and theirs changed base's boundaries, and whether that is a
+   conflict; judged on the files of all three. False when out of memory. */
+static bool bone_merge_boundaries(BoneMerge *merge) {
+    BoneBoundaryMeaning *meanings[BONE_SIDES] = {NULL, NULL, NULL};
+    bool complete = true;
+    for (int side = 0; side < BONE_SIDES && complete; ++side) {
+        meanings[side] = bone_compilation_boundary_meaning(merge->sides[side].session);
+        complete = meanings[side] != NULL;
+    }
+    bool changed[BONE_SIDES] = {false, false, false};
+    for (int side = BONE_OURS; complete && side <= BONE_THEIRS; ++side) {
+        int other = side == BONE_OURS ? BONE_THEIRS : BONE_OURS;
+        complete = bone_boundary_compare(meanings[BONE_BASE], meanings[side], meanings[other],
+                NULL, &merge->boundary_changes[side], &changed[side])
+            && bone_text_finish(&merge->boundary_changes[side]);
+    }
+    bool differ = false;
+    if (complete && changed[BONE_THEIRS]) {
+        complete = bone_boundary_compare(meanings[BONE_OURS], meanings[BONE_THEIRS],
+            meanings[BONE_BASE], NULL, NULL, &differ);
+    }
+    merge->boundary_conflict = complete && changed[BONE_THEIRS] && differ;
+    for (int side = 0; side < BONE_SIDES; ++side) bone_boundary_meaning_free(meanings[side]);
+    return complete;
 }
 
 static const char *bone_merge_by(const BoneMergeEntry *entry, BoneMergeChange change) {
@@ -1105,6 +1151,7 @@ static void bone_merge_history(BoneText *out, const BoneMerge *merge, const Bone
 /* ---- Loading --------------------------------------------------------------- */
 
 static void bone_merge_free(BoneMerge *merge) {
+    for (int side = 0; side < BONE_SIDES; ++side) bone_text_free(&merge->boundary_changes[side]);
     for (int side = 0; side < BONE_SIDES; ++side) bone_merge_side_free(&merge->sides[side]);
     for (size_t index = 0; index < merge->file_count; ++index) {
         free(merge->files[index].order);
@@ -1758,7 +1805,7 @@ int bone_merge_packages(
         }
     }
     if (!checked) goto finish;
-    if (!bone_merge_run(&merge)) {
+    if (!bone_merge_run(&merge) || (is_directory && !bone_merge_boundaries(&merge))) {
         no_memory = true;
         goto finish;
     }
@@ -1821,6 +1868,10 @@ int bone_merge_packages(
         no_memory = true;
         goto finish;
     }
+    if (is_directory && !bone_compilation_set_files_directory(merged, label_root)) {
+        no_memory = true;
+        goto finish;
+    }
     BoneCompilationOutcome outcome = bone_compilation_compile_files(merged, compile_root,
         is_directory, kept_count, paths, texts);
     if (outcome != BONE_COMPILATION_SUCCEEDED) {
@@ -1832,6 +1883,12 @@ int bone_merge_packages(
         || !bone_merge_success_lines(&report, &merge)) {
         no_memory = true;
         goto finish;
+    }
+    for (int side = BONE_OURS; side <= BONE_THEIRS; ++side) {
+        if (merge.boundary_changes[side].length == 0) continue;
+        bone_text_appendf(&report, "%-8s %-14s %s  (by %s; ours' manifest is kept)\n",
+            bone_merge_side_name[side], "boundaries", merge.boundary_changes[side].text,
+            bone_merge_side_name[side]);
     }
     if (dry_run) {
         for (size_t index = 0; index < kept_count; ++index) {
@@ -1850,8 +1907,21 @@ int bone_merge_packages(
         }
     }
     bone_text_append_string(&report, "\n");
-    if (!bone_contract_diff_render(&report, &merge.sides[BONE_BASE].index, &merged_index, NULL)
-        || !bone_text_finish(&report)) {
+    BoneContractDiffOptions held = {.source = BONE_DIFF_SOURCE_NONE};
+    BoneHeldName *base_held = NULL;
+    BoneHeldName *merged_held = NULL;
+    bool rendered = bone_compilation_boundary_held_names(merge.sides[BONE_BASE].session,
+            &base_held, &held.old_held_count)
+        && bone_compilation_boundary_held_names(merged, &merged_held, &held.new_held_count);
+    held.old_held = base_held;
+    held.new_held = merged_held;
+    rendered = rendered
+        && bone_contract_diff_render(&report, &merge.sides[BONE_BASE].index, &merged_index, &held);
+    for (size_t index = 0; index < held.old_held_count; ++index) free(base_held[index].name);
+    for (size_t index = 0; index < held.new_held_count; ++index) free(merged_held[index].name);
+    free(base_held);
+    free(merged_held);
+    if (!rendered || !bone_text_finish(&report)) {
         no_memory = true;
         if (!dry_run) fputs("bone: the merge was written, but its report is incomplete\n", errors);
         goto finish;

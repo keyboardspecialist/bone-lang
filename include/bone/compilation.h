@@ -234,6 +234,12 @@ BoneCompilationOutcome bone_compilation_compile_source(
  * root: a package directory when is_directory, else exactly one source file.
  * Paths name the files in diagnostics; nothing is read from disk.
  */
+/*
+ * Names the directory compile_files' paths of the root's files are under,
+ * when it is not root (a merge written elsewhere): what directories in
+ * boundaries are matched against. Call before compile_files.
+ */
+bool bone_compilation_set_files_directory(BoneCompilationSession *session, const char *directory);
 BoneCompilationOutcome bone_compilation_compile_files(
     BoneCompilationSession *session,
     const char *root,

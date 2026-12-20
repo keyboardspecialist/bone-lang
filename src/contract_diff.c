@@ -1815,7 +1815,7 @@ bool bone_compilation_contract_diff_render(
     bool boundaries_known = old_meaning != NULL && new_meaning != NULL
         && bone_compilation_boundary_held_names(old_session, &old_held, &options.old_held_count)
         && bone_compilation_boundary_held_names(new_session, &new_held, &options.new_held_count)
-        && bone_boundary_compare(old_meaning, new_meaning, &manifest_entry, &boundaries)
+        && bone_boundary_compare(old_meaning, new_meaning, NULL, &manifest_entry, &boundaries, NULL)
         && bone_text_finish(&manifest_entry) && bone_text_finish(&boundaries);
     options.old_held = old_held;
     options.new_held = new_held;

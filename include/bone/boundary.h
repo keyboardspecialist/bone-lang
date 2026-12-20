@@ -115,14 +115,18 @@ void bone_boundary_meaning_place(
  * when a capability is widened or narrowed, appends the entry `changed
  * manifest bone.package` (the lines added and removed, then `widened:` and
  * `narrowed:` per capability) to entry and `widened for C (modules)` parts,
- * separated by "; ", to summary. Either may be NULL. False when out of
- * memory. Appends nothing when the meaning is the same.
+ * separated by "; ", to summary. Either may be NULL; extra, when not NULL,
+ * is a third version whose files are judged too. *changed, when not NULL,
+ * says whether the meaning differs. False when out of memory. Appends
+ * nothing when the meaning is the same.
  */
 bool bone_boundary_compare(
     const BoneBoundaryMeaning *old_meaning,
     const BoneBoundaryMeaning *new_meaning,
+    const BoneBoundaryMeaning *extra,
     BoneText *entry,
-    BoneText *summary
+    BoneText *summary,
+    bool *changed
 );
 /* What the root's declarations hold, of a compiled session. */
 struct BoneCompilationSession;

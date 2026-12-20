@@ -1329,16 +1329,17 @@ static int bone_boundary_compare_strings(const void *left, const void *right) {
 /* The modules, as the root names them, of the places of either version at
    which one version allows the capability and the other does not. */
 static bool bone_boundary_changed_modules(
-    const BoneBoundaryMeaning *from, const BoneBoundaryMeaning *to, const char *name,
-    char ***modules, size_t *count
+    const BoneBoundaryMeaning *from, const BoneBoundaryMeaning *to,
+    const BoneBoundaryMeaning *extra, const char *name, char ***modules, size_t *count
 ) {
-    const BoneBoundaryMeaning *versions[2] = {from, to};
-    size_t total = from->place_count + to->place_count;
+    const BoneBoundaryMeaning *versions[3] = {from, to, extra};
+    size_t total = from->place_count + to->place_count + (extra == NULL ? 0 : extra->place_count);
     *modules = calloc(total + 1, sizeof(char *));
     *count = 0;
     if (*modules == NULL) return false;
-    for (size_t version = 0; version < 2; ++version) {
+    for (size_t version = 0; version < 3; ++version) {
         const BoneBoundaryMeaning *meaning = versions[version];
+        if (meaning == NULL) continue;
         for (size_t index = 0; index < meaning->place_count; ++index) {
             const char *qualifier = meaning->place_parts[index * 4];
             const char *module = meaning->place_parts[index * 4 + 1];
@@ -1358,8 +1359,10 @@ static bool bone_boundary_changed_modules(
 bool bone_boundary_compare(
     const BoneBoundaryMeaning *old_meaning,
     const BoneBoundaryMeaning *new_meaning,
+    const BoneBoundaryMeaning *extra,
     BoneText *entry,
-    BoneText *summary
+    BoneText *summary,
+    bool *changed_out
 ) {
     /* The capabilities either version names: the new version's order, then
        the old one's. */
@@ -1382,10 +1385,10 @@ bool bone_boundary_compare(
             char **modules = NULL;
             size_t module_count = 0;
             complete = direction == 0
-                ? bone_boundary_changed_modules(old_meaning, new_meaning, names[index], &modules,
-                    &module_count)
-                : bone_boundary_changed_modules(new_meaning, old_meaning, names[index], &modules,
-                    &module_count);
+                ? bone_boundary_changed_modules(old_meaning, new_meaning, extra, names[index],
+                    &modules, &module_count)
+                : bone_boundary_changed_modules(new_meaning, old_meaning, extra, names[index],
+                    &modules, &module_count);
             if (complete && module_count != 0) {
                 const char *word = direction == 0 ? "widened" : "narrowed";
                 bone_text_appendf(&changes, "  %s: %s (", word, names[index]);
@@ -1423,6 +1426,7 @@ bool bone_boundary_compare(
         if (bone_text_finish(&changes)) bone_text_append(entry, changes.text, changes.length);
     }
     if (changes.failed) complete = false;
+    if (changed_out != NULL) *changed_out = changed;
     bone_text_free(&changes);
     free(names);
     return complete;
