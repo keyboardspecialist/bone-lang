@@ -32,20 +32,17 @@ built in both back ends with programs in `tests/programs`.
    front end reports is ported, and the IR is built in Bone; both agree with
    C on the whole corpus (stages in `compiler/README.md`).
 3. **A back end in Bone** that writes Wasm directly, without Binaryen
-   ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md),
-   decided 2026-12-16; its section 9 gives the stages, starting with
-   `BoneIr` in Bone and module interface version 3). Bootstrap from a
-   committed seed `compiler.wasm`, rebuilding until the output stops changing.
-   The C back end is frozen and is deleted with the first seed; the C front
-   end and the interpreter follow (design, section 10, item 6).
+   ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md)).
+   Stages 1 to 4 are done: every corpus case agrees with the C back end. Next
+   the speed comparison against C, then the bootstrap from a committed seed
+   `compiler.wasm`. The C back end is frozen and is deleted with the first
+   seed; the C front end and the interpreter follow (design, section 10,
+   item 6).
 4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
    `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
    system tool on the same inputs. First a host design: streaming standard
    input, files over 64 MiB, and no 256-argument limit. `awk` waits on
    `Float64`.
-5. **Authority boundaries** in `bone.package` (`confine`, `deny`), checked in
-   both front ends and reported by `bone diff` and `bone merge`
-   (internal-authority design, section 6). Built now, beside the back end.
 
 ## Proposals waiting on the owner
 
@@ -96,7 +93,7 @@ address that). Open:
 - **Internal authority** ([docs/design/internal-authority.md](docs/design/internal-authority.md),
   decided 2026-12-19): minting in the declaring module, a root `Authority`,
   data on capabilities, narrowing by contracts, capabilities in callbacks and
-  lambdas. Built after the bootstrap; boundaries come first (Now, item 5).
+  lambdas. Built after the bootstrap; boundaries are in.
 - Hot reload: the host swaps in a new module between entry calls, refused
   when `bone diff` shows a contract broken; handing state over mid-run later.
 - A mid-level IR of our own, when we want what Binaryen cannot do on linear
