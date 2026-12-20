@@ -47,7 +47,7 @@ def built(bone, path, module):
 
 class Program:
     """A Bone program: a module.wasm `bone run` executes, or a source
-    package or file it interprets."""
+    package or file it builds and runs."""
 
     def __init__(self, bone, target):
         self.bone = bone

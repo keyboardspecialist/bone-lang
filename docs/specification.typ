@@ -3232,7 +3232,7 @@ The checked program is lowered to one typed intermediate representation. The int
 
 Execution is bounded by three limits: steps, call depth and memory. `bone run` and `bone test` accept `--max-steps=N`, `--max-depth=N` and `--max-memory=N`. Exceeding a limit is a runtime error. Decided by the owner on 2026-12-19.
 
-*Step limit.* `--max-steps=N`, a positive decimal number, limits the steps a run takes. A step is one unit of the engine's fuel, about one WebAssembly instruction. Without the option the limit is 160,000,000,000 steps. Exceeding it is `BONE-RUNTIME-STEP-LIMIT` with the message `step limit exceeded`, reported at the entry point's declaration, or at the test for `bone test`, since the engine does not say where it stopped. The number of steps a program takes depends on the code the compiler emits for it, and may change when that code changes. Decided by the owner on 2026-12-20.
+*Step limit.* `--max-steps=N`, a positive decimal number, limits the steps a run takes; with `bone test` it limits each test. A step is one unit of the engine's fuel, about one WebAssembly instruction. Without the option the limit is 160,000,000,000 steps. Exceeding it is `BONE-RUNTIME-STEP-LIMIT` with the message `step limit exceeded`, reported at the entry point's declaration, or at the test for `bone test`, since the engine does not say where it stopped. The number of steps a program takes depends on the code the compiler emits for it, and may change when that code changes. Decided by the owner on 2026-12-20.
 
 *Call depth.* `--max-depth=N`, a decimal number from 1 through 1,000,000, limits how many calls may be active at once; without the option the limit is 10,000. Exceeding it is `BONE-RUNTIME-CALL-DEPTH-LIMIT`.
 

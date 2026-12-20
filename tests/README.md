@@ -24,15 +24,15 @@ cmake --build build
 
 ```sh
 ctest --test-dir build -j 8                      # everyday run
-ctest --test-dir build -R '^interpreter$' --output-on-failure   # one test
-build/bone_interpreter_tests                     # or run the executable directly
+ctest --test-dir build -R '^ir$' --output-on-failure   # one test
+build/bone_ir_tests                              # or run the executable directly
 ```
 
 Every test has labels:
 
 | Label  | Meaning |
 |--------|---------|
-| `unit` | C tests of the compiler library (front end, IR, interpreter, ...) |
+| `unit` | C tests of the compiler library (front end, IR, formatter, ...) |
 | `cli`  | CMake scripts that run `bone` and check exit codes and output |
 
 Tests time out after 120 s (180 s with sanitizers; 900 s for the corpus and
@@ -64,18 +64,15 @@ status each run must produce. `tests/programs/run.py` (Python 3, standard
 library only) drives it, running cases in parallel:
 
 ```sh
-python3 tests/programs/run.py --bone build/bone              # check `bone run`
-python3 tests/programs/run.py --bone build/bone --wasm       # and `bone run --wasm`, `bone test --wasm`
+python3 tests/programs/run.py --bone build/bone              # check every case
 python3 tests/programs/run.py --bone build/bone --update     # re-record expectations
 python3 tests/programs/run.py --bone build/bone arith_add    # selected cases
 ```
 
-With `--wasm` every run is also executed through the Wasm backend, each
-program built once by the compiler `bone` embeds, and must match the
-interpreter byte for byte; a `test` run's explanation of a false test comes
-from the module of tests. CTest runs the corpus as `programs_wasm` (label
-`cli`), which checks every interpreter run against the expected outputs as
-well. It uses one worker per logical core (`BONE_TEST_JOBS`) and tells CTest so through
+Each program is built once by the compiler `bone` embeds, and every `run`
+of it executes the module; `check`, `fmt` and `test` runs are made from the
+source. Every run must produce the expected outputs byte for byte. CTest
+runs the corpus as `programs_wasm` (label `cli`). It uses one worker per logical core (`BONE_TEST_JOBS`) and tells CTest so through
 the test's `PROCESSORS` property, so `ctest -j` does not oversubscribe the
 machine.
 
@@ -92,7 +89,7 @@ the examples with `examples/lexer`, which counts tokens with the Bone lexer
 of `compiler/`, and with the C lexer (`tests/lexer_counts.c`), and requires
 the same number of tokens of each kind; it then lexes a 1 MB input and prints
 the time it takes (`tests/lexer_example.py`). The example is built once
-and its module does this, and the interpreter lexes one file. `lexer_example_tests` runs the
+and its module does this. `lexer_example_tests` runs the
 example's own tests.
 
 `compiler_front_end` runs the Bone front end of `compiler/` over every
@@ -122,16 +119,14 @@ python3 tests/record_verdicts.py --bone build/bone    # rewrites tests/verdicts/
 and review the change. `compiler_ir` compares the IR the Bone compiler
 lowers each file and package of the corpus to with `bone inspect --ir`,
 live (`tests/compiler_ir.py`). All of them run B, the compiler module the
-build bootstraps: the compiler is never run in the interpreter, which takes
-minutes a run. `compiler_tests` runs the package's own tests.
+build bootstraps. `compiler_tests` runs the package's own tests.
 
 `json_example` (label `cli`) formats a generated 4 MB JSON document with
 `examples/json`, a JSON reader and formatter written in Bone, and requires
 exactly the output of Python's `json.dumps(..., indent=2,
-ensure_ascii=False)` (`tests/json_example.py`). The module formats the 4 MB
-document and the interpreter one a 16th of the size. The corpus case
-`example_json` runs the example on small files, valid and not, in every back
-end and the JavaScript host, and runs its tests.
+ensure_ascii=False)` (`tests/json_example.py`). The corpus case
+`example_json` runs the example on small files, valid and not, through
+`bone run` and the JavaScript host, and runs its tests.
 
 The scripts that run a Bone program many times share `tests/bone_runs.py`:
 they build the program once and run its module, pass up to 250 inputs to a

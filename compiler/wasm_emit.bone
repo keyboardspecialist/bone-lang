@@ -54,7 +54,6 @@ public function code_integer_overflow() -> Int64 effects { pure } { return 7 }
 public function code_division_by_zero() -> Int64 effects { pure } { return 8 }
 public function code_call_depth_limit() -> Int64 effects { pure } { return 10 }
 public function code_value_limit() -> Int64 effects { pure } { return 11 }
-public function code_no_match() -> Int64 effects { pure } { return 14 }
 public function code_panic() -> Int64 effects { pure } { return 15 }
 public function code_reached_unreachable() -> Int64 effects { pure } { return 16 }
 public function code_require_fallback_returned() -> Int64 effects { pure } { return 17 }

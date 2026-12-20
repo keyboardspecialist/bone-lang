@@ -16,8 +16,7 @@ altered copies of each file, one without its middle line and one cut short,
 go through the same comparison (format-altered.txt), which reaches far
 more of the parser's errors than the corpus does. A file without a recorded
 verdict, or a recorded file that is gone, fails. The compiler runs from
---module, a module `bone build` made of compiler/ (never in the interpreter,
-which takes minutes a run); with many files to each run and the runs in
+--module, a module `bone build` made of compiler/; with many files to each run and the runs in
 parallel. The time the runs take is printed.
 """
 
