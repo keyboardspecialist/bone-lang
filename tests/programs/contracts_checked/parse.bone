@@ -1,0 +1,28 @@
+// What the parser rejects in contracts: result and old outside ensures (a
+// fails guard sees the entry state only; a refinement has neither),
+// statements written on one line, a fail statement and loops in a
+// predicate.
+module programs.contracts_checked.parse
+
+enum Failure { invalid }
+
+function fails_entry_state(value: Int64) -> Int64 effects { fails<Failure> }
+fails {
+    Failure.invalid when result == 1, Failure.invalid when old(value) == 1
+} { return 1 }
+function fails_entry_error(value: Int64) -> Int64 effects { fails<Int64> }
+fails { result when value > 1, old(value) when value > 2 } { return 1 }
+function result_requires() -> Int64 effects { pure }
+requires { result == 1 } { return 1 }
+type OldRefinement = refined Int64 where old(self) == self
+type ResultRefinement = refined Int64 where self == result
+
+function one_line() -> Bool requires { var value = true value = false value } { return true }
+function one_line_compound() -> Bool requires { var value: Bool value = true value += true value } { return true }
+
+function fail_in_predicate() -> Bool effects { fails<Failure> }
+requires { if true { true } else { fail Failure.invalid } }
+{ return true }
+
+function loop_contract() -> Bool requires { loop { break } true } { return true }
+type LoopRefinement = refined Int64 where loop { break }

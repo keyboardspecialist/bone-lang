@@ -1,0 +1,416 @@
+// Programs the effect checker accepts: inferred rows of private
+// functions, rows of generic and higher-order calls, effects charged to
+// capability parameters, and what contracts, loop specifications and
+// function types leave out of a row. A caller declaring exactly the row a
+// function is inferred to have shows the row is no larger than that.
+module programs.effects_rows.accepted
+
+// panic, require ... else and unreachable.
+function term_noisy() -> Bool effects { panic } { return true }
+function term_inferred() -> Int64 { panic "inferred" }
+function term_explicit() -> Int64 effects { panic } { panic "explicit" }
+function term_erased() -> Int64 effects { pure } { unreachable }
+function term_guarded(flag: Bool) -> Int64 effects { panic } { require flag else { panic "fallback" }
+return 1 }
+function term_observe() -> Int64 effects { panic } { return term_inferred() }
+
+// Effect-row arguments of generic calls.
+function row_pure_value(value: Int64) -> Int64 effects { pure } { return value }
+function row_read_value(value: Int64) -> Int64 effects { panic } { return value }
+function row_write_value(value: Int64) -> Int64 effects { diverge } { return value }
+function row_apply<T, effects E>(value: T, callback: function(T) -> T effects E) -> T
+effects { E } { return callback(value) }
+function row_twice<effects E>(value: Int64, first: function(Int64) -> Int64 effects E, second: function(Int64) -> Int64 effects E) -> Int64
+effects { E } { return first(value) + second(value) }
+function row_pure_call() -> Int64 effects { pure } { return row_apply(1, row_pure_value) }
+function row_read_call() -> Int64 effects { panic } { return row_apply<Int64>(1, row_read_value) }
+function row_union_call() -> Int64 effects { panic, diverge } { return row_twice(1, row_read_value, row_write_value) }
+function row_nested<effects E>(value: Int64, callback: function(Int64) -> Int64 effects E) -> Int64
+effects { E } { return row_apply(value, callback) }
+function row_nested_call() -> Int64 effects { diverge } { return row_nested(1, row_write_value) }
+function row_fixed_value(value: Int64) -> Int64 effects { diverge } { return value }
+function row_ignore<effects E>(value: Int64, callback: function(Int64) -> Int64 effects { diverge, E }) -> Int64
+effects { E } { return value }
+function row_fixed_call() -> Int64 effects { pure } { return row_ignore(1, row_fixed_value) }
+function row_alias_call() -> Int64 effects { panic } { let callback = row_read_value
+return row_apply(1, callback) }
+function row_fixed_read_value(value: Int64) -> Int64 effects { diverge, panic } { return value }
+function row_forward<effects E>(value: Int64, callback: function(Int64) -> Int64 effects { diverge, E }) -> Int64
+effects { diverge, E } { return callback(value) }
+function row_forward_call() -> Int64 effects { diverge, panic } { return row_forward(1, row_fixed_read_value) }
+
+// A private function without a row that does nothing is pure.
+function pure_value() -> Int64 { return 1 }
+function pure_observe() -> Int64 effects { pure } { return pure_value() }
+
+// A generic function with a closed row, called at two types.
+capability GenericClock { function now() -> Int64 effects { clock.read<Self> } }
+function generic_pass<T>(value: T, clock: capability GenericClock) -> T
+effects { clock.read<clock> } { let ignored = clock.now()
+return value }
+function generic_integer(clock: capability GenericClock) -> Int64
+effects { clock.read<clock> } { return generic_pass(1, clock) }
+function generic_text(clock: capability GenericClock) -> Text
+effects { clock.read<clock> } { return generic_pass<Text>("text", clock) }
+
+// A refinement predicate and a distinct construction.
+type Positive = refined Int64 where self > 0
+type Meter = distinct Int64
+function refined_make(value: Int64) -> Meter effects { pure } { return Meter(value) }
+
+// Inference through functions declared later.
+function forward_outer() -> Int64 { return forward_middle() }
+function forward_middle() -> Int64 { return forward_source() }
+function forward_source() -> Int64 effects { panic } { return 1 }
+function forward_observe() -> Int64 effects { panic } { return forward_outer() }
+
+// An operation's effect on Self is charged to the parameter it is called on.
+capability SelfClock {
+    function now() -> Int64 effects { clock.read<Self> }
+}
+function self_read(clock: capability SelfClock) -> Int64 { return clock.now() }
+function self_observe(clock: capability SelfClock) -> Int64 effects { clock.read<clock> } {
+    return self_read(clock)
+}
+
+// The effects of both branches and of every argument are unioned.
+function union_first() -> Int64 effects { panic } { return 1 }
+function union_second() -> Int64 effects { diverge } { return 2 }
+function union_add(left: Int64, right: Int64) -> Int64 effects { pure } {
+    return left + right
+}
+function union_combined(flag: Bool) -> Int64 {
+    return if flag { union_add(union_first(), union_first()) } else { union_second() }
+}
+function union_observe(flag: Bool) -> Int64 effects { panic, diverge } { return union_combined(flag) }
+
+// Recursive functions without rows are pure. (Every recursive function here
+// has the `decreases` clause the contract checker requires, which the C
+// tests, stopping after the effect checker, left out.)
+function recursive_direct(value: Int64) -> Int64 decreases { value } {
+    return if value == 0 { 0 } else { recursive_direct(value - 1) }
+}
+function recursive_left(value: Int64) -> Int64 decreases { value } { return recursive_right(value) }
+function recursive_right(value: Int64) -> Int64 decreases { value } { return recursive_left(value) }
+function recursive_observe(value: Int64) -> Int64 effects { pure } {
+    return recursive_direct(value) + recursive_left(value)
+}
+
+// Mutual recursion that swaps two capability parameters charges both.
+capability SwapClock { function now() -> Int64 effects { clock.read<Self> } }
+function swap_left(
+    first: capability SwapClock,
+    second: capability SwapClock,
+    depth: Int64,
+) -> Int64 decreases { depth } { return swap_right(first, second, depth) }
+function swap_right(
+    first: capability SwapClock,
+    second: capability SwapClock,
+    depth: Int64,
+) -> Int64 decreases { depth } {
+    return if depth == 0 { first.now() } else { swap_left(second, first, depth - 1) }
+}
+function swap_observe(first: capability SwapClock, second: capability SwapClock) -> Int64
+effects { clock.read<first>, clock.read<second> } { return swap_left(first, second, 1) }
+
+// An inferred function in a cycle with a declared one gets its effects.
+function mixed_inferred(value: Int64) -> Int64 decreases { value } {
+    return if value == 0 { 0 } else { mixed_declared(value - 1) }
+}
+function mixed_declared(value: Int64) -> Int64 effects { panic } decreases { value } {
+    return if value == 0 { 0 } else { mixed_inferred(value - 1) }
+}
+function mixed_observe() -> Int64 effects { panic } { return mixed_inferred(1) }
+
+// A computed authority in a recursive function charges each parameter once.
+// (The C test bound the computed call before the recursion, which uses the
+// capabilities after the call moved them.)
+capability SubstitutionClock { function now() -> Int64 effects { clock.read<Self> } }
+function substitution_helper(clock: capability SubstitutionClock) -> Int64
+effects { clock.read<clock> } { return clock.now() }
+function substitution_source() -> Int64 effects { panic } { return 1 }
+function substitution_recursive(
+    flag: Bool,
+    first: capability SubstitutionClock,
+    second: capability SubstitutionClock,
+    depth: Int64,
+) -> Int64 decreases { depth } {
+    return if depth == 0 {
+        substitution_helper(if flag { first } else { second }) + substitution_source()
+    } else {
+        substitution_recursive(flag, first, second, depth - 1)
+    }
+}
+function substitution_observe(
+    first: capability SubstitutionClock,
+    second: capability SubstitutionClock,
+) -> Int64 effects { panic, clock.read<first>, clock.read<second> } {
+    return substitution_recursive(true, first, second, 1)
+}
+
+// Declared pure recursion.
+function explicit_direct(value: Int64) -> Int64 effects { pure } decreases { value } {
+    return if value == 0 { 0 } else { explicit_direct(value - 1) }
+}
+function explicit_left(value: Int64) -> Int64 effects { pure } decreases { value } { return explicit_right(value) }
+function explicit_right(value: Int64) -> Int64 effects { pure } decreases { value } { return explicit_left(value) }
+
+// A declared row covers the callee's.
+function valid_read() -> Int64 effects { panic } { return 1 }
+function valid_caller() -> Int64 effects { panic } { return valid_read() }
+function valid_pure_value() -> Int64 effects { pure } { return 1 }
+
+// Rows with capability authority and an effect parameter.
+capability BoundedClock { function read() -> Int64 effects { clock.read<Self> } }
+function bounded_read(clock: capability BoundedClock) -> Int64
+effects { panic, diverge, clock.read<clock> } { return clock.read() }
+function bounded_apply<effects E>(callback: function() -> Int64 effects E) -> Int64
+effects { E } { return callback() }
+
+// Operation effects through named arguments, function aliases and aliases
+// of the capability; an operation taken but not called performs nothing.
+capability OperationClock {
+    function now() -> Int64 effects { clock.read<Self> }
+}
+function operation_valid(clock: capability OperationClock) -> Int64 effects { clock.read<clock> } {
+    return clock.now()
+}
+function operation_helper(clock: capability OperationClock, count: Int64) -> Int64
+effects { clock.read<clock> } { return clock.now() + count }
+function operation_transitive(actual: capability OperationClock) -> Int64
+effects { clock.read<actual> } { return operation_helper(clock = actual, count = 1) }
+function operation_aliased(actual: capability OperationClock) -> Int64 effects { clock.read<actual> } {
+    let callable = operation_helper
+    return callable(actual, 1)
+}
+function operation_inferred(actual: capability OperationClock) -> Int64 {
+    return operation_helper(clock = actual, count = 1)
+}
+// (The C test also used `second` after binding `second.now`, which moves it;
+// the two uses are two functions here.)
+function operation_inferred_alias(actual: capability OperationClock) -> Int64 {
+    let first = actual
+    let second = first
+    let operation = second.now
+    let operation_alias = operation
+    return operation_alias()
+}
+function operation_inferred_alias_helper(actual: capability OperationClock) -> Int64 {
+    let first = actual
+    let second = first
+    return operation_helper(clock = second, count = 1)
+}
+function operation_unused(actual: capability OperationClock) -> Int64 {
+    let operation = actual.now
+    return 1
+}
+function operation_observe_inferred(actual: capability OperationClock) -> Int64
+effects { clock.read<actual> } { return operation_inferred(actual) }
+function operation_observe_alias(actual: capability OperationClock) -> Int64
+effects { clock.read<actual> } { return operation_inferred_alias(actual) }
+function operation_observe_alias_helper(actual: capability OperationClock) -> Int64
+effects { clock.read<actual> } { return operation_inferred_alias_helper(actual) }
+function operation_observe_unused(actual: capability OperationClock) -> Int64
+effects { pure } { return operation_unused(actual) }
+
+// An authority computed by if or match that is the same parameter either way.
+capability ComputedClock { function now() -> Int64 effects { clock.read<Self> } }
+function computed_helper(clock: capability ComputedClock) -> Int64
+effects { clock.read<clock>, clock.observe<clock> } { return clock.now() }
+function computed_direct_if(flag: Bool, clock: capability ComputedClock) -> Int64 {
+    return computed_helper(if flag { clock } else { clock })
+}
+function computed_alias_match(flag: Bool, clock: capability ComputedClock) -> Int64
+effects { clock.read<clock>, clock.observe<clock> } {
+    let authority = match flag { true => clock, false => clock }
+    return computed_helper(authority)
+}
+function computed_operation_if(flag: Bool, clock: capability ComputedClock) -> Int64 {
+    let operation = if flag { clock.now } else { clock.now }
+    return operation()
+}
+function computed_operation_match(flag: Bool, clock: capability ComputedClock) -> Int64 {
+    return (match flag { true => clock.now, false => clock.now })()
+}
+function computed_observe_if(flag: Bool, clock: capability ComputedClock) -> Int64
+effects { clock.read<clock>, clock.observe<clock> } { return computed_direct_if(flag, clock) }
+function computed_observe_operation(flag: Bool, clock: capability ComputedClock) -> Int64
+effects { clock.read<clock> } { return computed_operation_if(flag, clock) }
+function computed_observe_match(flag: Bool, clock: capability ComputedClock) -> Int64
+effects { clock.read<clock> } { return computed_operation_match(flag, clock) }
+
+// A capability result derived from a parameter, in an ensures clause.
+capability ResultClock {}
+function result_accepts(value: capability ResultClock) -> Bool effects { pure } { return true }
+function result_keep(clock: capability ResultClock) -> capability ResultClock
+authority { result derives_from clock }
+effects { pure }
+ensures { result_accepts(result) }
+{ return clock }
+
+// A local bound to a capability parameter.
+capability LocalClock {}
+function local_sample(clock: capability LocalClock) -> Int64 effects { pure } {
+    let alias = clock
+    return 1
+}
+
+// Taking and returning a function value performs none of its effects.
+function keep_callback(
+    callback: function() -> Int64 effects { panic },
+) -> function() -> Int64 effects { panic } { return callback }
+function keep_observe(
+    callback: function() -> Int64 effects { panic },
+) -> function() -> Int64 effects { panic } effects { pure } { return keep_callback(callback) }
+
+// Function values passed where a closed callback row is expected.
+function higher_source(value: Int64) -> Int64 effects { panic } { return value }
+function higher_inferred_source(value: Int64) -> Int64 { return higher_source(value) }
+function higher_pure_source(value: Int64) -> Int64 effects { pure } { return value }
+function higher_apply(
+    value: Int64,
+    callback: function(Int64) -> Int64 effects { panic },
+) -> Int64 { return callback(value) }
+function higher_valid() -> Int64 effects { panic } { return higher_apply(1, higher_source) }
+function higher_alias_valid() -> Int64 effects { panic } {
+    let callback = higher_source
+    return higher_apply(1, callback)
+}
+function higher_inferred_valid() -> Int64 effects { panic } {
+    return higher_apply(1, higher_inferred_source)
+}
+function higher_pure_valid() -> Int64 effects { panic } {
+    return higher_apply(1, higher_pure_source)
+}
+function higher_return_source() -> function(Int64) -> Int64 effects { panic } {
+    return higher_source
+}
+
+// A restricted capability returned through a function value.
+capability ReadFileSystem {
+    function read() -> Int64 effects { filesystem.read<Self> }
+}
+capability FileSystem {
+    function read_only() -> capability ReadFileSystem
+    authority { result derives_from Self }
+    effects { pure }
+}
+function restrict(filesystem: capability FileSystem) -> capability ReadFileSystem
+authority { result derives_from filesystem }
+effects { pure } { return filesystem.read_only() }
+function restricted_read(filesystem: capability FileSystem) -> Int64
+effects { filesystem.read<filesystem> } {
+    let wrapper = restrict
+    let restricted = wrapper(filesystem = filesystem)
+    return restricted.read()
+}
+
+// A derived capability's operation charges the capability it wraps.
+capability TextFileSystem {
+    function read(path: Text) -> Text effects { filesystem.read<Self> }
+}
+capability ReadTextFileSystem from source: capability TextFileSystem {
+    function read(path: Text) -> Text effects { filesystem.read<Self> } {
+        return source.read(path)
+    }
+}
+function wrapper_read(filesystem: capability TextFileSystem, path: Text) -> Text
+effects { filesystem.read<filesystem> } {
+    let restricted = ReadTextFileSystem { source = filesystem }
+    return restricted.read(path)
+}
+
+// A capability chosen from two parameters, restricted and wrapped.
+capability JoinedRestricted { function now() -> Int64 effects { pure } }
+capability JoinedClock {
+    function now() -> Int64 effects { pure }
+    function restrict() -> capability JoinedRestricted
+    authority { result derives_from Self } effects { pure }
+}
+capability JoinedWrapped from source: capability JoinedClock {}
+function joined_mixed(flag: Bool, first: capability JoinedClock, second: capability JoinedClock)
+-> Int64 effects { pure } {
+    let selected = if flag { first } else { second }
+    let restricted = selected.restrict()
+    let wrapped = JoinedWrapped { source = selected }
+    return restricted.now()
+}
+function joined_foreign(clock: capability JoinedClock) -> Int64 effects { pure } { return 1 }
+
+// A trait method's row is the row of a method call.
+trait Load { function load(self: Self) -> Text effects { panic } }
+implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return "ok" } }
+function trait_load(value: Int64) -> Text effects { panic } { return value.load() }
+
+// Distinct types of data and of function values.
+type Identifier = distinct Int64
+type Callback = distinct function(Int64) -> Int64 effects { pure }
+trait Value { function value(self: Self) -> Int64 effects { pure } }
+implementation Value for Identifier {
+ function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+function distinct_source(value: Int64) -> Int64 effects { pure } { return value }
+function distinct_make() -> Callback effects { pure } { return Callback(distinct_source) }
+function distinct_read_value(value: Identifier) -> Int64 effects { pure } { return value.value() }
+
+// Callback types with borrow and inout parameters.
+function borrowed_shared(callback: function(borrow Text) -> Int64 effects { pure }) -> Int64 effects { pure } { return 1 }
+function borrowed_exclusive(callback: function(inout Text) -> Int64 effects { pure }) -> Int64 effects { pure } { return 2 }
+
+// A loop's condition and body, assignments and compound assignments.
+function loop_condition() -> Bool effects { panic } { return true }
+function loop_step() -> () effects { diverge } { () }
+function loop_valid() -> () effects { panic, diverge } { while loop_condition() { loop_step()
+break } }
+function assign_source() -> Int64 effects { panic } { return 2 }
+function assign_good() -> Int64 effects { panic } { var value = 1
+value = assign_source()
+return value }
+function compound_good() -> Int64 effects { panic } { var value = 1
+value += assign_source()
+return value }
+
+// Tuples: their elements' effects, a capability element, a projection.
+function tuple_noisy() -> Int64 effects { panic } { return 1 }
+function tuple_good() -> (Int64, Bool) effects { panic } { return (tuple_noisy(), true) }
+capability TupleClock { function now() -> Int64 effects { clock.read<Self> } }
+function tuple_read(clock: capability TupleClock) -> Int64 effects { clock.read<clock> } { let pair = (clock, true)
+return pair.0.now() }
+function tuple_value(input: (Int64, Bool)) -> Int64 { return input.0 }
+
+// A pure guard, and nested patterns.
+function guard_clean(value: Bool) -> Bool effects { pure } { return value }
+function guard_choose(value: Bool) -> Int64 effects { pure } { return match value {
+ true if guard_clean(value) => 1, true => 2, false => 0 } }
+enum Box { box(value: (Bool, Int64)), }
+function guard_read(value: Box) -> Int64 effects { pure } { return match value {
+ box((true, number)) => number, box((false, number)) => number } }
+
+// Directory operations charge the directory they are called on; a
+// subdirectory charges the directory it derives from.
+function directory_save(target: borrow capability Directory) -> ()
+effects { filesystem.write<target>, fails<FileError> } {
+    try target.write_text("a.txt", "a")
+}
+function directory_save_below(target: borrow capability Directory) -> ()
+effects { filesystem.read<target>, filesystem.write<target>, fails<FileError> } {
+    let inner = try target.subdirectory("x")
+    try inner.write_text("a.txt", "a")
+}
+capability Fixed: ReadDirectory {
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> } { return "" }
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> } { return [] }
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> } { return [] }
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> } { return Option.none }
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> } { return false }
+    function subdirectory(path: Text) -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> } {
+        fail FileError.denied(path)
+    }
+}

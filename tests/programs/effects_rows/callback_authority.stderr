@@ -1,0 +1,3 @@
+effects_rows/callback_authority.bone:5:67: error[BONE-EFFECT-010]: callback effects require an explicit lexical capability authority
+effects_rows/callback_authority.bone:7:82: error[BONE-EFFECT-010]: static authority is unavailable in callback function types
+effects_rows/callback_authority.bone:14:63: error[BONE-EFFECT-010]: static authority is unavailable in callback function types

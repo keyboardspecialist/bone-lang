@@ -1,0 +1,7 @@
+// Moving one capability field moves its sibling with the local.
+module programs.lowering_rejected.field_moves_sibling
+
+capability Token {}
+record Pair { left: capability Token, right: capability Token }
+function bad(value: Pair) -> capability Token { let moved = value.left
+return value.right }

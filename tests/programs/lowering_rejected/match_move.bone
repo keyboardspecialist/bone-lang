@@ -1,0 +1,9 @@
+// A field moved in one arm of a match moves the local.
+module programs.lowering_rejected.match_move
+
+capability Token {}
+record Pair { left: capability Token, right: capability Token }
+function bad(flag: Bool, value: Pair, other: capability Token)
+-> capability Token {
+let choice = match flag { true => value.left, false => other }
+return value.right }

@@ -1,0 +1,27 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "check",
+      "program": "accepted.bone",
+      "status": 0,
+      "stdout": "checked effects_rows/accepted.bone: 149 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "callback_authority",
+      "command": "check",
+      "program": "callback_authority.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

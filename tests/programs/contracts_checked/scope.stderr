@@ -1,0 +1,4 @@
+contracts_checked/scope.bone:6:12: error[BONE-RESOLVE-002]: unresolved name
+contracts_checked/scope.bone:11:14: error[BONE-RESOLVE-002]: unresolved name
+contracts_checked/scope.bone:16:16: error[BONE-RESOLVE-002]: unresolved name
+contracts_checked/scope.bone:16:26: error[BONE-RESOLVE-002]: unresolved name

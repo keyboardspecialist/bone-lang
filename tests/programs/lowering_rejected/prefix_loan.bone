@@ -1,0 +1,7 @@
+// A borrow of a record conflicts with an inout loan of its field.
+module programs.lowering_rejected.prefix_loan
+
+record Box { value: Text }
+function clash(left: borrow Box, right: inout Text) -> () {}
+function bad(value: Box) -> () { var local = value
+clash(local, inout local.value) }
