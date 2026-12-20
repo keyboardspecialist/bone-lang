@@ -2488,36 +2488,38 @@
 427:85: BONE-RESOLVE-002: unresolved name
 429:32: BONE-RESOLVE-002: unresolved name
 442:24: BONE-RESOLVE-002: unresolved name
-452:38: BONE-RESOLVE-002: unresolved name
-455:32: BONE-RESOLVE-002: unresolved name
-455:75: BONE-RESOLVE-002: unresolved name
-471:34: BONE-RESOLVE-002: unresolved name
-515:41: BONE-RESOLVE-002: unresolved name
-550:32: BONE-RESOLVE-002: unresolved name
-561:40: BONE-RESOLVE-002: unresolved name
-594:34: BONE-RESOLVE-002: unresolved name
-595:28: BONE-RESOLVE-002: unresolved name
-598:30: BONE-RESOLVE-002: unresolved name
-641:32: BONE-RESOLVE-002: unresolved name
-653:9: BONE-RESOLVE-002: unresolved name
-661:17: BONE-RESOLVE-002: unresolved name
-663:17: BONE-RESOLVE-002: unresolved name
-745:80: BONE-RESOLVE-002: unresolved name
-747:64: BONE-RESOLVE-002: unresolved name
-749:32: BONE-RESOLVE-002: unresolved name
-757:30: BONE-RESOLVE-002: unresolved name
-757:49: BONE-RESOLVE-002: unresolved name
-757:96: BONE-RESOLVE-002: unresolved name
-759:30: BONE-RESOLVE-002: unresolved name
-760:24: BONE-RESOLVE-002: unresolved name
-760:71: BONE-RESOLVE-002: unresolved name
-773:62: BONE-RESOLVE-002: unresolved name
-776:34: BONE-RESOLVE-002: unresolved name
-776:53: BONE-RESOLVE-002: unresolved name
-776:95: BONE-RESOLVE-002: unresolved name
-778:34: BONE-RESOLVE-002: unresolved name
-779:28: BONE-RESOLVE-002: unresolved name
-779:70: BONE-RESOLVE-002: unresolved name
+449:31: BONE-RESOLVE-002: unresolved name
+449:74: BONE-RESOLVE-002: unresolved name
+457:38: BONE-RESOLVE-002: unresolved name
+460:32: BONE-RESOLVE-002: unresolved name
+460:75: BONE-RESOLVE-002: unresolved name
+476:34: BONE-RESOLVE-002: unresolved name
+520:41: BONE-RESOLVE-002: unresolved name
+555:32: BONE-RESOLVE-002: unresolved name
+566:40: BONE-RESOLVE-002: unresolved name
+599:34: BONE-RESOLVE-002: unresolved name
+600:28: BONE-RESOLVE-002: unresolved name
+603:30: BONE-RESOLVE-002: unresolved name
+646:32: BONE-RESOLVE-002: unresolved name
+658:9: BONE-RESOLVE-002: unresolved name
+666:17: BONE-RESOLVE-002: unresolved name
+668:17: BONE-RESOLVE-002: unresolved name
+750:80: BONE-RESOLVE-002: unresolved name
+752:64: BONE-RESOLVE-002: unresolved name
+754:32: BONE-RESOLVE-002: unresolved name
+762:30: BONE-RESOLVE-002: unresolved name
+762:49: BONE-RESOLVE-002: unresolved name
+762:96: BONE-RESOLVE-002: unresolved name
+764:30: BONE-RESOLVE-002: unresolved name
+765:24: BONE-RESOLVE-002: unresolved name
+765:71: BONE-RESOLVE-002: unresolved name
+778:62: BONE-RESOLVE-002: unresolved name
+781:34: BONE-RESOLVE-002: unresolved name
+781:53: BONE-RESOLVE-002: unresolved name
+781:95: BONE-RESOLVE-002: unresolved name
+783:34: BONE-RESOLVE-002: unresolved name
+784:28: BONE-RESOLVE-002: unresolved name
+784:70: BONE-RESOLVE-002: unresolved name
 @ compiler/syntax.bone errors
 103:33: BONE-TYPE-009: unresolved declared type
 105:34: BONE-TYPE-009: unresolved declared type
@@ -10960,8 +10962,8 @@ main.bone:2:5: BONE-RESOLVE-010: imported declaration is private
 @ tests/programs/module_unimported_names/hidden/shapes.bone ok
 @ tests/programs/names_imports/accepted ok
 @ tests/programs/names_imports/accepted/main.bone errors
-20:35: BONE-RESOLVE-002: unresolved name
-22:27: BONE-RESOLVE-002: unresolved name
+17:35: BONE-RESOLVE-002: unresolved name
+19:27: BONE-RESOLVE-002: unresolved name
 @ tests/programs/names_imports/accepted/types.bone ok
 @ tests/programs/names_rejected errors
 bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
@@ -10982,6 +10984,10 @@ main.bone:30:12: BONE-RESOLVE-002: unresolved name
 main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
 main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
 main.bone:47:16: BONE-RESOLVE-002: unresolved name
+primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 @ tests/programs/names_rejected/bindings.bone errors
 11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
 21:37: BONE-RESOLVE-002: unresolved name
@@ -11006,6 +11012,11 @@ main.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 33:15: BONE-RESOLVE-005: duplicate generic parameter name
 39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
 47:16: BONE-RESOLVE-002: unresolved name
+@ tests/programs/names_rejected/primitive_names.bone errors
+3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 @ tests/programs/newline_before_paren_and_brace ok
 @ tests/programs/newline_before_paren_and_brace/main.bone ok
 @ tests/programs/option_builtins_removed errors

@@ -566,37 +566,37 @@ resolver.bone:385:43: BONE-TYPE-036: a list or bytes is indexed by position, whi
 resolver.bone:386:37: BONE-TYPE-002: invalid operand types for binary operator
 resolver.bone:425:36: BONE-TYPE-005: function argument type does not match parameter type
 resolver.bone:430:26: BONE-TYPE-013: record field value has the wrong type
-resolver.bone:459:33: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:473:32: BONE-TYPE-002: invalid operand types for binary operator
-resolver.bone:476:55: BONE-TYPE-002: invalid operand types for binary operator
-resolver.bone:504:27: BONE-TYPE-002: invalid operand types for binary operator
-resolver.bone:525:32: BONE-TYPE-002: invalid operand types for binary operator
-resolver.bone:525:66: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-resolver.bone:527:78: BONE-TYPE-002: invalid operand types for binary operator
-resolver.bone:550:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:560:16: BONE-TYPE-002: invalid operand types for binary operator
-resolver.bone:613:32: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:620:33: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:621:36: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:624:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-resolver.bone:628:25: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:643:28: BONE-TYPE-002: invalid operand types for binary operator
-resolver.bone:643:74: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:644:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:690:21: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:716:30: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:726:33: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:733:33: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:752:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:753:33: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:756:29: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:757:75: BONE-TYPE-013: record field value has the wrong type
-resolver.bone:760:50: BONE-TYPE-013: record field value has the wrong type
-resolver.bone:772:37: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:772:59: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-resolver.bone:775:33: BONE-TYPE-005: function argument type does not match parameter type
-resolver.bone:776:74: BONE-TYPE-013: record field value has the wrong type
-resolver.bone:779:49: BONE-TYPE-013: record field value has the wrong type
+resolver.bone:464:33: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:478:32: BONE-TYPE-002: invalid operand types for binary operator
+resolver.bone:481:55: BONE-TYPE-002: invalid operand types for binary operator
+resolver.bone:509:27: BONE-TYPE-002: invalid operand types for binary operator
+resolver.bone:530:32: BONE-TYPE-002: invalid operand types for binary operator
+resolver.bone:530:66: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+resolver.bone:532:78: BONE-TYPE-002: invalid operand types for binary operator
+resolver.bone:555:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:565:16: BONE-TYPE-002: invalid operand types for binary operator
+resolver.bone:618:32: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:625:33: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:626:36: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:629:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+resolver.bone:633:25: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:648:28: BONE-TYPE-002: invalid operand types for binary operator
+resolver.bone:648:74: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:649:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:695:21: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:721:30: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:731:33: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:738:33: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:757:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:758:33: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:761:29: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:762:75: BONE-TYPE-013: record field value has the wrong type
+resolver.bone:765:50: BONE-TYPE-013: record field value has the wrong type
+resolver.bone:777:37: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:777:59: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+resolver.bone:780:33: BONE-TYPE-005: function argument type does not match parameter type
+resolver.bone:781:74: BONE-TYPE-013: record field value has the wrong type
+resolver.bone:784:49: BONE-TYPE-013: record field value has the wrong type
 tests.bone:32:43: BONE-TYPE-013: record field value has the wrong type
 tests.bone:33:49: BONE-TYPE-013: record field value has the wrong type
 tests.bone:34:49: BONE-TYPE-013: record field value has the wrong type
@@ -3717,36 +3717,38 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 427:85: BONE-RESOLVE-002: unresolved name
 429:32: BONE-RESOLVE-002: unresolved name
 442:24: BONE-RESOLVE-002: unresolved name
-452:38: BONE-RESOLVE-002: unresolved name
-455:32: BONE-RESOLVE-002: unresolved name
-455:75: BONE-RESOLVE-002: unresolved name
-471:34: BONE-RESOLVE-002: unresolved name
-515:41: BONE-RESOLVE-002: unresolved name
-550:32: BONE-RESOLVE-002: unresolved name
-561:40: BONE-RESOLVE-002: unresolved name
-594:34: BONE-RESOLVE-002: unresolved name
-595:28: BONE-RESOLVE-002: unresolved name
-598:30: BONE-RESOLVE-002: unresolved name
-641:32: BONE-RESOLVE-002: unresolved name
-653:9: BONE-RESOLVE-002: unresolved name
-661:17: BONE-RESOLVE-002: unresolved name
-663:17: BONE-RESOLVE-002: unresolved name
-745:80: BONE-RESOLVE-002: unresolved name
-747:64: BONE-RESOLVE-002: unresolved name
-749:32: BONE-RESOLVE-002: unresolved name
-757:30: BONE-RESOLVE-002: unresolved name
-757:49: BONE-RESOLVE-002: unresolved name
-757:96: BONE-RESOLVE-002: unresolved name
-759:30: BONE-RESOLVE-002: unresolved name
-760:24: BONE-RESOLVE-002: unresolved name
-760:71: BONE-RESOLVE-002: unresolved name
-773:62: BONE-RESOLVE-002: unresolved name
-776:34: BONE-RESOLVE-002: unresolved name
-776:53: BONE-RESOLVE-002: unresolved name
-776:95: BONE-RESOLVE-002: unresolved name
-778:34: BONE-RESOLVE-002: unresolved name
-779:28: BONE-RESOLVE-002: unresolved name
-779:70: BONE-RESOLVE-002: unresolved name
+449:31: BONE-RESOLVE-002: unresolved name
+449:74: BONE-RESOLVE-002: unresolved name
+457:38: BONE-RESOLVE-002: unresolved name
+460:32: BONE-RESOLVE-002: unresolved name
+460:75: BONE-RESOLVE-002: unresolved name
+476:34: BONE-RESOLVE-002: unresolved name
+520:41: BONE-RESOLVE-002: unresolved name
+555:32: BONE-RESOLVE-002: unresolved name
+566:40: BONE-RESOLVE-002: unresolved name
+599:34: BONE-RESOLVE-002: unresolved name
+600:28: BONE-RESOLVE-002: unresolved name
+603:30: BONE-RESOLVE-002: unresolved name
+646:32: BONE-RESOLVE-002: unresolved name
+658:9: BONE-RESOLVE-002: unresolved name
+666:17: BONE-RESOLVE-002: unresolved name
+668:17: BONE-RESOLVE-002: unresolved name
+750:80: BONE-RESOLVE-002: unresolved name
+752:64: BONE-RESOLVE-002: unresolved name
+754:32: BONE-RESOLVE-002: unresolved name
+762:30: BONE-RESOLVE-002: unresolved name
+762:49: BONE-RESOLVE-002: unresolved name
+762:96: BONE-RESOLVE-002: unresolved name
+764:30: BONE-RESOLVE-002: unresolved name
+765:24: BONE-RESOLVE-002: unresolved name
+765:71: BONE-RESOLVE-002: unresolved name
+778:62: BONE-RESOLVE-002: unresolved name
+781:34: BONE-RESOLVE-002: unresolved name
+781:53: BONE-RESOLVE-002: unresolved name
+781:95: BONE-RESOLVE-002: unresolved name
+783:34: BONE-RESOLVE-002: unresolved name
+784:28: BONE-RESOLVE-002: unresolved name
+784:70: BONE-RESOLVE-002: unresolved name
 @ compiler/syntax.bone errors
 103:33: BONE-TYPE-009: unresolved declared type
 105:34: BONE-TYPE-009: unresolved declared type
@@ -10467,37 +10469,37 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/resolver.bone:386:37: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/resolver.bone:425:36: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/resolver.bone:430:26: BONE-TYPE-013: record field value has the wrong type
-../../compiler/resolver.bone:459:33: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:473:32: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/resolver.bone:476:55: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/resolver.bone:504:27: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/resolver.bone:525:32: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/resolver.bone:525:66: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-../../compiler/resolver.bone:527:78: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/resolver.bone:550:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:560:16: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/resolver.bone:613:32: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:620:33: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:621:36: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:624:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-../../compiler/resolver.bone:628:25: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:643:28: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/resolver.bone:643:74: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:644:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:690:21: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:716:30: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:726:33: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:733:33: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:752:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:753:33: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:756:29: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:757:75: BONE-TYPE-013: record field value has the wrong type
-../../compiler/resolver.bone:760:50: BONE-TYPE-013: record field value has the wrong type
-../../compiler/resolver.bone:772:37: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:772:59: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/resolver.bone:775:33: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/resolver.bone:776:74: BONE-TYPE-013: record field value has the wrong type
-../../compiler/resolver.bone:779:49: BONE-TYPE-013: record field value has the wrong type
+../../compiler/resolver.bone:464:33: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:478:32: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/resolver.bone:481:55: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/resolver.bone:509:27: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/resolver.bone:530:32: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/resolver.bone:530:66: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+../../compiler/resolver.bone:532:78: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/resolver.bone:555:66: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:565:16: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/resolver.bone:618:32: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:625:33: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:626:36: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:629:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+../../compiler/resolver.bone:633:25: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:648:28: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/resolver.bone:648:74: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:649:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:695:21: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:721:30: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:731:33: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:738:33: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:757:36: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:758:33: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:761:29: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:762:75: BONE-TYPE-013: record field value has the wrong type
+../../compiler/resolver.bone:765:50: BONE-TYPE-013: record field value has the wrong type
+../../compiler/resolver.bone:777:37: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:777:59: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/resolver.bone:780:33: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/resolver.bone:781:74: BONE-TYPE-013: record field value has the wrong type
+../../compiler/resolver.bone:784:49: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/tests.bone:32:43: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/tests.bone:33:49: BONE-TYPE-013: record field value has the wrong type
 ../../compiler/tests.bone:34:49: BONE-TYPE-013: record field value has the wrong type
@@ -16289,11 +16291,13 @@ main.bone:2:5: BONE-RESOLVE-010: imported declaration is private
 4:25: BONE-TYPE-009: unresolved declared type
 @ tests/programs/module_unimported_names/hidden/shapes.bone ok
 @ tests/programs/names_imports/accepted errors
-main.bone:10:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-main.bone:20:46: BONE-TYPE-024: type constructor argument does not match its representation
+main.bone:17:19: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:17:19: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:17:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:17:46: BONE-TYPE-024: type constructor argument does not match its representation
 @ tests/programs/names_imports/accepted/main.bone errors
-20:35: BONE-RESOLVE-002: unresolved name
-22:27: BONE-RESOLVE-002: unresolved name
+17:35: BONE-RESOLVE-002: unresolved name
+19:27: BONE-RESOLVE-002: unresolved name
 @ tests/programs/names_imports/accepted/types.bone ok
 @ tests/programs/names_rejected errors
 bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
@@ -16314,6 +16318,10 @@ main.bone:30:12: BONE-RESOLVE-002: unresolved name
 main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
 main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
 main.bone:47:16: BONE-RESOLVE-002: unresolved name
+primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 @ tests/programs/names_rejected/bindings.bone errors
 11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
 21:37: BONE-RESOLVE-002: unresolved name
@@ -16340,6 +16348,11 @@ main.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 33:15: BONE-RESOLVE-005: duplicate generic parameter name
 39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
 47:16: BONE-RESOLVE-002: unresolved name
+@ tests/programs/names_rejected/primitive_names.bone errors
+3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 @ tests/programs/newline_before_paren_and_brace errors
 main.bone:7:19: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:62:23: BONE-TYPE-005: function argument type does not match parameter type

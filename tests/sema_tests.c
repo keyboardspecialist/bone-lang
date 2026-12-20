@@ -717,8 +717,11 @@ static void test_scoped_builtin_type_precedence(void) {
         "record Int64 {}\n"
         "function builtin(value: Text) -> Int64 { return 1 }\n";
     TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    /* Int64, Bool and Text name the primitive types; declaring a type of
+       one of these names is BONE-RESOLVE-001, and a type position still
+       means the primitive type. */
+    compile_source(&compilation, text);
+    CHECK(has_diagnostic(&compilation, "BONE-RESOLVE-001"));
     BoneSpan path = bone_import_span(compilation.syntax.imports[0]);
     BoneHirFileScope scopes[] = {
         {
@@ -735,11 +738,15 @@ static void test_scoped_builtin_type_precedence(void) {
         },
     };
     reset_hir_diagnostics(&compilation);
-    CHECK(bone_hir_lower_scoped(
+    bone_hir_lower_scoped(
         &compilation.source, &compilation.syntax, scopes, 2,
         &compilation.hir, &compilation.diagnostics
-    ));
-    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    );
+    size_t declared = 0;
+    for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
+        declared += strcmp(compilation.diagnostics.items[index].code, "BONE-RESOLVE-001") == 0;
+    }
+    CHECK(declared == 2);
     for (size_t type = 0; type < compilation.syntax.type_count; ++type) {
         BoneSpan name = compilation.syntax.types[type].name;
         if (span_text_equal(&compilation.source, name, "Text")) {

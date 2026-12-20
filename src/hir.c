@@ -1352,7 +1352,22 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
             };
             continue;
         }
-        for (size_t previous = bone_resolver_named_first(
+        bool declares_type = item->kind == BONE_ITEM_RECORD || item->kind == BONE_ITEM_ENUM
+            || item->kind == BONE_ITEM_TYPE || item->kind == BONE_ITEM_CAPABILITY
+            || item->kind == BONE_ITEM_TRAIT;
+        if (declares_type && (bone_span_text_equal(resolver->source, item->name, "Int64")
+                || bone_span_text_equal(resolver->source, item->name, "Bool")
+                || bone_span_text_equal(resolver->source, item->name, "Text"))) {
+            bone_diagnostics_add(
+                resolver->diagnostics,
+                "BONE-RESOLVE-001",
+                BONE_SEVERITY_ERROR,
+                item->name,
+                "Int64, Bool and Text name the primitive types; no type may be declared with one of these names"
+            );
+            duplicate = true;
+        }
+        for (size_t previous = duplicate ? BONE_AST_NONE : bone_resolver_named_first(
                 resolver, item->name, item->kind == BONE_ITEM_TEST);
             previous != BONE_AST_NONE && previous < index;
             previous = resolver->name_next[previous]) {

@@ -1,10 +1,7 @@
 module accepted.main
 
 use accepted.types.Identifier
-use accepted.types.Text
 use accepted.types.External
-
-record Int64 {}
 
 function consume(value: Identifier) -> Int64 effects { pure } {
     return value.value

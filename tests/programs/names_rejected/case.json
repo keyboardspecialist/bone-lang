@@ -30,6 +30,12 @@
       "status": 1,
       "stdout": "",
       "stderr": "names_rejected/exact_module/main.bone:3:5: error[BONE-RESOLVE-008]: import refers to an unknown module\n"
+    },
+    {
+      "name": "primitive_names",
+      "program": "primitive_names.bone",
+      "status": 1,
+      "stdout": ""
     }
   ]
 }

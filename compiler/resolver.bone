@@ -446,7 +446,12 @@ function collect(r: inout Resolver) -> () effects { pure } {
                     duplicate = true
                 }
                 tests += [(r.scopes[file], value)]
-            } else {
+            } else if kind != DeclarationKind.implementation_ && kind != DeclarationKind.function_
+                && (name == "Int64" || name == "Bool" || name == "Text") {
+                    report(inout r, file, name_span, "BONE-RESOLVE-001",
+                        "Int64, Bool and Text name the primitive types; no type may be declared with one of these names")
+                    duplicate = true
+                } else {
                 for previous in declarations_named(r, name) {
                     let other = r.declarations[previous]
                     if other.kind == DeclarationKind.test_ { continue }

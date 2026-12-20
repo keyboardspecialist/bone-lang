@@ -1,0 +1,4 @@
+names_rejected/primitive_names.bone:3:8: error[BONE-RESOLVE-001]: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+names_rejected/primitive_names.bone:7:6: error[BONE-RESOLVE-001]: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+names_rejected/primitive_names.bone:9:6: error[BONE-RESOLVE-001]: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+names_rejected/primitive_names.bone:11:7: error[BONE-RESOLVE-001]: Int64, Bool and Text name the primitive types; no type may be declared with one of these names

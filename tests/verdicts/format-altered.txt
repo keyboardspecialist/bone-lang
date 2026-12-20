@@ -64,8 +64,8 @@
 73:42: error[BONE-PARSE-001]: expected an enum variant; found end of file
 @ compiler__resolved.dropped.bone ok 294759132671f8cf
 @ compiler__resolver.cut.bone error
-523:73: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__resolver.dropped.bone ok fb5f8d480644dc3a
+526:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__resolver.dropped.bone ok d651a5f1beeec88e
 @ compiler__syntax.cut.bone error
 209:49: error[BONE-PARSE-001]: expected an enum variant; found end of file
 @ compiler__syntax.dropped.bone ok 6db84e22a3522ea4
@@ -2480,11 +2480,14 @@
 @ tests__programs__module_unimported_names__hidden__shapes.cut.bone error
 4:18: error[BONE-PARSE-001]: expected a name; found end of file
 @ tests__programs__module_unimported_names__hidden__shapes.dropped.bone ok 395e425f4324ed48
-@ tests__programs__names_imports__accepted__main.cut.bone ok d47e7291760be4c5
+@ tests__programs__names_imports__accepted__main.cut.bone error
+14:7: error[BONE-PARSE-003]: expected a declaration; found end of file
 @ tests__programs__names_imports__accepted__main.dropped.bone error
-13:5: error[BONE-PARSE-003]: expected a declaration; found return
-@ tests__programs__names_imports__accepted__types.cut.bone ok 755d8ddf377d3fc1
-@ tests__programs__names_imports__accepted__types.dropped.bone ok b6917fa0cf3a44f5
+13:1: error[BONE-PARSE-011]: expected an expression; found @
+@ tests__programs__names_imports__accepted__types.cut.bone error
+5:55: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__names_imports__accepted__types.dropped.bone error
+5:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__names_rejected__bindings.cut.bone error
 38:44: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__names_rejected__bindings.dropped.bone ok 6e7793423fe9cb82
@@ -2501,6 +2504,9 @@
 @ tests__programs__names_rejected__main.cut.bone error
 33:19: error[BONE-PARSE-001]: expected a name; found end of file
 @ tests__programs__names_rejected__main.dropped.bone ok 54795fb33098900e
+@ tests__programs__names_rejected__primitive_names.cut.bone error
+14:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__names_rejected__primitive_names.dropped.bone ok c799e7b70554270f
 @ tests__programs__newline_before_paren_and_brace__main.cut.bone ok a67d5c553e40f43c
 @ tests__programs__newline_before_paren_and_brace__main.dropped.bone error
 36:5: error[BONE-PARSE-003]: expected a declaration; found let
