@@ -293,19 +293,16 @@ function require_separator(p: inout Parser, separated: Bool, errors_before: Int6
 }
 
 /// Whether the token at index of tokens, the significant tokens of source,
-/// begins a line on which a top-level declaration may begin: its first
-/// token is `public`, `private`, `@`, `record`, `enum`, `type`,
+/// begins a line on which a top-level declaration may begin: it is in
+/// column 1 and is `public`, `private`, `@`, `record`, `enum`, `type`,
 /// `capability`, `trait`, `implementation`, `test`, or `function` not
-/// followed by `(`.
+/// followed by `(`. So a member of a trait, implementation or capability
+/// body does not begin one.
 function resumes_at(source: Bytes, tokens: List<Token>, index: Int64) -> Bool effects { pure } {
     let token = tokens[index]
     if !is_declaration_start(token.kind) { return false }
     if token.kind == Kind.function_ && index + 1 < length(tokens) && tokens[index + 1].kind == Kind.left_paren { return false }
-    if index == 0 { return true }
-    for at in tokens[index - 1].end .. token.start {
-        if source[at] == '\n' { return true }
-    }
-    return false
+    return token.start == 0 || source[token.start - 1] == '\n'
 }
 
 /// Of the errors of the lexer and the parser in source, in the order they

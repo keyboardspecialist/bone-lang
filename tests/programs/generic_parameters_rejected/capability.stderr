@@ -1,2 +1,0 @@
-generic_parameters_rejected/capability.bone:3:17: error[BONE-PARSE-018]: a capability is not generic; found <
-generic_parameters_rejected/capability.bone:5:1: error[BONE-PARSE-001]: expected a function body; found }

@@ -27,7 +27,8 @@
       "command": "check",
       "program": "operation_measure.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "session_recursion_measures/operation_measure.bone:5:5: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found function\n"
     },
     {
       "name": "measure_type",
