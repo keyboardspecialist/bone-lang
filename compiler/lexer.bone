@@ -706,7 +706,11 @@ requires { start >= 0 && start <= end && end <= length(source) }
         if source[at] == '\\' && at + 1 < end {
             let (next, code) = escape(source, at, end)
             if code == "BONE-LEX-003" {
-                errors += [Diagnostic { code = code, start = at, message = "unsupported escape" }]
+                errors += [Diagnostic {
+                    code = code,
+                    start = at,
+                    message = "unknown escape; the escapes are \\n, \\r, \\t, \\\\, \\\", \\\' and \\u{h}",
+                }]
             } else if code == "BONE-LEX-006" {
                 errors += [Diagnostic {
                     code = code,

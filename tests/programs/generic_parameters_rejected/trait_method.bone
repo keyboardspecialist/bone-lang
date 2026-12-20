@@ -1,0 +1,7 @@
+module main
+
+trait Show {
+    function show<T>(self: Self, other: T) -> Text effects { pure }
+}
+
+function main() -> Int64 effects { pure } { 0 }

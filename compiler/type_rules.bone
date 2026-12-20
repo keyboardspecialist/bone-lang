@@ -146,7 +146,7 @@ effects { pure }
         }
         _ => {
             report(inout c, span.start, "BONE-TYPE-009", if text_of(c, name_span) == "_" {
-                "generic wildcard arguments are unsupported"
+                "'_' is not a type: every type and type argument is written explicitly"
             } else {
                 "unresolved declared type"
             })

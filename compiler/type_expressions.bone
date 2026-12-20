@@ -445,7 +445,7 @@ function binary_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         })
     } else if equality && equal_types && !(left is error | unknown) && !equality_supported(c, left, [], 0) {
         report(inout c, c_start(c, expression), "BONE-TYPE-027",
-            "equality is unavailable for values containing runtime-only identity")
+            "capabilities and function values have no equality, nor do values that hold one")
     }
     return if logical || equality || comparison { Ty.boolean } else if textual { left } else { Ty.int64 }
 }

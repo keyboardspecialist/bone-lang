@@ -127,7 +127,7 @@ decreases { 2 * (64 - depth) }
             }
         }
         if length(elements) > 16 {
-            abandon(inout p, found("BONE-PARSE-016", opening, "tuple patterns support at most 16 elements"))
+            abandon(inout p, found("BONE-PARSE-016", opening, "tuple patterns cannot contain more than 16 elements"))
         }
         return Pattern.tuple(Span { start = opening.start, end = previous(p).end }, elements)
     }

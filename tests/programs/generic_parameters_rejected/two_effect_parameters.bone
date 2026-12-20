@@ -1,0 +1,7 @@
+module main
+
+function both<effects E, effects F>(f: function() -> () effects E) -> () effects { E } {
+    f()
+}
+
+function main() -> Int64 effects { pure } { 0 }

@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "effect_polymorphic",
+      "program": "effect_polymorphic.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_recursion_rejected/effect_polymorphic.bone:3:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported\n"
+    },
+    {
+      "name": "generic",
+      "program": "generic.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_recursion_rejected/generic.bone:3:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported\n"
+    }
+  ]
+}

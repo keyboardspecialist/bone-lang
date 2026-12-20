@@ -1469,7 +1469,7 @@ static BoneType bone_type_from_id(BoneTypeChecker *checker, BoneTypeId type_id) 
                 "BONE-TYPE-009",
                 syntax_type->span,
                 bone_type_span_equal(checker->source, syntax_type->name, "_")
-                    ? "generic wildcard arguments are unsupported"
+                    ? "'_' is not a type: every type and type argument is written explicitly"
                     : "unresolved declared type"
             );
         }
@@ -8858,7 +8858,7 @@ static BoneType bone_type_expression_contextual(
                     checker,
                     "BONE-TYPE-027",
                     expression->span,
-                    "equality is unavailable for values containing runtime-only identity"
+                    "capabilities and function values have no equality, nor do values that hold one"
                 );
             }
             type = logical || equality || comparison

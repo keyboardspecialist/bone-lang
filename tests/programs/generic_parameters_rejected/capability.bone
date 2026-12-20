@@ -1,0 +1,7 @@
+module main
+
+capability Clock<T> {
+    function now() -> Int64 effects { pure }
+}
+
+function main() -> Int64 effects { pure } { 0 }

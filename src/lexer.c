@@ -233,7 +233,8 @@ static size_t bone_lex_literal_body(
             BoneEscape escape = bone_escape_read(source->text, end, &at, &code_point);
             if (escape == BONE_ESCAPE_UNKNOWN) {
                 bone_diagnostics_add(diagnostics, "BONE-LEX-003", BONE_SEVERITY_ERROR,
-                    (BoneSpan){.start = from, .end = from + 2}, "unsupported escape");
+                    (BoneSpan){.start = from, .end = from + 2},
+                    "unknown escape; the escapes are \\n, \\r, \\t, \\\\, \\\", \\\' and \\u{h}");
             } else if (escape == BONE_ESCAPE_MALFORMED) {
                 bone_diagnostics_add(diagnostics, "BONE-LEX-006", BONE_SEVERITY_ERROR,
                     (BoneSpan){.start = from, .end = from + 2},

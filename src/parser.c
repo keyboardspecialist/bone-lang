@@ -1573,7 +1573,7 @@ static BonePatternId bone_parser_alternative(
         BoneToken closing = parser->tokens->items[parser->cursor - 1];
         if (count > 16) {
             bone_parser_error(parser, "BONE-PARSE-016", opening,
-                "tuple patterns support at most 16 elements");
+                "tuple patterns cannot contain more than 16 elements");
             return BONE_AST_NONE;
         }
         return bone_parser_add_pattern(parser, (BonePattern){
@@ -3898,9 +3898,15 @@ static bool bone_parser_generic_parameters(
     BoneParser *parser,
     bool type_supported,
     bool effect_supported,
+    const char *refusal,
     BoneTypeParameterId *first_parameter,
     BoneEffectParameterId *first_effect_parameter
 ) {
+    /* A trait or a capability is not generic, and `refusal` says so. A
+       member, a method or an operation, passes NULL and keeps the messages
+       below that say its generic parameters are unsupported: whether the
+       specification allows them is an open question for the owner. */
+    bool member = !type_supported && !effect_supported && refusal == NULL;
     *first_parameter = BONE_AST_NONE;
     *first_effect_parameter = BONE_AST_NONE;
     if (!bone_parser_match(parser, BONE_TOKEN_LESS)) return true;
@@ -3910,7 +3916,7 @@ static bool bone_parser_generic_parameters(
             parser,
             "BONE-PARSE-018",
             opening,
-            "generic parameters are unsupported on this declaration"
+            refusal != NULL ? refusal : "generic parameters are unsupported on this declaration"
         );
     }
     if (bone_parser_match(parser, BONE_TOKEN_GREATER)) {
@@ -3929,7 +3935,7 @@ static bool bone_parser_generic_parameters(
         if (is_effect && saw_effect) {
             bone_parser_error(
                 parser, "BONE-PARSE-018", bone_parser_current(parser),
-                "only one effect parameter is supported"
+                "a function takes at most one effect-row parameter"
             );
         }
         if (!is_effect && saw_effect) {
@@ -3964,7 +3970,9 @@ static bool bone_parser_generic_parameters(
                     parser,
                     "BONE-PARSE-018",
                     bound_name,
-                    "trait bounds are supported only on free-function type parameters"
+                    is_effect ? "an effect-row parameter has no trait bound"
+                        : member ? "trait bounds are supported only on free-function type parameters"
+                        : "only a function's type parameter may carry a trait bound"
                 );
                 bound = (BoneSpan){0};
                 size_t nested = 0;
@@ -3987,7 +3995,7 @@ static bool bone_parser_generic_parameters(
                 parser,
                 "BONE-PARSE-018",
                 bone_parser_current(parser),
-                "generic defaults are unsupported"
+                "a generic parameter has no default"
             );
             size_t nested = 0;
             while (bone_parser_kind(parser) != BONE_TOKEN_EOF) {
@@ -4006,7 +4014,8 @@ static bool bone_parser_generic_parameters(
         if (is_effect && !effect_supported) {
             bone_parser_error(
                 parser, "BONE-PARSE-018", name,
-                "effect parameters are supported only on free functions"
+                member ? "effect parameters are supported only on free functions"
+                    : "only a function may take an effect-row parameter"
             );
         } else if (is_effect && !saw_effect) {
             BoneEffectParameterId parameter = bone_parser_add_effect_parameter(
@@ -4086,7 +4095,7 @@ static bool bone_parser_function(
     }
     *name = function_name.span;
     if (!bone_parser_generic_parameters(
-        parser, !member, !member, first_type_parameter, first_effect_parameter
+        parser, !member, !member, NULL, first_type_parameter, first_effect_parameter
     )) return false;
     if (!bone_parser_expect(parser, BONE_TOKEN_LEFT_PAREN, "expected '(' after the function name")) {
         return false;
@@ -4395,7 +4404,7 @@ static bool bone_parser_type_declaration(
     if (!bone_parser_expect(parser, BONE_TOKEN_IDENTIFIER, "expected a type name")) return false;
     *name = name_token.span;
     if (!bone_parser_generic_parameters(
-        parser, true, false, first_type_parameter, &unsupported_effect
+        parser, true, false, NULL, first_type_parameter, &unsupported_effect
     )) return false;
     if (!bone_parser_expect(parser, BONE_TOKEN_EQUAL, "expected '=' after the type name")) {
         return false;
@@ -4510,7 +4519,7 @@ static bool bone_parser_type_declaration(
             parser,
             "BONE-PARSE-001",
             trailing,
-            "type declarations do not support 'using' clauses"
+            "'using' is not part of Bone; a refined type states its predicate after 'where'"
         );
         return false;
     }
@@ -4532,7 +4541,7 @@ static bool bone_parser_intrinsic_type(
     if (!bone_parser_expect(parser, BONE_TOKEN_IDENTIFIER, "expected a type name")) return false;
     *name = name_token.span;
     if (!bone_parser_generic_parameters(
-        parser, true, false, first_type_parameter, &unsupported_effect
+        parser, true, false, NULL, first_type_parameter, &unsupported_effect
     )) return false;
     *whole = (BoneSpan){.start = opening.span.start, .end = bone_parser_consumed_end(parser)};
     return true;
@@ -4553,7 +4562,7 @@ static bool bone_parser_record(
     }
     *name = name_token.span;
     if (!bone_parser_generic_parameters(
-        parser, true, false, first_type_parameter, &unsupported_effect
+        parser, true, false, NULL, first_type_parameter, &unsupported_effect
     )) return false;
     if (!bone_parser_expect(parser, BONE_TOKEN_LEFT_BRACE, "expected '{' after the record name")) {
         return false;
@@ -4587,7 +4596,7 @@ static bool bone_parser_enum(
     }
     *name = name_token.span;
     if (!bone_parser_generic_parameters(
-        parser, true, false, first_type_parameter, &unsupported_effect
+        parser, true, false, NULL, first_type_parameter, &unsupported_effect
     )) return false;
     if (!bone_parser_expect(parser, BONE_TOKEN_LEFT_BRACE, "expected '{' after the enum name")) {
         return false;
@@ -4664,7 +4673,8 @@ static bool bone_parser_capability(
     BoneTypeParameterId unsupported_parameters;
     BoneEffectParameterId unsupported_effect;
     if (!bone_parser_generic_parameters(
-        parser, false, false, &unsupported_parameters, &unsupported_effect
+        parser, false, false, "a capability is not generic", &unsupported_parameters,
+        &unsupported_effect
     )) return false;
     /* `capability Name: Interface from source: capability Type { … }`, both
        parts optional: the interface it implements, and the capability it is
@@ -4899,7 +4909,7 @@ static bool bone_parser_trait_like(
         BoneTypeParameterId unsupported;
         BoneEffectParameterId unsupported_effect;
         if (!bone_parser_generic_parameters(
-            parser, false, false, &unsupported, &unsupported_effect
+            parser, false, false, "a trait is not generic", &unsupported, &unsupported_effect
         )) return false;
     }
     if (!bone_parser_expect(parser, BONE_TOKEN_LEFT_BRACE, "expected '{' before methods")) {

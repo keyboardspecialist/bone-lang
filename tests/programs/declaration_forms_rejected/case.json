@@ -1,0 +1,32 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "tuple_pattern",
+      "program": "tuple_pattern.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "declaration_forms_rejected/tuple_pattern.bone:5:9: error[BONE-PARSE-016]: tuple patterns cannot contain more than 16 elements; found (\n"
+    },
+    {
+      "name": "using",
+      "program": "using.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "declaration_forms_rejected/using.bone:3:45: error[BONE-PARSE-001]: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier\n"
+    },
+    {
+      "name": "wildcard_argument",
+      "program": "wildcard_argument.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "wildcard_type",
+      "program": "wildcard_type.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "declaration_forms_rejected/wildcard_type.bone:4:12: error[BONE-TYPE-009]: '_' is not a type: every type and type argument is written explicitly\n"
+    }
+  ]
+}
