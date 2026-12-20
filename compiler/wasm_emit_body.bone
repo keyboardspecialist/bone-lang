@@ -2085,9 +2085,10 @@ function host_supplies(ir: Ir, granted_by: Int64) -> Bool effects { pure } {
 
 /// An operation the host serves: its `requires`, then the call of the
 /// import with the host's handle, the payload of the receiver, and the
-/// arguments, then its `ensures`. Before the call the span of the call goes
-/// into the failure globals, since a failing host call has no code of its
-/// own to say where it was made.
+/// arguments, then its outcome when it can fail (lower_host_outcome), the
+/// box of the capability it mints (box_minted), then its `ensures`. Before
+/// the call the span of the call goes into the failure globals, since a
+/// failing host call has no code of its own to say where it was made.
 function lower_host_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let operation = b.unit.callable
     let callable = ir.callables[operation]
