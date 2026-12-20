@@ -1,0 +1,3 @@
+module programs.session_rejections.type_error
+
+function bad() -> Int64 { return true + 1 }
