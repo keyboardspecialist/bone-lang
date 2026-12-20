@@ -81,26 +81,29 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 657:19: BONE-RESOLVE-002: unresolved name
 658:12: BONE-RESOLVE-002: unresolved name
 658:33: BONE-RESOLVE-002: unresolved name
-703:39: BONE-RESOLVE-002: unresolved name
-737:20: BONE-RESOLVE-002: unresolved name
-741:26: BONE-RESOLVE-002: unresolved name
-742:26: BONE-RESOLVE-002: unresolved name
-750:55: BONE-RESOLVE-002: unresolved name
-751:30: BONE-RESOLVE-002: unresolved name
-764:50: BONE-RESOLVE-002: unresolved name
-764:83: BONE-RESOLVE-002: unresolved name
-767:21: BONE-RESOLVE-002: unresolved name
-767:67: BONE-RESOLVE-002: unresolved name
-769:21: BONE-RESOLVE-002: unresolved name
-769:67: BONE-RESOLVE-002: unresolved name
-807:26: BONE-RESOLVE-002: unresolved name
-807:57: BONE-RESOLVE-002: unresolved name
-809:33: BONE-RESOLVE-002: unresolved name
-828:24: BONE-RESOLVE-002: unresolved name
-844:20: BONE-RESOLVE-002: unresolved name
-845:18: BONE-RESOLVE-002: unresolved name
-848:24: BONE-RESOLVE-002: unresolved name
-849:25: BONE-RESOLVE-002: unresolved name
+706:39: BONE-RESOLVE-002: unresolved name
+747:20: BONE-RESOLVE-002: unresolved name
+751:26: BONE-RESOLVE-002: unresolved name
+752:26: BONE-RESOLVE-002: unresolved name
+760:55: BONE-RESOLVE-002: unresolved name
+761:30: BONE-RESOLVE-002: unresolved name
+774:50: BONE-RESOLVE-002: unresolved name
+774:83: BONE-RESOLVE-002: unresolved name
+777:21: BONE-RESOLVE-002: unresolved name
+777:67: BONE-RESOLVE-002: unresolved name
+779:21: BONE-RESOLVE-002: unresolved name
+779:67: BONE-RESOLVE-002: unresolved name
+817:26: BONE-RESOLVE-002: unresolved name
+817:57: BONE-RESOLVE-002: unresolved name
+819:33: BONE-RESOLVE-002: unresolved name
+838:24: BONE-RESOLVE-002: unresolved name
+874:13: BONE-RESOLVE-002: unresolved name
+882:27: BONE-RESOLVE-002: unresolved name
+889:18: BONE-RESOLVE-002: unresolved name
+890:20: BONE-RESOLVE-002: unresolved name
+896:17: BONE-RESOLVE-002: unresolved name
+898:24: BONE-RESOLVE-002: unresolved name
+911:20: BONE-RESOLVE-002: unresolved name
 @ compiler/ir.bone errors
 402:42: BONE-RESOLVE-002: unresolved name
 447:28: BONE-RESOLVE-002: unresolved name
@@ -188,11 +191,12 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 359:27: BONE-RESOLVE-002: unresolved name
 362:17: BONE-RESOLVE-002: unresolved name
 @ compiler/main.bone errors
-61:20: BONE-RESOLVE-002: unresolved name
-63:60: BONE-RESOLVE-002: unresolved name
-64:93: BONE-RESOLVE-002: unresolved name
-76:29: BONE-RESOLVE-002: unresolved name
-78:35: BONE-RESOLVE-002: unresolved name
+62:20: BONE-RESOLVE-002: unresolved name
+64:60: BONE-RESOLVE-002: unresolved name
+65:61: BONE-RESOLVE-002: unresolved name
+66:93: BONE-RESOLVE-002: unresolved name
+78:29: BONE-RESOLVE-002: unresolved name
+80:35: BONE-RESOLVE-002: unresolved name
 @ compiler/ownership.bone errors
 63:31: BONE-RESOLVE-002: unresolved name
 63:73: BONE-RESOLVE-002: unresolved name
@@ -1853,13 +1857,15 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 1957:23: BONE-RESOLVE-002: unresolved name
 1959:30: BONE-RESOLVE-002: unresolved name
 @ compiler/report.bone errors
-34:42: BONE-RESOLVE-002: unresolved name
-50:17: BONE-RESOLVE-002: unresolved name
-81:20: BONE-RESOLVE-002: unresolved name
-96:20: BONE-RESOLVE-002: unresolved name
-124:23: BONE-RESOLVE-002: unresolved name
-129:22: BONE-RESOLVE-002: unresolved name
-131:18: BONE-RESOLVE-002: unresolved name
+35:42: BONE-RESOLVE-002: unresolved name
+51:17: BONE-RESOLVE-002: unresolved name
+82:20: BONE-RESOLVE-002: unresolved name
+97:20: BONE-RESOLVE-002: unresolved name
+125:23: BONE-RESOLVE-002: unresolved name
+130:22: BONE-RESOLVE-002: unresolved name
+132:18: BONE-RESOLVE-002: unresolved name
+336:27: BONE-RESOLVE-002: unresolved name
+351:33: BONE-RESOLVE-002: unresolved name
 @ compiler/resolve_bodies.bone errors
 33:28: BONE-RESOLVE-002: unresolved name
 33:70: BONE-RESOLVE-002: unresolved name
@@ -3781,10 +3787,12 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 100:50: BONE-RESOLVE-002: unresolved name
 106:31: BONE-RESOLVE-002: unresolved name
 124:31: BONE-RESOLVE-002: unresolved name
-154:27: BONE-RESOLVE-002: unresolved name
-155:61: BONE-RESOLVE-002: unresolved name
-159:25: BONE-RESOLVE-002: unresolved name
-165:27: BONE-RESOLVE-002: unresolved name
+133:59: BONE-RESOLVE-002: unresolved name
+133:89: BONE-RESOLVE-002: unresolved name
+144:27: BONE-RESOLVE-002: unresolved name
+145:61: BONE-RESOLVE-002: unresolved name
+149:25: BONE-RESOLVE-002: unresolved name
+155:27: BONE-RESOLVE-002: unresolved name
 @ compiler/wasm_emit.bone errors
 240:5: BONE-RESOLVE-002: unresolved name
 245:5: BONE-RESOLVE-002: unresolved name
