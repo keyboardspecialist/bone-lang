@@ -1,8 +1,0 @@
-predicate_statements/in_a_quantifier.bone:11:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
-predicate_statements/in_a_quantifier.bone:12:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail
-predicate_statements/in_a_quantifier.bone:13:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic
-predicate_statements/in_a_quantifier.bone:14:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found loop
-predicate_statements/in_a_quantifier.bone:15:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found while
-predicate_statements/in_a_quantifier.bone:16:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for
-predicate_statements/in_a_quantifier.bone:17:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
-predicate_statements/in_a_quantifier.bone:18:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found continue

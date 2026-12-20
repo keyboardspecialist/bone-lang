@@ -152,13 +152,15 @@
       "name": "missing_in",
       "program": "missing_in.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "for_rejected/missing_in.bone:5:11: error[BONE-PARSE-001]: expected a block; found [\n"
     },
     {
       "name": "literal_as_name",
       "program": "literal_as_name.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-001]: expected a block; found integer\n"
     },
     {
       "name": "missing_body",
@@ -171,13 +173,15 @@
       "name": "c_style_header",
       "program": "c_style_header.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "for_rejected/c_style_header.bone:5:10: error[BONE-PARSE-016]: expected a match pattern; found var\n"
     },
     {
       "name": "three_dots",
       "program": "three_dots.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "for_rejected/three_dots.bone:5:18: error[BONE-PARSE-011]: expected an expression; found .\n"
     },
     {
       "name": "range_as_a_value",
@@ -190,19 +194,22 @@
       "name": "range_as_an_argument",
       "program": "range_as_an_argument.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "for_rejected/range_as_an_argument.bone:7:20: error[BONE-PARSE-001]: expected ',' between arguments; found ..\n"
     },
     {
       "name": "for_as_a_value",
       "program": "for_as_a_value.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "for_rejected/for_as_a_value.bone:5:13: error[BONE-PARSE-011]: expected an expression; found for\n"
     },
     {
       "name": "for_in_requires",
       "program": "for_in_requires.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "for_rejected/for_in_requires.bone:4:12: error[BONE-PARSE-011]: expected an expression; found for\n"
     },
     {
       "name": "for_in_a_requires_block",

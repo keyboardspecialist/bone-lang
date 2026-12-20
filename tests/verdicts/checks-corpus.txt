@@ -812,446 +812,448 @@
 36:27: BONE-RESOLVE-002: unresolved name
 40:11: BONE-RESOLVE-002: unresolved name
 40:22: BONE-RESOLVE-002: unresolved name
-50:12: BONE-RESOLVE-002: unresolved name
-55:28: BONE-RESOLVE-002: unresolved name
-56:11: BONE-RESOLVE-002: unresolved name
-56:22: BONE-RESOLVE-002: unresolved name
-56:36: BONE-RESOLVE-002: unresolved name
-56:57: BONE-RESOLVE-002: unresolved name
-57:12: BONE-RESOLVE-002: unresolved name
-57:23: BONE-RESOLVE-002: unresolved name
-57:41: BONE-RESOLVE-002: unresolved name
-57:55: BONE-RESOLVE-002: unresolved name
-59:9: BONE-RESOLVE-002: unresolved name
-65:17: BONE-RESOLVE-002: unresolved name
-66:9: BONE-RESOLVE-002: unresolved name
-66:25: BONE-RESOLVE-002: unresolved name
-67:23: BONE-RESOLVE-002: unresolved name
-68:11: BONE-RESOLVE-002: unresolved name
-68:27: BONE-RESOLVE-002: unresolved name
-69:12: BONE-RESOLVE-002: unresolved name
-69:23: BONE-RESOLVE-002: unresolved name
-71:44: BONE-RESOLVE-002: unresolved name
-75:25: BONE-RESOLVE-002: unresolved name
-76:13: BONE-RESOLVE-002: unresolved name
-76:29: BONE-RESOLVE-002: unresolved name
-77:24: BONE-RESOLVE-002: unresolved name
-80:9: BONE-RESOLVE-002: unresolved name
-80:25: BONE-RESOLVE-002: unresolved name
-83:24: BONE-RESOLVE-002: unresolved name
-89:5: BONE-RESOLVE-002: unresolved name
-90:8: BONE-RESOLVE-002: unresolved name
-90:19: BONE-RESOLVE-002: unresolved name
-91:9: BONE-RESOLVE-002: unresolved name
-92:9: BONE-RESOLVE-002: unresolved name
-97:20: BONE-RESOLVE-002: unresolved name
-98:13: BONE-RESOLVE-002: unresolved name
-98:29: BONE-RESOLVE-002: unresolved name
-101:19: BONE-RESOLVE-002: unresolved name
-102:12: BONE-RESOLVE-002: unresolved name
-102:28: BONE-RESOLVE-002: unresolved name
-103:13: BONE-RESOLVE-002: unresolved name
-103:29: BONE-RESOLVE-002: unresolved name
-104:12: BONE-RESOLVE-002: unresolved name
-104:28: BONE-RESOLVE-002: unresolved name
-111:5: BONE-RESOLVE-002: unresolved name
-112:16: BONE-RESOLVE-002: unresolved name
-113:9: BONE-RESOLVE-002: unresolved name
-113:25: BONE-RESOLVE-002: unresolved name
-114:8: BONE-RESOLVE-002: unresolved name
-115:12: BONE-RESOLVE-002: unresolved name
-115:23: BONE-RESOLVE-002: unresolved name
-116:27: BONE-RESOLVE-002: unresolved name
-117:13: BONE-RESOLVE-002: unresolved name
-117:29: BONE-RESOLVE-002: unresolved name
-117:56: BONE-RESOLVE-002: unresolved name
-118:16: BONE-RESOLVE-002: unresolved name
-118:27: BONE-RESOLVE-002: unresolved name
-118:46: BONE-RESOLVE-002: unresolved name
+49:20: BONE-RESOLVE-002: unresolved name
+54:87: BONE-RESOLVE-002: unresolved name
+66:12: BONE-RESOLVE-002: unresolved name
+71:28: BONE-RESOLVE-002: unresolved name
+72:11: BONE-RESOLVE-002: unresolved name
+72:22: BONE-RESOLVE-002: unresolved name
+72:36: BONE-RESOLVE-002: unresolved name
+72:57: BONE-RESOLVE-002: unresolved name
+73:12: BONE-RESOLVE-002: unresolved name
+73:23: BONE-RESOLVE-002: unresolved name
+73:41: BONE-RESOLVE-002: unresolved name
+73:55: BONE-RESOLVE-002: unresolved name
+75:9: BONE-RESOLVE-002: unresolved name
+81:17: BONE-RESOLVE-002: unresolved name
+82:9: BONE-RESOLVE-002: unresolved name
+82:25: BONE-RESOLVE-002: unresolved name
+83:23: BONE-RESOLVE-002: unresolved name
+84:11: BONE-RESOLVE-002: unresolved name
+84:27: BONE-RESOLVE-002: unresolved name
+85:12: BONE-RESOLVE-002: unresolved name
+85:23: BONE-RESOLVE-002: unresolved name
+87:44: BONE-RESOLVE-002: unresolved name
+91:25: BONE-RESOLVE-002: unresolved name
+92:13: BONE-RESOLVE-002: unresolved name
+92:29: BONE-RESOLVE-002: unresolved name
+93:24: BONE-RESOLVE-002: unresolved name
+96:9: BONE-RESOLVE-002: unresolved name
+96:25: BONE-RESOLVE-002: unresolved name
+99:24: BONE-RESOLVE-002: unresolved name
+105:5: BONE-RESOLVE-002: unresolved name
+106:8: BONE-RESOLVE-002: unresolved name
+106:19: BONE-RESOLVE-002: unresolved name
+107:9: BONE-RESOLVE-002: unresolved name
+108:9: BONE-RESOLVE-002: unresolved name
+113:20: BONE-RESOLVE-002: unresolved name
+114:13: BONE-RESOLVE-002: unresolved name
+114:29: BONE-RESOLVE-002: unresolved name
+117:19: BONE-RESOLVE-002: unresolved name
+118:12: BONE-RESOLVE-002: unresolved name
+118:28: BONE-RESOLVE-002: unresolved name
 119:13: BONE-RESOLVE-002: unresolved name
 119:29: BONE-RESOLVE-002: unresolved name
-121:28: BONE-RESOLVE-002: unresolved name
-121:48: BONE-RESOLVE-002: unresolved name
-123:9: BONE-RESOLVE-002: unresolved name
-123:25: BONE-RESOLVE-002: unresolved name
-124:20: BONE-RESOLVE-002: unresolved name
-125:9: BONE-RESOLVE-002: unresolved name
-125:25: BONE-RESOLVE-002: unresolved name
-128:9: BONE-RESOLVE-002: unresolved name
-128:25: BONE-RESOLVE-002: unresolved name
-132:9: BONE-RESOLVE-002: unresolved name
-132:25: BONE-RESOLVE-002: unresolved name
-133:24: BONE-RESOLVE-002: unresolved name
-133:44: BONE-RESOLVE-002: unresolved name
-133:82: BONE-RESOLVE-002: unresolved name
-139:17: BONE-RESOLVE-002: unresolved name
-144:11: BONE-RESOLVE-002: unresolved name
-144:22: BONE-RESOLVE-002: unresolved name
-153:17: BONE-RESOLVE-002: unresolved name
-153:33: BONE-RESOLVE-002: unresolved name
-159:17: BONE-RESOLVE-002: unresolved name
-159:33: BONE-RESOLVE-002: unresolved name
-165:17: BONE-RESOLVE-002: unresolved name
-165:33: BONE-RESOLVE-002: unresolved name
-174:25: BONE-RESOLVE-002: unresolved name
-174:41: BONE-RESOLVE-002: unresolved name
-175:9: BONE-RESOLVE-002: unresolved name
-176:15: BONE-RESOLVE-002: unresolved name
-176:31: BONE-RESOLVE-002: unresolved name
-177:9: BONE-RESOLVE-002: unresolved name
-179:9: BONE-RESOLVE-002: unresolved name
-181:13: BONE-RESOLVE-002: unresolved name
-187:62: BONE-RESOLVE-002: unresolved name
-188:22: BONE-RESOLVE-002: unresolved name
-190:30: BONE-RESOLVE-002: unresolved name
-191:49: BONE-RESOLVE-002: unresolved name
-192:17: BONE-RESOLVE-002: unresolved name
-192:33: BONE-RESOLVE-002: unresolved name
-192:60: BONE-RESOLVE-002: unresolved name
-195:25: BONE-RESOLVE-002: unresolved name
-195:39: BONE-RESOLVE-002: unresolved name
-196:13: BONE-RESOLVE-002: unresolved name
-196:28: BONE-RESOLVE-002: unresolved name
-196:44: BONE-RESOLVE-002: unresolved name
-199:13: BONE-RESOLVE-002: unresolved name
-200:13: BONE-RESOLVE-002: unresolved name
-200:28: BONE-RESOLVE-002: unresolved name
-200:36: BONE-RESOLVE-002: unresolved name
-200:49: BONE-RESOLVE-002: unresolved name
-200:60: BONE-RESOLVE-002: unresolved name
-200:68: BONE-RESOLVE-002: unresolved name
-203:90: BONE-RESOLVE-002: unresolved name
-204:9: BONE-RESOLVE-002: unresolved name
-204:25: BONE-RESOLVE-002: unresolved name
-208:12: BONE-RESOLVE-002: unresolved name
-209:16: BONE-RESOLVE-002: unresolved name
-209:36: BONE-RESOLVE-002: unresolved name
-224:9: BONE-RESOLVE-002: unresolved name
-224:25: BONE-RESOLVE-002: unresolved name
-226:9: BONE-RESOLVE-002: unresolved name
-228:8: BONE-RESOLVE-002: unresolved name
-228:24: BONE-RESOLVE-002: unresolved name
-229:9: BONE-RESOLVE-002: unresolved name
-234:25: BONE-RESOLVE-002: unresolved name
-234:41: BONE-RESOLVE-002: unresolved name
-236:13: BONE-RESOLVE-002: unresolved name
-239:13: BONE-RESOLVE-002: unresolved name
-241:20: BONE-RESOLVE-002: unresolved name
-241:34: BONE-RESOLVE-002: unresolved name
-243:12: BONE-RESOLVE-002: unresolved name
-244:13: BONE-RESOLVE-002: unresolved name
-244:29: BONE-RESOLVE-002: unresolved name
-247:12: BONE-RESOLVE-002: unresolved name
-247:28: BONE-RESOLVE-002: unresolved name
-248:30: BONE-RESOLVE-002: unresolved name
-248:44: BONE-RESOLVE-002: unresolved name
-251:17: BONE-RESOLVE-002: unresolved name
-251:33: BONE-RESOLVE-002: unresolved name
-258:37: BONE-RESOLVE-002: unresolved name
-261:12: BONE-RESOLVE-002: unresolved name
-261:23: BONE-RESOLVE-002: unresolved name
-262:13: BONE-RESOLVE-002: unresolved name
-266:13: BONE-RESOLVE-002: unresolved name
-266:29: BONE-RESOLVE-002: unresolved name
-268:24: BONE-RESOLVE-002: unresolved name
-268:50: BONE-RESOLVE-002: unresolved name
-270:12: BONE-RESOLVE-002: unresolved name
-270:28: BONE-RESOLVE-002: unresolved name
-271:9: BONE-RESOLVE-002: unresolved name
-271:23: BONE-RESOLVE-002: unresolved name
-272:12: BONE-RESOLVE-002: unresolved name
-272:28: BONE-RESOLVE-002: unresolved name
-281:11: BONE-RESOLVE-002: unresolved name
-281:22: BONE-RESOLVE-002: unresolved name
-282:17: BONE-RESOLVE-002: unresolved name
-283:17: BONE-RESOLVE-002: unresolved name
-285:24: BONE-RESOLVE-002: unresolved name
-288:24: BONE-RESOLVE-002: unresolved name
-291:9: BONE-RESOLVE-002: unresolved name
-306:19: BONE-RESOLVE-002: unresolved name
-306:33: BONE-RESOLVE-002: unresolved name
-308:40: BONE-RESOLVE-002: unresolved name
-308:51: BONE-RESOLVE-002: unresolved name
-309:17: BONE-RESOLVE-002: unresolved name
-310:17: BONE-RESOLVE-002: unresolved name
-312:24: BONE-RESOLVE-002: unresolved name
-316:21: BONE-RESOLVE-002: unresolved name
-316:38: BONE-RESOLVE-002: unresolved name
-316:65: BONE-RESOLVE-002: unresolved name
-325:26: BONE-RESOLVE-002: unresolved name
-325:40: BONE-RESOLVE-002: unresolved name
-326:16: BONE-RESOLVE-002: unresolved name
-326:24: BONE-RESOLVE-002: unresolved name
-326:38: BONE-RESOLVE-002: unresolved name
-339:5: BONE-RESOLVE-002: unresolved name
-339:19: BONE-RESOLVE-002: unresolved name
-340:22: BONE-RESOLVE-002: unresolved name
-341:5: BONE-RESOLVE-002: unresolved name
-341:19: BONE-RESOLVE-002: unresolved name
-342:18: BONE-RESOLVE-002: unresolved name
-349:28: BONE-RESOLVE-002: unresolved name
-350:12: BONE-RESOLVE-002: unresolved name
-351:13: BONE-RESOLVE-002: unresolved name
-352:35: BONE-RESOLVE-002: unresolved name
-352:51: BONE-RESOLVE-002: unresolved name
-352:78: BONE-RESOLVE-002: unresolved name
-354:17: BONE-RESOLVE-002: unresolved name
-354:33: BONE-RESOLVE-002: unresolved name
-360:17: BONE-RESOLVE-002: unresolved name
-360:33: BONE-RESOLVE-002: unresolved name
-366:17: BONE-RESOLVE-002: unresolved name
-366:33: BONE-RESOLVE-002: unresolved name
-371:25: BONE-RESOLVE-002: unresolved name
-371:42: BONE-RESOLVE-002: unresolved name
-371:83: BONE-RESOLVE-002: unresolved name
-372:17: BONE-RESOLVE-002: unresolved name
-384:9: BONE-RESOLVE-002: unresolved name
-386:13: BONE-RESOLVE-002: unresolved name
-386:29: BONE-RESOLVE-002: unresolved name
-386:56: BONE-RESOLVE-002: unresolved name
-392:35: BONE-RESOLVE-002: unresolved name
-392:51: BONE-RESOLVE-002: unresolved name
-392:78: BONE-RESOLVE-002: unresolved name
-396:27: BONE-RESOLVE-002: unresolved name
-397:25: BONE-RESOLVE-002: unresolved name
-397:43: BONE-RESOLVE-002: unresolved name
-397:84: BONE-RESOLVE-002: unresolved name
-400:13: BONE-RESOLVE-002: unresolved name
-400:29: BONE-RESOLVE-002: unresolved name
-407:13: BONE-RESOLVE-002: unresolved name
-407:29: BONE-RESOLVE-002: unresolved name
-414:8: BONE-RESOLVE-002: unresolved name
-414:19: BONE-RESOLVE-002: unresolved name
-415:28: BONE-RESOLVE-002: unresolved name
-419:9: BONE-RESOLVE-002: unresolved name
-425:9: BONE-RESOLVE-002: unresolved name
-425:25: BONE-RESOLVE-002: unresolved name
-427:12: BONE-RESOLVE-002: unresolved name
-428:16: BONE-RESOLVE-002: unresolved name
-428:59: BONE-RESOLVE-002: unresolved name
-441:17: BONE-RESOLVE-002: unresolved name
-441:33: BONE-RESOLVE-002: unresolved name
-442:12: BONE-RESOLVE-002: unresolved name
+120:12: BONE-RESOLVE-002: unresolved name
+120:28: BONE-RESOLVE-002: unresolved name
+127:5: BONE-RESOLVE-002: unresolved name
+128:16: BONE-RESOLVE-002: unresolved name
+129:9: BONE-RESOLVE-002: unresolved name
+129:25: BONE-RESOLVE-002: unresolved name
+130:8: BONE-RESOLVE-002: unresolved name
+131:12: BONE-RESOLVE-002: unresolved name
+131:23: BONE-RESOLVE-002: unresolved name
+132:27: BONE-RESOLVE-002: unresolved name
+133:13: BONE-RESOLVE-002: unresolved name
+133:29: BONE-RESOLVE-002: unresolved name
+133:56: BONE-RESOLVE-002: unresolved name
+134:16: BONE-RESOLVE-002: unresolved name
+134:27: BONE-RESOLVE-002: unresolved name
+134:46: BONE-RESOLVE-002: unresolved name
+135:13: BONE-RESOLVE-002: unresolved name
+135:29: BONE-RESOLVE-002: unresolved name
+137:28: BONE-RESOLVE-002: unresolved name
+137:48: BONE-RESOLVE-002: unresolved name
+139:9: BONE-RESOLVE-002: unresolved name
+139:25: BONE-RESOLVE-002: unresolved name
+140:20: BONE-RESOLVE-002: unresolved name
+141:9: BONE-RESOLVE-002: unresolved name
+141:25: BONE-RESOLVE-002: unresolved name
+144:9: BONE-RESOLVE-002: unresolved name
+144:25: BONE-RESOLVE-002: unresolved name
+148:9: BONE-RESOLVE-002: unresolved name
+148:25: BONE-RESOLVE-002: unresolved name
+149:24: BONE-RESOLVE-002: unresolved name
+149:44: BONE-RESOLVE-002: unresolved name
+149:82: BONE-RESOLVE-002: unresolved name
+155:17: BONE-RESOLVE-002: unresolved name
+160:11: BONE-RESOLVE-002: unresolved name
+160:22: BONE-RESOLVE-002: unresolved name
+169:17: BONE-RESOLVE-002: unresolved name
+169:33: BONE-RESOLVE-002: unresolved name
+175:17: BONE-RESOLVE-002: unresolved name
+175:33: BONE-RESOLVE-002: unresolved name
+181:17: BONE-RESOLVE-002: unresolved name
+181:33: BONE-RESOLVE-002: unresolved name
+190:25: BONE-RESOLVE-002: unresolved name
+190:41: BONE-RESOLVE-002: unresolved name
+191:9: BONE-RESOLVE-002: unresolved name
+192:15: BONE-RESOLVE-002: unresolved name
+192:31: BONE-RESOLVE-002: unresolved name
+193:9: BONE-RESOLVE-002: unresolved name
+195:9: BONE-RESOLVE-002: unresolved name
+197:13: BONE-RESOLVE-002: unresolved name
+203:62: BONE-RESOLVE-002: unresolved name
+204:22: BONE-RESOLVE-002: unresolved name
+206:30: BONE-RESOLVE-002: unresolved name
+207:49: BONE-RESOLVE-002: unresolved name
+208:17: BONE-RESOLVE-002: unresolved name
+208:33: BONE-RESOLVE-002: unresolved name
+208:60: BONE-RESOLVE-002: unresolved name
+211:25: BONE-RESOLVE-002: unresolved name
+211:39: BONE-RESOLVE-002: unresolved name
+212:13: BONE-RESOLVE-002: unresolved name
+212:28: BONE-RESOLVE-002: unresolved name
+212:44: BONE-RESOLVE-002: unresolved name
+215:13: BONE-RESOLVE-002: unresolved name
+216:13: BONE-RESOLVE-002: unresolved name
+216:28: BONE-RESOLVE-002: unresolved name
+216:36: BONE-RESOLVE-002: unresolved name
+216:49: BONE-RESOLVE-002: unresolved name
+216:60: BONE-RESOLVE-002: unresolved name
+216:68: BONE-RESOLVE-002: unresolved name
+219:90: BONE-RESOLVE-002: unresolved name
+220:9: BONE-RESOLVE-002: unresolved name
+220:25: BONE-RESOLVE-002: unresolved name
+224:12: BONE-RESOLVE-002: unresolved name
+225:16: BONE-RESOLVE-002: unresolved name
+225:36: BONE-RESOLVE-002: unresolved name
+240:9: BONE-RESOLVE-002: unresolved name
+240:25: BONE-RESOLVE-002: unresolved name
+242:9: BONE-RESOLVE-002: unresolved name
+244:8: BONE-RESOLVE-002: unresolved name
+244:24: BONE-RESOLVE-002: unresolved name
+245:9: BONE-RESOLVE-002: unresolved name
+250:25: BONE-RESOLVE-002: unresolved name
+250:41: BONE-RESOLVE-002: unresolved name
+252:13: BONE-RESOLVE-002: unresolved name
+255:13: BONE-RESOLVE-002: unresolved name
+257:20: BONE-RESOLVE-002: unresolved name
+257:34: BONE-RESOLVE-002: unresolved name
+259:12: BONE-RESOLVE-002: unresolved name
+260:13: BONE-RESOLVE-002: unresolved name
+260:29: BONE-RESOLVE-002: unresolved name
+263:12: BONE-RESOLVE-002: unresolved name
+263:28: BONE-RESOLVE-002: unresolved name
+264:30: BONE-RESOLVE-002: unresolved name
+264:44: BONE-RESOLVE-002: unresolved name
+267:17: BONE-RESOLVE-002: unresolved name
+267:33: BONE-RESOLVE-002: unresolved name
+274:37: BONE-RESOLVE-002: unresolved name
+277:12: BONE-RESOLVE-002: unresolved name
+277:23: BONE-RESOLVE-002: unresolved name
+278:13: BONE-RESOLVE-002: unresolved name
+282:13: BONE-RESOLVE-002: unresolved name
+282:29: BONE-RESOLVE-002: unresolved name
+284:24: BONE-RESOLVE-002: unresolved name
+284:50: BONE-RESOLVE-002: unresolved name
+286:12: BONE-RESOLVE-002: unresolved name
+286:28: BONE-RESOLVE-002: unresolved name
+287:9: BONE-RESOLVE-002: unresolved name
+287:23: BONE-RESOLVE-002: unresolved name
+288:12: BONE-RESOLVE-002: unresolved name
+288:28: BONE-RESOLVE-002: unresolved name
+297:11: BONE-RESOLVE-002: unresolved name
+297:22: BONE-RESOLVE-002: unresolved name
+298:17: BONE-RESOLVE-002: unresolved name
+299:17: BONE-RESOLVE-002: unresolved name
+301:24: BONE-RESOLVE-002: unresolved name
+304:24: BONE-RESOLVE-002: unresolved name
+307:9: BONE-RESOLVE-002: unresolved name
+322:19: BONE-RESOLVE-002: unresolved name
+322:33: BONE-RESOLVE-002: unresolved name
+324:40: BONE-RESOLVE-002: unresolved name
+324:51: BONE-RESOLVE-002: unresolved name
+325:17: BONE-RESOLVE-002: unresolved name
+326:17: BONE-RESOLVE-002: unresolved name
+328:24: BONE-RESOLVE-002: unresolved name
+332:21: BONE-RESOLVE-002: unresolved name
+332:38: BONE-RESOLVE-002: unresolved name
+332:65: BONE-RESOLVE-002: unresolved name
+341:26: BONE-RESOLVE-002: unresolved name
+341:40: BONE-RESOLVE-002: unresolved name
+342:16: BONE-RESOLVE-002: unresolved name
+342:24: BONE-RESOLVE-002: unresolved name
+342:38: BONE-RESOLVE-002: unresolved name
+355:5: BONE-RESOLVE-002: unresolved name
+355:19: BONE-RESOLVE-002: unresolved name
+356:22: BONE-RESOLVE-002: unresolved name
+357:5: BONE-RESOLVE-002: unresolved name
+357:19: BONE-RESOLVE-002: unresolved name
+358:18: BONE-RESOLVE-002: unresolved name
+365:28: BONE-RESOLVE-002: unresolved name
+366:12: BONE-RESOLVE-002: unresolved name
+367:13: BONE-RESOLVE-002: unresolved name
+368:35: BONE-RESOLVE-002: unresolved name
+368:51: BONE-RESOLVE-002: unresolved name
+368:78: BONE-RESOLVE-002: unresolved name
+370:17: BONE-RESOLVE-002: unresolved name
+370:33: BONE-RESOLVE-002: unresolved name
+376:17: BONE-RESOLVE-002: unresolved name
+376:33: BONE-RESOLVE-002: unresolved name
+382:17: BONE-RESOLVE-002: unresolved name
+382:33: BONE-RESOLVE-002: unresolved name
+387:25: BONE-RESOLVE-002: unresolved name
+387:42: BONE-RESOLVE-002: unresolved name
+387:83: BONE-RESOLVE-002: unresolved name
+388:17: BONE-RESOLVE-002: unresolved name
+400:9: BONE-RESOLVE-002: unresolved name
+402:13: BONE-RESOLVE-002: unresolved name
+402:29: BONE-RESOLVE-002: unresolved name
+402:56: BONE-RESOLVE-002: unresolved name
+408:35: BONE-RESOLVE-002: unresolved name
+408:51: BONE-RESOLVE-002: unresolved name
+408:78: BONE-RESOLVE-002: unresolved name
+412:27: BONE-RESOLVE-002: unresolved name
+413:25: BONE-RESOLVE-002: unresolved name
+413:43: BONE-RESOLVE-002: unresolved name
+413:84: BONE-RESOLVE-002: unresolved name
+416:13: BONE-RESOLVE-002: unresolved name
+416:29: BONE-RESOLVE-002: unresolved name
+423:13: BONE-RESOLVE-002: unresolved name
+423:29: BONE-RESOLVE-002: unresolved name
+430:8: BONE-RESOLVE-002: unresolved name
+430:19: BONE-RESOLVE-002: unresolved name
+431:28: BONE-RESOLVE-002: unresolved name
+435:9: BONE-RESOLVE-002: unresolved name
+441:9: BONE-RESOLVE-002: unresolved name
+441:25: BONE-RESOLVE-002: unresolved name
 443:12: BONE-RESOLVE-002: unresolved name
-444:18: BONE-RESOLVE-002: unresolved name
-445:22: BONE-RESOLVE-002: unresolved name
-445:38: BONE-RESOLVE-002: unresolved name
-446:12: BONE-RESOLVE-002: unresolved name
-446:28: BONE-RESOLVE-002: unresolved name
-448:17: BONE-RESOLVE-002: unresolved name
-448:51: BONE-RESOLVE-002: unresolved name
-448:72: BONE-RESOLVE-002: unresolved name
-450:13: BONE-RESOLVE-002: unresolved name
-452:9: BONE-RESOLVE-002: unresolved name
-452:25: BONE-RESOLVE-002: unresolved name
-467:9: BONE-RESOLVE-002: unresolved name
-467:25: BONE-RESOLVE-002: unresolved name
-473:13: BONE-RESOLVE-002: unresolved name
-473:29: BONE-RESOLVE-002: unresolved name
-477:5: BONE-RESOLVE-002: unresolved name
-477:21: BONE-RESOLVE-002: unresolved name
-486:17: BONE-RESOLVE-002: unresolved name
-491:26: BONE-RESOLVE-002: unresolved name
-492:23: BONE-RESOLVE-002: unresolved name
-493:34: BONE-RESOLVE-002: unresolved name
-493:68: BONE-RESOLVE-002: unresolved name
-494:55: BONE-RESOLVE-002: unresolved name
-496:44: BONE-RESOLVE-002: unresolved name
-509:36: BONE-RESOLVE-002: unresolved name
-510:13: BONE-RESOLVE-002: unresolved name
-516:5: BONE-RESOLVE-002: unresolved name
-516:19: BONE-RESOLVE-002: unresolved name
-519:14: BONE-RESOLVE-002: unresolved name
-520:14: BONE-RESOLVE-002: unresolved name
-521:14: BONE-RESOLVE-002: unresolved name
-525:13: BONE-RESOLVE-002: unresolved name
-526:12: BONE-RESOLVE-002: unresolved name
-526:28: BONE-RESOLVE-002: unresolved name
-527:13: BONE-RESOLVE-002: unresolved name
-532:25: BONE-RESOLVE-002: unresolved name
-533:13: BONE-RESOLVE-002: unresolved name
-533:27: BONE-RESOLVE-002: unresolved name
-534:23: BONE-RESOLVE-002: unresolved name
-534:46: BONE-RESOLVE-002: unresolved name
-536:23: BONE-RESOLVE-002: unresolved name
-536:47: BONE-RESOLVE-002: unresolved name
-538:28: BONE-RESOLVE-002: unresolved name
-540:24: BONE-RESOLVE-002: unresolved name
-541:20: BONE-RESOLVE-002: unresolved name
-542:46: BONE-RESOLVE-002: unresolved name
-542:62: BONE-RESOLVE-002: unresolved name
+444:16: BONE-RESOLVE-002: unresolved name
+444:59: BONE-RESOLVE-002: unresolved name
+457:17: BONE-RESOLVE-002: unresolved name
+457:33: BONE-RESOLVE-002: unresolved name
+458:12: BONE-RESOLVE-002: unresolved name
+459:12: BONE-RESOLVE-002: unresolved name
+460:18: BONE-RESOLVE-002: unresolved name
+461:22: BONE-RESOLVE-002: unresolved name
+461:38: BONE-RESOLVE-002: unresolved name
+462:12: BONE-RESOLVE-002: unresolved name
+462:28: BONE-RESOLVE-002: unresolved name
+464:17: BONE-RESOLVE-002: unresolved name
+464:51: BONE-RESOLVE-002: unresolved name
+464:72: BONE-RESOLVE-002: unresolved name
+466:13: BONE-RESOLVE-002: unresolved name
+468:9: BONE-RESOLVE-002: unresolved name
+468:25: BONE-RESOLVE-002: unresolved name
+483:9: BONE-RESOLVE-002: unresolved name
+483:25: BONE-RESOLVE-002: unresolved name
+489:13: BONE-RESOLVE-002: unresolved name
+489:29: BONE-RESOLVE-002: unresolved name
+493:5: BONE-RESOLVE-002: unresolved name
+493:21: BONE-RESOLVE-002: unresolved name
+502:17: BONE-RESOLVE-002: unresolved name
+507:26: BONE-RESOLVE-002: unresolved name
+508:23: BONE-RESOLVE-002: unresolved name
+509:34: BONE-RESOLVE-002: unresolved name
+509:68: BONE-RESOLVE-002: unresolved name
+510:55: BONE-RESOLVE-002: unresolved name
+512:44: BONE-RESOLVE-002: unresolved name
+525:36: BONE-RESOLVE-002: unresolved name
+526:13: BONE-RESOLVE-002: unresolved name
+532:5: BONE-RESOLVE-002: unresolved name
+532:19: BONE-RESOLVE-002: unresolved name
+535:14: BONE-RESOLVE-002: unresolved name
+536:14: BONE-RESOLVE-002: unresolved name
+537:14: BONE-RESOLVE-002: unresolved name
+541:13: BONE-RESOLVE-002: unresolved name
+542:12: BONE-RESOLVE-002: unresolved name
+542:28: BONE-RESOLVE-002: unresolved name
 543:13: BONE-RESOLVE-002: unresolved name
-544:13: BONE-RESOLVE-002: unresolved name
-544:29: BONE-RESOLVE-002: unresolved name
-546:30: BONE-RESOLVE-002: unresolved name
-546:41: BONE-RESOLVE-002: unresolved name
-546:52: BONE-RESOLVE-002: unresolved name
-548:19: BONE-RESOLVE-002: unresolved name
-549:61: BONE-RESOLVE-002: unresolved name
-550:9: BONE-RESOLVE-002: unresolved name
-550:25: BONE-RESOLVE-002: unresolved name
-552:39: BONE-RESOLVE-002: unresolved name
-553:9: BONE-RESOLVE-002: unresolved name
-553:25: BONE-RESOLVE-002: unresolved name
-555:5: BONE-RESOLVE-002: unresolved name
-555:19: BONE-RESOLVE-002: unresolved name
-557:16: BONE-RESOLVE-002: unresolved name
-559:14: BONE-RESOLVE-002: unresolved name
-560:14: BONE-RESOLVE-002: unresolved name
-561:14: BONE-RESOLVE-002: unresolved name
-562:14: BONE-RESOLVE-002: unresolved name
-562:86: BONE-RESOLVE-002: unresolved name
-568:5: BONE-RESOLVE-002: unresolved name
-569:16: BONE-RESOLVE-002: unresolved name
-569:24: BONE-RESOLVE-002: unresolved name
-569:38: BONE-RESOLVE-002: unresolved name
+548:25: BONE-RESOLVE-002: unresolved name
+549:13: BONE-RESOLVE-002: unresolved name
+549:27: BONE-RESOLVE-002: unresolved name
+550:23: BONE-RESOLVE-002: unresolved name
+550:46: BONE-RESOLVE-002: unresolved name
+552:23: BONE-RESOLVE-002: unresolved name
+552:47: BONE-RESOLVE-002: unresolved name
+554:28: BONE-RESOLVE-002: unresolved name
+556:24: BONE-RESOLVE-002: unresolved name
+557:20: BONE-RESOLVE-002: unresolved name
+558:46: BONE-RESOLVE-002: unresolved name
+558:62: BONE-RESOLVE-002: unresolved name
+559:13: BONE-RESOLVE-002: unresolved name
+560:13: BONE-RESOLVE-002: unresolved name
+560:29: BONE-RESOLVE-002: unresolved name
+562:30: BONE-RESOLVE-002: unresolved name
+562:41: BONE-RESOLVE-002: unresolved name
+562:52: BONE-RESOLVE-002: unresolved name
+564:19: BONE-RESOLVE-002: unresolved name
+565:61: BONE-RESOLVE-002: unresolved name
+566:9: BONE-RESOLVE-002: unresolved name
+566:25: BONE-RESOLVE-002: unresolved name
+568:39: BONE-RESOLVE-002: unresolved name
+569:9: BONE-RESOLVE-002: unresolved name
+569:25: BONE-RESOLVE-002: unresolved name
 571:5: BONE-RESOLVE-002: unresolved name
 571:19: BONE-RESOLVE-002: unresolved name
-572:18: BONE-RESOLVE-002: unresolved name
-574:9: BONE-RESOLVE-002: unresolved name
-576:9: BONE-RESOLVE-002: unresolved name
-576:26: BONE-RESOLVE-002: unresolved name
-578:26: BONE-RESOLVE-002: unresolved name
-579:22: BONE-RESOLVE-002: unresolved name
-580:23: BONE-RESOLVE-002: unresolved name
-581:9: BONE-RESOLVE-002: unresolved name
-581:23: BONE-RESOLVE-002: unresolved name
-582:12: BONE-RESOLVE-002: unresolved name
-582:33: BONE-RESOLVE-002: unresolved name
-583:13: BONE-RESOLVE-002: unresolved name
-586:21: BONE-RESOLVE-002: unresolved name
-587:25: BONE-RESOLVE-002: unresolved name
-590:12: BONE-RESOLVE-002: unresolved name
-592:12: BONE-RESOLVE-002: unresolved name
-592:28: BONE-RESOLVE-002: unresolved name
-593:16: BONE-RESOLVE-002: unresolved name
-593:37: BONE-RESOLVE-002: unresolved name
-593:49: BONE-RESOLVE-002: unresolved name
-593:60: BONE-RESOLVE-002: unresolved name
-594:17: BONE-RESOLVE-002: unresolved name
-596:25: BONE-RESOLVE-002: unresolved name
-597:27: BONE-RESOLVE-002: unresolved name
-599:16: BONE-RESOLVE-002: unresolved name
-602:22: BONE-RESOLVE-002: unresolved name
-603:15: BONE-RESOLVE-002: unresolved name
-603:26: BONE-RESOLVE-002: unresolved name
-604:9: BONE-RESOLVE-002: unresolved name
-606:8: BONE-RESOLVE-002: unresolved name
-606:19: BONE-RESOLVE-002: unresolved name
-607:9: BONE-RESOLVE-002: unresolved name
-609:12: BONE-RESOLVE-002: unresolved name
-614:5: BONE-RESOLVE-002: unresolved name
+573:16: BONE-RESOLVE-002: unresolved name
+575:14: BONE-RESOLVE-002: unresolved name
+576:14: BONE-RESOLVE-002: unresolved name
+577:14: BONE-RESOLVE-002: unresolved name
+578:14: BONE-RESOLVE-002: unresolved name
+578:86: BONE-RESOLVE-002: unresolved name
+584:5: BONE-RESOLVE-002: unresolved name
+585:16: BONE-RESOLVE-002: unresolved name
+585:24: BONE-RESOLVE-002: unresolved name
+585:38: BONE-RESOLVE-002: unresolved name
+587:5: BONE-RESOLVE-002: unresolved name
+587:19: BONE-RESOLVE-002: unresolved name
+588:18: BONE-RESOLVE-002: unresolved name
+590:9: BONE-RESOLVE-002: unresolved name
+592:9: BONE-RESOLVE-002: unresolved name
+592:26: BONE-RESOLVE-002: unresolved name
+594:26: BONE-RESOLVE-002: unresolved name
+595:22: BONE-RESOLVE-002: unresolved name
+596:23: BONE-RESOLVE-002: unresolved name
+597:9: BONE-RESOLVE-002: unresolved name
+597:23: BONE-RESOLVE-002: unresolved name
+598:12: BONE-RESOLVE-002: unresolved name
+598:33: BONE-RESOLVE-002: unresolved name
+599:13: BONE-RESOLVE-002: unresolved name
+602:21: BONE-RESOLVE-002: unresolved name
+603:25: BONE-RESOLVE-002: unresolved name
+606:12: BONE-RESOLVE-002: unresolved name
+608:12: BONE-RESOLVE-002: unresolved name
+608:28: BONE-RESOLVE-002: unresolved name
+609:16: BONE-RESOLVE-002: unresolved name
+609:37: BONE-RESOLVE-002: unresolved name
+609:49: BONE-RESOLVE-002: unresolved name
+609:60: BONE-RESOLVE-002: unresolved name
+610:17: BONE-RESOLVE-002: unresolved name
+612:25: BONE-RESOLVE-002: unresolved name
+613:27: BONE-RESOLVE-002: unresolved name
 615:16: BONE-RESOLVE-002: unresolved name
-615:24: BONE-RESOLVE-002: unresolved name
-615:38: BONE-RESOLVE-002: unresolved name
-616:12: BONE-RESOLVE-002: unresolved name
+618:22: BONE-RESOLVE-002: unresolved name
+619:15: BONE-RESOLVE-002: unresolved name
+619:26: BONE-RESOLVE-002: unresolved name
+620:9: BONE-RESOLVE-002: unresolved name
 622:8: BONE-RESOLVE-002: unresolved name
-624:20: BONE-RESOLVE-002: unresolved name
-624:28: BONE-RESOLVE-002: unresolved name
-624:42: BONE-RESOLVE-002: unresolved name
-625:9: BONE-RESOLVE-002: unresolved name
-625:23: BONE-RESOLVE-002: unresolved name
-626:20: BONE-RESOLVE-002: unresolved name
-626:44: BONE-RESOLVE-002: unresolved name
-627:12: BONE-RESOLVE-002: unresolved name
-628:9: BONE-RESOLVE-002: unresolved name
-628:23: BONE-RESOLVE-002: unresolved name
-629:12: BONE-RESOLVE-002: unresolved name
-635:5: BONE-RESOLVE-002: unresolved name
-636:16: BONE-RESOLVE-002: unresolved name
-636:24: BONE-RESOLVE-002: unresolved name
-636:38: BONE-RESOLVE-002: unresolved name
-638:5: BONE-RESOLVE-002: unresolved name
-638:19: BONE-RESOLVE-002: unresolved name
-639:12: BONE-RESOLVE-002: unresolved name
-639:70: BONE-RESOLVE-002: unresolved name
-643:5: BONE-RESOLVE-002: unresolved name
-644:16: BONE-RESOLVE-002: unresolved name
-644:24: BONE-RESOLVE-002: unresolved name
-644:38: BONE-RESOLVE-002: unresolved name
-646:5: BONE-RESOLVE-002: unresolved name
-646:19: BONE-RESOLVE-002: unresolved name
-648:8: BONE-RESOLVE-002: unresolved name
-648:24: BONE-RESOLVE-002: unresolved name
-648:51: BONE-RESOLVE-002: unresolved name
-650:23: BONE-RESOLVE-002: unresolved name
-650:31: BONE-RESOLVE-002: unresolved name
-650:45: BONE-RESOLVE-002: unresolved name
-651:25: BONE-RESOLVE-002: unresolved name
-651:41: BONE-RESOLVE-002: unresolved name
-652:50: BONE-RESOLVE-002: unresolved name
-656:22: BONE-RESOLVE-002: unresolved name
-657:12: BONE-RESOLVE-002: unresolved name
-657:28: BONE-RESOLVE-002: unresolved name
-658:9: BONE-RESOLVE-002: unresolved name
-658:23: BONE-RESOLVE-002: unresolved name
-659:12: BONE-RESOLVE-002: unresolved name
-659:28: BONE-RESOLVE-002: unresolved name
-661:12: BONE-RESOLVE-002: unresolved name
-667:5: BONE-RESOLVE-002: unresolved name
-668:22: BONE-RESOLVE-002: unresolved name
-668:36: BONE-RESOLVE-002: unresolved name
-671:8: BONE-RESOLVE-002: unresolved name
-671:24: BONE-RESOLVE-002: unresolved name
-672:33: BONE-RESOLVE-002: unresolved name
-672:41: BONE-RESOLVE-002: unresolved name
-672:55: BONE-RESOLVE-002: unresolved name
-676:16: BONE-RESOLVE-002: unresolved name
-677:8: BONE-RESOLVE-002: unresolved name
-678:9: BONE-RESOLVE-002: unresolved name
-679:27: BONE-RESOLVE-002: unresolved name
-679:41: BONE-RESOLVE-002: unresolved name
-680:9: BONE-RESOLVE-002: unresolved name
-680:23: BONE-RESOLVE-002: unresolved name
-681:23: BONE-RESOLVE-002: unresolved name
-683:13: BONE-RESOLVE-002: unresolved name
-683:29: BONE-RESOLVE-002: unresolved name
-685:30: BONE-RESOLVE-002: unresolved name
-685:49: BONE-RESOLVE-002: unresolved name
-685:78: BONE-RESOLVE-002: unresolved name
-689:5: BONE-RESOLVE-002: unresolved name
-689:19: BONE-RESOLVE-002: unresolved name
-691:13: BONE-RESOLVE-002: unresolved name
-695:18: BONE-RESOLVE-002: unresolved name
-695:62: BONE-RESOLVE-002: unresolved name
-701:5: BONE-RESOLVE-002: unresolved name
-701:19: BONE-RESOLVE-002: unresolved name
-705:9: BONE-RESOLVE-002: unresolved name
-705:25: BONE-RESOLVE-002: unresolved name
-708:12: BONE-RESOLVE-002: unresolved name
-708:33: BONE-RESOLVE-002: unresolved name
-714:5: BONE-RESOLVE-002: unresolved name
-715:20: BONE-RESOLVE-002: unresolved name
-715:28: BONE-RESOLVE-002: unresolved name
-715:42: BONE-RESOLVE-002: unresolved name
-722:9: BONE-RESOLVE-002: unresolved name
-722:23: BONE-RESOLVE-002: unresolved name
-723:30: BONE-RESOLVE-002: unresolved name
-724:15: BONE-RESOLVE-002: unresolved name
-724:26: BONE-RESOLVE-002: unresolved name
-727:5: BONE-RESOLVE-002: unresolved name
-727:19: BONE-RESOLVE-002: unresolved name
-729:13: BONE-RESOLVE-002: unresolved name
-738:13: BONE-RESOLVE-002: unresolved name
-738:29: BONE-RESOLVE-002: unresolved name
-738:53: BONE-RESOLVE-002: unresolved name
-738:68: BONE-RESOLVE-002: unresolved name
+622:19: BONE-RESOLVE-002: unresolved name
+623:9: BONE-RESOLVE-002: unresolved name
+625:12: BONE-RESOLVE-002: unresolved name
+630:5: BONE-RESOLVE-002: unresolved name
+631:16: BONE-RESOLVE-002: unresolved name
+631:24: BONE-RESOLVE-002: unresolved name
+631:38: BONE-RESOLVE-002: unresolved name
+632:12: BONE-RESOLVE-002: unresolved name
+638:8: BONE-RESOLVE-002: unresolved name
+640:20: BONE-RESOLVE-002: unresolved name
+640:28: BONE-RESOLVE-002: unresolved name
+640:42: BONE-RESOLVE-002: unresolved name
+641:9: BONE-RESOLVE-002: unresolved name
+641:23: BONE-RESOLVE-002: unresolved name
+642:20: BONE-RESOLVE-002: unresolved name
+642:44: BONE-RESOLVE-002: unresolved name
+643:12: BONE-RESOLVE-002: unresolved name
+644:9: BONE-RESOLVE-002: unresolved name
+644:23: BONE-RESOLVE-002: unresolved name
+645:12: BONE-RESOLVE-002: unresolved name
+651:5: BONE-RESOLVE-002: unresolved name
+652:16: BONE-RESOLVE-002: unresolved name
+652:24: BONE-RESOLVE-002: unresolved name
+652:38: BONE-RESOLVE-002: unresolved name
+654:5: BONE-RESOLVE-002: unresolved name
+654:19: BONE-RESOLVE-002: unresolved name
+655:12: BONE-RESOLVE-002: unresolved name
+655:70: BONE-RESOLVE-002: unresolved name
+659:5: BONE-RESOLVE-002: unresolved name
+660:16: BONE-RESOLVE-002: unresolved name
+660:24: BONE-RESOLVE-002: unresolved name
+660:38: BONE-RESOLVE-002: unresolved name
+662:5: BONE-RESOLVE-002: unresolved name
+662:19: BONE-RESOLVE-002: unresolved name
+664:8: BONE-RESOLVE-002: unresolved name
+664:24: BONE-RESOLVE-002: unresolved name
+664:51: BONE-RESOLVE-002: unresolved name
+666:23: BONE-RESOLVE-002: unresolved name
+666:31: BONE-RESOLVE-002: unresolved name
+666:45: BONE-RESOLVE-002: unresolved name
+667:25: BONE-RESOLVE-002: unresolved name
+667:41: BONE-RESOLVE-002: unresolved name
+668:50: BONE-RESOLVE-002: unresolved name
+672:22: BONE-RESOLVE-002: unresolved name
+673:12: BONE-RESOLVE-002: unresolved name
+673:28: BONE-RESOLVE-002: unresolved name
+674:9: BONE-RESOLVE-002: unresolved name
+674:23: BONE-RESOLVE-002: unresolved name
+675:12: BONE-RESOLVE-002: unresolved name
+675:28: BONE-RESOLVE-002: unresolved name
+677:12: BONE-RESOLVE-002: unresolved name
+683:5: BONE-RESOLVE-002: unresolved name
+684:22: BONE-RESOLVE-002: unresolved name
+684:36: BONE-RESOLVE-002: unresolved name
+687:8: BONE-RESOLVE-002: unresolved name
+687:24: BONE-RESOLVE-002: unresolved name
+688:33: BONE-RESOLVE-002: unresolved name
+688:41: BONE-RESOLVE-002: unresolved name
+688:55: BONE-RESOLVE-002: unresolved name
+692:16: BONE-RESOLVE-002: unresolved name
+693:8: BONE-RESOLVE-002: unresolved name
+694:9: BONE-RESOLVE-002: unresolved name
+695:27: BONE-RESOLVE-002: unresolved name
+695:41: BONE-RESOLVE-002: unresolved name
+696:9: BONE-RESOLVE-002: unresolved name
+696:23: BONE-RESOLVE-002: unresolved name
+697:23: BONE-RESOLVE-002: unresolved name
+699:13: BONE-RESOLVE-002: unresolved name
+699:29: BONE-RESOLVE-002: unresolved name
+701:30: BONE-RESOLVE-002: unresolved name
+701:49: BONE-RESOLVE-002: unresolved name
+701:78: BONE-RESOLVE-002: unresolved name
+705:5: BONE-RESOLVE-002: unresolved name
+705:19: BONE-RESOLVE-002: unresolved name
+707:13: BONE-RESOLVE-002: unresolved name
+711:18: BONE-RESOLVE-002: unresolved name
+711:62: BONE-RESOLVE-002: unresolved name
+717:5: BONE-RESOLVE-002: unresolved name
+717:19: BONE-RESOLVE-002: unresolved name
+721:9: BONE-RESOLVE-002: unresolved name
+721:25: BONE-RESOLVE-002: unresolved name
+724:12: BONE-RESOLVE-002: unresolved name
+724:33: BONE-RESOLVE-002: unresolved name
+730:5: BONE-RESOLVE-002: unresolved name
+731:20: BONE-RESOLVE-002: unresolved name
+731:28: BONE-RESOLVE-002: unresolved name
+731:42: BONE-RESOLVE-002: unresolved name
+738:9: BONE-RESOLVE-002: unresolved name
+738:23: BONE-RESOLVE-002: unresolved name
+739:30: BONE-RESOLVE-002: unresolved name
+740:15: BONE-RESOLVE-002: unresolved name
+740:26: BONE-RESOLVE-002: unresolved name
 743:5: BONE-RESOLVE-002: unresolved name
 743:19: BONE-RESOLVE-002: unresolved name
-745:26: BONE-RESOLVE-002: unresolved name
-746:17: BONE-RESOLVE-002: unresolved name
-758:11: BONE-RESOLVE-002: unresolved name
-758:22: BONE-RESOLVE-002: unresolved name
-759:17: BONE-RESOLVE-002: unresolved name
-761:29: BONE-RESOLVE-002: unresolved name
-761:54: BONE-RESOLVE-002: unresolved name
+745:13: BONE-RESOLVE-002: unresolved name
+754:13: BONE-RESOLVE-002: unresolved name
+754:29: BONE-RESOLVE-002: unresolved name
+754:53: BONE-RESOLVE-002: unresolved name
+754:68: BONE-RESOLVE-002: unresolved name
+759:5: BONE-RESOLVE-002: unresolved name
+759:19: BONE-RESOLVE-002: unresolved name
+761:26: BONE-RESOLVE-002: unresolved name
 762:17: BONE-RESOLVE-002: unresolved name
-764:24: BONE-RESOLVE-002: unresolved name
-766:24: BONE-RESOLVE-002: unresolved name
-768:24: BONE-RESOLVE-002: unresolved name
-770:24: BONE-RESOLVE-002: unresolved name
-772:24: BONE-RESOLVE-002: unresolved name
-775:9: BONE-RESOLVE-002: unresolved name
+774:11: BONE-RESOLVE-002: unresolved name
+774:22: BONE-RESOLVE-002: unresolved name
+775:17: BONE-RESOLVE-002: unresolved name
+777:29: BONE-RESOLVE-002: unresolved name
+777:54: BONE-RESOLVE-002: unresolved name
+778:17: BONE-RESOLVE-002: unresolved name
+780:24: BONE-RESOLVE-002: unresolved name
+782:24: BONE-RESOLVE-002: unresolved name
+784:24: BONE-RESOLVE-002: unresolved name
+786:24: BONE-RESOLVE-002: unresolved name
+788:24: BONE-RESOLVE-002: unresolved name
+791:9: BONE-RESOLVE-002: unresolved name
 @ compiler/parse_expressions.bone errors
 43:13: BONE-RESOLVE-002: unresolved name
 46:21: BONE-RESOLVE-002: unresolved name
@@ -2227,6 +2229,9 @@
 276:45: BONE-RESOLVE-002: unresolved name
 277:27: BONE-RESOLVE-002: unresolved name
 279:29: BONE-RESOLVE-002: unresolved name
+303:22: BONE-RESOLVE-002: unresolved name
+303:96: BONE-RESOLVE-002: unresolved name
+332:19: BONE-RESOLVE-002: unresolved name
 @ compiler/recursion.bone errors
 147:24: BONE-RESOLVE-002: unresolved name
 153:16: BONE-RESOLVE-002: unresolved name
@@ -9150,80 +9155,26 @@ match_arm_binding.bone:14:1: BONE-ENTRY-002: a package may declare at most one @
 @ tests/programs/contract_with_aggregates/main.bone ok
 @ tests/programs/contracts_checked errors
 parse.bone:11:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-parse.bone:11:60: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 parse.bone:14:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-parse.bone:14:32: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 parse.bone:16:12: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 parse.bone:17:42: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 parse.bone:18:53: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 parse.bone:20:40: BONE-PARSE-011: expected an expression; found var
-parse.bone:20:44: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-parse.bone:20:50: BONE-PARSE-011: expected an expression; found =
-parse.bone:20:50: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =
-parse.bone:20:52: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-parse.bone:20:57: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-parse.bone:20:63: BONE-PARSE-011: expected an expression; found =
-parse.bone:20:63: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =
-parse.bone:20:65: BONE-PARSE-017: expected a newline or ',' between contract conditions; found false
-parse.bone:20:71: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 parse.bone:21:49: BONE-PARSE-011: expected an expression; found var
-parse.bone:21:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-parse.bone:21:58: BONE-PARSE-011: expected an expression; found :
-parse.bone:21:58: BONE-PARSE-017: expected a newline or ',' between contract conditions; found :
-parse.bone:21:60: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-parse.bone:21:65: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-parse.bone:21:71: BONE-PARSE-011: expected an expression; found =
-parse.bone:21:71: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =
-parse.bone:21:73: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-parse.bone:21:78: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-parse.bone:21:84: BONE-PARSE-011: expected an expression; found +=
-parse.bone:21:84: BONE-PARSE-017: expected a newline or ',' between contract conditions; found +=
-parse.bone:21:87: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-parse.bone:21:92: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 parse.bone:24:36: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 parse.bone:27:45: BONE-PARSE-011: expected an expression; found loop
-parse.bone:27:50: BONE-PARSE-017: expected a newline or ',' between contract conditions; found {
-parse.bone:27:52: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
-parse.bone:27:60: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
 parse.bone:28:43: BONE-PARSE-011: expected an expression; found loop
 @ tests/programs/contracts_checked/accepted.bone ok
 @ tests/programs/contracts_checked/parse.bone errors
 11:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-11:60: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 14:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-14:32: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 16:12: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 17:42: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 18:53: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 20:40: BONE-PARSE-011: expected an expression; found var
-20:44: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-20:50: BONE-PARSE-011: expected an expression; found =
-20:50: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =
-20:52: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-20:57: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-20:63: BONE-PARSE-011: expected an expression; found =
-20:63: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =
-20:65: BONE-PARSE-017: expected a newline or ',' between contract conditions; found false
-20:71: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 21:49: BONE-PARSE-011: expected an expression; found var
-21:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-21:58: BONE-PARSE-011: expected an expression; found :
-21:58: BONE-PARSE-017: expected a newline or ',' between contract conditions; found :
-21:60: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-21:65: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-21:71: BONE-PARSE-011: expected an expression; found =
-21:71: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =
-21:73: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-21:78: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-21:84: BONE-PARSE-011: expected an expression; found +=
-21:84: BONE-PARSE-017: expected a newline or ',' between contract conditions; found +=
-21:87: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-21:92: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 24:36: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 27:45: BONE-PARSE-011: expected an expression; found loop
-27:50: BONE-PARSE-017: expected a newline or ',' between contract conditions; found {
-27:52: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
-27:60: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
 28:43: BONE-PARSE-011: expected an expression; found loop
 @ tests/programs/contracts_checked/predicates.bone errors
 11:31: BONE-CONTRACT-003: old(...) is taken once, on entry, so it can read parameters but not 'n', which the contract binds; take old of the whole parameter, as in old(items)[index]
@@ -9782,13 +9733,7 @@ main.bone:15:12: BONE-FAIL-010: the errors of this call are still being inferred
 15:12: BONE-FAIL-010: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it
 @ tests/programs/failure_rejected_removed errors
 outcome_qualifiers.bone:9:13: BONE-PARSE-011: expected an expression; found =>
-outcome_qualifiers.bone:9:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
-outcome_qualifiers.bone:9:16: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-outcome_qualifiers.bone:10:13: BONE-PARSE-011: expected an expression; found =>
-outcome_qualifiers.bone:10:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
-outcome_qualifiers.bone:10:16: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 question_operator.bone:13:24: BONE-LEX-001: invalid source byte 0x3f
-question_operator.bone:13:24: BONE-PARSE-011: expected an expression; found invalid token
 reserved_words.bone:3:20: BONE-PARSE-001: expected a parameter name; found fail
 reserved_words.bone:7:19: BONE-PARSE-001: expected a parameter name; found try
 reserved_words.bone:11:23: BONE-PARSE-001: expected a parameter name; found recover
@@ -9799,14 +9744,8 @@ reserved_words.bone:19:20: BONE-PARSE-001: expected a parameter name; found when
 12:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/failure_rejected_removed/outcome_qualifiers.bone errors
 9:13: BONE-PARSE-011: expected an expression; found =>
-9:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
-9:16: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-10:13: BONE-PARSE-011: expected an expression; found =>
-10:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
-10:16: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 @ tests/programs/failure_rejected_removed/question_operator.bone errors
 13:24: BONE-LEX-001: invalid source byte 0x3f
-13:24: BONE-PARSE-011: expected an expression; found invalid token
 @ tests/programs/failure_rejected_removed/reserved_words.bone errors
 3:20: BONE-PARSE-001: expected a parameter name; found fail
 7:19: BONE-PARSE-001: expected a parameter name; found try
@@ -9820,8 +9759,6 @@ clause_order.bone:9:1: BONE-PARSE-009: function clauses must be ordered as autho
 clause_order.bone:16:1: BONE-PARSE-008: duplicate function clause
 fail_in_predicate.bone:7:65: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 fail_in_predicate.bone:10:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
-fail_in_predicate.bone:11:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
-fail_in_predicate.bone:12:55: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 fails_condition.bone:8:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 fails_condition.bone:15:26: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 fails_condition.bone:22:9: BONE-PARSE-017: a fails clause needs at least one line; found }
@@ -9835,8 +9772,6 @@ try_not_call.bone:21:12: BONE-PARSE-027: 'try' must be written directly before a
 @ tests/programs/failure_rejected_syntax/fail_in_predicate.bone errors
 7:65: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 10:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
-11:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
-12:55: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 @ tests/programs/failure_rejected_syntax/fails_condition.bone errors
 8:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 15:26: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
@@ -9948,33 +9883,18 @@ main.bone:23:12: BONE-FAIL-002: this call cannot fail, so it must not be marked 
 @ tests/programs/for_rejected errors
 break_not_last.bone:7:9: BONE-PARSE-001: 'break' must be the final statement in its block; found let
 c_style_header.bone:5:10: BONE-PARSE-016: expected a match pattern; found var
-c_style_header.bone:5:14: BONE-PARSE-001: expected a block; found identifier
-c_style_header.bone:5:14: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
-c_style_header.bone:5:19: BONE-PARSE-011: expected an expression; found ,
-c_style_header.bone:5:26: BONE-PARSE-011: expected an expression; found ,
-c_style_header.bone:5:34: BONE-PARSE-011: expected an expression; found )
 continue_not_last.bone:8:13: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
 for_as_a_value.bone:5:13: BONE-PARSE-011: expected an expression; found for
-for_as_a_value.bone:5:24: BONE-PARSE-011: expected an expression; found ..
 for_in_a_refinement.bone:4:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 for_in_a_requires_block.bone:5:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 for_in_requires.bone:4:12: BONE-PARSE-011: expected an expression; found for
-for_in_requires.bone:4:16: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-for_in_requires.bone:4:18: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-for_in_requires.bone:4:21: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 literal_as_name.bone:5:9: BONE-PARSE-001: expected a block; found integer
-literal_as_name.bone:5:9: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found integer
-literal_as_name.bone:5:9: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 missing_body.bone:6:5: BONE-PARSE-001: expected a block; found return
 missing_in.bone:5:11: BONE-PARSE-001: expected a block; found [
-missing_in.bone:5:11: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found [
 range_as_a_value.bone:5:15: BONE-PARSE-011: expected an expression; found ..
 range_as_an_argument.bone:7:20: BONE-PARSE-001: expected ',' between arguments; found ..
-range_as_an_argument.bone:7:20: BONE-PARSE-011: expected an expression; found ..
-range_as_an_argument.bone:7:24: BONE-PARSE-011: expected an expression; found )
 record_pattern_header.bone:10:9: BONE-PARSE-030: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
 three_dots.bone:5:18: BONE-PARSE-011: expected an expression; found .
-three_dots.bone:5:20: BONE-PARSE-001: expected a block; found integer
 @ tests/programs/for_rejected/append_to_the_variable.bone errors
 5:23: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 @ tests/programs/for_rejected/assign_into_the_variable.bone errors
@@ -9989,34 +9909,22 @@ three_dots.bone:5:20: BONE-PARSE-001: expected a block; found integer
 7:9: BONE-PARSE-001: 'break' must be the final statement in its block; found let
 @ tests/programs/for_rejected/c_style_header.bone errors
 5:10: BONE-PARSE-016: expected a match pattern; found var
-5:14: BONE-PARSE-001: expected a block; found identifier
-5:14: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
-5:19: BONE-PARSE-011: expected an expression; found ,
-5:26: BONE-PARSE-011: expected an expression; found ,
-5:34: BONE-PARSE-011: expected an expression; found )
 @ tests/programs/for_rejected/continue_not_last.bone errors
 8:13: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
 @ tests/programs/for_rejected/for_as_a_value.bone errors
 5:13: BONE-PARSE-011: expected an expression; found for
-5:24: BONE-PARSE-011: expected an expression; found ..
 @ tests/programs/for_rejected/for_in_a_refinement.bone errors
 4:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 @ tests/programs/for_rejected/for_in_a_requires_block.bone errors
 5:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 @ tests/programs/for_rejected/for_in_requires.bone errors
 4:12: BONE-PARSE-011: expected an expression; found for
-4:16: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-4:18: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
-4:21: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 @ tests/programs/for_rejected/literal_as_name.bone errors
 5:9: BONE-PARSE-001: expected a block; found integer
-5:9: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found integer
-5:9: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/for_rejected/missing_body.bone errors
 6:5: BONE-PARSE-001: expected a block; found return
 @ tests/programs/for_rejected/missing_in.bone errors
 5:11: BONE-PARSE-001: expected a block; found [
-5:11: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found [
 @ tests/programs/for_rejected/one_name_over_a_map.bone errors
 5:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 @ tests/programs/for_rejected/over_a_capability.bone errors
@@ -10041,8 +9949,6 @@ three_dots.bone:5:20: BONE-PARSE-001: expected a block; found integer
 5:15: BONE-PARSE-011: expected an expression; found ..
 @ tests/programs/for_rejected/range_as_an_argument.bone errors
 7:20: BONE-PARSE-001: expected ',' between arguments; found ..
-7:20: BONE-PARSE-011: expected an expression; found ..
-7:24: BONE-PARSE-011: expected an expression; found )
 @ tests/programs/for_rejected/record_pattern_header.bone errors
 10:9: BONE-PARSE-030: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
 @ tests/programs/for_rejected/refutable_tuple_header.bone errors
@@ -10053,7 +9959,6 @@ three_dots.bone:5:20: BONE-PARSE-001: expected a block; found integer
 5:14: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
 @ tests/programs/for_rejected/three_dots.bone errors
 5:18: BONE-PARSE-011: expected an expression; found .
-5:20: BONE-PARSE-001: expected a block; found integer
 @ tests/programs/for_rejected/three_names_over_a_map.bone errors
 5:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 @ tests/programs/for_rejected/underscore_is_not_a_value.bone errors
@@ -10513,21 +10418,22 @@ main.bone:25:23: BONE-TYPE-016: cannot infer the type arguments of this generic 
 @ tests/programs/generic_option_result/main.bone ok
 @ tests/programs/generic_parameters_rejected errors
 capability.bone:3:17: BONE-PARSE-018: a capability is not generic; found <
+capability.bone:5:1: BONE-PARSE-001: expected a function body; found }
 default.bone:3:14: BONE-PARSE-018: a generic parameter has no default; found =
 effect_bound.bone:7:25: BONE-PARSE-018: an effect-row parameter has no trait bound; found identifier
 implementation_method.bone:8:18: BONE-PARSE-018: an implementation method has no type parameters and no effect-row parameter; found <
 method_bound.bone:8:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
-method_bound.bone:8:22: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 operation.bone:4:18: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
 operation_effect_parameter.bone:4:19: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
-operation_effect_parameter.bone:4:28: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
 record_bound.bone:7:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 record_effect_parameter.bone:3:20: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
 trait.bone:3:11: BONE-PARSE-018: a trait is not generic; found <
+trait.bone:5:1: BONE-PARSE-001: expected a function body; found }
 trait_method.bone:4:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
 two_effect_parameters.bone:3:34: BONE-PARSE-018: a function takes at most one effect-row parameter; found identifier
 @ tests/programs/generic_parameters_rejected/capability.bone errors
 3:17: BONE-PARSE-018: a capability is not generic; found <
+5:1: BONE-PARSE-001: expected a function body; found }
 @ tests/programs/generic_parameters_rejected/default.bone errors
 3:14: BONE-PARSE-018: a generic parameter has no default; found =
 @ tests/programs/generic_parameters_rejected/effect_bound.bone errors
@@ -10536,18 +10442,17 @@ two_effect_parameters.bone:3:34: BONE-PARSE-018: a function takes at most one ef
 8:18: BONE-PARSE-018: an implementation method has no type parameters and no effect-row parameter; found <
 @ tests/programs/generic_parameters_rejected/method_bound.bone errors
 8:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
-8:22: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 @ tests/programs/generic_parameters_rejected/operation.bone errors
 4:18: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
 @ tests/programs/generic_parameters_rejected/operation_effect_parameter.bone errors
 4:19: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
-4:28: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
 @ tests/programs/generic_parameters_rejected/record_bound.bone errors
 7:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 @ tests/programs/generic_parameters_rejected/record_effect_parameter.bone errors
 3:20: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
 @ tests/programs/generic_parameters_rejected/trait.bone errors
 3:11: BONE-PARSE-018: a trait is not generic; found <
+5:1: BONE-PARSE-001: expected a function body; found }
 @ tests/programs/generic_parameters_rejected/trait_method.bone errors
 4:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
 @ tests/programs/generic_parameters_rejected/two_effect_parameters.bone errors
@@ -10590,10 +10495,7 @@ main.bone:10:5: BONE-TYPE-043: unused value: only () or the result of a call tha
 @ tests/programs/index_places/main.bone ok
 @ tests/programs/index_rejected errors
 empty_index.bone:6:15: BONE-PARSE-011: expected an expression; found ]
-empty_index.bone:7:1: BONE-PARSE-001: expected ']' after the index; found }
 two_indexes.bone:6:16: BONE-PARSE-001: expected ']' after the index; found ,
-two_indexes.bone:6:16: BONE-PARSE-011: expected an expression; found ,
-two_indexes.bone:6:19: BONE-PARSE-011: expected an expression; found ]
 @ tests/programs/index_rejected/append_to_let.bone errors
 6:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 @ tests/programs/index_rejected/assign_into_call_result.bone errors
@@ -10616,7 +10518,6 @@ two_indexes.bone:6:19: BONE-PARSE-011: expected an expression; found ]
 10:16: BONE-OWNERSHIP-004: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards
 @ tests/programs/index_rejected/empty_index.bone errors
 6:15: BONE-PARSE-011: expected an expression; found ]
-7:1: BONE-PARSE-001: expected ']' after the index; found }
 @ tests/programs/index_rejected/index_int.bone errors
 5:12: BONE-TYPE-036: only a list, a map or bytes can be indexed, but this value has type Int64
 @ tests/programs/index_rejected/index_option.bone errors
@@ -10633,8 +10534,6 @@ two_indexes.bone:6:19: BONE-PARSE-011: expected an expression; found ]
 6:15: BONE-TYPE-021: record fields cannot use numeric tuple indices
 @ tests/programs/index_rejected/two_indexes.bone errors
 6:16: BONE-PARSE-001: expected ']' after the index; found ,
-6:16: BONE-PARSE-011: expected an expression; found ,
-6:19: BONE-PARSE-011: expected an expression; found ]
 @ tests/programs/index_rhs_changes_the_list ok
 @ tests/programs/index_rhs_changes_the_list/main.bone ok
 @ tests/programs/inout_call_marker ok
@@ -10776,7 +10675,6 @@ characters.bone:4:32: BONE-LEX-005: a character literal holds one character; wri
 characters.bone:7:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:10:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:13:32: BONE-LEX-005: unterminated character literal
-characters.bone:14:1: BONE-PARSE-001: expected '}' after block; found end of file
 comment.bone:4:1: BONE-LEX-003: unterminated block comment
 hexadecimal.bone:4:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:7:32: BONE-LEX-004: malformed hexadecimal literal
@@ -10785,7 +10683,6 @@ hexadecimal.bone:13:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:16:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:19:32: BONE-LEX-004: malformed hexadecimal literal
 raw_unterminated.bone:4:31: BONE-LEX-002: unterminated raw text literal
-raw_unterminated.bone:5:1: BONE-PARSE-001: expected '}' after block; found end of file
 utf8.bone:4:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 utf8.bone:7:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
 utf8.bone:10:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xc0 is not
@@ -10800,7 +10697,6 @@ utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 7:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 10:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 13:32: BONE-LEX-005: unterminated character literal
-14:1: BONE-PARSE-001: expected '}' after block; found end of file
 @ tests/programs/lexer_rejected/comment.bone errors
 4:1: BONE-LEX-003: unterminated block comment
 @ tests/programs/lexer_rejected/hexadecimal.bone errors
@@ -10812,7 +10708,6 @@ utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 19:32: BONE-LEX-004: malformed hexadecimal literal
 @ tests/programs/lexer_rejected/raw_unterminated.bone errors
 4:31: BONE-LEX-002: unterminated raw text literal
-5:1: BONE-PARSE-001: expected '}' after block; found end of file
 @ tests/programs/lexer_rejected/utf8.bone errors
 4:33: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is not
 7:32: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0x80 is not
@@ -10973,8 +10868,6 @@ own_list_type.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entr
 empty.bone:4:17: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 nul_escape.bone:4:18: BONE-LEX-003: unknown escape; the escapes are \n, \r, \t, \\, \", \' and \u{h}
 quote_unescaped.bone:4:17: BONE-LEX-005: a character literal holds one character; write a text in double quotes
-quote_unescaped.bone:4:19: BONE-LEX-005: unterminated character literal
-quote_unescaped.bone:4:19: BONE-PARSE-001: expected a newline between statements; found character
 surrogate.bone:4:18: BONE-LEX-006: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
 two_characters.bone:4:17: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 unterminated.bone:4:17: BONE-LEX-005: unterminated character literal
@@ -10990,8 +10883,6 @@ unterminated.bone:4:17: BONE-LEX-005: unterminated character literal
 4:18: BONE-LEX-003: unknown escape; the escapes are \n, \r, \t, \\, \", \' and \u{h}
 @ tests/programs/literal_characters_rejected/quote_unescaped.bone errors
 4:17: BONE-LEX-005: a character literal holds one character; write a text in double quotes
-4:19: BONE-LEX-005: unterminated character literal
-4:19: BONE-PARSE-001: expected a newline between statements; found character
 @ tests/programs/literal_characters_rejected/surrogate.bone errors
 4:18: BONE-LEX-006: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
 @ tests/programs/literal_characters_rejected/two_characters.bone errors
@@ -11028,32 +10919,20 @@ too_many_digits.bone:4:13: BONE-LEX-006: a \u escape is \u{h} with one to six he
 32:81: BONE-RESOLVE-002: unresolved name
 @ tests/programs/literal_text_raw_rejected errors
 annotation.bone:3:9: BONE-PARSE-001: an annotation argument is a text in double quotes, not a raw text; found string
-annotation.bone:3:16: BONE-PARSE-003: expected a declaration; found )
 long_delimiter.bone:4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
-long_delimiter.bone:4:30: BONE-PARSE-001: expected a newline between statements; found identifier
-long_delimiter.bone:4:54: BONE-LEX-002: unterminated string literal
 no_parenthesis.bone:4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 space_in_delimiter.bone:4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
-space_in_delimiter.bone:4:16: BONE-PARSE-001: expected a newline between statements; found identifier
-space_in_delimiter.bone:4:26: BONE-LEX-002: unterminated string literal
 unterminated.bone:4:12: BONE-LEX-002: unterminated raw text literal
-unterminated.bone:6:1: BONE-PARSE-001: expected '}' after block; found end of file
 @ tests/programs/literal_text_raw_rejected/annotation.bone errors
 3:9: BONE-PARSE-001: an annotation argument is a text in double quotes, not a raw text; found string
-3:16: BONE-PARSE-003: expected a declaration; found )
 @ tests/programs/literal_text_raw_rejected/long_delimiter.bone errors
 4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
-4:30: BONE-PARSE-001: expected a newline between statements; found identifier
-4:54: BONE-LEX-002: unterminated string literal
 @ tests/programs/literal_text_raw_rejected/no_parenthesis.bone errors
 4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 @ tests/programs/literal_text_raw_rejected/space_in_delimiter.bone errors
 4:12: BONE-LEX-002: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
-4:16: BONE-PARSE-001: expected a newline between statements; found identifier
-4:26: BONE-LEX-002: unterminated string literal
 @ tests/programs/literal_text_raw_rejected/unterminated.bone errors
 4:12: BONE-LEX-002: unterminated raw text literal
-6:1: BONE-PARSE-001: expected '}' after block; found end of file
 @ tests/programs/loop_clauses ok
 @ tests/programs/loop_clauses/main.bone ok
 @ tests/programs/lowering_accepted ok
@@ -11540,58 +11419,12 @@ unresolved.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry f
 @ tests/programs/parenthesized_spans/main.bone ok
 @ tests/programs/predicate_statements errors
 in_a_contract.bone:10:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
-in_a_contract.bone:11:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
-in_a_contract.bone:12:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found panic
-in_a_contract.bone:13:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
-in_a_contract.bone:14:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
-in_a_contract.bone:15:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
-in_a_contract.bone:16:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
-in_a_contract.bone:17:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found continue
-in_a_contract.bone:33:25: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
-in_a_contract.bone:38:25: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found panic
 in_a_contract.bone:46:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 in_a_contract.bone:52:18: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
 in_a_contract.bone:61:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
 in_a_guard.bone:17:28: BONE-PARSE-022: this statement is not allowed in a match guard; found return
-in_a_guard.bone:18:28: BONE-PARSE-022: this statement is not allowed in a match guard; found fail
-in_a_guard.bone:19:28: BONE-PARSE-022: this statement is not allowed in a match guard; found panic
-in_a_guard.bone:20:28: BONE-PARSE-022: this statement is not allowed in a match guard; found loop
-in_a_guard.bone:21:28: BONE-PARSE-022: this statement is not allowed in a match guard; found while
-in_a_guard.bone:22:28: BONE-PARSE-022: this statement is not allowed in a match guard; found for
-in_a_guard.bone:23:28: BONE-PARSE-022: this statement is not allowed in a match guard; found break
-in_a_guard.bone:24:28: BONE-PARSE-022: this statement is not allowed in a match guard; found continue
-in_a_guard.bone:31:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found return
-in_a_guard.bone:32:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found fail
-in_a_guard.bone:33:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found panic
-in_a_guard.bone:34:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found loop
-in_a_guard.bone:35:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found while
-in_a_guard.bone:36:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found for
-in_a_guard.bone:37:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found break
-in_a_guard.bone:38:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found continue
 in_a_loop.bone:10:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
-in_a_loop.bone:11:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found fail
-in_a_loop.bone:12:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found panic
-in_a_loop.bone:13:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found loop
-in_a_loop.bone:14:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found while
-in_a_loop.bone:15:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found for
-in_a_loop.bone:16:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found break
-in_a_loop.bone:17:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found continue
-in_a_loop.bone:20:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found return
-in_a_loop.bone:21:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found fail
-in_a_loop.bone:22:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found panic
-in_a_loop.bone:23:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found loop
-in_a_loop.bone:24:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found while
-in_a_loop.bone:25:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found for
-in_a_loop.bone:26:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found break
-in_a_loop.bone:27:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found continue
 in_a_quantifier.bone:11:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
-in_a_quantifier.bone:12:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
-in_a_quantifier.bone:13:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
-in_a_quantifier.bone:14:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found loop
-in_a_quantifier.bone:15:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
-in_a_quantifier.bone:16:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
-in_a_quantifier.bone:17:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-in_a_quantifier.bone:18:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
 @ tests/programs/predicate_statements/checked_in_a_contract.bone errors
 6:22: BONE-CONTRACT-002: termination statements are not allowed in contract, refinement, or proof predicates
 7:21: BONE-CONTRACT-002: termination statements are not allowed in contract, refinement, or proof predicates
@@ -11599,61 +11432,15 @@ in_a_quantifier.bone:18:24: BONE-PARSE-022: this statement is not allowed in the
 16:21: BONE-CONTRACT-002: termination statements are not allowed in contract, refinement, or proof predicates
 @ tests/programs/predicate_statements/in_a_contract.bone errors
 10:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
-11:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
-12:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found panic
-13:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
-14:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
-15:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
-16:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
-17:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found continue
-33:25: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
-38:25: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found panic
 46:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 52:18: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
 61:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
 @ tests/programs/predicate_statements/in_a_guard.bone errors
 17:28: BONE-PARSE-022: this statement is not allowed in a match guard; found return
-18:28: BONE-PARSE-022: this statement is not allowed in a match guard; found fail
-19:28: BONE-PARSE-022: this statement is not allowed in a match guard; found panic
-20:28: BONE-PARSE-022: this statement is not allowed in a match guard; found loop
-21:28: BONE-PARSE-022: this statement is not allowed in a match guard; found while
-22:28: BONE-PARSE-022: this statement is not allowed in a match guard; found for
-23:28: BONE-PARSE-022: this statement is not allowed in a match guard; found break
-24:28: BONE-PARSE-022: this statement is not allowed in a match guard; found continue
-31:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found return
-32:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found fail
-33:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found panic
-34:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found loop
-35:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found while
-36:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found for
-37:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found break
-38:28: BONE-PARSE-022: this statement is not allowed in a recover guard; found continue
 @ tests/programs/predicate_statements/in_a_loop.bone errors
 10:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
-11:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found fail
-12:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found panic
-13:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found loop
-14:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found while
-15:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found for
-16:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found break
-17:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found continue
-20:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found return
-21:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found fail
-22:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found panic
-23:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found loop
-24:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found while
-25:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found for
-26:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found break
-27:20: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found continue
 @ tests/programs/predicate_statements/in_a_quantifier.bone errors
 11:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
-12:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
-13:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
-14:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found loop
-15:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
-16:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
-17:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-18:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
 @ tests/programs/predicate_statements/lambdas_accepted.bone ok
 @ tests/programs/prelude_functions_not_values errors
 length_bound.bone:11:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -11821,19 +11608,8 @@ fail_inside.bone:9:37: BONE-PARSE-022: this statement is not allowed in the body
 for_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
 header_missing_body.bone:7:1: BONE-PARSE-001: expected a block; found }
 header_missing_in.bone:6:18: BONE-PARSE-001: expected a newline between statements; found identifier
-header_missing_in.bone:6:28: BONE-PARSE-001: expected a record field name; found true
-header_missing_in.bone:7:1: BONE-PARSE-003: expected a declaration; found }
 header_pair_without_comma.bone:5:21: BONE-PARSE-001: expected ',' between tuple pattern elements; found identifier
-header_pair_without_comma.bone:5:21: BONE-PARSE-001: expected a block; found identifier
-header_pair_without_comma.bone:5:21: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
-header_pair_without_comma.bone:5:22: BONE-PARSE-011: expected an expression; found )
-header_pair_without_comma.bone:5:31: BONE-PARSE-001: expected ']' after the index; found :
-header_pair_without_comma.bone:5:31: BONE-PARSE-011: expected an expression; found :
-header_pair_without_comma.bone:5:34: BONE-PARSE-011: expected an expression; found ]
 nested_statements.bone:9:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
-nested_statements.bone:17:13: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
-nested_statements.bone:18:28: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-nested_statements.bone:24:20: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
 panic_inside.bone:6:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
 range_outside_quantifier.bone:5:15: BONE-PARSE-011: expected an expression; found ..
 return_inside.bone:6:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
@@ -11864,16 +11640,8 @@ while_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body
 7:1: BONE-PARSE-001: expected a block; found }
 @ tests/programs/quantifier_rejected/header_missing_in.bone errors
 6:18: BONE-PARSE-001: expected a newline between statements; found identifier
-6:28: BONE-PARSE-001: expected a record field name; found true
-7:1: BONE-PARSE-003: expected a declaration; found }
 @ tests/programs/quantifier_rejected/header_pair_without_comma.bone errors
 5:21: BONE-PARSE-001: expected ',' between tuple pattern elements; found identifier
-5:21: BONE-PARSE-001: expected a block; found identifier
-5:21: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
-5:22: BONE-PARSE-011: expected an expression; found )
-5:31: BONE-PARSE-001: expected ']' after the index; found :
-5:31: BONE-PARSE-011: expected an expression; found :
-5:34: BONE-PARSE-011: expected an expression; found ]
 @ tests/programs/quantifier_rejected/inout_argument_call.bone errors
 12:28: BONE-CONTRACT-002: contract predicates cannot call a function or operation that takes an inout argument
 @ tests/programs/quantifier_rejected/list_named_as_pair.bone errors
@@ -11882,9 +11650,6 @@ while_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body
 5:18: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 @ tests/programs/quantifier_rejected/nested_statements.bone errors
 9:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
-17:13: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
-18:28: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-24:20: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
 @ tests/programs/quantifier_rejected/old_of_bound_map_value.bone errors
 4:41: BONE-CONTRACT-003: old(...) is taken once, on entry, so it can read parameters but not 'v', which the contract binds; take old of the whole parameter, as in old(items)[index]
 @ tests/programs/quantifier_rejected/old_of_bound_name.bone errors
@@ -12288,24 +12053,20 @@ guard_moves.bone:9:33: BONE-OWNERSHIP-005: a capability or bound operation canno
 @ tests/programs/runtime_primitives_and_places/main.bone ok
 @ tests/programs/session_capability_interfaces errors
 handle.bone:9:41: BONE-PARSE-011: expected an expression; found with
-handle.bone:9:59: BONE-PARSE-001: expected ',' between record fields; found .
-handle.bone:9:59: BONE-PARSE-011: expected an expression; found .
-handle.bone:10:5: BONE-PARSE-003: expected a declaration; found return
 parse_errors.bone:9:59: BONE-PARSE-019: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
 parse_errors.bone:17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 parse_errors.bone:20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
+parse_errors.bone:22:5: BONE-PARSE-001: expected a function body; found function
 @ tests/programs/session_capability_interfaces/effect_errors.bone errors
 9:52: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 12:52: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 @ tests/programs/session_capability_interfaces/handle.bone errors
 9:41: BONE-PARSE-011: expected an expression; found with
-9:59: BONE-PARSE-001: expected ',' between record fields; found .
-9:59: BONE-PARSE-011: expected an expression; found .
-10:5: BONE-PARSE-003: expected a declaration; found return
 @ tests/programs/session_capability_interfaces/parse_errors.bone errors
 9:59: BONE-PARSE-019: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
 17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
+22:5: BONE-PARSE-001: expected a function body; found function
 @ tests/programs/session_capability_interfaces/type_errors.bone errors
 9:12: BONE-TYPE-023: capability is missing an operation of the interface it implements
 13:5: BONE-TYPE-023: operation signature does not match the interface's operation
@@ -12399,6 +12160,7 @@ result_in_contract.bone:5:50: BONE-CONTRACT-003: 'result' is not available insid
 28:14: BONE-TYPE-032: a type argument must be data, but function is or holds a capability or a function
 @ tests/programs/session_method_contracts errors
 parse_errors.bone:9:58: BONE-PARSE-019: an implementation method cannot declare requires; state the precondition on the trait method; found requires
+parse_errors.bone:13:1: BONE-PARSE-003: expected a declaration; found }
 parse_errors.bone:17:68: BONE-PARSE-019: only a declaration with a body can declare decreases; found decreases
 @ tests/programs/session_method_contracts/accepted.bone ok
 @ tests/programs/session_method_contracts/clause_types.bone errors
@@ -12406,6 +12168,7 @@ parse_errors.bone:17:68: BONE-PARSE-019: only a declaration with a body can decl
 9:67: BONE-CONTRACT-001: contract predicate must have type Bool
 @ tests/programs/session_method_contracts/parse_errors.bone errors
 9:58: BONE-PARSE-019: an implementation method cannot declare requires; state the precondition on the trait method; found requires
+13:1: BONE-PARSE-003: expected a declaration; found }
 17:68: BONE-PARSE-019: only a declaration with a body can declare decreases; found decreases
 @ tests/programs/session_method_contracts/unknown_method.bone errors
 5:68: BONE-TYPE-021: no trait method candidate for receiver type
@@ -12514,38 +12277,18 @@ value_of_a_type_name.bone:5:1: BONE-ENTRY-002: a package may declare at most one
 @ tests/programs/syntax_contracts errors
 refinement_fails_at_end.bone:5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
 rejected.bone:6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
-rejected.bone:7:5: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-rejected.bone:8:15: BONE-PARSE-011: expected an expression; found when
-rejected.bone:8:15: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
-rejected.bone:8:20: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-rejected.bone:9:10: BONE-PARSE-017: expected a newline or ',' between contract conditions; found false
-rejected.bone:11:1: BONE-PARSE-008: a function has one requires clause; write each condition on its own line in it
 rejected.bone:17:1: BONE-PARSE-001: expected a function body; found function
 rejected.bone:21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:22:5: BONE-PARSE-001: expected an effects block; found function
+rejected.bone:23:1: BONE-PARSE-001: expected a function body; found }
 rejected.bone:26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:38:20: BONE-PARSE-001: expected 'function'; found identifier
-rejected.bone:38:30: BONE-PARSE-001: expected 'function'; found identifier
-rejected.bone:38:34: BONE-PARSE-001: expected 'function'; found (
-rejected.bone:38:35: BONE-PARSE-001: expected 'function'; found )
-rejected.bone:38:37: BONE-PARSE-001: expected 'function'; found ->
-rejected.bone:38:40: BONE-PARSE-001: expected 'function'; found identifier
 rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:43:20: BONE-PARSE-001: expected 'function'; found identifier
-rejected.bone:43:30: BONE-PARSE-001: expected 'function'; found identifier
-rejected.bone:43:34: BONE-PARSE-001: expected 'function'; found (
-rejected.bone:43:35: BONE-PARSE-001: expected 'function'; found )
-rejected.bone:43:37: BONE-PARSE-001: expected 'function'; found ->
-rejected.bone:43:40: BONE-PARSE-001: expected 'function'; found identifier
 rejected.bone:49:17: BONE-PARSE-008: duplicate function clause
 rejected.bone:52:56: BONE-PARSE-011: expected an expression; found when
-rejected.bone:52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
-rejected.bone:52:61: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
 rejected.bone:55:53: BONE-PARSE-011: expected an expression; found =>
-rejected.bone:55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
-rejected.bone:55:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
 rejected.bone:59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 rejected.bone:63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
@@ -12555,38 +12298,18 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
 @ tests/programs/syntax_contracts/rejected.bone errors
 6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
-7:5: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-8:15: BONE-PARSE-011: expected an expression; found when
-8:15: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
-8:20: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
-9:10: BONE-PARSE-017: expected a newline or ',' between contract conditions; found false
-11:1: BONE-PARSE-008: a function has one requires clause; write each condition on its own line in it
 17:1: BONE-PARSE-001: expected a function body; found function
 21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-22:5: BONE-PARSE-001: expected an effects block; found function
+23:1: BONE-PARSE-001: expected a function body; found }
 26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 38:20: BONE-PARSE-001: expected 'function'; found identifier
-38:30: BONE-PARSE-001: expected 'function'; found identifier
-38:34: BONE-PARSE-001: expected 'function'; found (
-38:35: BONE-PARSE-001: expected 'function'; found )
-38:37: BONE-PARSE-001: expected 'function'; found ->
-38:40: BONE-PARSE-001: expected 'function'; found identifier
 40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 43:20: BONE-PARSE-001: expected 'function'; found identifier
-43:30: BONE-PARSE-001: expected 'function'; found identifier
-43:34: BONE-PARSE-001: expected 'function'; found (
-43:35: BONE-PARSE-001: expected 'function'; found )
-43:37: BONE-PARSE-001: expected 'function'; found ->
-43:40: BONE-PARSE-001: expected 'function'; found identifier
 49:17: BONE-PARSE-008: duplicate function clause
 52:56: BONE-PARSE-011: expected an expression; found when
-52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
-52:61: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
 55:53: BONE-PARSE-011: expected an expression; found =>
-55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
-55:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found true
 59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
@@ -12602,8 +12325,11 @@ rejected.bone:25:50: BONE-PARSE-001: expected 'effects' after function return ty
 rejected.bone:30:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
 rejected.bone:39:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 rejected.bone:44:33: BONE-PARSE-001: expected a type name; found effects
+rejected.bone:46:1: BONE-PARSE-001: expected a function body; found }
 rejected.bone:51:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+rejected.bone:53:1: BONE-PARSE-001: expected a function body; found }
 rejected.bone:55:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+rejected.bone:57:1: BONE-PARSE-003: expected a declaration; found }
 rejected.bone:61:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
 rejected.bone:64:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
 rejected.bone:67:34: BONE-PARSE-003: expected a declaration; found =
@@ -12620,7 +12346,6 @@ rejected.bone:83:26: BONE-PARSE-021: borrow and inout are allowed only as callab
 rejected.bone:84:35: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 rejected.bone:86:31: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
-rejected.bone:87:84: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found inout
 @ tests/programs/syntax_declarations/accepted.bone errors
 20:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 20:12: BONE-RESOLVE-001: duplicate declaration in module
@@ -12640,8 +12365,11 @@ rejected.bone:87:84: BONE-PARSE-021: borrow and inout are allowed only as callab
 30:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
 39:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 44:33: BONE-PARSE-001: expected a type name; found effects
+46:1: BONE-PARSE-001: expected a function body; found }
 51:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+53:1: BONE-PARSE-001: expected a function body; found }
 55:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+57:1: BONE-PARSE-003: expected a declaration; found }
 61:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
 64:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
 67:34: BONE-PARSE-003: expected a declaration; found =
@@ -12658,43 +12386,27 @@ rejected.bone:87:84: BONE-PARSE-021: borrow and inout are allowed only as callab
 84:35: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 86:31: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 87:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
-87:84: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found inout
 @ tests/programs/syntax_expressions errors
 rejected.bone:4:41: BONE-PARSE-011: expected an expression; found }
 rejected.bone:7:5149: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:7:5149: BONE-PARSE-012: an expression-valued 'if' requires an 'else' branch; found identifier
-rejected.bone:7:5149: BONE-PARSE-013: expression nesting exceeds the compiler limit of 256
-rejected.bone:7:5157: BONE-PARSE-001: expected a record field name; found integer
-rejected.bone:7:5161: BONE-PARSE-003: expected a declaration; found else
 rejected.bone:10:45: BONE-PARSE-001: expected ',' between arguments; found }
-rejected.bone:10:45: BONE-PARSE-011: expected an expression; found }
 rejected.bone:13:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 rejected.bone:17:17: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 rejected.bone:21:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 rejected.bone:27:37: BONE-PARSE-011: expected an expression; found with
-rejected.bone:27:55: BONE-PARSE-001: expected ',' between record fields; found .
-rejected.bone:27:55: BONE-PARSE-011: expected an expression; found .
-rejected.bone:28:1: BONE-PARSE-003: expected a declaration; found }
 rejected.bone:31:49: BONE-PARSE-001: expected a newline between statements; found identifier
-rejected.bone:31:60: BONE-PARSE-011: expected an expression; found with
-rejected.bone:31:69: BONE-PARSE-001: expected a record field name; found integer
-rejected.bone:31:73: BONE-PARSE-003: expected a declaration; found }
 rejected.bone:34:67: BONE-PARSE-001: expected a record field name; found integer
-rejected.bone:34:71: BONE-PARSE-003: expected a declaration; found }
 rejected.bone:37:63: BONE-PARSE-011: expected an expression; found with
 rejected.bone:40:54: BONE-PARSE-024: single-element tuple expressions are reserved; found )
 rejected.bone:41:39: BONE-PARSE-024: single-element tuple types are reserved; found )
 rejected.bone:42:24: BONE-PARSE-024: tuple type elements cannot be named; found identifier
-rejected.bone:42:63: BONE-PARSE-024: tuple expression elements cannot be named; found identifier
 rejected.bone:43:81: BONE-PARSE-024: tuple expressions cannot contain more than 16 elements; found )
 rejected.bone:44:134: BONE-PARSE-024: tuple types cannot contain more than 16 elements; found )
 rejected.bone:45:70: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer
 rejected.bone:46:45: BONE-PARSE-001: expected ',' between tuple expression elements; found ]
-rejected.bone:46:45: BONE-PARSE-011: expected an expression; found ]
 rejected.bone:50:37: BONE-PARSE-029: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
 rejected.bone:53:40: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
 rejected.bone:58:5: BONE-PARSE-001: expected ',' between arguments; found (
-rejected.bone:58:8: BONE-PARSE-011: expected an expression; found )
 rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 @ tests/programs/syntax_expressions/accepted.bone errors
 9:13: BONE-RESOLVE-002: unresolved name
@@ -12720,50 +12432,31 @@ rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 @ tests/programs/syntax_expressions/rejected.bone errors
 4:41: BONE-PARSE-011: expected an expression; found }
 7:5149: BONE-PARSE-001: expected a block; found identifier
-7:5149: BONE-PARSE-012: an expression-valued 'if' requires an 'else' branch; found identifier
-7:5149: BONE-PARSE-013: expression nesting exceeds the compiler limit of 256
-7:5157: BONE-PARSE-001: expected a record field name; found integer
-7:5161: BONE-PARSE-003: expected a declaration; found else
 10:45: BONE-PARSE-001: expected ',' between arguments; found }
-10:45: BONE-PARSE-011: expected an expression; found }
 13:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 17:17: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 21:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 27:37: BONE-PARSE-011: expected an expression; found with
-27:55: BONE-PARSE-001: expected ',' between record fields; found .
-27:55: BONE-PARSE-011: expected an expression; found .
-28:1: BONE-PARSE-003: expected a declaration; found }
 31:49: BONE-PARSE-001: expected a newline between statements; found identifier
-31:60: BONE-PARSE-011: expected an expression; found with
-31:69: BONE-PARSE-001: expected a record field name; found integer
-31:73: BONE-PARSE-003: expected a declaration; found }
 34:67: BONE-PARSE-001: expected a record field name; found integer
-34:71: BONE-PARSE-003: expected a declaration; found }
 37:63: BONE-PARSE-011: expected an expression; found with
 40:54: BONE-PARSE-024: single-element tuple expressions are reserved; found )
 41:39: BONE-PARSE-024: single-element tuple types are reserved; found )
 42:24: BONE-PARSE-024: tuple type elements cannot be named; found identifier
-42:63: BONE-PARSE-024: tuple expression elements cannot be named; found identifier
 43:81: BONE-PARSE-024: tuple expressions cannot contain more than 16 elements; found )
 44:134: BONE-PARSE-024: tuple types cannot contain more than 16 elements; found )
 45:70: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer
 46:45: BONE-PARSE-001: expected ',' between tuple expression elements; found ]
-46:45: BONE-PARSE-011: expected an expression; found ]
 50:37: BONE-PARSE-029: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
 53:40: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
 58:5: BONE-PARSE-001: expected ',' between arguments; found (
-58:8: BONE-PARSE-011: expected an expression; found )
 65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 @ tests/programs/syntax_failures errors
 rejected.bone:4:55: BONE-PARSE-001: expected '=>' after match pattern; found :
 rejected.bone:8:13: BONE-PARSE-027: 'try' must be written directly before a call or a record update
-rejected.bone:9:32: BONE-PARSE-027: a recover block needs at least one arm; found }
-rejected.bone:10:13: BONE-PARSE-027: 'try' must be written directly before a call or a record update
 rejected.bone:17:68: BONE-PARSE-011: expected an expression; found }
 rejected.bone:21:16: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-rejected.bone:21:36: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 rejected.bone:25:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-rejected.bone:25:32: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 rejected.bone:29:26: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 rejected.bone:33:16: BONE-PARSE-011: expected an expression; found }
 rejected.bone:37:19: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found }
@@ -12780,46 +12473,27 @@ reserved.bone:4:10: BONE-PARSE-001: expected a function name; found fail
 reserved.bone:7:12: BONE-PARSE-001: expected a parameter name; found fail
 reserved.bone:10:12: BONE-PARSE-001: expected a name; found fail
 reserved.bone:13:29: BONE-PARSE-001: expected '=' after binding name; found fail
-reserved.bone:13:29: BONE-PARSE-001: expected a binding name after 'let'; found fail
-reserved.bone:13:29: BONE-PARSE-011: expected an expression; found fail
-reserved.bone:13:34: BONE-PARSE-011: expected an expression; found =
 reserved.bone:17:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fail
-reserved.bone:17:47: BONE-PARSE-011: expected an expression; found }
 reserved.bone:20:10: BONE-PARSE-001: expected a function name; found try
 reserved.bone:23:12: BONE-PARSE-001: expected a parameter name; found try
 reserved.bone:26:12: BONE-PARSE-001: expected a name; found try
 reserved.bone:29:29: BONE-PARSE-001: expected '=' after binding name; found try
-reserved.bone:29:29: BONE-PARSE-001: expected a binding name after 'let'; found try
-reserved.bone:29:33: BONE-PARSE-011: expected an expression; found =
 reserved.bone:33:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found try
-reserved.bone:33:46: BONE-PARSE-011: expected an expression; found }
 reserved.bone:36:10: BONE-PARSE-001: expected a function name; found recover
 reserved.bone:39:12: BONE-PARSE-001: expected a parameter name; found recover
 reserved.bone:42:12: BONE-PARSE-001: expected a name; found recover
 reserved.bone:45:29: BONE-PARSE-001: expected '=' after binding name; found recover
-reserved.bone:45:29: BONE-PARSE-001: expected a binding name after 'let'; found recover
-reserved.bone:45:29: BONE-PARSE-011: expected an expression; found recover
-reserved.bone:45:37: BONE-PARSE-011: expected an expression; found =
 reserved.bone:49:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found recover
-reserved.bone:49:42: BONE-PARSE-011: expected an expression; found recover
 reserved.bone:52:10: BONE-PARSE-001: expected a function name; found fails
 reserved.bone:55:12: BONE-PARSE-001: expected a parameter name; found fails
 reserved.bone:58:12: BONE-PARSE-001: expected a name; found fails
 reserved.bone:61:29: BONE-PARSE-001: expected '=' after binding name; found fails
-reserved.bone:61:29: BONE-PARSE-001: expected a binding name after 'let'; found fails
-reserved.bone:61:29: BONE-PARSE-011: expected an expression; found fails
-reserved.bone:61:35: BONE-PARSE-011: expected an expression; found =
 reserved.bone:65:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fails
-reserved.bone:65:42: BONE-PARSE-011: expected an expression; found fails
 reserved.bone:68:10: BONE-PARSE-001: expected a function name; found when
 reserved.bone:71:12: BONE-PARSE-001: expected a parameter name; found when
 reserved.bone:74:12: BONE-PARSE-001: expected a name; found when
 reserved.bone:77:29: BONE-PARSE-001: expected '=' after binding name; found when
-reserved.bone:77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
-reserved.bone:77:29: BONE-PARSE-011: expected an expression; found when
-reserved.bone:77:34: BONE-PARSE-011: expected an expression; found =
 reserved.bone:81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
-reserved.bone:81:42: BONE-PARSE-011: expected an expression; found when
 @ tests/programs/syntax_failures/accepted.bone errors
 27:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 27:6: BONE-RESOLVE-001: duplicate declaration in module
@@ -12840,13 +12514,9 @@ reserved.bone:81:42: BONE-PARSE-011: expected an expression; found when
 @ tests/programs/syntax_failures/rejected.bone errors
 4:55: BONE-PARSE-001: expected '=>' after match pattern; found :
 8:13: BONE-PARSE-027: 'try' must be written directly before a call or a record update
-9:32: BONE-PARSE-027: a recover block needs at least one arm; found }
-10:13: BONE-PARSE-027: 'try' must be written directly before a call or a record update
 17:68: BONE-PARSE-011: expected an expression; found }
 21:16: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-21:36: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 25:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
-25:32: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 29:26: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
 33:16: BONE-PARSE-011: expected an expression; found }
 37:19: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found }
@@ -12864,46 +12534,27 @@ reserved.bone:81:42: BONE-PARSE-011: expected an expression; found when
 7:12: BONE-PARSE-001: expected a parameter name; found fail
 10:12: BONE-PARSE-001: expected a name; found fail
 13:29: BONE-PARSE-001: expected '=' after binding name; found fail
-13:29: BONE-PARSE-001: expected a binding name after 'let'; found fail
-13:29: BONE-PARSE-011: expected an expression; found fail
-13:34: BONE-PARSE-011: expected an expression; found =
 17:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fail
-17:47: BONE-PARSE-011: expected an expression; found }
 20:10: BONE-PARSE-001: expected a function name; found try
 23:12: BONE-PARSE-001: expected a parameter name; found try
 26:12: BONE-PARSE-001: expected a name; found try
 29:29: BONE-PARSE-001: expected '=' after binding name; found try
-29:29: BONE-PARSE-001: expected a binding name after 'let'; found try
-29:33: BONE-PARSE-011: expected an expression; found =
 33:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found try
-33:46: BONE-PARSE-011: expected an expression; found }
 36:10: BONE-PARSE-001: expected a function name; found recover
 39:12: BONE-PARSE-001: expected a parameter name; found recover
 42:12: BONE-PARSE-001: expected a name; found recover
 45:29: BONE-PARSE-001: expected '=' after binding name; found recover
-45:29: BONE-PARSE-001: expected a binding name after 'let'; found recover
-45:29: BONE-PARSE-011: expected an expression; found recover
-45:37: BONE-PARSE-011: expected an expression; found =
 49:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found recover
-49:42: BONE-PARSE-011: expected an expression; found recover
 52:10: BONE-PARSE-001: expected a function name; found fails
 55:12: BONE-PARSE-001: expected a parameter name; found fails
 58:12: BONE-PARSE-001: expected a name; found fails
 61:29: BONE-PARSE-001: expected '=' after binding name; found fails
-61:29: BONE-PARSE-001: expected a binding name after 'let'; found fails
-61:29: BONE-PARSE-011: expected an expression; found fails
-61:35: BONE-PARSE-011: expected an expression; found =
 65:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fails
-65:42: BONE-PARSE-011: expected an expression; found fails
 68:10: BONE-PARSE-001: expected a function name; found when
 71:12: BONE-PARSE-001: expected a parameter name; found when
 74:12: BONE-PARSE-001: expected a name; found when
 77:29: BONE-PARSE-001: expected '=' after binding name; found when
-77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
-77:29: BONE-PARSE-011: expected an expression; found when
-77:34: BONE-PARSE-011: expected an expression; found =
 81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
-81:42: BONE-PARSE-011: expected an expression; found when
 @ tests/programs/syntax_generics errors
 rejected.bone:4:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 rejected.bone:5:22: BONE-PARSE-018: a generic parameter has no default; found =
@@ -12973,7 +12624,6 @@ rejected.bone:20:96: BONE-PARSE-022: this statement is not allowed in a recover 
 rejected.bone:24:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
 rejected.bone:28:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found return
 rejected.bone:32:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-rejected.bone:33:1: BONE-PARSE-001: 'break' must be the final statement in its block; found identifier
 rejected.bone:36:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
 rejected.bone:40:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
 rejected.bone:44:85: BONE-PARSE-022: this statement is not allowed in a match guard; found break
@@ -12981,7 +12631,6 @@ rejected.bone:48:96: BONE-PARSE-022: this statement is not allowed in a recover 
 rejected.bone:52:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found break
 rejected.bone:56:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found break
 rejected.bone:60:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
-rejected.bone:61:1: BONE-PARSE-001: 'continue' must be the final statement in its block; found identifier
 rejected.bone:64:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
 rejected.bone:68:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found continue
 rejected.bone:72:85: BONE-PARSE-022: this statement is not allowed in a match guard; found continue
@@ -13024,7 +12673,6 @@ rejected.bone:216:96: BONE-PARSE-022: this statement is not allowed in a recover
 rejected.bone:220:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found fail
 rejected.bone:224:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found fail
 rejected.bone:228:73: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-rejected.bone:229:1: BONE-PARSE-001: 'break' must be the final statement in its block; found identifier
 @ tests/programs/syntax_predicates/accepted.bone errors
 14:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 14:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -13104,7 +12752,6 @@ rejected.bone:229:1: BONE-PARSE-001: 'break' must be the final statement in its 
 24:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
 28:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found return
 32:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-33:1: BONE-PARSE-001: 'break' must be the final statement in its block; found identifier
 36:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
 40:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
 44:85: BONE-PARSE-022: this statement is not allowed in a match guard; found break
@@ -13112,7 +12759,6 @@ rejected.bone:229:1: BONE-PARSE-001: 'break' must be the final statement in its 
 52:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found break
 56:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found break
 60:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
-61:1: BONE-PARSE-001: 'continue' must be the final statement in its block; found identifier
 64:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
 68:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found continue
 72:85: BONE-PARSE-022: this statement is not allowed in a match guard; found continue
@@ -13155,21 +12801,13 @@ rejected.bone:229:1: BONE-PARSE-001: 'break' must be the final statement in its 
 220:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found fail
 224:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found fail
 228:73: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
-229:1: BONE-PARSE-001: 'break' must be the final statement in its block; found identifier
 @ tests/programs/syntax_statements errors
 rejected.bone:4:37: BONE-PARSE-001: expected a record field name; found let
-rejected.bone:4:53: BONE-PARSE-003: expected a declaration; found }
 rejected.bone:7:58: BONE-PARSE-001: expected ',' between record fields; found +=
-rejected.bone:7:65: BONE-PARSE-003: expected a declaration; found return
 rejected.bone:11:1: BONE-PARSE-001: a var binding must be initialized; found identifier
-rejected.bone:11:7: BONE-PARSE-011: expected an expression; found =
 rejected.bone:15:39: BONE-PARSE-001: a var binding must be initialized; found }
-rejected.bone:15:39: BONE-PARSE-011: expected an expression; found }
 rejected.bone:19:38: BONE-PARSE-001: a var binding must be initialized; found }
-rejected.bone:19:38: BONE-PARSE-011: expected an expression; found }
 rejected.bone:22:28: BONE-PARSE-001: 'break' is only valid inside a loop; found break
-rejected.bone:22:34: BONE-PARSE-001: 'break' must be the final statement in its block; found continue
-rejected.bone:22:34: BONE-PARSE-001: 'continue' is only valid inside a loop; found continue
 rejected.bone:23:41: BONE-PARSE-001: 'break' must be the final statement in its block; found integer
 rejected.bone:24:45: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
 rejected.bone:25:56: BONE-PARSE-001: expected a block; found }
@@ -13190,12 +12828,8 @@ rejected.bone:55:48: BONE-PARSE-001: expected a newline or ',' between effects; 
 rejected.bone:58:34: BONE-PARSE-011: expected an expression; found ,
 rejected.bone:61:32: BONE-PARSE-011: expected an expression; found ..
 rejected.bone:64:43: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
 rejected.bone:67:44: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
 rejected.bone:70:41: BONE-PARSE-001: expected a block; found integer
-rejected.bone:70:41: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found integer
-rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/syntax_statements/accepted.bone errors
 17:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 17:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -13225,18 +12859,11 @@ rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern suc
 96:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_statements/rejected.bone errors
 4:37: BONE-PARSE-001: expected a record field name; found let
-4:53: BONE-PARSE-003: expected a declaration; found }
 7:58: BONE-PARSE-001: expected ',' between record fields; found +=
-7:65: BONE-PARSE-003: expected a declaration; found return
 11:1: BONE-PARSE-001: a var binding must be initialized; found identifier
-11:7: BONE-PARSE-011: expected an expression; found =
 15:39: BONE-PARSE-001: a var binding must be initialized; found }
-15:39: BONE-PARSE-011: expected an expression; found }
 19:38: BONE-PARSE-001: a var binding must be initialized; found }
-19:38: BONE-PARSE-011: expected an expression; found }
 22:28: BONE-PARSE-001: 'break' is only valid inside a loop; found break
-22:34: BONE-PARSE-001: 'break' must be the final statement in its block; found continue
-22:34: BONE-PARSE-001: 'continue' is only valid inside a loop; found continue
 23:41: BONE-PARSE-001: 'break' must be the final statement in its block; found integer
 24:45: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
 25:56: BONE-PARSE-001: expected a block; found }
@@ -13257,12 +12884,8 @@ rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern suc
 58:34: BONE-PARSE-011: expected an expression; found ,
 61:32: BONE-PARSE-011: expected an expression; found ..
 64:43: BONE-PARSE-001: expected a block; found identifier
-64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
 67:44: BONE-PARSE-001: expected a block; found identifier
-67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
 70:41: BONE-PARSE-001: expected a block; found integer
-70:41: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found integer
-70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/test_declarations ok
 @ tests/programs/test_declarations/main.bone ok
 @ tests/programs/test_declarations_independent ok
@@ -14028,10 +13651,7 @@ main.bone:336:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 336:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/types_parse_rejected errors
 main.bone:9:22: BONE-PARSE-001: a record update names at least one field
-main.bone:12:1: BONE-PARSE-003: expected a declaration; found identifier
-main.bone:16:1: BONE-PARSE-003: expected a declaration; found identifier
 main.bone:24:15: BONE-PARSE-001: expected a record field name; found true
-main.bone:25:1: BONE-PARSE-003: expected a declaration; found }
 main.bone:32:15: BONE-PARSE-001: expected '(' after the function name; found .
 main.bone:42:27: BONE-PARSE-001: 'is' does not chain with another comparison; add parentheses; found is
 main.bone:46:23: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -14041,10 +13661,7 @@ main.bone:59:13: BONE-PARSE-031: 'inout' must be written before a call argument 
 main.bone:70:29: BONE-PARSE-031: 'inout' must be written before a whole argument
 @ tests/programs/types_parse_rejected/main.bone errors
 9:22: BONE-PARSE-001: a record update names at least one field
-12:1: BONE-PARSE-003: expected a declaration; found identifier
-16:1: BONE-PARSE-003: expected a declaration; found identifier
 24:15: BONE-PARSE-001: expected a record field name; found true
-25:1: BONE-PARSE-003: expected a declaration; found }
 32:15: BONE-PARSE-001: expected '(' after the function name; found .
 42:27: BONE-PARSE-001: 'is' does not chain with another comparison; add parentheses; found is
 46:23: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'

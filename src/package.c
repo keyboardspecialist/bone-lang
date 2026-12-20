@@ -876,6 +876,7 @@ static bool bone_package_parse_file(
     size_t first_diagnostic = diagnostics->count;
     bool complete = bone_lex(&file->source, &tokens, diagnostics);
     if (complete) complete = bone_parse(&file->source, &tokens, &local, diagnostics);
+    if (complete) bone_parse_first_error_per_region(&file->source, &tokens, diagnostics, first_diagnostic);
     for (size_t index = first_diagnostic; index < diagnostics->count; ++index) {
         diagnostics->items[index].span = bone_relocate_span(
             diagnostics->items[index].span, file->aggregate_start);

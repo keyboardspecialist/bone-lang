@@ -1,13 +1,4 @@
 predicate_statements/in_a_contract.bone:10:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found return
-predicate_statements/in_a_contract.bone:11:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
-predicate_statements/in_a_contract.bone:12:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found panic
-predicate_statements/in_a_contract.bone:13:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found loop
-predicate_statements/in_a_contract.bone:14:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found while
-predicate_statements/in_a_contract.bone:15:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
-predicate_statements/in_a_contract.bone:16:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found break
-predicate_statements/in_a_contract.bone:17:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found continue
-predicate_statements/in_a_contract.bone:33:25: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found return
-predicate_statements/in_a_contract.bone:38:25: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found panic
 predicate_statements/in_a_contract.bone:46:21: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
 predicate_statements/in_a_contract.bone:52:18: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found loop
 predicate_statements/in_a_contract.bone:61:21: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found while

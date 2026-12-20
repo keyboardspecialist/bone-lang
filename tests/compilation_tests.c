@@ -1993,7 +1993,7 @@ static void test_capability_interfaces(void) {
         "    let value = handle clock.now<clock> with clock { clock.now(1) }\n"
         "    return value\n"
         "}\n",
-        "BONE-PARSE-001", "");
+        "BONE-PARSE-011", "expected an expression; found with");
 }
 
 /* Implementation methods take the clauses a function takes, except

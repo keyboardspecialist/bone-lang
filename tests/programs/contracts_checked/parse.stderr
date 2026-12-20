@@ -1,37 +1,10 @@
 contracts_checked/parse.bone:11:26: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
-contracts_checked/parse.bone:11:60: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 contracts_checked/parse.bone:14:9: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
-contracts_checked/parse.bone:14:32: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 contracts_checked/parse.bone:16:12: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
 contracts_checked/parse.bone:17:42: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 contracts_checked/parse.bone:18:53: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
 contracts_checked/parse.bone:20:40: error[BONE-PARSE-011]: expected an expression; found var
-contracts_checked/parse.bone:20:44: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-contracts_checked/parse.bone:20:50: error[BONE-PARSE-011]: expected an expression; found =
-contracts_checked/parse.bone:20:50: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
-contracts_checked/parse.bone:20:52: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
-contracts_checked/parse.bone:20:57: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-contracts_checked/parse.bone:20:63: error[BONE-PARSE-011]: expected an expression; found =
-contracts_checked/parse.bone:20:63: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
-contracts_checked/parse.bone:20:65: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found false
-contracts_checked/parse.bone:20:71: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 contracts_checked/parse.bone:21:49: error[BONE-PARSE-011]: expected an expression; found var
-contracts_checked/parse.bone:21:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-contracts_checked/parse.bone:21:58: error[BONE-PARSE-011]: expected an expression; found :
-contracts_checked/parse.bone:21:58: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found :
-contracts_checked/parse.bone:21:60: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-contracts_checked/parse.bone:21:65: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-contracts_checked/parse.bone:21:71: error[BONE-PARSE-011]: expected an expression; found =
-contracts_checked/parse.bone:21:71: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =
-contracts_checked/parse.bone:21:73: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
-contracts_checked/parse.bone:21:78: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-contracts_checked/parse.bone:21:84: error[BONE-PARSE-011]: expected an expression; found +=
-contracts_checked/parse.bone:21:84: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found +=
-contracts_checked/parse.bone:21:87: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
-contracts_checked/parse.bone:21:92: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
 contracts_checked/parse.bone:24:36: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
 contracts_checked/parse.bone:27:45: error[BONE-PARSE-011]: expected an expression; found loop
-contracts_checked/parse.bone:27:50: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found {
-contracts_checked/parse.bone:27:52: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found break
-contracts_checked/parse.bone:27:60: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found true
 contracts_checked/parse.bone:28:43: error[BONE-PARSE-011]: expected an expression; found loop

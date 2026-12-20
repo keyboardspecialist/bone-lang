@@ -1,2 +1,0 @@
-failure_rejected_removed/question_operator.bone:13:24: error[BONE-LEX-001]: invalid source byte 0x3f
-failure_rejected_removed/question_operator.bone:13:24: error[BONE-PARSE-011]: expected an expression; found invalid token

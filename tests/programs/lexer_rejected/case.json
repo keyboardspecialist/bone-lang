@@ -36,7 +36,8 @@
       "command": "check",
       "program": "raw_unterminated.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "lexer_rejected/raw_unterminated.bone:4:31: error[BONE-LEX-002]: unterminated raw text literal\n"
     },
     {
       "name": "utf8",

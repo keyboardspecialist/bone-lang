@@ -5089,6 +5089,83 @@ static bool bone_parser_is_declaration_start(BoneTokenKind kind) {
         || kind == BONE_TOKEN_TEST;
 }
 
+static size_t bone_parse_next_significant(const BoneTokens *tokens, size_t index) {
+    while (index < tokens->count && bone_token_is_trivia(tokens->items[index].kind)) ++index;
+    return index;
+}
+
+bool bone_parse_resumes_at(const BoneSource *source, const BoneTokens *tokens, size_t index) {
+    if (index >= tokens->count) return false;
+    BoneTokenKind kind = tokens->items[index].kind;
+    if (!bone_parser_is_declaration_start(kind)) return false;
+    if (kind == BONE_TOKEN_FUNCTION) {
+        size_t next = bone_parse_next_significant(tokens, index + 1);
+        if (next < tokens->count && tokens->items[next].kind == BONE_TOKEN_LEFT_PAREN) return false;
+    }
+    size_t previous = index;
+    while (previous > 0 && bone_token_is_trivia(tokens->items[previous - 1].kind)) --previous;
+    if (previous == 0) return true;
+    for (size_t at = tokens->items[previous - 1].span.end; at < tokens->items[index].span.start; ++at) {
+        if (source->text[at] == '\n') return true;
+    }
+    return false;
+}
+
+static int bone_parse_error_order(const BoneDiagnostic *left, const BoneDiagnostic *right) {
+    if (left->span.start != right->span.start) return left->span.start < right->span.start ? -1 : 1;
+    int code = strcmp(left->code, right->code);
+    return code != 0 ? code : strcmp(left->message, right->message);
+}
+
+void bone_parse_first_error_per_region(
+    const BoneSource *source,
+    const BoneTokens *tokens,
+    BoneDiagnostics *diagnostics,
+    size_t first
+) {
+    if (diagnostics->count <= first + 1) return;
+    /* The region of an error is the number of lines bone_parse_resumes_at
+       that begin at or before it; each region keeps its first error. */
+    size_t *starts = malloc((tokens->count + 1) * sizeof(*starts));
+    if (starts == NULL) {
+        diagnostics->allocation_failed = true;
+        return;
+    }
+    size_t start_count = 0;
+    for (size_t token = 0; token < tokens->count; ++token) {
+        if (bone_parse_resumes_at(source, tokens, token)) {
+            starts[start_count++] = tokens->items[token].span.start;
+        }
+    }
+    size_t kept = first;
+    size_t *regions = malloc((diagnostics->count - first) * sizeof(*regions));
+    if (regions == NULL) {
+        free(starts);
+        diagnostics->allocation_failed = true;
+        return;
+    }
+    for (size_t index = first; index < diagnostics->count; ++index) {
+        BoneDiagnostic error = diagnostics->items[index];
+        size_t low = 0;
+        size_t high = start_count;
+        while (low < high) {
+            size_t middle = low + (high - low) / 2;
+            if (starts[middle] <= error.span.start) low = middle + 1; else high = middle;
+        }
+        size_t held = first;
+        while (held < kept && regions[held - first] != low) ++held;
+        if (held == kept) {
+            regions[kept - first] = low;
+            diagnostics->items[kept++] = error;
+        } else if (bone_parse_error_order(&error, &diagnostics->items[held]) < 0) {
+            diagnostics->items[held] = error;
+        }
+    }
+    diagnostics->count = kept;
+    free(regions);
+    free(starts);
+}
+
 static void bone_parser_recover_declaration(BoneParser *parser, size_t failed_at) {
     bone_parser_significant_index(parser);
     if (parser->cursor <= failed_at && bone_parser_kind(parser) != BONE_TOKEN_EOF) {
@@ -5104,6 +5181,7 @@ static void bone_parser_recover_declaration(BoneParser *parser, size_t failed_at
 
 static void bone_parser_declaration(BoneParser *parser) {
     size_t failed_at = bone_parser_significant_index(parser);
+    size_t diagnostics_mark = parser->diagnostics->count;
     size_t parameter_mark = parser->tree->parameter_count;
     size_t type_mark = parser->tree->type_count;
     size_t type_argument_mark = parser->tree->type_argument_count;
@@ -5321,6 +5399,21 @@ static void bone_parser_declaration(BoneParser *parser) {
         intrinsic = (BoneSpan){0};
     }
     parser->intrinsic_declaration = false;
+    /* After a syntax error nothing more is reported, and parsing resumes at
+       the next line where a declaration may begin. */
+    bool resumes = parser->diagnostics->count > diagnostics_mark;
+    size_t error_at = 0;
+    if (resumes) {
+        BoneDiagnostic *errors = parser->diagnostics->items;
+        size_t first_error = diagnostics_mark;
+        for (size_t index = diagnostics_mark + 1; index < parser->diagnostics->count; ++index) {
+            if (bone_parse_error_order(&errors[index], &errors[first_error]) < 0) first_error = index;
+        }
+        errors[diagnostics_mark] = errors[first_error];
+        parser->diagnostics->count = diagnostics_mark + 1;
+        error_at = errors[diagnostics_mark].span.start;
+        parsed = false;
+    }
     if (parsed) {
         whole.start = start;
         bone_parser_add_item(parser, (BoneSyntaxItem){
@@ -5378,7 +5471,17 @@ static void bone_parser_declaration(BoneParser *parser) {
         parser->tree->match_arm_count = match_arm_mark;
         parser->tree->contract_clause_count = contract_clause_mark;
         parser->tree->contract_condition_count = contract_condition_mark;
-        bone_parser_recover_declaration(parser, failed_at);
+        if (resumes) {
+            size_t next = failed_at + 1;
+            while (next < parser->tokens->count
+                && (parser->tokens->items[next].span.start <= error_at
+                    || !bone_parse_resumes_at(parser->source, parser->tokens, next))) {
+                ++next;
+            }
+            parser->cursor = next;
+        } else {
+            bone_parser_recover_declaration(parser, failed_at);
+        }
     }
 }
 

@@ -11,13 +11,15 @@
       "name": "outcome_qualifiers",
       "program": "outcome_qualifiers.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "failure_rejected_removed/outcome_qualifiers.bone:9:13: error[BONE-PARSE-011]: expected an expression; found =>\n"
     },
     {
       "name": "question_operator",
       "program": "question_operator.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "failure_rejected_removed/question_operator.bone:13:24: error[BONE-LEX-001]: invalid source byte 0x3f\n"
     },
     {
       "name": "reserved_words",

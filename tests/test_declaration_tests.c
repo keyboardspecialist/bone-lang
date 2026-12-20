@@ -208,9 +208,10 @@ static void test_parser_recovery_and_restrictions(void) {
     CHECK(bone_lex(&compilation.source, &compilation.tokens, &compilation.diagnostics));
     CHECK(bone_parse(&compilation.source, &compilation.tokens,
         &compilation.syntax, &compilation.diagnostics));
-    CHECK(compilation.syntax.item_count == 2);
+    /* A declaration with a syntax error is dropped; the parse resumes at the
+       next line where a declaration may begin. */
+    CHECK(compilation.syntax.item_count == 1);
     CHECK(compilation.syntax.items[0].kind == BONE_ITEM_TEST);
-    CHECK(compilation.syntax.items[1].kind == BONE_ITEM_TEST);
     CHECK(bone_diagnostics_has_errors(&compilation.diagnostics));
     compilation_free(&compilation);
 }

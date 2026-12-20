@@ -1,4 +1,0 @@
-for_rejected/for_in_requires.bone:4:12: error[BONE-PARSE-011]: expected an expression; found for
-for_rejected/for_in_requires.bone:4:16: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-for_rejected/for_in_requires.bone:4:18: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-for_rejected/for_in_requires.bone:4:21: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier

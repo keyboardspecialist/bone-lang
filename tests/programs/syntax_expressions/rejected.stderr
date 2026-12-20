@@ -1,36 +1,21 @@
 syntax_expressions/rejected.bone:4:41: error[BONE-PARSE-011]: expected an expression; found }
 syntax_expressions/rejected.bone:7:5149: error[BONE-PARSE-001]: expected a block; found identifier
-syntax_expressions/rejected.bone:7:5149: error[BONE-PARSE-012]: an expression-valued 'if' requires an 'else' branch; found identifier
-syntax_expressions/rejected.bone:7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
-syntax_expressions/rejected.bone:7:5157: error[BONE-PARSE-001]: expected a record field name; found integer
-syntax_expressions/rejected.bone:7:5161: error[BONE-PARSE-003]: expected a declaration; found else
 syntax_expressions/rejected.bone:10:45: error[BONE-PARSE-001]: expected ',' between arguments; found }
-syntax_expressions/rejected.bone:10:45: error[BONE-PARSE-011]: expected an expression; found }
 syntax_expressions/rejected.bone:13:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 syntax_expressions/rejected.bone:17:17: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 syntax_expressions/rejected.bone:21:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 syntax_expressions/rejected.bone:27:37: error[BONE-PARSE-011]: expected an expression; found with
-syntax_expressions/rejected.bone:27:55: error[BONE-PARSE-001]: expected ',' between record fields; found .
-syntax_expressions/rejected.bone:27:55: error[BONE-PARSE-011]: expected an expression; found .
-syntax_expressions/rejected.bone:28:1: error[BONE-PARSE-003]: expected a declaration; found }
 syntax_expressions/rejected.bone:31:49: error[BONE-PARSE-001]: expected a newline between statements; found identifier
-syntax_expressions/rejected.bone:31:60: error[BONE-PARSE-011]: expected an expression; found with
-syntax_expressions/rejected.bone:31:69: error[BONE-PARSE-001]: expected a record field name; found integer
-syntax_expressions/rejected.bone:31:73: error[BONE-PARSE-003]: expected a declaration; found }
 syntax_expressions/rejected.bone:34:67: error[BONE-PARSE-001]: expected a record field name; found integer
-syntax_expressions/rejected.bone:34:71: error[BONE-PARSE-003]: expected a declaration; found }
 syntax_expressions/rejected.bone:37:63: error[BONE-PARSE-011]: expected an expression; found with
 syntax_expressions/rejected.bone:40:54: error[BONE-PARSE-024]: single-element tuple expressions are reserved; found )
 syntax_expressions/rejected.bone:41:39: error[BONE-PARSE-024]: single-element tuple types are reserved; found )
 syntax_expressions/rejected.bone:42:24: error[BONE-PARSE-024]: tuple type elements cannot be named; found identifier
-syntax_expressions/rejected.bone:42:63: error[BONE-PARSE-024]: tuple expression elements cannot be named; found identifier
 syntax_expressions/rejected.bone:43:81: error[BONE-PARSE-024]: tuple expressions cannot contain more than 16 elements; found )
 syntax_expressions/rejected.bone:44:134: error[BONE-PARSE-024]: tuple types cannot contain more than 16 elements; found )
 syntax_expressions/rejected.bone:45:70: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer
 syntax_expressions/rejected.bone:46:45: error[BONE-PARSE-001]: expected ',' between tuple expression elements; found ]
-syntax_expressions/rejected.bone:46:45: error[BONE-PARSE-011]: expected an expression; found ]
 syntax_expressions/rejected.bone:50:37: error[BONE-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
 syntax_expressions/rejected.bone:53:40: error[BONE-PARSE-029]: expected ':' and a value after the key of a map entry; found ]
 syntax_expressions/rejected.bone:58:5: error[BONE-PARSE-001]: expected ',' between arguments; found (
-syntax_expressions/rejected.bone:58:8: error[BONE-PARSE-011]: expected an expression; found )
 syntax_expressions/rejected.bone:65:9: error[BONE-PARSE-001]: expected '=>' after match pattern; found (

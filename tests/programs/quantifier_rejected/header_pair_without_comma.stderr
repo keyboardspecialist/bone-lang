@@ -1,7 +1,0 @@
-quantifier_rejected/header_pair_without_comma.bone:5:21: error[BONE-PARSE-001]: expected ',' between tuple pattern elements; found identifier
-quantifier_rejected/header_pair_without_comma.bone:5:21: error[BONE-PARSE-001]: expected a block; found identifier
-quantifier_rejected/header_pair_without_comma.bone:5:21: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
-quantifier_rejected/header_pair_without_comma.bone:5:22: error[BONE-PARSE-011]: expected an expression; found )
-quantifier_rejected/header_pair_without_comma.bone:5:31: error[BONE-PARSE-001]: expected ']' after the index; found :
-quantifier_rejected/header_pair_without_comma.bone:5:31: error[BONE-PARSE-011]: expected an expression; found :
-quantifier_rejected/header_pair_without_comma.bone:5:34: error[BONE-PARSE-011]: expected an expression; found ]

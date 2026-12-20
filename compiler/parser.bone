@@ -1,6 +1,6 @@
 module parser
 
-use lexer.{Diagnostic, Kind, Lexed, Token, is_trivia, kind_name, lex, utf8_length}
+use lexer.{Diagnostic, Kind, Lexed, Token, comes_before, is_trivia, kind_name, lex, utf8_length}
 use syntax.{File, Span}
 
 /// Which contract clause is being parsed, which decides where `result` and
@@ -114,7 +114,7 @@ effects { fails<List<Diagnostic>> }
     }
     var p = new_parser(text, source, tokens)
     let file = parse_file(inout p)
-    let all = errors + p.diagnostics
+    let all = first_error_per_region(source, p.tokens, errors + p.diagnostics)
     if length(all) > 0 { fail all }
     return file
 }
@@ -290,6 +290,50 @@ function require_separator(p: inout Parser, separated: Bool, errors_before: Int6
     if !separated && length(p.diagnostics) == errors_before {
         report(inout p, found("BONE-PARSE-001", start, message))
     }
+}
+
+/// Whether the token at index of tokens, the significant tokens of source,
+/// begins a line on which a top-level declaration may begin: its first
+/// token is `public`, `private`, `@`, `record`, `enum`, `type`,
+/// `capability`, `trait`, `implementation`, `test`, or `function` not
+/// followed by `(`.
+function resumes_at(source: Bytes, tokens: List<Token>, index: Int64) -> Bool effects { pure } {
+    let token = tokens[index]
+    if !is_declaration_start(token.kind) { return false }
+    if token.kind == Kind.function_ && index + 1 < length(tokens) && tokens[index + 1].kind == Kind.left_paren { return false }
+    if index == 0 { return true }
+    for at in tokens[index - 1].end .. token.start {
+        if source[at] == '\n' { return true }
+    }
+    return false
+}
+
+/// Of the errors of the lexer and the parser in source, keeps only the first
+/// of each region between lines resumes_at, in source order.
+function first_error_per_region(source: Bytes, tokens: List<Token>, errors: List<Diagnostic>) -> List<Diagnostic> effects { pure } {
+    var starts: List<Int64> = []
+    for index in 0 .. length(tokens) {
+        if resumes_at(source, tokens, index) { starts += [tokens[index].start] }
+    }
+    var regions: List<Int64> = []
+    var kept: List<Diagnostic> = []
+    for error in errors {
+        var region = 0
+        while region < length(starts) && starts[region] <= error.start decreases { length(starts) - region } {
+            region += 1
+        }
+        var held = 0
+        while held < length(kept) && regions[held] != region decreases { length(kept) - held } {
+            held += 1
+        }
+        if held == length(kept) {
+            regions += [region]
+            kept += [error]
+        } else if comes_before(error, kept[held]) {
+            kept[held] = error
+        }
+    }
+    return kept
 }
 
 /// Whether a kind begins a declaration.

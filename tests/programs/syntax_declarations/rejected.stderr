@@ -8,8 +8,11 @@ syntax_declarations/rejected.bone:25:50: error[BONE-PARSE-001]: expected 'effect
 syntax_declarations/rejected.bone:30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
 syntax_declarations/rejected.bone:39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 syntax_declarations/rejected.bone:44:33: error[BONE-PARSE-001]: expected a type name; found effects
+syntax_declarations/rejected.bone:46:1: error[BONE-PARSE-001]: expected a function body; found }
 syntax_declarations/rejected.bone:51:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
+syntax_declarations/rejected.bone:53:1: error[BONE-PARSE-001]: expected a function body; found }
 syntax_declarations/rejected.bone:55:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
+syntax_declarations/rejected.bone:57:1: error[BONE-PARSE-003]: expected a declaration; found }
 syntax_declarations/rejected.bone:61:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
 syntax_declarations/rejected.bone:64:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
 syntax_declarations/rejected.bone:67:34: error[BONE-PARSE-003]: expected a declaration; found =
@@ -26,4 +29,3 @@ syntax_declarations/rejected.bone:83:26: error[BONE-PARSE-021]: borrow and inout
 syntax_declarations/rejected.bone:84:35: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 syntax_declarations/rejected.bone:86:31: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 syntax_declarations/rejected.bone:87:51: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
-syntax_declarations/rejected.bone:87:84: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found inout
