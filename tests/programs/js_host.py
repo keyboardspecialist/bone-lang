@@ -66,7 +66,7 @@ def node_command(node):
 
 
 def selected(case, run_):
-    if run_.get("json") or run_.get("command", "run") != "run" or run_.get("interpreter_only") \
+    if run_.get("json") or run_.get("command", "run") != "run" \
             or "max_steps" in run_ or "max_depth" in run_ or "max_memory" in run_:
         return False
     return case["name"] in WHOLE or run_["name"] in SOME.get(case["name"], [])
@@ -100,7 +100,7 @@ def build_all(bone, cases, directory):
             path = run.program_path(case, run_)
             if selected(case, run_) and path not in paths:
                 paths.append(path)
-    return {path: run.build(bone, path, "wasm", directory) for path in paths}
+    return {path: run.build(bone, path, directory) for path in paths}
 
 
 def check(node, bone, directory):

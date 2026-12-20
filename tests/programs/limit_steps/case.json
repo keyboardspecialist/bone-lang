@@ -11,19 +11,18 @@
     {
       "name": "within_small_budget",
       "args": ["10"],
-      "max_steps": 100000,
+      "max_steps": 1600000,
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
-      "name": "interpreter_budget_exhausted",
+      "name": "budget_exhausted",
       "args": ["1000000"],
-      "max_steps": 1000,
-      "interpreter_only": true,
+      "max_steps": 16000,
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] limit_steps/main.bone:6:53: step limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] limit_steps/main.bone:12:1: step limit exceeded\n"
     },
     {
       "name": "completes_with_default_budget",

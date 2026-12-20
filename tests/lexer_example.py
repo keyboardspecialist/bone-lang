@@ -2,15 +2,14 @@
 """Checks examples/lexer, which counts tokens with the Bone lexer of compiler/,
 against the C lexer.
 
-    lexer_example.py --bone build/bone --counts build/bone_lexer_counts [--wasm] [--jobs N]
+    lexer_example.py --bone build/bone --counts build/bone_lexer_counts [--jobs N]
 
 Every Bone file of the program corpus and the examples is lexed by both, and
 the number of tokens of each kind must agree. Then a 1 MB input, the
 lexer's own source repeated, is lexed, and the time it takes is printed.
 
-Without --wasm the example runs in the interpreter. With --wasm it is built
-once and its module lexes every file and the 1 MB input; the interpreter
-lexes one file, whose counts must agree as well. The runs go in parallel.
+The example is built once and its module lexes every file and the 1 MB
+input. The runs go in parallel.
 """
 
 import argparse
@@ -73,32 +72,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bone", required=True)
     parser.add_argument("--counts", required=True)
-    parser.add_argument("--wasm", action="store_true")
     bone_runs.add_jobs(parser)
     options = parser.parse_args()
     bone = os.path.abspath(options.bone)
 
     paths = sorted(glob.glob(os.path.join(ROOT, "tests", "programs", "*", "*.bone"))
                    + glob.glob(os.path.join(ROOT, "examples", "*", "*.bone")))
-    interpreter = bone_runs.Program(bone, EXAMPLE)
     with tempfile.TemporaryDirectory() as directory, bone_runs.pool(options.jobs) as pool:
-        if options.wasm:
-            module = bone_runs.built(bone, EXAMPLE, os.path.join(directory, "lexer.wasm"))
-            program, label = bone_runs.Program(bone, module), "wasm"
-        else:
-            program, label = interpreter, "interpreter"
+        module = bone_runs.built(bone, EXAMPLE, os.path.join(directory, "lexer.wasm"))
+        program, label = bone_runs.Program(bone, module), "wasm"
         timed = pool.submit(large, program, options.counts, label)
         files = [pool.submit(compare, program, options.counts, path) for path in paths]
-        # The interpreter, which the module must agree with, on one file.
-        one = os.path.join(EXAMPLE, "main.bone")
-        agreed = pool.submit(compare, interpreter, options.counts, one) if options.wasm else None
         failures = [failure for failure in (future.result() for future in files) if failure]
         print(f"{len(paths) - len(failures)}/{len(paths)} files lexed alike in {label}")
-        if agreed is not None:
-            failure = agreed.result()
-            print(f"{os.path.relpath(one, ROOT)} lexed {'differently' if failure else 'alike'} "
-                  f"in the interpreter")
-            failures += [failure] if failure else []
         timing, failure = timed.result()
         print(timing)
         failures += [failure] if failure else []

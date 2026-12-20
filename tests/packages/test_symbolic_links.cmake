@@ -89,9 +89,9 @@ public function main() -> Int64 effects { pure } {
 }
 ")
 expect_accepted(twice)
-run_bone(run --wasm twice)
+run_bone(run twice)
 if(NOT result EQUAL 7)
-    message(FATAL_ERROR "bone run --wasm twice: expected exit status 7, got ${result}: ${output}")
+    message(FATAL_ERROR "bone run twice: expected exit status 7, got ${result}: ${output}")
 endif()
 
 # `link/..` is the parent of the link's target, not the directory the link

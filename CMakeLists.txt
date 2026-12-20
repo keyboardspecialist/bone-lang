@@ -452,8 +452,8 @@ if(BUILD_TESTING)
             -P ${BONE_TESTS_DIR}/conformance/test_e6_conformance.cmake)
 
     # The program corpus: language behavior. programs_wasm checks every run
-    # of the interpreter against its expected output, then the module the
-    # embedded compiler builds against it. Each corpus test runs `bone` in
+    # against its expected output: each program is built once by the
+    # embedded compiler and its module run. Each corpus test runs `bone` in
     # BONE_TEST_JOBS worker processes and tells CTest so, so `ctest -j N` does
     # not run it alongside N other tests.
     cmake_host_system_information(RESULT BONE_HOST_CORES QUERY NUMBER_OF_LOGICAL_CORES)
@@ -461,7 +461,7 @@ if(BUILD_TESTING)
         "Worker processes the program corpus tests use")
     bone_add_test(programs_wasm LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
-            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} --wasm)
+            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS})
     # The bootstrap's checks (docs/design/bone-wasm-backend.md, section 7):
     # the fixed point, B builds C and B = C; and the seed reproduces
     # itself, A = seed, when seed/source.sha256 matches the sources.
@@ -502,11 +502,10 @@ if(BUILD_TESTING)
     bone_add_test(lexer_example LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
             --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
-            --jobs ${BONE_TEST_JOBS} --wasm)
+            --jobs ${BONE_TEST_JOBS})
     bone_add_test(compiler_tests LABELS cli
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
-    # The comparisons run compiler/ built as a module, never in the
-    # interpreter, which takes minutes a run. compiler_front_end compares
+    # The comparisons run compiler/ built as a module. compiler_front_end compares
     # its formatter and parser diagnostics, and compiler_checks the rest of
     # its diagnostics, on every corpus file and package and altered copies,
     # with the C compiler's recorded in tests/verdicts by
@@ -532,7 +531,7 @@ if(BUILD_TESTING)
     # a 4 MB generated document.
     bone_add_test(json_example LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/json_example.py
-            --bone $<TARGET_FILE:bone> --wasm)
+            --bone $<TARGET_FILE:bone>)
     # They run in BONE_TEST_JOBS processes; fast on an idle machine, but give
     # a loaded one room.
     set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks compiler_ir

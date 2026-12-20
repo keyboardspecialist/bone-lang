@@ -2,7 +2,7 @@
 workers, a program built once and run from its module, and arguments split
 into balanced batches.
 
-A Bone program run under `bone run --wasm` is compiled to WebAssembly and
+A Bone program run with `bone run` is compiled to WebAssembly and
 compiled again by Wasmtime on every launch; built once with `bone build`,
 its module is only compiled by Wasmtime. Launches cost that compilation, so
 the scripts pass many arguments to each and run independent launches in
