@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Runs corpus programs' built modules through the JavaScript host shim.
 
-    js_host.py --bone build/bone --node node [--builder build/compiler.wasm]
+    js_host.py --bone build/bone --node node
 
-Each selected run's program is built with `bone build`, or with the Bone
-compiler's back end when --builder names the compiler module, run under Node by
+Each selected run's program is built with `bone build`, run under Node by
 js_host.mjs through host/bone.mjs, and must exit, print and fail as the run's
 expectation in case.json says `bone run` does. A rejected argument is compared
 without the argument text `bone run` quotes, since the shim is given JavaScript
@@ -92,38 +91,23 @@ def execute(node, module, case, run_, form):
         return got
 
 
-def build_all(bone, compiler, cases, directory):
+def build_all(bone, cases, directory):
     """The module of each selected run's program, or None where it does not
-    build: with `bone build`, or with the compiler module in one launch."""
+    build."""
     paths = []
     for case in cases:
         for run_ in case["runs"]:
             path = run.program_path(case, run_)
             if selected(case, run_) and path not in paths:
                 paths.append(path)
-    if compiler is None:
-        return {path: run.build(bone, path, "wasm", directory) for path in paths}
-    # Built from this directory, as `bone build` builds them here, so that
-    # the description names the same files; the others from the repository.
-    inside = [path for path in paths if not os.path.normpath(path).startswith("..")]
-    outside = [path for path in paths if path not in inside]
-    modules = {}
-    for group, root in ((inside, ROOT), (outside, REPOSITORY)):
-        if not group:
-            continue
-        verdicts = run.build_in_bone(bone, compiler, group, directory, root=root)
-        for path in group:
-            name = os.path.normpath(os.path.relpath(os.path.join(ROOT, path), root))
-            modules[path] = os.path.join(directory, name.replace("/", "_") + ".wasm") \
-                if verdicts.get(name, ("missing",))[0] == "built" else None
-    return modules
+    return {path: run.build(bone, path, "wasm", directory) for path in paths}
 
 
-def check(node, bone, compiler, directory):
+def check(node, bone, directory):
     failures = []
     count = 0
     cases = run.load_cases(WHOLE + list(SOME))
-    modules = build_all(bone, compiler, cases, directory)
+    modules = build_all(bone, cases, directory)
     for case in cases:
         for run_ in case["runs"]:
             if not selected(case, run_):
@@ -146,14 +130,8 @@ def check(node, bone, compiler, directory):
                         f"{case['name']}/{run_['name']} (JavaScript host, {form})", want, got))
 
     example = os.path.join(REPOSITORY, "examples", "wasm_account")
-    if compiler is None:
-        module = os.path.join(directory, "account.wasm")
-        built = subprocess.run([bone, "build", example, "-o", module], capture_output=True)
-    else:
-        verdict = run.build_in_bone(bone, compiler, [example], directory)
-        module = os.path.join(directory, run.module_name(example))
-        built = subprocess.CompletedProcess([], 0 if verdict.get(run.from_repository(example), ("missing",))[0]
-                                            == "built" else 1, b"", b"examples/wasm_account does not build\n")
+    module = os.path.join(directory, "account.wasm")
+    built = subprocess.run([bone, "build", example, "-o", module], capture_output=True)
     done = subprocess.run([*node, os.path.join(example, "run.mjs"), module],
                           capture_output=True) if built.returncode == 0 else built
     if done.returncode != 0:
@@ -165,12 +143,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--bone", required=True, help="path to a Wasm-enabled bone executable")
     parser.add_argument("--node", required=True, help="path to node")
-    parser.add_argument("--builder", metavar="COMPILER_WASM",
-                        help="build the programs with this module of the Bone compiler instead of `bone build`")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="bone-js-host-") as directory:
-        count, failures = check(node_command(options.node), os.path.abspath(options.bone),
-                                os.path.abspath(options.builder) if options.builder else None, directory)
+        count, failures = check(node_command(options.node), os.path.abspath(options.bone), directory)
     for failure in failures:
         print(failure)
     print(f"{count + 1 - len(failures)}/{count + 1} runs passed through the JavaScript host")

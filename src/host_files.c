@@ -28,13 +28,36 @@ enum { KIND_FILE, KIND_DIRECTORY, KIND_LINK, KIND_OTHER };
 /* Minted handles start here, above every entry parameter's handle. */
 #define FIRST_MINTED_HANDLE ((uint64_t)1 << 32)
 
+/* A file or directory of an in-memory root, by its path below the root. */
+typedef struct {
+    char *path;
+    /* The given bytes, or owned ones the program wrote. */
+    const uint8_t *bytes;
+    uint8_t *owned;
+    size_t length;
+    bool directory;
+} MemoryEntry;
+
+/* An in-memory root, shared by the capabilities minted from it. */
+typedef struct {
+    MemoryEntry *entries;
+    size_t count;
+    size_t capacity;
+} Memory;
+
 typedef struct {
     uint64_t handle;
     /* "ReadDirectory" or "Directory": what the handle was given as. */
     const char *capability;
-    /* The root's descriptor, shared by the capabilities minted from it. */
+    /* The root's descriptor, shared by the capabilities minted from it; -1
+       for an in-memory root. */
     int fd;
     bool owns_fd;
+    /* Whether the directories on the way to a path may be symbolic links. */
+    bool follow;
+    /* An in-memory root's files, owned by the root itself. */
+    Memory *memory;
+    bool owns_memory;
     /* The directory's path below the root's, "" for the root itself. */
     char *prefix;
 } Directory;
@@ -61,10 +84,21 @@ static void scratch_release(BoneHostFiles *files) {
     files->scratch_count = 0;
 }
 
+static void memory_free(Memory *memory) {
+    if (memory == NULL) return;
+    for (size_t index = 0; index < memory->count; ++index) {
+        free(memory->entries[index].path);
+        free(memory->entries[index].owned);
+    }
+    free(memory->entries);
+    free(memory);
+}
+
 void bone_host_files_free(BoneHostFiles *files) {
     if (files == NULL) return;
     for (size_t index = 0; index < files->count; ++index) {
         if (files->directories[index].owns_fd) (void)close(files->directories[index].fd);
+        if (files->directories[index].owns_memory) memory_free(files->directories[index].memory);
         free(files->directories[index].prefix);
     }
     scratch_release(files);
@@ -99,8 +133,8 @@ static bool add_directory(BoneHostFiles *files, Directory directory) {
     return true;
 }
 
-bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *capability,
-    const char *path, const char **reason) {
+static bool open_root(BoneHostFiles *files, uint64_t handle, const char *capability,
+    const char *path, bool follow, const char **reason) {
     int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) {
         *reason = errno == ENOENT ? "no such directory"
@@ -108,10 +142,63 @@ bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char
         return false;
     }
     char *prefix = calloc(1, 1);
-    if (prefix == NULL
-        || !add_directory(files, (Directory){handle, capability, fd, true, prefix})) {
+    if (prefix == NULL || !add_directory(files, (Directory){
+            .handle = handle, .capability = capability, .fd = fd, .owns_fd = true,
+            .follow = follow, .prefix = prefix})) {
         free(prefix);
         (void)close(fd);
+        *reason = "out of memory";
+        return false;
+    }
+    return true;
+}
+
+bool bone_host_files_open_root(BoneHostFiles *files, uint64_t handle, const char *capability,
+    const char *path, const char **reason) {
+    return open_root(files, handle, capability, path, false, reason);
+}
+
+bool bone_host_files_open_followed_root(BoneHostFiles *files, uint64_t handle,
+    const char *capability, const char *path, const char **reason) {
+    return open_root(files, handle, capability, path, true, reason);
+}
+
+static MemoryEntry *memory_add(Memory *memory, const char *path, size_t length) {
+    if (memory->count == memory->capacity) {
+        size_t capacity = memory->capacity == 0 ? 8 : memory->capacity * 2;
+        MemoryEntry *grown = realloc(memory->entries, capacity * sizeof(*grown));
+        if (grown == NULL) return NULL;
+        memory->entries = grown;
+        memory->capacity = capacity;
+    }
+    char *copy = malloc(length + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, path, length);
+    copy[length] = '\0';
+    MemoryEntry *entry = &memory->entries[memory->count++];
+    *entry = (MemoryEntry){.path = copy};
+    return entry;
+}
+
+bool bone_host_files_memory_root(BoneHostFiles *files, uint64_t handle, const char *capability,
+    const char *const *paths, const uint8_t *const *contents, const size_t *lengths,
+    size_t count, const char **reason) {
+    Memory *memory = calloc(1, sizeof(*memory));
+    char *prefix = calloc(1, 1);
+    bool built = memory != NULL && prefix != NULL;
+    for (size_t index = 0; built && index < count; ++index) {
+        MemoryEntry *entry = memory_add(memory, paths[index], strlen(paths[index]));
+        built = entry != NULL;
+        if (built) {
+            entry->bytes = contents[index];
+            entry->length = lengths[index];
+        }
+    }
+    if (!built || !add_directory(files, (Directory){
+            .handle = handle, .capability = capability, .fd = -1, .memory = memory,
+            .owns_memory = true, .prefix = prefix})) {
+        memory_free(memory);
+        free(prefix);
         *reason = "out of memory";
         return false;
     }
@@ -128,6 +215,21 @@ static const Directory *find_directory(const BoneHostFiles *files, uint64_t hand
 const char *bone_host_files_capability(const BoneHostFiles *files, uint64_t handle) {
     const Directory *directory = find_directory(files, handle);
     return directory == NULL ? NULL : directory->capability;
+}
+
+bool bone_host_files_memory_file(const BoneHostFiles *files, uint64_t handle, const char *path,
+    const uint8_t **bytes, size_t *length) {
+    const Directory *directory = find_directory(files, handle);
+    const Memory *memory = directory == NULL ? NULL : directory->memory;
+    for (size_t index = 0; memory != NULL && index < memory->count; ++index) {
+        const MemoryEntry *entry = &memory->entries[index];
+        if (!entry->directory && strcmp(entry->path, path) == 0) {
+            *bytes = entry->bytes;
+            *length = entry->length;
+            return true;
+        }
+    }
+    return false;
 }
 
 /* Results */
@@ -247,7 +349,7 @@ static int resolve(const Directory *directory, const BoneHostValue *path,
     while ((slash = strchr(component, '/')) != NULL) {
         *slash = '\0';
         int next = openat(resolved->parent, component,
-            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            O_RDONLY | O_DIRECTORY | (directory->follow ? 0 : O_NOFOLLOW) | O_CLOEXEC);
         if (next < 0) {
             *error = errno;
             return directory_variant(resolved->parent, component, *error);
@@ -283,6 +385,204 @@ static const Directory *receiver_of(BoneHostFiles *files, uint64_t receiver,
     return directory;
 }
 
+
+/* In-memory roots */
+
+/* The path below an in-memory root that path names from the directory, ""
+   for the root itself; NULL when memory runs out. */
+static char *memory_path(const Directory *directory, const BoneHostValue *path) {
+    size_t prefix = strlen(directory->prefix);
+    size_t length = path->as.text.length;
+    char *full = malloc(prefix + 1 + length + 1);
+    if (full == NULL) return NULL;
+    memcpy(full, directory->prefix, prefix);
+    size_t used = prefix;
+    if (prefix != 0 && length != 0) full[used++] = '/';
+    if (length != 0) memcpy(full + used, path->as.text.bytes, length);
+    full[used + length] = '\0';
+    return full;
+}
+
+/* What the first length bytes of full name: a kind, or -1 for nothing; an
+   entry's file when it is one. A directory is one created, the root, or one
+   on the way to an entry. */
+static int memory_kind(const Memory *memory, const char *full, size_t length,
+    MemoryEntry **file) {
+    if (file != NULL) *file = NULL;
+    if (length == 0) return KIND_DIRECTORY;
+    int found = -1;
+    for (size_t index = 0; index < memory->count; ++index) {
+        MemoryEntry *entry = &memory->entries[index];
+        if (strncmp(entry->path, full, length) != 0) continue;
+        if (entry->path[length] == '\0') {
+            if (!entry->directory && file != NULL) *file = entry;
+            return entry->directory ? KIND_DIRECTORY : KIND_FILE;
+        }
+        if (entry->path[length] == '/') found = KIND_DIRECTORY;
+    }
+    return found;
+}
+
+/* -1 when every directory on the way to full is one, else the FileError
+   variant. */
+static int memory_parents(const Memory *memory, const char *full) {
+    for (const char *slash = strchr(full, '/'); slash != NULL; slash = strchr(slash + 1, '/')) {
+        int kind = memory_kind(memory, full, (size_t)(slash - full), NULL);
+        if (kind < 0) return NOT_FOUND;
+        if (kind != KIND_DIRECTORY) return NOT_A_DIRECTORY;
+    }
+    return -1;
+}
+
+static bool memory_read(BoneHostFiles *files, const Directory *directory,
+    const BoneHostValue *arguments, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    BoneHostValueKind kind) {
+    char *full = memory_path(directory, &arguments[0]);
+    if (full == NULL) return out_of_memory(failure);
+    MemoryEntry *file = NULL;
+    int variant = memory_parents(directory->memory, full);
+    int found = variant < 0 ? memory_kind(directory->memory, full, strlen(full), &file) : -1;
+    free(full);
+    if (variant < 0 && found < 0) variant = NOT_FOUND;
+    else if (variant < 0 && file == NULL) variant = NOT_A_FILE;
+    else if (variant < 0 && file->length > (size_t)FILE_SIZE_LIMIT) variant = TOO_LARGE;
+    if (variant >= 0) return raise(files, variant, &arguments[0], 0, result, failure);
+    if (!scratch_text(files, (const char *)file->bytes, file->length, result)) {
+        return out_of_memory(failure);
+    }
+    result->kind = kind;
+    return true;
+}
+
+static bool memory_entries(BoneHostFiles *files, const Directory *directory,
+    const BoneHostValue *arguments, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    const Memory *memory = directory->memory;
+    char *full = memory_path(directory, &arguments[0]);
+    if (full == NULL) return out_of_memory(failure);
+    size_t length = strlen(full);
+    int variant = memory_parents(memory, full);
+    int found = variant < 0 ? memory_kind(memory, full, length, NULL) : -1;
+    if (variant < 0 && found < 0) variant = NOT_FOUND;
+    else if (variant < 0 && found != KIND_DIRECTORY) variant = NOT_A_DIRECTORY;
+    /* At most one child per entry: its name, and its kind. */
+    char **names = variant < 0 ? scratch(files, (memory->count + 1) * sizeof(*names)) : NULL;
+    int *kinds = variant < 0 ? scratch(files, (memory->count + 1) * sizeof(*kinds)) : NULL;
+    if (variant < 0 && (names == NULL || kinds == NULL)) {
+        free(full);
+        return out_of_memory(failure);
+    }
+    size_t count = 0;
+    for (size_t index = 0; variant < 0 && index < memory->count; ++index) {
+        const char *path = memory->entries[index].path;
+        if (length != 0 && (strncmp(path, full, length) != 0 || path[length] != '/')) continue;
+        const char *name = length == 0 ? path : path + length + 1;
+        const char *end = strchr(name, '/');
+        size_t size = end == NULL ? strlen(name) : (size_t)(end - name);
+        int kind = end != NULL || memory->entries[index].directory ? KIND_DIRECTORY : KIND_FILE;
+        size_t at = 0;
+        while (at < count && (strlen(names[at]) != size || strncmp(names[at], name, size) != 0)) {
+            ++at;
+        }
+        if (at < count) {
+            if (kind == KIND_DIRECTORY) kinds[at] = kind;
+            continue;
+        }
+        names[count] = scratch(files, size + 1);
+        if (names[count] == NULL) {
+            free(full);
+            return out_of_memory(failure);
+        }
+        memcpy(names[count], name, size);
+        kinds[count++] = kind;
+    }
+    free(full);
+    if (variant >= 0) return raise(files, variant, &arguments[0], 0, result, failure);
+    /* Sorted by name, as a directory's entries are. */
+    for (size_t index = 1; index < count; ++index) {
+        for (size_t at = index; at > 0 && strcmp(names[at - 1], names[at]) > 0; --at) {
+            char *name = names[at];
+            names[at] = names[at - 1];
+            names[at - 1] = name;
+            int kind = kinds[at];
+            kinds[at] = kinds[at - 1];
+            kinds[at - 1] = kind;
+        }
+    }
+    BoneHostValue *items = scratch(files, (3 * count + 1) * sizeof(*items));
+    if (items == NULL) return out_of_memory(failure);
+    BoneHostValue *fields = items + count;
+    for (size_t index = 0; index < count; ++index) {
+        fields[2 * index] = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT,
+            .as.text = {names[index], strlen(names[index])}};
+        fields[2 * index + 1] = (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM,
+            .as.aggregate = {(size_t)kinds[index], NULL, 0}};
+        items[index] = (BoneHostValue){.kind = BONE_HOST_VALUE_RECORD,
+            .as.aggregate = {0, &fields[2 * index], 2}};
+    }
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST, .as.aggregate = {0, items, count}};
+    return true;
+}
+
+/* As path_kind, in memory. */
+static int memory_path_kind(BoneHostFiles *files, const Directory *directory,
+    const BoneHostValue *arguments, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    bool *failed) {
+    char *full = memory_path(directory, &arguments[0]);
+    if (full == NULL) {
+        *failed = !out_of_memory(failure);
+        return -2;
+    }
+    int variant = memory_parents(directory->memory, full);
+    int found = variant < 0 ? memory_kind(directory->memory, full, strlen(full), NULL) : -1;
+    free(full);
+    if (variant < 0 || variant == NOT_FOUND) return found;
+    *failed = !raise(files, variant, &arguments[0], 0, result, failure);
+    return -2;
+}
+
+/* write_text, write_bytes and create_directory, in memory. */
+static bool memory_write(BoneHostFiles *files, const Directory *directory,
+    const BoneHostValue *arguments, bool create, BoneHostValue *result,
+    BoneInterpreterHostFailure *failure) {
+    Memory *memory = directory->memory;
+    char *full = memory_path(directory, &arguments[0]);
+    if (full == NULL) return out_of_memory(failure);
+    MemoryEntry *file = NULL;
+    int variant = memory_parents(memory, full);
+    int found = variant < 0 ? memory_kind(memory, full, strlen(full), &file) : -1;
+    if (variant < 0 && create && found >= 0) variant = ALREADY_EXISTS;
+    else if (variant < 0 && !create && found >= 0 && file == NULL) variant = NOT_A_FILE;
+    uint8_t *bytes = NULL;
+    size_t length = create ? 0 : arguments[1].as.text.length;
+    if (variant < 0 && !create) {
+        bytes = malloc(length == 0 ? 1 : length);
+        if (bytes == NULL) {
+            free(full);
+            return out_of_memory(failure);
+        }
+        if (length != 0) memcpy(bytes, arguments[1].as.text.bytes, length);
+    }
+    if (variant < 0 && file == NULL) {
+        file = memory_add(memory, full, strlen(full));
+        if (file == NULL) {
+            free(bytes);
+            free(full);
+            return out_of_memory(failure);
+        }
+        file->directory = create;
+    }
+    free(full);
+    if (variant >= 0) return raise(files, variant, &arguments[0], 0, result, failure);
+    if (!create) {
+        free(file->owned);
+        file->owned = bytes;
+        file->bytes = bytes;
+        file->length = length;
+    }
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_UNIT};
+    return true;
+}
+
 /* Operations */
 
 static bool read_file(void *context, uint64_t receiver, const BoneHostValue *arguments,
@@ -292,6 +592,9 @@ static bool read_file(void *context, uint64_t receiver, const BoneHostValue *arg
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
         failure);
     if (directory == NULL) return false;
+    if (directory->memory != NULL) {
+        return memory_read(files, directory, arguments, result, failure, kind);
+    }
     Resolved resolved;
     int error = 0;
     int variant = resolve(directory, &arguments[0], &resolved, &error);
@@ -374,6 +677,9 @@ static bool entries(void *context, uint64_t receiver, const BoneHostValue *argum
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
         failure);
     if (directory == NULL) return false;
+    if (directory->memory != NULL) {
+        return memory_entries(files, directory, arguments, result, failure);
+    }
     Resolved resolved;
     int error = 0;
     int variant = resolve(directory, &arguments[0], &resolved, &error);
@@ -469,6 +775,9 @@ static int path_kind(BoneHostFiles *files, uint64_t receiver, const BoneHostValu
         *failed = true;
         return -2;
     }
+    if (directory->memory != NULL) {
+        return memory_path_kind(files, directory, arguments, result, failure, failed);
+    }
     Resolved resolved;
     int error = 0;
     int variant = resolve(directory, &arguments[0], &resolved, &error);
@@ -522,6 +831,9 @@ static bool write_file(void *context, uint64_t receiver, const BoneHostValue *ar
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 2,
         failure);
     if (directory == NULL) return false;
+    if (directory->memory != NULL) {
+        return memory_write(files, directory, arguments, false, result, failure);
+    }
     Resolved resolved;
     int error = 0;
     int variant = resolve(directory, &arguments[0], &resolved, &error);
@@ -572,6 +884,9 @@ static bool create_directory(void *context, uint64_t receiver, const BoneHostVal
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
         failure);
     if (directory == NULL) return false;
+    if (directory->memory != NULL) {
+        return memory_write(files, directory, arguments, true, result, failure);
+    }
     Resolved resolved;
     int error = 0;
     int variant = resolve(directory, &arguments[0], &resolved, &error);
@@ -603,7 +918,9 @@ static bool mint(BoneHostFiles *files, const Directory *receiver, const char *ca
     if (prefix != 0 && length != 0) copy[used++] = '/';
     if (length != 0) memcpy(copy + used, path, length);
     copy[used + length] = '\0';
-    Directory minted = {files->next_handle, capability, receiver->fd, false, copy};
+    Directory minted = {.handle = files->next_handle, .capability = capability,
+        .fd = receiver->fd, .follow = receiver->follow, .memory = receiver->memory,
+        .prefix = copy};
     if (!add_directory(files, minted)) {
         free(copy);
         return out_of_memory(failure);
@@ -620,6 +937,17 @@ static bool subdirectory(void *context, uint64_t receiver, const BoneHostValue *
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
         failure);
     if (directory == NULL) return false;
+    if (directory->memory != NULL) {
+        bool failed = false;
+        int found = memory_path_kind(files, directory, arguments, result, failure, &failed);
+        if (found == -2) return !failed;
+        if (found != KIND_DIRECTORY) {
+            return raise(files, found < 0 ? NOT_FOUND : NOT_A_DIRECTORY, &arguments[0], 0,
+                result, failure);
+        }
+        return mint(files, directory, directory->capability, arguments[0].as.text.bytes,
+            arguments[0].as.text.length, result, failure);
+    }
     Resolved resolved;
     int error = 0;
     int variant = resolve(directory, &arguments[0], &resolved, &error);

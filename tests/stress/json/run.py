@@ -4,7 +4,7 @@
     run.py --bone build-release/bone [--runs 3] [--megabytes 1 --megabytes 10] [--mode MODE]
 
 The documents come from tests/json_example.py's generator. Each runs with
-`bone run`, `bone run --wasm` and `bone run --wasm -O`; for each the median
+`bone run` and `bone run --wasm`; for each the median
 wall time and the largest peak resident memory are printed, as `/usr/bin/time`
 reports it (`-l` on macOS, `-v` on Linux), and the output is checked against
 Python's json module once. These are run by hand; examples/json/README.md
@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 import json_example  # noqa: E402
 
 TIMEOUT_SECONDS = 600
-MODES = [("interpreter", []), ("wasm", ["--wasm"]), ("wasm -O", ["--wasm", "-O"])]
+MODES = [("interpreter", []), ("wasm", ["--wasm"])]
 
 
 def peak_bytes(stderr):

@@ -1,3 +1,0 @@
-# Cases the Bone compiler's back end (compiler/wasm_emit*.bone) cannot
-# compile yet: tests/programs/run.py --builder requires each to be reported
-# unsupported, and fails when a listed case builds, so the list only shrinks.

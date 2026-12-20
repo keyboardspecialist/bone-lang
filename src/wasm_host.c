@@ -2,8 +2,6 @@
 
 #include "bone/wasm_host.h"
 
-#include "bone/wasm_emit.h"
-
 #include <wasm.h>
 #include <wasmtime.h>
 
@@ -255,14 +253,12 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
  * fuel metering) and the imports' shape are fixed here; the import functions
  * and contexts are taken from each call's request.
  */
-static void instantiate(Run *run) {
-    const BoneWasmHostRequest *request = run->request;
-    BoneWasmHostOutcome *outcome = run->outcome;
+static bool request_valid(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
+
+/* The engine a request's module runs on; NULL when there is none. */
+static wasm_engine_t *new_engine(const BoneWasmHostRequest *request) {
     wasm_config_t *config = wasm_config_new();
-    if (config == NULL) {
-        set_error(outcome, "cannot configure the Wasm engine");
-        return;
-    }
+    if (config == NULL) return NULL;
     /* The engine insists that its (unused) async stacks could hold the Wasm stack. */
     wasmtime_config_async_stack_size_set(config, request->stack_bytes + STACK_GRANULARITY);
     wasmtime_config_max_wasm_stack_set(config, request->stack_bytes);
@@ -276,10 +272,46 @@ static void instantiate(Run *run) {
     wasmtime_config_wasm_simd_set(config, true);
     wasmtime_config_wasm_tail_call_set(config, true);
     wasmtime_config_wasm_exceptions_set(config, true);
+    return wasm_engine_new_with_config(config);
+}
+
+bool bone_wasm_host_serialize(const BoneWasmHostRequest *request, uint8_t **bytes,
+    size_t *length, BoneWasmHostOutcome *outcome) {
+    *bytes = NULL;
+    *length = 0;
+    if (!request_valid(request, outcome)) return false;
+    wasm_engine_t *engine = new_engine(request);
+    if (engine == NULL) {
+        set_error(outcome, "cannot create the Wasm engine");
+        return false;
+    }
+    wasmtime_module_t *module = NULL;
+    wasmtime_error_t *error = wasmtime_module_new(engine, request->bytes, request->length,
+        &module);
+    wasm_byte_vec_t serialized = {0};
+    if (error != NULL) {
+        set_engine_error(outcome, "cannot compile module", error, NULL);
+    } else if ((error = wasmtime_module_serialize(module, &serialized)) != NULL) {
+        set_engine_error(outcome, "cannot serialize module", error, NULL);
+    } else if ((*bytes = malloc(serialized.size == 0 ? 1 : serialized.size)) == NULL) {
+        set_error(outcome, "out of memory");
+    } else {
+        memcpy(*bytes, serialized.data, serialized.size);
+        *length = serialized.size;
+    }
+    wasm_byte_vec_delete(&serialized);
+    if (module != NULL) wasmtime_module_delete(module);
+    wasm_engine_delete(engine);
+    return *bytes != NULL;
+}
+
+static void instantiate(Run *run) {
+    const BoneWasmHostRequest *request = run->request;
+    BoneWasmHostOutcome *outcome = run->outcome;
     run->stack_bytes = request->stack_bytes;
     run->metered = request->fuel != 0;
     run->import_count = request->import_count;
-    run->engine = wasm_engine_new_with_config(config);
+    run->engine = new_engine(request);
     run->store = run->engine == NULL ? NULL : wasmtime_store_new(run->engine, NULL, NULL);
     run->linker = run->engine == NULL ? NULL : wasmtime_linker_new(run->engine);
     if (run->store == NULL || run->linker == NULL) {
@@ -287,8 +319,21 @@ static void instantiate(Run *run) {
         return;
     }
     run->context = wasmtime_store_context(run->store);
-    wasmtime_error_t *error = wasmtime_module_new(run->engine, request->bytes,
-        request->length, &run->module);
+    wasmtime_error_t *error = NULL;
+    if (request->serialized != NULL) {
+        /* Compiled for another engine, it is refused, and compiled again. */
+        error = wasmtime_module_deserialize(run->engine, request->serialized,
+            request->serialized_length, &run->module);
+        if (error != NULL) {
+            wasmtime_error_delete(error);
+            error = NULL;
+            run->module = NULL;
+        }
+    }
+    if (run->module == NULL) {
+        error = wasmtime_module_new(run->engine, request->bytes, request->length,
+            &run->module);
+    }
     if (error != NULL) {
         set_engine_error(outcome, "cannot compile module", error, NULL);
         return;
@@ -511,6 +556,22 @@ bool bone_wasm_host_call(BoneWasmHostInstance *instance,
     instance->request = NULL;
     instance->outcome = NULL;
     return outcome->status != BONE_WASM_HOST_ERROR;
+}
+
+bool bone_wasm_host_global(BoneWasmHostInstance *instance, const char *name, int64_t *value) {
+    wasmtime_val_t found;
+    if (instance == NULL || !instance->instantiated
+        || !read_global(instance, &instance->instance, name, &found)) return false;
+    *value = found.of.i64;
+    return true;
+}
+
+bool bone_wasm_host_instance_memory(BoneWasmHostInstance *instance, const uint8_t **data,
+    size_t *size) {
+    if (instance == NULL || !instance->instantiated) return false;
+    *data = wasmtime_memory_data(instance->context, &instance->memory);
+    *size = wasmtime_memory_data_size(instance->context, &instance->memory);
+    return true;
 }
 
 void bone_wasm_host_close(BoneWasmHostInstance *instance) {

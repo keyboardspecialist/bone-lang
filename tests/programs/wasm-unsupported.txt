@@ -1,3 +1,0 @@
-# Cases the Wasm backend cannot compile yet. `run.py --wasm` requires each of
-# them to be rejected with BONE-WASM-001 and fails once one starts working, so
-# entries are only ever removed.

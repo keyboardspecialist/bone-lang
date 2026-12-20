@@ -1,40 +1,31 @@
-#include <binaryen-c.h>
 #include <wasm.h>
 
 #include <stdint.h>
 #include <stdlib.h>
 
-int main(void) {
-    BinaryenModuleRef module = BinaryenModuleCreate();
-    if (module == NULL) return 10;
-    BinaryenExpressionRef body = BinaryenConst(module, BinaryenLiteralInt32(4));
-    if (body == NULL
-        || BinaryenAddFunction(module, "probe", BinaryenTypeNone(),
-            BinaryenTypeInt32(), NULL, 0, body) == NULL) {
-        BinaryenModuleDispose(module);
-        return 11;
-    }
-    BinaryenAddFunctionExport(module, "probe", "probe");
-    if (!BinaryenModuleValidate(module)) {
-        BinaryenModuleDispose(module);
-        return 12;
-    }
-    BinaryenModuleAllocateAndWriteResult written =
-        BinaryenModuleAllocateAndWrite(module, NULL);
-    BinaryenModuleDispose(module);
-    if (written.binary == NULL || written.binaryBytes == 0) return 13;
+/* A module exporting `probe`, a function of no parameters returning the i32 4. */
+static const uint8_t probe_module[] = {
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    /* type section: one type, () -> i32 */
+    0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f,
+    /* function section: one function of type 0 */
+    0x03, 0x02, 0x01, 0x00,
+    /* export section: "probe", function 0 */
+    0x07, 0x09, 0x01, 0x05, 'p', 'r', 'o', 'b', 'e', 0x00, 0x00,
+    /* code section: no locals, i32.const 4, end */
+    0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x04, 0x0b,
+};
 
+int main(void) {
     wasm_engine_t *engine = wasm_engine_new();
     wasm_store_t *store = engine == NULL ? NULL : wasm_store_new(engine);
-    wasm_byte_vec_t bytes = {written.binaryBytes, written.binary};
+    wasm_byte_vec_t bytes = {sizeof(probe_module), (wasm_byte_t *)probe_module};
     if (store == NULL || !wasm_module_validate(store, &bytes)) {
-        free(written.binary);
         if (store != NULL) wasm_store_delete(store);
         if (engine != NULL) wasm_engine_delete(engine);
         return 14;
     }
     wasm_module_t *compiled = wasm_module_new(store, &bytes);
-    free(written.binary);
     if (compiled == NULL) {
         wasm_store_delete(store); wasm_engine_delete(engine);
         return 15;
