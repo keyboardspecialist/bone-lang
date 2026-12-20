@@ -1970,37 +1970,37 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 426:54: BONE-RESOLVE-002: unresolved name
 426:85: BONE-RESOLVE-002: unresolved name
 428:32: BONE-RESOLVE-002: unresolved name
-440:24: BONE-RESOLVE-002: unresolved name
-449:38: BONE-RESOLVE-002: unresolved name
-452:32: BONE-RESOLVE-002: unresolved name
-452:75: BONE-RESOLVE-002: unresolved name
-464:34: BONE-RESOLVE-002: unresolved name
-508:41: BONE-RESOLVE-002: unresolved name
-543:32: BONE-RESOLVE-002: unresolved name
-554:40: BONE-RESOLVE-002: unresolved name
-587:34: BONE-RESOLVE-002: unresolved name
-588:28: BONE-RESOLVE-002: unresolved name
-591:30: BONE-RESOLVE-002: unresolved name
-634:32: BONE-RESOLVE-002: unresolved name
-646:9: BONE-RESOLVE-002: unresolved name
-654:17: BONE-RESOLVE-002: unresolved name
-656:17: BONE-RESOLVE-002: unresolved name
-738:80: BONE-RESOLVE-002: unresolved name
-740:64: BONE-RESOLVE-002: unresolved name
-742:32: BONE-RESOLVE-002: unresolved name
-750:30: BONE-RESOLVE-002: unresolved name
-750:49: BONE-RESOLVE-002: unresolved name
-750:96: BONE-RESOLVE-002: unresolved name
-752:30: BONE-RESOLVE-002: unresolved name
-753:24: BONE-RESOLVE-002: unresolved name
-753:71: BONE-RESOLVE-002: unresolved name
-766:62: BONE-RESOLVE-002: unresolved name
-769:34: BONE-RESOLVE-002: unresolved name
-769:53: BONE-RESOLVE-002: unresolved name
-769:95: BONE-RESOLVE-002: unresolved name
-771:34: BONE-RESOLVE-002: unresolved name
-772:28: BONE-RESOLVE-002: unresolved name
-772:70: BONE-RESOLVE-002: unresolved name
+441:24: BONE-RESOLVE-002: unresolved name
+451:38: BONE-RESOLVE-002: unresolved name
+454:32: BONE-RESOLVE-002: unresolved name
+454:75: BONE-RESOLVE-002: unresolved name
+470:34: BONE-RESOLVE-002: unresolved name
+514:41: BONE-RESOLVE-002: unresolved name
+549:32: BONE-RESOLVE-002: unresolved name
+560:40: BONE-RESOLVE-002: unresolved name
+593:34: BONE-RESOLVE-002: unresolved name
+594:28: BONE-RESOLVE-002: unresolved name
+597:30: BONE-RESOLVE-002: unresolved name
+640:32: BONE-RESOLVE-002: unresolved name
+652:9: BONE-RESOLVE-002: unresolved name
+660:17: BONE-RESOLVE-002: unresolved name
+662:17: BONE-RESOLVE-002: unresolved name
+744:80: BONE-RESOLVE-002: unresolved name
+746:64: BONE-RESOLVE-002: unresolved name
+748:32: BONE-RESOLVE-002: unresolved name
+756:30: BONE-RESOLVE-002: unresolved name
+756:49: BONE-RESOLVE-002: unresolved name
+756:96: BONE-RESOLVE-002: unresolved name
+758:30: BONE-RESOLVE-002: unresolved name
+759:24: BONE-RESOLVE-002: unresolved name
+759:71: BONE-RESOLVE-002: unresolved name
+772:62: BONE-RESOLVE-002: unresolved name
+775:34: BONE-RESOLVE-002: unresolved name
+775:53: BONE-RESOLVE-002: unresolved name
+775:95: BONE-RESOLVE-002: unresolved name
+777:34: BONE-RESOLVE-002: unresolved name
+778:28: BONE-RESOLVE-002: unresolved name
+778:70: BONE-RESOLVE-002: unresolved name
 @ compiler/syntax.bone errors
 102:33: BONE-TYPE-009: unresolved declared type
 104:34: BONE-TYPE-009: unresolved declared type
@@ -7674,25 +7674,18 @@ tests.bone:92:29: BONE-RESOLVE-002: unresolved name
 349:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 355:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 492:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-497:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 498:17: BONE-RESOLVE-001: duplicate declaration in module
 515:17: BONE-RESOLVE-001: duplicate declaration in module
 607:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-612:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 613:17: BONE-RESOLVE-001: duplicate declaration in module
 619:17: BONE-RESOLVE-001: duplicate declaration in module
 629:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-638:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 639:17: BONE-RESOLVE-001: duplicate declaration in module
-644:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 645:17: BONE-RESOLVE-001: duplicate declaration in module
-653:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 654:17: BONE-RESOLVE-001: duplicate declaration in module
 660:17: BONE-RESOLVE-001: duplicate declaration in module
 766:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-771:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 772:17: BONE-RESOLVE-001: duplicate declaration in module
-778:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 779:17: BONE-RESOLVE-001: duplicate declaration in module
 783:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 <prelude>:3:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
@@ -7739,28 +7732,18 @@ tests.bone:92:29: BONE-RESOLVE-002: unresolved name
 <prelude>:452:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:476:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:493:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:496:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:503:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:514:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:528:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:541:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:557:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:572:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:608:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:611:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:618:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:630:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:637:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:643:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:652:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:659:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:669:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:694:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:729:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:742:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:767:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:770:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:777:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:784:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:789:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 @ tests/programs/arith_add ok
@@ -7807,65 +7790,35 @@ positive.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry func
 @ tests/programs/authority_assignment ok
 @ tests/programs/authority_assignment/main.bone ok
 @ tests/programs/authority_assignment_rejected errors
-joined_sources.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 joined_sources.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
-joined_sources.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 joined_sources.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
-joined_sources.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 joined_sources.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
-joined_sources.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 joined_sources.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
-joined_sources.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 joined_sources.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
-joined_sources.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 joined_sources.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
-nested_field.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 nested_field.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
-nested_field.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 nested_field.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
-nested_field.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 nested_field.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
-nested_field.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 nested_field.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
-nested_field.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 nested_field.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
-nested_field.bone:18:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 nested_field.bone:18:10: BONE-RESOLVE-001: duplicate declaration in module
-record_local.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 record_local.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
-record_local.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 record_local.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
-record_local.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 record_local.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
-record_local.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 record_local.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
-record_local.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 record_local.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
-record_local.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 record_local.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
-tuple_element.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_element.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
-tuple_element.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_element.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
-tuple_element.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_element.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
-tuple_element.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_element.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
-tuple_element.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_element.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
-tuple_element.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_element.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
-tuple_unknown.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_unknown.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
-tuple_unknown.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_unknown.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
-tuple_unknown.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_unknown.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
-tuple_unknown.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_unknown.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
-tuple_unknown.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_unknown.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
-tuple_unknown.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/authority_assignment_rejected/inout_capability.bone errors
 16:81: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
@@ -8421,7 +8374,6 @@ using.bone:3:45: BONE-PARSE-001: 'using' is not part of Bone; a refined type sta
 recovery.bone:2:1: BONE-PARSE-021: test declarations do not accept annotations or modifiers
 recovery.bone:3:6: BONE-PARSE-001: expected a test label string; found integer
 @ tests/programs/declarations_tests/duplicates.bone errors
-3:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 3:6: BONE-RESOLVE-001: duplicate test label in module
 4:34: BONE-RESOLVE-002: unresolved name
 @ tests/programs/declarations_tests/recovery.bone errors
@@ -9067,36 +9019,24 @@ three_dots.bone:5:18: BONE-PARSE-011: expected an expression; found .
 @ tests/programs/formatting_commas errors
 commas.bone:57:9: BONE-RESOLVE-002: unresolved name
 commas.bone:79:12: BONE-RESOLVE-002: unresolved name
-commas.bone:83:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 commas.bone:83:8: BONE-RESOLVE-001: duplicate declaration in module
-commas.bone:84:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 commas.bone:84:6: BONE-RESOLVE-001: duplicate declaration in module
-commas.bone:85:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 commas.bone:85:10: BONE-RESOLVE-001: duplicate declaration in module
 commas.bone:87:29: BONE-RESOLVE-002: unresolved name
-commas.bone:94:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 commas.bone:94:10: BONE-RESOLVE-001: duplicate declaration in module
-commas.bone:115:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 commas.bone:115:8: BONE-RESOLVE-001: duplicate declaration in module
-commas.bone:119:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 commas.bone:119:10: BONE-RESOLVE-001: duplicate declaration in module
 formatted.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
 formatted.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 formatted.bone:8:5: BONE-RESOLVE-008: import refers to an unknown module
 formatted.bone:67:9: BONE-RESOLVE-002: unresolved name
 formatted.bone:89:12: BONE-RESOLVE-002: unresolved name
-formatted.bone:93:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:93:8: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:94:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:94:6: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:95:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:95:10: BONE-RESOLVE-001: duplicate declaration in module
 formatted.bone:97:29: BONE-RESOLVE-002: unresolved name
-formatted.bone:104:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:104:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:125:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:125:8: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:129:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:129:10: BONE-RESOLVE-001: duplicate declaration in module
 imports.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
 imports.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
@@ -9104,59 +9044,39 @@ imports.bone:8:5: BONE-RESOLVE-008: import refers to an unknown module
 @ tests/programs/formatting_commas/commas.bone errors
 57:9: BONE-RESOLVE-002: unresolved name
 79:12: BONE-RESOLVE-002: unresolved name
-83:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 83:8: BONE-RESOLVE-001: duplicate declaration in module
-84:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 84:6: BONE-RESOLVE-001: duplicate declaration in module
-85:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 85:10: BONE-RESOLVE-001: duplicate declaration in module
 87:29: BONE-RESOLVE-002: unresolved name
-94:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 94:10: BONE-RESOLVE-001: duplicate declaration in module
-115:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 115:8: BONE-RESOLVE-001: duplicate declaration in module
-119:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 119:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/formatting_commas/formatted.bone errors
 67:9: BONE-RESOLVE-002: unresolved name
 89:12: BONE-RESOLVE-002: unresolved name
-93:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 93:8: BONE-RESOLVE-001: duplicate declaration in module
-94:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 94:6: BONE-RESOLVE-001: duplicate declaration in module
-95:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 95:10: BONE-RESOLVE-001: duplicate declaration in module
 97:29: BONE-RESOLVE-002: unresolved name
-104:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 104:10: BONE-RESOLVE-001: duplicate declaration in module
-125:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 125:8: BONE-RESOLVE-001: duplicate declaration in module
-129:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 129:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/formatting_commas/imports.bone ok
 @ tests/programs/formatting_layout errors
 formatted.bone:10:18: BONE-RESOLVE-002: unresolved name
 formatted.bone:12:9: BONE-RESOLVE-002: unresolved name
-formatted.bone:61:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:61:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:80:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:80:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:98:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:98:10: BONE-RESOLVE-001: duplicate declaration in module
 formatted.bone:105:12: BONE-RESOLVE-002: unresolved name
 formatted.bone:112:12: BONE-RESOLVE-002: unresolved name
-indentation.bone:42:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 indentation.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
-indentation.bone:61:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 indentation.bone:61:10: BONE-RESOLVE-001: duplicate declaration in module
-indentation.bone:79:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 indentation.bone:79:10: BONE-RESOLVE-001: duplicate declaration in module
 indentation.bone:86:8: BONE-RESOLVE-002: unresolved name
 indentation.bone:93:8: BONE-RESOLVE-002: unresolved name
 line_ends.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
-line_ends.bone:8:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 line_ends.bone:8:8: BONE-RESOLVE-001: duplicate declaration in module
-line_ends.bone:12:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 line_ends.bone:12:10: BONE-RESOLVE-001: duplicate declaration in module
 line_ends.bone:14:13: BONE-RESOLVE-002: unresolved name
 line_ends.bone:16:3: BONE-RESOLVE-002: unresolved name
@@ -9165,20 +9085,14 @@ line_ends.bone:16:3: BONE-RESOLVE-002: unresolved name
 @ tests/programs/formatting_layout/formatted.bone errors
 10:18: BONE-RESOLVE-002: unresolved name
 12:9: BONE-RESOLVE-002: unresolved name
-61:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 61:10: BONE-RESOLVE-001: duplicate declaration in module
-80:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 80:10: BONE-RESOLVE-001: duplicate declaration in module
-98:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 98:10: BONE-RESOLVE-001: duplicate declaration in module
 105:12: BONE-RESOLVE-002: unresolved name
 112:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/formatting_layout/indentation.bone errors
-42:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 42:10: BONE-RESOLVE-001: duplicate declaration in module
-61:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 61:10: BONE-RESOLVE-001: duplicate declaration in module
-79:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 79:10: BONE-RESOLVE-001: duplicate declaration in module
 86:8: BONE-RESOLVE-002: unresolved name
 93:8: BONE-RESOLVE-002: unresolved name
@@ -9190,229 +9104,131 @@ unclosed_record.bone:3:1: BONE-PARSE-001: expected ',' between entries; found en
 @ tests/programs/formatting_refused/unclosed_record.bone errors
 3:1: BONE-PARSE-001: expected ',' between entries; found end of file
 @ tests/programs/formatting_spacing errors
-formatted.bone:36:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:36:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:37:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:37:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:46:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:46:8: BONE-RESOLVE-001: duplicate declaration in module
 formatted.bone:50:19: BONE-RESOLVE-002: unresolved name
 formatted.bone:53:22: BONE-RESOLVE-002: unresolved name
 formatted.bone:54:15: BONE-RESOLVE-002: unresolved name
 formatted.bone:55:14: BONE-RESOLVE-002: unresolved name
-formatted.bone:65:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:65:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:97:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:97:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:108:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:108:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:124:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:124:6: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:126:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:126:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:138:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:138:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:153:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:153:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:165:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:165:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:175:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:175:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:176:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:176:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:183:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:183:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:190:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:190:10: BONE-RESOLVE-001: duplicate declaration in module
 formatted.bone:190:99: BONE-RESOLVE-002: unresolved name
-formatted.bone:191:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:191:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:195:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:195:10: BONE-RESOLVE-001: duplicate declaration in module
 formatted.bone:200:14: BONE-RESOLVE-002: unresolved name
-formatted.bone:203:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:203:8: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:204:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:204:10: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:205:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:205:12: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:206:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:206:12: BONE-RESOLVE-001: duplicate declaration in module
-formatted.bone:207:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 formatted.bone:207:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:2:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:2:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:27:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:27:8: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:28:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:28:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:29:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:29:12: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:30:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:30:12: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:31:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:31:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:36:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:36:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:37:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:37:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:46:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:46:8: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:47:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:47:6: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:48:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:48:10: BONE-RESOLVE-001: duplicate declaration in module
 spacing.bone:50:13: BONE-RESOLVE-002: unresolved name
 spacing.bone:53:12: BONE-RESOLVE-002: unresolved name
 spacing.bone:54:5: BONE-RESOLVE-002: unresolved name
 spacing.bone:55:4: BONE-RESOLVE-002: unresolved name
-spacing.bone:58:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:58:6: BONE-RESOLVE-001: duplicate test label in module
-spacing.bone:59:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:59:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:64:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:64:6: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:65:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:65:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:79:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:79:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:87:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:87:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:91:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:97:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:97:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:108:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:108:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:117:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:117:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:123:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:123:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:124:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:124:6: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:125:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:125:8: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:126:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:126:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:137:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:137:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:138:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:138:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:152:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:152:8: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:153:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:153:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:164:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:164:8: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:165:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:165:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:175:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:175:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:176:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:176:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:183:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:183:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:190:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:190:10: BONE-RESOLVE-001: duplicate declaration in module
 spacing.bone:190:97: BONE-RESOLVE-002: unresolved name
-spacing.bone:191:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:191:10: BONE-RESOLVE-001: duplicate declaration in module
-spacing.bone:195:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 spacing.bone:195:10: BONE-RESOLVE-001: duplicate declaration in module
 spacing.bone:200:14: BONE-RESOLVE-002: unresolved name
 @ tests/programs/formatting_spacing/formatted.bone errors
-36:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 36:10: BONE-RESOLVE-001: duplicate declaration in module
-37:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 37:10: BONE-RESOLVE-001: duplicate declaration in module
-46:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 46:8: BONE-RESOLVE-001: duplicate declaration in module
 50:19: BONE-RESOLVE-002: unresolved name
 53:22: BONE-RESOLVE-002: unresolved name
 54:15: BONE-RESOLVE-002: unresolved name
 55:14: BONE-RESOLVE-002: unresolved name
-65:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 65:10: BONE-RESOLVE-001: duplicate declaration in module
-97:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 97:10: BONE-RESOLVE-001: duplicate declaration in module
-108:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 108:10: BONE-RESOLVE-001: duplicate declaration in module
-124:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 124:6: BONE-RESOLVE-001: duplicate declaration in module
-126:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 126:10: BONE-RESOLVE-001: duplicate declaration in module
-138:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 138:10: BONE-RESOLVE-001: duplicate declaration in module
-153:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 153:10: BONE-RESOLVE-001: duplicate declaration in module
-165:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 165:10: BONE-RESOLVE-001: duplicate declaration in module
-175:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 175:10: BONE-RESOLVE-001: duplicate declaration in module
-176:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 176:10: BONE-RESOLVE-001: duplicate declaration in module
-183:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 183:10: BONE-RESOLVE-001: duplicate declaration in module
-190:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 190:10: BONE-RESOLVE-001: duplicate declaration in module
 190:99: BONE-RESOLVE-002: unresolved name
-191:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 191:10: BONE-RESOLVE-001: duplicate declaration in module
-195:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 195:10: BONE-RESOLVE-001: duplicate declaration in module
 200:14: BONE-RESOLVE-002: unresolved name
-203:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 203:8: BONE-RESOLVE-001: duplicate declaration in module
-204:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 204:10: BONE-RESOLVE-001: duplicate declaration in module
-205:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 205:12: BONE-RESOLVE-001: duplicate declaration in module
-206:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 206:12: BONE-RESOLVE-001: duplicate declaration in module
-207:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 207:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/formatting_spacing/spaced_angles.bone errors
 2:33: BONE-TYPE-009: generic type application has incorrect arity or constructor
 7:47: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/formatting_spacing/spacing.bone errors
-36:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 36:10: BONE-RESOLVE-001: duplicate declaration in module
-37:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 37:10: BONE-RESOLVE-001: duplicate declaration in module
-46:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 46:8: BONE-RESOLVE-001: duplicate declaration in module
 50:13: BONE-RESOLVE-002: unresolved name
 53:12: BONE-RESOLVE-002: unresolved name
 54:5: BONE-RESOLVE-002: unresolved name
 55:4: BONE-RESOLVE-002: unresolved name
-65:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 65:10: BONE-RESOLVE-001: duplicate declaration in module
-97:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 97:10: BONE-RESOLVE-001: duplicate declaration in module
-108:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 108:10: BONE-RESOLVE-001: duplicate declaration in module
-124:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 124:6: BONE-RESOLVE-001: duplicate declaration in module
-126:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 126:10: BONE-RESOLVE-001: duplicate declaration in module
-138:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 138:10: BONE-RESOLVE-001: duplicate declaration in module
-153:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 153:10: BONE-RESOLVE-001: duplicate declaration in module
-165:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 165:10: BONE-RESOLVE-001: duplicate declaration in module
-175:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 175:10: BONE-RESOLVE-001: duplicate declaration in module
-176:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 176:10: BONE-RESOLVE-001: duplicate declaration in module
-183:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 183:10: BONE-RESOLVE-001: duplicate declaration in module
-190:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 190:10: BONE-RESOLVE-001: duplicate declaration in module
 190:97: BONE-RESOLVE-002: unresolved name
-191:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 191:10: BONE-RESOLVE-001: duplicate declaration in module
-195:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 195:10: BONE-RESOLVE-001: duplicate declaration in module
 200:14: BONE-RESOLVE-002: unresolved name
 @ tests/programs/function_value_inout_and_depth ok
@@ -9540,11 +9356,8 @@ two_effect_parameters.bone:3:34: BONE-PARSE-018: a function takes at most one ef
 @ tests/programs/generic_parameters_rejected/two_effect_parameters.bone errors
 3:34: BONE-PARSE-018: a function takes at most one effect-row parameter; found identifier
 @ tests/programs/generic_recursion_rejected errors
-generic.bone:11:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 generic.bone:11:10: BONE-RESOLVE-001: duplicate declaration in module
-mutual.bone:3:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 mutual.bone:3:10: BONE-RESOLVE-001: duplicate declaration in module
-mutual.bone:18:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 mutual.bone:18:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/generic_recursion_rejected/effect_polymorphic.bone errors
 3:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -9738,18 +9551,12 @@ names_not_visible_in_else.bone:4:43: BONE-RESOLVE-002: unresolved name
 @ tests/programs/let_else_rejected/pattern_always_matches.bone errors
 4:28: BONE-MATCH-001: this else block never runs: the pattern matches every value of its type
 @ tests/programs/lexer_accepted errors
-literals.bone:7:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 literals.bone:7:10: BONE-RESOLVE-001: duplicate declaration in module
-literals.bone:10:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 literals.bone:10:10: BONE-RESOLVE-001: duplicate declaration in module
-literals.bone:13:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 literals.bone:13:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lexer_accepted/literals.bone errors
-7:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 7:10: BONE-RESOLVE-001: duplicate declaration in module
-10:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 10:10: BONE-RESOLVE-001: duplicate declaration in module
-13:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 13:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lexer_rejected errors
 carriage_return.bone:2:1: BONE-PARSE-003: expected a declaration; found }
@@ -9802,9 +9609,7 @@ utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 @ tests/programs/limit_steps/main.bone ok
 @ tests/programs/limits_nesting errors
 binding_tests.bone:6:2308: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
-parenthesized.bone:7:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 parenthesized.bone:7:10: BONE-RESOLVE-001: duplicate declaration in module
-within.bone:4:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 within.bone:4:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/limits_nesting/binding_tests.bone errors
 6:2308: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
@@ -10261,7 +10066,6 @@ bindings.bone:38:42: BONE-RESOLVE-003: duplicate name in the same lexical scope
 bindings.bone:46:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
 bindings.bone:52:28: BONE-RESOLVE-002: unresolved name
 depth.bone:4:12: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
-main.bone:5:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 main.bone:5:8: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:8:12: BONE-RESOLVE-002: unresolved name
 main.bone:13:9: BONE-RESOLVE-003: duplicate name in the same lexical scope
@@ -10285,7 +10089,6 @@ main.bone:47:16: BONE-RESOLVE-002: unresolved name
 @ tests/programs/names_rejected/exact_module/alpha.bone ok
 @ tests/programs/names_rejected/exact_module/main.bone ok
 @ tests/programs/names_rejected/main.bone errors
-5:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 5:8: BONE-RESOLVE-001: duplicate declaration in module
 8:12: BONE-RESOLVE-002: unresolved name
 13:9: BONE-RESOLVE-003: duplicate name in the same lexical scope
@@ -10352,10 +10155,7 @@ double_bar.bone:11:13: BONE-PARSE-016: '||' is not a pattern; separate alternati
 @ tests/programs/order_condition_before_branches ok
 @ tests/programs/order_condition_before_branches/main.bone ok
 @ tests/programs/order_named_arguments errors
-reordered.bone:3:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 reordered.bone:3:10: BONE-RESOLVE-001: duplicate declaration in module
-reordered.bone:7:1: BONE-ENTRY-002: a package may declare at most one @entry function
-reordered.bone:8:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 reordered.bone:8:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/order_named_arguments/main.bone ok
 @ tests/programs/order_named_arguments/reordered.bone errors
@@ -11323,9 +11123,7 @@ truncated.bone:2:9: BONE-PARSE-001: expected a function name; found end of file
 @ tests/programs/session_rejections/entries.bone errors
 5:1: BONE-ENTRY-002: a package may declare at most one @entry function
 6:1: BONE-ENTRY-001: @entry requires a public nongeneric function with a body and an explicit closed effects clause
-6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 7:1: BONE-ENTRY-001: @entry requires a public nongeneric function with a body and an explicit closed effects clause
-7:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/session_rejections/entry_bool_result.bone errors
 3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 @ tests/programs/session_rejections/entry_borrowed_parameter.bone errors
@@ -11441,7 +11239,6 @@ rejected.bone:83:35: BONE-PARSE-021: borrow and inout are allowed only as callab
 rejected.bone:85:31: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 rejected.bone:86:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 @ tests/programs/syntax_declarations/accepted.bone errors
-19:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
 19:12: BONE-RESOLVE-001: duplicate declaration in module
 55:42: BONE-RESOLVE-002: unresolved name
 63:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
@@ -11505,22 +11302,14 @@ rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 9:13: BONE-RESOLVE-002: unresolved name
 11:29: BONE-RESOLVE-002: unresolved name
 14:13: BONE-RESOLVE-002: unresolved name
-19:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 19:8: BONE-RESOLVE-001: duplicate declaration in module
 21:15: BONE-RESOLVE-002: unresolved name
-43:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 43:10: BONE-RESOLVE-001: duplicate declaration in module
-64:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 64:10: BONE-RESOLVE-001: duplicate declaration in module
-76:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 76:10: BONE-RESOLVE-001: duplicate declaration in module
-83:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 83:10: BONE-RESOLVE-001: duplicate declaration in module
-89:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 89:10: BONE-RESOLVE-001: duplicate declaration in module
-95:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 95:10: BONE-RESOLVE-001: duplicate declaration in module
-108:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
 108:8: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_expressions/rejected.bone errors
 4:41: BONE-PARSE-011: expected an expression; found }
@@ -11588,21 +11377,13 @@ reserved.bone:74:12: BONE-PARSE-001: expected a name; found when
 reserved.bone:77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
 reserved.bone:81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
 @ tests/programs/syntax_failures/accepted.bone errors
-27:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 27:6: BONE-RESOLVE-001: duplicate declaration in module
-29:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 29:10: BONE-RESOLVE-001: duplicate declaration in module
-44:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 44:6: BONE-RESOLVE-001: duplicate declaration in module
-46:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 46:10: BONE-RESOLVE-001: duplicate declaration in module
-60:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 60:6: BONE-RESOLVE-001: duplicate declaration in module
-61:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 61:10: BONE-RESOLVE-001: duplicate declaration in module
-69:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
 69:6: BONE-RESOLVE-001: duplicate declaration in module
-70:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 70:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_failures/rejected.bone errors
 4:55: BONE-PARSE-001: expected '=>' after match pattern; found :
@@ -11657,14 +11438,10 @@ rejected.bone:10:27: BONE-PARSE-018: type parameters must precede the effect par
 rejected.bone:11:34: BONE-PARSE-018: a function takes at most one effect-row parameter; found identifier
 rejected.bone:14:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 @ tests/programs/syntax_generics/accepted.bone errors
-19:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 19:10: BONE-RESOLVE-001: duplicate declaration in module
-26:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 26:10: BONE-RESOLVE-001: duplicate declaration in module
 28:41: BONE-RESOLVE-002: unresolved name
-33:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 33:10: BONE-RESOLVE-001: duplicate declaration in module
-34:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 34:10: BONE-RESOLVE-001: duplicate declaration in module
 34:46: BONE-RESOLVE-002: unresolved name
 @ tests/programs/syntax_generics/rejected.bone errors
@@ -11688,13 +11465,10 @@ rejected.bone:29:27: BONE-PARSE-016: a range bound is an Int64 literal; found id
 rejected.bone:36:7: BONE-PARSE-016: a fails line is one pattern without alternatives; write one line for each alternative; found |
 rejected.bone:43:20: BONE-PARSE-016: 'name: Type' and '()' name a whole type and are not alternatives; write one arm for each; found |
 @ tests/programs/syntax_patterns/accepted.bone errors
-16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 16:10: BONE-RESOLVE-001: duplicate declaration in module
-22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 22:10: BONE-RESOLVE-001: duplicate declaration in module
 25:28: BONE-RESOLVE-002: unresolved name
 26:25: BONE-RESOLVE-002: unresolved name
-30:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 30:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_patterns/rejected.bone errors
 4:27: BONE-PARSE-016: unit is not a pattern; found )
@@ -11767,73 +11541,41 @@ rejected.bone:220:72: BONE-PARSE-022: this statement is not allowed in a loop in
 rejected.bone:224:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found fail
 rejected.bone:228:73: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
 @ tests/programs/syntax_predicates/accepted.bone errors
-14:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 14:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_predicates/lambdas.bone errors
-7:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 7:10: BONE-RESOLVE-001: duplicate declaration in module
-10:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 10:10: BONE-RESOLVE-001: duplicate declaration in module
-13:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 13:10: BONE-RESOLVE-001: duplicate declaration in module
-16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 16:10: BONE-RESOLVE-001: duplicate declaration in module
-19:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 19:10: BONE-RESOLVE-001: duplicate declaration in module
-22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 22:10: BONE-RESOLVE-001: duplicate declaration in module
-25:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 25:10: BONE-RESOLVE-001: duplicate declaration in module
-28:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 28:10: BONE-RESOLVE-001: duplicate declaration in module
-31:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 31:10: BONE-RESOLVE-001: duplicate declaration in module
-34:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 34:10: BONE-RESOLVE-001: duplicate declaration in module
-37:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 37:10: BONE-RESOLVE-001: duplicate declaration in module
-40:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 40:10: BONE-RESOLVE-001: duplicate declaration in module
-43:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 43:10: BONE-RESOLVE-001: duplicate declaration in module
-46:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 46:10: BONE-RESOLVE-001: duplicate declaration in module
-49:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 49:10: BONE-RESOLVE-001: duplicate declaration in module
-52:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 52:10: BONE-RESOLVE-001: duplicate declaration in module
-55:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 55:10: BONE-RESOLVE-001: duplicate declaration in module
-58:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 58:10: BONE-RESOLVE-001: duplicate declaration in module
-61:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 61:10: BONE-RESOLVE-001: duplicate declaration in module
-64:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 64:10: BONE-RESOLVE-001: duplicate declaration in module
-67:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 67:10: BONE-RESOLVE-001: duplicate declaration in module
-70:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 70:10: BONE-RESOLVE-001: duplicate declaration in module
-73:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 73:10: BONE-RESOLVE-001: duplicate declaration in module
-76:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 76:10: BONE-RESOLVE-001: duplicate declaration in module
-79:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 79:10: BONE-RESOLVE-001: duplicate declaration in module
-82:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 82:10: BONE-RESOLVE-001: duplicate declaration in module
-85:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 85:10: BONE-RESOLVE-001: duplicate declaration in module
-88:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 88:10: BONE-RESOLVE-001: duplicate declaration in module
 88:87: BONE-RESOLVE-002: unresolved name
-91:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 91:10: BONE-RESOLVE-001: duplicate declaration in module
 91:99: BONE-RESOLVE-002: unresolved name
-94:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 94:10: BONE-RESOLVE-001: duplicate declaration in module
 94:112: BONE-RESOLVE-002: unresolved name
-97:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 97:10: BONE-RESOLVE-001: duplicate declaration in module
 97:99: BONE-RESOLVE-002: unresolved name
 @ tests/programs/syntax_predicates/rejected.bone errors
@@ -11924,31 +11666,18 @@ rejected.bone:64:43: BONE-PARSE-030: expected 'in' and the list, map or range to
 rejected.bone:67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
 rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/syntax_statements/accepted.bone errors
-17:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 17:10: BONE-RESOLVE-001: duplicate declaration in module
-23:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 23:10: BONE-RESOLVE-001: duplicate declaration in module
-40:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 40:10: BONE-RESOLVE-001: duplicate declaration in module
-44:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 44:10: BONE-RESOLVE-001: duplicate declaration in module
-47:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 47:10: BONE-RESOLVE-001: duplicate declaration in module
-50:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 50:10: BONE-RESOLVE-001: duplicate declaration in module
-53:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 53:10: BONE-RESOLVE-001: duplicate declaration in module
-63:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 63:10: BONE-RESOLVE-001: duplicate declaration in module
-66:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 66:10: BONE-RESOLVE-001: duplicate declaration in module
-69:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 69:10: BONE-RESOLVE-001: duplicate declaration in module
-75:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 75:10: BONE-RESOLVE-001: duplicate declaration in module
-85:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 85:10: BONE-RESOLVE-001: duplicate declaration in module
-96:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 96:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_statements/rejected.bone errors
 4:37: BONE-PARSE-001: expected a record field name; found let

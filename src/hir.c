@@ -1338,8 +1338,11 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
     for (size_t slot = 0; slot < identity_slot_count; ++slot) {
         identity_slots[slot] = BONE_AST_NONE;
     }
+    /* Whether the root package has a valid entry point yet. */
+    bool entry_found = false;
     for (size_t index = 0; index < resolver->syntax->item_count; ++index) {
         const BoneSyntaxItem *item = &resolver->syntax->items[index];
+        bool duplicate = false;
         if (item->is_lambda) {
             resolver->module->definitions[index] = (BoneHirDefinition){
                 .kind = item->kind,
@@ -1385,6 +1388,7 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                     tests ? "duplicate test label in module"
                         : "duplicate declaration in module"
                 );
+                duplicate = true;
                 break;
             }
         }
@@ -1394,8 +1398,11 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
             .stable_identity = item->stable_identity,
             .semantic_id = bone_resolver_semantic_id(resolver, index),
             .syntax_item = index,
-            .is_entrypoint = item->is_entrypoint,
+            .is_entrypoint = item->is_entrypoint && !duplicate,
         };
+        /* A repeated name is otherwise not checked: it has no identity and
+           is not an entry point. */
+        if (duplicate) continue;
         if (item->intrinsic.start != item->intrinsic.end) {
             BoneIntrinsic intrinsic = item->intrinsic.end - item->intrinsic.start < 2
                 ? BONE_INTRINSIC_NONE
@@ -1428,6 +1435,7 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                 || item->first_type_parameter != BONE_AST_NONE
                 || item->first_effect_parameter != BONE_AST_NONE
                 || !item->has_effect_clause) {
+                /* An invalid entry point is not counted. */
                 bone_diagnostics_add(
                     resolver->diagnostics,
                     "BONE-ENTRY-001",
@@ -1435,12 +1443,9 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                     item->span,
                     "@entry requires a public nongeneric function with a body and an explicit closed effects clause"
                 );
-            }
-            /* Only the root package's entry point is the program's. */
-            size_t package = resolver->scopes[resolver->module->item_files[index]].package;
-            for (size_t previous = 0; package == 0 && previous < index; ++previous) {
-                if (resolver->syntax->items[previous].is_entrypoint
-                    && resolver->scopes[resolver->module->item_files[previous]].package == 0) {
+            } else if (resolver->scopes[resolver->module->item_files[index]].package == 0) {
+                /* Only the root package's entry point is the program's. */
+                if (entry_found) {
                     bone_diagnostics_add(
                         resolver->diagnostics,
                         "BONE-ENTRY-002",
@@ -1448,8 +1453,8 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                         item->span,
                         "a package may declare at most one @entry function"
                     );
-                    break;
                 }
+                entry_found = true;
             }
         }
         if (item->stable_identity.start != item->stable_identity.end

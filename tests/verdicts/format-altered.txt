@@ -64,8 +64,8 @@
 73:42: error[BONE-PARSE-001]: expected an enum variant; found end of file
 @ compiler__resolved.dropped.bone ok 294759132671f8cf
 @ compiler__resolver.cut.bone error
-519:110: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__resolver.dropped.bone ok fe1a0fcf8bba8ada
+523:73: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__resolver.dropped.bone ok fb5f8d480644dc3a
 @ compiler__syntax.cut.bone error
 209:49: error[BONE-PARSE-001]: expected an enum variant; found end of file
 @ compiler__syntax.dropped.bone ok 6db84e22a3522ea4
