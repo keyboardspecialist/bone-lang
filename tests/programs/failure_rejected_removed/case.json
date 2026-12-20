@@ -32,7 +32,7 @@
       "program": "result_type.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_removed/result_type.bone:7:34: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor\n"
+      "stderr": "failure_rejected_removed/result_type.bone:7:34: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type\n"
     }
   ]
 }

@@ -136,7 +136,7 @@ function annotation(p: inout Parser) -> Option<Annotation> effects { pure } {
     }
     if !expect(inout p, Kind.left_paren, "expected '(' after annotation name") { return Option.none }
     let argument = current(p)
-    if !expect(inout p, Kind.text, "expected a string annotation argument") { return Option.none }
+    if !expect(inout p, Kind.text, "expected a text literal as the annotation argument") { return Option.none }
     if p.source[argument.start] == 'R' {
         // An identity or intrinsic name is read as written.
         report(inout p, found("BONE-PARSE-001", argument,
@@ -206,7 +206,7 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
                 report(inout p, error_at("BONE-PARSE-021", Span { start, end = test_token.end },
                     "test declarations do not accept annotations or modifiers"))
             }
-            let label = need(inout p, Kind.text, "expected a test label string")
+            let label = need(inout p, Kind.text, "expected a text literal as the test label")
             Item.test_item(span_of(label), expression(inout p, 0, 1))
         }
         _ => {

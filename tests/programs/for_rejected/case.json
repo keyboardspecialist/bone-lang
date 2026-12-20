@@ -34,7 +34,7 @@
       "program": "over_a_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_function.bone:7:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function\n"
+      "stderr": "for_rejected/over_a_function.bone:7:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function value\n"
     },
     {
       "name": "over_a_capability",

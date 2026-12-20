@@ -214,26 +214,6 @@ public function atoms_within(actual: List<Atom>, expected: List<Atom>) -> Bool e
     return all atom in actual { any other in expected { other == atom } }
 }
 
-/// The name C diagnostics give a kind of type (`bone_type_name`).
-public function kind_name(ty: Ty) -> Text effects { pure } {
-    return match ty {
-        int64 => "Int64"
-        boolean => "Bool"
-        text => "Text"
-        unit => "Unit"
-        nominal(_) => "nominal type"
-        applied(_, _) | tuple(_) => "generic type"
-        function_value(_) => "function"
-        signature(_, _, _, _, _) => "function type"
-        operation(_, _) => "capability operation"
-        constructor(_, _, _) => "enum constructor"
-        never => "Never"
-        parameter(_, _) => "type parameter"
-        error => "error"
-        _ => "unknown type"
-    }
-}
-
 /// The kind of a type, as the C checker numbers them.
 public function kind_code(ty: Ty) -> Int64 effects { pure } {
     return match ty {

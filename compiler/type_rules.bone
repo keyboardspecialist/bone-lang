@@ -2,7 +2,7 @@ module typecheck
 
 use resolved.{DeclarationKind, Target}
 use syntax.{Clause, Effect, Field, Function, Mode, Parameter, Row, Span, Type, Variant, type_span}
-use types.{Atom, Ty, any_vacant, atoms_within, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, sorted_atoms, substitute, vacant}
+use types.{Atom, Ty, any_vacant, atoms_within, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, sorted_atoms, substitute, vacant}
 
 // The rules on types that do not look into expressions: what a written type
 // stands for, which types fit where others are expected, which hold
@@ -110,7 +110,7 @@ effects { pure }
             report(inout c, span, "BONE-TYPE-009", if parameter_target {
                 "type parameters cannot be applied"
             } else {
-                "generic type application has incorrect arity or constructor"
+                "type arguments do not match the type parameters of the type"
             })
             return Ty.error
         }
@@ -138,7 +138,7 @@ effects { pure }
                 report(inout c, span, "BONE-TYPE-009", "capability type qualifier does not match the declaration")
                 Ty.error
             } else if expected_count != 0 {
-                report(inout c, span, "BONE-TYPE-009", "generic type constructor requires explicit arguments")
+                report(inout c, span, "BONE-TYPE-009", "a generic type is written with its type arguments")
                 Ty.error
             } else {
                 Ty.nominal(id)
@@ -450,14 +450,24 @@ decreases { 256 - depth }
     }
 }
 
-/// How C diagnostics spell a type (`bone_type_spell`).
+/// A type as source writes it, for diagnostics (`bone_type_spell`): `Point`,
+/// `Option<Int64>`, `()`, `T`, a function type, and `never` for the type of
+/// expressions that do not complete. What is no written type is named in the
+/// specification's words.
 function spell(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure } {
     return match ty {
         int64 => "Int64"
         boolean => "Bool"
         text => "Text"
         unit => "()"
-        never => "Never"
+        never => "never"
+        self_type(_) => "Self"
+        function_value(_) => "function value"
+        operation(_, _) => "capability operation"
+        constructor(_, _, _) => "variant"
+        method(_, _) => "trait method"
+        error => "error"
+        unknown => "unknown"
         nominal(declaration) => name_of(c, declaration)
         applied(declaration, arguments) => {
             let name = name_of(c, declaration)
@@ -466,9 +476,58 @@ function spell(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure } {
         tuple(elements) => if depth >= 8 { "" } else { "(" + spell_list(c, elements, depth) + ")" }
         parameter(declaration, index) => {
             let parameters = type_parameters(c, declaration)
-            if index < length(parameters) { declared_text(c, declaration, parameters[index].name) } else { "type parameter" }
+            if index < length(parameters) { declared_text(c, declaration, parameters[index].name) } else { "" }
         }
-        _ => kind_name(ty)
+        signature(_, _, _, _, _) => spell_function(c, ty, depth)
+    }
+}
+
+/// A function type as source writes it: `function(Int64, inout T) -> Bool
+/// effects { pure }`. The effects of its row are in byte order of their
+/// spellings, then its effect-row parameter.
+function spell_function(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure } {
+    return match ty {
+        signature(parameters, modes, result, row, tail) => {
+            var parts: List<Text> = []
+            var index = 0
+            for given in parameters {
+                let mode = match modes[index] {
+                    owned => ""
+                    shared => "borrow "
+                    exclusive => "inout "
+                }
+                parts += [mode + spell(c, given, depth + 1)]
+                index += 1
+            }
+            var spelled: List<Text> = []
+            for atom in row {
+                spelled += [match atom {
+                    named(name, argument) => match argument {
+                        some(path) => name + "<" + path + ">"
+                        none => name
+                    }
+                    failing(failure) => "fails<" + spell(c, failure, depth + 1) + ">"
+                }]
+            }
+            spelled = sort_by(spelled, function(a: Text, b: Text) -> Bool effects { pure } { a < b })
+            var row_parameter = ""
+            if tail >= 0 {
+                for generic in generics_of(c.entries[tail].tree) {
+                    if generic.row && row_parameter == "" { row_parameter = declared_text(c, tail, generic.name) }
+                }
+            }
+            let written = if row_parameter != "" && length(spelled) == 0 {
+                row_parameter
+            } else if row_parameter != "" {
+                "{ " + join(spelled + [row_parameter], ", ") + " }"
+            } else if length(spelled) == 0 {
+                "{ pure }"
+            } else {
+                "{ " + join(spelled, ", ") + " }"
+            }
+            "function(" + join(parts, ", ") + ") -> " + spell(c, result, depth + 1) + " effects " + written
+        }
+        _ => ""
     }
 }
 

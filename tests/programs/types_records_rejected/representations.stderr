@@ -13,7 +13,7 @@ types_records_rejected/representations.bone:53:6: error[BONE-TYPE-031]: every va
 types_records_rejected/representations.bone:59:6: error[BONE-TYPE-024]: type representation cycle
 types_records_rejected/representations.bone:61:6: error[BONE-TYPE-024]: type representation cycle
 types_records_rejected/representations.bone:63:27: error[BONE-TYPE-024]: type representations cannot contain capabilities
-types_records_rejected/representations.bone:68:5: error[BONE-TYPE-004]: return type mismatch: expected nominal type, found Int64
-types_records_rejected/representations.bone:72:12: error[BONE-TYPE-016]: generic type constructors require explicit type arguments
+types_records_rejected/representations.bone:68:5: error[BONE-TYPE-004]: return type mismatch: expected First, found Int64
+types_records_rejected/representations.bone:72:12: error[BONE-TYPE-016]: a generic type is constructed with its type arguments written
 types_records_rejected/representations.bone:76:12: error[BONE-TYPE-024]: type construction requires exactly one positional argument
 types_records_rejected/representations.bone:80:27: error[BONE-TYPE-024]: type constructor argument does not match its representation

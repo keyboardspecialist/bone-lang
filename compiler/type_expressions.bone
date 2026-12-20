@@ -3,7 +3,7 @@ module typecheck
 use lexer.Kind
 use resolved.{DeclarationKind, Target}
 use syntax.{Arm, Block, Expr, Header, Pattern, Quantifier, Span, Statement, Type, expr_span, pattern_span, type_span}
-use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
 // The types of expressions (`bone_type_expression_contextual` and the
 // functions it calls for operators, fields, tuples, lists and maps, indexes,
@@ -1380,7 +1380,7 @@ function lambda_type(c: inout Checker, span: Span, body: Block) -> Ty effects { 
     let body_type = body_of(inout c, body, result)
     if body_type != Ty.never && !assignable(inout c, result, body_type, Option.some(body.span)) {
         report(inout c, body.span, "BONE-TYPE-004", "lambda body type mismatch: expected "
-            + kind_name(result) + ", found " + kind_name(body_type))
+            + spell(c, result, 0) + ", found " + spell(c, body_type, 0))
     }
     c.error_states[lambda] = 2
     c.current = saved_current

@@ -14,7 +14,7 @@
 @ compiler__ir_text.dropped.bone ok e30dff1363758623
 @ compiler__lexer.cut.bone error
 526:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__lexer.dropped.bone ok 87265902791fc6c0
+@ compiler__lexer.dropped.bone ok bec5e73ba65fc1bd
 @ compiler__load.cut.bone error
 392:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__load.dropped.bone ok fbe4d2e35c84d5a3
@@ -33,8 +33,8 @@
 @ compiler__ownership.cut.bone error
 791:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__ownership.dropped.bone ok e785acac266214ba
-@ compiler__parse_declarations.cut.bone ok 79939e84a165a0c6
-@ compiler__parse_declarations.dropped.bone ok 1ad176b26f8ac6cb
+@ compiler__parse_declarations.cut.bone ok ca5f5d6cf075f760
+@ compiler__parse_declarations.dropped.bone ok 3b67fc25ce92fdb1
 @ compiler__parse_expressions.cut.bone error
 631:94: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__parse_expressions.dropped.bone error
@@ -77,7 +77,7 @@
 @ compiler__type_authority.dropped.bone ok 8a9683d8fb35dcbe
 @ compiler__type_blocks.cut.bone error
 886:79: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__type_blocks.dropped.bone ok 6ed53b65e3630f2d
+@ compiler__type_blocks.dropped.bone ok 0ff7d5aac6384782
 @ compiler__type_boundaries.cut.bone ok b652ee48453a7a78
 @ compiler__type_boundaries.dropped.bone error
 371:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
@@ -95,23 +95,23 @@
 607:5: error[BONE-PARSE-003]: expected a declaration; found if
 @ compiler__type_expressions.cut.bone error
 936:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__type_expressions.dropped.bone ok a0ea665c47ebf6ac
+@ compiler__type_expressions.dropped.bone ok 87d199850a10c6c2
 @ compiler__type_patterns.cut.bone error
 373:50: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__type_patterns.dropped.bone error
 335:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ compiler__type_rules.cut.bone error
-719:100: error[BONE-PARSE-001]: expected a block; found end of file
-@ compiler__type_rules.dropped.bone ok 3133daaae3a0e931
+758:10: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__type_rules.dropped.bone ok 4ae164e6f582cccb
 @ compiler__type_survey.cut.bone error
 234:73: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
-@ compiler__type_survey.dropped.bone ok 3cf02bfdb87df02c
+@ compiler__type_survey.dropped.bone ok 940c7ec6819d9790
 @ compiler__typecheck.cut.bone error
 832:75: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__typecheck.dropped.bone ok 1ad383cdb4c72124
+@ compiler__typecheck.dropped.bone ok 22be2d3470da1044
 @ compiler__types.cut.bone error
-172:59: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
-@ compiler__types.dropped.bone ok bcea35b51e5ca6fe
+158:53: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
+@ compiler__types.dropped.bone ok e45f612cb210dca6
 @ compiler__wasm_build.cut.bone ok e995d810237dc39d
 @ compiler__wasm_build.dropped.bone ok b6feec7e662ee1e8
 @ compiler__wasm_emit.cut.bone error
@@ -805,7 +805,7 @@
 @ tests__programs__declarations_tests__duplicates.dropped.bone ok bdd0c31c5369c6b4
 @ tests__programs__declarations_tests__recovery.cut.bone error
 2:1: error[BONE-PARSE-021]: test declarations do not accept annotations or modifiers
-3:6: error[BONE-PARSE-001]: expected a test label string; found integer
+3:6: error[BONE-PARSE-001]: expected a text literal as the test label; found integer
 @ tests__programs__declarations_tests__recovery.dropped.bone error
 2:1: error[BONE-PARSE-021]: test declarations do not accept annotations or modifiers
 @ tests__programs__declarations_tests__tests.cut.bone ok e0313b28675eca44
@@ -2148,16 +2148,16 @@
 @ tests__programs__literal_text_raw__crlf.cut.bone error
 5:12: error[BONE-LEX-002]: unterminated raw text literal
 @ tests__programs__literal_text_raw__crlf.dropped.bone error
-6:2: error[BONE-LEX-002]: unterminated string literal
+6:2: error[BONE-LEX-002]: unterminated text literal
 @ tests__programs__literal_text_raw__main.cut.bone error
 25:18: error[BONE-LEX-002]: unterminated raw text literal
 @ tests__programs__literal_text_raw__main.dropped.bone error
 20:5: error[BONE-PARSE-003]: expected a declaration; found let
 @ tests__programs__literal_text_raw_rejected__annotation.cut.bone error
-3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found string
+3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found text
 4:40: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__literal_text_raw_rejected__annotation.dropped.bone error
-3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found string
+3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found text
 @ tests__programs__literal_text_raw_rejected__long_delimiter.cut.bone error
 4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
 @ tests__programs__literal_text_raw_rejected__long_delimiter.dropped.bone ok e951ccbea1c0f2b3
