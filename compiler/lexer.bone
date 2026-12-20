@@ -667,7 +667,7 @@ ensures { result.0 > at }
 
 /// The length of the well-formed UTF-8 sequence at offset at, before end, or
 /// 0 when the bytes there are not one.
-function utf8_length(source: Bytes, at: Int64, end: Int64) -> Int64 effects { pure }
+public function utf8_length(source: Bytes, at: Int64, end: Int64) -> Int64 effects { pure }
 requires { at >= 0 && at < end && end <= length(source) }
 {
     let first = source[at]

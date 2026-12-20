@@ -98,7 +98,7 @@ effects { filesystem.read<source>, filesystem.read<prelude> }
     var reads: List<Read> = []
     for (file, package) in gathered.paths {
         let bytes = try source.read_bytes(file) recover {
-            _: FileError => { return Loaded.unreadable("cannot read '" + file + "'") }
+            error: FileError => { return Loaded.unreadable("cannot open '" + file + "': " + reason(error)) }
         }
         reads += [Read { path = file, bytes, package }]
     }
@@ -139,8 +139,10 @@ function gather(source: borrow capability ReadDirectory, path: Text) -> Gathered
 effects { filesystem.read<source>, fails<Text> }
 {
     if !valid_path(path) || path == "" { fail "not a path below the directory: '" + path + "'" }
-    let found = try source.kind(path) recover { _: FileError => { fail "cannot inspect '" + path + "'" } }
-    let some(kind) = found else { fail "cannot inspect '" + path + "'" }
+    let found = try source.kind(path) recover {
+        error: FileError => { fail "cannot inspect '" + path + "': " + reason(error) }
+    }
+    let some(kind) = found else { fail "cannot inspect '" + path + "': " + missing() }
     if kind == EntryKind.file && ends_with(path, ".bone") {
         return Gathered { paths = [(path, 0)], packages = [], loading = [], packaged = false }
     }
@@ -166,6 +168,27 @@ function add_path(gathered: inout Gathered, path: Text, package: Int64) -> () ef
     gathered.paths += [(path, package)]
 }
 
+/// Why the host could not do what a load asked, in the words the C library
+/// gives the errors the host reports as each variant (`strerror`), as the
+/// load errors of `bone check` end.
+function reason(error: FileError) -> Text effects { pure } {
+    return match error {
+        not_found(_) => missing()
+        already_exists(_) => "File exists"
+        not_a_file(_) => "Is a directory"
+        not_a_directory(_) => "Not a directory"
+        symbolic_link(_) => "Too many levels of symbolic links"
+        denied(_) => "Permission denied"
+        too_large(_) => "File too large"
+        other(_, why) => why
+    }
+}
+
+/// What the C library says of a path that does not exist.
+function missing() -> Text effects { pure } {
+    return "No such file or directory"
+}
+
 /// texts in bytewise order.
 function sorted(texts: List<Text>) -> List<Text> effects { pure } {
     return sort_by(texts, function(a: Text, b: Text) -> Bool effects { pure } { a < b })
@@ -181,14 +204,14 @@ decreases { depth }
 {
     if depth == 0 { fail "package directory resource limit exceeded at '" + directory + "'" }
     let entries = try source.entries(directory) recover {
-        _: FileError => { fail "cannot open directory '" + directory + "'" }
+        error: FileError => { fail "cannot open directory '" + directory + "': " + reason(error) }
     }
     var found: List<Text> = []
     for entry in entries {
         let path = directory + "/" + entry.name
         if entry.kind == EntryKind.directory {
             let manifest = try source.exists(path + "/bone.package") recover {
-                _: FileError => { fail "cannot inspect '" + path + "'" }
+                error: FileError => { fail "cannot inspect '" + path + "': " + reason(error) }
             }
             if !manifest { found += try discover(source, path, depth - 1) }
         } else if entry.kind == EntryKind.file && ends_with(entry.name, ".bone") {
@@ -252,10 +275,12 @@ decreases { budget }
             }
             if existing < 0 {
                 let kind = try source.kind(target) recover {
-                    _: FileError => { fail at + "cannot find dependency '" + name + "' at '" + target + "'" }
+                    error: FileError => {
+                        fail at + "cannot find dependency '" + name + "' at '" + target + "': " + reason(error)
+                    }
                 }
                 let some(found) = kind else {
-                    fail at + "cannot find dependency '" + name + "' at '" + target + "'"
+                    fail at + "cannot find dependency '" + name + "' at '" + target + "': " + missing()
                 }
                 if found != EntryKind.directory {
                     fail at + "dependency '" + name + "' at '" + target + "' is not a directory"

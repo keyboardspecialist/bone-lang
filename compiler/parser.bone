@@ -1,6 +1,6 @@
 module parser
 
-use lexer.{Diagnostic, Kind, Lexed, Token, is_trivia, kind_name, lex}
+use lexer.{Diagnostic, Kind, Lexed, Token, is_trivia, kind_name, lex, utf8_length}
 use syntax.{File, Span}
 
 /// Which contract clause is being parsed, which decides where `result` and
@@ -107,15 +107,36 @@ function new_parser(text: Text, source: Bytes, tokens: List<Token>) -> Parser ef
 public function parse(source: Bytes) -> File
 effects { fails<List<Diagnostic>> }
 {
-    let some(text) = to_text(source) else {
-        fail [Diagnostic { code = "BONE-LEX-001", start = 0, message = "the source is not UTF-8" }]
-    }
     let Lexed { tokens, errors } = lex(source)
+    let text = match to_text(source) {
+        some(well_formed) => well_formed
+        none => readable(source)
+    }
     var p = new_parser(text, source, tokens)
     let file = parse_file(inout p)
     let all = errors + p.diagnostics
     if length(all) > 0 { fail all }
     return file
+}
+
+/// The source with each byte that is not part of a well-formed UTF-8
+/// sequence written `?`: text of the same length, for the parser, while
+/// the lexer reports those bytes.
+function readable(source: Bytes) -> Text effects { pure } {
+    var bytes: Bytes = []
+    var at = 0
+    while at < length(source) decreases { length(source) - at } {
+        let size = utf8_length(source, at, length(source))
+        if size == 0 {
+            bytes += [0x3F]
+            at += 1
+        } else {
+            bytes += slice(source, at, at + size)
+            at += size
+        }
+    }
+    let some(text) = to_text(bytes) else { unreachable }
+    return text
 }
 
 // The tokens. Once a parse is abandoned, every token reads as the end.
