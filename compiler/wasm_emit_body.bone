@@ -426,12 +426,6 @@ function lower_borrowed(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, scop
         lower_expression(ir, inout e, inout b, x)
         return -1
     }
-    let ty = concrete_type(ir, inout e, b, x.ty, x.span)
-    if !supported_type(ir, inout e, ty) {
-        let kind = value_kind(ir, inout e, ty)
-        not_supported(inout e, inout b, x.span, kind)
-        return -1
-    }
     match x.kind {
         place(place) => {
             if place.root is local(id) {
@@ -492,12 +486,6 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
     b.depth += 1
     if b.depth > b.deepest { b.deepest = b.depth }
     let ty = concrete_type(ir, inout e, b, x.ty, x.span)
-    if !supported_type(ir, inout e, ty) {
-        let kind = value_kind(ir, inout e, ty)
-        not_supported(inout e, inout b, x.span, kind)
-        b.depth -= 1
-        return
-    }
     match x.kind {
         integer(value) => constant(inout b, value)
         boolean(value) => constant(inout b, if value { 1 } else { 0 })
@@ -599,6 +587,9 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
         // A variant without a payload is its shared static object.
         variant(id) => constant(inout b, static_tag(inout e, variant_tag(ir, id)))
         collection(is_map, operands) => lower_collection(ir, inout e, inout b, x, is_map, operands)
+        definition(id) => lower_definition(ir, inout e, inout b, id, x)
+        lambda(callable, captures) => lower_lambda(ir, inout e, inout b, callable, captures, x)
+        operation(receiver, callable) => lower_bound_operation(ir, inout e, inout b, receiver, callable, x)
         try_(_, _, _) => not_supported(inout e, inout b, x.span, "try")
         _ => not_supported(inout e, inout b, x.span, "this expression")
     }
@@ -842,7 +833,7 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
             let object_shape = shape(ir, inout e, ty)
             tagged(ir, inout e, inout b, object_shape, variant_tag(ir, called.variant), called.operands)
         }
-        callback => not_supported(inout e, inout b, span, "a call of a function value")
+        callback => lower_value_call(ir, inout e, inout b, called, x)
         capability_ => lower_operation_call(ir, inout e, inout b, called, x)
     }
 }
@@ -953,11 +944,11 @@ function call_body(ir: Ir, e: inout Emitter, b: inout Body, target: Int64, saved
 /// span, with which the unit makes the depth check itself.
 function lower_operation_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: IrExpr) -> () effects { pure } {
     let operation(receiver, callable) = called.callee.kind else {
-        not_supported(inout e, inout b, x.span, "a call of a function value")
+        lower_value_call(ir, inout e, inout b, called, x)
         return
     }
     if callable != called.callable {
-        not_supported(inout e, inout b, x.span, "a call of a function value")
+        lower_value_call(ir, inout e, inout b, called, x)
         return
     }
     let count = 3 + length(called.operands)
@@ -1414,11 +1405,6 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, statement: Ir
         return
     }
     let ty = concrete_type(ir, inout e, b, target.ty, span)
-    if !supported_type(ir, inout e, ty) {
-        let kind = value_kind(ir, inout e, ty)
-        not_supported(inout e, inout b, span, "assignment of " + kind)
-        return
-    }
     let keys = lower_place_keys(ir, inout e, inout b, place)
     if operator == Kind.equal {
         lower_expression(ir, inout e, inout b, value)
@@ -1857,10 +1843,12 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     bind_inouts(ir, inout e, inout b)
     // A parameter the caller passed a reference of its own is released on
     // exit, unless the body moved it on.
+    let first = first_parameter(ir, b.unit.callable)
     for position in 0 .. length(callable.parameters) {
-        if parameter_owned(ir, inout e, b, position) { b.owned += [position] }
+        if parameter_owned(ir, inout e, b, position) { b.owned += [first + position] }
     }
     let parameters = inputs(ir, b.unit.callable)
+    let offset = first - if callable.receiver >= 0 { 1 } else { 0 }
     var entry_values: List<Int64> = []
     if checks_result {
         // An `inout` parameter is seen as the body left it.
@@ -1870,7 +1858,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
                 continue
             }
             let kept = new_local(inout b)
-            read_local(inout b, index)
+            read_local(inout b, offset + index)
             write_local(inout b, kept)
             entry_values += [kept]
         }
@@ -1988,6 +1976,7 @@ function lower_refinement(ir: Ir, e: inout Emitter, b: inout Body, definition: I
 /// parameters (`bind_frame`): the capability a derived capability's
 /// operation wraps, borrowed from the receiver.
 function bind_frame(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    bind_captures(ir, inout e, inout b)
     let source = ir.callables[b.unit.callable].capability_source
     if source < 0 { return }
     read_local(inout b, 0)
@@ -2159,13 +2148,13 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
     let unit = e.units[index]
     let target = e.unit_functions[index]
     let refinement = unit.kind == UnitKind.refinement
-    let dispatch = unit.kind == UnitKind.operation
+    let dispatch = unit.kind == UnitKind.operation || unit.kind == UnitKind.value
     var parameters = 1
     var env = no_env()
     var span_parameter = -1
     if !refinement {
         let callable = ir.callables[unit.callable]
-        parameters = length(inputs(ir, unit.callable))
+        parameters = first_parameter(ir, unit.callable) + length(callable.parameters)
         if dispatch {
             // A dispatch unit always has a leading receiver slot and a
             // trailing span.
@@ -2207,10 +2196,11 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         let callable = ir.callables[unit.callable]
         if callable.receiver >= 0 { b.slots[callable.receiver] = 0 }
         for position in 0 .. length(callable.parameters) { b.slots[callable.parameters[position]] = 1 + position }
-        lower_operation(ir, inout e, inout b)
+        if unit.kind == UnitKind.value { lower_function_value(ir, inout e, inout b) } else { lower_operation(ir, inout e, inout b) }
     } else {
         let parameter_locals = inputs(ir, unit.callable)
-        for position in 0 .. length(parameter_locals) { b.slots[parameter_locals[position]] = position }
+        let first = first_parameter(ir, unit.callable) - if ir.callables[unit.callable].receiver >= 0 { 1 } else { 0 }
+        for position in 0 .. length(parameter_locals) { b.slots[parameter_locals[position]] = first + position }
         lower_function(ir, inout e, inout b)
     }
     allocate_cells(ir, inout e, inout b)

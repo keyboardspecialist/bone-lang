@@ -1,8 +1,6 @@
 # Cases the Bone compiler's back end (compiler/wasm_emit*.bone) cannot
 # compile yet: tests/programs/run.py --builder requires each to be reported
 # unsupported, and fails when a listed case builds, so the list only shrinks.
-bound_operation_value
-bound_operation_values
 bytes_literals_and_index
 capability_interfaces
 conformance_e6
@@ -59,8 +57,6 @@ files_wrapper_propagates
 files_write_read_back
 for_return_fail_try
 function_value_inout_and_depth
-function_values
-function_values_as_data
 generic_option_result
 inout_call_marker
 inout_sibling_reads
@@ -68,17 +64,13 @@ is_binding
 lambda_basic
 lambda_capture_snapshot
 lambda_captured_callback
-lambda_cycle_diverge
 lambda_effects
 lambda_in_contract
 lambda_in_member_bodies
 lambda_in_operation_measure
-lambda_measure_escaped
 lambda_measure_nested
-lambda_measure_reentry
 lambda_nested_and_generic
 lambda_recursion_measure
-lambda_recursion_nodes
 lambda_sibling_entry
 let_else
 list_inout_failure
@@ -95,15 +87,11 @@ method_contracts
 newline_before_paren_and_brace
 or_patterns
 predicate_statements
-prelude_functions_not_values
 prelude_list_functions
 prelude_runtime_error_location
 quantifier_in_fails_guards
 quantifier_in_refinement
-quantifier_lambda_body
 record_update_try
-recursion_function_values
-recursion_measure
 refined_fails_error_expressions
 refined_fails_guards
 refined_fails_propagation
@@ -112,12 +100,8 @@ refined_fails_validated_input
 result_ensures_outcomes
 result_propagation
 return_bare
-stage1_function_payload_called_twice
-stage1_function_var_reassigned
-text_prelude_functions_shadowed
 text_rendered_controls
 trait_contracts
 value_deep_nesting
 value_deep_walks
-value_semantics_moves
 wildcard_names_repeat

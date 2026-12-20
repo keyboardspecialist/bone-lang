@@ -83,9 +83,10 @@ function unit_limit() -> Int64 effects { pure } { return 1000000 }
 function memory_page_limit() -> Int64 effects { pure } { return 65536 }
 
 /// What a unit of the module is (`BoneWasmUnitKind`): a callable's body,
-/// the dispatch of a capability operation, or the check of a refined type's
-/// predicate, whose definition stands in `callable`.
-public enum UnitKind { body, operation, refinement }
+/// the dispatch of a capability operation, the check of a refined type's
+/// predicate, whose definition stands in `callable`, or a function reached
+/// through a value: the entry of the function table that calls its body.
+public enum UnitKind { body, operation, refinement, value }
 
 /// A trait method a generic unit calls, resolved when the unit is
 /// requested: the method that the requirement resolves to for the type
@@ -208,6 +209,12 @@ public record Emitter {
     /// The helpers of each concrete type: equality, hashing, maps
     /// (wasm_emit_types.bone).
     helpers: TypeHelpers,
+    /// The function table: the call target of each entry, the index of
+    /// each target in it, and the shared static function value
+    /// `[index][0]` of each index that has one.
+    table: List<Int64>,
+    table_ids: Map<Int64, Int64>,
+    function_objects: Map<Int64, Int64>,
 }
 
 /// What building a module came to: its bytes, a reason the program cannot be
@@ -501,11 +508,14 @@ public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 eff
     var count = 1
     if unit.kind == UnitKind.body {
         let callable = ir.callables[unit.callable]
-        count = length(callable.parameters) + if callable.receiver >= 0 { 1 } else { 0 }
+        // A lambda's body takes its environment first.
+        count = length(callable.parameters) + if callable.receiver >= 0 || callable.kind == CallableKind.lambda { 1 } else { 0 }
     }
     var type_index = values_type(inout e, count)
-    if unit.kind == UnitKind.operation {
-        // The receiver, the operation's parameters, then the call's span.
+    if unit.kind == UnitKind.operation || unit.kind == UnitKind.value {
+        // The receiver, the operation's parameters, then the call's span;
+        // a function value's entry has the same type, with the receiver
+        // slot holding a lambda's environment.
         e.dispatches = true
         var parameters: List<Int64> = []
         for _ in 0 .. 1 + length(ir.callables[unit.callable].parameters) { parameters += [i64()] }
@@ -671,36 +681,6 @@ public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects {
     return false
 }
 
-/// Whether this part of the back end compiles values of the concrete type:
-/// every type but a function type, and the distinct and refined types over
-/// one.
-public function supported_type(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
-    let held = underlying(ir, inout e, ty)
-    return !(e.types[held] is signature(_, _, _, _, _, _))
-}
-
-/// What a value of the concrete type is, in the words of the specification,
-/// for a construct that holds one and is not supported yet.
-public function value_kind(ir: Ir, e: inout Emitter, ty: Int64) -> Text effects { pure } {
-    let held = underlying(ir, inout e, ty)
-    return match e.types[held] {
-        tuple(_) => "a tuple"
-        signature(_, _, _, _, _, _) => "a function value"
-        nominal(definition, _) => match ir.definitions[definition].intrinsic {
-            list => "a list"
-            map => "a map"
-            bytes => "bytes"
-            _ => match ir.definitions[definition].kind {
-                record_ => "a record"
-                enum_ => "an enum value"
-                capability_ => "a capability"
-                _ => "a value of " + ir.definitions[definition].name
-            }
-        }
-        _ => "a value of this type"
-    }
-}
-
 /// Whether a value of the concrete type points to a counted object
 /// (`bone_wasm_type_counted`): a Text, a tuple, a function value, or any
 /// named type but a distinct or refined one over a type that is not
@@ -762,6 +742,9 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         type_shapes = [:],
         tag_objects = [:],
         helpers = no_type_helpers(),
+        table = [],
+        table_ids = [:],
+        function_objects = [:],
     }
     // Static data begins with the free-list heads, all empty.
     for _ in 0 .. class_count() { little_endian(inout e.data, 0) }
@@ -880,6 +863,7 @@ public function build_module(ir: Ir) -> Built effects { pure } {
         data_offset = static_base(),
         data = e.data,
         custom = [("bone", section)],
+        table = e.table,
     }
     return Built.module_(encode(built))
 }
