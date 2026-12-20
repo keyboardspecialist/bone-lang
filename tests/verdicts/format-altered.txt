@@ -40,9 +40,24 @@
 791:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__ownership.dropped.bone ok f7c3036171b09c57
 @ compiler__parse_declarations.cut.bone error
-520:31: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
-520:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__parse_declarations.dropped.bone ok 20d9691dade8dfe9
+519:35: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
+519:35: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__parse_declarations.dropped.bone error
+391:9: error[BONE-PARSE-001]: expected ',' between arguments; found if
+391:9: error[BONE-PARSE-001]: expected ',' between arguments; found if
+439:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+459:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+484:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+514:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+566:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+612:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+619:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+633:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+641:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+665:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+712:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+751:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+778:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__parse_expressions.cut.bone error
 631:94: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__parse_expressions.dropped.bone error
@@ -131,29 +146,12 @@
 70:48: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__tests.dropped.bone ok 2ad63fa8dc0c9230
 @ compiler__type_authority.cut.bone error
-224:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
-224:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
-224:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
-224:31: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
-224:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__type_authority.dropped.bone error
-169:39: error[BONE-PARSE-011]: expected an expression; found =>
-170:46: error[BONE-PARSE-011]: expected an expression; found =>
-182:20: error[BONE-PARSE-011]: expected an expression; found =>
-187:22: error[BONE-PARSE-011]: expected an expression; found =>
-188:52: error[BONE-PARSE-011]: expected an expression; found =>
-197:32: error[BONE-PARSE-011]: expected an expression; found =>
-199:42: error[BONE-PARSE-011]: expected an expression; found =>
-207:11: error[BONE-PARSE-011]: expected an expression; found =>
-213:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-237:1: error[BONE-PARSE-011]: expected an expression; found record
-237:23: error[BONE-PARSE-001]: expected ',' between record fields; found :
-237:23: error[BONE-PARSE-011]: expected an expression; found :
-237:52: error[BONE-PARSE-011]: expected an expression; found >
-237:53: error[BONE-PARSE-011]: expected an expression; found ,
-237:59: error[BONE-PARSE-011]: expected an expression; found :
-237:65: error[BONE-PARSE-011]: expected an expression; found ,
-237:72: error[BONE-PARSE-011]: expected an expression; found :
+227:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
+227:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
+227:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
+227:61: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
+227:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__type_authority.dropped.bone ok caaad3d7948c9b83
 @ compiler__type_blocks.cut.bone error
 878:32: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__type_blocks.dropped.bone ok bbde6dc05f4204d7
@@ -240,7 +238,7 @@
 @ compiler__type_survey.dropped.bone ok 699be1f5bce94835
 @ compiler__typecheck.cut.bone error
 832:75: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__typecheck.dropped.bone ok cc426c717ea9e7b8
+@ compiler__typecheck.dropped.bone ok 7fa77a2f22677ff0
 @ compiler__types.cut.bone error
 172:59: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 172:59: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -490,6 +488,21 @@
 @ tests__programs__assign_compound_sub__main.cut.bone error
 10:7: error[BONE-PARSE-003]: expected a declaration; found end of file
 @ tests__programs__assign_compound_sub__main.dropped.bone ok 7a7880af7e6cd89e
+@ tests__programs__authority_assignment__main.cut.bone error
+32:32: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__authority_assignment__main.dropped.bone ok 475ad1720ccc770d
+@ tests__programs__authority_assignment_rejected__inout_capability.cut.bone ok 4fc7e6706007fdb7
+@ tests__programs__authority_assignment_rejected__inout_capability.dropped.bone ok 4fb8c02c040a0bd4
+@ tests__programs__authority_assignment_rejected__joined_sources.cut.bone ok 52ae731fb4b324f8
+@ tests__programs__authority_assignment_rejected__joined_sources.dropped.bone ok 0c6ed767089cc22a
+@ tests__programs__authority_assignment_rejected__nested_field.cut.bone ok 4fc7e6706007fdb7
+@ tests__programs__authority_assignment_rejected__nested_field.dropped.bone ok 4a061a1cb8cb7f94
+@ tests__programs__authority_assignment_rejected__record_local.cut.bone ok 05234097102e9247
+@ tests__programs__authority_assignment_rejected__record_local.dropped.bone ok f436bcbae8a4e929
+@ tests__programs__authority_assignment_rejected__tuple_element.cut.bone ok 434350f244573494
+@ tests__programs__authority_assignment_rejected__tuple_element.dropped.bone ok 1dbefa220b8ada6b
+@ tests__programs__authority_assignment_rejected__tuple_unknown.cut.bone ok f96a01c6df03ea4b
+@ tests__programs__authority_assignment_rejected__tuple_unknown.dropped.bone ok 5e383ee7a5c1b694
 @ tests__programs__authority_rejected__main.cut.bone error
 59:22: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__authority_rejected__main.dropped.bone error
@@ -2124,12 +2137,32 @@
 8:8: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__generic_parameters_rejected__effect_bound.dropped.bone error
 7:5: error[BONE-PARSE-003]: expected a declaration; found identifier
+@ tests__programs__generic_parameters_rejected__implementation_method.cut.bone error
+8:18: error[BONE-PARSE-018]: an implementation method has no type parameters and no effect-row parameter; found <
+9:26: error[BONE-PARSE-001]: expected '}' after block; found end of file
+9:26: error[BONE-PARSE-001]: expected '}' after methods; found end of file
+@ tests__programs__generic_parameters_rejected__implementation_method.dropped.bone error
+8:9: error[BONE-PARSE-001]: expected 'function'; found return
+10:1: error[BONE-PARSE-003]: expected a declaration; found }
+@ tests__programs__generic_parameters_rejected__method_bound.cut.bone error
+8:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
+8:22: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
+8:74: error[BONE-PARSE-001]: expected '}' after methods; found end of file
+@ tests__programs__generic_parameters_rejected__method_bound.dropped.bone error
+8:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__generic_parameters_rejected__operation.cut.bone error
-4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <
+4:18: error[BONE-PARSE-018]: a capability operation has no type parameters and no effect-row parameter; found <
 6:6: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
 @ tests__programs__generic_parameters_rejected__operation.dropped.bone error
-4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <
+4:18: error[BONE-PARSE-018]: a capability operation has no type parameters and no effect-row parameter; found <
 9:1: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
+@ tests__programs__generic_parameters_rejected__operation_effect_parameter.cut.bone error
+4:19: error[BONE-PARSE-018]: a capability operation has no type parameters and no effect-row parameter; found <
+4:28: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
+@ tests__programs__generic_parameters_rejected__operation_effect_parameter.dropped.bone error
+4:19: error[BONE-PARSE-018]: a capability operation has no type parameters and no effect-row parameter; found <
+4:28: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
+7:1: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
 @ tests__programs__generic_parameters_rejected__record_bound.cut.bone error
 7:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
 8:14: error[BONE-PARSE-001]: expected a name; found end of file
@@ -2146,9 +2179,9 @@
 3:11: error[BONE-PARSE-018]: a trait is not generic; found <
 7:1: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__generic_parameters_rejected__trait_method.cut.bone error
-4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <
+4:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
 @ tests__programs__generic_parameters_rejected__trait_method.dropped.bone error
-4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <
+4:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
 7:1: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__generic_parameters_rejected__two_effect_parameters.cut.bone error
 3:34: error[BONE-PARSE-018]: a function takes at most one effect-row parameter; found identifier
@@ -2163,6 +2196,10 @@
 15:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__generic_recursion_rejected__generic.cut.bone ok 116cd2633540b604
 @ tests__programs__generic_recursion_rejected__generic.dropped.bone ok 943f253753148aee
+@ tests__programs__generic_recursion_rejected__mutual.cut.bone error
+14:2: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__generic_recursion_rejected__mutual.dropped.bone error
+11:1: error[BONE-PARSE-003]: expected a declaration; found effects
 @ tests__programs__generic_type_inference__main.cut.bone error
 47:71: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__generic_type_inference__main.dropped.bone ok 60ac6f5430b38bb1
@@ -3522,8 +3559,8 @@
 @ tests__programs__packages_directory__models__display.cut.bone ok 8f4e5976f63916fc
 @ tests__programs__packages_directory__models__display.dropped.bone error
 10:1: error[BONE-PARSE-001]: expected 'function'; found public
-10:23: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <
-10:27: error[BONE-PARSE-018]: trait bounds are supported only on free-function type parameters; found identifier
+10:23: error[BONE-PARSE-018]: an implementation method has no type parameters and no effect-row parameter; found <
+10:27: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
 13:1: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__packages_directory__rules__numbers.cut.bone error
 4:22: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -5618,8 +5655,8 @@
 61:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__trait_implementation_fewer_effects__main.cut.bone ok ab0d8015c0843667
 @ tests__programs__trait_implementation_fewer_effects__main.dropped.bone error
-24:17: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <
-24:21: error[BONE-PARSE-018]: trait bounds are supported only on free-function type parameters; found identifier
+24:17: error[BONE-PARSE-018]: an implementation method has no type parameters and no effect-row parameter; found <
+24:21: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
 33:1: error[BONE-PARSE-001]: expected 'function'; found @
 41:1: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__trait_inout_receiver__main.cut.bone error
@@ -5892,8 +5929,8 @@
 @ tests__programs__value_sharing__main.dropped.bone ok d6d7c4d70c0c8570
 @ tests__programs__value_trait_method_precedence__main.cut.bone ok 7cfb62a9d79a62d2
 @ tests__programs__value_trait_method_precedence__main.dropped.bone error
-23:15: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <
-23:19: error[BONE-PARSE-018]: trait bounds are supported only on free-function type parameters; found identifier
+23:15: error[BONE-PARSE-018]: an implementation method has no type parameters and no effect-row parameter; found <
+23:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
 28:1: error[BONE-PARSE-001]: expected 'function'; found public
 35:1: error[BONE-PARSE-001]: expected 'function'; found @
 41:1: error[BONE-PARSE-001]: expected '}' after methods; found end of file

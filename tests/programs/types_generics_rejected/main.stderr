@@ -26,8 +26,8 @@ types_generics_rejected/main.bone:79:45: error[BONE-TYPE-014]: enum constructor 
 types_generics_rejected/main.bone:95:19: error[BONE-TYPE-005]: function argument type does not match parameter type
 types_generics_rejected/main.bone:142:19: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 types_generics_rejected/main.bone:142:5: error[BONE-TYPE-018]: generic call has an uninferred type argument
-types_generics_rejected/main.bone:50:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported
-types_generics_rejected/main.bone:54:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported
-types_generics_rejected/main.bone:58:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported
-types_generics_rejected/main.bone:98:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported
-types_generics_rejected/main.bone:128:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported
+types_generics_rejected/main.bone:50:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:54:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:58:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:98:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+types_generics_rejected/main.bone:128:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name

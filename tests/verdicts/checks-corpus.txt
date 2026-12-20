@@ -794,142 +794,142 @@
 208:12: BONE-RESOLVE-002: unresolved name
 209:16: BONE-RESOLVE-002: unresolved name
 209:36: BONE-RESOLVE-002: unresolved name
+224:9: BONE-RESOLVE-002: unresolved name
+224:25: BONE-RESOLVE-002: unresolved name
 226:9: BONE-RESOLVE-002: unresolved name
-226:25: BONE-RESOLVE-002: unresolved name
+228:8: BONE-RESOLVE-002: unresolved name
+228:24: BONE-RESOLVE-002: unresolved name
 229:9: BONE-RESOLVE-002: unresolved name
-235:8: BONE-RESOLVE-002: unresolved name
-235:24: BONE-RESOLVE-002: unresolved name
-236:9: BONE-RESOLVE-002: unresolved name
-241:25: BONE-RESOLVE-002: unresolved name
-241:41: BONE-RESOLVE-002: unresolved name
-243:13: BONE-RESOLVE-002: unresolved name
-246:13: BONE-RESOLVE-002: unresolved name
-248:20: BONE-RESOLVE-002: unresolved name
-248:34: BONE-RESOLVE-002: unresolved name
-250:12: BONE-RESOLVE-002: unresolved name
-251:13: BONE-RESOLVE-002: unresolved name
-251:29: BONE-RESOLVE-002: unresolved name
-254:12: BONE-RESOLVE-002: unresolved name
-254:28: BONE-RESOLVE-002: unresolved name
-255:30: BONE-RESOLVE-002: unresolved name
-255:44: BONE-RESOLVE-002: unresolved name
-258:17: BONE-RESOLVE-002: unresolved name
-258:33: BONE-RESOLVE-002: unresolved name
-267:37: BONE-RESOLVE-002: unresolved name
+234:25: BONE-RESOLVE-002: unresolved name
+234:41: BONE-RESOLVE-002: unresolved name
+236:13: BONE-RESOLVE-002: unresolved name
+239:13: BONE-RESOLVE-002: unresolved name
+241:20: BONE-RESOLVE-002: unresolved name
+241:34: BONE-RESOLVE-002: unresolved name
+243:12: BONE-RESOLVE-002: unresolved name
+244:13: BONE-RESOLVE-002: unresolved name
+244:29: BONE-RESOLVE-002: unresolved name
+247:12: BONE-RESOLVE-002: unresolved name
+247:28: BONE-RESOLVE-002: unresolved name
+248:30: BONE-RESOLVE-002: unresolved name
+248:44: BONE-RESOLVE-002: unresolved name
+251:17: BONE-RESOLVE-002: unresolved name
+251:33: BONE-RESOLVE-002: unresolved name
+258:37: BONE-RESOLVE-002: unresolved name
+261:12: BONE-RESOLVE-002: unresolved name
+261:23: BONE-RESOLVE-002: unresolved name
+262:13: BONE-RESOLVE-002: unresolved name
+266:13: BONE-RESOLVE-002: unresolved name
+266:29: BONE-RESOLVE-002: unresolved name
+268:24: BONE-RESOLVE-002: unresolved name
+268:50: BONE-RESOLVE-002: unresolved name
 270:12: BONE-RESOLVE-002: unresolved name
-270:23: BONE-RESOLVE-002: unresolved name
-271:13: BONE-RESOLVE-002: unresolved name
-275:13: BONE-RESOLVE-002: unresolved name
-275:29: BONE-RESOLVE-002: unresolved name
-281:24: BONE-RESOLVE-002: unresolved name
-281:50: BONE-RESOLVE-002: unresolved name
-283:12: BONE-RESOLVE-002: unresolved name
-283:28: BONE-RESOLVE-002: unresolved name
-284:9: BONE-RESOLVE-002: unresolved name
-284:23: BONE-RESOLVE-002: unresolved name
-285:12: BONE-RESOLVE-002: unresolved name
-285:28: BONE-RESOLVE-002: unresolved name
-294:11: BONE-RESOLVE-002: unresolved name
-294:22: BONE-RESOLVE-002: unresolved name
-295:17: BONE-RESOLVE-002: unresolved name
-296:17: BONE-RESOLVE-002: unresolved name
-298:24: BONE-RESOLVE-002: unresolved name
-301:24: BONE-RESOLVE-002: unresolved name
-304:9: BONE-RESOLVE-002: unresolved name
-319:19: BONE-RESOLVE-002: unresolved name
-319:33: BONE-RESOLVE-002: unresolved name
-321:40: BONE-RESOLVE-002: unresolved name
-321:51: BONE-RESOLVE-002: unresolved name
-322:17: BONE-RESOLVE-002: unresolved name
-323:17: BONE-RESOLVE-002: unresolved name
-325:24: BONE-RESOLVE-002: unresolved name
-329:21: BONE-RESOLVE-002: unresolved name
-329:38: BONE-RESOLVE-002: unresolved name
-338:26: BONE-RESOLVE-002: unresolved name
-338:40: BONE-RESOLVE-002: unresolved name
-339:16: BONE-RESOLVE-002: unresolved name
-339:24: BONE-RESOLVE-002: unresolved name
-339:38: BONE-RESOLVE-002: unresolved name
+270:28: BONE-RESOLVE-002: unresolved name
+271:9: BONE-RESOLVE-002: unresolved name
+271:23: BONE-RESOLVE-002: unresolved name
+272:12: BONE-RESOLVE-002: unresolved name
+272:28: BONE-RESOLVE-002: unresolved name
+281:11: BONE-RESOLVE-002: unresolved name
+281:22: BONE-RESOLVE-002: unresolved name
+282:17: BONE-RESOLVE-002: unresolved name
+283:17: BONE-RESOLVE-002: unresolved name
+285:24: BONE-RESOLVE-002: unresolved name
+288:24: BONE-RESOLVE-002: unresolved name
+291:9: BONE-RESOLVE-002: unresolved name
+306:19: BONE-RESOLVE-002: unresolved name
+306:33: BONE-RESOLVE-002: unresolved name
+308:40: BONE-RESOLVE-002: unresolved name
+308:51: BONE-RESOLVE-002: unresolved name
+309:17: BONE-RESOLVE-002: unresolved name
+310:17: BONE-RESOLVE-002: unresolved name
+312:24: BONE-RESOLVE-002: unresolved name
+316:21: BONE-RESOLVE-002: unresolved name
+316:38: BONE-RESOLVE-002: unresolved name
+325:26: BONE-RESOLVE-002: unresolved name
+325:40: BONE-RESOLVE-002: unresolved name
+326:16: BONE-RESOLVE-002: unresolved name
+326:24: BONE-RESOLVE-002: unresolved name
+326:38: BONE-RESOLVE-002: unresolved name
+339:5: BONE-RESOLVE-002: unresolved name
+339:19: BONE-RESOLVE-002: unresolved name
+340:22: BONE-RESOLVE-002: unresolved name
 341:5: BONE-RESOLVE-002: unresolved name
 341:19: BONE-RESOLVE-002: unresolved name
-342:22: BONE-RESOLVE-002: unresolved name
-343:5: BONE-RESOLVE-002: unresolved name
-343:19: BONE-RESOLVE-002: unresolved name
-344:18: BONE-RESOLVE-002: unresolved name
-351:28: BONE-RESOLVE-002: unresolved name
-352:12: BONE-RESOLVE-002: unresolved name
-353:13: BONE-RESOLVE-002: unresolved name
-354:35: BONE-RESOLVE-002: unresolved name
-354:51: BONE-RESOLVE-002: unresolved name
-356:17: BONE-RESOLVE-002: unresolved name
-356:33: BONE-RESOLVE-002: unresolved name
-362:17: BONE-RESOLVE-002: unresolved name
-362:33: BONE-RESOLVE-002: unresolved name
-368:17: BONE-RESOLVE-002: unresolved name
-368:33: BONE-RESOLVE-002: unresolved name
-373:25: BONE-RESOLVE-002: unresolved name
-373:42: BONE-RESOLVE-002: unresolved name
-373:83: BONE-RESOLVE-002: unresolved name
-374:17: BONE-RESOLVE-002: unresolved name
-386:9: BONE-RESOLVE-002: unresolved name
-388:13: BONE-RESOLVE-002: unresolved name
-388:29: BONE-RESOLVE-002: unresolved name
-394:35: BONE-RESOLVE-002: unresolved name
-394:51: BONE-RESOLVE-002: unresolved name
-398:27: BONE-RESOLVE-002: unresolved name
-399:25: BONE-RESOLVE-002: unresolved name
-399:43: BONE-RESOLVE-002: unresolved name
-399:84: BONE-RESOLVE-002: unresolved name
-402:13: BONE-RESOLVE-002: unresolved name
-402:29: BONE-RESOLVE-002: unresolved name
-409:13: BONE-RESOLVE-002: unresolved name
-409:29: BONE-RESOLVE-002: unresolved name
-416:8: BONE-RESOLVE-002: unresolved name
-416:19: BONE-RESOLVE-002: unresolved name
-417:28: BONE-RESOLVE-002: unresolved name
-421:9: BONE-RESOLVE-002: unresolved name
-427:9: BONE-RESOLVE-002: unresolved name
-427:25: BONE-RESOLVE-002: unresolved name
-429:12: BONE-RESOLVE-002: unresolved name
-430:16: BONE-RESOLVE-002: unresolved name
-430:59: BONE-RESOLVE-002: unresolved name
-443:17: BONE-RESOLVE-002: unresolved name
-443:33: BONE-RESOLVE-002: unresolved name
-444:12: BONE-RESOLVE-002: unresolved name
-445:12: BONE-RESOLVE-002: unresolved name
-446:18: BONE-RESOLVE-002: unresolved name
-447:22: BONE-RESOLVE-002: unresolved name
-447:38: BONE-RESOLVE-002: unresolved name
-448:12: BONE-RESOLVE-002: unresolved name
-448:28: BONE-RESOLVE-002: unresolved name
-450:17: BONE-RESOLVE-002: unresolved name
-450:51: BONE-RESOLVE-002: unresolved name
-450:72: BONE-RESOLVE-002: unresolved name
-452:13: BONE-RESOLVE-002: unresolved name
-454:9: BONE-RESOLVE-002: unresolved name
-454:25: BONE-RESOLVE-002: unresolved name
-469:9: BONE-RESOLVE-002: unresolved name
-469:25: BONE-RESOLVE-002: unresolved name
-475:13: BONE-RESOLVE-002: unresolved name
-475:29: BONE-RESOLVE-002: unresolved name
-479:5: BONE-RESOLVE-002: unresolved name
-479:21: BONE-RESOLVE-002: unresolved name
-488:17: BONE-RESOLVE-002: unresolved name
-493:26: BONE-RESOLVE-002: unresolved name
-494:23: BONE-RESOLVE-002: unresolved name
-495:34: BONE-RESOLVE-002: unresolved name
-495:68: BONE-RESOLVE-002: unresolved name
-496:55: BONE-RESOLVE-002: unresolved name
-498:44: BONE-RESOLVE-002: unresolved name
-511:36: BONE-RESOLVE-002: unresolved name
-512:13: BONE-RESOLVE-002: unresolved name
-518:5: BONE-RESOLVE-002: unresolved name
-518:19: BONE-RESOLVE-002: unresolved name
+342:18: BONE-RESOLVE-002: unresolved name
+349:28: BONE-RESOLVE-002: unresolved name
+350:12: BONE-RESOLVE-002: unresolved name
+351:13: BONE-RESOLVE-002: unresolved name
+352:35: BONE-RESOLVE-002: unresolved name
+352:51: BONE-RESOLVE-002: unresolved name
+354:17: BONE-RESOLVE-002: unresolved name
+354:33: BONE-RESOLVE-002: unresolved name
+360:17: BONE-RESOLVE-002: unresolved name
+360:33: BONE-RESOLVE-002: unresolved name
+366:17: BONE-RESOLVE-002: unresolved name
+366:33: BONE-RESOLVE-002: unresolved name
+371:25: BONE-RESOLVE-002: unresolved name
+371:42: BONE-RESOLVE-002: unresolved name
+371:83: BONE-RESOLVE-002: unresolved name
+372:17: BONE-RESOLVE-002: unresolved name
+384:9: BONE-RESOLVE-002: unresolved name
+386:13: BONE-RESOLVE-002: unresolved name
+386:29: BONE-RESOLVE-002: unresolved name
+392:35: BONE-RESOLVE-002: unresolved name
+392:51: BONE-RESOLVE-002: unresolved name
+396:27: BONE-RESOLVE-002: unresolved name
+397:25: BONE-RESOLVE-002: unresolved name
+397:43: BONE-RESOLVE-002: unresolved name
+397:84: BONE-RESOLVE-002: unresolved name
+400:13: BONE-RESOLVE-002: unresolved name
+400:29: BONE-RESOLVE-002: unresolved name
+407:13: BONE-RESOLVE-002: unresolved name
+407:29: BONE-RESOLVE-002: unresolved name
+414:8: BONE-RESOLVE-002: unresolved name
+414:19: BONE-RESOLVE-002: unresolved name
+415:28: BONE-RESOLVE-002: unresolved name
+419:9: BONE-RESOLVE-002: unresolved name
+425:9: BONE-RESOLVE-002: unresolved name
+425:25: BONE-RESOLVE-002: unresolved name
+427:12: BONE-RESOLVE-002: unresolved name
+428:16: BONE-RESOLVE-002: unresolved name
+428:59: BONE-RESOLVE-002: unresolved name
+441:17: BONE-RESOLVE-002: unresolved name
+441:33: BONE-RESOLVE-002: unresolved name
+442:12: BONE-RESOLVE-002: unresolved name
+443:12: BONE-RESOLVE-002: unresolved name
+444:18: BONE-RESOLVE-002: unresolved name
+445:22: BONE-RESOLVE-002: unresolved name
+445:38: BONE-RESOLVE-002: unresolved name
+446:12: BONE-RESOLVE-002: unresolved name
+446:28: BONE-RESOLVE-002: unresolved name
+448:17: BONE-RESOLVE-002: unresolved name
+448:51: BONE-RESOLVE-002: unresolved name
+448:72: BONE-RESOLVE-002: unresolved name
+450:13: BONE-RESOLVE-002: unresolved name
+452:9: BONE-RESOLVE-002: unresolved name
+452:25: BONE-RESOLVE-002: unresolved name
+467:9: BONE-RESOLVE-002: unresolved name
+467:25: BONE-RESOLVE-002: unresolved name
+473:13: BONE-RESOLVE-002: unresolved name
+473:29: BONE-RESOLVE-002: unresolved name
+477:5: BONE-RESOLVE-002: unresolved name
+477:21: BONE-RESOLVE-002: unresolved name
+486:17: BONE-RESOLVE-002: unresolved name
+491:26: BONE-RESOLVE-002: unresolved name
+492:23: BONE-RESOLVE-002: unresolved name
+493:34: BONE-RESOLVE-002: unresolved name
+493:68: BONE-RESOLVE-002: unresolved name
+494:55: BONE-RESOLVE-002: unresolved name
+496:44: BONE-RESOLVE-002: unresolved name
+509:36: BONE-RESOLVE-002: unresolved name
+510:13: BONE-RESOLVE-002: unresolved name
+516:5: BONE-RESOLVE-002: unresolved name
+516:19: BONE-RESOLVE-002: unresolved name
+519:14: BONE-RESOLVE-002: unresolved name
+520:14: BONE-RESOLVE-002: unresolved name
 521:14: BONE-RESOLVE-002: unresolved name
-522:14: BONE-RESOLVE-002: unresolved name
-523:14: BONE-RESOLVE-002: unresolved name
-527:13: BONE-RESOLVE-002: unresolved name
-528:12: BONE-RESOLVE-002: unresolved name
+525:13: BONE-RESOLVE-002: unresolved name
+526:12: BONE-RESOLVE-002: unresolved name
 @ compiler/parse_expressions.bone errors limited
 43:13: BONE-RESOLVE-002: unresolved name
 46:21: BONE-RESOLVE-002: unresolved name
@@ -1978,37 +1978,38 @@
 128:63: BONE-RESOLVE-002: unresolved name
 146:39: BONE-RESOLVE-002: unresolved name
 148:41: BONE-RESOLVE-002: unresolved name
-153:51: BONE-RESOLVE-002: unresolved name
-161:28: BONE-RESOLVE-002: unresolved name
-162:16: BONE-RESOLVE-002: unresolved name
-173:46: BONE-RESOLVE-002: unresolved name
-174:16: BONE-RESOLVE-002: unresolved name
-174:45: BONE-RESOLVE-002: unresolved name
-175:16: BONE-RESOLVE-002: unresolved name
-180:30: BONE-RESOLVE-002: unresolved name
-180:40: BONE-RESOLVE-002: unresolved name
-193:55: BONE-RESOLVE-002: unresolved name
-201:101: BONE-RESOLVE-002: unresolved name
-215:22: BONE-RESOLVE-002: unresolved name
-216:11: BONE-RESOLVE-002: unresolved name
-219:34: BONE-RESOLVE-002: unresolved name
-223:84: BONE-RESOLVE-002: unresolved name
-229:34: BONE-RESOLVE-002: unresolved name
-242:14: BONE-RESOLVE-002: unresolved name
-243:14: BONE-RESOLVE-002: unresolved name
-253:55: BONE-RESOLVE-002: unresolved name
-270:29: BONE-RESOLVE-002: unresolved name
-273:29: BONE-RESOLVE-002: unresolved name
-284:21: BONE-RESOLVE-002: unresolved name
-293:72: BONE-RESOLVE-002: unresolved name
-303:12: BONE-RESOLVE-002: unresolved name
-312:22: BONE-RESOLVE-002: unresolved name
-313:21: BONE-RESOLVE-002: unresolved name
-317:13: BONE-RESOLVE-002: unresolved name
-320:9: BONE-RESOLVE-002: unresolved name
-323:9: BONE-RESOLVE-002: unresolved name
-331:21: BONE-RESOLVE-002: unresolved name
-333:9: BONE-RESOLVE-002: unresolved name
+153:35: BONE-RESOLVE-002: unresolved name
+157:59: BONE-RESOLVE-002: unresolved name
+166:28: BONE-RESOLVE-002: unresolved name
+167:16: BONE-RESOLVE-002: unresolved name
+178:46: BONE-RESOLVE-002: unresolved name
+179:16: BONE-RESOLVE-002: unresolved name
+179:45: BONE-RESOLVE-002: unresolved name
+180:16: BONE-RESOLVE-002: unresolved name
+185:30: BONE-RESOLVE-002: unresolved name
+185:40: BONE-RESOLVE-002: unresolved name
+198:55: BONE-RESOLVE-002: unresolved name
+206:101: BONE-RESOLVE-002: unresolved name
+220:22: BONE-RESOLVE-002: unresolved name
+221:11: BONE-RESOLVE-002: unresolved name
+224:34: BONE-RESOLVE-002: unresolved name
+228:84: BONE-RESOLVE-002: unresolved name
+234:34: BONE-RESOLVE-002: unresolved name
+247:14: BONE-RESOLVE-002: unresolved name
+248:14: BONE-RESOLVE-002: unresolved name
+258:55: BONE-RESOLVE-002: unresolved name
+275:29: BONE-RESOLVE-002: unresolved name
+278:29: BONE-RESOLVE-002: unresolved name
+289:21: BONE-RESOLVE-002: unresolved name
+298:72: BONE-RESOLVE-002: unresolved name
+308:12: BONE-RESOLVE-002: unresolved name
+317:22: BONE-RESOLVE-002: unresolved name
+318:21: BONE-RESOLVE-002: unresolved name
+322:13: BONE-RESOLVE-002: unresolved name
+325:9: BONE-RESOLVE-002: unresolved name
+328:9: BONE-RESOLVE-002: unresolved name
+336:21: BONE-RESOLVE-002: unresolved name
+338:9: BONE-RESOLVE-002: unresolved name
 @ compiler/type_blocks.bone errors limited
 38:18: BONE-RESOLVE-002: unresolved name
 50:32: BONE-RESOLVE-002: unresolved name
@@ -5924,15 +5925,90 @@ positive.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry func
 @ tests/programs/assign_compound_rem/main.bone ok
 @ tests/programs/assign_compound_sub ok
 @ tests/programs/assign_compound_sub/main.bone ok
+@ tests/programs/authority_assignment ok
+@ tests/programs/authority_assignment/main.bone ok
+@ tests/programs/authority_assignment_rejected errors
+joined_sources.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
+joined_sources.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+joined_sources.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
+joined_sources.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+joined_sources.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
+joined_sources.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+joined_sources.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
+joined_sources.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+joined_sources.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
+joined_sources.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+joined_sources.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
+joined_sources.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+nested_field.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
+nested_field.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+nested_field.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
+nested_field.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+nested_field.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
+nested_field.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+nested_field.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
+nested_field.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+nested_field.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
+nested_field.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+nested_field.bone:18:10: BONE-RESOLVE-001: duplicate declaration in module
+nested_field.bone:18:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+record_local.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
+record_local.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+record_local.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
+record_local.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+record_local.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
+record_local.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+record_local.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
+record_local.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+record_local.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
+record_local.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+record_local.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
+record_local.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_element.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
+tuple_element.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_element.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
+tuple_element.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_element.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
+tuple_element.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_element.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
+tuple_element.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_element.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
+tuple_element.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_element.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
+tuple_element.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_unknown.bone:3:12: BONE-RESOLVE-001: duplicate declaration in module
+tuple_unknown.bone:3:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_unknown.bone:5:12: BONE-RESOLVE-001: duplicate declaration in module
+tuple_unknown.bone:5:12: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_unknown.bone:11:8: BONE-RESOLVE-001: duplicate declaration in module
+tuple_unknown.bone:11:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_unknown.bone:13:8: BONE-RESOLVE-001: duplicate declaration in module
+tuple_unknown.bone:13:8: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_unknown.bone:16:10: BONE-RESOLVE-001: duplicate declaration in module
+tuple_unknown.bone:16:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
+tuple_unknown.bone:22:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+@ tests/programs/authority_assignment_rejected/inout_capability.bone errors
+16:81: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
+@ tests/programs/authority_assignment_rejected/joined_sources.bone errors
+18:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
+@ tests/programs/authority_assignment_rejected/nested_field.bone errors
+16:63: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+@ tests/programs/authority_assignment_rejected/record_local.bone errors
+18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+@ tests/programs/authority_assignment_rejected/tuple_element.bone errors
+18:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+@ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
+18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 @ tests/programs/authority_rejected errors
 main.bone:41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 main.bone:43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
 main.bone:47:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
 main.bone:56:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
 main.bone:63:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
-main.bone:70:64: BONE-AUTHORITY-001: whole assignment cannot replace untracked nested authority
-main.bone:72:70: BONE-AUTHORITY-001: projected assignment of authority-bearing values is unsupported
-main.bone:76:5: BONE-AUTHORITY-001: assignment changes the mutable local's authority provenance
+main.bone:70:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+main.bone:72:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+main.bone:76:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
 main.bone:80:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
 main.bone:86:90: BONE-TYPE-015: derived capability source has no known root authority
 main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
@@ -5944,9 +6020,9 @@ main.bone:83:17: BONE-TYPE-015: capability operation has no known receiver autho
 47:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
 56:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
 63:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
-70:64: BONE-AUTHORITY-001: whole assignment cannot replace untracked nested authority
-72:70: BONE-AUTHORITY-001: projected assignment of authority-bearing values is unsupported
-76:5: BONE-AUTHORITY-001: assignment changes the mutable local's authority provenance
+70:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+72:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+76:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
 80:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
 86:90: BONE-TYPE-015: derived capability source has no known root authority
 20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
@@ -7672,11 +7748,16 @@ main.bone:25:23: BONE-TYPE-016: cannot infer the type arguments of this generic 
 capability.bone:3:17: BONE-PARSE-018: a capability is not generic; found <
 default.bone:3:14: BONE-PARSE-018: a generic parameter has no default; found =
 effect_bound.bone:7:25: BONE-PARSE-018: an effect-row parameter has no trait bound; found identifier
-operation.bone:4:18: BONE-PARSE-018: generic parameters are unsupported on this declaration; found <
+implementation_method.bone:8:18: BONE-PARSE-018: an implementation method has no type parameters and no effect-row parameter; found <
+method_bound.bone:8:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
+method_bound.bone:8:22: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
+operation.bone:4:18: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
+operation_effect_parameter.bone:4:19: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
+operation_effect_parameter.bone:4:28: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
 record_bound.bone:7:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 record_effect_parameter.bone:3:20: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
 trait.bone:3:11: BONE-PARSE-018: a trait is not generic; found <
-trait_method.bone:4:18: BONE-PARSE-018: generic parameters are unsupported on this declaration; found <
+trait_method.bone:4:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
 two_effect_parameters.bone:3:34: BONE-PARSE-018: a function takes at most one effect-row parameter; found identifier
 @ tests/programs/generic_parameters_rejected/capability.bone errors
 3:17: BONE-PARSE-018: a capability is not generic; found <
@@ -7684,8 +7765,16 @@ two_effect_parameters.bone:3:34: BONE-PARSE-018: a function takes at most one ef
 3:14: BONE-PARSE-018: a generic parameter has no default; found =
 @ tests/programs/generic_parameters_rejected/effect_bound.bone errors
 7:25: BONE-PARSE-018: an effect-row parameter has no trait bound; found identifier
+@ tests/programs/generic_parameters_rejected/implementation_method.bone errors
+8:18: BONE-PARSE-018: an implementation method has no type parameters and no effect-row parameter; found <
+@ tests/programs/generic_parameters_rejected/method_bound.bone errors
+8:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
+8:22: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 @ tests/programs/generic_parameters_rejected/operation.bone errors
-4:18: BONE-PARSE-018: generic parameters are unsupported on this declaration; found <
+4:18: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
+@ tests/programs/generic_parameters_rejected/operation_effect_parameter.bone errors
+4:19: BONE-PARSE-018: a capability operation has no type parameters and no effect-row parameter; found <
+4:28: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
 @ tests/programs/generic_parameters_rejected/record_bound.bone errors
 7:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
 @ tests/programs/generic_parameters_rejected/record_effect_parameter.bone errors
@@ -7693,16 +7782,23 @@ two_effect_parameters.bone:3:34: BONE-PARSE-018: a function takes at most one ef
 @ tests/programs/generic_parameters_rejected/trait.bone errors
 3:11: BONE-PARSE-018: a trait is not generic; found <
 @ tests/programs/generic_parameters_rejected/trait_method.bone errors
-4:18: BONE-PARSE-018: generic parameters are unsupported on this declaration; found <
+4:18: BONE-PARSE-018: a trait method has no type parameters and no effect-row parameter; found <
 @ tests/programs/generic_parameters_rejected/two_effect_parameters.bone errors
 3:34: BONE-PARSE-018: a function takes at most one effect-row parameter; found identifier
 @ tests/programs/generic_recursion_rejected errors
 generic.bone:11:10: BONE-RESOLVE-001: duplicate declaration in module
 generic.bone:11:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+mutual.bone:3:10: BONE-RESOLVE-001: duplicate declaration in module
+mutual.bone:3:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+mutual.bone:18:10: BONE-RESOLVE-001: duplicate declaration in module
+mutual.bone:18:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 @ tests/programs/generic_recursion_rejected/effect_polymorphic.bone errors
-3:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
+3:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 @ tests/programs/generic_recursion_rejected/generic.bone errors
-3:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
+3:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+@ tests/programs/generic_recursion_rejected/mutual.bone errors
+3:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+11:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 @ tests/programs/generic_type_inference ok
 @ tests/programs/generic_type_inference/main.bone ok
 @ tests/programs/generic_types ok
@@ -10765,9 +10861,9 @@ main.bone:55:12: BONE-TYPE-015: derived capability construction requires exactly
 main.bone:60:23: BONE-TYPE-015: capability has no operation with this name
 main.bone:64:5: BONE-TYPE-004: return type mismatch: expected nominal type, found nominal type
 main.bone:69:39: BONE-TYPE-015: derived capability source has the wrong capability type
-main.bone:83:5: BONE-AUTHORITY-001: whole assignment cannot replace untracked nested authority
-main.bone:94:5: BONE-AUTHORITY-001: whole assignment cannot replace untracked nested authority
-main.bone:100:5: BONE-AUTHORITY-001: projected assignment of authority-bearing values is unsupported
+main.bone:83:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+main.bone:94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+main.bone:100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 main.bone:105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
 main.bone:110:16: BONE-TYPE-015: capability has no operation with this name
 main.bone:110:5: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
@@ -10788,9 +10884,9 @@ main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with
 60:23: BONE-TYPE-015: capability has no operation with this name
 64:5: BONE-TYPE-004: return type mismatch: expected nominal type, found nominal type
 69:39: BONE-TYPE-015: derived capability source has the wrong capability type
-83:5: BONE-AUTHORITY-001: whole assignment cannot replace untracked nested authority
-94:5: BONE-AUTHORITY-001: whole assignment cannot replace untracked nested authority
-100:5: BONE-AUTHORITY-001: projected assignment of authority-bearing values is unsupported
+83:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
 110:16: BONE-TYPE-015: capability has no operation with this name
 110:5: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
@@ -10987,11 +11083,11 @@ representation_safety.bone:23:50: BONE-TYPE-032: a type argument must be data, b
 representation_safety.bone:26:52: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
 representation_safety.bone:27:22: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
 representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
-main.bone:50:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-main.bone:54:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-main.bone:58:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-main.bone:98:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-main.bone:128:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
+main.bone:50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:58:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:98:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 @ tests/programs/types_generics_rejected/data_arguments.bone errors
 33:15: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 38:16: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
@@ -11028,11 +11124,11 @@ main.bone:128:10: BONE-TYPE-019: recursive generic or effect-polymorphic functio
 95:19: BONE-TYPE-005: function argument type does not match parameter type
 142:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 142:5: BONE-TYPE-018: generic call has an uninferred type argument
-50:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-54:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-58:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-98:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
-128:10: BONE-TYPE-019: recursive generic or effect-polymorphic function calls are unsupported
+50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+58:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+98:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 @ tests/programs/types_generics_rejected/representation_safety.bone errors
 18:26: BONE-TYPE-024: type representations cannot contain capabilities
 22:55: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
