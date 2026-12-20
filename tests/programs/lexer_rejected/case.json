@@ -37,6 +37,13 @@
       "program": "raw_unterminated.bone",
       "status": 1,
       "stdout": ""
+    },
+    {
+      "name": "utf8",
+      "command": "check",
+      "program": "utf8.bone",
+      "status": 1,
+      "stdout": ""
     }
   ]
 }
