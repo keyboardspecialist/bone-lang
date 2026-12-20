@@ -551,20 +551,22 @@ public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) ->
     return unit_function(ir, inout e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] })
 }
 
-/// The check of a refined type's predicate: (value) -> 0 when every line of
-/// the predicate holds, else one more than the position of the first that
-/// does not.
-public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64) -> Int64 effects { pure } {
+/// The check of a refined type's predicate, for the concrete type
+/// arguments of the instance (none when the type is not generic): (value)
+/// -> 0 when every line of the predicate holds, else one more than the
+/// position of the first that does not.
+public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure } {
     e.checks_refinements = true
-    return unit_function(ir, inout e, Unit { kind = UnitKind.refinement, callable = definition, arguments = [], evidence = [] })
+    return unit_function(ir, inout e, Unit { kind = UnitKind.refinement, callable = definition, arguments, evidence = [] })
 }
 
-/// The raising of a refined type's errors: (value, line) makes the error
-/// that line `line` of the predicate names, counted from 1, the pending
-/// failure, for that value; it returns 0.
-public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64) -> Int64 effects { pure } {
+/// The raising of a refined type's errors, for the concrete type arguments
+/// of the instance: (value, line) makes the error that line `line` of the
+/// predicate names, counted from 1, the pending failure, for that value; it
+/// returns 0.
+public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure } {
     e.checks_refinements = true
-    return unit_function(ir, inout e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments = [], evidence = [] })
+    return unit_function(ir, inout e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments, evidence = [] })
 }
 
 // Concrete types.
