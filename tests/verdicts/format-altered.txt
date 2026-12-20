@@ -249,11 +249,8 @@
 @ compiler__type_effects.dropped.bone error
 599:5: error[BONE-PARSE-003]: expected a declaration; found if
 @ compiler__type_expressions.cut.bone error
-932:121: error[BONE-PARSE-001]: expected '}' after block; found end of file
-932:121: error[BONE-PARSE-012]: an expression-valued 'if' requires an 'else' branch; found end of file
-932:121: error[BONE-PARSE-001]: expected '}' after block; found end of file
-932:121: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__type_expressions.dropped.bone ok 71ddabdfa8b29ba7
+936:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__type_expressions.dropped.bone ok a0ea665c47ebf6ac
 @ compiler__type_patterns.cut.bone error
 373:50: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 373:50: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
@@ -5992,6 +5989,21 @@
 @ tests__programs__variant_test__main.cut.bone error
 58:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__variant_test__main.dropped.bone ok 40468072b4563b0c
+@ tests__programs__variant_value_rejected__generic.cut.bone error
+12:51: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__variant_value_rejected__generic.dropped.bone ok 9f6a80222726ef8d
+@ tests__programs__variant_value_rejected__plain.cut.bone error
+12:7: error[BONE-PARSE-003]: expected a declaration; found end of file
+@ tests__programs__variant_value_rejected__plain.dropped.bone error
+11:1: error[BONE-PARSE-011]: expected an expression; found @
+12:1: error[BONE-PARSE-011]: expected an expression; found public
+12:17: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+18:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__variant_value_rejected__wrapped.cut.bone error
+16:30: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
+16:30: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ tests__programs__variant_value_rejected__wrapped.dropped.bone error
+13:5: error[BONE-PARSE-003]: expected a declaration; found let
 @ tests__programs__wildcard_names_rejected__let_underscore_is_not_a_value.cut.bone error
 5:14: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__wildcard_names_rejected__let_underscore_is_not_a_value.dropped.bone ok 71e927585811e632

@@ -462,9 +462,8 @@ static void test_generic_variant_constructor_identity(void) {
         "module generic_variants\n"
         "enum Choice<T> { some(value: T), }\n"
         "function integer() -> Choice<Int64> {\n"
-        "    let first = Choice<Int64>.some\n"
-        "    let second = Choice<Int64>.some\n"
-        "    return first(value = 1)\n"
+        "    let first = Choice<Int64>.some(value = 1)\n"
+        "    return Choice<Int64>.some(value = 2)\n"
         "}\n"
         "function text() -> Choice<Text> { return Choice<Text>.some(value = \"x\") }\n";
     TestCompilation compilation;
@@ -501,6 +500,17 @@ static void test_generic_variant_constructor_identity(void) {
         CHECK(saw_int);
         CHECK(saw_text);
     }
+    free_compilation(&compilation);
+    /* A variant with a payload is not a value: it can only be called. */
+    static const char value[] =
+        "module variant_values\n"
+        "enum Choice<T> { some(value: T), }\n"
+        "function integer() -> Choice<Int64> {\n"
+        "    let build = Choice<Int64>.some\n"
+        "    return build(value = 1)\n"
+        "}\n";
+    CHECK(compile_source(&compilation, value));
+    CHECK(has_diagnostic(&compilation, "BONE-TYPE-020"));
     free_compilation(&compilation);
 }
 

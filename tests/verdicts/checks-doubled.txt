@@ -62,8 +62,8 @@ type_contracts.bone:649:10: BONE-RESOLVE-001: duplicate declaration in module
 type_contracts.bone:649:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 type_effects.bone:1179:10: BONE-RESOLVE-001: duplicate declaration in module
 type_effects.bone:1179:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
-type_expressions.bone:1400:10: BONE-RESOLVE-001: duplicate declaration in module
-type_expressions.bone:1400:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+type_expressions.bone:1406:10: BONE-RESOLVE-001: duplicate declaration in module
+type_expressions.bone:1406:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 type_patterns.bone:561:10: BONE-RESOLVE-001: duplicate declaration in module
 type_patterns.bone:561:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 type_rules.bone:1080:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -155,12 +155,12 @@ type_boundaries.bone:496:75: BONE-RESOLVE-002: unresolved name
 type_boundaries.bone:510:81: BONE-RESOLVE-002: unresolved name
 type_effects.bone:141:16: BONE-RESOLVE-002: unresolved name
 type_effects.bone:159:110: BONE-RESOLVE-002: unresolved name
-type_expressions.bone:983:20: BONE-RESOLVE-002: unresolved name
-type_expressions.bone:999:24: BONE-RESOLVE-002: unresolved name
-type_expressions.bone:1306:12: BONE-RESOLVE-002: unresolved name
-type_expressions.bone:1306:31: BONE-RESOLVE-002: unresolved name
-type_expressions.bone:1340:31: BONE-RESOLVE-002: unresolved name
-type_expressions.bone:1429:31: BONE-RESOLVE-002: unresolved name
+type_expressions.bone:989:20: BONE-RESOLVE-002: unresolved name
+type_expressions.bone:1005:24: BONE-RESOLVE-002: unresolved name
+type_expressions.bone:1312:12: BONE-RESOLVE-002: unresolved name
+type_expressions.bone:1312:31: BONE-RESOLVE-002: unresolved name
+type_expressions.bone:1346:31: BONE-RESOLVE-002: unresolved name
+type_expressions.bone:1435:31: BONE-RESOLVE-002: unresolved name
 type_rules.bone:15:16: BONE-RESOLVE-002: unresolved name
 type_rules.bone:63:56: BONE-RESOLVE-002: unresolved name
 type_rules.bone:106:33: BONE-RESOLVE-002: unresolved name
@@ -3013,8 +3013,8 @@ wasm_emit.bone:928:26: BONE-RESOLVE-002: unresolved name
 1222:42: BONE-RESOLVE-002: unresolved name
 1226:27: BONE-RESOLVE-002: unresolved name
 @ compiler/type_expressions.bone errors limited
-1400:10: BONE-RESOLVE-001: duplicate declaration in module
-1400:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+1406:10: BONE-RESOLVE-001: duplicate declaration in module
+1406:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 25:47: BONE-RESOLVE-002: unresolved name
 39:18: BONE-RESOLVE-002: unresolved name
 39:42: BONE-RESOLVE-002: unresolved name
@@ -3220,55 +3220,55 @@ wasm_emit.bone:928:26: BONE-RESOLVE-002: unresolved name
 887:20: BONE-RESOLVE-002: unresolved name
 889:19: BONE-RESOLVE-002: unresolved name
 889:30: BONE-RESOLVE-002: unresolved name
-890:20: BONE-RESOLVE-002: unresolved name
-892:34: BONE-RESOLVE-002: unresolved name
-893:35: BONE-RESOLVE-002: unresolved name
-894:22: BONE-RESOLVE-002: unresolved name
-894:78: BONE-RESOLVE-002: unresolved name
-895:29: BONE-RESOLVE-002: unresolved name
-901:12: BONE-RESOLVE-002: unresolved name
-901:41: BONE-RESOLVE-002: unresolved name
-902:26: BONE-RESOLVE-002: unresolved name
-902:57: BONE-RESOLVE-002: unresolved name
-904:17: BONE-RESOLVE-002: unresolved name
-905:24: BONE-RESOLVE-002: unresolved name
-907:20: BONE-RESOLVE-002: unresolved name
-910:41: BONE-RESOLVE-002: unresolved name
-911:49: BONE-RESOLVE-002: unresolved name
-912:41: BONE-RESOLVE-002: unresolved name
-912:67: BONE-RESOLVE-002: unresolved name
-912:92: BONE-RESOLVE-002: unresolved name
-914:16: BONE-RESOLVE-002: unresolved name
-917:9: BONE-RESOLVE-002: unresolved name
-917:25: BONE-RESOLVE-002: unresolved name
-918:16: BONE-RESOLVE-002: unresolved name
-920:12: BONE-RESOLVE-002: unresolved name
-932:70: BONE-RESOLVE-002: unresolved name
-939:16: BONE-RESOLVE-002: unresolved name
-939:39: BONE-RESOLVE-002: unresolved name
-940:21: BONE-RESOLVE-002: unresolved name
-940:57: BONE-RESOLVE-002: unresolved name
-941:21: BONE-RESOLVE-002: unresolved name
-941:37: BONE-RESOLVE-002: unresolved name
-943:26: BONE-RESOLVE-002: unresolved name
-946:32: BONE-RESOLVE-002: unresolved name
-950:24: BONE-RESOLVE-002: unresolved name
-951:8: BONE-RESOLVE-002: unresolved name
-951:38: BONE-RESOLVE-002: unresolved name
-952:12: BONE-RESOLVE-002: unresolved name
-962:14: BONE-RESOLVE-002: unresolved name
-965:9: BONE-RESOLVE-002: unresolved name
-965:25: BONE-RESOLVE-002: unresolved name
-967:16: BONE-RESOLVE-002: unresolved name
-969:26: BONE-RESOLVE-002: unresolved name
+892:17: BONE-RESOLVE-002: unresolved name
+892:33: BONE-RESOLVE-002: unresolved name
+894:24: BONE-RESOLVE-002: unresolved name
+896:20: BONE-RESOLVE-002: unresolved name
+898:34: BONE-RESOLVE-002: unresolved name
+899:35: BONE-RESOLVE-002: unresolved name
+900:22: BONE-RESOLVE-002: unresolved name
+900:78: BONE-RESOLVE-002: unresolved name
+901:29: BONE-RESOLVE-002: unresolved name
+907:12: BONE-RESOLVE-002: unresolved name
+907:41: BONE-RESOLVE-002: unresolved name
+908:26: BONE-RESOLVE-002: unresolved name
+908:57: BONE-RESOLVE-002: unresolved name
+910:17: BONE-RESOLVE-002: unresolved name
+911:24: BONE-RESOLVE-002: unresolved name
+913:20: BONE-RESOLVE-002: unresolved name
+916:41: BONE-RESOLVE-002: unresolved name
+917:49: BONE-RESOLVE-002: unresolved name
+918:41: BONE-RESOLVE-002: unresolved name
+918:67: BONE-RESOLVE-002: unresolved name
+918:92: BONE-RESOLVE-002: unresolved name
+920:16: BONE-RESOLVE-002: unresolved name
+923:9: BONE-RESOLVE-002: unresolved name
+923:25: BONE-RESOLVE-002: unresolved name
+924:16: BONE-RESOLVE-002: unresolved name
+926:12: BONE-RESOLVE-002: unresolved name
+938:70: BONE-RESOLVE-002: unresolved name
+945:16: BONE-RESOLVE-002: unresolved name
+945:39: BONE-RESOLVE-002: unresolved name
+946:21: BONE-RESOLVE-002: unresolved name
+946:57: BONE-RESOLVE-002: unresolved name
+947:21: BONE-RESOLVE-002: unresolved name
+947:37: BONE-RESOLVE-002: unresolved name
+949:26: BONE-RESOLVE-002: unresolved name
+952:32: BONE-RESOLVE-002: unresolved name
+956:24: BONE-RESOLVE-002: unresolved name
+957:8: BONE-RESOLVE-002: unresolved name
+957:38: BONE-RESOLVE-002: unresolved name
+958:12: BONE-RESOLVE-002: unresolved name
+968:14: BONE-RESOLVE-002: unresolved name
 971:9: BONE-RESOLVE-002: unresolved name
 971:25: BONE-RESOLVE-002: unresolved name
-976:16: BONE-RESOLVE-002: unresolved name
-982:18: BONE-RESOLVE-002: unresolved name
-983:20: BONE-RESOLVE-002: unresolved name
-985:32: BONE-RESOLVE-002: unresolved name
+973:16: BONE-RESOLVE-002: unresolved name
+975:26: BONE-RESOLVE-002: unresolved name
+977:9: BONE-RESOLVE-002: unresolved name
+977:25: BONE-RESOLVE-002: unresolved name
+982:16: BONE-RESOLVE-002: unresolved name
 988:18: BONE-RESOLVE-002: unresolved name
-988:48: BONE-RESOLVE-002: unresolved name
+989:20: BONE-RESOLVE-002: unresolved name
 @ compiler/type_patterns.bone errors
 561:10: BONE-RESOLVE-001: duplicate declaration in module
 561:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
@@ -6405,8 +6405,8 @@ tests.bone:27:6: BONE-IDENTITY-003: semantic declaration identity collides withi
 ../../compiler/type_contracts.bone:649:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 ../../compiler/type_effects.bone:1179:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/type_effects.bone:1179:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
-../../compiler/type_expressions.bone:1400:10: BONE-RESOLVE-001: duplicate declaration in module
-../../compiler/type_expressions.bone:1400:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+../../compiler/type_expressions.bone:1406:10: BONE-RESOLVE-001: duplicate declaration in module
+../../compiler/type_expressions.bone:1406:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 ../../compiler/type_patterns.bone:561:10: BONE-RESOLVE-001: duplicate declaration in module
 ../../compiler/type_patterns.bone:561:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 ../../compiler/type_rules.bone:1080:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -6501,12 +6501,12 @@ main.bone:35:19: BONE-RESOLVE-002: unresolved name
 ../../compiler/type_boundaries.bone:510:81: BONE-RESOLVE-002: unresolved name
 ../../compiler/type_effects.bone:141:16: BONE-RESOLVE-002: unresolved name
 ../../compiler/type_effects.bone:159:110: BONE-RESOLVE-002: unresolved name
-../../compiler/type_expressions.bone:983:20: BONE-RESOLVE-002: unresolved name
-../../compiler/type_expressions.bone:999:24: BONE-RESOLVE-002: unresolved name
-../../compiler/type_expressions.bone:1306:12: BONE-RESOLVE-002: unresolved name
-../../compiler/type_expressions.bone:1306:31: BONE-RESOLVE-002: unresolved name
-../../compiler/type_expressions.bone:1340:31: BONE-RESOLVE-002: unresolved name
-../../compiler/type_expressions.bone:1429:31: BONE-RESOLVE-002: unresolved name
+../../compiler/type_expressions.bone:989:20: BONE-RESOLVE-002: unresolved name
+../../compiler/type_expressions.bone:1005:24: BONE-RESOLVE-002: unresolved name
+../../compiler/type_expressions.bone:1312:12: BONE-RESOLVE-002: unresolved name
+../../compiler/type_expressions.bone:1312:31: BONE-RESOLVE-002: unresolved name
+../../compiler/type_expressions.bone:1346:31: BONE-RESOLVE-002: unresolved name
+../../compiler/type_expressions.bone:1435:31: BONE-RESOLVE-002: unresolved name
 ../../compiler/type_rules.bone:15:16: BONE-RESOLVE-002: unresolved name
 ../../compiler/type_rules.bone:63:56: BONE-RESOLVE-002: unresolved name
 ../../compiler/type_rules.bone:106:33: BONE-RESOLVE-002: unresolved name
@@ -17133,6 +17133,30 @@ main.bone:90:17: BONE-IDENTITY-003: semantic declaration identity collides withi
 90:17: BONE-RESOLVE-001: duplicate declaration in module
 89:1: BONE-ENTRY-002: a package may declare at most one @entry function
 90:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+@ tests/programs/variant_value_rejected errors
+generic.bone:20:17: BONE-RESOLVE-001: duplicate declaration in module
+generic.bone:19:1: BONE-ENTRY-002: a package may declare at most one @entry function
+generic.bone:20:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+plain.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+plain.bone:21:17: BONE-RESOLVE-001: duplicate declaration in module
+plain.bone:20:1: BONE-ENTRY-002: a package may declare at most one @entry function
+plain.bone:21:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+wrapped.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+wrapped.bone:27:17: BONE-RESOLVE-001: duplicate declaration in module
+wrapped.bone:26:1: BONE-ENTRY-002: a package may declare at most one @entry function
+wrapped.bone:27:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+@ tests/programs/variant_value_rejected/generic.bone errors
+20:17: BONE-RESOLVE-001: duplicate declaration in module
+19:1: BONE-ENTRY-002: a package may declare at most one @entry function
+20:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+@ tests/programs/variant_value_rejected/plain.bone errors
+21:17: BONE-RESOLVE-001: duplicate declaration in module
+20:1: BONE-ENTRY-002: a package may declare at most one @entry function
+21:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+@ tests/programs/variant_value_rejected/wrapped.bone errors
+27:17: BONE-RESOLVE-001: duplicate declaration in module
+26:1: BONE-ENTRY-002: a package may declare at most one @entry function
+27:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 @ tests/programs/wildcard_names_rejected errors
 let_underscore_is_not_a_value.bone:10:17: BONE-RESOLVE-001: duplicate declaration in module
 let_underscore_is_not_a_value.bone:9:1: BONE-ENTRY-002: a package may declare at most one @entry function

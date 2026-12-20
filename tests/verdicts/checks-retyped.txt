@@ -3182,57 +3182,57 @@ parse_declarations.bone:308:72: BONE-TYPE-002: invalid operand types for binary 
 887:20: BONE-RESOLVE-002: unresolved name
 889:19: BONE-RESOLVE-002: unresolved name
 889:30: BONE-RESOLVE-002: unresolved name
-890:20: BONE-RESOLVE-002: unresolved name
-892:34: BONE-RESOLVE-002: unresolved name
-893:35: BONE-RESOLVE-002: unresolved name
-894:22: BONE-RESOLVE-002: unresolved name
-894:78: BONE-RESOLVE-002: unresolved name
-895:29: BONE-RESOLVE-002: unresolved name
-901:12: BONE-RESOLVE-002: unresolved name
-901:41: BONE-RESOLVE-002: unresolved name
-902:26: BONE-RESOLVE-002: unresolved name
-902:57: BONE-RESOLVE-002: unresolved name
-904:17: BONE-RESOLVE-002: unresolved name
-905:24: BONE-RESOLVE-002: unresolved name
-907:20: BONE-RESOLVE-002: unresolved name
-910:41: BONE-RESOLVE-002: unresolved name
-911:49: BONE-RESOLVE-002: unresolved name
-912:41: BONE-RESOLVE-002: unresolved name
-912:67: BONE-RESOLVE-002: unresolved name
-912:92: BONE-RESOLVE-002: unresolved name
-914:16: BONE-RESOLVE-002: unresolved name
-917:9: BONE-RESOLVE-002: unresolved name
-917:25: BONE-RESOLVE-002: unresolved name
-918:16: BONE-RESOLVE-002: unresolved name
-920:12: BONE-RESOLVE-002: unresolved name
-932:70: BONE-RESOLVE-002: unresolved name
-939:16: BONE-RESOLVE-002: unresolved name
-939:39: BONE-RESOLVE-002: unresolved name
-940:21: BONE-RESOLVE-002: unresolved name
-940:57: BONE-RESOLVE-002: unresolved name
-941:21: BONE-RESOLVE-002: unresolved name
-941:37: BONE-RESOLVE-002: unresolved name
-943:26: BONE-RESOLVE-002: unresolved name
-946:32: BONE-RESOLVE-002: unresolved name
-950:24: BONE-RESOLVE-002: unresolved name
-951:8: BONE-RESOLVE-002: unresolved name
-951:38: BONE-RESOLVE-002: unresolved name
-952:12: BONE-RESOLVE-002: unresolved name
-962:14: BONE-RESOLVE-002: unresolved name
-965:9: BONE-RESOLVE-002: unresolved name
-965:25: BONE-RESOLVE-002: unresolved name
-967:16: BONE-RESOLVE-002: unresolved name
-969:26: BONE-RESOLVE-002: unresolved name
+892:17: BONE-RESOLVE-002: unresolved name
+892:33: BONE-RESOLVE-002: unresolved name
+894:24: BONE-RESOLVE-002: unresolved name
+896:20: BONE-RESOLVE-002: unresolved name
+898:34: BONE-RESOLVE-002: unresolved name
+899:35: BONE-RESOLVE-002: unresolved name
+900:22: BONE-RESOLVE-002: unresolved name
+900:78: BONE-RESOLVE-002: unresolved name
+901:29: BONE-RESOLVE-002: unresolved name
+907:12: BONE-RESOLVE-002: unresolved name
+907:41: BONE-RESOLVE-002: unresolved name
+908:26: BONE-RESOLVE-002: unresolved name
+908:57: BONE-RESOLVE-002: unresolved name
+910:17: BONE-RESOLVE-002: unresolved name
+911:24: BONE-RESOLVE-002: unresolved name
+913:20: BONE-RESOLVE-002: unresolved name
+916:41: BONE-RESOLVE-002: unresolved name
+917:49: BONE-RESOLVE-002: unresolved name
+918:41: BONE-RESOLVE-002: unresolved name
+918:67: BONE-RESOLVE-002: unresolved name
+918:92: BONE-RESOLVE-002: unresolved name
+920:16: BONE-RESOLVE-002: unresolved name
+923:9: BONE-RESOLVE-002: unresolved name
+923:25: BONE-RESOLVE-002: unresolved name
+924:16: BONE-RESOLVE-002: unresolved name
+926:12: BONE-RESOLVE-002: unresolved name
+938:70: BONE-RESOLVE-002: unresolved name
+945:16: BONE-RESOLVE-002: unresolved name
+945:39: BONE-RESOLVE-002: unresolved name
+946:21: BONE-RESOLVE-002: unresolved name
+946:57: BONE-RESOLVE-002: unresolved name
+947:21: BONE-RESOLVE-002: unresolved name
+947:37: BONE-RESOLVE-002: unresolved name
+949:26: BONE-RESOLVE-002: unresolved name
+952:32: BONE-RESOLVE-002: unresolved name
+956:24: BONE-RESOLVE-002: unresolved name
+957:8: BONE-RESOLVE-002: unresolved name
+957:38: BONE-RESOLVE-002: unresolved name
+958:12: BONE-RESOLVE-002: unresolved name
+968:14: BONE-RESOLVE-002: unresolved name
 971:9: BONE-RESOLVE-002: unresolved name
 971:25: BONE-RESOLVE-002: unresolved name
-976:16: BONE-RESOLVE-002: unresolved name
-982:18: BONE-RESOLVE-002: unresolved name
-983:20: BONE-RESOLVE-002: unresolved name
-985:32: BONE-RESOLVE-002: unresolved name
+973:16: BONE-RESOLVE-002: unresolved name
+975:26: BONE-RESOLVE-002: unresolved name
+977:9: BONE-RESOLVE-002: unresolved name
+977:25: BONE-RESOLVE-002: unresolved name
+982:16: BONE-RESOLVE-002: unresolved name
 988:18: BONE-RESOLVE-002: unresolved name
-988:48: BONE-RESOLVE-002: unresolved name
-989:12: BONE-RESOLVE-002: unresolved name
-995:8: BONE-RESOLVE-002: unresolved name
+989:20: BONE-RESOLVE-002: unresolved name
+991:32: BONE-RESOLVE-002: unresolved name
+994:18: BONE-RESOLVE-002: unresolved name
 @ compiler/type_patterns.bone errors
 62:30: BONE-RESOLVE-002: unresolved name
 63:47: BONE-RESOLVE-002: unresolved name
@@ -15657,7 +15657,8 @@ main.bone:155:33: BONE-TYPE-014: enum constructor has an unknown payload argumen
 main.bone:155:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
 main.bone:159:18: BONE-TYPE-021: no trait method candidate for receiver type
 main.bone:163:18: BONE-TYPE-014: enum type has no variant with this name
-main.bone:167:23: BONE-TYPE-008: if branches must produce the same type
+main.bone:167:33: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+main.bone:167:56: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
 traits.bone:20:12: BONE-TYPE-022: type argument does not satisfy its trait bound
 traits.bone:24:12: BONE-TYPE-022: type argument does not satisfy its trait bound
 traits.bone:79:22: BONE-TYPE-012: named argument does not match a parameter
@@ -15702,7 +15703,8 @@ traits.bone:44:18: BONE-TYPE-021: trait methods can only be used as immediate do
 155:12: BONE-TYPE-014: enum constructor has the wrong number of payload arguments
 159:18: BONE-TYPE-021: no trait method candidate for receiver type
 163:18: BONE-TYPE-014: enum type has no variant with this name
-167:23: BONE-TYPE-008: if branches must produce the same type
+167:33: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+167:56: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
 @ tests/programs/types_calls_rejected/traits.bone errors
 62:1: BONE-TYPE-023: implementation target must be an exact closed builtin or nominal type
 28:5: BONE-TYPE-023: implementation method signature does not match its requirement
@@ -16537,6 +16539,19 @@ not_a_field.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry 
 main.bone:25:40: BONE-TYPE-014: enum constructor payload has the wrong type
 @ tests/programs/variant_test/main.bone errors
 25:40: BONE-TYPE-014: enum constructor payload has the wrong type
+@ tests/programs/variant_value_rejected errors
+plain.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+wrapped.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/variant_value_rejected/generic.bone errors
+8:18: BONE-TYPE-005: function argument type does not match parameter type
+13:24: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+@ tests/programs/variant_value_rejected/plain.bone errors
+8:17: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+16:9: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/variant_value_rejected/wrapped.bone errors
+15:71: BONE-TYPE-014: enum constructor payload has the wrong type
+18:9: BONE-TYPE-008: match arms must produce the same type
+20:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/wildcard_names_rejected errors
 parameter_underscore_is_not_a_value.bone:7:1: BONE-ENTRY-002: a package may declare at most one @entry function
 let_underscore_is_not_a_value.bone:6:12: BONE-RESOLVE-002: unresolved name

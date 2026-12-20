@@ -887,6 +887,12 @@ effects { pure }
             return Ty.error
         }
         if length(payload_of(variants_of(c, definition)[variant])) != 0 {
+            // A variant with a payload can only be called.
+            if c.callee_path != Option.some(key) {
+                report(inout c, c_span(c, expression), "BONE-TYPE-020",
+                    "an enum variant with a payload is not a value: call it, or wrap the call in a lambda")
+                return Ty.error
+            }
             return Ty.constructor(definition, variant, base)
         }
         if base is nominal(_) && parameter_count(c, definition) != 0 {

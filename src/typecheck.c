@@ -9023,6 +9023,12 @@ static BoneType bone_type_expression_contextual(
                         } else {
                             type = base;
                         }
+                    } else if (expression_id != checker->callee_path) {
+                        /* A variant with a payload can only be called. */
+                        bone_type_error(checker, "BONE-TYPE-020", expression->span,
+                            "an enum variant with a payload is not a value: call it, or wrap "
+                            "the call in a lambda");
+                        type = (BoneType){.kind = BONE_TYPE_ERROR};
                     } else {
                         checker->types->variant_resolutions[expression_id] = variant;
                         type = bone_type_intern_variant_constructor(

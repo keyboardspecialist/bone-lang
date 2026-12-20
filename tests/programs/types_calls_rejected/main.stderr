@@ -27,4 +27,5 @@ types_calls_rejected/main.bone:155:33: error[BONE-TYPE-014]: enum constructor ha
 types_calls_rejected/main.bone:155:12: error[BONE-TYPE-014]: enum constructor has the wrong number of payload arguments
 types_calls_rejected/main.bone:159:18: error[BONE-TYPE-021]: no trait method candidate for receiver type
 types_calls_rejected/main.bone:163:18: error[BONE-TYPE-014]: enum type has no variant with this name
-types_calls_rejected/main.bone:167:23: error[BONE-TYPE-008]: if branches must produce the same type
+types_calls_rejected/main.bone:167:33: error[BONE-TYPE-020]: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+types_calls_rejected/main.bone:167:56: error[BONE-TYPE-020]: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
