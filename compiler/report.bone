@@ -1,5 +1,6 @@
 module report
 
+use format.format_parsed
 use ir.Ir
 use lexer.Diagnostic
 use load.{Build, Located, Naming, Read, load, located_in_source_order, plain_naming}
@@ -288,4 +289,89 @@ public function section(path: Text, kind: Text, lines: List<Text>) -> Text effec
     var out = "@@ " + path + " " + kind + " " + to_text(length(lines)) + "\n"
     for line in lines { out += line + "\n" }
     return out
+}
+
+/// text with `\`, a tab and a line feed written `\\`, `\t` and `\n`.
+public function escaped_field(text: Text) -> Text effects { pure } {
+    var out: Bytes = []
+    for byte in to_bytes(text) {
+        out += if byte == '\\' { ['\\', '\\'] } else if byte == '\t' { ['\\', 't'] } else if byte == '\n' { ['\\', 'n'] } else { [byte] }
+    }
+    let some(escaped) = to_text(out) else { unreachable }
+    return escaped
+}
+
+/// Formats the package or file named after `--format`, the first of
+/// arguments, as `bone fmt` does, after the options options_of reads. For
+/// each it prints `@@ path load 1` and why it cannot be loaded, or `@@ path
+/// errors N` and the N lines of the errors that stop it from loading, as
+/// `bone check` prints them for people; or `@@ path formatted N` and an
+/// entry for each of the first N files of the root package, in order, each
+/// named by a line that ends with its name, written with escaped_field:
+/// `same L NAME` and its L bytes, when formatting leaves it as it is;
+/// `changed L M NAME`, its L bytes and the M bytes of the file formatted;
+/// or, for the last, `error K NAME` and the K lines of the errors that stop
+/// the formatter. Exits with 3 when a path is not below the directory, and
+/// with 2 when an option is unknown.
+public function format_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    configuration.read<resolution>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let some((options, paths)) = options_of(arguments) else {
+        errors.write("compiler: unknown option\n")
+        return 2
+    }
+    for path in paths {
+        let naming = naming_of(options, path)
+        if !valid_path(path) || (path == "" && !naming.rooted) {
+            errors.write("compiler: " + path + ": not a path below the directory\n")
+            return 3
+        }
+        let build = match load(source, prelude, resolution, path, naming) {
+            unreadable(message) => {
+                console.write("@@ " + path + " load 1\n" + message + "\n")
+                continue
+            }
+            rejected(reads, diagnostics) => {
+                console.write(section(path, "errors", human(reported_reads(reads, diagnostics, naming.shown))))
+                continue
+            }
+            built(found) => found
+        }
+        var entries: List<Text> = []
+        for file in build.sources {
+            if file.package != 0 { continue }
+            let name = escaped_field(file.shown)
+            let formatted = try format_parsed(file.bytes, file.file) recover {
+                found: List<Diagnostic> => {
+                    var reported: List<Reported> = []
+                    for diagnostic in found {
+                        reported += [Reported { path = file.shown, bytes = file.bytes, diagnostic, second = Option.none }]
+                    }
+                    let lines = human(reported)
+                    var entry = "error " + to_text(length(lines)) + " " + name + "\n"
+                    for line in lines { entry += line + "\n" }
+                    entries += [entry]
+                    break
+                }
+            }
+            if formatted == file.bytes {
+                entries += ["same " + to_text(length(file.bytes)) + " " + name + "\n" + file.text]
+            } else {
+                let some(text) = to_text(formatted) else { unreachable }
+                entries += ["changed " + to_text(length(file.bytes)) + " " + to_text(length(formatted)) + " " + name + "\n"
+                    + file.text + text]
+            }
+        }
+        console.write("@@ " + path + " formatted " + to_text(length(entries)) + "\n")
+        for entry in entries { console.write(entry) }
+    }
+    return 0
 }

@@ -105,10 +105,11 @@ compiler's, on every file and package of the corpus and on altered copies
 `tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). Neither runs
 the C compiler: they compare with its verdicts recorded in `tests/verdicts/`
 (the format is described in `tests/recorded.py`), so that they still hold
-now that `bone check` runs the Bone compiler, and when `bone fmt` does
+now that `bone check` and `bone fmt` run the Bone compiler
 (`docs/design/retire-c-front-end.md`). `recorded_verdicts` runs
 `tests/record_verdicts.py --check`, which runs the C front end's check
-through the hidden `bone inspect --diagnostics`, and fails when a recording
+through the hidden `bone inspect --diagnostics` and its formatter through
+the hidden `bone inspect --format`, and fails when a recording
 is not what the C front end says now; after changing a message of either
 front end, changing `compiler/`, or adding files to the corpus, run
 

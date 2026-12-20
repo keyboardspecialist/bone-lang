@@ -60,9 +60,21 @@ static bool bone_write_all(int descriptor, const char *text, size_t length) {
     return true;
 }
 
+/* A file a command rewrites: its path, the bytes it was read as and the
+   status it had then, and its new bytes. */
 typedef struct {
     const char *path;
-    const BoneSource *source;
+    const char *original;
+    size_t original_length;
+    struct stat loaded_status;
+    const char *rewritten;
+    size_t rewritten_length;
+} BoneRewrite;
+
+typedef struct {
+    const char *path;
+    const char *original;
+    size_t original_length;
     struct stat loaded_status;
     char *temporary;
     char *backup;
@@ -110,8 +122,8 @@ static bool bone_format_write_unchanged(const BoneFormatWrite *write, bool *chan
     }
     size_t offset = 0;
     char buffer[16384];
-    while (complete && offset < write->source->length) {
-        size_t remaining = write->source->length - offset;
+    while (complete && offset < write->original_length) {
+        size_t remaining = write->original_length - offset;
         size_t requested = remaining < sizeof(buffer) ? remaining : sizeof(buffer);
         ssize_t received = read(descriptor, buffer, requested);
         if (received < 0) {
@@ -120,7 +132,7 @@ static bool bone_format_write_unchanged(const BoneFormatWrite *write, bool *chan
         } else if (received == 0) {
             *changed = true;
             complete = false;
-        } else if (memcmp(buffer, write->source->text + offset, (size_t)received) != 0) {
+        } else if (memcmp(buffer, write->original + offset, (size_t)received) != 0) {
             *changed = true;
             complete = false;
         } else {
@@ -263,20 +275,20 @@ static bool bone_rollback_format_writes(BoneFormatWrite *writes, size_t count) {
     return complete;
 }
 
-static bool bone_format_write_transaction(
-    const BonePackage *package,
-    const BoneFormatted *formatted,
-    const struct stat *loaded_statuses
-) {
+static bool bone_rewrite_changes(const BoneRewrite *rewrite) {
+    return rewrite->original_length != rewrite->rewritten_length
+        || memcmp(rewrite->original, rewrite->rewritten, rewrite->original_length) != 0;
+}
+
+/* Writes the files that change all or none: each is staged beside itself,
+   checked to be as it was read, then renamed into place, and restored from
+   a backup if a later one fails. */
+static bool bone_format_write_transaction(const BoneRewrite *rewrites, size_t rewrite_count) {
     static const char stage_suffix[] = ".bonefmt-stage.XXXXXX";
     static const char backup_suffix[] = ".bonefmt-backup.XXXXXX";
     size_t count = 0;
-    for (size_t index = 0; index < package->file_count; ++index) {
-        const BoneSource *source = &package->files[index].source;
-        if (source->length != formatted[index].length
-            || memcmp(source->text, formatted[index].text, source->length) != 0) {
-            ++count;
-        }
+    for (size_t index = 0; index < rewrite_count; ++index) {
+        if (bone_rewrite_changes(&rewrites[index])) ++count;
     }
     if (count == 0) return true;
 
@@ -288,16 +300,14 @@ static bool bone_format_write_transaction(
 
     size_t write_index = 0;
     bool complete = true;
-    for (size_t index = 0; index < package->file_count && complete; ++index) {
-        const BoneSource *source = &package->files[index].source;
-        if (source->length == formatted[index].length
-            && memcmp(source->text, formatted[index].text, source->length) == 0) {
-            continue;
-        }
+    for (size_t index = 0; index < rewrite_count && complete; ++index) {
+        const BoneRewrite *rewrite = &rewrites[index];
+        if (!bone_rewrite_changes(rewrite)) continue;
         BoneFormatWrite *write = &writes[write_index++];
-        write->path = package->files[index].path;
-        write->source = source;
-        write->loaded_status = loaded_statuses[index];
+        write->path = rewrite->path;
+        write->original = rewrite->original;
+        write->original_length = rewrite->original_length;
+        write->loaded_status = rewrite->loaded_status;
 
         int descriptor = -1;
         if (!bone_create_sibling(write->path, stage_suffix, &write->temporary, &descriptor)) {
@@ -305,7 +315,7 @@ static bool bone_format_write_transaction(
             complete = false;
             break;
         }
-        bool staged = bone_write_all(descriptor, formatted[index].text, formatted[index].length);
+        bool staged = bone_write_all(descriptor, rewrite->rewritten, rewrite->rewritten_length);
         // Formatter rewrites preserve mode bits only, not ownership or extended attributes.
         if (staged && fchmod(descriptor, write->loaded_status.st_mode & 07777) != 0) staged = false;
         if (staged && fsync(descriptor) != 0) staged = false;
@@ -406,125 +416,136 @@ static bool bone_format_write_transaction(
     return true;
 }
 
+/* What `bone fmt --stdout` printed while the C formatter formatted files:
+   hidden `bone inspect --format`, for tests/record_verdicts.py, which
+   records the C front end's verdicts while it exists. */
+static int bone_format_path_in_c(const char *path) {
+    BonePackage package;
+    BoneDiagnostics diagnostics;
+    char load_error[512];
+    bone_package_init(&package);
+    bone_diagnostics_init(&diagnostics);
+    int result = 1;
+    if (!bone_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
+        fprintf(stderr, "bone: %s\n", load_error);
+    } else if (package.is_directory) {
+        fputs("bone: inspect --format accepts only a regular .bone file\n", stderr);
+        result = 2;
+    } else if (diagnostics.count != 0) {
+        bone_diagnostics_sort(&diagnostics);
+        bone_package_diagnostics_render_human(stderr, &package, &diagnostics);
+    } else {
+        BoneFormatted formatted;
+        BoneDiagnostics file_diagnostics;
+        bone_formatted_init(&formatted);
+        bone_diagnostics_init(&file_diagnostics);
+        if (!bone_format_source(&package.files[0].source, &formatted, &file_diagnostics)) {
+            if (file_diagnostics.count != 0) {
+                bone_diagnostics_render_human(stderr, &package.files[0].source, &file_diagnostics);
+            } else {
+                fprintf(stderr, "bone: out of memory while formatting '%s'\n", path);
+            }
+        } else if (!bone_write_all(STDOUT_FILENO, formatted.text, formatted.length)) {
+            fprintf(stderr, "bone: cannot write formatted source: %s\n", strerror(errno));
+        } else {
+            result = 0;
+        }
+        bone_diagnostics_free(&file_diagnostics);
+        bone_formatted_free(&formatted);
+    }
+    bone_diagnostics_free(&diagnostics);
+    bone_package_free(&package);
+    return result;
+}
+
+/* `bone fmt`: the embedded compiler formats the files of the root package
+   (format_main in compiler/report.bone), and this prints the one file
+   asked for, names the files that are not formatted, or writes those that
+   change all or none. */
 static int bone_fmt_path(const char *path, bool check, bool to_stdout) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
         fprintf(stderr, "bone: refusing to format symbolic link '%s'\n", path);
         return 1;
     }
-    BonePackage package;
-    BoneDiagnostics diagnostics;
-    char load_error[512];
-    bone_package_init(&package);
-    bone_diagnostics_init(&diagnostics);
-    if (!bone_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
-        fprintf(stderr, "bone: %s\n", load_error);
-        bone_diagnostics_free(&diagnostics);
-        bone_package_free(&package);
-        return 1;
+    BoneWasmCliCompiled compiled;
+    bone_wasm_cli_compile_path(BONE_WASM_CLI_FORMAT, path, false, &compiled);
+    int result = 1;
+    BoneRewrite *rewrites = NULL;
+    if (compiled.verdict == BONE_WASM_CLI_LOAD) {
+        fprintf(stderr, "bone: %s\n", compiled.text);
+        goto done;
     }
-    if (to_stdout && package.is_directory) {
+    if (to_stdout && (compiled.verdict == BONE_WASM_CLI_ERRORS
+            || compiled.verdict == BONE_WASM_CLI_FORMATTED) && S_ISDIR(operand_status.st_mode)) {
         fputs("bone: fmt --stdout accepts only a regular .bone file\n", stderr);
-        bone_diagnostics_free(&diagnostics);
-        bone_package_free(&package);
-        return 2;
+        result = 2;
+        goto done;
     }
-    if (diagnostics.count != 0) {
-        bone_diagnostics_sort(&diagnostics);
-        bone_package_diagnostics_render_human(stderr, &package, &diagnostics);
-        bone_diagnostics_free(&diagnostics);
-        bone_package_free(&package);
-        return 1;
+    if (compiled.verdict == BONE_WASM_CLI_ERRORS) {
+        fputs(compiled.text, stderr);
+        goto done;
     }
-
-    struct stat *loaded_statuses = NULL;
-    if (!check && !to_stdout) {
-        loaded_statuses = calloc(package.file_count, sizeof(*loaded_statuses));
-        if (loaded_statuses == NULL && package.file_count != 0) {
-            fprintf(stderr, "bone: out of memory while preparing formatter writes\n");
-            bone_diagnostics_free(&diagnostics);
-            bone_package_free(&package);
-            return 1;
-        }
-        for (size_t index = 0; index < package.file_count; ++index) {
-            const char *file_path = package.files[index].path;
-            if (lstat(file_path, &loaded_statuses[index]) != 0) {
-                fprintf(stderr, "bone: cannot inspect '%s': %s\n", file_path, strerror(errno));
-                free(loaded_statuses);
-                bone_diagnostics_free(&diagnostics);
-                bone_package_free(&package);
-                return 1;
-            }
-            if (!S_ISREG(loaded_statuses[index].st_mode)) {
-                fprintf(stderr, "bone: refusing to rewrite non-regular file '%s'\n", file_path);
-                free(loaded_statuses);
-                bone_diagnostics_free(&diagnostics);
-                bone_package_free(&package);
-                return 1;
-            }
-        }
+    if (compiled.verdict != BONE_WASM_CLI_FORMATTED) {
+        fprintf(stderr, "bone: %s\n", compiled.text == NULL ? "out of memory" : compiled.text);
+        goto done;
     }
-
-    BoneFormatted *formatted = calloc(package.file_count, sizeof(*formatted));
-    if (formatted == NULL) {
-        fprintf(stderr, "bone: out of memory while formatting '%s'\n", path);
-        free(loaded_statuses);
-        bone_diagnostics_free(&diagnostics);
-        bone_package_free(&package);
-        return 1;
+    if (compiled.text != NULL) {
+        /* The formatter stopped at the last file: its errors. */
+        fputs(compiled.text, stderr);
+        goto done;
     }
-
-    bool complete = true;
-    for (size_t index = 0; index < package.file_count; ++index) {
-        BoneDiagnostics file_diagnostics;
-        bone_formatted_init(&formatted[index]);
-        bone_diagnostics_init(&file_diagnostics);
-        if (!bone_format_source(
-            &package.files[index].source, &formatted[index], &file_diagnostics
-        )) {
-            if (file_diagnostics.count != 0) {
-                bone_diagnostics_render_human(
-                    stderr, &package.files[index].source, &file_diagnostics
-                );
-            } else {
-                fprintf(
-                    stderr,
-                    "bone: out of memory while formatting '%s'\n",
-                    package.files[index].path
-                );
-            }
-            complete = false;
-        }
-        bone_diagnostics_free(&file_diagnostics);
-        if (!complete) break;
-    }
-
-    int result = complete ? 0 : 1;
-    if (complete && to_stdout) {
-        if (!bone_write_all(STDOUT_FILENO, formatted[0].text, formatted[0].length)) {
+    if (to_stdout) {
+        const BoneWasmCliFormatted *file = &compiled.files[0];
+        const char *text = file->formatted == NULL ? file->original : file->formatted;
+        size_t length = file->formatted == NULL ? file->original_length : file->formatted_length;
+        if (compiled.file_count != 1) {
+            fputs("bone: fmt --stdout accepts only a regular .bone file\n", stderr);
+            result = 2;
+        } else if (!bone_write_all(STDOUT_FILENO, text, length)) {
             fprintf(stderr, "bone: cannot write formatted source: %s\n", strerror(errno));
-            result = 1;
+        } else {
+            result = 0;
         }
-    } else if (complete && check) {
-        for (size_t index = 0; index < package.file_count; ++index) {
-            const BoneSource *source = &package.files[index].source;
-            if (source->length != formatted[index].length
-                || memcmp(source->text, formatted[index].text, source->length) != 0) {
-                fprintf(stderr, "%s: not formatted\n", package.files[index].path);
+        goto done;
+    }
+    if (check) {
+        result = 0;
+        for (size_t index = 0; index < compiled.file_count; ++index) {
+            if (compiled.files[index].formatted != NULL) {
+                fprintf(stderr, "%s: not formatted\n", compiled.files[index].path);
                 result = 1;
             }
         }
-    } else if (complete) {
-        if (!bone_format_write_transaction(&package, formatted, loaded_statuses)) result = 1;
+        goto done;
     }
-
-    for (size_t index = 0; index < package.file_count; ++index) {
-        bone_formatted_free(&formatted[index]);
+    rewrites = calloc(compiled.file_count + 1, sizeof(*rewrites));
+    if (rewrites == NULL) {
+        fprintf(stderr, "bone: out of memory while preparing formatter writes\n");
+        goto done;
     }
-    free(formatted);
-    free(loaded_statuses);
-    bone_diagnostics_free(&diagnostics);
-    bone_package_free(&package);
+    for (size_t index = 0; index < compiled.file_count; ++index) {
+        const BoneWasmCliFormatted *file = &compiled.files[index];
+        BoneRewrite *rewrite = &rewrites[index];
+        rewrite->path = file->path;
+        rewrite->original = file->original;
+        rewrite->original_length = file->original_length;
+        rewrite->rewritten = file->formatted == NULL ? file->original : file->formatted;
+        rewrite->rewritten_length = file->formatted == NULL
+            ? file->original_length : file->formatted_length;
+        if (lstat(file->path, &rewrite->loaded_status) != 0) {
+            fprintf(stderr, "bone: cannot inspect '%s': %s\n", file->path, strerror(errno));
+            goto done;
+        }
+        if (!S_ISREG(rewrite->loaded_status.st_mode)) {
+            fprintf(stderr, "bone: refusing to rewrite non-regular file '%s'\n", file->path);
+            goto done;
+        }
+    }
+    if (bone_format_write_transaction(rewrites, compiled.file_count)) result = 0;
+done:
+    free(rewrites);
+    bone_wasm_cli_compiled_free(&compiled);
     return result;
 }
 
@@ -1565,10 +1586,9 @@ static int bone_patch_command(const char *path, const char *patch_path, bool dry
     bone_package_init(&package);
     bone_diagnostics_init(&diagnostics);
     int result = 1;
-    struct stat *statuses = NULL;
     BonePatchResult patched;
     bone_patch_result_init(&patched);
-    BoneFormatted *outputs = NULL;
+    BoneRewrite *rewrites = NULL;
     if (!bone_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
         fprintf(stderr, "bone: %s\n", load_error);
         goto done;
@@ -1580,30 +1600,33 @@ static int bone_patch_command(const char *path, const char *patch_path, bool dry
         goto done;
     }
     if (!dry_run) {
-        statuses = calloc(package.file_count, sizeof(*statuses));
-        outputs = calloc(package.file_count, sizeof(*outputs));
-        if (statuses == NULL || outputs == NULL) {
+        rewrites = calloc(package.file_count + 1, sizeof(*rewrites));
+        if (rewrites == NULL) {
             fputs("bone: out of memory while preparing patch writes\n", stderr);
             goto done;
         }
         for (size_t index = 0; index < package.file_count; ++index) {
             const char *file_path = package.files[index].path;
-            if (lstat(file_path, &statuses[index]) != 0 || !S_ISREG(statuses[index].st_mode)) {
+            BoneRewrite *rewrite = &rewrites[index];
+            if (lstat(file_path, &rewrite->loaded_status) != 0
+                || !S_ISREG(rewrite->loaded_status.st_mode)) {
                 fprintf(stderr, "bone: cannot rewrite '%s'; nothing was written\n", file_path);
                 goto done;
             }
-            const char *text = patched.texts[index] != NULL
-                ? patched.texts[index] : package.files[index].source.text;
-            outputs[index].text = (char *)text;
-            outputs[index].length = strlen(text);
+            const BoneSource *source = &package.files[index].source;
+            const char *text = patched.texts[index] != NULL ? patched.texts[index] : source->text;
+            rewrite->path = file_path;
+            rewrite->original = source->text;
+            rewrite->original_length = source->length;
+            rewrite->rewritten = text;
+            rewrite->rewritten_length = strlen(text);
         }
-        if (!bone_format_write_transaction(&package, outputs, statuses)) goto done;
+        if (!bone_format_write_transaction(rewrites, package.file_count)) goto done;
     }
     (void)fwrite(patched.output, 1, patched.output_length, stdout);
     result = 0;
 done:
-    free(outputs);
-    free(statuses);
+    free(rewrites);
     bone_patch_result_free(&patched);
     bone_diagnostics_free(&diagnostics);
     bone_package_free(&package);
@@ -1941,6 +1964,9 @@ static int bone_main(int argc, char **argv) {
     if (strcmp(argv[1], "inspect") == 0) {
         if (argc == 4 && strcmp(argv[2], "--diagnostics") == 0 && argv[3][0] != '-') {
             return bone_check_path_in_c(argv[3], true);
+        }
+        if (argc == 4 && strcmp(argv[2], "--format") == 0 && argv[3][0] != '-') {
+            return bone_format_path_in_c(argv[3]);
         }
         int ir_text = argc == 4 && strcmp(argv[2], "--ir") == 0 ? 1
             : argc == 4 && strcmp(argv[2], "--ir-all") == 0 ? 2 : 0;

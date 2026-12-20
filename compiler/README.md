@@ -25,11 +25,14 @@ accept the same files and report the same errors.
   (at the next declaration, member, method or match arm) clears the mark
   and skips tokens as the C parser does.
 - `format.bone` (`format`): `format_source`, the file as `bone fmt` prints
-  it. Like `src/formatter.c`, it lays out the source's tokens and comments
+  it, and `format_parsed`, the same from a file already parsed. Like
+  `src/formatter.c`, it lays out the source's tokens and comments
   and takes from the tree what the tokens alone do not say: which lists may
   end with a comma, which `-` and `!` are unary, which `<` and `>` compare,
   where a list or an iteration pattern begins, and the names of import
-  groups, which it sorts.
+  groups, which it sorts. It checks its own output, as `src/formatter.c`
+  does: that it lexes and parses, keeps the tokens but trailing commas, and
+  formats to itself, and reports `BONE-FMT-001` when it does not.
 - `load.bone` (`load`): `load`, which reads a lone file, or a package
   directory with its modules and the path dependencies its `bone.package`
   names, and the prelude, in the order `bone check` reads them, and parses
@@ -112,7 +115,14 @@ accept the same files and report the same errors.
   package by one path however it is reached. Run as a program, with no
   such configuration, the compiler joins the paths of dependencies as
   written. `--build` and `--build-tests` take the same options and print
-  the same `load` and `errors` sections.
+  the same `load` and `errors` sections. `--format`, what `bone fmt` runs,
+  takes them too: it loads the program as `--check` does, prints the same
+  `load` and `errors` sections when the load fails, and otherwise `@@ path
+  formatted N` and an entry for each file of the root package: the file as
+  it was read and, when formatting changes it, the file formatted, or the
+  errors that stop the formatter, after which it stops. The host prints the
+  file of `bone fmt --stdout`, names the files `--check` finds not
+  formatted, and writes those that change all or none.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines
@@ -614,7 +624,8 @@ build A; A builds B; `bone_serialize_compiler` writes Wasmtime's
 compilation of B; and `bone` embeds both, compiling B only when the engine
 refuses that compilation. `bone check`, `bone build`, `bone run` and
 `bone test` run B on the C host, which no longer runs the C front
-end first (stage 2 of `docs/design/retire-c-front-end.md`): the sources
+end first (stage 2 of `docs/design/retire-c-front-end.md`), and so does
+`bone fmt` (stage 3): the sources
 from `/`, as `--shown` names them, with the paths of packages resolved by
 the host, the prelude and the output from in-memory roots. B reports the diagnostics (`--check`, or `@@ path errors
 N` from `--build`), the application errors `bone run` reports for a

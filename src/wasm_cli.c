@@ -1089,6 +1089,62 @@ static bool read_tests(const char *at, size_t count, BoneWasmCliCompiled *compil
     return true;
 }
 
+/* A copy of the length bytes at *at, which must end before end; advances *at. */
+static char *take_bytes(const char **at, const char *end, size_t length) {
+    if ((size_t)(end - *at) < length) return NULL;
+    char *copy = copy_text(*at, *at + length);
+    if (copy != NULL) *at += length;
+    return copy;
+}
+
+/* Reads the count entries of a formatted section from at to end (see
+   format_main in compiler/report.bone); false when they are malformed or
+   memory runs out. */
+static bool read_formatted(const char *at, const char *end, size_t count,
+    BoneWasmCliCompiled *compiled) {
+    compiled->files = calloc(count + 1, sizeof(*compiled->files));
+    if (compiled->files == NULL) return false;
+    for (size_t index = 0; index < count; ++index) {
+        const char *stop = memchr(at, '\n', (size_t)(end - at));
+        if (stop == NULL) return false;
+        char *line = copy_text(at, stop);
+        if (line == NULL) return false;
+        at = stop + 1;
+        size_t first = 0;
+        size_t second = 0;
+        int name = -1;
+        BoneWasmCliFormatted *file = &compiled->files[compiled->file_count++];
+        bool read = false;
+        if (sscanf(line, "same %zu %n", &first, &name) == 1 && name > 0) {
+            file->original_length = first;
+            read = (file->original = take_bytes(&at, end, first)) != NULL;
+        } else if (sscanf(line, "changed %zu %zu %n", &first, &second, &name) == 2 && name > 0) {
+            file->original_length = first;
+            file->formatted_length = second;
+            read = (file->original = take_bytes(&at, end, first)) != NULL
+                && (file->formatted = take_bytes(&at, end, second)) != NULL;
+        } else if (sscanf(line, "error %zu %n", &first, &name) == 1 && name > 0
+            && index + 1 == count) {
+            /* The errors' lines, to the end of the report. */
+            const char *lines_end = at;
+            for (size_t line_index = 0; line_index < first; ++line_index) {
+                const char *next = memchr(lines_end, '\n', (size_t)(end - lines_end));
+                if (next == NULL) break;
+                lines_end = next + 1;
+            }
+            read = (compiled->text = copy_text(at, lines_end)) != NULL;
+        }
+        if (read) {
+            unescape_field(line + name);
+            file->path = strdup(line + name);
+            read = file->path != NULL;
+        }
+        free(line);
+        if (!read) return false;
+    }
+    return true;
+}
+
 void bone_wasm_cli_compiled_free(BoneWasmCliCompiled *compiled) {
     free(compiled->text);
     free(compiled->code);
@@ -1099,6 +1155,12 @@ void bone_wasm_cli_compiled_free(BoneWasmCliCompiled *compiled) {
         free(compiled->tests[index].label);
     }
     free(compiled->tests);
+    for (size_t index = 0; index < compiled->file_count; ++index) {
+        free(compiled->files[index].path);
+        free(compiled->files[index].original);
+        free(compiled->files[index].formatted);
+    }
+    free(compiled->files);
     memset(compiled, 0, sizeof(*compiled));
 }
 
@@ -1184,6 +1246,7 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         };
         const char *arguments[4] = {
             mode == BONE_WASM_CLI_CHECK ? "--check"
+                : mode == BONE_WASM_CLI_FORMAT ? "--format"
                 : mode == BONE_WASM_CLI_TESTS ? "--build-tests" : "--build",
             shown,
         };
@@ -1217,7 +1280,14 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
                 const char *stop = strchr(body_end, '\n');
                 body_end = stop == NULL ? body_end + strlen(body_end) : stop + 1;
             }
-            if (strcmp(kind, "built") == 0) {
+            if (strcmp(kind, "formatted") == 0) {
+                compiled->verdict = BONE_WASM_CLI_FORMATTED;
+                if (!read_formatted(body, report.bytes + report.length, lines, compiled)) {
+                    free(compiled->text);
+                    compiled->text = NULL;
+                    compile_failed(compiled, "the compiler did not report the files formatted", NULL);
+                }
+            } else if (strcmp(kind, "built") == 0) {
                 compiled->verdict = BONE_WASM_CLI_BUILT;
                 const uint8_t *built = NULL;
                 size_t built_length = 0;
