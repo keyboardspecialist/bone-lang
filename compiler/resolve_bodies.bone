@@ -394,7 +394,12 @@ function resolve_name(r: inout Resolver, span: Span) -> () effects { pure } {
     } else {
         "unresolved name"
     }
-    report_body(inout r, span.start, "BONE-RESOLVE-002", message)
+    // At the expression, whose span takes in parentheses around the name.
+    let at = match get(r.sources[r.source].file.parentheses, (span.start, span.end)) {
+        some(enclosing) => enclosing.start
+        none => span.start
+    }
+    report_body(inout r, at, "BONE-RESOLVE-002", message)
     // Said once for each line.
     r.fails_error = false
 }

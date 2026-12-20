@@ -1204,7 +1204,7 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
                     resolver->diagnostics,
                     "BONE-RESOLVE-002",
                     BONE_SEVERITY_ERROR,
-                    expression->as.name,
+                    expression->span,
                     resolver->fails_error
                         ? "unresolved name: the error of a fails line is a value, "
                             "written as after 'fail' (an enum variant as Type.variant)"

@@ -1,0 +1,17 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "arm",
+      "program": "arm.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "unresolved",
+      "program": "unresolved.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

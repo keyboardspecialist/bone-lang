@@ -8716,7 +8716,7 @@ static BoneType bone_type_expression_contextual(
             if (resolution.kind == BONE_RESOLUTION_ERROR) {
                 /* The resolver left only the name of a bare variant at the top
                    of an enclosing arm unresolved (see bone_resolver_arms). */
-                bone_type_error(checker, "BONE-RESOLVE-002", expression->as.name,
+                bone_type_error(checker, "BONE-RESOLVE-002", expression->span,
                     "unresolved name: a bare name at the top of a match arm is a variant "
                     "and binds nothing; write '_' to match any value");
             } else if (resolution.kind == BONE_RESOLUTION_REFINEMENT_SELF) {
