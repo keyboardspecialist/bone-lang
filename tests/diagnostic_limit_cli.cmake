@@ -51,11 +51,9 @@ expect_limit(check_parse BONE-PARSE-011 check "${TEST_DIR}/parse.bone")
 expect_limit(run_parse BONE-PARSE-011 run "${TEST_DIR}/parse.bone")
 expect_limit(check_package BONE-PARSE-011 check "${TEST_DIR}/package")
 expect_limit(check_type BONE-TYPE-004 check "${TEST_DIR}/type.bone")
-if(WASM_ENABLED)
-    expect_limit(run_wasm_parse BONE-PARSE-011 run --wasm "${TEST_DIR}/parse.bone")
-    expect_limit(build_parse BONE-PARSE-011 build "${TEST_DIR}/parse.bone" -o "${TEST_DIR}/parse.wasm")
-    expect_limit(build_type BONE-TYPE-004 build "${TEST_DIR}/type.bone" -o "${TEST_DIR}/type.wasm")
-endif()
+expect_limit(run_wasm_parse BONE-PARSE-011 run --wasm "${TEST_DIR}/parse.bone")
+expect_limit(build_parse BONE-PARSE-011 build "${TEST_DIR}/parse.bone" -o "${TEST_DIR}/parse.wasm")
+expect_limit(build_type BONE-TYPE-004 build "${TEST_DIR}/type.bone" -o "${TEST_DIR}/type.wasm")
 
 execute_process(
     COMMAND "${BONE_EXECUTABLE}" check "${TEST_DIR}/under.bone"

@@ -120,19 +120,21 @@ takes one program argument, given after `--`, as a value of its type
 
 ## Build
 
-Requires a C17 compiler, CMake and Ninja on a POSIX system; tests need
-Python 3. (CMake 3.17.1 is known not to work with recent Apple Clang; use a
-current CMake.)
+Requires a C17 compiler, CMake, Ninja and Wasmtime 49.0.1's C API on a
+POSIX system; tests need Python 3. (CMake 3.17.1 is known not to work with
+recent Apple Clang; use a current CMake.) `scripts/fetch-wasm-deps.sh`
+downloads Wasmtime into `.deps/wasm`:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+scripts/fetch-wasm-deps.sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DBONE_WASMTIME_ROOT="$PWD/.deps/wasm/wasmtime-49.0.1"
 cmake --build build
-ctest --test-dir build -LE slow -j 8
+ctest --test-dir build -j 8
 ```
 
-The Wasm backend is optional and needs only Wasmtime; the build bootstraps
-the compiler in Bone from `seed/compiler.wasm` and embeds it in `bone`; see
-[docs/wasm-toolchain.md](docs/wasm-toolchain.md).
+The build bootstraps the compiler in Bone from `seed/compiler.wasm` and
+embeds it in `bone`; see [docs/wasm-toolchain.md](docs/wasm-toolchain.md).
 
 ## Use
 
@@ -158,13 +160,13 @@ the compiler in Bone from `seed/compiler.wasm` and embeds it in `bone`; see
 ./build/bone inspect tests/valid.bone              # JSON view of the checked program (debugging aid)
 ```
 
-With the Wasm backend enabled (here in `build-wasm`):
+WebAssembly:
 
 ```sh
-./build-wasm/bone build examples/game_of_life -o life.wasm   # write a Wasm module
-./build-wasm/bone run life.wasm                              # run the module as built (it carries no source)
-./build-wasm/bone run --wasm examples/game_of_life           # compile and run it
-./build-wasm/bone test --wasm examples/expense_policy        # authored tests in Wasm
+./build/bone build examples/game_of_life -o life.wasm   # write a Wasm module
+./build/bone run life.wasm                              # run the module as built (it carries no source)
+./build/bone run --wasm examples/game_of_life           # compile and run it
+./build/bone test --wasm examples/expense_policy        # authored tests in Wasm
 ```
 
 A built module also runs in Node.js or a browser through
@@ -218,7 +220,7 @@ Programs to read:
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
 | Hosting | standard output and standard error, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
-| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, freeing memory by reference counting as they run, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
+| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, freeing memory by reference counting as they run, and `host/bone.mjs` runs it in Node.js and browsers (see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
 Not implemented yet: text interpolation, and lambdas that use capabilities. Contracts
 are checked at run time, so they establish a property for the executions that

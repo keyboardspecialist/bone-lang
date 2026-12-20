@@ -1,21 +1,23 @@
-# The Wasm backend is deliberately opt-in: it needs only the Wasmtime host,
-# which runs the seed, the compiler modules and the modules they build. Do
-# not add fallback search paths: a configured backend must be the exact
-# Wasmtime selected by its root.
+# Every build needs the Wasmtime host, which runs the seed, the compiler
+# modules and the modules they build. Do not add fallback search paths: the
+# build must use the exact Wasmtime selected by its root.
 if(CMAKE_CROSSCOMPILING)
     message(FATAL_ERROR
-        "BONE_ENABLE_WASM_BACKEND=ON does not support CMAKE_CROSSCOMPILING; "
+        "Bone does not support CMAKE_CROSSCOMPILING; "
         "the Wasmtime compatibility probe must run at configure time.")
 endif()
 
-foreach(bone_wasm_root BONE_WASMTIME_ROOT)
-    if(NOT ${bone_wasm_root} OR NOT IS_ABSOLUTE "${${bone_wasm_root}}"
-        OR NOT IS_DIRECTORY "${${bone_wasm_root}}")
-        message(FATAL_ERROR
-            "BONE_ENABLE_WASM_BACKEND=ON requires ${bone_wasm_root} to name an "
-            "existing absolute installation root (selected value: '${${bone_wasm_root}}').")
-    endif()
-endforeach()
+if(NOT BONE_WASMTIME_ROOT)
+    message(FATAL_ERROR
+        "Bone needs Wasmtime 49.0.1: set BONE_WASMTIME_ROOT to the absolute root "
+        "of its C API installation. scripts/fetch-wasm-deps.sh downloads it and "
+        "prints the option (docs/wasm-toolchain.md).")
+endif()
+if(NOT IS_ABSOLUTE "${BONE_WASMTIME_ROOT}" OR NOT IS_DIRECTORY "${BONE_WASMTIME_ROOT}")
+    message(FATAL_ERROR
+        "Bone needs BONE_WASMTIME_ROOT to name an existing absolute installation "
+        "root of Wasmtime 49.0.1 (selected value: '${BONE_WASMTIME_ROOT}').")
+endif()
 
 # These discovery names are intentionally not user-configurable cache inputs.
 # Clear them on every configure so a prior configure cannot mix dependency
@@ -35,14 +37,14 @@ find_library(BONE_WASMTIME_LIBRARY NAMES wasmtime
 foreach(bone_wasm_required BONE_WASMTIME_INCLUDE_DIR BONE_WASMTIME_LIBRARY)
     if(NOT ${bone_wasm_required})
         message(FATAL_ERROR
-            "BONE_ENABLE_WASM_BACKEND=ON could not find ${bone_wasm_required} "
+            "Bone could not find ${bone_wasm_required} "
             "under the selected root: Wasmtime='${BONE_WASMTIME_ROOT}'. "
             "Searches use NO_DEFAULT_PATH.")
     endif()
 endforeach()
 if(NOT EXISTS "${BONE_WASMTIME_INCLUDE_DIR}/wasm.h")
     message(FATAL_ERROR
-        "BONE_ENABLE_WASM_BACKEND=ON requires Wasmtime's wasm.h under the "
+        "Bone requires Wasmtime's wasm.h under the "
         "selected include root '${BONE_WASMTIME_INCLUDE_DIR}'.")
 endif()
 
@@ -51,7 +53,7 @@ function(bone_wasm_require_within_root item root label)
     file(RELATIVE_PATH item_relative "${root}" "${item_real}")
     if(IS_ABSOLUTE "${item_relative}" OR item_relative MATCHES "^\\.\\.(/|$)")
         message(FATAL_ERROR
-            "BONE_ENABLE_WASM_BACKEND=ON rejected ${label}: selected path "
+            "Bone rejected ${label}: selected path "
             "'${item}' resolves to '${item_real}', outside selected root "
             "'${root}'. Symlinked roots/items are accepted only when their "
             "resolved paths remain within the selected root.")
@@ -85,7 +87,7 @@ if(NOT BONE_WASMTIME_HEADER_VERSION STREQUAL "49.0.1"
     OR NOT BONE_WASMTIME_HEADER_MINOR STREQUAL "0"
     OR NOT BONE_WASMTIME_HEADER_PATCH STREQUAL "1")
     message(FATAL_ERROR
-        "BONE_ENABLE_WASM_BACKEND=ON requires Wasmtime 49.0.1. Authoritative "
+        "Bone requires Wasmtime 49.0.1. Authoritative "
         "macros in '${BONE_WASMTIME_INCLUDE_DIR}/wasmtime.h' report "
         "version='${BONE_WASMTIME_HEADER_VERSION}', "
         "major='${BONE_WASMTIME_HEADER_MAJOR}', "
@@ -112,12 +114,12 @@ try_run(BONE_WASM_PROBE_RUN_RESULT BONE_WASM_PROBE_COMPILE_RESULT
 )
 if(NOT BONE_WASM_PROBE_COMPILE_RESULT)
     message(FATAL_ERROR
-        "BONE_ENABLE_WASM_BACKEND=ON compatibility probe could not compile/link "
+        "The Wasmtime compatibility probe could not compile/link "
         "against Wasmtime '${BONE_WASMTIME_LIBRARY}'. Compiler output:\n${BONE_WASM_PROBE_COMPILE_OUTPUT}")
 endif()
 if(NOT BONE_WASM_PROBE_RUN_RESULT EQUAL 0)
     message(FATAL_ERROR
-        "BONE_ENABLE_WASM_BACKEND=ON compatibility probe failed while running "
+        "The Wasmtime compatibility probe failed while running "
         "the Wasmtime validate/instantiate/call phase "
         "(exit '${BONE_WASM_PROBE_RUN_RESULT}'). Selected library: Wasmtime "
         "'${BONE_WASMTIME_LIBRARY}'. "

@@ -2031,7 +2031,6 @@ static int bone_main(int argc, char **argv) {
             bone_print_usage(stderr);
             return 2;
         }
-        if (wasm && !bone_wasm_cli_enabled("run --wasm")) return 1;
         BoneRunHost host = {
             .json = json,
             .wasm = wasm,
@@ -2240,7 +2239,6 @@ static int bone_main(int argc, char **argv) {
         return 2;
     }
     if (testing) {
-        if (wasm && !bone_wasm_cli_enabled("test --wasm")) return 1;
         BoneRunTask task = {
             .testing = true, .wasm = wasm, .path = path, .json = json,
             .limits = &limits,

@@ -1,5 +1,5 @@
-# Configuring the Wasm backend rejects a missing Wasmtime root and a wrong
-# Wasmtime version. Each case configures the project against fake
+# Configuring rejects a build without Wasmtime, a missing Wasmtime root and a
+# wrong Wasmtime version. Each case configures the project against fake
 # installation roots and expects configuration to fail with a specific message.
 if(NOT DEFINED BONE_SOURCE_DIR OR NOT DEFINED BONE_CMAKE_GENERATOR
     OR NOT DEFINED BONE_SHARED_LIBRARY_PREFIX
@@ -22,7 +22,6 @@ function(expect_rejection name wasmtime_root required_text)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -S "${BONE_SOURCE_DIR}" -B "${TEST_DIR}/${name}-build"
             -G "${BONE_CMAKE_GENERATOR}"
-            -DBONE_ENABLE_WASM_BACKEND=ON
             -DBONE_WASMTIME_ROOT=${wasmtime_root}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
@@ -44,5 +43,6 @@ file(MAKE_DIRECTORY "${TEST_DIR}")
 set(wasmtime_wrong "${TEST_DIR}/wasmtime-wrong")
 write_wasmtime("${wasmtime_wrong}" 49 0 0)
 
+expect_rejection(no_wasmtime "" "Bone needs Wasmtime 49.0.1: set BONE_WASMTIME_ROOT")
 expect_rejection(missing_wasmtime "${TEST_DIR}/missing-wasmtime" "BONE_WASMTIME_ROOT")
 expect_rejection(wrong_wasmtime "${wasmtime_wrong}" "requires Wasmtime 49.0.1")

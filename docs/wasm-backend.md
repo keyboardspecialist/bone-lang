@@ -1055,7 +1055,7 @@ again, and is then serialized; without it the module is written as emitted.
 - `trapsNeverHappen` stays off. A failure's stores to the exported failure
   globals are therefore kept and stay ordered before its `unreachable`, as do
   the call-depth accounting and the heap reset at entry. The corpus checks
-  this: `programs_wasm` (`run.py --wasm --wasm-optimized`, labels `cli wasm`)
+  this: `programs_wasm` (`run.py --wasm --wasm-optimized`, label `cli`)
   compares `bone run --wasm -O` and `bone test --wasm -O` with the
   interpreter for every case.
 - Inlining merges frames, so the stack bound the emitter reports grows by the
@@ -1100,6 +1100,5 @@ under both modes.
 
 `-O` is refused: there is no optimizer (see Optimization).
 
-The backend is available when the compiler is built with
-`BONE_ENABLE_WASM_BACKEND=ON` (the compiler in Bone builds the module,
+Every build has the backend (the compiler in Bone builds the module,
 Wasmtime executes it; see [wasm-toolchain.md](wasm-toolchain.md)).

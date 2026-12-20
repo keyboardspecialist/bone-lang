@@ -6,13 +6,13 @@
 # (scripts/source-digest.sh) its digest. Commit the two files on their own,
 # stating the seed's size.
 #
-#   scripts/update-seed.sh [BONE]      (default: <repo>/build-wasm/bone)
+#   scripts/update-seed.sh [BONE]      (default: <repo>/build/bone)
 #
-# BONE is any `bone` that runs a module, built with BONE_ENABLE_WASM_BACKEND=ON.
+# BONE is any `bone` that runs a module.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-bone=${1:-"$repo/build-wasm/bone"}
+bone=${1:-"$repo/build/bone"}
 bone=$(cd "$(dirname "$bone")" && pwd)/$(basename "$bone")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

@@ -2,7 +2,17 @@
 
 #include "wasm_cli.h"
 
+#include "bone/prelude.h"
+#include "bone/wasm_host.h"
+
+#include "embedded_compiler.h"
+#include "host_files.h"
+#include "program_description.h"
+
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* `-O` names an optimizer, and there is none yet. */
@@ -15,125 +25,6 @@ static bool refuse_optimize(int argc, char **argv) {
     }
     return false;
 }
-
-#ifndef BONE_CLI_HAS_WASM
-
-bool bone_wasm_cli_enabled(const char *command) {
-    fprintf(stderr, "bone: %s: Wasm backend is disabled (BONE_ENABLE_WASM_BACKEND=OFF)\n",
-        command);
-    return false;
-}
-
-int bone_wasm_cli_build(int argc, char **argv) {
-    if (refuse_optimize(argc, argv)) return 2;
-    (void)bone_wasm_cli_enabled("build");
-    return 1;
-}
-
-bool bone_wasm_cli_compile(const char *path, BoneWasmCliProgram **program) {
-    (void)path;
-    (void)program;
-    return false;
-}
-
-bool bone_wasm_cli_compile_tests(const char *path, size_t call_depth_limit,
-    BoneWasmCliProgram **program) {
-    (void)path;
-    (void)call_depth_limit;
-    (void)program;
-    return false;
-}
-
-size_t bone_wasm_cli_test_count(const BoneWasmCliProgram *program) {
-    (void)program;
-    return 0;
-}
-
-void bone_wasm_cli_program_free(BoneWasmCliProgram *program) {
-    (void)program;
-}
-
-bool bone_wasm_cli_run_test(BoneWasmCliProgram *program, size_t test, size_t offset,
-    const BoneInterpreterRequest *request, BoneInterpreterResult *result,
-    BoneInterpreterExplanation *explanation) {
-    (void)program;
-    (void)test;
-    (void)offset;
-    (void)request;
-    (void)result;
-    (void)explanation;
-    return false;
-}
-
-bool bone_wasm_cli_is_module(const char *path) {
-    size_t length = strlen(path);
-    return length > 5 && strcmp(path + length - 5, ".wasm") == 0;
-}
-
-bool bone_wasm_cli_open_module(const char *path, BoneWasmCliProgram **program,
-    const char **reason) {
-    (void)path;
-    (void)program;
-    *reason = "running a built module needs the Wasm backend (BONE_ENABLE_WASM_BACKEND=OFF)";
-    return false;
-}
-
-const char *bone_wasm_cli_program_path(const BoneWasmCliProgram *program) {
-    (void)program;
-    return "";
-}
-
-bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program) {
-    (void)program;
-    return false;
-}
-
-const char *bone_wasm_cli_entry(const BoneWasmCliProgram *program) {
-    (void)program;
-    return "";
-}
-
-size_t bone_wasm_cli_parameter_count(const BoneWasmCliProgram *program) {
-    (void)program;
-    return 0;
-}
-
-void bone_wasm_cli_parameter(const BoneWasmCliProgram *program, size_t index,
-    const char **name, const char **capability) {
-    (void)program;
-    (void)index;
-    *name = "";
-    *capability = NULL;
-}
-
-BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *program,
-    const BoneWasmCliHost *host, const char *const *arguments, size_t argument_count,
-    const BoneInterpreterLimits *limits, BoneInterpreterResult *result, bool *returned,
-    char *error, size_t capacity) {
-    (void)program;
-    (void)host;
-    (void)arguments;
-    (void)argument_count;
-    (void)limits;
-    (void)result;
-    (void)returned;
-    (void)error;
-    (void)capacity;
-    return BONE_ARGUMENTS_EXHAUSTED;
-}
-
-#else
-
-#include "bone/prelude.h"
-#include "bone/wasm_host.h"
-
-#include "embedded_compiler.h"
-#include "host_files.h"
-#include "program_description.h"
-
-#include <errno.h>
-#include <limits.h>
-#include <stdlib.h>
 
 #define SECTION_NAME "bone"
 
@@ -153,11 +44,6 @@ struct BoneWasmCliProgram {
     /* Opened by the first test run and reused by the others. */
     BoneWasmHostInstance *instance;
 };
-
-bool bone_wasm_cli_enabled(const char *command) {
-    (void)command;
-    return true;
-}
 
 void bone_wasm_cli_program_free(BoneWasmCliProgram *program) {
     if (program == NULL) return;
@@ -1446,4 +1332,3 @@ int bone_wasm_cli_build(int argc, char **argv) {
     return status;
 }
 
-#endif

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fetch the pinned Wasm backend dependency: the Wasmtime 49.0.1 C API release
-# archive for this host.
+# Fetch the pinned dependency every build needs: the Wasmtime 49.0.1 C API
+# release archive for this host.
 #
 #   scripts/fetch-wasm-deps.sh [DEST_DIR]      (default: <repo>/.deps/wasm)
 #
@@ -74,5 +74,4 @@ fetch "wasmtime-$WASMTIME_VERSION" \
     "$wasmtime_sha256" include/wasmtime.h
 
 echo "Configure with:"
-echo "  -DBONE_ENABLE_WASM_BACKEND=ON"
 echo "  -DBONE_WASMTIME_ROOT=$dest/wasmtime-$WASMTIME_VERSION"

@@ -20,12 +20,6 @@
 typedef struct BoneWasmCliProgram BoneWasmCliProgram;
 
 /*
- * True when this executable was built with the Wasm backend. Otherwise says
- * on stderr that `command` needs it and returns false.
- */
-bool bone_wasm_cli_enabled(const char *command);
-
-/*
  * `bone build <file.bone|package-directory> -o <out.wasm>`; returns the exit
  * status. `-O` names an optimizer, and there is none yet: it is refused.
  */
