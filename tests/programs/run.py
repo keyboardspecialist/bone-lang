@@ -380,13 +380,14 @@ def module_name(path):
     return from_repository(path).replace("/", "_") + ".wasm"
 
 
-def build_in_bone(bone, compiler, paths, directory, what="--build"):
+def build_in_bone(bone, compiler, paths, directory, what="--build", root=REPOSITORY):
     """Builds paths with the Bone compiler's back end into directory (as
-    modules of tests with what="--build-tests"); for each path from the
-    repository's root its verdict, "built", "rejected" or "unsupported", and the lines
+    modules of tests with what="--build-tests"), reading the sources below
+    root; for each path from root its verdict, "built", "rejected" or "unsupported", and the lines
     that follow it."""
-    output = bone_runs.run([bone, "run", compiler, "--dir=source=" + REPOSITORY, "--dir=prelude=" + PRELUDE,
-                            "--dir=out=" + directory, "--", what, *map(from_repository, paths)])
+    within = (lambda path: os.path.normpath(os.path.relpath(os.path.join(ROOT, path), root)))
+    output = bone_runs.run([bone, "run", compiler, "--dir=source=" + root, "--dir=prelude=" + PRELUDE,
+                            "--dir=out=" + directory, "--", what, *map(within, paths)])
     lines = output.decode("utf-8", "backslashreplace").splitlines()
     found = {}
     at = 0

@@ -103,10 +103,20 @@ def build_all(bone, compiler, cases, directory):
                 paths.append(path)
     if compiler is None:
         return {path: run.build(bone, path, "wasm", directory) for path in paths}
-    verdicts = run.build_in_bone(bone, compiler, paths, directory)
-    return {path: os.path.join(directory, run.module_name(path))
-            if verdicts.get(run.from_repository(path), ("missing",))[0] == "built" else None
-            for path in paths}
+    # Built from this directory, as `bone build` builds them here, so that
+    # the description names the same files; the others from the repository.
+    inside = [path for path in paths if not os.path.normpath(path).startswith("..")]
+    outside = [path for path in paths if path not in inside]
+    modules = {}
+    for group, root in ((inside, ROOT), (outside, REPOSITORY)):
+        if not group:
+            continue
+        verdicts = run.build_in_bone(bone, compiler, group, directory, root=root)
+        for path in group:
+            name = os.path.normpath(os.path.relpath(os.path.join(ROOT, path), root))
+            modules[path] = os.path.join(directory, name.replace("/", "_") + ".wasm") \
+                if verdicts.get(name, ("missing",))[0] == "built" else None
+    return modules
 
 
 def check(node, bone, compiler, directory):
