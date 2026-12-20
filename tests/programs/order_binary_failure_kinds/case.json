@@ -6,7 +6,7 @@
       "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.bone:5:13: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "division",
@@ -20,7 +20,7 @@
       "args": ["0", "4"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.bone:5:13: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.bone:5:12: checked Int64 arithmetic overflow\n"
     }
   ]
 }

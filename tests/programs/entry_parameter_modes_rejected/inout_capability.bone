@@ -1,0 +1,9 @@
+module programs.entry_parameter_modes_rejected.inout_capability
+
+// Every parameter of an entry point is owned, a root capability too.
+
+@entry
+public function main(console: inout capability Console, count: Int64) -> Int64 effects { console.write<console> } {
+    console.write("count\n")
+    return count
+}

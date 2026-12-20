@@ -64,7 +64,7 @@ test "lines end at \\n, \\r\\n and \\r; columns count bytes" {
 test "the tree of a function" {
     let source = to_bytes("module m\n\nfunction f(x: Int64) -> Int64 effects { pure } {\n    return -x + 1\n}\n")
     let file = try parse(source) recover { _: List<Diagnostic> => { return false } }
-    let File { module_path, imports, declarations } = file
+    let File { module_path, imports, declarations, parentheses = _ } = file
     require length(declarations) == 1 else { return false }
     let Declaration { span, annotations, visibility = _, item = function_item(declared) }
         = declarations[0] else { return false }

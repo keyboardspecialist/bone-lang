@@ -154,14 +154,40 @@ enum {
 };
 
 /* Indexed by source offset; see the BONE_FORMAT_BEGINS_ flags. */
+/* Where an expression's own first token is: a parenthesized expression's
+   span takes in its parentheses, so the `(` tokens at the start of the span,
+   and anything that is not code between them, are skipped. */
+static size_t bone_format_own_start(const BoneTokens *tokens, size_t start) {
+    size_t first = 0;
+    size_t past = tokens->count;
+    while (first < past) {
+        size_t middle = first + (past - first) / 2;
+        if (tokens->items[middle].span.start < start) first = middle + 1;
+        else past = middle;
+    }
+    for (size_t index = first; index < tokens->count; ++index) {
+        BoneTokenKind kind = tokens->items[index].kind;
+        if (kind == BONE_TOKEN_LEFT_PAREN || kind == BONE_TOKEN_WHITESPACE
+            || kind == BONE_TOKEN_NEWLINE || kind == BONE_TOKEN_LINE_COMMENT || kind == BONE_TOKEN_BLOCK_COMMENT) {
+            continue;
+        }
+        return tokens->items[index].span.start;
+    }
+    return start;
+}
+
 static unsigned char *bone_format_beginnings(
-    const BoneSource *source, const BoneSyntaxTree *tree
+    const BoneSource *source, const BoneTokens *tokens, const BoneSyntaxTree *tree
 ) {
     unsigned char *beginnings = calloc(source->length + 1, 1);
     if (beginnings == NULL) return NULL;
     for (size_t index = 0; index < tree->expression_count; ++index) {
         const BoneExpr *expression = &tree->expressions[index];
         size_t start = expression->span.start;
+        if ((expression->kind == BONE_EXPR_COLLECTION || expression->kind == BONE_EXPR_UNARY)
+            && start < source->length && source->text[start] == '(') {
+            start = bone_format_own_start(tokens, start);
+        }
         if (expression->kind == BONE_EXPR_COLLECTION && start <= source->length) {
             beginnings[start] |= BONE_FORMAT_BEGINS_COLLECTION;
         } else if (expression->kind == BONE_EXPR_UNARY && start <= source->length) {
@@ -395,7 +421,7 @@ static bool bone_format_render_raw(
         angle_roles = calloc(tokens->count, sizeof(*angle_roles));
         if (angle_roles == NULL) return false;
     }
-    unsigned char *beginnings = bone_format_beginnings(source, tree);
+    unsigned char *beginnings = bone_format_beginnings(source, tokens, tree);
     if (beginnings == NULL || !bone_format_classify_angles(tokens, tree, angle_roles)) {
         free(beginnings);
         free(angle_roles);

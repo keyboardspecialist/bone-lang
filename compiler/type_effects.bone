@@ -553,7 +553,7 @@ function callback_atoms(row: List<Atom>, start: Int64) -> List<EffectAtom> effec
 /// function it is when it is one.
 function value_row(c: Checker, e: EffectState, value: Expr) -> Option<(List<EffectAtom>, Int64, Int64)> effects { pure } {
     return match type_at(c, key_of(c, value)) {
-        signature(_, _, _, row, tail) => Option.some((callback_atoms(row, c_start(value)), tail, -1))
+        signature(_, _, _, row, tail) => Option.some((callback_atoms(row, c_start(c, value)), tail, -1))
         function_value(declaration) => {
             let row = e.functions[declaration]
             Option.some((row.atoms, row.tail, declaration))
@@ -588,7 +588,7 @@ effects { pure }
         for atom in atoms {
             if atom.kind == 2 || atom.kind == 3 {
                 if e.mode == 3 {
-                    effect_error(inout e, c_start(actual), "BONE-EFFECT-007",
+                    effect_error(inout e, c_start(c, actual), "BONE-EFFECT-007",
                         "effect-row arguments must be authority-independent closed sets")
                 }
                 continue
@@ -624,7 +624,7 @@ function set_caller_row(e: inout EffectState, row: EffectRow) -> () effects { pu
 function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () effects { pure } {
     let call(_, callee, arguments, _) = expression else { return }
     let key = key_of(c, expression)
-    let call_start = c_start(expression)
+    let call_start = c_start(c, expression)
     let resolved = resolve_callee(c, key, callee)
     if resolved is nothing { return }
     if e.mode == 0 {
@@ -704,7 +704,7 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
             }
             let some(found) = origin else {
                 if get(e.reported, actual_key) is none {
-                    effect_error(inout e, c_start(actual), "BONE-EFFECT-003",
+                    effect_error(inout e, c_start(c, actual), "BONE-EFFECT-003",
                         "effect-bearing arguments must have known capability parameter authority")
                     e.reported[actual_key] = ()
                 }

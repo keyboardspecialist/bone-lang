@@ -98,7 +98,7 @@ function made(c: Checker, l: inout IrBuilder, expression: Expr, kind: ExprKind) 
     let ty = if transient(found) { -1 } else { ir_type(c, inout l, found) }
     return IrExpr {
         kind,
-        span = at(l, c_span(expression)),
+        span = at(l, c_span(c, expression)),
         ty,
         capability_roots = capability_roots(c, key),
         operation_roots = operation_roots(c, key),
@@ -220,7 +220,7 @@ decreases { depth }
         }
         unary(_, operator, operand) => {
             if operator == Kind.minus && bare(operand) is integer(literal) && literal_value(bytes, literal, false) is none {
-                if negated_value(bytes, c_span(expression).start, literal) is some(value) {
+                if negated_value(bytes, c_span(c, expression).start, literal) is some(value) {
                     return made(c, inout l, expression, ExprKind.integer(value))
                 }
             }
@@ -231,7 +231,7 @@ decreases { depth }
             let lowered_left = lower(c, inout l, left, depth - 1)
             let lowered_right = lower(c, inout l, right, depth - 1)
             if operator == Kind.amp_amp && ends_in_binding_test(lowered_left) {
-                let end = at(l, c_span(expression)).end
+                let end = at(l, c_span(c, expression)).end
                 let ty = bool_type(inout l)
                 conjoin(lowered_left, lowered_right, end, ty)
             } else {
@@ -351,10 +351,11 @@ decreases { depth }
     }
     return match target {
         local(id) => {
+            let root_span = at(l, c_span(c, expression))
             var lowered = made(c, inout l, expression,
-                ExprKind.place(Place { root = Root.local(id), ty = -1, projections = [], root_span = at(l, span) }))
+                ExprKind.place(Place { root = Root.local(id), ty = -1, projections = [], root_span }))
             if lowered.ty < 0 { lowered.ty = l.ir.locals[id].ty }
-            lowered.kind = ExprKind.place(Place { root = Root.local(id), ty = lowered.ty, projections = [], root_span = at(l, span) })
+            lowered.kind = ExprKind.place(Place { root = Root.local(id), ty = lowered.ty, projections = [], root_span })
             lowered
         }
         refinement_self(declaration) => made(c, inout l, expression, ExprKind.refinement_self(declaration))
@@ -521,9 +522,11 @@ decreases { depth }
 {
     if !is_projection(c, expression) {
         if bare(expression) is name(span) {
-            if get(c.refs, (c.source, span.start)) is some(local(id)) { return (Root.local(id), at(l, span), []) }
+            if get(c.refs, (c.source, span.start)) is some(local(id)) {
+                return (Root.local(id), at(l, c_span(c, expression)), [])
+            }
         }
-        return (Root.temporary(lower(c, inout l, expression, depth - 1)), at(l, c_span(expression)), [])
+        return (Root.temporary(lower(c, inout l, expression, depth - 1)), at(l, c_span(c, expression)), [])
     }
     return match expression {
         parenthesized(_, inner) => ir_place_of(c, inout l, inner, depth - 1)
@@ -531,7 +534,7 @@ decreases { depth }
             let (root, root_span, projections) = ir_place_of(c, inout l, base, depth - 1)
             let value = lower(c, inout l, position, depth - 1)
             let ty = exact_type(c, inout l, fact_type(c, key_of(c, expression)))
-            (root, root_span, projections + [Projection { kind = ProjectionKind.index(value), ty, span = at(l, c_span(expression)) }])
+            (root, root_span, projections + [Projection { kind = ProjectionKind.index(value), ty, span = at(l, c_span(c, expression)) }])
         }
         field(_, base, name) => {
             let (root, root_span, projections) = ir_place_of(c, inout l, base, depth - 1)
@@ -547,9 +550,9 @@ decreases { depth }
             } else {
                 ProjectionKind.field(ir_field_named(c, l, nominal_declaration(base_type), text_of(c, name)))
             }
-            (root, root_span, projections + [Projection { kind, ty, span = at(l, c_span(expression)) }])
+            (root, root_span, projections + [Projection { kind, ty, span = at(l, c_span(c, expression)) }])
         }
-        _ => (Root.temporary(lower(c, inout l, expression, depth - 1)), at(l, c_span(expression)), [])
+        _ => (Root.temporary(lower(c, inout l, expression, depth - 1)), at(l, c_span(c, expression)), [])
     }
 }
 
@@ -978,7 +981,7 @@ decreases { depth }
         let_binding(span, pattern, _, value, else_block) => {
             let end = match else_block {
                 some(block) => block.span.end
-                none => c_span(value).end
+                none => c_span(c, value).end
             }
             let statement_span = at(l, Span { start = span.start, end })
             if pattern is binding(name) {
@@ -1005,7 +1008,7 @@ decreases { depth }
             let lowered = lower(c, inout l, value, depth - 1)
             (IrStatement {
                 kind = StatementKind.let_(local, lowered, Option.none, [], Option.none),
-                span = at(l, Span { start = span.start, end = c_span(value).end }),
+                span = at(l, Span { start = span.start, end = c_span(c, value).end }),
             }, [local])
         }
         assignment(_, operator, target, value) => {
@@ -1013,19 +1016,19 @@ decreases { depth }
             let assigned = lower(c, inout l, value, depth - 1)
             (IrStatement {
                 kind = StatementKind.assignment(place, operator, assigned),
-                span = at(l, Span { start = c_span(target).start, end = c_span(value).end }),
+                span = at(l, Span { start = c_span(c, target).start, end = c_span(c, value).end }),
             }, [])
         }
         return_statement(span, value) => {
             let lowered = lower(c, inout l, value, depth - 1)
             (IrStatement {
                 kind = StatementKind.return_(lowered),
-                span = at(l, Span { start = span.start, end = c_span(value).end }),
+                span = at(l, Span { start = span.start, end = c_span(c, value).end }),
             }, [])
         }
         expression(value) => {
             let lowered = lower(c, inout l, value, depth - 1)
-            (IrStatement { kind = StatementKind.expression(lowered), span = at(l, c_span(value)) }, [])
+            (IrStatement { kind = StatementKind.expression(lowered), span = at(l, c_span(c, value)) }, [])
         }
         while_loop(span, condition, clauses, body) => {
             let tested = lower(c, inout l, condition, depth - 1)
@@ -1066,14 +1069,14 @@ decreases { depth }
             let lowered = lower(c, inout l, message, depth - 1)
             (IrStatement {
                 kind = StatementKind.panic_(lowered),
-                span = at(l, Span { start = span.start, end = c_span(message).end }),
+                span = at(l, Span { start = span.start, end = c_span(c, message).end }),
             }, [])
         }
         fail_statement(span, raised) => {
             let lowered = lower(c, inout l, raised, depth - 1)
             (IrStatement {
                 kind = StatementKind.fail_(lowered),
-                span = at(l, Span { start = span.start, end = c_span(raised).end }),
+                span = at(l, Span { start = span.start, end = c_span(c, raised).end }),
             }, [])
         }
         require_statement(span, condition, else_block) => {
@@ -1163,7 +1166,7 @@ decreases { depth }
         bindings,
         cleanup,
         body,
-        span = at(l, Span { start = pattern_span(arm.pattern).start, end = c_span(arm.value).end }),
+        span = at(l, Span { start = pattern_span(arm.pattern).start, end = c_span(c, arm.value).end }),
     }
 }
 

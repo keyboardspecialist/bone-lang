@@ -55,7 +55,7 @@
       "program": "parenthesized.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "arith_literal_int64_min/parenthesized.bone:5:14: error[BONE-TYPE-029]: integer literal is out of range for Int64\n"
+      "stderr": "arith_literal_int64_min/parenthesized.bone:5:13: error[BONE-TYPE-029]: integer literal is out of range for Int64\n"
     },
     {
       "name": "below_literal",

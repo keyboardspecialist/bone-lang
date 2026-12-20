@@ -45,7 +45,7 @@ function check_dropped(c: Checker, w: inout Lowering, value: Expr, dropped: Bool
         binary(_, operator, _, _) => operator == Kind.equal_equal
         _ => false
     }
-    lower_error(inout w, c_start(value), "BONE-TYPE-043",
+    lower_error(inout w, c_start(c, value), "BONE-TYPE-043",
         "unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; "
         + "write 'let _ = …' to drop it" + if comparison { "; did you mean '='?" } else { "" })
 }
@@ -72,7 +72,7 @@ function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> (
     if length(w.invalid) != 0 { return }
     let call(_, callee, arguments, _) = bare(expression) else { return }
     let shape = shape_of(c, w.rows, expression)
-    let start = c_start(expression)
+    let start = c_start(c, expression)
     let message = if shape.kind == 3 && shape.receiver_mode == Mode.exclusive && !receiver_is_place(c, callee) {
         "a temporary value cannot be passed as an inout receiver: store it in a var first"
     } else if any position in shape.order {

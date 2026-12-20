@@ -223,8 +223,8 @@ function root_span(c: Checker, expression: Expr) -> Span effects { pure } {
     return match expression {
         parenthesized(_, inner) => root_span(c, inner)
         index(_, base, _) => root_span(c, base)
-        field(_, base, _) => if projects(c, expression) { root_span(c, base) } else { c_span(expression) }
-        _ => c_span(expression)
+        field(_, base, _) => if projects(c, expression) { root_span(c, base) } else { c_span(c, expression) }
+        _ => c_span(c, expression)
     }
 }
 
@@ -283,7 +283,7 @@ function inout_not_writable(c: Checker, o: inout Own, local: Int64, start: Int64
 /// The place a call takes by `inout` or `borrow` (`begin_loan`).
 function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> () effects { pure } {
     if o.failed { return }
-    let start = c_start(expression)
+    let start = c_start(c, expression)
     let some((local, steps)) = place_of(c, expression) else {
         own_error(inout o, start, "BONE-OWNERSHIP-004", "a temporary value cannot be passed as inout: store it in a var first")
         return
@@ -930,7 +930,7 @@ function own_arms(c: Checker, o: inout Own, arms: List<Arm>, falls_through: Bool
             own_expression(c, inout o, guard)
             if o.failed { return }
             if any (local, _) in o.moved { get(baseline, local) is none } {
-                own_error(inout o, c_start(guard), "BONE-OWNERSHIP-005",
+                own_error(inout o, c_start(c, guard), "BONE-OWNERSHIP-005",
                     "a capability or bound operation cannot be moved in a guard")
                 return
             }
@@ -1052,7 +1052,7 @@ function own_assignment(c: Checker, o: inout Own, statement: Statement) -> () ef
     // The type checker lets no assignment replace a capability or function
     // value, so a moved local never gets a value again.
     if is_moved(c, o, local) {
-        used_after_move(c, inout o, local, c_start(target))
+        used_after_move(c, inout o, local, c_start(c, target))
         return
     }
     if loaned(o, local, steps) {

@@ -144,19 +144,19 @@ function walk_arms(c: Checker, walk: inout Walk, arms: List<Arm>) -> () effects 
 }
 
 /// The key of an expression of the source being walked.
-function walk_key(walk: Walk, expression: Expr) -> (Int64, Int64, Int64) effects { pure } {
-    let span = c_span(expression)
+function walk_key(c: Checker, walk: Walk, expression: Expr) -> (Int64, Int64, Int64) effects { pure } {
+    let span = enclosing_span(c.parentheses, walk.source, expression)
     return (walk.source, span.start, span.end)
 }
 
-function add_node(walk: inout Walk, kind: Int64, expression: Expr, head: Option<Expr>, target: Target) -> ()
+function add_node(c: Checker, walk: inout Walk, kind: Int64, expression: Expr, head: Option<Expr>, target: Target) -> ()
 effects { pure }
 {
     let head_key = match head {
-        some(written) => Option.some(walk_key(walk, bare(written)))
+        some(written) => Option.some(walk_key(c, walk, bare(written)))
         none => Option.none
     }
-    walk.survey.nodes += [Node { kind, key = walk_key(walk, bare(expression)), head = head_key, target, owner = walk.owner }]
+    walk.survey.nodes += [Node { kind, key = walk_key(c, walk, bare(expression)), head = head_key, target, owner = walk.owner }]
 }
 
 /// What the name past a callee's or a head's type arguments refers to.
@@ -177,7 +177,8 @@ function walk_name(c: Checker, walk: inout Walk, span: Span) -> () effects { pur
         some(found) => found
         none => Target.unresolved
     }
-    walk.survey.nodes += [Node { kind = 0, key = (walk.source, span.start, span.end), head = Option.none, target, owner = walk.owner }]
+    let key = enclosing_span(c.parentheses, walk.source, Expr.name(span))
+    walk.survey.nodes += [Node { kind = 0, key = (walk.source, key.start, key.end), head = Option.none, target, owner = walk.owner }]
 }
 
 function walk_expression(c: Checker, walk: inout Walk, expression: Expr) -> () effects { pure } {
@@ -196,16 +197,16 @@ function walk_expression(c: Checker, walk: inout Walk, expression: Expr) -> () e
                 let named = any argument in arguments { argument.name is some(_) }
                 walk.survey.named_calls += [(walk.source, span.start, named)]
             }
-            add_node(inout walk, 3, expression, Option.some(callee), Target.unresolved)
-            walk.survey.calls[walk_key(walk, bare(expression))] = bare(expression)
+            add_node(c, inout walk, 3, expression, Option.some(callee), Target.unresolved)
+            walk.survey.calls[walk_key(c, walk, bare(expression))] = bare(expression)
         }
         field(_, base, _) => {
             walk_expression(c, inout walk, base)
-            add_node(inout walk, 2, expression, Option.some(base), Target.unresolved)
+            add_node(c, inout walk, 2, expression, Option.some(base), Target.unresolved)
         }
         type_application(_, base, _) => {
             walk_expression(c, inout walk, base)
-            add_node(inout walk, 1, expression, Option.some(base), path_target(c, walk, expression))
+            add_node(c, inout walk, 1, expression, Option.some(base), path_target(c, walk, expression))
         }
         tuple(_, elements) | list(_, elements) => {
             for element in elements { walk_expression(c, inout walk, element) }
@@ -224,7 +225,7 @@ function walk_expression(c: Checker, walk: inout Walk, expression: Expr) -> () e
                     none => walk_name(c, inout walk, field.name)
                 }
             }
-            add_node(inout walk, 4, expression, Option.some(type_name), Target.unresolved)
+            add_node(c, inout walk, 4, expression, Option.some(type_name), Target.unresolved)
         }
         update(_, base, fields) => {
             walk_expression(c, inout walk, base)

@@ -3,7 +3,7 @@ module typecheck
 use lexer.{Diagnostic, Kind}
 use load.Located
 use resolved.LocalKind
-use syntax.{Arm, Block, Expr, Function, Header, Mode, Span, Statement, pattern_span}
+use syntax.{Arm, Block, Expr, Function, Header, Mode, Span, Statement, expr_span, pattern_span}
 
 // The checks of `src/contract.c`, run once the effects check: what a
 // contract or refinement predicate, a loop invariant or a loop measure may
@@ -159,7 +159,8 @@ function gather_header(g: inout Gathered, header: Header) -> () effects { pure }
 function gather_arms(g: inout Gathered, arms: List<Arm>) -> () effects { pure } {
     for arm in arms {
         if arm.guard is some(guard) {
-            if !g.inside { g.guards += [(g.source, c_span(arm.value).end, pattern_start(arm), guard)] }
+            // An arm's value is not itself in parentheses.
+            if !g.inside { g.guards += [(g.source, expr_span(arm.value).end, pattern_start(arm), guard)] }
             gather_inside(inout g, guard, true)
         }
         gather_expression(inout g, arm.value)
@@ -358,7 +359,7 @@ function call_writes(c: Checker, expression: Expr) -> Bool effects { pure } {
 /// exist on entry: one other than a parameter, bound outside the operand
 /// (`bone_contract_old_reads_later_name`).
 function later_name(c: Checker, operand: Expr) -> Option<Text> effects { pure } {
-    let within = c_span(operand)
+    let within = c_span(c, operand)
     var g = gathered(c.source)
     gather_expression(inout g, operand)
     let names = sort_by(g.names, function(a: Span, b: Span) -> Bool effects { pure } { a.start < b.start })
@@ -382,7 +383,7 @@ effects { pure }
         contract_expression(c, e, inout l, inner, in_old)
         return
     }
-    let start = c_start(expression)
+    let start = c_start(c, expression)
     if !enter_node(inout l, start) { return }
     match expression {
         unary(_, _, operand) | is_test(_, operand, _) | field(_, operand, _) | type_application(_, operand, _) => {
@@ -594,7 +595,7 @@ effects { pure }
             l.depth_reported = false
         }
         if !condition.measure && !(type_at(c, key_of(c, condition.predicate)) is boolean | error | unknown) {
-            contract_error(inout l, c_start(condition.predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")
+            contract_error(inout l, c_start(c, condition.predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")
         }
         contract_expression(c, e, inout l, condition.predicate, false)
         diagnostics += l.diagnostics

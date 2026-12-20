@@ -1,0 +1,8 @@
+module programs.entry_parameter_modes_rejected.borrowed_data
+
+// Every parameter of an entry point is owned.
+
+@entry
+public function main(count: borrow Int64) -> Int64 effects { pure } {
+    return count
+}

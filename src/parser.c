@@ -1914,7 +1914,15 @@ static BoneExprId bone_parser_parenthesized_expression(BoneParser *parser) {
             "tuple expression elements cannot be named");
     }
     BoneExprId value = bone_parser_nested_expression(parser, 1);
-    if (bone_parser_match(parser, BONE_TOKEN_RIGHT_PAREN)) return value;
+    if (bone_parser_match(parser, BONE_TOKEN_RIGHT_PAREN)) {
+        /* A parenthesized expression spans its parentheses. */
+        if (value != BONE_AST_NONE) {
+            BoneToken closing = parser->tokens->items[parser->cursor - 1];
+            parser->tree->expressions[value].span =
+                (BoneSpan){.start = opening.span.start, .end = closing.span.end};
+        }
+        return value;
+    }
 
     BoneArgumentId first_element = bone_parser_add_argument(parser, (BoneArgument){
         .name = name,
@@ -2341,6 +2349,7 @@ static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
         return bone_parser_add_expression(parser, (BoneExpr){
             .kind = BONE_EXPR_INTEGER,
             .span = token.span,
+            .as.literal = token.span,
         });
     }
     if (token.kind == BONE_TOKEN_STRING) {
@@ -2348,6 +2357,7 @@ static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
         return bone_parser_add_expression(parser, (BoneExpr){
             .kind = BONE_EXPR_STRING,
             .span = token.span,
+            .as.literal = token.span,
         });
     }
     if (token.kind == BONE_TOKEN_TRUE || token.kind == BONE_TOKEN_FALSE) {

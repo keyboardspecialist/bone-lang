@@ -481,7 +481,7 @@ fails the run until it is removed. With `--node` (CTest passes it when Node
 is found) the programs of `test` runs are also built with `--build-tests`,
 each test is called under Node (`tests/programs/test_explanation.mjs`), and
 its status and explanation must match what `bone test` reports in the
-interpreter. Of 534 cases, all 534 agree (481 built and run alike, 53
+interpreter. Of 543 cases, all 543 agree (484 built and run alike, 59
 rejected by both) and the list is empty (before stage 4: 367 agreed and 158
 were listed; before stage 3: 196 and 329; before stage 2.5: 74 and 451).
 `programs_js_host_builder`, `lexer_example_builder` and
@@ -558,8 +558,11 @@ the interpreter and are labeled `slow`.
 - The syntax tree keeps no argument for `pure` and `panic` in an effect row,
   so the checkers read it from between the angle brackets.
 - The type checker keys what it learns of an expression by its file and
-  the span the C compiler gives it, which leaves out parentheses and starts
-  a call, a field or an index at its left operand, so that diagnostics and
-  inspected types line up with the C compiler's.
+  its span (`c_span`). An expression in parentheses takes their span, the
+  outermost pair's (specification, Diagnostics), while the tree keeps the
+  parentheses as a node of their own; so the parser records, in the
+  file's `parentheses`, the span of each expression written in them, and
+  an expression and the parentheses around it share one key, as they are
+  one expression to the C compiler.
 - Bindings cannot be named like a variant of the type matched on, so a
   pattern over `Ty` binds `failure` where `error` would read best.

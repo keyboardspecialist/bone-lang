@@ -13,21 +13,21 @@
       "args": ["9223372036854775807", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.bone:5:13: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "left_outer",
       "args": ["4611686018427387904", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.bone:5:13: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.bone:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "right_inner",
       "args": ["1", "-9223372036854775808"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.bone:5:27: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.bone:5:26: checked Int64 arithmetic overflow\n"
     }
   ]
 }

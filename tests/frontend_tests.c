@@ -2710,8 +2710,8 @@ static void test_fails_guard_lines(void) {
         {"(x, y) when x > y", "(x, y)", "x > y", NULL},
         {"-2 when x == 1", "-2", "x == 1", NULL},
         {"R { code = x } when x == 7", "R { code = x }", "x == 7", NULL},
-        /* Parentheses group the error; the expression is what they hold. */
-        {"(E.b) when y == 0", "E.b", "y == 0", NULL},
+        /* Parentheses group the error, and its span takes them in. */
+        {"(E.b) when y == 0", "(E.b)", "y == 0", NULL},
         {"a(_)", NULL, NULL, "a(_)"},
         {"E.a(x) when y > 1", "E.a(x)", "y > 1", NULL},
         {"_", NULL, NULL, "_"},

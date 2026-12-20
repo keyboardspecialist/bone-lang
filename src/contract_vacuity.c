@@ -185,7 +185,7 @@ static bool literal(const BoneIndexFile *file, BoneExprId id, int64_t *value) {
     }
     if (node == NULL || node->kind != BONE_EXPR_INTEGER) return false;
     uint64_t magnitude = 0;
-    for (size_t cursor = node->span.start; cursor < node->span.end; ++cursor) {
+    for (size_t cursor = node->as.literal.start; cursor < node->as.literal.end; ++cursor) {
         char digit = file->source.text[cursor];
         if (digit == '_') continue;
         if (digit < '0' || digit > '9') return false;

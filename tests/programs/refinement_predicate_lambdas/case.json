@@ -1,0 +1,39 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "positive",
+      "args": ["5"],
+      "status": 0,
+      "stdout": "18\n",
+      "stderr": ""
+    },
+    {
+      "name": "recovered",
+      "args": ["-3"],
+      "status": 0,
+      "stdout": "-7\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero",
+      "args": ["0"],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "too_large",
+      "args": ["500"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REFINEMENT-VIOLATION] refinement_predicate_lambdas/main.bone:9:34: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

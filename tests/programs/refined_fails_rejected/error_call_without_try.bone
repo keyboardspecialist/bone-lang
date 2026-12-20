@@ -1,0 +1,20 @@
+module programs.refined_fails_rejected.error_call_without_try
+
+enum MoneyError {
+    negative,
+    too_large(amount: Int64),
+}
+
+function checked(value: Int64) -> Int64 effects { fails<MoneyError> } {
+    if value > 1000 { fail MoneyError.negative }
+    return value
+}
+
+// The error of a refined type is pure: a call that can fail is rejected
+// with or without its own 'try'.
+type Bad = refined Int64 where self > 0 fails MoneyError.too_large(checked(self))
+
+@entry
+public function launch(value: Int64) -> Int64 effects { pure } {
+    return 0
+}

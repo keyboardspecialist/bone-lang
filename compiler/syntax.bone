@@ -269,7 +269,15 @@ public record Declaration {
 public record Import { path: List<Span>, group: Option<List<Span>> }
 
 /// A source file.
-public record File { module_path: List<Span>, imports: List<Import>, declarations: List<Declaration> }
+public record File {
+    module_path: List<Span>,
+    imports: List<Import>,
+    declarations: List<Declaration>,
+    /// The span of each expression written in parentheses, by the start and
+    /// end of its own: a parenthesized expression's span takes in its
+    /// parentheses, the outermost pair when there are several.
+    parentheses: Map<(Int64, Int64), Span>,
+}
 
 /// The span of an expression.
 public function expr_span(expression: Expr) -> Span effects { pure } {

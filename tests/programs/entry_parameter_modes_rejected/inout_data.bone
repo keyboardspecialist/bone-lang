@@ -1,0 +1,10 @@
+module programs.entry_parameter_modes_rejected.inout_data
+
+// Every parameter of an entry point is owned: the host has no place to
+// write an `inout` argument back to.
+
+@entry
+public function main(count: inout Int64) -> Int64 effects { pure } {
+    count += 1
+    return count
+}

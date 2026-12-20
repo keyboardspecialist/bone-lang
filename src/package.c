@@ -471,6 +471,10 @@ static void bone_package_relocate_expressions(
             case BONE_EXPR_PATH:
                 expression->as.name = bone_relocate_span(expression->as.name, base);
                 break;
+            case BONE_EXPR_INTEGER:
+            case BONE_EXPR_STRING:
+                expression->as.literal = bone_relocate_span(expression->as.literal, base);
+                break;
             case BONE_EXPR_UNARY:
                 expression->as.unary.operand = bone_relocate_id(
                     expression->as.unary.operand, offsets.expressions
