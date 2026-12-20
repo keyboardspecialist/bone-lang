@@ -47,8 +47,9 @@ def corpus():
 
 
 def in_c(bone, directory, path):
-    """What `bone fmt` makes of path: ("ok", digest) or ("error", errors).
-    Only record_verdicts.py runs it."""
+    """What the C formatter makes of path, through the hidden `bone inspect
+    --format`: ("ok", digest) or ("error", errors). Only record_verdicts.py
+    runs it."""
     done = subprocess.run([bone, "inspect", "--format", os.path.join(directory, path)],
                           capture_output=True)
     if done.returncode == 0:

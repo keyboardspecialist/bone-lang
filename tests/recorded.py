@@ -16,8 +16,8 @@ FILE is left out for the unit itself and is relative to the unit's
 directory otherwise (a package's directory, a file's parent), so that most
 lines name no file; `<prelude>` is the prelude.
 
-What `bone fmt --stdout` makes of a file (compiler_front_end.py, the trees
-named format-*):
+What the C formatter's `bone fmt --stdout` made of a file, now `bone inspect
+--format` (compiler_front_end.py, the trees named format-*):
 
     @ FILE ok DIGEST               formatted; the first 16 hexadecimal
                                    digits of the SHA-256 of what it prints
