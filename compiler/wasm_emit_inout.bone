@@ -159,22 +159,22 @@ function input_exclusive(ir: Ir, callable: Int64, local: Int64) -> Bool effects 
 }
 
 /// Binds a local holding each `inout` input of the callable (`bind_frame`
-/// with `inouts`), which arrives as a cell address, taking over the
-/// reference the cell holds.
+/// with `inouts`), which arrives as a cell address in the parameter the
+/// input is bound to, taking over the reference the cell holds.
 function bind_inouts(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let callable = b.unit.callable
-    let parameters = inputs(ir, callable)
-    for index in 0 .. length(parameters) {
-        let local = parameters[index]
+    for local in inputs(ir, callable) {
         if !input_exclusive(ir, callable, local) { continue }
+        let some(address) = get(b.slots, local) else { continue }
         let held = type_counted(ir, inout e, b, ir.locals[local].ty, ir.callables[callable].span)
         let slot = if held { owned_local(inout b) } else { new_local(inout b) }
         b.slots[local] = slot
-        object_address(inout b, index)
+        b.inouts += [(address, slot)]
+        object_address(inout b, address)
         i64_load(inout b.code, 0)
         write_local(inout b, slot)
         if held {
-            object_address(inout b, index)
+            object_address(inout b, address)
             constant(inout b, 0)
             i64_store(inout b.code, 0)
         }
@@ -183,14 +183,9 @@ function bind_inouts(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pu
 
 /// Each `inout` local's reference goes back to its cell, after the
 /// postconditions, on a normal exit.
-function return_inouts(ir: Ir, b: inout Body) -> () effects { pure } {
-    let callable = b.unit.callable
-    let parameters = inputs(ir, callable)
-    for index in 0 .. length(parameters) {
-        let local = parameters[index]
-        if !input_exclusive(ir, callable, local) { continue }
-        let some(slot) = get(b.slots, local) else { continue }
-        object_address(inout b, index)
+function return_inouts(b: inout Body) -> () effects { pure } {
+    for (address, slot) in b.inouts {
+        object_address(inout b, address)
         read_local(inout b, slot)
         i64_store(inout b.code, 0)
         constant(inout b, 0)

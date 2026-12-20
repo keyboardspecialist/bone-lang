@@ -138,6 +138,9 @@ record Body {
     /// (wasm_emit_inout.bone).
     cells: Int64,
     cell_counted: List<Bool>,
+    /// Each `inout` input of the callable: the parameter holding its cell's
+    /// address, and the local holding its value.
+    inouts: List<(Int64, Int64)>,
 }
 
 // Builders.
@@ -1897,7 +1900,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
         if entry_values[index] >= 0 { b.slots[parameters[index]] = entry_values[index] }
     }
     lower_postconditions(ir, inout e, inout b, result)
-    return_inouts(ir, inout b)
+    return_inouts(inout b)
     // Every exit releases what the activation holds, its inout cells too.
     own_cells(inout b)
     release_owned(ir, inout e, inout b)
@@ -2196,7 +2199,7 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         deepest = 0,
         operands = 0,
         cells = -1,
-        cell_counted = [],
+        cell_counted = [],    inouts = [],
     }
     if refinement {
         lower_refinement(ir, inout e, inout b, unit.callable)
