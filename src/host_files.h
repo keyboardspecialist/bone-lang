@@ -1,7 +1,7 @@
 #ifndef BONE_HOST_FILES_H
 #define BONE_HOST_FILES_H
 
-#include "bone/compilation.h"
+#include "host.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -10,7 +10,7 @@
 /*
  * The directories `bone run` grants with --dir=NAME=PATH: the operations of
  * the prelude's ReadDirectory and Directory (specification, "Files and
- * directories"), served the same way to the interpreter and to a module.
+ * directories"), served to a module.
  *
  * Every capability is a handle: a root's is the position of its entry
  * parameter plus 1, as for every host capability, and a capability an

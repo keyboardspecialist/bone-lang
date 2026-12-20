@@ -596,34 +596,10 @@ typedef struct {
     /* Which changed lines of declarations and sources of added ones to print. */
     BoneContractDiffSource source;
     /* Set by bone_diff_changed: what changed besides the facets, for the
-       entry header ("body", "documentation", "comments"); whether the facet
-       lines leave something out that the source shows; and whether a run
-       can settle what they leave out: a changed body, with or without
-       changed documentation. */
+       entry header ("body", "documentation", "comments"), and whether the
+       facet lines leave something out that the source shows. */
     char other[40];
     bool source_wanted;
-    bool body_settles;
-    bool docs_changed;
-    /* Set by bone_diff_behavior. */
-    bool clean;
-    /* The changed functions whose entries were left out: same behavior,
-       contract kept, nothing else to show. */
-    BoneText settled;
-    /* Runs functions of both versions on generated inputs; may be NULL. */
-    BoneBehavior *behavior;
-    /* Receives the paths of the functions that newly break a contract; may
-       be NULL. */
-    BoneText *newly_broken;
-    size_t honored;
-    size_t honored_nothing;
-    size_t honored_broken;
-    size_t honored_broken_before;
-    size_t honored_stopped;
-    size_t honored_not_checked;
-    size_t behavior_differing;
-    size_t behavior_silent;
-    size_t behavior_same;
-    size_t behavior_not_compared;
     bool failed;
 } BoneDiffReport;
 
@@ -671,11 +647,6 @@ static bool bone_diff_same_identity(
 
 static void bone_diff_line(BoneText *out, const char *label, const char *value) {
     bone_text_appendf(out, "  %s %s\n", label, value);
-}
-
-/* A line under another: the input and outcome of an example. */
-static void bone_diff_detail(BoneText *out, const char *label, const char *value) {
-    bone_text_appendf(out, "    %s %s\n", label, value);
 }
 
 /* "changed public function m::f (body)": what besides the facets changed is
@@ -1215,8 +1186,6 @@ static void bone_diff_changed(
     /* Source lines show what the facet lines do not spell out: a changed
        body, changed documentation or comments, and an unclassified change. */
     report->source_wanted = body_changed || docs_changed || comments_only || unclassified;
-    report->body_settles = body_changed && !unclassified && !is_test;
-    report->docs_changed = docs_changed;
     if (shape_changed && is_public && old_declaration->is_public == new_declaration->is_public) {
         ++report->public_changed;
     }
@@ -1226,276 +1195,12 @@ static const char *bone_diff_plural(size_t count, const char *one, const char *m
     return count == 1 ? one : many;
 }
 
-/*
- * "on 3 of 200 generated inputs"; with inputs that are calls the tests make,
- * "on 3 of 212 inputs (12 from the tests)".
- */
-static void bone_diff_inputs(char *line, size_t capacity, size_t count, size_t of,
-    size_t from_tests) {
-    int written = count == of
-        ? snprintf(line, capacity, "on %zu %s%s", of, from_tests == 0 ? "generated " : "",
-            bone_diff_plural(of, "input", "inputs"))
-        : snprintf(line, capacity, "on %zu of %zu %s%s", count, of,
-            from_tests == 0 ? "generated " : "", bone_diff_plural(of, "input", "inputs"));
-    if (from_tests != 0 && written > 0 && (size_t)written < capacity) {
-        snprintf(line + written, capacity - (size_t)written, " (%zu from the tests)",
-            from_tests);
-    }
-}
-
-/* What running a function of the new version against its contract showed. */
-typedef struct {
-    /* It ran on at least one input and broke no contract that the old
-       version did not break on the same input. */
-    bool kept;
-    /* It ran and broke no contract, not even as before the change. */
-    bool clean;
-    bool has_ensures;
-    /* Why it was not run, when it was not; the comparison then does not
-       repeat the reason. */
-    char not_run[96];
-} BoneDiffChecked;
-
-/*
- * Runs a function of the new version on generated inputs its `requires`
- * admits, with its contracts checked, and prints what came of it. With
- * old_declaration, the same function in the old version, an input the new
- * version stops on is given to the old one too, and the line says how much
- * was there before the change. An input on which it stopped on a defect is
- * shown only when show_defect is set: where the versions were compared, the
- * comparison says whether the defect is new. No input is shown when shown_now,
- * what the new version did with the input the comparison shows, is the same
- * outcome: that example shows it already.
- */
-static BoneDiffChecked bone_diff_honored(BoneDiffReport *report,
-    const BoneIndexDeclaration *old_declaration, const BoneIndexDeclaration *declaration,
-    bool show_defect, const char *shown_now) {
-    BoneDiffChecked checked = {0};
-    if (report->behavior == NULL || declaration->kind != BONE_ITEM_FUNCTION) return checked;
-    BoneText *out = report->out;
-    BoneBehaviorCheck check = {0};
-    if (!declaration->has_id) {
-        snprintf(check.reason, sizeof(check.reason), "it has no identity");
-    } else if (!bone_behavior_check(report->behavior,
-        old_declaration != NULL && old_declaration->has_id ? &old_declaration->id : NULL,
-        declaration->id, &check)) {
-        report->failed = true;
-        return checked;
-    }
-    checked.has_ensures = check.has_ensures;
-    char line[224];
-    char inputs[96];
-    bool example = show_defect;
-    if (check.verdict == BONE_BEHAVIOR_NOT_CHECKED) {
-        ++report->honored_not_checked;
-        snprintf(checked.not_run, sizeof(checked.not_run), "%s", check.reason);
-        bone_diff_line(out, "not run:", check.reason);
-    } else if (check.verdict == BONE_BEHAVIOR_BROKEN) {
-        /* What the old version broke on the same input is not the change's. */
-        checked.kept = check.broken == check.broken_before;
-        if (checked.kept) {
-            ++report->honored_broken_before;
-        } else {
-            ++report->honored_broken;
-            if (report->newly_broken != NULL) {
-                if (report->newly_broken->length != 0) {
-                    bone_text_append_string(report->newly_broken, ", ");
-                }
-                bone_declaration_append_path(report->newly_broken, declaration);
-            }
-        }
-        /* An input only for a contract the change broke: one the old
-           version broke as well is a hole the package already had. */
-        example = !checked.kept;
-        size_t length = 0;
-        if (!check.takes_arguments) {
-            snprintf(line, sizeof(line), "when run (it takes no arguments)");
-        } else {
-            bone_diff_inputs(line, sizeof(line), check.broken, check.inputs, check.from_tests);
-        }
-        length = strlen(line);
-        if (checked.kept) {
-            snprintf(line + length, sizeof(line) - length, ", as before the change");
-        } else if (check.broken_before != 0) {
-            snprintf(line + length, sizeof(line) - length,
-                ", on %zu of them as before the change", check.broken_before);
-        }
-        length = strlen(line);
-        if (check.stopped != 0 && check.takes_arguments) {
-            snprintf(line + length, sizeof(line) - length,
-                "; stopped on a defect on %zu more", check.stopped);
-        }
-        bone_diff_line(out, "contract broken:", line);
-    } else {
-        checked.kept = true;
-        checked.clean = true;
-        if (check.stopped != 0) ++report->honored_stopped;
-        else if (check.has_ensures) ++report->honored;
-        else ++report->honored_nothing;
-        /* Without an `ensures` there is nothing about the result to honor:
-           a function that states none and did not stop gets no line, and
-           the summary counts it. */
-        if (!check.takes_arguments) {
-            if (check.stopped != 0) {
-                bone_diff_line(out, "stopped on a defect:", "when run (it takes no arguments)");
-            } else if (check.has_ensures) {
-                bone_diff_line(out, "contract honored:", "when run (it takes no arguments)");
-            }
-        } else if (check.stopped != 0 && check.has_ensures) {
-            bone_diff_inputs(inputs, sizeof(inputs), check.inputs - check.stopped,
-                check.inputs, check.from_tests);
-            snprintf(line, sizeof(line), "%s; stopped on a defect on the other %zu", inputs,
-                check.stopped);
-            bone_diff_line(out, "contract honored:", line);
-        } else if (check.stopped != 0) {
-            bone_diff_inputs(inputs, sizeof(inputs), check.stopped, check.inputs, check.from_tests);
-            bone_diff_line(out, "stopped on a defect:", inputs);
-        } else if (check.has_ensures) {
-            bone_diff_inputs(inputs, sizeof(inputs), check.inputs, check.inputs, check.from_tests);
-            bone_diff_line(out, "contract honored:", inputs);
-        }
-    }
-    if (example && check.outcome != NULL
-        && (shown_now == NULL || strcmp(shown_now, check.outcome) != 0)) {
-        if (check.input != NULL) bone_diff_detail(out, "with:", check.input);
-        bone_diff_detail(out, "result:", check.outcome);
-    }
-    bone_behavior_check_free(&check);
-    return checked;
-}
-
-/*
- * Runs a function both versions have on generated inputs. In the entry of a
- * changed function every verdict gets a line, after the check of the new
- * version against its contract; a function whose text is unchanged gets an
- * entry of its own, `affected`, only when it was seen to behave differently.
- * Returns whether the function was run and nothing asks for a look at its
- * source: the versions did the same and no contract was newly broken. Sets
- * report->clean when, besides, it broke no contract, not even as before.
- */
-static bool bone_diff_behavior(
-    BoneDiffReport *report,
-    const BoneIndexDeclaration *old_declaration,
-    const BoneIndexDeclaration *new_declaration,
-    bool in_entry,
-    bool same_signature
-) {
-    if (report->behavior == NULL || old_declaration->kind != BONE_ITEM_FUNCTION
-        || new_declaration->kind != BONE_ITEM_FUNCTION) return false;
-    BoneText *out = report->out;
-    BoneBehaviorResult result = {0};
-    if (!same_signature) {
-        snprintf(result.reason, sizeof(result.reason), "its signature changed");
-    } else if (!old_declaration->has_id || !new_declaration->has_id) {
-        snprintf(result.reason, sizeof(result.reason), "it has no identity");
-    } else if (!bone_behavior_compare(report->behavior, old_declaration->id,
-        new_declaration->id, &result)) {
-        report->failed = true;
-        return false;
-    }
-    if (!in_entry && result.verdict != BONE_BEHAVIOR_DIFFERS) {
-        if (result.verdict == BONE_BEHAVIOR_SAME) ++report->behavior_same;
-        else ++report->behavior_not_compared;
-        bone_behavior_result_free(&result);
-        return false;
-    }
-    if (!in_entry) {
-        bone_diff_entry_header(out, "affected", new_declaration, NULL);
-        ++report->entries;
-    }
-    BoneDiffChecked checked = bone_diff_honored(report,
-        same_signature ? old_declaration : NULL, new_declaration,
-        result.verdict == BONE_BEHAVIOR_NOT_COMPARED,
-        result.verdict == BONE_BEHAVIOR_DIFFERS ? result.now : NULL);
-    if (report->failed) {
-        bone_behavior_result_free(&result);
-        return false;
-    }
-    char line[320];
-    char inputs[96];
-    switch (result.verdict) {
-        case BONE_BEHAVIOR_NOT_COMPARED:
-            ++report->behavior_not_compared;
-            /* The check said why it did not run the function, when it is
-               the same reason. */
-            if (strcmp(checked.not_run, result.reason) != 0) {
-                bone_diff_line(out, "not compared:", result.reason);
-            }
-            break;
-        case BONE_BEHAVIOR_SAME:
-            ++report->behavior_same;
-            if (!result.takes_arguments) {
-                snprintf(line, sizeof(line), "same (it takes no arguments)");
-            } else {
-                bone_diff_inputs(inputs, sizeof(inputs), result.inputs, result.inputs,
-                    result.from_tests);
-                /* How much of the evidence is about calls that succeed. */
-                if (result.returned != result.inputs) {
-                    snprintf(line, sizeof(line), "same %s, %zu of which returned", inputs,
-                        result.returned);
-                } else {
-                    snprintf(line, sizeof(line), "same %s", inputs);
-                }
-            }
-            bone_diff_line(out, "behavior:", line);
-            break;
-        case BONE_BEHAVIOR_DIFFERS: {
-            ++report->behavior_differing;
-            size_t length = 0;
-            if (!result.takes_arguments) {
-                length = (size_t)snprintf(line, sizeof(line), "differs (it takes no arguments)");
-            } else {
-                bone_diff_inputs(inputs, sizeof(inputs), result.differing, result.inputs,
-                    result.from_tests);
-                length = (size_t)snprintf(line, sizeof(line), "differs %s", inputs);
-            }
-            /* What the contract says about the differences: where the new
-               version does something its contract allows, the contract does
-               not tell the versions apart. */
-            size_t allowed = result.differing - result.breaking - result.refused
-                - result.stopped;
-            if (allowed == result.differing) {
-                ++report->behavior_silent;
-                snprintf(line + length, sizeof(line) - length, "; %s",
-                    !checked.has_ensures ? "no ensures to tell them apart"
-                    : result.differing == 1 ? "allowed by the contract"
-                    : "all allowed by the contract");
-            } else {
-                const struct { size_t count; const char *what; } parts[] = {
-                    {result.breaking, "break a contract"},
-                    {result.refused, "refused by the new version"},
-                    {result.stopped, "stop on a defect"},
-                    {allowed, "allowed by the contract"},
-                };
-                const char *separator = "; ";
-                for (size_t index = 0; index < sizeof(parts) / sizeof(parts[0]); ++index) {
-                    if (parts[index].count == 0 || length >= sizeof(line)) continue;
-                    int written = snprintf(line + length, sizeof(line) - length, "%s%zu %s",
-                        separator, parts[index].count, parts[index].what);
-                    if (written > 0) length += (size_t)written;
-                    separator = ", ";
-                }
-            }
-            bone_diff_line(out, "behavior:", line);
-            if (result.input != NULL) bone_diff_detail(out, "with:", result.input);
-            bone_diff_detail(out, "was:", result.was);
-            bone_diff_detail(out, "now:", result.now);
-            break;
-        }
-    }
-    bool settled = checked.kept && result.verdict == BONE_BEHAVIOR_SAME;
-    report->clean = settled && checked.clean;
-    bone_behavior_result_free(&result);
-    return settled;
-}
-
 static void bone_diff_pair(BoneDiffReport *report, const BoneDiffPair *pair) {
     BoneText *out = report->out;
     if (pair->old_index == BONE_DIFF_NONE || pair->new_index == BONE_DIFF_NONE) {
         bool added = pair->old_index == BONE_DIFF_NONE;
         const BoneIndexDeclaration *declaration = bone_diff_pair_side(report, pair, added);
         bone_diff_entry_header(out, added ? "added" : "removed", declaration, NULL);
-        if (added) (void)bone_diff_honored(report, NULL, declaration, true, NULL);
         if (added && report->source != BONE_DIFF_SOURCE_NONE && !report->failed) {
             bone_diff_source_added(report, declaration);
         }
@@ -1530,7 +1235,6 @@ static void bone_diff_pair(BoneDiffReport *report, const BoneDiffPair *pair) {
         report->out = out;
         if (entry.failed) report->failed = true;
         bone_text_free(&entry);
-        (void)bone_diff_behavior(report, old_declaration, new_declaration, false, true);
         return;
     }
     BoneSurface was;
@@ -1538,38 +1242,21 @@ static void bone_diff_pair(BoneDiffReport *report, const BoneDiffPair *pair) {
     bool built = bone_surface_build(&was, report->old_index, old_declaration);
     built = bone_surface_build(&now, report->new_index, new_declaration) && built;
     if (built) {
-        /* The entry is written apart first: it is left out when all it
-           would say is that a body changed and was seen to keep its
-           contract and to behave as before. */
+        /* The entry is written apart first, as its header names what
+           changed besides the facets. */
         BoneText entry = {0};
         report->out = &entry;
-        report->clean = false;
         bone_diff_changed(report, old_declaration, new_declaration, &was, &now);
-        bool facets = entry.length != 0;
-        bool settled = bone_diff_behavior(report, old_declaration, new_declaration, true,
-            strcmp(was.signature, now.signature) == 0) && report->body_settles;
-        bool shown = report->source == BONE_DIFF_SOURCE_ALL
-            || (report->source == BONE_DIFF_SOURCE_WHERE_NEEDED && !settled);
-        if (report->source_wanted && shown && !report->failed) {
+        if (report->source_wanted && report->source != BONE_DIFF_SOURCE_NONE
+            && !report->failed) {
             bone_diff_source_changes(report, old_declaration->text,
                 old_declaration->text_length, new_declaration->text,
                 new_declaration->text_length);
-        } else if (settled && report->docs_changed && !report->failed
-            && report->source != BONE_DIFF_SOURCE_NONE) {
-            /* Documentation is read, not run. */
-            bone_diff_source_changes(report, was.docs, strlen(was.docs), now.docs,
-                strlen(now.docs));
         }
         report->out = out;
-        if (settled && report->clean && !facets && !report->docs_changed
-            && report->source != BONE_DIFF_SOURCE_ALL) {
-            if (report->settled.length != 0) bone_text_append_string(&report->settled, ", ");
-            bone_declaration_append_path(&report->settled, new_declaration);
-        } else {
-            bone_diff_entry_header(out, "changed", new_declaration, report->other);
-            if (bone_text_finish(&entry)) bone_text_append(out, entry.text, entry.length);
-            ++report->entries;
-        }
+        bone_diff_entry_header(out, "changed", new_declaration, report->other);
+        if (bone_text_finish(&entry)) bone_text_append(out, entry.text, entry.length);
+        ++report->entries;
         if (entry.failed) report->failed = true;
         bone_text_free(&entry);
     } else {
@@ -1581,13 +1268,13 @@ static void bone_diff_pair(BoneDiffReport *report, const BoneDiffPair *pair) {
 
 /*
  * The summary: a line for each facet callers depend on that changed, counted
- * by how it changed, then the counts of the runs and the changed functions
- * whose entries were left out. What the entries alone show, such as how many
- * bodies or tests changed, is not counted again.
+ * by how it changed, then that behavior was not analyzed: functions are not
+ * run. What the entries alone show, such as how many bodies or tests
+ * changed, is not counted again.
  */
 static void bone_diff_summary(BoneDiffReport *report) {
     BoneText *out = report->out;
-    if (report->entries == 0 && report->settled.length == 0) {
+    if (report->entries == 0) {
         bone_text_append_string(out, "no declaration changes\n");
         return;
     }
@@ -1638,46 +1325,7 @@ static void bone_diff_summary(BoneDiffReport *report) {
             report->failure_compatible, report->failure_breaking,
             report->failure_unknown);
     }
-    if (report->behavior == NULL) {
-        bone_text_append_string(out, "  behavior: unknown (not analyzed)\n");
-        return;
-    }
-    /* The functions that were changed, added or affected; a count of none
-       is left out after the first. */
-    bone_text_appendf(out, "  honored: %zu %s", report->honored,
-        bone_diff_plural(report->honored, "function honors its contract",
-            "functions honor their contracts"));
-    const struct { size_t count; const char *one; const char *many; } parts[] = {
-        {report->honored_broken, "breaks one", "break one"},
-        {report->honored_broken_before, "breaks one as before", "break one as before"},
-        {report->honored_nothing, "states no ensures", "state no ensures"},
-        {report->honored_stopped, "stops on a defect", "stop on a defect"},
-        {report->honored_not_checked, "not checked", "not checked"},
-    };
-    for (size_t index = 0; index < sizeof(parts) / sizeof(parts[0]); ++index) {
-        if (parts[index].count == 0) continue;
-        bone_text_appendf(out, ", %zu %s", parts[index].count,
-            bone_diff_plural(parts[index].count, parts[index].one, parts[index].many));
-    }
-    bone_text_appendf(out, "\n  behavior: %zu %s", report->behavior_differing,
-        bone_diff_plural(report->behavior_differing, "function differs", "functions differ"));
-    if (report->behavior_silent != 0) {
-        bone_text_appendf(out, " (%zu only where the contract is silent)",
-            report->behavior_silent);
-    }
-    bone_text_appendf(out, ", %zu same", report->behavior_same);
-    if (report->behavior_not_compared != 0) {
-        bone_text_appendf(out, ", %zu not compared", report->behavior_not_compared);
-    }
-    bone_text_append_string(out, "\n");
-    if (report->settled.length != 0 && bone_text_finish(&report->settled)) {
-        bone_text_appendf(out, "  same behavior, contract kept, not listed: %s\n",
-            report->settled.text);
-    }
-    uint64_t seed = bone_behavior_seed(report->behavior);
-    if (seed != 0) {
-        bone_text_appendf(out, "  seed: %llu\n", (unsigned long long)seed);
-    }
+    bone_text_append_string(out, "  behavior: unknown (not analyzed)\n");
 }
 
 bool bone_contract_diff_render(
@@ -1725,38 +1373,20 @@ bool bone_contract_diff_render(
         .new_index = new_index,
         .out = out,
         .source = options != NULL ? options->source : BONE_DIFF_SOURCE_NONE,
-        .newly_broken = options != NULL ? options->newly_broken : NULL,
         .options = options,
     };
     if (options != NULL && options->manifest_entry != NULL && options->manifest_entry[0] != '\0') {
         bone_text_append_string(out, options->manifest_entry);
         ++report.entries;
     }
-    /* Two programs with the same declarations are not run against each
-       other. */
-    for (size_t index = 0; options != NULL && report.behavior == NULL && index < count;
-        ++index) {
-        const BoneIndexDeclaration *was = pairs[index].old_index == BONE_DIFF_NONE
-            ? NULL : &old_index->declarations[pairs[index].old_index];
-        const BoneIndexDeclaration *now = pairs[index].new_index == BONE_DIFF_NONE
-            ? NULL : &new_index->declarations[pairs[index].new_index];
-        if (was == NULL || now == NULL || was->text_length != now->text_length
-            || memcmp(was->text, now->text, was->text_length) != 0) {
-            report.behavior = options->behavior;
-        }
-    }
     if (count > 1) qsort(pairs, count, sizeof(*pairs), bone_diff_compare_pairs);
     for (size_t index = 0; index < count && !report.failed; ++index) {
         bone_diff_pair(&report, &pairs[index]);
     }
     if (!report.failed) bone_diff_summary(&report);
-    if (report.settled.failed) report.failed = true;
-    bone_text_free(&report.settled);
     free(pairs);
     free(matched);
-    if (report.failed || (report.newly_broken != NULL && report.newly_broken->failed)) {
-        out->failed = true;
-    }
+    if (report.failed) out->failed = true;
     return !out->failed;
 }
 
@@ -1792,9 +1422,7 @@ bool bone_compilation_contract_diff_render(
     FILE *stream,
     const BoneCompilationSession *old_session,
     const BoneCompilationSession *new_session,
-    BoneContractDiffSource source,
-    bool compare_behavior,
-    uint64_t seed
+    BoneContractDiffSource source
 ) {
     BoneDeclarationIndex old_index;
     BoneDeclarationIndex new_index;
@@ -1802,10 +1430,6 @@ bool bone_compilation_contract_diff_render(
     bone_declaration_index_init(&new_index);
     BoneText out = {0};
     BoneContractDiffOptions options = {.source = source};
-    if (compare_behavior) {
-        options.behavior = bone_behavior_open(bone_compilation_program(old_session),
-            bone_compilation_program(new_session), seed);
-    }
     BoneHeldName *old_held = NULL;
     BoneHeldName *new_held = NULL;
     BoneBoundaryMeaning *old_meaning = bone_compilation_boundary_meaning(old_session);
@@ -1821,13 +1445,12 @@ bool bone_compilation_contract_diff_render(
     options.new_held = new_held;
     options.manifest_entry = manifest_entry.text;
     options.boundaries_summary = boundaries.text;
-    bool complete = boundaries_known && (!compare_behavior || options.behavior != NULL)
+    bool complete = boundaries_known
         && bone_compilation_declaration_index(old_session, &old_index)
         && bone_compilation_declaration_index(new_session, &new_index)
         && bone_contract_diff_render(&out, &old_index, &new_index, &options)
         && bone_text_finish(&out);
     if (complete) (void)fwrite(out.text, 1, out.length, stream);
-    bone_behavior_close(options.behavior);
     bone_text_free(&out);
     bone_text_free(&manifest_entry);
     bone_text_free(&boundaries);

@@ -85,13 +85,10 @@ function(bone_configure_target target)
 endfunction()
 
 set(BONE_COMPILER_SOURCES
-    src/behavior.c
     src/boundary.c
     src/compilation.c
-    src/entry_arguments.c
     src/contract.c
     src/contract_diff.c
-    src/contract_evidence.c
     src/contract_vacuity.c
     src/contract_view.c
     src/declaration_index.c
@@ -105,16 +102,12 @@ set(BONE_COMPILER_SOURCES
     src/ir_recursion.c
     src/ir_writes.c
     src/ir_text.c
-    src/interpreter.c
-    src/value_walk.c
-    src/interpreter_data.c
     src/lexer.c
     src/merge.c
     src/ownership.c
     src/package.c
     src/parser.c
     src/patch.c
-    src/program_description.c
     src/resource.c
     src/sha256.c
     src/source.c
@@ -148,18 +141,20 @@ if(BONE_BUILD_FUZZERS)
 endif()
 bone_configure_target(bone_compiler STRICT)
 
-# `bone run` executes the interpreter on its own thread.
+# The Wasmtime host runs each call on a thread of its own.
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
 # The command line, which `bone` and the tools that build what it embeds
 # share, with the Wasmtime host, which runs the seed, the compiler and the
 # modules it builds.
-add_library(bone_cli OBJECT src/wasm_cli.c src/host_files.c src/wasm_host.c)
+add_library(bone_cli OBJECT src/wasm_cli.c src/host.c src/host_files.c src/wasm_host.c
+    src/entry_arguments.c src/program_description.c)
 target_link_libraries(bone_cli PUBLIC bone_compiler Threads::Threads bone_wasmtime_dependency)
 bone_configure_target(bone_cli)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    set_source_files_properties(src/wasm_cli.c src/wasm_host.c PROPERTIES
+    set_source_files_properties(src/wasm_cli.c src/host.c src/wasm_host.c
+        src/entry_arguments.c src/program_description.c PROPERTIES
         COMPILE_OPTIONS "-Wshadow;-Wconversion")
 endif()
 
@@ -278,7 +273,7 @@ if(BUILD_TESTING)
 
     foreach(unit_test
         frontend compilation formatter sema typecheck effectcheck contract package
-        ir interpreter inspection)
+        ir inspection)
         bone_add_c_test(${unit_test} LABELS unit)
     endforeach()
     bone_add_c_test(test_declarations STEM test_declaration LABELS unit)

@@ -49,13 +49,9 @@ typedef struct {
     size_t file_count;
     /* Owned report: one line per operation and per written file, then the
        contract delta between the old and new package as `bone diff
-       --no-source` prints it, or `bone diff --no-source --no-behavior`. */
+       --no-source` prints it. */
     char *output;
     size_t output_length;
-    /* Owned: the functions, separated by ", ", that broke a contract on an
-       input the old version did not break it on in the same way; NULL when
-       there are none or the behavior was not checked. */
-    char *broken;
 } BonePatchResult;
 
 void bone_patch_result_init(BonePatchResult *result);
@@ -68,11 +64,8 @@ void bone_patch_result_free(BonePatchResult *result);
  * and checks the patched package. Nothing is written; on success result holds
  * the new file texts for the caller to write. Problems are reported on
  * errors, naming patch_name and line numbers. dry_run only changes the
- * wording of the file lines in the report. check_behavior runs the functions
- * the patch changes, adds or affects, as `bone diff` does: whether each one
- * honors its contract and behaves as before is reported, and the functions
- * that newly break a contract are named in result->broken for the caller to
- * decide on. seed chooses the generated inputs, as for bone_behavior_open.
+ * wording of the file lines in the report. Functions are not run, as in
+ * `bone diff`, so no patch is rejected for a contract.
  */
 BonePatchStatus bone_patch_apply(
     const BonePackage *package,
@@ -80,8 +73,6 @@ BonePatchStatus bone_patch_apply(
     size_t patch_length,
     const char *patch_name,
     bool dry_run,
-    bool check_behavior,
-    uint64_t seed,
     BonePatchResult *result,
     FILE *errors
 );

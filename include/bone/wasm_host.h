@@ -117,7 +117,7 @@ typedef enum {
 typedef struct {
     BoneWasmHostStatus status;
     int64_t value;
-    /* Numeric BoneInterpreterCode. */
+    /* Numeric BoneRuntimeCode (src/host.h). */
     int32_t failure_code;
     size_t failure_span_start;
     size_t failure_span_end;

@@ -831,7 +831,6 @@ void bone_patch_result_free(BonePatchResult *result) {
     }
     free(result->texts);
     free(result->output);
-    free(result->broken);
     bone_patch_result_init(result);
 }
 
@@ -940,8 +939,6 @@ BonePatchStatus bone_patch_apply(
     size_t patch_length,
     const char *patch_name,
     bool dry_run,
-    bool check_behavior,
-    uint64_t seed,
     BonePatchResult *result,
     FILE *errors
 ) {
@@ -962,8 +959,7 @@ BonePatchStatus bone_patch_apply(
     char **changed = NULL;
     size_t file_count = package->file_count;
     BoneText out = {0};
-    BoneText broken = {0};
-    BoneContractDiffOptions report = {.source = BONE_DIFF_SOURCE_NONE, .newly_broken = &broken};
+    BoneContractDiffOptions report = {.source = BONE_DIFF_SOURCE_NONE};
 
     BonePatchSyntax syntax = {.name = patch_name, .errors = &messages};
     if (!bone_patch_parse(patch, patch_length, &syntax, &operations)) {
@@ -1074,16 +1070,8 @@ BonePatchStatus bone_patch_apply(
             package->files[index].path);
     }
     bone_text_append_string(&out, "\n");
-    if (check_behavior) {
-        report.behavior = bone_behavior_open(bone_compilation_program(old_session),
-            bone_compilation_program(new_session), seed);
-        if (report.behavior == NULL) {
-            status = BONE_PATCH_NO_MEMORY;
-            goto finish;
-        }
-    }
     if (!bone_contract_diff_render(&out, &old_index, &new_index, &report)
-        || !bone_text_finish(&out) || (broken.length != 0 && !bone_text_finish(&broken))) {
+        || !bone_text_finish(&out)) {
         status = BONE_PATCH_NO_MEMORY;
         goto finish;
     }
@@ -1093,18 +1081,12 @@ BonePatchStatus bone_patch_apply(
     result->output = out.text;
     result->output_length = out.length;
     out.text = NULL;
-    if (broken.length != 0) {
-        result->broken = broken.text;
-        broken.text = NULL;
-    }
 
 finish:
     if (messages.length != 0 && bone_text_finish(&messages)) fputs(messages.text, errors);
     if (status == BONE_PATCH_NO_MEMORY) fputs("bone: out of memory while applying the patch\n", errors);
     bone_text_free(&messages);
     bone_text_free(&out);
-    bone_behavior_close(report.behavior);
-    bone_text_free(&broken);
     if (changed != NULL) {
         for (size_t index = 0; index < file_count; ++index) free(changed[index]);
     }

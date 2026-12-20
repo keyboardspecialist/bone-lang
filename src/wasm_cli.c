@@ -159,26 +159,23 @@ static const char *open_bytes(uint8_t *bytes, size_t length, bool tests,
 
 /*
  * The module's imports. A capability operation is served by the callback
- * `bone run` gives the interpreter for it; values cross in the module's
- * representation (docs/wasm-backend.md). The program arguments, read before
- * the call, are served through `bone:argument`.
+ * `bone run` gives for it; values cross in the module's representation
+ * (docs/wasm-backend.md). The program arguments, read before the call, are
+ * served through `bone:argument`.
  */
 typedef struct {
     const BoneProgramDescription *description;
     const BoneWasmCliHost *host;
-    const BoneInterpreterValue *arguments;
-    /* Shared by all imports of one run; mirrors BoneInterpreterLimits.host_calls. */
-    size_t host_calls;
-    size_t host_call_limit;
+    const BoneHostValue *arguments;
 } HostState;
 
-static bool host_fail(BoneWasmHostCall *call, BoneInterpreterCode code, const char *message) {
+static bool host_fail(BoneWasmHostCall *call, BoneRuntimeCode code, const char *message) {
     bone_wasm_host_fail(call, (int32_t)code, message, strlen(message));
     return false;
 }
 
 static bool host_invalid_value(BoneWasmHostCall *call) {
-    return host_fail(call, BONE_INTERPRETER_INTERNAL_INVARIANT,
+    return host_fail(call, BONE_RUNTIME_INTERNAL_INVARIANT,
         "the Wasm module passed an invalid value to a host operation");
 }
 
@@ -263,27 +260,23 @@ static bool host_operation(HostState *state, BoneWasmHostCall *call, const int64
         char message[160];
         (void)snprintf(message, sizeof(message),
             "capability operation '%s' is not allowed for this root", operation);
-        return host_fail(call, BONE_INTERPRETER_UNBOUND_OPERATION, message);
+        return host_fail(call, BONE_RUNTIME_UNBOUND_OPERATION, message);
     }
-    if (state->host_calls >= state->host_call_limit) {
-        return host_fail(call, BONE_INTERPRETER_HOST_CALL_LIMIT, "host call limit exceeded");
-    }
-    ++state->host_calls;
     BoneHostValue text;
     if (!host_text(call, arguments[1], &text)) return host_invalid_value(call);
-    BoneInterpreterHostFailure failure = {0};
+    BoneHostFailure failure = {0};
     memset(result, 0, sizeof(*result));
     if (!callback(state->host->context, (uint64_t)handle, &text, 1, result, &failure)) {
         size_t length = 0;
-        const char *message = bone_interpreter_host_failure_message(&failure, &length);
-        bone_wasm_host_fail(call, (int32_t)BONE_INTERPRETER_HOST_ERROR, message, length);
+        const char *message = bone_host_failure_message(&failure, &length);
+        bone_wasm_host_fail(call, (int32_t)BONE_RUNTIME_HOST_ERROR, message, length);
         return false;
     }
     return true;
 }
 
 static bool host_result_mismatch(BoneWasmHostCall *call) {
-    return host_fail(call, BONE_INTERPRETER_TYPE_INVARIANT,
+    return host_fail(call, BONE_RUNTIME_TYPE_INVARIANT,
         "host operation result does not match its IR type");
 }
 
@@ -328,7 +321,7 @@ static bool configuration_read(void *context, BoneWasmHostCall *call,
     int64_t slots[2] = {value == NULL ? 0 : 1, 0};
     if ((value != NULL && !guest_text(value->as.text.bytes, value->as.text.length, call,
             &slots[1])) || !guest_object(call, slots, value == NULL ? 1 : 2, result)) {
-        return host_fail(call, BONE_INTERPRETER_VALUE_LIMIT,
+        return host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
             "cannot place the host operation's result in the module's memory");
     }
     return true;
@@ -421,30 +414,26 @@ static bool file_operation(void *context, BoneWasmHostCall *call, const int64_t 
         char message[160];
         (void)snprintf(message, sizeof(message),
             "capability operation '%s' is not allowed for this root", operation->operation);
-        return host_fail(call, BONE_INTERPRETER_UNBOUND_OPERATION, message);
+        return host_fail(call, BONE_RUNTIME_UNBOUND_OPERATION, message);
     }
-    if (state->host_calls >= state->host_call_limit) {
-        return host_fail(call, BONE_INTERPRETER_HOST_CALL_LIMIT, "host call limit exceeded");
-    }
-    ++state->host_calls;
     BoneHostValue values[4];
     for (size_t index = 0; index < operation->parameter_count; ++index) {
         if (!host_text(call, arguments[1 + index], &values[index])) {
             return host_invalid_value(call);
         }
     }
-    BoneInterpreterHostFailure failure = {0};
+    BoneHostFailure failure = {0};
     BoneHostValue value = {0};
     if (!operation->callback(state->host->files, (uint64_t)handle, values,
             operation->parameter_count, &value, &failure)) {
         size_t length = 0;
-        const char *message = bone_interpreter_host_failure_message(&failure, &length);
-        bone_wasm_host_fail(call, (int32_t)BONE_INTERPRETER_HOST_ERROR, message, length);
+        const char *message = bone_host_failure_message(&failure, &length);
+        bone_wasm_host_fail(call, (int32_t)BONE_RUNTIME_HOST_ERROR, message, length);
         return false;
     }
     bool failed = value.kind == BONE_HOST_VALUE_FAILED;
     if (failed && (!operation->fails || value.as.failed.index != 1)) {
-        return host_fail(call, BONE_INTERPRETER_TYPE_INVARIANT,
+        return host_fail(call, BONE_RUNTIME_TYPE_INVARIANT,
             "host operation error is not of a type the operation fails with");
     }
     int64_t slots[2] = {failed ? (int64_t)value.as.failed.index : 0, 0};
@@ -453,7 +442,7 @@ static bool file_operation(void *context, BoneWasmHostCall *call, const int64_t 
     if (placed && operation->fails) placed = guest_object(call, slots, 2, result);
     else if (placed) *result = slots[1];
     if (!placed) {
-        return host_fail(call, BONE_INTERPRETER_VALUE_LIMIT,
+        return host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
             "cannot place the host operation's result in the module's memory");
     }
     return true;
@@ -464,35 +453,35 @@ static bool file_operation(void *context, BoneWasmHostCall *call, const int64_t 
  * lays values out: a fresh list or map has no owner.
  */
 static bool value_to_guest(const BoneProgramDescription *description, size_t type_index,
-    const BoneInterpreterValue *value, BoneWasmHostCall *call, int64_t *output) {
+    const BoneHostValue *value, BoneWasmHostCall *call, int64_t *output) {
     const BoneDescribedType *type = &description->types[type_index];
     switch (value->kind) {
-        case BONE_INTERPRETER_VALUE_INT64:
+        case BONE_HOST_VALUE_INT64:
             *output = value->as.integer;
             return true;
-        case BONE_INTERPRETER_VALUE_BOOL:
+        case BONE_HOST_VALUE_BOOL:
             *output = value->as.boolean ? 1 : 0;
             return true;
-        case BONE_INTERPRETER_VALUE_UNIT:
+        case BONE_HOST_VALUE_UNIT:
             *output = 0;
             return true;
-        case BONE_INTERPRETER_VALUE_TEXT:
-        case BONE_INTERPRETER_VALUE_BYTES:
+        case BONE_HOST_VALUE_TEXT:
+        case BONE_HOST_VALUE_BYTES:
             /* Bytes are laid out as text is. */
             return guest_text(value->as.text.bytes, value->as.text.length, call, output);
-        case BONE_INTERPRETER_VALUE_DISTINCT:
+        case BONE_HOST_VALUE_DISTINCT:
             return value_to_guest(description, description->members[type->first].type,
-                value->as.distinct.value, call, output);
-        case BONE_INTERPRETER_VALUE_TUPLE:
-        case BONE_INTERPRETER_VALUE_RECORD:
-        case BONE_INTERPRETER_VALUE_ENUM:
-        case BONE_INTERPRETER_VALUE_LIST:
-        case BONE_INTERPRETER_VALUE_MAP: {
-            bool enumeration = value->kind == BONE_INTERPRETER_VALUE_ENUM;
-            bool map = value->kind == BONE_INTERPRETER_VALUE_MAP;
-            bool collection = map || value->kind == BONE_INTERPRETER_VALUE_LIST;
-            size_t items = !collection ? value->as.aggregate.field_count
-                : map ? 2 * value->as.collection->count : value->as.collection->count;
+                &value->as.aggregate.items[0], call, output);
+        case BONE_HOST_VALUE_TUPLE:
+        case BONE_HOST_VALUE_RECORD:
+        case BONE_HOST_VALUE_ENUM:
+        case BONE_HOST_VALUE_LIST:
+        case BONE_HOST_VALUE_MAP: {
+            bool enumeration = value->kind == BONE_HOST_VALUE_ENUM;
+            bool map = value->kind == BONE_HOST_VALUE_MAP;
+            bool collection = map || value->kind == BONE_HOST_VALUE_LIST;
+            size_t items = value->as.aggregate.count;
+            size_t length = map ? items / 2 : items;
             size_t header = enumeration ? 1 : collection ? 3 : 0;
             if (items > (SIZE_MAX / 8) - header - 1) return false;
             int64_t *slots = malloc((header + items + 1) * sizeof(*slots));
@@ -500,22 +489,19 @@ static bool value_to_guest(const BoneProgramDescription *description, size_t typ
             /* The members whose types the items have. */
             size_t first = type->first;
             if (enumeration) {
-                size_t ordinal = value->as.aggregate.variant - type->variant_base;
-                slots[0] = (int64_t)ordinal;
-                first = description->variants[type->first + ordinal].first;
+                slots[0] = (int64_t)value->as.aggregate.variant;
+                first = description->variants[type->first + value->as.aggregate.variant].first;
             } else if (collection) {
                 slots[0] = 0;
-                slots[1] = (int64_t)value->as.collection->count;
-                slots[2] = (int64_t)value->as.collection->count;
+                slots[1] = (int64_t)length;
+                slots[2] = (int64_t)length;
             }
-            const BoneInterpreterValue *children = collection ? value->as.collection->items
-                : value->as.aggregate.fields;
             bool built = true;
             for (size_t index = 0; built && index < items; ++index) {
                 size_t member = !collection ? first + index
                     : map ? type->first + index % 2 : type->first;
                 built = value_to_guest(description, description->members[member].type,
-                    &children[index], call, &slots[header + index]);
+                    &value->as.aggregate.items[index], call, &slots[header + index]);
             }
             built = built && guest_object(call, slots, header + items, output);
             free(slots);
@@ -533,26 +519,18 @@ static bool argument_import(void *context, BoneWasmHostCall *call, const int64_t
     const BoneProgramDescription *description = state->description;
     if (argument_count != 1 || state->arguments == NULL || arguments[0] < 0
         || (uint64_t)arguments[0] >= description->parameter_count
-        || state->arguments[arguments[0]].kind == BONE_INTERPRETER_VALUE_INVALID) {
+        || state->arguments[arguments[0]].kind == BONE_HOST_VALUE_INVALID) {
         return host_invalid_value(call);
     }
     if (!value_to_guest(description, description->parameters[arguments[0]].type,
             &state->arguments[arguments[0]], call, result)) {
-        return host_fail(call, BONE_INTERPRETER_VALUE_LIMIT,
+        return host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
             "cannot place the entry point's argument in the module's memory");
     }
     return true;
 }
 
 /* Execution */
-
-/*
- * Engine fuel granted per interpreter step. Fuel counts Wasm instructions, and
- * compiled Bone runs about five to eleven of them per interpreter step, so this
- * rate lets a program that fits a step budget in the interpreter fit it here
- * too while still stopping a runaway loop.
- */
-#define FUEL_PER_STEP 16u
 
 /* The imports a module can have; a module imports only those it uses. */
 #define FILE_IMPORT_LIMIT 32
@@ -594,14 +572,14 @@ static size_t host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_C
 
 /*
  * The engine request for a call: of the limits, the call depth is enforced by
- * the module and the step count by engine fuel; all-zero limits leave both to
- * the module's own limit.
+ * the module, the step count by engine fuel, a step being a unit of fuel, and
+ * the memory limit by the engine. Without limits the call has the program's
+ * own call-depth limit and no other.
  */
 static BoneWasmHostRequest host_request(const BoneWasmCliProgram *program,
-    const BoneInterpreterLimits *limits, const BoneWasmHostImport *imports,
+    const BoneWasmCliLimits *limits, const BoneWasmHostImport *imports,
     size_t import_count) {
-    static const BoneInterpreterLimits unset;
-    bool limited = limits != NULL && memcmp(limits, &unset, sizeof(unset)) != 0;
+    bool limited = limits != NULL;
     size_t call_depth = limited ? limits->call_depth : program->call_depth_limit;
     /* One frame per level of Bone call depth, plus the entry wrapper and the
        runtime routines the innermost function may be inside. */
@@ -616,76 +594,55 @@ static BoneWasmHostRequest host_request(const BoneWasmCliProgram *program,
         .imports = imports,
         .import_count = import_count,
         .call_depth_limit = call_depth,
-        .fuel = !limited ? 0 : limits->steps > UINT64_MAX / FUEL_PER_STEP
-            ? UINT64_MAX : (uint64_t)limits->steps * FUEL_PER_STEP,
-        .memory_bytes = limited ? (uint64_t)limits->memory_bytes : 0,
+        .fuel = limited ? limits->steps : 0,
+        .memory_bytes = limited ? limits->memory_bytes : 0,
         .stack_bytes = frames > (SIZE_MAX - 65536) / frame_bytes
             ? SIZE_MAX : frames * frame_bytes + 65536,
     };
 }
 
 /*
- * Translates the outcome of a call into the interpreter's result shape: a
- * value, or a diagnostic with the failure's code, location and message. A
- * failure without a location of its own is reported at the entry.
+ * Translates the outcome of a call: what it returned, or a runtime error
+ * with the failure's code, location and message. A failure without a
+ * location of its own is reported at the entry or the test.
  */
-static bool translate(const BoneProgramDescription *description, BoneWasmHostOutcome *outcome,
-    BoneIrTypeKind result_kind, size_t entry_offset, BoneInterpreterResult *result) {
-    bool returned = outcome->status == BONE_WASM_HOST_RETURNED;
-    if (returned && result_kind == BONE_IR_TYPE_UNIT) {
-        (void)bone_interpreter_value_unit(&result->value);
-    } else if (returned && result_kind == BONE_IR_TYPE_BOOL) {
-        (void)bone_interpreter_value_bool(&result->value, outcome->value != 0);
-    } else if (returned) {
-        (void)bone_interpreter_value_int64(&result->value, outcome->value);
-    } else if (outcome->status == BONE_WASM_HOST_FAILED) {
+static void translate(const BoneProgramDescription *description, BoneWasmHostOutcome *ran,
+    size_t entry_offset, BoneRunOutcome *outcome) {
+    BoneRuntimeError *error = &outcome->error;
+    outcome->returned = ran->status == BONE_WASM_HOST_RETURNED;
+    if (outcome->returned) {
+        outcome->value = ran->value;
+    } else if (ran->status == BONE_WASM_HOST_FAILED) {
         /* A failure with an empty span at 0, such as the memory limit, has no
            location of its own. */
-        bool located = outcome->failure_span_start != 0 || outcome->failure_span_end != 0;
-        result->diagnostic.code = (BoneInterpreterCode)outcome->failure_code;
+        bool located = ran->failure_span_start != 0 || ran->failure_span_end != 0;
+        error->code = (BoneRuntimeCode)ran->failure_code;
         bone_program_description_locate(description,
-            located ? outcome->failure_span_start : entry_offset, &result->diagnostic);
-        if (located) result->diagnostic.span.end = outcome->failure_span_end;
-        bone_interpreter_diagnostic_message(&result->diagnostic, "%.*s",
-            outcome->failure_message_length > INT_MAX
-                ? INT_MAX : (int)outcome->failure_message_length,
-            outcome->failure_message == NULL ? "" : outcome->failure_message);
-    } else if (outcome->status == BONE_WASM_HOST_OUT_OF_FUEL) {
-        /* Fuel counts Wasm instructions, not interpreter steps, and the engine
-           does not say where it ran out; the entry stands in for the location. */
-        result->diagnostic.code = BONE_INTERPRETER_STEP_LIMIT;
-        bone_program_description_locate(description, entry_offset, &result->diagnostic);
-        bone_interpreter_diagnostic_message(&result->diagnostic, "step limit exceeded");
+            located ? ran->failure_span_start : entry_offset, error);
+        bone_runtime_error_message(error, "%.*s",
+            ran->failure_message_length > INT_MAX ? INT_MAX : (int)ran->failure_message_length,
+            ran->failure_message == NULL ? "" : ran->failure_message);
+    } else if (ran->status == BONE_WASM_HOST_OUT_OF_FUEL) {
+        /* The engine does not say where the fuel ran out. */
+        error->code = BONE_RUNTIME_STEP_LIMIT;
+        bone_program_description_locate(description, entry_offset, error);
+        bone_runtime_error_message(error, "step limit exceeded");
     } else {
-        result->diagnostic.code = BONE_INTERPRETER_INTERNAL_INVARIANT;
-        bone_program_description_locate(description, entry_offset, &result->diagnostic);
-        bone_interpreter_diagnostic_message(&result->diagnostic, "Wasm backend: %s",
-            outcome->error);
+        error->code = BONE_RUNTIME_INTERNAL_INVARIANT;
+        bone_program_description_locate(description, entry_offset, error);
+        bone_runtime_error_message(error, "Wasm backend: %s", ran->error);
     }
-    bone_wasm_host_outcome_free(outcome);
-    return returned;
+    bone_wasm_host_outcome_free(ran);
 }
 
 BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *program,
     const BoneWasmCliHost *host, const char *const *arguments, size_t argument_count,
-    const BoneInterpreterLimits *limits, BoneInterpreterResult *result, bool *returned,
-    char *error, size_t capacity) {
-    if (program == NULL || host == NULL || result == NULL || returned == NULL) {
-        return BONE_ARGUMENTS_EXHAUSTED;
-    }
-    bone_interpreter_result_init(result);
-    *returned = false;
+    const BoneWasmCliLimits *limits, BoneRunOutcome *outcome, char *error, size_t capacity) {
+    if (program == NULL || host == NULL || outcome == NULL) return BONE_ARGUMENTS_EXHAUSTED;
+    bone_run_outcome_init(outcome);
     const BoneProgramDescription *description = &program->description;
     size_t count = description->parameter_count;
-    BoneInterpreterValue *values = calloc(count + 1, sizeof(*values));
-    if (values == NULL) return BONE_ARGUMENTS_EXHAUSTED;
-    for (size_t index = 0; index < count; ++index) bone_interpreter_value_init(&values[index]);
-    HostState state = {
-        .description = description,
-        .host = host,
-        .arguments = values,
-        .host_call_limit = limits == NULL ? SIZE_MAX : limits->host_calls,
-    };
+    HostState state = {.description = description, .host = host};
     BoneWasmHostImport imports[IMPORT_COUNT];
     FileImport files[FILE_IMPORT_LIMIT];
     size_t import_count = host_imports(&state, imports, files);
@@ -702,29 +659,26 @@ BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *prog
     request.arguments = handles;
     request.argument_count = handle_count;
 
-    BoneArgumentsOutcome outcome = handles == NULL ? BONE_ARGUMENTS_EXHAUSTED
+    BoneArgumentsOutcome bound = handles == NULL ? BONE_ARGUMENTS_EXHAUSTED
         : BONE_ARGUMENTS_BOUND;
+    BoneProgramArguments *values = NULL;
     BoneWasmHostInstance *instance = NULL;
     BoneWasmHostOutcome ran;
-    if (outcome == BONE_ARGUMENTS_BOUND && !bone_wasm_host_open(&request, &instance, &ran)) {
-        (void)translate(description, &ran, BONE_IR_TYPE_UNIT, description->entry_offset,
-            result);
-    } else if (outcome == BONE_ARGUMENTS_BOUND) {
-        outcome = bone_program_read_arguments(description, arguments, argument_count,
-            values, error, capacity);
-        if (outcome == BONE_ARGUMENTS_BOUND) {
+    if (bound == BONE_ARGUMENTS_BOUND && !bone_wasm_host_open(&request, &instance, &ran)) {
+        translate(description, &ran, description->entry_offset, outcome);
+    } else if (bound == BONE_ARGUMENTS_BOUND) {
+        bound = bone_program_read_arguments(description, arguments, argument_count, &values,
+            error, capacity);
+        if (bound == BONE_ARGUMENTS_BOUND) {
+            state.arguments = bone_program_arguments_values(values);
             (void)bone_wasm_host_call(instance, &request, &ran);
-            *returned = translate(description, &ran,
-                description->result == BONE_ENTRYPOINT_RESULT_UNIT
-                    ? BONE_IR_TYPE_UNIT : BONE_IR_TYPE_INT64,
-                description->entry_offset, result);
+            translate(description, &ran, description->entry_offset, outcome);
         }
     }
     bone_wasm_host_close(instance);
-    for (size_t index = 0; index < count; ++index) bone_interpreter_value_free(&values[index]);
-    free(values);
+    bone_program_arguments_free(values);
     free(handles);
-    return outcome;
+    return bound;
 }
 
 size_t bone_wasm_cli_test_count(const BoneWasmCliProgram *program) {
@@ -741,7 +695,7 @@ static const char *const comparisons[] = {"==", "!=", "<", "<=", ">", ">="};
  * operator and operands. False when there is none.
  */
 static bool read_explanation(BoneWasmCliProgram *program,
-    BoneInterpreterExplanation *explanation) {
+    BoneTestExplanation *explanation) {
     int64_t address = 0;
     const uint8_t *memory = NULL;
     size_t size = 0;
@@ -781,10 +735,10 @@ static bool read_explanation(BoneWasmCliProgram *program,
     }
     built = built && (count == 2 || operator_text != NULL);
     if (built) {
-        explanation->conjunct = 0;
-        explanation->location.file_offset = offset;
-        explanation->location.line = line;
-        explanation->location.column = column;
+        explanation->found = true;
+        explanation->file_offset = offset;
+        explanation->line = line;
+        explanation->column = column;
         explanation->source = parts[1];
         parts[1] = NULL;
         if (count == 5) {
@@ -799,35 +753,30 @@ static bool read_explanation(BoneWasmCliProgram *program,
     return built;
 }
 
-bool bone_wasm_cli_run_test(BoneWasmCliProgram *program, size_t test, size_t offset,
-    const BoneInterpreterRequest *request, BoneInterpreterResult *result,
-    BoneInterpreterExplanation *explanation) {
-    if (result == NULL) return false;
-    bone_interpreter_result_init(result);
-    if (program == NULL || request == NULL || test >= program->entry_count) {
-        result->diagnostic.code = BONE_INTERPRETER_INVALID_REQUEST;
-        bone_interpreter_diagnostic_message(&result->diagnostic, "%s",
+void bone_wasm_cli_run_test(BoneWasmCliProgram *program, size_t test, size_t offset,
+    const BoneWasmCliLimits *limits, BoneRunOutcome *outcome,
+    BoneTestExplanation *explanation) {
+    bone_run_outcome_init(outcome);
+    if (program == NULL || test >= program->entry_count) {
+        outcome->error.code = BONE_RUNTIME_INVALID_REQUEST;
+        bone_runtime_error_message(&outcome->error, "%s",
             "test request must select a test of the module");
-        return false;
+        return;
     }
-    HostState state = {.description = &program->description, .host_call_limit = 0};
+    HostState state = {.description = &program->description};
     BoneWasmHostImport imports[IMPORT_COUNT];
     FileImport files[FILE_IMPORT_LIMIT];
     size_t import_count = host_imports(&state, imports, files);
-    BoneWasmHostRequest call = host_request(program, &request->limits, imports, import_count);
+    BoneWasmHostRequest call = host_request(program, limits, imports, import_count);
     call.entry = program->exports[test];
-    BoneWasmHostOutcome outcome;
-    if (program->instance != NULL
-        || bone_wasm_host_open(&call, &program->instance, &outcome)) {
-        (void)bone_wasm_host_call(program->instance, &call, &outcome);
+    BoneWasmHostOutcome ran;
+    if (program->instance != NULL || bone_wasm_host_open(&call, &program->instance, &ran)) {
+        (void)bone_wasm_host_call(program->instance, &call, &ran);
     }
-    bool returned = translate(&program->description, &outcome, BONE_IR_TYPE_BOOL, offset,
-        result);
-    if (returned && explanation != NULL && result->value.kind == BONE_INTERPRETER_VALUE_BOOL
-        && !result->value.as.boolean) {
+    translate(&program->description, &ran, offset, outcome);
+    if (outcome->returned && outcome->value == 0 && explanation != NULL) {
         (void)read_explanation(program, explanation);
     }
-    return returned;
 }
 
 /* Built modules */
@@ -940,7 +889,7 @@ typedef struct {
 } Report;
 
 static bool report_write(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     (void)receiver;
     Report *report = context;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
@@ -969,7 +918,7 @@ static bool report_write(void *context, uint64_t receiver, const BoneHostValue *
 }
 
 static bool error_write(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     (void)context;
     (void)receiver;
     (void)failure;
@@ -991,7 +940,7 @@ static bool error_write(void *context, uint64_t receiver, const BoneHostValue *a
  * by two paths is loaded once.
  */
 static bool resolution_read(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     (void)receiver;
     Report *report = context;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
@@ -1241,11 +1190,10 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         size_t count = 2;
         if (json) arguments[count++] = "--json";
         arguments[count++] = relative;
-        BoneInterpreterResult result;
-        bool returned = false;
+        BoneRunOutcome result;
         char error[512] = "";
         BoneArgumentsOutcome bound = bone_wasm_cli_run_entrypoint(compiler, &host, arguments,
-            count, NULL, &result, &returned, error, sizeof(error));
+            count, NULL, &result, error, sizeof(error));
         const char *line = report.bytes == NULL ? "" : report.bytes;
         size_t heading = strlen("@@ ") + strlen(relative) + 1;
         const char *after = strchr(line, '\n');
@@ -1253,9 +1201,9 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         size_t lines = 0;
         if (bound != BONE_ARGUMENTS_BOUND) {
             compile_failed(compiled, "the compiler cannot be run", error);
-        } else if (!returned) {
-            compile_failed(compiled, "the compiler failed", result.diagnostic.message);
-        } else if (result.value.as.integer != 0) {
+        } else if (!result.returned) {
+            compile_failed(compiled, "the compiler failed", result.error.message);
+        } else if (result.value != 0) {
             compile_failed(compiled, "the compiler failed with an exit status", NULL);
         } else if (strlen(line) < heading || strncmp(line, "@@ ", 3) != 0
             || strncmp(line + 3, relative, heading - 4) != 0 || line[heading - 1] != ' '
@@ -1336,7 +1284,7 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
                 }
             }
         }
-        if (bound == BONE_ARGUMENTS_BOUND) bone_interpreter_result_free(&result);
+        if (bound == BONE_ARGUMENTS_BOUND) bone_run_outcome_free(&result);
     }
     bone_host_files_free(files);
     free(report.bytes);
@@ -1345,10 +1293,6 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
     free(shown);
     free(relative);
     bone_wasm_cli_program_free(compiler);
-}
-
-void bone_wasm_cli_compiled_set_depth(BoneWasmCliCompiled *compiled, size_t call_depth_limit) {
-    if (compiled->program != NULL) compiled->program->call_depth_limit = call_depth_limit;
 }
 
 int bone_wasm_cli_serialize_compiler(const char *module, const char *output) {

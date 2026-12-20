@@ -5,8 +5,6 @@
 
 #include "host_files.h"
 
-#include "bone/interpreter.h"
-
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -234,13 +232,13 @@ bool bone_host_files_memory_file(const BoneHostFiles *files, uint64_t handle, co
 
 /* Results */
 
-static bool fail_host(BoneInterpreterHostFailure *failure, const char *message) {
+static bool fail_host(BoneHostFailure *failure, const char *message) {
     failure->bytes = message;
     failure->length = strlen(message);
     return false;
 }
 
-static bool out_of_memory(BoneInterpreterHostFailure *failure) {
+static bool out_of_memory(BoneHostFailure *failure) {
     return fail_host(failure, "the host ran out of memory");
 }
 
@@ -256,7 +254,7 @@ static bool scratch_text(BoneHostFiles *files, const char *bytes, size_t length,
 
 /* The operation fails with FileError.<variant>(path) or other(path, reason). */
 static bool raise(BoneHostFiles *files, int variant, const BoneHostValue *path, int error,
-    BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    BoneHostValue *result, BoneHostFailure *failure) {
     BoneHostValue *values = scratch(files, 3 * sizeof(*values));
     if (values == NULL || !scratch_text(files, path->as.text.bytes, path->as.text.length,
             &values[1])) return out_of_memory(failure);
@@ -370,7 +368,7 @@ static void resolved_free(Resolved *resolved) {
 /* The receiver and the path argument of an operation. */
 static const Directory *receiver_of(BoneHostFiles *files, uint64_t receiver,
     const BoneHostValue *arguments, size_t argument_count, size_t parameter_count,
-    BoneInterpreterHostFailure *failure) {
+    BoneHostFailure *failure) {
     scratch_release(files);
     const Directory *directory = find_directory(files, receiver);
     bool valid = argument_count == parameter_count;
@@ -435,7 +433,7 @@ static int memory_parents(const Memory *memory, const char *full) {
 }
 
 static bool memory_read(BoneHostFiles *files, const Directory *directory,
-    const BoneHostValue *arguments, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    const BoneHostValue *arguments, BoneHostValue *result, BoneHostFailure *failure,
     BoneHostValueKind kind) {
     char *full = memory_path(directory, &arguments[0]);
     if (full == NULL) return out_of_memory(failure);
@@ -455,7 +453,7 @@ static bool memory_read(BoneHostFiles *files, const Directory *directory,
 }
 
 static bool memory_entries(BoneHostFiles *files, const Directory *directory,
-    const BoneHostValue *arguments, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    const BoneHostValue *arguments, BoneHostValue *result, BoneHostFailure *failure) {
     const Memory *memory = directory->memory;
     char *full = memory_path(directory, &arguments[0]);
     if (full == NULL) return out_of_memory(failure);
@@ -525,7 +523,7 @@ static bool memory_entries(BoneHostFiles *files, const Directory *directory,
 
 /* As path_kind, in memory. */
 static int memory_path_kind(BoneHostFiles *files, const Directory *directory,
-    const BoneHostValue *arguments, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    const BoneHostValue *arguments, BoneHostValue *result, BoneHostFailure *failure,
     bool *failed) {
     char *full = memory_path(directory, &arguments[0]);
     if (full == NULL) {
@@ -543,7 +541,7 @@ static int memory_path_kind(BoneHostFiles *files, const Directory *directory,
 /* write_text, write_bytes and create_directory, in memory. */
 static bool memory_write(BoneHostFiles *files, const Directory *directory,
     const BoneHostValue *arguments, bool create, BoneHostValue *result,
-    BoneInterpreterHostFailure *failure) {
+    BoneHostFailure *failure) {
     Memory *memory = directory->memory;
     char *full = memory_path(directory, &arguments[0]);
     if (full == NULL) return out_of_memory(failure);
@@ -586,7 +584,7 @@ static bool memory_write(BoneHostFiles *files, const Directory *directory,
 /* Operations */
 
 static bool read_file(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure,
     BoneHostValueKind kind) {
     BoneHostFiles *files = context;
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
@@ -656,13 +654,13 @@ static bool read_file(void *context, uint64_t receiver, const BoneHostValue *arg
 }
 
 static bool read_text(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     return read_file(context, receiver, arguments, argument_count, result, failure,
         BONE_HOST_VALUE_TEXT);
 }
 
 static bool read_bytes(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     return read_file(context, receiver, arguments, argument_count, result, failure,
         BONE_HOST_VALUE_BYTES);
 }
@@ -672,7 +670,7 @@ static int compare_names(const void *left, const void *right) {
 }
 
 static bool entries(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     BoneHostFiles *files = context;
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
         failure);
@@ -766,7 +764,7 @@ static bool entries(void *context, uint64_t receiver, const BoneHostValue *argum
 /* What path names, without following a final symbolic link: a kind, or -1
    when it names nothing. -2 when the path cannot be followed. */
 static int path_kind(BoneHostFiles *files, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure,
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure,
     bool *failed) {
     *failed = false;
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
@@ -800,7 +798,7 @@ static int path_kind(BoneHostFiles *files, uint64_t receiver, const BoneHostValu
 }
 
 static bool kind(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     bool failed = false;
     int found = path_kind(context, receiver, arguments, argument_count, result, failure,
         &failed);
@@ -816,7 +814,7 @@ static bool kind(void *context, uint64_t receiver, const BoneHostValue *argument
 }
 
 static bool exists(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     bool failed = false;
     int found = path_kind(context, receiver, arguments, argument_count, result, failure,
         &failed);
@@ -826,7 +824,7 @@ static bool exists(void *context, uint64_t receiver, const BoneHostValue *argume
 }
 
 static bool write_file(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     BoneHostFiles *files = context;
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 2,
         failure);
@@ -879,7 +877,7 @@ static bool write_file(void *context, uint64_t receiver, const BoneHostValue *ar
 }
 
 static bool create_directory(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     BoneHostFiles *files = context;
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
         failure);
@@ -909,7 +907,7 @@ static bool create_directory(void *context, uint64_t receiver, const BoneHostVal
  */
 static bool mint(BoneHostFiles *files, const Directory *receiver, const char *capability,
     const char *path, size_t length, BoneHostValue *result,
-    BoneInterpreterHostFailure *failure) {
+    BoneHostFailure *failure) {
     size_t prefix = strlen(receiver->prefix);
     char *copy = malloc(prefix + 1 + length + 1);
     if (copy == NULL) return out_of_memory(failure);
@@ -932,7 +930,7 @@ static bool mint(BoneHostFiles *files, const Directory *receiver, const char *ca
 }
 
 static bool subdirectory(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     BoneHostFiles *files = context;
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 1,
         failure);
@@ -971,7 +969,7 @@ static bool subdirectory(void *context, uint64_t receiver, const BoneHostValue *
 }
 
 static bool read_only(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
     BoneHostFiles *files = context;
     const Directory *directory = receiver_of(files, receiver, arguments, argument_count, 0,
         failure);
