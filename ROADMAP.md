@@ -36,6 +36,8 @@ built in both back ends with programs in `tests/programs`.
    decided 2026-12-16; its section 9 gives the stages, starting with
    `BoneIr` in Bone and module interface version 3). Bootstrap from a
    committed seed `compiler.wasm`, rebuilding until the output stops changing.
+   The C back end is frozen and is deleted with the first seed; the C front
+   end and the interpreter follow (design, section 10, item 6).
 4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
    `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
    system tool on the same inputs. First a host design: streaming standard
@@ -122,8 +124,10 @@ address that). Open:
   reset per entry call.
 - An entry point's non-capability parameters are the program's arguments, in
   order; a bad argument exits 2 before the program starts.
-- After the bootstrap the C compiler stays only as a benchmark to measure the
-  Bone compiler against (owner, 2026-12-15); the Bone compiler is the product.
+- The C compiler is deleted rather than kept as a benchmark, since a copy
+  not kept up goes stale: the back end with the first seed, the front end and
+  interpreter right after (owner, 2026-12-19). The Bone compiler is the
+  product.
 - Everything is rewritten in Bone eventually: `check`, `fmt`, `inspect`, the
   interpreter and the command line; the C left is the host that embeds the
   compiler (owner, 2026-12-16). No Wasm GC; an optimizer waits until the

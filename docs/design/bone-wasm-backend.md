@@ -266,12 +266,11 @@ runs the seed on the current sources to build **A**; A builds **B**, which
 its code from the current back end, so a back-end change ships without a
 seed update.
 
-**Checks:** the **fixed point**, B builds C and B = C; **the seed reproduces
-itself**, A = seed whenever `seed/source.sha256` matches the current sources;
-and, while the C back end builds (macOS), **diverse double compiling**: stage
-2 of the C path equals B of the seed path, two unrelated starting points
-converging on the same bytes, which a corrupted or tampered seed could not
-arrange.
+**Checks:** the **fixed point**, B builds C and B = C; and **the seed
+reproduces itself**, A = seed whenever `seed/source.sha256` matches the
+current sources. There is no diverse double compiling: the C back end is
+deleted with the first seed (section 10, item 6), so no second path exists
+to converge with.
 
 **Updating the seed** (`scripts/update-seed.sh`): build A, B and C with the
 current seed, require B = C, copy B to the seed and write the digest, in a
@@ -284,18 +283,17 @@ steps: implement it unused, update the seed, then use it in `compiler/`.
 **History size.** The seed holds only code and the `bone` section. Today's
 front-end module (`-O`) is 1.18 MB, 330 KB under gzip -9, about what git
 stores per version since binaries delta poorly; the whole compiler will be
-larger (measured at stage 5). Plain git, no LFS; updating only when needed
+larger (measured at stage 6). Plain git, no LFS; updating only when needed
 keeps this to a few updates per release.
 
 **CI.** A **Linux Wasm job** now needs only Wasmtime's Linux C API archive,
 which removes the ROADMAP blocker (Binaryen's Linux release). The CMake
-option splits in two: the Wasmtime host, which runs the seed and built
-modules, and the optional Binaryen emitter, the C back end kept as a
-benchmark. The Linux job builds A, B and C, checks the fixed point and the
-seed, and runs the corpus and front-end comparisons with B, each case built
-once and its runs in parallel (`tests/bone_runs.py`). The macOS Wasm job adds
-Binaryen: the C back end's corpus, the description check until the
-bootstrap, and diverse double compiling. The fixed point is in the fast
+option needs only the Wasmtime host, which runs the seed and built modules;
+the Binaryen emitter is deleted with the C back end. The Linux job builds A,
+B and C, checks the fixed point and the seed, and runs the corpus and
+front-end comparisons with B, each case built once and its runs in parallel
+(`tests/bone_runs.py`). The macOS Wasm job runs the same checks. The fixed
+point is in the fast
 suite if A, B and C build in under about 30 seconds, otherwise `slow`, which
 both Wasm jobs run. When B ≠ C, diffing a corpus case built with A and with B
 points at the miscompiled function.
@@ -337,9 +335,13 @@ records how many cases agree and the build time.
    stress cases (`memory_*`, `tests/stress/memory/`) stay within the limit.
 4. **Failure, capabilities, function values** and the test explanation; the
    unsupported list empties, `examples/` and `programs_js_host` pass.
-5. **Bootstrap:** stages 1 to 3, the seed and its checks, the Linux Wasm job,
-   `bone build` on the embedded module, the front-end comparisons on B.
-6. **Speed:** stage 1 against B on the compiler and `tests/stress/memory/`.
+5. **Speed:** stage 1 against B on the compiler and `tests/stress/memory/`,
+   measured before the C back end is deleted.
+6. **Bootstrap:** stages 1 to 3, the seed and its checks, the Linux Wasm job,
+   `bone build` on the embedded module, the front-end comparisons on B; the
+   C back end and Binaryen are deleted in the commit that adds the seed.
+7. **The C front end and the interpreter** are deleted; `check`, `fmt` and
+   `inspect` run on the embedded compiler (section 10, item 6).
 
 ## 10. Decided on 2026-12-16 (formerly open)
 
@@ -358,3 +360,13 @@ Each decided by the owner on 2026-12-16:
 5. **Other commands:** everything is rewritten in Bone eventually, `check`,
    `fmt`, `inspect`, the interpreter and the command line included. The C
    code that remains is the host that embeds the compiler.
+6. **The C compiler goes, decided on 2026-12-19.** A C copy that is not
+   kept up only goes stale, so it is deleted rather than kept as a
+   benchmark. The C back end is frozen now: no new features, fixes only
+   where it is wrong as the reference for stage 4. It is deleted in the
+   commit that adds the first seed, with Binaryen; this gives up diverse
+   double compiling, and `-O` until the optimizer. The C front end and the
+   interpreter follow right after the bootstrap, with `check`, `fmt` and
+   `inspect` running on the embedded compiler; what only the interpreter
+   tests (step limits) moves to Wasm or is dropped. Until then, new
+   features go into both front ends.
