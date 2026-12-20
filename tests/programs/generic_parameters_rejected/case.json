@@ -1,0 +1,68 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "capability",
+      "program": "capability.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/capability.bone:3:17: error[BONE-PARSE-018]: a capability is not generic; found <\n"
+    },
+    {
+      "name": "default",
+      "program": "default.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/default.bone:3:14: error[BONE-PARSE-018]: a generic parameter has no default; found =\n"
+    },
+    {
+      "name": "effect_bound",
+      "program": "effect_bound.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/effect_bound.bone:7:25: error[BONE-PARSE-018]: an effect-row parameter has no trait bound; found identifier\n"
+    },
+    {
+      "name": "operation",
+      "program": "operation.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/operation.bone:4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <\n"
+    },
+    {
+      "name": "record_bound",
+      "program": "record_bound.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/record_bound.bone:7:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier\n"
+    },
+    {
+      "name": "record_effect_parameter",
+      "program": "record_effect_parameter.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/record_effect_parameter.bone:3:20: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier\n"
+    },
+    {
+      "name": "trait",
+      "program": "trait.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/trait.bone:3:11: error[BONE-PARSE-018]: a trait is not generic; found <\n"
+    },
+    {
+      "name": "trait_method",
+      "program": "trait_method.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/trait_method.bone:4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <\n"
+    },
+    {
+      "name": "two_effect_parameters",
+      "program": "two_effect_parameters.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/two_effect_parameters.bone:3:34: error[BONE-PARSE-018]: a function takes at most one effect-row parameter; found identifier\n"
+    }
+  ]
+}

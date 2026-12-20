@@ -1,0 +1,9 @@
+module main
+
+capability Pick {
+    function pick<T>(value: T) -> T effects { pure } {
+        return value
+    }
+}
+
+function main() -> Int64 effects { pure } { 0 }

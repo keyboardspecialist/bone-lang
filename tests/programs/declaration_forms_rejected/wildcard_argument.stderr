@@ -1,0 +1,2 @@
+declaration_forms_rejected/wildcard_argument.bone:3:29: error[BONE-TYPE-009]: '_' is not a type: every type and type argument is written explicitly
+declaration_forms_rejected/wildcard_argument.bone:3:24: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor

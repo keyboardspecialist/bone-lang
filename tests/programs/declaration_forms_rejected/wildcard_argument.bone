@@ -1,0 +1,7 @@
+module main
+
+function first(values: List<_>) -> Int64 effects { pure } {
+    return 0
+}
+
+function main() -> Int64 effects { pure } { 0 }
