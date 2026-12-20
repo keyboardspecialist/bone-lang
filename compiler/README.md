@@ -129,33 +129,37 @@ bone test compiler
 
 `tests/compiler_front_end.py` (CTest `compiler_front_end`) runs it over every `.bone` file of the corpus, the examples, the prelude and
 this package, and over two altered copies of each, and compares the result
-with `bone fmt` and every diagnostic of the C compiler's lexer and parser,
-in order. On 989 files and their 1978 altered copies, every result agrees.
+with what `bone fmt` printed and every diagnostic of the C compiler's lexer
+and parser, in order, as `tests/record_verdicts.py` recorded them in
+`tests/verdicts/`. On 989 files and their 1978 altered copies, every result agrees.
 With a Debug build on macOS x86-64 the 989 files take about 17 s of runs in
-WebAssembly (four runs, as a run takes at most 256 arguments). The two disagree on a
-file that is not UTF-8, of which the corpus has none: `parse` rejects it with
-one error, while the C lexer reports each invalid byte outside a literal
-and the parser goes on.
+WebAssembly (four runs, as a run takes at most 256 arguments). On a file
+that is not UTF-8 `parse` lexes the text with each byte that is not part of
+a well-formed character read as `?`, so that the lexer reports each such
+byte as the C lexer does and the parser goes on.
 
 `tests/compiler_resolver.py`, run by `tests/compiler_checks.py` (CTest
 `compiler_checks`), resolves every file of the same corpus on its own, and every package
 directory of `tests/programs`, `examples` and this package, and compares the
-verdict and the diagnostics with `bone check --diagnostic-format=json`: the
-stage that stops (loading, lexing and parsing, or resolution) and, for the
-first two stages after loading, every error in order. For each package that
-resolves it compares every resolved name with `bone inspect`. It does the
+verdict and the diagnostics with what `bone check --diagnostic-format=json`
+reported, as recorded in `tests/verdicts/`: the stage that stops (loading,
+lexing and parsing, or resolution), the message of a load error and, for
+the first two stages after loading, every error in order. It does the
 same for two altered copies of the trees: with the first `use` line of each
 file removed, and with the last declaration of each file written twice. On
-907 files and 506 packages, and their altered copies, every result agrees,
-and the references of all 444 packages that resolve agree. With a Release
+907 files and 506 packages, and their altered copies, every result agrees.
+With a Release
 build on macOS x86-64 resolving this package takes 0.33 s in WebAssembly and
 3.4 s in the interpreter; `bone check compiler` takes 0.04 s.
 
-What it does not compare: the messages of load errors (only that loading
-fails); the limit of 256 nested expressions on resolution
-(`BONE-RESOLVE-004` is reported only for lambdas nested more than 64 deep);
-and dependencies given as absolute paths or paths outside the directory
-`source`, which `load` cannot read.
+The resolver reports `BONE-RESOLVE-004` where an expression lies 256
+levels deep, counting levels as the C resolver does: parentheses are not a
+level, a block is, and each binding test that a condition joins with `&&`
+is two, as the C parser rewrites `x is p && rest` to a `match`. A load
+error's message names the reason the host gives for a file error in the
+words of the C library's `strerror`. What it does not compare: dependencies
+given as absolute paths or paths outside the directory `source`, which
+`load` cannot read.
 
 ## The type checker
 
@@ -209,6 +213,8 @@ of the corpus whose types check, the effect checkers report the same errors
 packages the C compiler accepts, the 3100 rows of functions, lambdas and
 tests outside the prelude agree with `bone inspect`: whether each is
 inferred, whether it ends in an effect parameter, and its atoms in order.
+(The comparisons of types, references and rows with `bone inspect` ended
+with stage 1 of `docs/design/retire-c-front-end.md`.)
 `tests/programs/authority_rejected` holds the authority errors, of which
 the rest of the corpus has none. With a Release build on macOS x86-64,
 loading, resolving and checking the types of this package takes 1.26 s in
@@ -604,11 +610,10 @@ build` and checks every run, `test` runs with `bone test --wasm` included,
 against the interpreter and the expected outputs (544 of 544 cases, 33 s
 with 6 workers). `programs_js_host`, `lexer_example` and `json_example` run
 modules B builds. `compiler_front_end` and `compiler_checks` run B, about
-250 units to a run, with the runs, `bone check` and `bone inspect` in
-parallel; one `--types` run serves both the resolver's and the type
-checker's comparison, since it prints the resolver's verdict first. Without
-the Wasm backend they run the package in the interpreter and are labeled
-`slow`.
+250 units to a run, with the runs in parallel, and compare with the C
+compiler's recorded verdicts; one `--types` run serves both the resolver's
+and the type checker's comparison, since it prints the resolver's verdict
+first. `compiler_ir` compares B's IR with `bone inspect --ir`.
 
 The seed is 2.79 MB (1.06 MB under gzip -9); Wasmtime's compilation of B is
 5.8 MB, and `bone` (Release) 9.7 MB. A Debug Wasm build from scratch takes

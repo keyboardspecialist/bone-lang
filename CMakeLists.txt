@@ -507,20 +507,30 @@ if(BUILD_TESTING)
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
             --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
             --jobs ${BONE_TEST_JOBS} --wasm)
-    # compiler/, the front end in Bone, against bone fmt and the C parser's
-    # diagnostics on every corpus file.
     bone_add_test(compiler_tests LABELS cli
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
     # The comparisons run compiler/ built as a module, never in the
-    # interpreter, which takes minutes a run.
+    # interpreter, which takes minutes a run. compiler_front_end compares
+    # its formatter and parser diagnostics, and compiler_checks the rest of
+    # its diagnostics, on every corpus file and package and altered copies,
+    # with the C compiler's recorded in tests/verdicts by
+    # tests/record_verdicts.py.
     bone_add_test(compiler_front_end LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_front_end.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
-    # Its resolver and type checker against the C compiler's diagnostics
-    # on every corpus file and package and altered copies, and against
-    # the references and types `bone inspect` lists.
     bone_add_test(compiler_checks LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_checks.py
+            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
+    # The recordings are what the C front end says now: a change to its
+    # messages, or a file added to the corpus, is recorded with
+    # tests/record_verdicts.py. Until stage 6 of
+    # docs/design/retire-c-front-end.md.
+    bone_add_test(recorded_verdicts LABELS cli
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/record_verdicts.py
+            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} --check)
+    # The IR of compiler/ against `bone inspect --ir`, live, until stage 6.
+    bone_add_test(compiler_ir LABELS cli
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_ir.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.
@@ -529,8 +539,8 @@ if(BUILD_TESTING)
             --bone $<TARGET_FILE:bone> --wasm)
     # They run in BONE_TEST_JOBS processes; fast on an idle machine, but give
     # a loaded one room.
-    set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks PROPERTIES
-        PROCESSORS ${BONE_TEST_JOBS})
-    set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks json_example
-        PROPERTIES TIMEOUT 900)
+    set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks compiler_ir
+        recorded_verdicts PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
+    set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks compiler_ir
+        recorded_verdicts json_example PROPERTIES TIMEOUT 900)
 endif()

@@ -101,14 +101,28 @@ and over two altered copies of each (its middle line dropped; cut after two
 thirds of its lines). Where `bone fmt` formats a file, the Bone parser's
 tree, printed back as source, must be exactly what `bone fmt` prints; where
 it rejects one, the errors must agree in code, line, column and message
-(`tests/compiler_front_end.py`). `compiler_checks` compares the Bone
-resolver and type checker with the C compiler's diagnostics and with the
-references and types `bone inspect` lists, on the corpus and altered copies
+(`tests/compiler_front_end.py`). `compiler_checks` compares the rest of the
+Bone compiler's diagnostics, from loading to ownership, with the C
+compiler's, on every file and package of the corpus and on altered copies
 (`tests/compiler_checks.py`, with the rules of each comparison in
-`tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). Both run
-B, the compiler module the build bootstraps: the compiler is never run in
-the interpreter, which takes minutes a run. `compiler_tests` runs
-the package's own tests.
+`tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). Neither runs
+the C compiler: they compare with its verdicts recorded in `tests/verdicts/`
+(the format is described in `tests/recorded.py`), so that they still hold
+when `bone check` and `bone fmt` run the Bone compiler
+(`docs/design/retire-c-front-end.md`). `recorded_verdicts` runs
+`tests/record_verdicts.py --check` and fails when a recording is not what
+the C front end says now; after changing a message of either front end, or
+adding files to the corpus, run
+
+```sh
+python3 tests/record_verdicts.py --bone build/bone    # rewrites tests/verdicts/
+```
+
+and review the change. `compiler_ir` compares the IR the Bone compiler
+lowers each file and package of the corpus to with `bone inspect --ir`,
+live (`tests/compiler_ir.py`). All of them run B, the compiler module the
+build bootstraps: the compiler is never run in the interpreter, which takes
+minutes a run. `compiler_tests` runs the package's own tests.
 
 `json_example` (label `cli`) formats a generated 4 MB JSON document with
 `examples/json`, a JSON reader and formatter written in Bone, and requires
@@ -125,7 +139,11 @@ processes, which they tell CTest through `PROCESSORS`.
 
 To add a case, create the directory with its `.bone` files and a `case.json`
 naming the runs (the format is described at the top of `run.py`), run
-`run.py --update <case>`, and review the recorded expectations.
+`run.py --update <case>` and `tests/record_verdicts.py`, and review the
+recorded expectations. A run with `"command": "check"` or `"fmt"` runs
+`bone check` or `bone fmt --stdout` instead of `bone run`, for a program
+that is rejected or a layout that is formatted; it has no WebAssembly
+counterpart.
 
 ## Adding a test
 
