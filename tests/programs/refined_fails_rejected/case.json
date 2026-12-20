@@ -16,6 +16,13 @@
       "stderr": "refined_fails_rejected/error_can_fail.bone:12:73: error[BONE-FAIL-008]: the error of a refined type cannot fail, but this call can fail with MoneyError\n"
     },
     {
+      "name": "error_call_without_try",
+      "program": "error_call_without_try.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_call_without_try.bone:15:68: error[BONE-FAIL-008]: the error of a refined type cannot fail, but this call can fail with MoneyError\n"
+    },
+    {
       "name": "error_holds_a_function",
       "program": "error_holds_a_function.bone",
       "status": 1,
