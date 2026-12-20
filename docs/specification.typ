@@ -1537,6 +1537,7 @@ test "lambdas capture values" {
 - Every public signature shows the effects a call may have and the capability each one is performed on. Pure code cannot log, read a clock or consult configuration.
 - Imports grant names, never authority, and there is no hidden clock, locale, environment or global state.
 - Contracts, including those on capability operations, are checked on every call.
+- No declaration outside a capability's boundary holds it (@boundaries). The compiler checks this for every path through the program, without running it. It does not promise that code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper or an interface, and the boundary makes the holder's code the place to review. Decided by the owner on 2026-12-19.
 
 #status-table((
   ([Effect rows, `pure`, `panic`, `diverge`, capability-parameterized effects], [Implemented]),
@@ -2285,7 +2286,7 @@ dependency ledger = "../ledger"
 dependency money = "vendor/money"
 ```
 
-The name is an identifier; the path, in double quotes, is the dependency's directory relative to the manifest (an absolute path is allowed). Blank lines are allowed; nothing else is, not even a comment. The manifest is not Bone source. A package with no manifest has no dependencies, which is how single files and plain directories work. A manifest that cannot be read, a malformed line, a name declared twice, a path that is not a directory or holds no `.bone` file, and a cycle of dependencies stop the load with a message naming the manifest and line, like any other package that cannot be loaded (a `bone.cli-error` of kind `load` in JSON).
+The name is an identifier; the path, in double quotes, is the dependency's directory relative to the manifest (an absolute path is allowed). Blank lines and the `confine` and `deny` lines of boundaries (@boundaries) are allowed; nothing else is, not even a comment. The manifest is not Bone source. A package with no manifest has no dependencies, which is how single files and plain directories work. A manifest that cannot be read, a malformed line, a name declared twice, a path that is not a directory or holds no `.bone` file, and a cycle of dependencies stop the load with a message naming the manifest and line, like any other package that cannot be loaded (a `bone.cli-error` of kind `load` in JSON).
 
 *Naming.* A module of a dependency is reached with the dependency's name as the first segment of a `use` path: `use ledger.book.Account`, or grouped, `use ledger.book.{Account, Entry}`. As within a package, only `public` declarations can be imported (`BONE-RESOLVE-010`). Each package's module paths are its own, so a dependency may have a module of the same name as one of the root's. A path whose first segment names no dependency is a path within the importing package; when it names no module there either, it is `BONE-RESOLVE-008`. A module path that begins with the name of one of its package's dependencies would make such imports ambiguous and is `BONE-RESOLVE-015`.
 
@@ -2294,6 +2295,78 @@ The name is an identifier; the path, in double quotes, is the dependency's direc
 *One package, reached twice.* A package is the directory its path resolves to, after symbolic links. When it is reached by several paths --- `app` and `ledger` both depend on `money`, perhaps under different names --- it is loaded and compiled once, so its types are the same type everywhere and its declarations have one identity.
 
 *What belongs to the root.* The package a command is given is the root; the others are compiled in. Only the root's `@entry` is the program's entry point: a dependency's entry point is checked but is an ordinary public function. `bone test` runs only the root's tests, `bone fmt` formats only the root's files, `bone contracts`, `bone show`, `bone diff` and `bone patch` show and change only the root's declarations, and `bone inspect` lists every compiled file. `bone merge` merges the root's source files only: the manifest is not merged, the merged package is checked with the dependencies `ours` names, and a merge written to a new directory does not copy the manifest. A module built by `bone build` carries no source and reads none when it is run, the root's or a dependency's; failures in a dependency are located in the dependency's files. (Agreed with the owner on December 14, 2026.)
+
+== Boundaries <boundaries>
+
+A manifest may also say which parts of the source may hold a capability: a _boundary_. A reviewer then reads the manifest and the signatures, not the bodies, to know where a capability can be reached, and source edits cannot widen a boundary, since only the manifest draws it. The checker enforces boundaries, and `bone diff` and `bone merge` report changes to them (@tooling). Decided by the owner on 2026-12-19.
+
+```
+dependency payments = "../payments"
+confine Directory to app
+confine billing.refunds::Refunds, payments.api::Payments to app, billing.refunds, web.refunds
+deny Directory, ReadDirectory in ui.*
+deny Directory in "src/ui"
+```
+
+*Lines.* Beside `dependency`, a manifest has two kinds of line, in any order:
+
+```text
+line         := dependency | confine | deny
+confine      := "confine" capabilities "to" places
+deny         := "deny" capabilities "in" places
+capabilities := capability ("," capability)*
+capability   := NAME                    a capability of the prelude
+              | path "::" NAME          a capability declared in that module
+places       := place ("," place)*
+place        := path                    exactly that module
+              | path ".*"               that module and every module below it
+              | TEXT                    every file under that directory
+```
+
+`NAME` is an identifier and `path` a dotted module path, as in `use`: its first segment may be the name of a dependency the manifest declares, and then the rest of the path is a module path of that dependency (@packages), so `ledger.book::Entry` is the capability `Entry` of the module `book` of the dependency `ledger`, and `ledger.*` is every module of `ledger`. A bare `NAME` is one of the prelude's capabilities (@host). A directory, in double quotes, is relative to the manifest's directory and written as names separated by `/`; it is not absolute, and no name is empty, `.` or `..`, so it lies inside the package. Spaces and tabs may surround every token. A line that does not have this form, such as `confine` with no `to`, an empty list of capabilities or places, or a directory with `..`, is a malformed line: it stops the load, as a malformed `dependency` line does.
+
+*Meaning.* A line constrains which declarations may hold the capabilities it names (below):
+
+- `confine C to P`: a declaration may hold `C` only if it lies in one of the places `P`. Several `confine` lines of one manifest for the same `C` allow the union of their places.
+- `deny C in P`: no declaration that lies in one of the places `P` may hold `C`. A `deny` wins over a `confine`.
+- A capability that no line names may be held anywhere.
+- The module that declares `C` may always hold it; it needs no `confine` line. A `deny` that covers that module, or any of its files, is `BONE-BOUNDARY-005`.
+
+A declaration _lies in_ a module place when its module is that module, or, for `path.*`, that module or one whose path begins with the path and a dot. It lies in a directory place when its file is under that directory. A module whose files are in two directories is matched file by file.
+
+*Scope.* A manifest's lines govern the declarations of its own package and of every package it depends on, directly or not. Its places name only modules of its own package and of its direct dependencies, so a place never covers a declaration the manifest cannot name, and such a declaration may not hold a capability the manifest confines: `confine Console to app` in the root's manifest keeps `Console` from every dependency. A dependency's lines never govern the packages that depend on it. Where several manifests govern a declaration, every one of them must allow what it holds. The prelude is governed by no manifest, and a single file has no manifest, so no boundaries.
+
+*What holding is.* The declarations that hold are the top-level functions, including the entry point; capabilities, together with their operations; implementations, together with their methods; and tests. A lambda is part of the declaration it is written in. A declaration _holds_ `C` when `C` occurs in the type of any of these:
+
+- a parameter, in any mode (by value, `borrow`, `inout`), including the entry point's capabilities the host supplies;
+- its result;
+- a local, however bound: by `let` or `var`, by a pattern of `let`, `for`, `match`, `recover` or `is`, including the parts of a pattern written `_`;
+- an expression in its body, its contracts or its clauses: the result of a call, a field read, a capability literal, an argument passed onward (`f(g())` holds what `g` returns), the receiver of an operation call;
+- for a capability, its source: `capability W from s: capability C { … }` holds `C` at its `from` clause.
+
+`C` _occurs in_ a type when the type is `capability C`, a bound operation of a `C`, or a record, enum, tuple or distinct type with a field or payload in which `C` occurs. Type arguments are data (@generics), so a generic type hides nothing, and a function type holds nothing, since its callers supply what it takes. Records, enums, distinct and refined types, traits and interfaces hold nothing themselves: the declarations that handle their values do.
+
+*Wrappers count by their own type.* Holding a `ReadOnlyFiles` (@wrappers) is not holding the `Files` inside it. The wrapper's own declaration holds `Files`, by its `from` clause and in its operations, and so does a function that builds it from a `Files`. So the boundary on `Files` decides where wrappers of it may be declared and built, and the boundary on the wrapper decides where it may go. This is what makes a wrapper useful across a boundary.
+
+*Interfaces count by the type held.* A capability `C` that implements an interface `I` may stand where a `capability I` is expected (@interfaces). An expression of type `capability C` that stands where a `capability I` is expected is `BONE-BOUNDARY-002` unless every place of the program that may hold `I` may hold `C`: every module, file by file, of every package of the program but the prelude. A capability that no line names passes always. A boundary on an interface does not cover its implementations: each type is judged on its own, and this rule keeps an implementation from leaving its boundary as the interface.
+
+*When.* Boundaries are checked when the types check, before effects. The manifests' own errors, `BONE-BOUNDARY-003` to `-005`, come first, the root's manifest first and then the dependencies' in package order, each in line order. When there are any, nothing else about boundaries is reported. Then `BONE-BOUNDARY-001` and `-002` follow, in source order of their locations, and for one location in the order of the manifest lines. A declaration that breaks one line for one capability is reported once, at the first place in source order where it holds the capability; the message names the declaration and the line: `function web.files::serve holds capability Directory, which bone.package:3 confines to app`, or `…, which bone.package:4 denies in ui.*`, the declaration named by its kind and `module::name` as `bone diff` names it (@bone-diff) and the capability and places as the line writes them. For `BONE-BOUNDARY-002` the message names the first place, in package order, that may hold the interface and not the capability: `capability store::Disk given as capability store::Store, which ui.panel may hold, where bone.package:3 confines store::Disk to app`. A manifest is named by its path relative to the root package's directory. The manifest line is a second location of the diagnostic, in the file `bone.package`; with `--diagnostic-format=json` it is an ordinary location of that file with the role `secondary`. A boundary changes nothing at run time.
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [When, and where it is located]),
+  (
+    ([`BONE-BOUNDARY-001`], [A declaration holds a capability that a manifest line does not allow where it lies. At the first place in source order where the declaration holds it, with the manifest line as second location.]),
+    ([`BONE-BOUNDARY-002`], [An expression of a capability type stands where an interface is expected, and the interface may be held in a place where the capability may not. At the expression, with the manifest line that does not allow the capability there as second location.]),
+    ([`BONE-BOUNDARY-003`], [A manifest line names no capability: a path that names no module, a module that declares no such name, a declaration that is not a capability, or a bare name that is not one of the prelude's capabilities. At the name in the manifest.]),
+    ([`BONE-BOUNDARY-004`], [A place matches no module, or a directory holds no source file, of the packages the manifest governs. At the place in the manifest.]),
+    ([`BONE-BOUNDARY-005`], [A `deny` line covers the module that declares a capability it names. At the manifest line.]),
+  ),
+)
+
+#status-table((
+  ([`confine` and `deny` lines in `bone.package`; `BONE-BOUNDARY-001` to `-005`], [Implemented]),
+))
 
 == Declaration identity <identity>
 
@@ -3360,6 +3433,13 @@ A declaration's text is its canonical source including the `///` comments direct
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
 ```
 
+When the root's manifest has boundary lines (@boundaries), every view begins with them, the lines that govern the root package: each as a `//` comment, in the manifest's order and in canonical form, `confine` or `deny`, the capabilities separated by `, `, `to` or `in`, and the places separated by `, `, a directory in double quotes. A blank line follows them. Decided by the owner on 2026-12-19.
+
+```text
+// confine Directory to app
+// deny Directory, ReadDirectory in ui.*
+```
+
 `--evidence` runs each function that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status); with `--stats` it also counts the functions whose contract held, broke, stopped on a defect or could not be run, and those no test calls. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs).
 
 === One declaration and what it depends on <contracts-selection>
@@ -3434,6 +3514,10 @@ Doc comments in the contract view are the package's documentation; there is no s
     ([Anything else, including a reworded clause], [changed (unknown)]),
   ),
 )
+
+*Boundaries.* The boundary lines of the two root manifests are compared too (@boundaries). A capability is _widened_ when some module or file of either version may hold it under the new lines and not under the old ones, and _narrowed_ when the reverse is true. Both are judged on the modules and files of both versions, so lines reordered, or rewritten with the same meaning, report nothing. When a capability is widened or narrowed, the report begins with an entry `changed manifest bone.package`: the lines only the new manifest has, each as `boundary added:` in canonical form (@bone-contracts), those only the old one has as `boundary removed:`, then a line `widened: C (modules)` or `narrowed: C (modules)` for each capability, in the order the lines name them, with the modules in byte order whose files changed. A capability may be both, in different modules. Decided by the owner on 2026-12-19.
+
+*Holding.* Each declaration has a facet for the capabilities it holds (@boundaries): `holds added:` and `holds removed:` list the capabilities it holds only in the new version and only in the old one. A declaration whose name changed (`name was:`) and that holds capabilities lists them all as `holds:`, so that a reviewer sees authority move. A capability is named as the root's manifest would name it: bare for the prelude's, `module::Name` for the root's own, with the dependency's name as the first segment of the module for a direct dependency's, and for a package the root does not name, `module::Name` after the package's directory relative to the root and a colon (`../money:coin::Coins`). Decided by the owner on 2026-12-19.
 
 Error types and `fails` lines added and removed, compared as text, are reported as a facet of their own, `failure:`: a change that only removes them is `fails less (compatible for callers)`, one that only adds them is `fails more (may break callers)`, and any other is `changed (unknown)`. Guards are tried in order, so two more changes are `changed (unknown)`: the guards both versions have are in a different order (reported as `fails order: guards reordered`), or a guard was removed from before a guard that stays, which now takes the cases the removed guard took.
 
@@ -3530,7 +3614,7 @@ A function's changed body is settled when the two versions behaved the same on t
 
 === Summary
 
-A summary ends the report, with a line for each facet callers depend on that changed: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown). Facets that did not change, and what the entries alone show, such as how many bodies, documentation comments or tests changed, get no line. Two lines are about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on the inputs tried and, where there are any, those that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and, where there are any, that were not compared. `same behavior, contract kept, not listed:` names the changed functions whose entries were left out. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs the summary says `behavior: unknown (not analyzed)`. Two packages with the same declarations give the one line `no declaration changes` and no summary. Anything the tool cannot decide is reported as unknown, never as compatible.
+A summary ends the report, with a line for each facet callers depend on that changed: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown). The `authority:` line counts the capability parameters and the holds added and removed. A line `boundaries:` follows it when the boundaries changed, naming each capability widened or narrowed and the modules: `boundaries: widened for Directory (web.upload); narrowed for Console (ui)`. Facets that did not change, and what the entries alone show, such as how many bodies, documentation comments or tests changed, get no line. Two lines are about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on the inputs tried and, where there are any, those that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and, where there are any, that were not compared. `same behavior, contract kept, not listed:` names the changed functions whose entries were left out. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs the summary says `behavior: unknown (not analyzed)`. Two packages with the same declarations and boundaries give the one line `no declaration changes` and no summary. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `bone show`
 
@@ -3560,11 +3644,13 @@ remove <target>
 base fp:<16 hex digits>
 ```
 
-Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `bone diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`, and a replaced function that kept its contract and behaved as before is named in the summary only. Source lines are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `bone diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `bone: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
+Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `bone diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`, and a replaced function that kept its contract and behaved as before is named in the summary only. Source lines are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `bone diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `bone: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check. A patch addresses declarations only, so it cannot change the manifest, and a patched package that breaks a boundary (@boundaries) does not check and is rejected like any other.
 
 == `bone merge` and `bone merge-file`
 
 `bone merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set of imported names per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
+
+The merged package is checked with ours' manifest, so a declaration that breaks one of its boundaries (@boundaries) is a semantic conflict like the others. The manifest is not merged (@packages), so changes to the boundaries are reported instead: when the boundary lines of ours or of theirs widen or narrow a capability relative to base's, judged as `bone diff` judges them on the modules and files of all three versions, the merge reports it, and when theirs changed the boundaries and ours' do not mean the same as theirs', that is a conflict, since theirs' change would be lost. `bone merge-file` cannot see manifests; the check after a git merge enforces them. Decided by the owner on 2026-12-19.
 
 `bone merge-file <base> <ours> <theirs> [<path>]` is the same merge for one file, parse-only, for use as a git merge driver (`*.bone merge=bone` in `.gitattributes`). Conflicting declarations appear whole between conflict markers. Because it cannot see other files, a package must be checked after every git merge. `docs/merging.md` gives the complete rules.
 
@@ -3591,6 +3677,7 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
   ([Contract check and behavior comparison in `bone merge`; running methods of implementations], [Planned]),
   ([`bone inspect` as an unversioned debugging aid], [Implemented]),
   ([Diagnostic codes, human and JSON output], [Implemented]),
+  ([Boundaries in `bone contracts`, `bone diff`, `bone patch` and `bone merge`], [Implemented]),
 ))
 
 = Later <later>
@@ -3609,7 +3696,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Graphemes], [User-perceived characters. Code points exist (@text); waits on a program that needs them.]),
     ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
-    ([Package capability policy], [Allowing or denying effects per dependency. Path dependencies exist (@packages); waits on programs that depend on code their authors do not control.]),
+    ([Package capability policy], [Allowing or denying effects per dependency. Boundaries confine capabilities to modules and directories, dependencies included (@boundaries); waits on programs that depend on code their authors do not control.]),
     ([Static proof], [Proving contracts for all executions instead of checking them in each. Waits on the contract surface settling; no prover is planned.]),
     ([Structured concurrency], [Concurrent child tasks with a bounded lifetime, and suspension as an effect. Waits on a WebAssembly host that needs asynchrony.]),
     ([Dependency-qualified identities], [Declaration identities that span forks and vendored copies. A dependency's identities are qualified by its directory relative to the root (@identity); waits on a package registry.]),
@@ -3879,6 +3966,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - The integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
 - `bone test` names the false part of a false test, with the operands of a comparison (@tests).
 - `slice(list, start, end)`, a copy of part of a list, written in Bone in the prelude (@lists).
+- Boundaries: `confine` and `deny` lines in `bone.package` say which modules and directories may hold a capability, checked by the compiler (`BONE-BOUNDARY-001` to `-005`) and reported by `bone contracts`, `bone diff` and `bone merge`; decided by the owner on 2026-12-19 (@boundaries).
 
 == Changed
 
@@ -4088,6 +4176,20 @@ Predicates and the arguments a call takes `inout` (decided by the owner on 2026-
     ([`BONE-OWNERSHIP-006`], [A capability or bound capability operation moved out of a `borrow` or `inout` parameter.]),
     ([`BONE-PARSE-001`], [No longer: a `break` or `continue` outside a loop that is already `BONE-PARSE-022`, in a predicate (@purity).]),
     ([`BONE-PARSE-022`], [One of the statements the parser rejects in a predicate, `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`, in a contract clause, a refinement predicate or its error, the body of a quantifier, a `match` or `recover` guard, or a loop's `invariant` or `decreases` clause, at any depth outside a lambda (@purity). No longer: `unreachable` and `require` in a contract clause or refinement, which are `BONE-CONTRACT-002`.]),
+  ),
+)
+
+Boundaries (@boundaries, decided by the owner on 2026-12-19) have a family of codes of their own. A malformed `confine` or `deny` line is not one of them: it stops the load, as a malformed `dependency` line does.
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-BOUNDARY-001`], [A declaration holds a capability that a manifest line does not allow where it lies.]),
+    ([`BONE-BOUNDARY-002`], [A capability given as an interface that may be held in a place where the capability may not.]),
+    ([`BONE-BOUNDARY-003`], [A manifest line names no capability.]),
+    ([`BONE-BOUNDARY-004`], [A place matches no module, or a directory no source file, of the packages the manifest governs.]),
+    ([`BONE-BOUNDARY-005`], [A `deny` covers the module that declares the capability.]),
   ),
 )
 
