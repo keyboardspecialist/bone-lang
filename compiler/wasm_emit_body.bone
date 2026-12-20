@@ -495,6 +495,7 @@ function drop_borrowed_after(ir: Ir, e: inout Emitter, b: inout Body, temporarie
 
 /// Lowers an expression, which leaves its value on the stack.
 function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
+    let conjunct = begin_conjunct(ir, inout e, b, x)
     b.depth += 1
     if b.depth > b.deepest { b.deepest = b.depth }
     let ty = concrete_type(ir, inout e, b, x.ty, x.span)
@@ -605,6 +606,7 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
         try_(_, _, _) => lower_try(ir, inout e, inout b, x)
         _ => not_supported(inout e, inout b, x.span, "this expression")
     }
+    end_conjunct(inout e, inout b, conjunct)
     b.depth -= 1
 }
 
@@ -720,6 +722,7 @@ function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () 
     let joins_lists = operator == Kind.plus && is_list(ir, e, operand_type)
     let left_held = lower_borrowed(ir, inout e, inout b, left, x)
     let right_held = lower_borrowed(ir, inout e, inout b, right, x)
+    let kept = keep_operands(inout e, inout b, x)
     if joins_lists {
         let result_type = concrete_type(ir, inout e, b, x.ty, span)
         constant(inout b, shape(ir, inout e, result_type))
@@ -740,6 +743,7 @@ function lower_binary(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () 
     } else {
         lower_comparison(ir, inout e, inout b, operator, span)
     }
+    explain_operands(ir, inout e, inout b, x, kept)
     drop_borrowed_after(ir, inout e, inout b, [left_held, right_held])
 }
 
