@@ -1,0 +1,22 @@
+module main
+
+capability Restricted {}
+
+capability Root {
+    function restrict() -> capability Restricted
+    authority { result derives_from Self }
+    effects { pure }
+}
+
+record Holder { root: capability Root, count: Int64 }
+
+record Outer { holder: Holder, count: Int64 }
+
+// A var local of a record type that holds a capability: its sources are not known.
+function replace(first: Holder, second: Holder) -> Int64 {
+    var value = first
+    value = second
+    return 0
+}
+
+function main() -> Int64 { 0 }

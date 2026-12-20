@@ -1,0 +1,2 @@
+generic_parameters_rejected/method_bound.bone:8:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
+generic_parameters_rejected/method_bound.bone:8:22: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
