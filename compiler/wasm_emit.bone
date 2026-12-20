@@ -181,8 +181,6 @@ public record Emitter {
     exports: List<Export>,
     routines: Map<Routine, Int64>,
     defined_routines: Map<Routine, ()>,
-    /// The checks of the refined values in an entry argument, by concrete type.
-    argument_checks: Map<Int64, Int64>,
     /// Static data, from static_base() on, and the address of each text in it.
     data: Bytes,
     texts: Map<Text, Int64>,
@@ -718,24 +716,6 @@ public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { p
     }
 }
 
-/// The refined definitions a value of the concrete type holds, the
-/// outermost first, when it is a scalar type: `Count` over `Positive` over
-/// Int64 holds those two.
-public function refined_layers(ir: Ir, e: inout Emitter, ty: Int64) -> List<Int64> effects { pure } {
-    var layers: List<Int64> = []
-    var current = ty
-    for _ in 0 .. type_depth() {
-        let nominal(definition, arguments) = e.types[current] else { return layers }
-        let underlying = representation(ir, inout e, current)
-        if underlying < 0 { return layers }
-        if ir.definitions[definition].kind == DefinitionKind.refined_ && length(arguments) == 0 {
-            layers += [definition]
-        }
-        current = underlying
-    }
-    return layers
-}
-
 // The module.
 
 /// Whether the definition is a capability the host supplies: the prelude's
@@ -772,7 +752,6 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         exports = [],
         routines = [:],
         defined_routines = [:],
-        argument_checks = [:],
         data = [],
         texts = [:],
         shapes = [:],
@@ -847,7 +826,7 @@ public function build_module(ir: Ir) -> Built effects { pure } {
     prepare_entry(ir, inout e, entry, written)
     // The argument checks are all requested by now; they request the
     // checks of refined types, which the worklist writes with the rest.
-    let _ = define_argument_checks(ir, inout e)
+    let _ = define_type_helpers(ir, inout e)
     while e.next_unit < length(e.units) && e.next_unit < unit_limit() decreases { unit_limit() - e.next_unit } {
         let index = e.next_unit
         e.next_unit += 1
@@ -925,12 +904,7 @@ function prepare_entry(ir: Ir, e: inout Emitter, entry: Int64, written: List<Tex
         if capability_of(ir, local.ty) >= 0 { continue }
         let _ = argument_import(inout e)
         let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
-        if !scalar(ir, inout e, ty) && !text_based(ir, inout e, ty) {
-            var scratch = code()
-            let kind = value_kind(ir, inout e, ty)
-            unsupported(inout e, inout scratch, callable.span, "an entry argument that is " + kind)
-        } else if length(refined_layers(ir, inout e, ty)) != 0 {
-            let _ = argument_check(ir, inout e, ty)
+        if refinements_check(ir, inout e, ty) >= 0 {
             let _ = static_text(inout e, argument_prefix(position, local.name, written[index]))
             let _ = routine(ir, inout e, Routine.text_concat)
         }
@@ -948,46 +922,6 @@ function argument_prefix(position: Int64, parameter: Text, written: Text) -> Tex
 function argument_import(e: inout Emitter) -> Int64 effects { pure } {
     let type_index = values_type(inout e, 1)
     return import_function(inout e, "bone:argument", type_index)
-}
-
-/// The check of the refined values in an argument of a scalar type: (value)
-/// -> 0 when each holds, else the address of the text that says which
-/// type's predicate does not. The representation is checked before the
-/// value itself.
-function argument_check(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
-    if get(e.argument_checks, ty) is some(target) { return target }
-    let type_index = values_type(inout e, 1)
-    let target = reserve_function(inout e, type_index)
-    e.argument_checks[ty] = target
-    return target
-}
-
-/// Writes the argument checks requested so far; whether there were any.
-function define_argument_checks(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
-    var defined = false
-    for (ty, target) in e.argument_checks {
-        if length(e.functions[target].code.bytes) != 0 { continue }
-        defined = true
-        var written = code()
-        let layers = refined_layers(ir, inout e, ty)
-        var at = length(layers)
-        while at > 0 decreases { at } {
-            at -= 1
-            let definition = layers[at]
-            let check = refinement_function(ir, inout e, definition)
-            local_get(inout written, 0)
-            call(inout written, check)
-            i64_const(inout written, 0)
-            i64_ne(inout written)
-            if_(inout written, empty())
-            i64_const(inout written, static_text(inout e, "the predicate of " + ir.definitions[definition].name + " does not hold"))
-            return_(inout written)
-            end(inout written)
-        }
-        i64_const(inout written, 0)
-        define_function(inout e, target, 0, written)
-    }
-    return defined
 }
 
 /// The exported entry: starts from a clean heap, depth and failure state,
@@ -1071,9 +1005,10 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
         let local = ir.locals[callable.parameters[index]]
         if capability_of(ir, local.ty) >= 0 { continue }
         let ty = concrete(ir, inout e, no_env(), local.ty, callable.span)
-        if length(refined_layers(ir, inout e, ty)) != 0 {
+        let check = refinements_check(ir, inout e, ty)
+        if check >= 0 {
             local_get(inout c, first + index)
-            call(inout c, argument_check(ir, inout e, ty))
+            call(inout c, check)
             local_set(inout c, found)
             local_get(inout c, found)
             i64_const(inout c, 0)
