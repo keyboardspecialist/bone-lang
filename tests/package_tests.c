@@ -203,8 +203,10 @@ static void test_source_identity_boundaries(void) {
     char error[256];
     bone_package_init(&package);
     bone_diagnostics_init(&diagnostics);
-    CHECK(!bone_package_load(&package, alias_path, &diagnostics, error, sizeof(error)));
-    CHECK(strstr(error, "not a directory or regular .bone file") != NULL);
+    /* A package's path is followed through a symbolic link, and the file is
+       named as the path was written. */
+    CHECK(bone_package_load(&package, alias_path, &diagnostics, error, sizeof(error)));
+    CHECK(package.file_count == 1 && strcmp(package.files[0].path, alias_path) == 0);
     bone_package_free(&package);
     bone_diagnostics_free(&diagnostics);
 
