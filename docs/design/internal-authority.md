@@ -5,31 +5,22 @@ Status: draft, 2026-12-19. Builds on four decisions the owner took on
 each with a recommendation. Boundaries (section 6) are built next; the rest
 waits for the back end's bootstrap (ROADMAP, "After v0.1").
 
-Today a capability says which *host* authority a function may use. This design
-lets a program state its *own* authority the same way: capabilities it
-declares, carrying data, narrowed as they are passed down, and confined to
-declared parts of the source. The aim is the project's thesis: a reviewer
-reads a signature and the manifest, not the bodies, to know who can refund,
-approve or write files, and a change that spreads authority shows up in
-`bone diff` as a contract delta.
+The aim is the project's thesis: a reviewer reads signatures and the manifest,
+not bodies, to know who can refund, approve or write files, and a change that
+spreads authority shows up in `bone diff` as a contract delta.
 
 ## 1. Decisions taken (owner, 2026-12-19)
 
-- **A. Origin.** A capability may be declared in any module. Every capability
-  value derives, at run time, from authority the entry point received. A
-  capability that narrows a host capability derives from it, as a wrapper does
-  today. A purely logical permission derives from a new host capability, the
-  root `Authority`, which only the entry point can receive. A module mints its
-  own logical capabilities only while holding `Authority` or a capability
-  derived from it, and only in the module that declares the capability.
-- **B. Boundaries.** Which parts of the source may hold which capabilities is
-  declared in `bone.package`, by module or directory. A source edit cannot
-  widen them, the checker enforces them, and `bone diff` and `bone merge`
-  report a change to them.
-- **C. Narrowing** is an ordinary operation whose `ensures` states that the
-  result is no stronger (`result.limit <= limit`). It is checked at run time
-  like every contract, and `bone diff` reports such an `ensures` getting
-  weaker.
+- **A. Origin.** Capabilities are declared in any module; every value derives
+  from what the entry point received. Narrowing a host capability derives
+  from it, as a wrapper does. Logical permissions derive from a root
+  `Authority` the entry point may take, and are minted only in their
+  declaring module, while holding `Authority` or something derived from it.
+- **B. Boundaries** on which parts of the source may hold which capabilities
+  live in `bone.package`, by module or directory. Source edits cannot widen
+  them; the checker enforces them; `bone diff` and `bone merge` report them.
+- **C. Narrowing** is an ordinary operation whose `ensures` says the result is
+  no stronger, checked at run time; `bone diff` reports it getting weaker.
 - **D. Timing.** Boundaries are built now; the rest after the bootstrap.
 
 ## 2. Worked examples
@@ -37,47 +28,35 @@ approve or write files, and a change that spreads authority shows up in
 The four examples share one package, `shop`, whose entry module is `app`.
 
 **(a) Refunds per account, with a limit.** The embedding host supplies a
-`Payments` interface, declared in the package's module `payments`. `billing.refunds` declares `Refunds`,
-a wrapper of `Payments` that carries data:
+`Payments` interface, declared in the package's module `payments`.
+`billing.refunds` declares `Refunds`, a wrapper of `Payments` carrying data:
 
 ```bone
 module billing.refunds
 
 use payments.Payments
 
-/// Authority to refund through the payment service.
 public capability Refunds from payments: capability Payments {
-    /// The one account refunds may go to, or none for any account.
-    account: Option<Text>,
-    /// The most one refund may return, in cents.
-    limit: Int64,
+    account: Option<Text>,       // the one account, or none for any
+    limit: Int64,                // the most one refund may return, in cents
 
     function refund(to: Text, cents: Int64) -> ()
     effects { payments.refund<Self> }
-    requires { cents > 0 && cents <= limit && allows(account, to) }
+    requires { cents > 0 && cents <= limit && (account == Option.none || account == Option.some(to)) }
     {
         payments.refund(to, cents)
     }
 
-    /// The same authority, for one account and at most at_most cents.
     function narrow(to: Text, at_most: Int64) -> capability Refunds
     authority { result derives_from Self }
     effects { pure }
-    requires { allows(account, to) }
+    requires { account == Option.none || account == Option.some(to) }
     ensures { result.account == Option.some(to) && result.limit <= limit }
     {
         return Self with { account = Option.some(to), limit = min(at_most, limit) }
     }
 }
 
-public function allows(account: Option<Text>, to: Text) -> Bool effects { pure } {
-    return match account {
-        none => true
-        some(only) => only == to
-    }
-}
-
-/// Refund authority for any account, up to limit cents per refund.
 public function grant(payments: capability Payments, limit: Int64) -> capability Refunds
 authority { result derives_from payments }
 effects { pure }
@@ -93,12 +72,11 @@ request.cents)` to `web.refunds::handle`. The handler's signature,
 `ensures` says how much. Only `billing.refunds` can build a `Refunds` (rule
 3.2), and only it can copy one, with `Self with { … }` (rule 3.3).
 
-**(b) A logger confined to one module.** Today's language plus a boundary:
+**(b) A logger confined to one module.** Today's language plus two lines:
 
 ```bone
 module app.logging
 
-/// Writes audit lines to standard error.
 public capability AuditLog from errors: capability ErrorConsole {
     function log(line: Text) -> () effects { error_console.write<Self> } {
         errors.write("audit: " + line + "\n")
@@ -111,9 +89,9 @@ confine ErrorConsole to app, app.logging
 confine app.logging::AuditLog to app, billing.audit
 ```
 
-Only `billing.audit` (and the entry module, which builds the logger) may have
-an `AuditLog` in a parameter, local, field or result; a function in
-`billing.refunds` that takes one is `BONE-BOUNDARY-001`.
+Only `billing.audit` and the entry module, which passes it on, may hold an
+`AuditLog`; a function in `billing.refunds` that takes one is
+`BONE-BOUNDARY-001`.
 
 **(c) A request handler given a narrowed directory.** Host narrowing exists
 already (`subdirectory`, `read_only`); the boundary makes it the only way in:
@@ -130,15 +108,13 @@ deny Directory, ReadDirectory in ui.*
 ```
 
 `web.files` may hold a `ReadDirectory`, never a `Directory`; `ui` holds
-neither. The handler's signature shows which directory capability it has;
-`app` shows which directory it is.
+neither.
 
 **(d) A logical permission minted from `Authority`.**
 
 ```bone
 module billing.approval
 
-/// Permission to approve invoices up to limit cents. No host operation.
 public capability ApproveInvoices from root: capability Authority {
     approver: Text,
     limit: Int64,
@@ -157,8 +133,7 @@ ensures { result.approver == approver && result.limit == limit }
 ```bone
 module billing.invoices
 
-/// Only a holder of ApproveInvoices can call this; it performs no effect.
-/// (Contract view; the body is omitted.)
+// Contract view, body omitted. Holding the permission is the gate; no effect.
 public function approve(permission: borrow capability ApproveInvoices, invoice: Invoice) -> Invoice
 effects { pure }
 requires { invoice.cents <= permission.limit }
@@ -181,21 +156,18 @@ or with fields (section 4) is not an interface, even with no operations, so
 `ApproveInvoices` above is a wrapper of `Authority` with no operations.
 
 **3.2 Minting.** A capability literal `C { … }` is allowed only in the module
-that declares `C` (`BONE-AUTHORITY-002`). Other modules get one from a function
-of that module, whose `authority` clause shows what it derives from. With a
-source, the literal takes the source by value, as a wrapper's does now; without
-one the capability holds no authority (`FixedClock {}`), as now. So "minting
-a logical capability while holding `Authority`" is just building a wrapper
-whose source is an `Authority`, or a capability derived from one.
+that declares `C` (`BONE-AUTHORITY-002`); other modules call a function of it,
+whose `authority` clause shows the derivation. The literal takes its source by
+value, as now; without a source it holds no authority (`FixedClock {}`). So
+minting a logical capability is building a wrapper whose source is an
+`Authority` or derives from one.
 
 **3.3 Copying in the declaring module.** `x with { f = e, … }` on a capability
 builds a new value of the same type with the same source and the named fields
-changed. It is allowed only in the declaring module, may name only data fields
-(never the source), and `x` may be borrowed: the result derives from `x`. This
-is how Bone code does what the host's `subdirectory` does, deriving a second
-value while keeping the first; outside the declaring module a capability can
-be neither built nor copied. (`BONE-TYPE-011` today forbids `with` on a value
-holding a capability; this lifts it for exactly this case.)
+changed. It is allowed only in the declaring module, names data fields only,
+and `x` may be borrowed: the result derives from `x`. It does in Bone what the
+host's `subdirectory` does, a second value while keeping the first. It lifts
+`BONE-TYPE-011` for exactly this case.
 
 **3.4 The root `Authority`.** A prelude host capability:
 
@@ -216,11 +188,9 @@ the module mints the root at entry and implements `share`. `Authority` cannot
 be implemented in Bone (`capability X: Authority` is `BONE-AUTHORITY-003`), so
 every `Authority` value is the host's or derives from it.
 
-**3.5 `authority { result derives_from p }`** is unchanged in form and now also
-covers: a literal with source `s` derives from `s`; `x with { … }` derives
-from `x`; `share()` derives from its receiver; a field read is data and
-derives from nothing. The checker already tracks origins
-(`compiler/type_authority.bone`); it gains these three cases.
+**3.5 `authority { result derives_from p }`** is unchanged. Origins gain: a
+literal derives from its source, `x with { … }` from `x`, `share()` from its
+receiver; a field read is data.
 
 ## 4. Capabilities that carry data
 
@@ -238,20 +208,19 @@ derives from nothing. The checker already tracks origins
 - **Equality.** A capability has no equality, as now; its fields do.
 - **Interfaces have no fields** (`BONE-PARSE-019`). An interface that needs a
   value declares an operation for it (open question 9).
-- **`bone contracts`** shows the declaration in full: source, fields with
-  their documentation, operations with contracts. Fields are the capability's
-  data contract.
+- **`bone contracts`** shows source, fields and operations with contracts.
 
 ## 5. Narrowing
 
 A *narrowing* is a function or operation with `authority { result derives_from
 p }` whose result has the type of `p`, or a wrapper of it. Its `ensures` states
 how the result relates to `p`: fields no larger (`result.limit <= limit`),
-equal where they must not change (`result.account == account`), or a stated
-subset (`allows(account, to)`). Nothing else is special:
+equal or a subset where they must not grow (`result.account ==
+Option.some(to)`, with `requires` saying `to` was allowed). Nothing else is
+special:
 
-- It is checked on every call, at run time, as every `ensures` is; a narrowing
-  that widens stops the program with `BONE-RUNTIME-ENSURE-VIOLATION`.
+- It is checked on every call; a narrowing that widens stops the program
+  with `BONE-RUNTIME-ENSURE-VIOLATION`.
 - *Wrappers.* Wrapping is the other way to narrow: fewer operations instead of
   smaller data. A wrapper of a narrowed value narrows further; `bone contracts
   --authority` (section 8) shows the chain.
@@ -392,32 +361,25 @@ the file `bone.package`.
 
 ### 6.6 Tests
 
-C unit and CLI tests (`tests/packages`, `tests/diff_cli`, `tests/merge_cli`),
-each case also run through the Bone front end (`tests/compiler_front_end.py`):
+C unit and CLI tests (`tests/packages`, `diff_cli`, `merge_cli`), each also
+through the Bone front end (`tests/compiler_front_end.py`):
 
-1. Parsing: valid lines; each malformed form; a directory with `..`.
-2. `003` for each kind of bad name; `004` for a module and a directory.
-3. `001` for a by-value, `borrow` and `inout` parameter; a result; a `let`
-   from a call with no capability parameter; `f(g())`; a field read; a record
-   and a tuple holding the capability; a bound operation taken as a value; a
-   test; a lambda's body.
-4. An entry point in a module the boundary leaves out.
-5. Wrappers: holding the wrapper outside the source's places is fine; a
-   wrapper declared outside them is `001` at its `from` clause.
-6. Interfaces: `002` for a confined capability passed as a looser interface;
-   none when the interface is confined as tightly.
-7. Declaring module allowed implicitly; `005`.
-8. `confine` union over two lines; `deny` over `confine`; `.*` against a
-   module and its children; a module split across two directories.
-9. Dependencies: the root confines `Console`, a transitive dependency holding
-   it fails at the dependency's file; a dependency's line does not bind the
-   root.
-10. `bone diff`: widened, narrowed, reordered (nothing), `holds added`, a
-    moved declaration. `bone merge`: theirs-only boundary change; a
-    violation as a semantic conflict. `bone patch` rejected. `bone contracts`
-    header. JSON locations in `bone.package`.
-11. A corpus program with boundaries (`tests/programs/`) runs identically in
-    both back ends: boundaries change no behavior.
+1. Parsing: each line form; each malformed form. `003` for each bad name,
+   `004` for a module and a directory place, `005`.
+2. `001` for: a by-value, `borrow` and `inout` parameter; a result; a `let`
+   from a call in a function with no capability parameter; `f(g())`; a record
+   and a tuple holding the capability; a bound operation as a value; a test; a
+   lambda's body; an entry point outside the boundary.
+3. Wrappers: holding one outside its source's places is fine; one declared
+   outside them is `001` at `from`. Interfaces: `002`, and none when the
+   interface is confined as tightly. The declaring module needs no line.
+4. `confine` union; `deny` over `confine`; `.*`; a module in two directories.
+   The root confining `Console` catches a transitive dependency; a
+   dependency's line does not bind the root.
+5. `bone diff` widened, narrowed, reordered (nothing), `holds added`, a moved
+   declaration; `bone merge` both cases; `bone patch` rejected; the
+   `bone contracts` header; JSON locations in `bone.package`.
+6. A corpus program with boundaries runs identically in both back ends.
 
 ## 7. Callbacks and lambdas that use capabilities
 
@@ -451,16 +413,14 @@ wrapper's source stays a strict part of `Self`.
 
 ## 8. Tooling
 
-- **`bone contracts`** shows fields (section 4) and boundaries (6.5).
-  `--authority` prints, per capability: where it is declared, its source,
-  the functions that mint or narrow it with their `ensures`, the places the
-  manifest allows and the modules that hold it. This is the answer to "who
-  can reach refunds", read without bodies.
-- **`bone diff`** reports: capability parameters added or removed (existing
-  `authority added:`), `holds added:` and `holds removed:`, a holding
-  declaration that moved module, a boundary widened or narrowed, a narrowing
-  whose `ensures` got weaker, and a new minting function (an `authority`
-  clause on a new declaration). All feed the summary's `authority:` line.
+- **`bone contracts --authority`** prints, per capability: its declaring
+  module and source, the functions that mint or narrow it with their
+  `ensures`, the places the manifest allows and the modules that hold it:
+  "who can reach refunds", without bodies.
+- **`bone diff`** reports capability parameters added or removed (existing),
+  `holds added:`/`holds removed:`, a holding declaration that moved module,
+  a boundary widened or narrowed (6.5), a narrowing whose `ensures` got
+  weaker (5), and a new minting function. All feed the `authority:` summary.
 
 ## 9. What the capability model guarantees (rewritten)
 
@@ -495,10 +455,8 @@ It does not promise:
 Each stage: specification text approved by the owner, then built in both
 front ends (C and `compiler/`) and both back ends, with corpus programs.
 
-1. **Boundaries (now).** Section 6: manifest syntax in both loaders, the
-   holding check after type checking in both front ends, `bone contracts`,
-   `bone diff`, `bone merge`, the tests of 6.6. No back-end work beyond a
-   corpus program.
+1. **Boundaries (now).** Section 6 in both loaders and front ends (the check
+   runs after type checking), the tools, the tests of 6.6.
 2. **Minting in the declaring module** (3.2) and `with` on capabilities
    (3.3). Removes construction elsewhere, which may break existing programs;
    the corpus says how much.
@@ -513,47 +471,36 @@ front ends (C and `compiler/`) and both back ends, with corpus programs.
 
 ## 11. Open questions
 
-1. **A per-place allow-list?** Options: only `confine` and `deny`; also
-   `module ui.* holds only Console`. *Recommend* the two forms now; add the
-   third if real manifests want "this directory holds nothing else".
-2. **Does a boundary on an interface cover its implementations?** Options:
-   yes (any `Files` implementation is denied where `Files` is); no, each type
-   on its own, with the conversion rule of 6.3. *Recommend* no: it keeps the
-   check local, and a sandboxed implementation stays useful.
-3. **Is the declaring module implicitly allowed?** *Recommend* yes, since it
-   alone can build the capability; the alternative only adds lines.
-4. **Do a dependency's lines govern its users?** Options: no (6.2); yes,
-   letting a library confine its own capabilities in programs that use it.
-   *Recommend* no for now; a library guards construction already (3.2).
-5. **Minting rule for every capability?** Options: every program capability,
-   including source-less fakes; only those with a source or fields.
-   *Recommend* every one: one rule, and a fake is built by a function of its
-   module.
-6. **How the host supplies `Authority`.** Options: whenever the entry point
-   asks; only with a flag (`--authority`). *Recommend* whenever asked: it grants
-   no host operation, and the entry point is trusted by definition.
-7. **Tests and `Authority`.** Options: tests get none, so logical capabilities
-   are tested only through the entry point; a test may declare one parameter
-   `test "…" (root: capability Authority) { … }`, which `bone test` supplies.
-   *Recommend* the parameter.
-8. **Naming the receiver.** Options: fields by bare name and `Self` as the
-   value (`Self with { … }`, matching `derives_from Self`); an explicit
-   `self` as in decision C's wording. *Recommend* bare names and `Self`, as
-   operations already name their source.
-9. **Fields on interfaces?** *Recommend* no: an interface states behavior, and
-   an operation can return the value.
-10. **Calling a capturing lambda.** Options: a call borrows it; a call moves it
-    (as calling a bound operation held in a field moves the local today).
-    *Recommend* borrow, and the same for bound operations, so a callback can
-    be called twice.
-11. **Capturing lambdas in fields.** *Recommend* not in this version: only
-    locals, parameters and results with an `authority` clause.
-12. **`bone merge` and a boundary change on one side.** Options: conflict;
-    report and keep ours. *Recommend* conflict: dropping theirs' narrowing
-    silently would widen authority.
-13. **Diagnostic area.** Options: a new `BONE-BOUNDARY`; extend
-    `BONE-AUTHORITY`. *Recommend* `BONE-BOUNDARY` for manifest rules and
-    `BONE-AUTHORITY` for derivation in source (002, 003 above).
-14. **Budgets across calls.** Options: none in the language; `inout`
-    capabilities with mutable fields. *Recommend* none: a budget is shared
-    state, which belongs to a host capability.
+1. **Per-place allow-list** (`module ui.* holds only Console`) besides
+   `confine` and `deny`? *Recommend* not yet; add it if manifests want it.
+2. **Does a boundary on an interface cover its implementations?** *Recommend*
+   no: each type on its own, plus the conversion rule (6.3). Keeps the check
+   local; a sandboxed implementation stays usable.
+3. **Declaring module implicitly allowed?** *Recommend* yes; it alone can build
+   the capability, so a line would only add noise.
+4. **Do a dependency's lines govern its users?** *Recommend* no for now; a
+   library already guards construction (3.2).
+5. **Minting rule for every capability, or only those with a source or
+   fields?** *Recommend* every one: one rule; a fake comes from a function of
+   its module.
+6. **Supplying `Authority`:** whenever the entry asks, or only with a flag?
+   *Recommend* whenever asked: it grants no host operation.
+7. **Tests and `Authority`:** none, or a test parameter
+   `test "…" (root: capability Authority) { … }` that `bone test` supplies?
+   *Recommend* the parameter; otherwise logical capabilities are untestable.
+8. **Naming the receiver:** bare field names and `Self` as a value, or an
+   explicit `self` (decision C's wording)? *Recommend* bare names and `Self`,
+   as operations already name their source and `derives_from Self`.
+9. **Fields on interfaces?** *Recommend* no; an operation can return the value.
+10. **Calling a capturing lambda:** borrows it, or moves it (as calling a bound
+    operation held in a field moves the local today)? *Recommend* borrow, for
+    bound operations too, so a callback can be called twice.
+11. **Capturing lambdas in fields?** *Recommend* not in this version.
+12. **`bone merge` with a boundary change on one side:** conflict, or report and
+    keep ours? *Recommend* conflict; silently dropping theirs' narrowing widens
+    authority.
+13. **Diagnostic area:** a new `BONE-BOUNDARY`, or extend `BONE-AUTHORITY`?
+    *Recommend* `BONE-BOUNDARY` for manifest rules, `BONE-AUTHORITY` for
+    derivation in source.
+14. **Budgets across calls** (mutable capability fields)? *Recommend* none: a
+    budget is shared state and belongs to a host capability.
