@@ -3902,11 +3902,8 @@ static bool bone_parser_generic_parameters(
     BoneTypeParameterId *first_parameter,
     BoneEffectParameterId *first_effect_parameter
 ) {
-    /* A trait or a capability is not generic, and `refusal` says so. A
-       member, a method or an operation, passes NULL and keeps the messages
-       below that say its generic parameters are unsupported: whether the
-       specification allows them is an open question for the owner. */
-    bool member = !type_supported && !effect_supported && refusal == NULL;
+    /* A declaration that takes no generic parameters, a trait, a
+       capability or a member of one, passes `refusal`, which says so. */
     *first_parameter = BONE_AST_NONE;
     *first_effect_parameter = BONE_AST_NONE;
     if (!bone_parser_match(parser, BONE_TOKEN_LESS)) return true;
@@ -3916,7 +3913,7 @@ static bool bone_parser_generic_parameters(
             parser,
             "BONE-PARSE-018",
             opening,
-            refusal != NULL ? refusal : "generic parameters are unsupported on this declaration"
+            refusal
         );
     }
     if (bone_parser_match(parser, BONE_TOKEN_GREATER)) {
@@ -3971,7 +3968,6 @@ static bool bone_parser_generic_parameters(
                     "BONE-PARSE-018",
                     bound_name,
                     is_effect ? "an effect-row parameter has no trait bound"
-                        : member ? "trait bounds are supported only on free-function type parameters"
                         : "only a function's type parameter may carry a trait bound"
                 );
                 bound = (BoneSpan){0};
@@ -4014,8 +4010,7 @@ static bool bone_parser_generic_parameters(
         if (is_effect && !effect_supported) {
             bone_parser_error(
                 parser, "BONE-PARSE-018", name,
-                member ? "effect parameters are supported only on free functions"
-                    : "only a function may take an effect-row parameter"
+                "only a function may take an effect-row parameter"
             );
         } else if (is_effect && !saw_effect) {
             BoneEffectParameterId parameter = bone_parser_add_effect_parameter(
@@ -4094,8 +4089,16 @@ static bool bone_parser_function(
         return false;
     }
     *name = function_name.span;
+    /* A member of a trait, an implementation or a capability has no
+       generic parameters. */
+    const char *refusal = !member ? NULL
+        : member_effect_owner == BONE_EFFECT_OWNER_CAPABILITY_MEMBER
+        ? "a capability operation has no type parameters and no effect-row parameter"
+        : member_has_body
+        ? "an implementation method has no type parameters and no effect-row parameter"
+        : "a trait method has no type parameters and no effect-row parameter";
     if (!bone_parser_generic_parameters(
-        parser, !member, !member, NULL, first_type_parameter, first_effect_parameter
+        parser, !member, !member, refusal, first_type_parameter, first_effect_parameter
     )) return false;
     if (!bone_parser_expect(parser, BONE_TOKEN_LEFT_PAREN, "expected '(' after the function name")) {
         return false;

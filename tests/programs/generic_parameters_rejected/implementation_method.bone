@@ -1,0 +1,13 @@
+module main
+
+trait Show {
+    function show(self: Self) -> Text effects { pure }
+}
+
+implementation Show for Int64 {
+    function show<T>(self: Self) -> Text effects { pure } {
+        return "a number"
+    }
+}
+
+function main() -> Int64 effects { pure } { 0 }

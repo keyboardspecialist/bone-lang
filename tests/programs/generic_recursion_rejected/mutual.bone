@@ -1,0 +1,20 @@
+module main
+
+function count<T>(values: List<T>, at: Int64) -> Int64
+effects { pure }
+decreases { length(values) - at }
+{
+    if at >= length(values) { return 0 }
+    return 1 + helper(values, at + 1)
+}
+
+function helper<T>(values: List<T>, at: Int64) -> Int64
+effects { pure }
+decreases { length(values) - at }
+{
+    return count(values, at)
+}
+
+function main() -> Int64 effects { pure } {
+    return count([1, 2, 3], 0)
+}

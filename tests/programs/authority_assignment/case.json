@@ -1,0 +1,11 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "default",
+      "status": 0,
+      "stdout": "1 5\n",
+      "stderr": ""
+    }
+  ]
+}

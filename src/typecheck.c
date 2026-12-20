@@ -303,7 +303,8 @@ static void bone_type_reject_recursive_generics(BoneTypeChecker *checker) {
                 != BONE_AST_NONE)) {
             bone_type_error(checker, "BONE-TYPE-019",
                 checker->syntax->items[function].name,
-                "recursive generic or effect-polymorphic function calls are unsupported");
+                "a function with type parameters or an effect-row parameter cannot call "
+                "itself by name, directly or through functions it calls by name");
         }
     }
 
@@ -3374,6 +3375,10 @@ static BoneExprId bone_type_find_authority_actual(
     return BONE_AST_NONE;
 }
 
+static bool bone_type_projected_assignment_has_authority(
+    BoneTypeChecker *checker, BoneType type
+);
+
 static BoneProvenanceId bone_type_expression_origin(
     BoneTypeChecker *checker,
     BoneExprId expression_id,
@@ -3425,6 +3430,14 @@ static BoneProvenanceId bone_type_expression_origin(
             BoneExprId value = checker->syntax->arguments[element].value;
             if (value >= checker->types->expression_count) return BONE_PROVENANCE_NONE;
             BoneProvenanceId value_origin = expression_origins[value];
+            /* An element that holds authority from an unknown source makes
+               the whole tuple's sources unknown. */
+            if (checker->types->expression_capability_origins[value] == BONE_PROVENANCE_NONE
+                && checker->types->expression_operation_origins[value] == BONE_PROVENANCE_NONE
+                && bone_type_projected_assignment_has_authority(
+                    checker, checker->types->expressions[value])) {
+                return BONE_PROVENANCE_NONE;
+            }
             if (value_origin != BONE_PROVENANCE_NONE) {
                 origin = origin == BONE_PROVENANCE_NONE
                     ? value_origin
@@ -4574,7 +4587,8 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block,
                 && checker->types->expression_operation_origins[value_id]
                     == BONE_PROVENANCE_NONE) {
                 bone_type_error(checker, "BONE-AUTHORITY-001", statement->span,
-                    "whole assignment cannot replace untracked nested authority");
+                    "an assignment cannot replace a capability whose sources are not known, "
+                    "as one held in a record or enum");
             } else if (assignable && projected && value.kind != BONE_TYPE_NEVER
                 && (bone_type_projected_assignment_has_authority(checker, target_type)
                     || bone_type_projected_assignment_has_authority(checker, value)
@@ -4583,14 +4597,16 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block,
                     || checker->types->expression_capability_origins[value_id]
                         != BONE_PROVENANCE_NONE)) {
                 bone_type_error(checker, "BONE-AUTHORITY-001", statement->span,
-                    "projected assignment of authority-bearing values is unsupported");
+                    "a field or tuple element that holds a capability or a bound operation "
+                    "cannot be assigned");
             } else if (assignable && !projected && value.kind != BONE_TYPE_NEVER
                 && (checker->types->expression_capability_origins[value_id]
                         != checker->types->local_capability_origins[resolution.target]
                     || checker->types->expression_operation_origins[value_id]
                         != checker->types->local_operation_origins[resolution.target])) {
                 bone_type_error(checker, "BONE-AUTHORITY-001", statement->span,
-                    "assignment changes the mutable local's authority provenance");
+                    "an assignment must give a place a value whose capabilities derive from "
+                    "the same sources as before");
             }
             if (!terminated) {
                 result = value.kind == BONE_TYPE_NEVER

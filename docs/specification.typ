@@ -798,7 +798,7 @@ test "construction with try can fail" {
 
 == Generics <generics>
 
-Records, enums, distinct and refined types, and functions may have type parameters. In a type position every parameter is given explicitly (`Box<Int64>`). At a call, type arguments are inferred from the arguments, or all are given explicitly.
+Records, enums, distinct and refined types, and functions may have type parameters. Trait methods, implementation methods and capability operations have no type parameters and no effect-row parameter (`BONE-PARSE-018`). Decided by the owner on 2026-12-20. A function with type parameters or an effect-row parameter cannot call itself by name, directly or through other functions it calls by name (`BONE-TYPE-019`, @recursion). Decided by the owner on 2026-12-20. In a type position every parameter is given explicitly (`Box<Int64>`). At a call, type arguments are inferred from the arguments, or all are given explicitly.
 
 A value of a generic record or enum may be written without type arguments: `Option.some(3)`, `Option.none`, `Box { value = 1 }`. Each type parameter is taken from the expected type when that is an instance of the same generic type; a parameter still unknown is fixed by the first field or payload argument, in source order, whose declared type mentions it; a parameter still unknown after that is an error (`BONE-TYPE-016`). The expected type comes from a `return` or a body's final expression, a declared parameter, field or payload type, the target of an assignment, an annotated `let name: Type = value`, the other operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a `match` or `recover`. So `let empty = Option.none` is an error and `let empty: Option<Int64> = Option.none` is not.
 
@@ -824,7 +824,7 @@ public function three() -> Int64 effects { pure } {
 
 == Traits <traits>
 
-A trait names operations on data: equality-like comparisons, ordering, display. An `implementation` provides every operation of a trait for one concrete type. A type parameter may carry one trait bound, `<T: Display>`, and a call on a bounded value is resolved statically. Trait methods take their receiver first and declare their effects. The receiver is `self: Self`, `self: borrow Self` or `self: inout Self`, and the rules of parameter modes (@parameter-modes) give each its meaning: a call on an `inout` receiver is written `inout value.method()`, and its receiver must be a place. An implementation's method takes its receiver in the mode of the trait's method (`BONE-TYPE-023`). Decided by the owner on 2026-12-15. Traits are for operations on data; abstraction over providers of authority uses capabilities (Chapter 6).
+A trait names operations on data: equality-like comparisons, ordering, display. An `implementation` provides every operation of a trait for one concrete type. Only a function's type parameter may carry a trait bound (`BONE-PARSE-018`), and it carries at most one, `<T: Display>`; a call on a bounded value is resolved statically. Trait methods and implementation methods have no type parameters and no effect-row parameter (@generics). Decided by the owner on 2026-12-20. Trait methods take their receiver first and declare their effects. The receiver is `self: Self`, `self: borrow Self` or `self: inout Self`, and the rules of parameter modes (@parameter-modes) give each its meaning: a call on an `inout` receiver is written `inout value.method()`, and its receiver must be a place. An implementation's method takes its receiver in the mode of the trait's method (`BONE-TYPE-023`). Decided by the owner on 2026-12-15. Traits are for operations on data; abstraction over providers of authority uses capabilities (Chapter 6).
 
 #listing([A trait-bounded generic function.], ```bone
 module display
@@ -1146,7 +1146,7 @@ This is the language's rule for data:
 - *Data is copied.* Assigning a value, passing it, returning it or storing it in a record produces an independent copy. No two variables ever observe each other's changes.
 - *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
-- *Only capabilities are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability.
+- *Only capabilities are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again (`BONE-OWNERSHIP-001`); which values may replace a capability a local still holds is stated in @mutation.
 - *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
@@ -1258,6 +1258,21 @@ Assignment targets a _place_: a `var` local or an `inout` parameter, or a path o
 *Evaluation order.* In `p = e`, the index expressions of `p` are evaluated first, from left to right, then `e`; then the place is checked (list bounds; map keys on the path) and written. In `p op= e`, the index expressions are evaluated, the place is read (bounds checked), then `e` is evaluated, and the place is written (bounds checked again). `p op= e` therefore means `p = p op e` with `p` read before `e` runs: if `e` itself changes `p`, the result is still the old `p` combined with `e`. A map place written with `=` inserts a missing key; every other step through a map needs the key to be present.
 
 An element of a list or map cannot be passed as an `inout` argument (`BONE-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. What else cannot be passed as `inout` is listed in @parameter-modes. An element passed as a `borrow` argument, or as a receiver a method takes by `borrow`, is copied, since `borrow` of data is the same as by value (@parameter-modes): the call does not take its place, so another argument of the call may change the list or map, and the callee receives the element as it was when the argument was evaluated. Decided by the owner on 2026-12-15.
+
+*Places that hold a capability.* An assignment MUST NOT lose track of where the authority it stores comes from (`BONE-AUTHORITY-001`). The _sources_ of a value are the capability parameters of its function, and in a wrapper's operation the wrapper's source, that the capabilities and bound operations it holds derive from:
+
+- a capability parameter is its own source, and a local has the sources of the value it holds;
+- a capability built from nothing, `FixedClock {}`, has none, and a wrapper has the sources of the capability it is built from (@wrappers);
+- a call whose callee declares `authority { result derives_from p }` has the sources of its argument for `p`, and an operation declared `derives_from Self` those of its receiver; a bound operation has the sources of its capability;
+- a tuple, and each of its elements, has the sources of all its elements, and a block, `if`, `match` or `try` those of every value it may produce;
+- the sources of a record, enum or distinct value that holds a capability, and of a capability read from a field of one, are not known, and neither are those of a tuple, block, `if`, `match` or `try` with a part whose sources are not known.
+
+A place whose type holds a capability or a bound operation is assigned under these rules:
+
+- A field or tuple element of a place cannot be assigned: `target.root = source.root`, where `target` is an `inout` parameter of a record type with a field `root: capability Root`, is an error, and so is `pair.0 = console`.
+- A whole `var` local or `inout` parameter may be assigned only a value whose sources are known and are those of the value it holds. Its capabilities and its bound operations are compared apart. So `var clock = FixedClock {}` followed by `clock = FixedClock {}` is allowed, and so is `var narrow = root.restrict()` followed by `narrow = root.restrict()`; `var value = left` followed by `value = right`, where `left` and `right` are capability parameters, is an error, and so is `target = source`, where both are of a record type that holds a capability.
+
+Assignments of data are not restricted. Decided by the owner on 2026-12-20.
 
 Record update, `p with { field = value }`, builds a new record equal to an existing one except for the named fields; it is the compact way for an `ensures` clause to say "everything else is unchanged" (@record-update).
 
@@ -1420,7 +1435,7 @@ public function launch(console: capability Console) -> () effects { console.writ
 
 A capability wrapper is built from exactly one source capability, named after `from`; its operations are Bone code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the source it was built from. A wrapper may implement an interface, `capability ReadOnlyFiles: ReadFiles from source: capability Files { … }`, or none, `capability Logged from source: capability Files { … }`. The source may be given as the interface's type, in which case any implementation of it may be passed.
 
-A function that returns a capability states where it comes from with `authority { result derives_from p }`, and the checker verifies that the returned value derives from exactly that parameter.
+A function that returns a capability states where it comes from with `authority { result derives_from p }`, and the checker verifies that the returned value derives from exactly that parameter: its sources (@mutation) are `p` alone (`BONE-AUTHORITY-001`). An operation of a wrapper declared `derives_from Self` returns a value whose sources are the wrapper's source alone. Decided by the owner on 2026-12-20.
 
 #listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```bone
 module files
@@ -1450,7 +1465,7 @@ effects { pure }
 
 == Callbacks and the effect-row parameter <callbacks>
 
-A function type is written `function(A, B) -> R effects { … }`. A function may take one effect-row parameter, `<effects E>`, use it in the rows of its callback parameters, and include it in its own row; a call infers `E` from the callbacks it passes.
+A function type is written `function(A, B) -> R effects { … }`. A function may take one effect-row parameter, `<effects E>`, use it in the rows of its callback parameters, and include it in its own row; a call infers `E` from the callbacks it passes. A trait method, an implementation method and a capability operation take none (@generics). Decided by the owner on 2026-12-20.
 
 #listing([An effect-polymorphic higher-order function.], ```bone
 module callbacks
@@ -2123,6 +2138,8 @@ Higher-order functions written with `<effects E>` are therefore not recursive me
 *Cycles through predicates.* A refined type's predicate has no measure and cannot declare `diverge` (@purity), and it is reached by a construction, not by a call that passes it arguments, so it never recurses only on parts of a parameter (below). A cycle of the graph through a predicate is therefore always `BONE-CONTRACT-006`, reported at each refined type whose predicate is on it, and no other error is reported for that cycle: no measure or effect elsewhere on it can make it acceptable. A predicate that constructs a value of its own type, directly or through the functions it calls, is such a cycle; one that calls ordinary functions, or constructs values of other refined types whose predicates do not lead back to it, is not. Decided by the owner on 2026-12-15.
 
 Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`BONE-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. A method of an `implementation` and a capability operation with a body declare one in the same place, and the same rules apply to them (@abstraction-contracts).
+
+*Generic functions.* A function with type parameters or an effect-row parameter MUST NOT call itself by name: neither directly, as `count(values, at + 1)` in the body of `count<T>` does, nor through functions it calls by name, as when `count` calls `helper` and `helper` calls `count` (`BONE-TYPE-019`, at the function's name). Only a call that names a function declaration counts, in a function's body or clauses; a call inside a lambda belongs to the lambda. So a cycle that passes through a call of a trait method or a capability operation, through a lambda or through a function value is allowed, and needs a measure or `diverge` like any other. Decided by the owner on 2026-12-20.
 
 #listing([A measure for recursion.], ```bone
 module sums
@@ -3747,23 +3764,24 @@ type_decl       := "type" NAME type_params? "="
                  | "type" NAME type_params?                 (intrinsic only)
 type_params     := "<" NAME ("," NAME)* ","? ">"
 
-trait           := "trait" NAME "{" (signature effects contract*)* "}"
+trait           := "trait" NAME "{" (member effects contract*)* "}"
 implementation  := "implementation" NAME "for" type
-                   "{" (signature effects contract* measure? block)* "}"
+                   "{" (member effects contract* measure? block)* "}"
 capability      := "capability" NAME (":" NAME)? ("from" NAME ":" "capability" NAME)?
-                   "{" (signature effects contract* (measure? block)?)* "}"
+                   "{" (member authority? effects contract* (measure? block)?)* "}"
                                          (all operations have a block, or none)
 
 function        := signature authority? effects? contract* measure? block
                  | signature effects contract*              (intrinsic only)
 measure         := "decreases" "{" expression "}"
 signature       := "function" NAME fn_params? "(" param_list? ")" "->" type
+member          := "function" NAME "(" param_list? ")" "->" type
 fn_params       := "<" fn_param ("," fn_param)* ","? ">"
 fn_param        := NAME (":" NAME)? | "effects" NAME
 param_list      := param ("," param)* ","?
 param           := NAME ":" mode? type
 mode            := "borrow" | "inout"
-authority       := "authority" "{" "result" "derives_from" NAME "}"
+authority       := "authority" "{" "result" "derives_from" (NAME | "Self") "}"
 effects         := "effects" "{" effect* "}"
 effect          := "pure" | "panic" | "diverge" | NAME
                  | "fails" "<" type ">"
@@ -4014,6 +4032,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A refined type's predicate is a node of the recursion check's call graph, with an edge to it from every construction and record update of the type and from an entry point whose arguments can hold it. A cycle through a predicate is `BONE-CONTRACT-006` at the type; a predicate that constructed its own type ran until the call-depth limit in the interpreter and was `BONE-WASM-001` in the WebAssembly back end. Decided by the owner on 2026-12-15 (@recursion).
 
 - The WebAssembly backend is the compiler written in Bone, which `bone` embeds, built from a seed; the backend written in C and Binaryen are removed, and with them `-O`, which `bone build`, `bone run --wasm` and `bone test --wasm` now refuse until there is an optimizer (@wasm). `bone test --wasm` reports a false test's conjunct from the module of tests instead of evaluating the test again in the interpreter (@tests). Decided by the owner on 2026-12-16 and 2026-12-19.
+- Rules the compilers enforced without this document saying so are stated, decided by the owner on 2026-12-20: trait methods, implementation methods and capability operations have no type parameters and no effect-row parameter, and only a function's type parameter carries a trait bound (@generics, @traits); a function with type parameters or an effect-row parameter cannot call itself by name (`BONE-TYPE-019`, @recursion); and an assignment cannot lose the sources of the capabilities it stores, and a tuple with a part whose sources are not known has none known (`BONE-AUTHORITY-001`, @mutation).
 
 == Removed
 
@@ -4199,6 +4218,17 @@ Boundaries (@boundaries, decided by the owner on 2026-12-19) have a family of co
   ),
 )
 
+Type parameters, the recursion of generic functions and the authority of returned values and of places (decided by the owner on 2026-12-20) have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-PARSE-018`], [A malformed or misplaced list of type parameters and an effect-row parameter: an empty one; a default; `_` as a name; a second effect-row parameter, or a type parameter after it; any on a trait, a capability, a trait method, an implementation method or a capability operation; an effect-row parameter on anything but a function; a trait bound on anything but a function's type parameter, or on an effect-row parameter (@generics, @traits).]),
+    ([`BONE-TYPE-019`], [A function with type parameters or an effect-row parameter that calls itself by name, directly or through functions it calls by name. At the function's name (@recursion).]),
+    ([`BONE-AUTHORITY-001`], [A returned capability whose sources are not exactly the parameter its `authority` clause names, or for `derives_from Self` in a wrapper the wrapper's source (@wrappers); an assignment to a field or tuple element that holds a capability or a bound operation; an assignment to a whole `var` local or `inout` parameter whose type holds one, of a value whose sources are not known or are not those of the value it replaces (@mutation).]),
+  ),
+)
 Reaching a limit of the compiler has a code of its own in each area, as `BONE-RESOLVE-004`, `BONE-EFFECT-004` and `BONE-CONTRACT-004` do for the depth of an expression. The recursion check (decided by the owner on 2026-12-15) has this code:
 
 #spec-table(

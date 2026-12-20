@@ -6,14 +6,20 @@
       "program": "effect_polymorphic.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "generic_recursion_rejected/effect_polymorphic.bone:3:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported\n"
+      "stderr": "generic_recursion_rejected/effect_polymorphic.bone:3:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name\n"
     },
     {
       "name": "generic",
       "program": "generic.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "generic_recursion_rejected/generic.bone:3:10: error[BONE-TYPE-019]: recursive generic or effect-polymorphic function calls are unsupported\n"
+      "stderr": "generic_recursion_rejected/generic.bone:3:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name\n"
+    },
+    {
+      "name": "mutual",
+      "program": "mutual.bone",
+      "status": 1,
+      "stdout": ""
     }
   ]
 }
