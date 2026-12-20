@@ -495,6 +495,9 @@ static void bone_package_relocate_expressions(
                 expression->as.call.first_argument = bone_relocate_id(
                     expression->as.call.first_argument, offsets.arguments
                 );
+                expression->as.call.receiver_marker = bone_relocate_optional_span(
+                    expression->as.call.receiver_marker, base
+                );
                 break;
             case BONE_EXPR_TUPLE:
                 expression->as.tuple.first_element = bone_relocate_id(
@@ -625,6 +628,9 @@ static size_t bone_package_contract_owner_offset(
 static void bone_package_relocate_arenas(BoneSyntaxTree *tree, BoneArenaOffsets o, size_t base) {
     for (size_t i = o.arguments; i < tree->argument_count; ++i) {
         tree->arguments[i].name = bone_relocate_optional_span(tree->arguments[i].name, base);
+        tree->arguments[i].inout_marker = bone_relocate_optional_span(
+            tree->arguments[i].inout_marker, base
+        );
         tree->arguments[i].value = bone_relocate_id(tree->arguments[i].value, o.expressions);
         tree->arguments[i].next = bone_relocate_id(tree->arguments[i].next, o.arguments);
     }
