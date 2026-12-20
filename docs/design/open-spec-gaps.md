@@ -1,6 +1,6 @@
 # Design: what the specification leaves open before B is the only front end
 
-Status: proposal for the owner, 2026-12-20. Nothing here is decided.
+Status: decided by the owner on 2026-12-20: every recommendation accepted, the variant constructor as a value made an error (section 6) included. Landed after stage 2; the items marked for stage 6 (ownership, follow-on type errors) wait for it.
 
 Stage 1 of [retire-c-front-end.md](retire-c-front-end.md) recorded the C
 front end's diagnostics in `tests/verdicts/`, and the compiler in
