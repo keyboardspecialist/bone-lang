@@ -1,0 +1,58 @@
+module wasm
+
+use ir.Ir
+use syntax.Span
+use wasm_encode.{Code, unreachable_}
+
+// The helpers the back end writes for each concrete type that needs one
+// (src/wasm_emit_types.c and the maps of src/wasm_emit_data.c): equality,
+// hashing that agrees with it, the walks over values of recursive types on
+// the walk stack, and the six helpers of each map type.
+
+/// The helpers requested and written so far, by concrete type.
+public record TypeHelpers { requested: Map<Int64, ()> }
+
+public function no_type_helpers() -> TypeHelpers effects { pure } {
+    return TypeHelpers { requested = [:] }
+}
+
+/// The helpers of a map type (`BoneWasmMapHelper`), each called with i64
+/// operands and returning an i64:
+///   find   (map, key) -> the entry's position, or -1
+///   slot   (map, key, span start, span end) -> the address of the key's
+///          value; a key the map has no entry for is a failure at the span
+///   insert (map, key) -> the map, held alone, with an entry for the key
+///          (value 0), which is the map itself unless it had to grow
+///   remove (map, key) -> the map without the key's entry (a new reference)
+///   index  (map) -> the map's index, built from its entries
+///   probe  (map, key) -> the address of the index slot that holds the
+///          key's entry, or that an entry for it would take
+public enum MapHelper { find, slot, insert, remove, index, probe }
+
+/// `left == right` for two values of the concrete type, both on the stack
+/// (i64), as a Wasm condition (i32) (`bone_wasm_equal`).
+public function equal_values(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+    unsupported(inout e, inout c, span, "equality of values of this type")
+}
+
+/// The hash of the value of the concrete type on the stack (i64), which
+/// agrees with `==` (`bone_wasm_hash`).
+public function hash_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+    unsupported(inout e, inout c, span, "hashing values of this type")
+}
+
+/// Calls a helper of the concrete map type, its operands on the stack.
+public function map_call(ir: Ir, e: inout Emitter, c: inout Code, map: Int64, helper: MapHelper) -> () effects { pure } {
+    unreachable_(inout c)
+}
+
+/// Writes the helpers requested so far; whether there were any. Writing one
+/// may request others, and units.
+public function define_type_helpers(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
+    return false
+}
+
+/// Writes the walks over values of recursive types, once every helper they
+/// run is written.
+public function define_walks(ir: Ir, e: inout Emitter) -> () effects { pure } {
+}

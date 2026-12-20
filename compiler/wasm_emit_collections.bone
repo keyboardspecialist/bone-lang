@@ -1,0 +1,19 @@
+module wasm
+
+use ir.Ir
+use wasm_encode.{Code, unreachable_}
+
+// The routines of memory (src/wasm_emit_memory.c: copy, own, walk_push,
+// render_start, render_grow), of building a failure's message at run time
+// (src/wasm_emit_runtime.c: render_byte, render_text, render_quoted,
+// render_digits, render_int), and of text, bytes and lists
+// (src/wasm_emit_data.c: text_to_int, find, utf8_valid, index_failure,
+// list_slot, bytes_index_failure, bytes_at, byte_check, list_append,
+// list_concat, text_hash).
+
+/// Writes the code of one of the routines this file defines; the number of
+/// Int64 locals it uses after its parameters.
+public function define_collection_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
+    unreachable_(inout c)
+    return 0
+}
