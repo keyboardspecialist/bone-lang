@@ -1,0 +1,108 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "ambiguous",
+      "command": "check",
+      "program": "ambiguous.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "branch_move",
+      "command": "check",
+      "program": "branch_move.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/branch_move.bone:9:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+    },
+    {
+      "name": "field_moves_parent",
+      "command": "check",
+      "program": "field_moves_parent.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/field_moves_parent.bone:7:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+    },
+    {
+      "name": "field_moves_sibling",
+      "command": "check",
+      "program": "field_moves_sibling.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/field_moves_sibling.bone:7:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+    },
+    {
+      "name": "guard_move_false",
+      "command": "check",
+      "program": "guard_move_false.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/guard_move_false.bone:9:32: error[BONE-OWNERSHIP-005]: a capability or bound operation cannot be moved in a guard\n"
+    },
+    {
+      "name": "guard_move_true",
+      "command": "check",
+      "program": "guard_move_true.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/guard_move_true.bone:9:32: error[BONE-OWNERSHIP-005]: a capability or bound operation cannot be moved in a guard\n"
+    },
+    {
+      "name": "loop_restore",
+      "command": "check",
+      "program": "loop_restore.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/loop_restore.bone:7:24: error[BONE-OWNERSHIP-001]: 'slot' is used after it was moved\n"
+    },
+    {
+      "name": "match_move",
+      "command": "check",
+      "program": "match_move.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/match_move.bone:9:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+    },
+    {
+      "name": "moved_not_reassigned",
+      "command": "check",
+      "program": "moved_not_reassigned.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/moved_not_reassigned.bone:9:1: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+    },
+    {
+      "name": "prefix_loan",
+      "command": "check",
+      "program": "prefix_loan.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/prefix_loan.bone:7:20: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan\n"
+    },
+    {
+      "name": "same_element",
+      "command": "check",
+      "program": "same_element.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/same_element.bone:9:26: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan\n"
+    },
+    {
+      "name": "short_move",
+      "command": "check",
+      "program": "short_move.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/short_move.bone:9:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+    },
+    {
+      "name": "tuple_partial",
+      "command": "check",
+      "program": "tuple_partial.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lowering_rejected/tuple_partial.bone:7:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+    }
+  ]
+}

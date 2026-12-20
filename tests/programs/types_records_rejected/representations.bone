@@ -1,0 +1,81 @@
+module types_records_rejected.representations
+
+record Node {
+    value: Int64,
+    next: Node,
+}
+
+record A {
+    b: B,
+}
+
+record B {
+    a: A,
+}
+
+record TupleNode {
+    pair: (Int64, TupleNode),
+}
+
+record Box<T> {
+    value: T,
+}
+
+record BoxedNode {
+    inner: Box<BoxedNode>,
+}
+
+enum Chain {
+    link(rest: Chain),
+    pair(left: Chain, right: Int64),
+}
+
+record Holder {
+    node: Node,
+}
+
+record RecordStorage {
+    value: RecordCycle,
+}
+
+type RecordCycle = distinct RecordStorage
+
+enum EnumStorage {
+    value(item: EnumCycle),
+}
+
+type EnumCycle = distinct EnumStorage
+
+record OrdinaryRecord {
+    next: OrdinaryRecord,
+}
+
+enum OrdinaryEnum {
+    next(value: OrdinaryEnum),
+}
+
+capability Clock {}
+
+type First = distinct Second
+
+type Second = distinct First
+
+type Authority = distinct capability Clock
+
+type Wrapper<T> = distinct T
+
+function implicit(value: Int64) -> First {
+    return value
+}
+
+function bare(value: Int64) -> Wrapper<Int64> {
+    return Wrapper(value)
+}
+
+function named() -> Wrapper<Int64> {
+    return Wrapper<Int64>(value = 1)
+}
+
+function wrong() -> Wrapper<Int64> {
+    return Wrapper<Int64>(true)
+}

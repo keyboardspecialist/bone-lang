@@ -1,0 +1,6 @@
+module bank.main
+
+// Each name of a group is imported as by a `use` of its own: one diagnostic
+// for the name that is missing and one for the name that is private.
+use bank.account.{Account, missing}
+use bank.account.{audit, opened}

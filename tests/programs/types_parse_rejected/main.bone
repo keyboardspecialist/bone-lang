@@ -1,0 +1,72 @@
+module types_parse_rejected
+
+record Pair {
+    left: Int64,
+    ready: Bool,
+}
+
+function empty(pair: Pair) -> Pair {
+    return pair with {}
+}
+
+open enum Wire {
+    known,
+}
+
+edition 2027
+
+function zero() -> Int64 {
+    return 0
+}
+
+function bad() -> Int64 {
+    unreachable
+    because { true }
+}
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+function Point.length(self: Point) -> Int64 {
+    return self.x + self.y
+}
+
+enum Shape {
+    circle(radius: Int64),
+    empty,
+}
+
+function chained(shape: Shape) -> Bool {
+    return shape is empty is true
+}
+
+function negated(shape: Shape) -> Bool {
+    return !(shape is circle(radius))
+}
+
+function disjunct(shape: Shape) -> Bool {
+    return shape is circle(r) || r > 0
+}
+
+function operand(shape: Shape) -> Bool {
+    return (shape is circle(r) && r > 0) == true
+}
+
+function marker_assignment() -> Int64 {
+    var count = 0
+    count = inout count
+    return count
+}
+
+function withdraw(account: inout Pair, amount: Int64) -> () effects { pure } {
+    account.left -= amount
+}
+
+function marker_operand() -> Int64 {
+    var account = Pair { left = 10, ready = true }
+    var count = 0
+    withdraw(inout account, inout count + 1)
+    return count
+}

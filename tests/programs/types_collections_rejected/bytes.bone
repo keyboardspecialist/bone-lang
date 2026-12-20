@@ -1,0 +1,37 @@
+module types_collections_rejected.bytes
+
+function literal_ranges(b: Bytes, n: Int64) -> () effects { pure } {
+    let x: Bytes = [256, n, 0xff, -1]
+}
+
+function literal_text(b: Bytes, n: Int64) -> () effects { pure } {
+    let x: Bytes = ["a"]
+}
+
+function literal_characters(b: Bytes, n: Int64) -> () effects { pure } {
+    let x: Bytes = ['a', '\u{7F}', '\u{80}', 'é']
+}
+
+function append(b: Bytes, n: Int64) -> () effects { pure } {
+    var out: Bytes = []
+    out += [true]
+    out += [0x100]
+}
+
+function element_assignment(b: Bytes, n: Int64) -> () effects { pure } {
+    var out: Bytes = [1]
+    out[0] = 2
+}
+
+function text_index(b: Bytes, n: Int64) -> () effects { pure } {
+    let x = b["x"]
+}
+
+function text_operands(b: Bytes, n: Int64) -> () effects { pure } {
+    let x = b + "x"
+    let y = b == "x"
+}
+
+function untyped_empty(b: Bytes, n: Int64) -> () effects { pure } {
+    let x = []
+}

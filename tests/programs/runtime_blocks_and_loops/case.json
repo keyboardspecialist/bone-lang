@@ -1,0 +1,81 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "failure_through_a_block",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_blocks_and_loops/main.bone:21:51: unhandled failure: false\n"
+    },
+    {
+      "name": "failure_raised_in_a_block",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_blocks_and_loops/main.bone:33:9: unhandled failure: true\n"
+    },
+    {
+      "name": "defect_in_a_block",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_blocks_and_loops/main.bone:47:21: integer division by zero\n"
+    },
+    {
+      "name": "defect_in_a_loop_body",
+      "args": ["4"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_blocks_and_loops/main.bone:134:16: integer division by zero\n"
+    },
+    {
+      "name": "loop_invariant_violated",
+      "args": ["5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INVARIANT-VIOLATION] runtime_blocks_and_loops/main.bone:148:29: loop invariant was not satisfied\n"
+    },
+    {
+      "name": "loop_measure_stalled",
+      "args": ["6"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DECREASES-VIOLATION] runtime_blocks_and_loops/main.bone:153:29: decreases measure did not get smaller\n"
+    },
+    {
+      "name": "loop_measure_defect",
+      "args": ["7"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_blocks_and_loops/main.bone:158:29: integer division by zero\n"
+    },
+    {
+      "name": "panic",
+      "args": ["8"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] runtime_blocks_and_loops/main.bone:166:5: boom\n"
+    },
+    {
+      "name": "unreachable",
+      "args": ["9"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REACHED-UNREACHABLE] runtime_blocks_and_loops/main.bone:170:5: execution reached an unreachable statement\n"
+    },
+    {
+      "name": "require_else_panic",
+      "args": ["10"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-PANIC] runtime_blocks_and_loops/main.bone:174:25: required\n"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+module programs.session_lambdas.ownership_error
+
+// A capture cannot be lent as inout.
+function bump(x: inout Int64) -> Int64 effects { pure } {
+    x += 1
+    return x
+}
+function f() -> Int64 effects { pure } {
+    var v = 1
+    let g = function() -> Int64 { bump(inout v) }
+    return g()
+}

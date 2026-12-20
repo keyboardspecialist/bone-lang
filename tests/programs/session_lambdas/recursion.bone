@@ -1,0 +1,25 @@
+module programs.session_lambdas.recursion
+
+// The lambda belongs to its function, so recursion inside it needs the
+// function's measure.
+function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 effects { E } {
+    return f(x)
+}
+function count(n: Int64) -> Int64 effects { panic } {
+    if n <= 0 { return 0 }
+    return apply(function(m: Int64) -> Int64 { count(m - 1) + 1 }, n)
+}
+
+// A function value chosen from data adds a call that may close a cycle.
+record R {
+    f: function(R) -> Int64 effects { pure },
+}
+function apply_record<effects E>(f: function(R) -> Int64 effects E, x: R) -> Int64 effects { E } {
+    return f(x)
+}
+function spin(r: R) -> Int64 effects { pure } {
+    return apply_record(r.f, r)
+}
+function start() -> Int64 effects { pure } {
+    return spin(R { f = spin })
+}

@@ -1,0 +1,2 @@
+session_rejections/annotations.bone:3:7: error[BONE-PARSE-025]: @entry does not accept arguments
+session_rejections/annotations.bone:4:9: error[BONE-PARSE-026]: a declaration may have only one @entry annotation

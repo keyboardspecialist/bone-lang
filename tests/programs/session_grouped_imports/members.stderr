@@ -1,0 +1,2 @@
+session_grouped_imports/members/main.bone:5:28: error[BONE-RESOLVE-009]: import refers to an unknown or ambiguous symbol
+session_grouped_imports/members/main.bone:6:19: error[BONE-RESOLVE-010]: imported declaration is private

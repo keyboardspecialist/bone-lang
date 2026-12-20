@@ -1,0 +1,13 @@
+module programs.lexer_accepted.literals
+
+// test_failure_effect_diagnostics: well-formed hexadecimal literals
+function f() -> Int64 { return 0x0 + 0xFF_ff + 0x1_2_3 }
+
+// well-formed UTF-8 in a text literal
+function f() -> Text { return "é€😀" }
+
+// `R` before anything but `"` is a name
+function f(R: Text) -> Text { return R + R"(")" + R }
+
+// character literals of one character or escape
+function f() -> Int64 { return '\'' + '"' + 'é' + '\u{1F600}' }

@@ -1,0 +1,27 @@
+module programs.session_dropped_values
+
+// A value nothing uses may be dropped when it is () or a call that passes
+// `inout` or has effects produced it.
+record Span { start: Int64, end: Int64 }
+function width(span: Span) -> Int64 effects { pure } { return span.end - span.start }
+function grow(span: inout Span) -> Int64 effects { pure } {
+    span.end += 1
+    return span.end
+}
+function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 effects { E } {
+    return f(x)
+}
+function risky(x: Int64) -> Int64 effects { panic } { return x }
+function read(configuration: borrow capability Configuration) -> () effects { configuration.read<configuration> } {
+    configuration.read("key")
+}
+function grown(span: Span) -> Int64 effects { panic } {
+    var s = span
+    let _ = width(s)
+    risky(1)
+    apply(function(x: Int64) -> Int64 { x }, 1)
+    if s.start == 0 { grow(inout s) }
+    match s.start { 0 => grow(inout s), _ => () }
+    return s.end
+}
+test "grown" grown(Span { start = 0, end = 1 }) == 3

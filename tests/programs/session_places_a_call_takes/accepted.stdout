@@ -1,0 +1,2 @@
+PASS "reads see the value before the call" (session_places_a_call_takes/accepted.bone)
+1 test, 1 passed, 0 failed

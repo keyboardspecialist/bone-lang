@@ -1,0 +1,20 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "empty_group",
+      "command": "check",
+      "program": "empty_group",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_grouped_imports/empty_group/main.bone:3:19: error[BONE-PARSE-001]: an import group must name at least one declaration; found }\n"
+    },
+    {
+      "name": "members",
+      "command": "check",
+      "program": "members",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

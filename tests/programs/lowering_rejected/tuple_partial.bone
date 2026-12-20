@@ -1,0 +1,7 @@
+// Moving a capability element out of a tuple moves the whole tuple.
+module programs.lowering_rejected.tuple_partial
+
+capability Token {}
+function bad(value: (capability Token, Int64)) -> Int64 {
+let moved = value.0
+return value.1 }

@@ -1,0 +1,12 @@
+module programs.session_places_a_call_takes.changed_before
+
+record Parser { at: Int64, log: Text }
+function bump(p: inout Parser) -> Int64 effects { pure } {
+    p.at += 1
+    return p.at
+}
+function put(p: inout Parser, value: Int64) -> () effects { pure } { p.at = value }
+function first(value: Int64, p: inout Parser) -> () effects { pure } { p.at = value }
+function both(p: inout Parser, at: inout Int64) -> () effects { pure } { at = 1 }
+function peek(p: inout Parser, q: borrow Parser) -> () effects { pure } { p.at = q.at }
+function changed_before(p: inout Parser) -> () effects { pure } { first(bump(inout p), inout p) }

@@ -1,0 +1,17 @@
+// Callback types whose rows name no authority or a static one: rejected
+// before the effect checker runs, so on their own.
+module programs.effects_rows.callback_authority
+
+function callback_missing(callback: function() -> Int64 effects { filesystem.read })
+-> Int64 effects { pure } { return 1 }
+function callback_static(callback: function() -> Int64 effects { filesystem.read<Primary> })
+-> Int64 effects { pure } { return 1 }
+capability Gateway {
+    function send(value: Int64) -> Int64 effects { network.call<Primary> }
+}
+function gateway_apply(
+    value: Int64,
+    callback: function(Int64) -> Int64 effects { network.call<Primary> },
+) -> Int64 effects { network.call<Primary> } { return callback(value) }
+function gateway_valid(gateway: capability Gateway) -> Int64
+effects { network.call<Primary> } { return gateway_apply(1, gateway.send) }

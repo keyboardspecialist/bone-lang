@@ -1,0 +1,9 @@
+// A moved local cannot be used again, not even to assign a data field.
+module programs.lowering_rejected.moved_not_reassigned
+
+capability Token {}
+record Pair { left: capability Token, right: capability Token }
+record Outer { pair: Pair, count: Int64 }
+function bad(input: Outer, replacement: Int64) -> () { var value = input
+let moved = value.pair
+value.count = replacement }

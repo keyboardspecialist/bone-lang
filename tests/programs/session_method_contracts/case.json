@@ -1,0 +1,34 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "test",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "parse_errors",
+      "command": "check",
+      "program": "parse_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "unknown_method",
+      "command": "check",
+      "program": "unknown_method.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_method_contracts/unknown_method.bone:5:68: error[BONE-TYPE-021]: no trait method candidate for receiver type\n"
+    },
+    {
+      "name": "clause_types",
+      "command": "check",
+      "program": "clause_types.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

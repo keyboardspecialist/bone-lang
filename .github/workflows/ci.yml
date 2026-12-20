@@ -11,78 +11,63 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Every job runs the fast suite (`ctest -LE slow`). Without the Wasm backend
-# it leaves out what runs Bone programs many times in the interpreter; the
-# Wasm jobs run the compiler/ comparisons on B, the compiler bone embeds.
+# Every build needs Wasmtime's C API release archive
+# (scripts/fetch-wasm-deps.sh): bone_bootstrap runs seed/compiler.wasm on
+# compiler/ to build A, A builds B, and bone embeds B. The Linux and macOS
+# jobs run the bootstrap checks first, the fixed point (B builds C, B = C)
+# and the seed reproducing itself (A = seed when seed/source.sha256 matches
+# the sources; skipped otherwise), then the rest of the suite.
 jobs:
-  test:
+  linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON
+      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
+      - run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build --parallel 2
-      - run: ctest --test-dir build -LE slow --output-on-failure -j 2
+      - run: ctest --test-dir build -R '^bootstrap_' --output-on-failure
+      - run: ctest --test-dir build -E '^bootstrap_' --output-on-failure -j 2
       - run: python3 tests/stress/run_stress.py --bone build/bone --baseline tests/stress/baselines.json --work-dir build/stress
 
   macos:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: brew install ninja
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON
+      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
+      - run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build --parallel 3
-      - run: ctest --test-dir build -LE slow --output-on-failure -j 3
+      - run: ctest --test-dir build -R '^bootstrap_' --output-on-failure
+      - run: ctest --test-dir build -E '^bootstrap_' --output-on-failure -j 3
 
+  # The same suite with clang under ASan and UBSan, the modules Wasmtime runs
+  # included.
   sanitize:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang ninja-build
-      - run: CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_SANITIZERS=ON
+      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
+      - run: >
+          CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_SANITIZERS=ON
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build --parallel 2
-      - run: ctest --test-dir build -LE slow --output-on-failure -j 2
-
-  # The Wasm build needs only Wasmtime's C API release archive: bone_bootstrap
-  # runs seed/compiler.wasm on compiler/ to build A, A builds B, and bone
-  # embeds B. The bootstrap checks come first: the fixed point (B builds C,
-  # B = C) and the seed reproducing itself (A = seed when seed/source.sha256
-  # matches the sources; skipped otherwise).
-  wasm-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
-      - run: >
-          cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug
-          -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_WASM_BACKEND=ON
-          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
-      - run: cmake --build build-wasm --parallel 2
-      - run: ctest --test-dir build-wasm -R '^bootstrap_' --output-on-failure
-      - run: ctest --test-dir build-wasm -LE slow -E '^bootstrap_' --output-on-failure -j 2
-
-  wasm-macos:
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew install ninja
-      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
-      - run: >
-          cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug
-          -DBUILD_TESTING=ON -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_WASM_BACKEND=ON
-          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
-      - run: cmake --build build-wasm --parallel 3
-      - run: ctest --test-dir build-wasm -R '^bootstrap_' --output-on-failure
-      - run: ctest --test-dir build-wasm -LE slow -E '^bootstrap_' --output-on-failure -j 3
+      - run: ctest --test-dir build -R '^bootstrap_' --output-on-failure
+      - run: ctest --test-dir build -E '^bootstrap_' --output-on-failure -j 2
 
   fuzz-smoke:
     runs-on: ubuntu-latest
@@ -90,7 +75,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang ninja-build
-      - run: CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON -DBONE_BUILD_FUZZERS=ON
+      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
+      - run: >
+          CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON -DBONE_BUILD_FUZZERS=ON
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build --parallel 2 --target bone_parser_fuzzer bone_package_fuzzer
       - run: timeout 180 build/fuzz/bone_parser_fuzzer fuzz/corpus/parser -dict=fuzz/bone.dict -seed=1 -runs=1000 -max_len=262144 -timeout=5
       - run: timeout 180 build/fuzz/bone_package_fuzzer fuzz/corpus/package -seed=1 -runs=500 -max_len=262144 -timeout=10

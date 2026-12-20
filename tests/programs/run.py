@@ -19,7 +19,11 @@ case.json:
       "runs": [
         {
           "name": "positive",         unique within the case
-          "command": "run",           "run" (default) or "test" (`bone test`)
+          "command": "run",           "run" (default), "test" (`bone test`),
+                                      "check" (`bone check`, the diagnostics
+                                      alone) or "fmt" (`bone fmt --stdout`);
+                                      the last two are made once, not in the
+                                      Wasm modes
           "program": "lib.bone",       overrides the case's program for this run
           "config": {"mode": "e6"},   --config=KEY=VALUE pairs
           "args": ["3", "fixture"],   program arguments after "--", bound to the
@@ -155,6 +159,8 @@ def written(run, scratch):
 def command(bone, case, run, mode, module=None, directories=()):
     path = program_path(case, run)
     argv = [bone, run.get("command", "run")]
+    if argv[1] == "fmt":
+        argv.append("--stdout")
     if module is not None:
         path = module
     else:
@@ -275,7 +281,7 @@ def check_case(bone, case, modes, update, directory=None):
             want = expected(case, run)
             if want != interpreted:
                 failures.append(describe(f"{run['name']} (interpreter)", want, interpreted))
-        if run.get("interpreter_only"):
+        if run.get("interpreter_only") or run.get("command") in ("check", "fmt"):
             continue
         for mode in modes:
             module = None

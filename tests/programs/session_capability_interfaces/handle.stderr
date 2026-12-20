@@ -1,0 +1,4 @@
+session_capability_interfaces/handle.bone:9:41: error[BONE-PARSE-011]: expected an expression; found with
+session_capability_interfaces/handle.bone:9:59: error[BONE-PARSE-001]: expected ',' between record fields; found .
+session_capability_interfaces/handle.bone:9:59: error[BONE-PARSE-011]: expected an expression; found .
+session_capability_interfaces/handle.bone:10:5: error[BONE-PARSE-003]: expected a declaration; found return

@@ -1,1 +1,3 @@
 *.pdf binary
+tests/programs/formatting_layout/line_ends.bone -text
+tests/programs/lexer_rejected/carriage_return.bone -text

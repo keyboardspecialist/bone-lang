@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "commas",
+      "command": "fmt",
+      "program": "commas.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "imports",
+      "command": "fmt",
+      "program": "imports.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "formatted",
+      "command": "fmt",
+      "program": "formatted.bone",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

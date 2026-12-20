@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Checks the Bone front end in compiler/ against the C compiler.
+"""Checks the Bone front end in compiler/ against the C compiler's recorded
+verdicts.
 
     compiler_front_end.py --bone build/bone --module build/compiler.wasm [--jobs N]
 
 The Bone parser reads every Bone file of the program corpus, the examples,
 the prelude and compiler/ itself, and prints each file back as canonical
-source. For a file `bone fmt` accepts, that must be what `bone fmt` prints;
-for a file it rejects, the Bone front end's errors must be the C
-compiler's, all of them and in order, in code, line, column and message:
-those of the lexer, or else those of the parser. Two altered copies
-of each file, one without its middle line and one cut short, go through the
-same comparison, which reaches far more of the parser's errors than the
-corpus does. The compiler runs from --module, a module `bone build` made of
-compiler/ (never in the interpreter, which takes minutes a run); with many
-files to each run and the runs and `bone fmt` in parallel. The time the runs take is printed.
+source. What `bone fmt` made of each file is recorded in
+tests/verdicts/format-corpus.txt (record_verdicts.py, recorded.py). For a
+file it accepted, what the Bone front end prints must be what it printed
+(the digests must be equal); for a file it rejected, the Bone front end's
+errors must be the C compiler's, all of them and in order, in code, line,
+column and message: those of the lexer, or else those of the parser. Two
+altered copies of each file, one without its middle line and one cut short,
+go through the same comparison (format-altered.txt), which reaches far
+more of the parser's errors than the corpus does. A file without a recorded
+verdict, or a recorded file that is gone, fails. The compiler runs from
+--module, a module `bone build` made of compiler/ (never in the interpreter,
+which takes minutes a run); with many files to each run and the runs in
+parallel. The time the runs take is printed.
 """
 
 import argparse
@@ -26,6 +31,7 @@ import tempfile
 import time
 
 import bone_runs
+import recorded
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIAGNOSTIC = re.compile(r"^.*?:(\d+:\d+: error\[[A-Z0-9-]+\]: .*)$")
@@ -41,11 +47,12 @@ def corpus():
 
 
 def in_c(bone, directory, path):
-    """What `bone fmt` makes of path: ("ok", text) or ("error", errors)."""
+    """What `bone fmt` makes of path: ("ok", digest) or ("error", errors).
+    Only record_verdicts.py runs it."""
     done = subprocess.run([bone, "fmt", "--stdout", os.path.join(directory, path)],
                           capture_output=True)
     if done.returncode == 0:
-        return ("ok", done.stdout)
+        return ("ok", recorded.digest(done.stdout))
     errors = []
     for line in done.stderr.decode(errors="replace").splitlines():
         match = DIAGNOSTIC.match(line)
@@ -75,7 +82,7 @@ def in_bone(program, directory, paths):
         _, path, verdict, rest = header.split(" ", 3)
         if verdict == "ok":
             size = int(rest)
-            results[path] = ("ok", output[at:at + size])
+            results[path] = ("ok", recorded.digest(output[at:at + size]))
             at += size
         else:
             count = int(rest)
@@ -109,25 +116,26 @@ def variants(directory, paths):
     return names
 
 
-def submit(pool, bone, program, directory, paths):
-    """Starts the comparison of the two front ends on paths below
-    directory."""
-    runs = [pool.submit(in_bone, program, directory, batch) for batch in bone_runs.batches(directory, paths)]
-    return paths, runs, {path: pool.submit(in_c, bone, directory, path) for path in paths}
+def submit(pool, program, directory, paths):
+    """Starts the Bone front end's runs on paths below directory."""
+    return paths, [pool.submit(in_bone, program, directory, batch) for batch in bone_runs.batches(directory, paths)]
 
 
-def compare(paths, runs, checks):
+def compare(tree, paths, runs):
     got = {}
     elapsed = 0.0
     for run in runs:
         results, seconds = run.result()
         got.update(results)
         elapsed += seconds
-    failures = []
+    verdicts = recorded.read_formats(tree)
+    failures = recorded.missing(paths, verdicts, tree)
     formatted = 0
     errors = 0
     for path in paths:
-        expected = checks[path].result()
+        if path not in verdicts:
+            continue
+        expected = verdicts[path]
         formatted += expected[0] == "ok"
         if expected[0] == "error":
             errors += len(expected[1])
@@ -149,12 +157,12 @@ def main():
     program = bone_runs.Program(bone, os.path.abspath(options.module))
     paths = corpus()
     with tempfile.TemporaryDirectory() as directory, bone_runs.pool(options.jobs) as pool:
-        corpus_work = submit(pool, bone, program, ROOT, paths)
-        altered_work = submit(pool, bone, program, directory, variants(directory, paths))
+        corpus_work = submit(pool, program, ROOT, paths)
+        altered_work = submit(pool, program, directory, variants(directory, paths))
         print("corpus: ", end="")
-        failures = compare(*corpus_work)
+        failures = compare("format-corpus", *corpus_work)
         print("altered: ", end="")
-        failures += compare(*altered_work)
+        failures += compare("format-altered", *altered_work)
     for failure in failures:
         print(failure, file=sys.stderr)
     return 1 if failures else 0

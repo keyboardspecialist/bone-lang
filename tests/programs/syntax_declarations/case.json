@@ -1,0 +1,34 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "fmt",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "imports",
+      "command": "fmt",
+      "program": "imports.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "missing_module",
+      "command": "check",
+      "program": "missing_module.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "syntax_declarations/missing_module.bone:2:1: error[BONE-PARSE-004]: a Bone source file must begin with a module declaration; found record\n"
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 Bone has two ways to execute a checked program: the reference interpreter
 (`bone run`, `bone test`) and the Wasm backend (`bone build`, `bone run --wasm`,
-`bone test --wasm`; only in a build with `BONE_ENABLE_WASM_BACKEND=ON`). Both
+`bone test --wasm`). Both
 execute the same typed IR and support the same language; the program corpus in
 `tests/programs/` checks that they give identical stdout, stderr and exit
 status. The specification

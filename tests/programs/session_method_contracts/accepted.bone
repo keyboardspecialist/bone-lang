@@ -1,0 +1,15 @@
+module programs.session_method_contracts
+
+// A trait method's declaration takes requires and ensures, which bind every
+// implementation; an implementation method adds its own ensures.
+trait Priced {
+    function price(self: Self, count: Int64) -> Int64 effects { pure }
+    requires { count >= 0 }
+    ensures { result >= count }
+}
+implementation Priced for Int64 {
+    function price(self: Self, n: Int64) -> Int64 effects { pure }
+    ensures { result == self * n }
+    { return self * n }
+}
+test "priced" 4.price(2) == 8

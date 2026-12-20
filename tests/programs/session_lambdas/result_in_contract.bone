@@ -1,0 +1,8 @@
+module programs.session_lambdas.result_in_contract
+
+// `result` is not in scope in a lambda inside an ensures.
+function f(x: Int64) -> Int64 effects { pure }
+ensures { map([1], function(y: Int64) -> Int64 { result }) == [x] }
+{
+    return x
+}

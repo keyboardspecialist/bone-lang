@@ -1,0 +1,91 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "missing_module",
+      "command": "check",
+      "program": "missing_module.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/missing_module.bone:1:1: error[BONE-PARSE-004]: a Bone source file must begin with a module declaration; found record\n"
+    },
+    {
+      "name": "truncated",
+      "command": "check",
+      "program": "truncated.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/truncated.bone:2:9: error[BONE-PARSE-001]: expected a function name; found end of file\n"
+    },
+    {
+      "name": "type_error",
+      "command": "check",
+      "program": "type_error.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/type_error.bone:3:34: error[BONE-TYPE-002]: invalid operand types for binary operator\n"
+    },
+    {
+      "name": "effect_error",
+      "command": "check",
+      "program": "effect_error.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/effect_error.bone:4:51: error[BONE-EFFECT-002]: call performs an effect not declared by the caller\n"
+    },
+    {
+      "name": "ownership_error",
+      "command": "check",
+      "program": "ownership_error.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/ownership_error.bone:6:10: error[BONE-OWNERSHIP-001]: 'clock' is used after it was moved\n"
+    },
+    {
+      "name": "entries",
+      "command": "check",
+      "program": "entries.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "entry_function_parameter",
+      "command": "check",
+      "program": "entry_function_parameter.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/entry_function_parameter.bone:3:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    },
+    {
+      "name": "entry_bool_result",
+      "command": "check",
+      "program": "entry_bool_result.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/entry_bool_result.bone:3:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    },
+    {
+      "name": "entry_borrowed_parameter",
+      "command": "check",
+      "program": "entry_borrowed_parameter.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/entry_borrowed_parameter.bone:4:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    },
+    {
+      "name": "entry_derived_parameter",
+      "command": "check",
+      "program": "entry_derived_parameter.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_rejections/entry_derived_parameter.bone:5:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    },
+    {
+      "name": "annotations",
+      "command": "check",
+      "program": "annotations.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

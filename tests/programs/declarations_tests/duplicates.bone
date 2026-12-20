@@ -1,0 +1,4 @@
+module tests
+test "same" true
+test "same" true
+private function bad() -> Bool { same() }

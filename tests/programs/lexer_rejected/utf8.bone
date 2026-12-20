@@ -1,0 +1,22 @@
+module programs.lexer_rejected.utf8
+
+// test_failure_effect_diagnostics: a text literal's bytes are well-formed UTF-8
+function f() -> Text { return "aÿ" }
+
+// a text literal's bytes are well-formed UTF-8
+function f() -> Text { return "€" }
+
+// a text literal's bytes are well-formed UTF-8
+function f() -> Text { return "À¯" }
+
+// a text literal's bytes are well-formed UTF-8
+function f() -> Text { return "í €" }
+
+// a text literal's bytes are well-formed UTF-8
+function f() -> Text { return "â‚" }
+
+// a text literal's bytes are well-formed UTF-8
+function f() -> Text { return "ô€€" }
+
+// a raw text literal is well-formed UTF-8 too
+function f() -> Text { return R"x(ÿ)")x" }

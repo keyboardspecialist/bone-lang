@@ -1,0 +1,14 @@
+hole 9
+reinit 5
+replaced 5
+scalar 7
+early_return 10
+nested 9
+recursive 7
+callback 7
+method 8
+projected_method 14
+rolled_back 1
+rolled_back_field 12
+rolled_back_record 12
+retried 7

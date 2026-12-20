@@ -1,0 +1,2 @@
+session_lambdas/recursion.bone:8:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+session_lambdas/recursion.bone:20:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect

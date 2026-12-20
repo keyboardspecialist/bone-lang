@@ -1,0 +1,68 @@
+module programs.session_front_end_regressions
+
+// A trait needs no implementation to be a valid program.
+trait Marker { function mark(self: Self) -> Bool effects { pure } }
+public trait Display {
+    function display(self: Self) -> Text effects { pure }
+    function pair(self: Self, other: Self) -> (Int64, Option<Text>) effects { pure }
+}
+
+// '_' separators are part of integer literals.
+function thousand() -> Int64 { return 1_000 }
+test "separator" thousand() == 1000 && 1_0_0 == 100 && 0_ == 0
+test "maximum" 9_223_372_036_854_775_807 == 9223372036854775807
+test "contract literal" guarded(2_000) == 2000
+function guarded(value: Int64) -> Int64 requires { value >= 1_000 } { return value }
+
+// An entry point takes data parameters of any type; its typing does not
+// depend on which command compiles the package.
+@entry public function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } { return price * quantity }
+test "callable" launch(6, 7) == 42
+
+// A statement 'if' may omit 'else'; it then means 'else { () }'.
+function classify(n: Int64) -> Int64 effects { pure } {
+    var result = 0
+    if n > 10 {
+        result = 2
+    } else if n > 5 {
+        result = 1
+    }
+    if n < 0 { return -1 }
+    if n == 7 { result += 100 }
+    return result
+}
+function tail(flag: Bool) -> () effects { pure } {
+    if flag { () }
+}
+function explicit(n: Int64) -> Int64 effects { pure } {
+    var result = 0
+    if n > 10 { result = 2 } else if n > 5 { result = 1 } else { () }
+    if n < 0 { return -1 } else { () }
+    if n == 7 { result += 100 } else { () }
+    return result
+}
+test "plain" classify(3) == 0 && explicit(3) == 0
+test "else if" classify(6) == 1 && explicit(6) == 1
+test "then" classify(11) == 2 && explicit(11) == 2
+test "return" classify(-4) == -1 && explicit(-4) == -1
+test "compound" classify(7) == 101 && explicit(7) == 101
+test "tail" tail(true) == () && tail(false) == ()
+
+// A loop that can repeat needs a termination measure unless its function
+// declares the diverge effect.
+function count(limit: Int64) -> Int64 effects { diverge } {
+    var index = 0
+    while index < limit { index += 1 }
+    loop {
+        if index >= limit * 2 { break }
+        index += 1
+    }
+    return index
+}
+function measured(limit: Int64) -> Int64 effects { pure } {
+    var index = 0
+    while index < limit invariant { index >= 0 } decreases { limit - index } { index += 1 }
+    return index
+}
+test "unmeasured" count(50) == 100
+test "measured" measured(50) == 50

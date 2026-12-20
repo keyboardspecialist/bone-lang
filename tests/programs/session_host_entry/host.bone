@@ -1,0 +1,11 @@
+module programs.session_host_entry.host
+
+// Capabilities the host supplies and data the program arguments supply, in
+// any order: the last data parameter, a list, takes the remaining arguments.
+@entry
+public function launch(console: capability Console, count: Int64, configuration: capability Configuration, names: List<Text>) -> Int64
+effects { console.write<console>, configuration.read<configuration> } {
+    let configured = configuration.read("mode")
+    console.write("ready")
+    return count + length(names)
+}

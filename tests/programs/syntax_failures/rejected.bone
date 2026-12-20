@@ -1,0 +1,61 @@
+module programs.syntax_failures.rejected
+
+// test_recover_typed_patterns: `name: Type` is not a pattern of a match arm
+function f(x: Int64) -> Int64 { return match x { value: Int64 => value } }
+
+// test_failure_effect_diagnostics: `try` goes directly before a call, and `recover` needs an arm
+function f(x: Int64) -> Int64 {
+    let a = try x
+    let b = try f(x) recover { }
+    let c = try f(x).y
+    let d = try f(x) + 1
+    let e = try x.f(1) recover { _ if x > 0 => 1, Int64 => 2 }
+    return 1
+}
+
+// a recover arm needs its value
+function f(x: Int64) -> Int64 { return try f(x) recover { Int64 => } }
+
+// the condition and the error of a guard see the entry state only
+function f(value: Int64) -> Int64 effects { fails<Int64> }
+fails { 1 when result == 1, 2 when old(value) == 1 } { return 1 }
+
+// result and old as the error of a guard
+function f(value: Int64) -> Int64 effects { fails<Int64> }
+fails { result when value > 1, old(value) when value > 2 } { return 1 }
+
+// two fails lines without a separator
+function f(value: Int64) -> Int64 effects { fails<Int64> }
+fails { 1 when value > 0 Int64 } { return 1 }
+
+// `when` without its condition
+function f(value: Int64) -> Int64 effects { fails<Int64> }
+fails { 1 when } { return 1 }
+
+// a line that is not exactly a pattern is a guard and needs `when`
+function f(value: Int64) -> Int64 effects { fails<Int64> }
+fails { value + 1 } { return 1 }
+
+// a variant value is not a pattern line
+enum E { a }
+function f(value: Int64) -> Int64 effects { fails<E> }
+fails { E.a } { return 1 }
+
+// two patterns on one line without a separator
+function f(value: Int64) -> Int64 effects { fails<Int64> }
+fails { Int64 Int64 } { return 1 }
+
+// `fails` needs its error type
+function f() -> Int64 effects { fails } { return 1 }
+
+// `fails<>` names no error type
+function f() -> Int64 effects { fails<> } { return 1 }
+
+// `fail` needs its error
+function f() -> Int64 { fail }
+
+// test_failure_statement_syntax: panic without a message, require without else or a block, panic as a value
+function missing_panic() -> () { panic }
+function missing_else() -> () { require true {} }
+function nonblock_fallback() -> () { require true else panic "bad" }
+function expression_position() -> () { return panic "bad" }

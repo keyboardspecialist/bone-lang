@@ -1,0 +1,21 @@
+exact 4
+outcome 4
+settled 4
+settled_failing -4
+positive 1
+invoke_update 2
+order_of_0 -1
+order_of_5 10
+order_of_200 200
+gated_200 200
+snapshot_4 25
+take_from_ten_15 9999
+take_from_ten_3 7007
+body_code_7 70
+body_code_minus_3 -1
+body_code_2 2
+guards_only_2 2
+rethrow_minus_1 0
+rethrow_3 3
+classify large small bad odd
+partial value bad

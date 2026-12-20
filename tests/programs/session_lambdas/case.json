@@ -1,0 +1,56 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "test",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "parse_errors",
+      "command": "check",
+      "program": "parse_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "type_errors",
+      "command": "check",
+      "program": "type_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "ownership_error",
+      "command": "check",
+      "program": "ownership_error.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_lambdas/ownership_error.bone:10:46: error[BONE-OWNERSHIP-004]: a name a lambda captures cannot be passed as inout: the lambda holds a copy of 'v'\n"
+    },
+    {
+      "name": "effect_errors",
+      "command": "check",
+      "program": "effect_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "result_in_contract",
+      "command": "check",
+      "program": "result_in_contract.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_lambdas/result_in_contract.bone:5:50: error[BONE-CONTRACT-003]: 'result' is not available inside a lambda, even one written in a contract\n"
+    },
+    {
+      "name": "recursion",
+      "command": "check",
+      "program": "recursion.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

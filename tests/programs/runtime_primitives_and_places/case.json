@@ -1,0 +1,81 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "overflow_add",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] runtime_primitives_and_places/main.bone:14:39: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "overflow_subtract",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] runtime_primitives_and_places/main.bone:15:43: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "overflow_multiply",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] runtime_primitives_and_places/main.bone:16:43: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "overflow_negate",
+      "args": ["4"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] runtime_primitives_and_places/main.bone:17:43: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "overflow_divide_least_by_minus_one",
+      "args": ["5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] runtime_primitives_and_places/main.bone:18:38: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "overflow_remainder_least_by_minus_one",
+      "args": ["6"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] runtime_primitives_and_places/main.bone:19:38: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "division_by_zero",
+      "args": ["7"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_primitives_and_places/main.bone:20:35: integer division by zero\n"
+    },
+    {
+      "name": "assignment_fails_after_replacements",
+      "args": ["8"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_primitives_and_places/main.bone:48:13: integer division by zero\n"
+    },
+    {
+      "name": "compound_overflow",
+      "args": ["9"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] runtime_primitives_and_places/main.bone:81:5: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "compound_division_by_zero",
+      "args": ["10"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_primitives_and_places/main.bone:86:5: integer division by zero\n"
+    }
+  ]
+}

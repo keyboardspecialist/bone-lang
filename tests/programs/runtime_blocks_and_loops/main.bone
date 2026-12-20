@@ -1,0 +1,253 @@
+module programs.runtime_blocks_and_loops
+
+// Blocks release what they hold however they end.
+capability Token { function id() -> Int64 effects { pure } { return 1 } }
+enum Payload { item(value: Text) }
+function normal() -> () {
+    {
+        let a = "a"
+        {
+            let b = "b"
+            let c = "c"
+        }
+    }
+}
+function returned() -> Int64 {
+    {
+        let a = "a"
+        return 7
+    }
+}
+function refuse() -> () effects { fails<Bool> } { fail false }
+function propagated() -> Int64 effects { fails<Bool> } {
+    {
+        let a = "a"
+        try refuse()
+        let done = ()
+    }
+    return 1
+}
+function raised() -> Int64 effects { fails<Bool> } {
+    {
+        let a = "a"
+        fail true
+    }
+}
+function kept() -> Int64 {
+    {
+        let a = "a"
+        try refuse() recover { false => (), true => () }
+        let b = "b"
+    }
+    return 3
+}
+function failed() -> Int64 {
+    {
+        let a = "a"
+        let crash = 1 / 0
+    }
+    return 0
+}
+function moved(value: capability Token) -> capability Token
+authority { result derives_from value } { return value }
+function parameters(first: Text, second: Text) -> () { () }
+function borrowed(value: borrow Text) -> () { () }
+function matched(value: Payload) -> Text { return match value { item(text) => text } }
+
+// Loops.
+function count() -> Int64 {
+    var n = 0
+    while n < 4 decreases { 4 - n } { n += 1 }
+    return n
+}
+function continued() -> Int64 {
+    var n = 0
+    var total = 0
+    while n < 4 decreases { 4 - n } {
+        n += 1
+        if n == 2 { continue } else { () }
+        total += n
+    }
+    return total
+}
+function nested_loops() -> Int64 {
+    var n = 0
+    loop {
+        loop { break }
+        n += 1
+        break
+    }
+    return n
+}
+function condition_exit(flag: Bool) -> Int64 effects { diverge } {
+    var n = 0
+    loop {
+        while if flag { { break } } else { false } {}
+        n = 1
+        break
+    }
+    return n
+}
+function condition_break(flag: Bool) -> Int64 effects { diverge } {
+    var n = 0
+    while if flag { { break } } else { false } {}
+    n = 1
+    return n
+}
+function direct_condition_break() -> Int64 {
+    while { break } {}
+    return 6
+}
+function fallthrough_cleanup() -> Int64 {
+    var n = 0
+    while n < 3 decreases { 3 - n } {
+        let item = "x"
+        n += 1
+    }
+    return n
+}
+function continue_cleanup() -> Int64 {
+    var n = 0
+    while n < 3 decreases { 3 - n } {
+        let item = "x"
+        n += 1
+        continue
+    }
+    return n
+}
+function break_cleanup() -> Int64 {
+    loop {
+        let item = "x"
+        break
+    }
+    return 1
+}
+function return_cleanup() -> Int64 {
+    loop {
+        let item = "x"
+        return 2
+    }
+}
+function error_cleanup() -> Int64 {
+    loop {
+        let item = "x"
+        return 1 / 0
+    }
+}
+function declarations() -> Int64 {
+    var n = 0
+    while n < 3 decreases { 3 - n } {
+        var item: Int64 = n
+        item += 1
+        n += 1
+    }
+    return n
+}
+function broken_invariant() -> Int64 {
+    var n = 0
+    while n < 3 invariant { n < 2 } decreases { 3 - n } { n += 1 }
+    return n
+}
+function stalled_measure() -> Int64 {
+    var n = 0
+    while n < 3 decreases { 3 } { n += 1 }
+    return n
+}
+function clause_error() -> Int64 {
+    var n = 0
+    while n < 1 decreases { 1 / n } { n += 1 }
+    return n
+}
+
+// panic, unreachable and require.
+function message() -> Text { return "boom" }
+function panic_now() -> () effects { panic } {
+    let outer = "x"
+    panic message()
+}
+function unreachable_short(flag: Bool) -> () {
+    let outer = "x"
+    unreachable
+}
+function required(flag: Bool) -> Int64 effects { panic } {
+    let outer = "x"
+    require flag else { panic "required" }
+    return 7
+}
+function required_return(flag: Bool) -> Int64 {
+    require flag else { return 9 }
+    return 7
+}
+function keep(flag: Bool, value: capability Token) -> capability Token
+authority { result derives_from value } effects { panic } {
+    require flag else {
+        let consumed = value
+        panic "no"
+    }
+    return value
+}
+function required_break() -> Int64 effects { diverge } {
+    var value = 0
+    loop {
+        require false else { break }
+        value = 1
+    }
+    return value
+}
+function required_continue() -> Int64 {
+    var value = 0
+    while value < 2 decreases { 2 - value } {
+        value += 1
+        require value == 2 else { continue }
+        return value
+    }
+    return 0
+}
+
+function line(console: borrow capability Console, name: Text, value: Int64) -> ()
+effects { console.write<console> } {
+    console.write(name + " " + to_text(value) + "\n")
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, fails<Bool>, panic, diverge } {
+    if mode == 1 { return try propagated() }
+    if mode == 2 { return try raised() }
+    if mode == 3 { return failed() }
+    if mode == 4 { return error_cleanup() }
+    if mode == 5 { return broken_invariant() }
+    if mode == 6 { return stalled_measure() }
+    if mode == 7 { return clause_error() }
+    if mode == 8 { panic_now() }
+    if mode == 9 { unreachable_short(false) }
+    if mode == 10 { return required(false) }
+    normal()
+    line(console, "returned", returned())
+    line(console, "kept", kept())
+    let token = moved(Token {})
+    line(console, "moved", token.id())
+    parameters("x", "y")
+    borrowed("borrow")
+    console.write("matched " + matched(Payload.item("match")) + "\n")
+    line(console, "count", count())
+    line(console, "continued", continued())
+    line(console, "nested_loops", nested_loops())
+    line(console, "declarations", declarations())
+    line(console, "direct_condition_break", direct_condition_break())
+    line(console, "condition_exit_true", condition_exit(true))
+    line(console, "condition_break_true", condition_break(true))
+    line(console, "condition_exit_false", condition_exit(false))
+    line(console, "fallthrough_cleanup", fallthrough_cleanup())
+    line(console, "continue_cleanup", continue_cleanup())
+    line(console, "break_cleanup", break_cleanup())
+    line(console, "return_cleanup", return_cleanup())
+    line(console, "required", required(true))
+    line(console, "required_return_false", required_return(false))
+    line(console, "required_return_true", required_return(true))
+    let kept_token = keep(true, Token {})
+    line(console, "keep", kept_token.id())
+    line(console, "required_break", required_break())
+    line(console, "required_continue", required_continue())
+    return 0
+}

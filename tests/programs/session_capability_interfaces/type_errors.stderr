@@ -1,0 +1,4 @@
+session_capability_interfaces/type_errors.bone:9:12: error[BONE-TYPE-023]: capability is missing an operation of the interface it implements
+session_capability_interfaces/type_errors.bone:13:5: error[BONE-TYPE-023]: operation signature does not match the interface's operation
+session_capability_interfaces/type_errors.bone:20:19: error[BONE-TYPE-023]: a capability implements an interface: a capability whose operations have no bodies
+session_capability_interfaces/type_errors.bone:25:63: error[BONE-TYPE-015]: an interface cannot be constructed; construct a capability that implements it

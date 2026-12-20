@@ -1,0 +1,77 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "basics",
+      "command": "check",
+      "program": "basics.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/basics.bone: 39 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "data",
+      "command": "check",
+      "program": "data.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/data.bone: 39 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "generics",
+      "command": "check",
+      "program": "generics.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/generics.bone: 39 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "patterns",
+      "command": "check",
+      "program": "patterns.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/patterns.bone: 41 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "traits",
+      "command": "check",
+      "program": "traits.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/traits.bone: 39 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "capabilities",
+      "command": "check",
+      "program": "capabilities.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/capabilities.bone: 16 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "declared",
+      "command": "check",
+      "program": "declared.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/declared.bone: 26 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "failures",
+      "command": "check",
+      "program": "failures.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/failures.bone: 31 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "collections",
+      "command": "check",
+      "program": "collections.bone",
+      "status": 0,
+      "stdout": "checked types_accepted/collections.bone: 12 declarations\n",
+      "stderr": ""
+    }
+  ]
+}

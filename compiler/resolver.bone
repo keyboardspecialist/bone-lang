@@ -82,6 +82,15 @@ record Resolver {
     bindings: List<Binding>,
     bound: Int64,
     depth: Int64,
+    /// The expressions open at once, and whether their limit was reported
+    /// (`enter`).
+    traversal: Int64,
+    traversal_reported: Bool,
+    /// The steps of the conjunction being resolved, the next of them, and
+    /// how many of the parts entered are left out (`advance`).
+    steps: List<Step>,
+    step: Int64,
+    skipped: Int64,
     loops: Int64,
     /// The patterns of the match arms whose guard or value is resolved,
     /// innermost last.
@@ -158,6 +167,11 @@ public function resolve(build: Build) -> Resolution effects { pure } {
         bindings = [],
         bound = 0,
         depth = 0,
+        traversal = 0,
+        traversal_reported = false,
+        steps = [],
+        step = 0,
+        skipped = 0,
         loops = 0,
         arms = [],
         arm_count = 0,

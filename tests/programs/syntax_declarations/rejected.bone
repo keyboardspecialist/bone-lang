@@ -1,0 +1,87 @@
+module programs.syntax_declarations.rejected
+
+// test_malformed_imports: two malformed imports, two errors; the function after them is parsed
+use Symbol
+use core.
+function recovered() -> Int64 { return 1 }
+
+// test_clause_order: ensures before effects
+function value() -> Int64
+ensures { true }
+effects { pure } { return 1 }
+
+// test_declaration_recovery: an unclosed record; the function after it is parsed
+record Broken { value: Int64
+function recovered() -> Int64 { return 1 }
+
+// test_type_depth_limit: 300 nested type arguments exceed the limit
+record Deep { value: A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<A<Z>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>,}
+
+// test_failed_function_parameter_rollback: a function without its return type
+function broken(value: Int64) ->
+function recovered(actual: Int64) -> Int64 { return actual }
+
+// test_function_type_requires_effects: a function type needs its effects
+function broken(callback: function(Int64) -> Bool) -> Bool { return true }
+function recovered(actual: Int64) -> Int64 { return actual }
+
+// test_function_type_recovery_skips_nested_function: recovery skips the function type nested in the broken parameter list
+function broken(
+    value Int64,
+    callback: function(Int64) -> Bool effects { pure },
+) -> Bool { return true }
+function recovered(actual: Int64) -> Int64 { return actual }
+
+// test_derived_capability_requires_member_bodies: a derived capability's member needs a body
+capability FileSystem {}
+capability ReadFileSystem from source: capability FileSystem {
+    function read(path: Text) -> Text effects { pure }
+}
+function recovered() -> Int64 { return 1 }
+
+// test_malformed_trait_method_recovery: a trait method without its return type; the next method is parsed
+trait Recover {
+ function broken(self: Self) -> effects { pure }
+ function good(self: Self) -> Text effects { pure }
+}
+function after() -> Int64 { return 1 }
+
+// test_trait_method_authority_rejected: a trait or implementation method has no authority clause
+trait Authority {
+ function bad(self: Self) -> Text authority { result derives_from Self } effects { pure }
+ function good(self: Self) -> Text effects { pure }
+}
+implementation Authority for Int64 {
+ function bad(self: Self) -> Text authority { result derives_from Self } effects { pure } { return "bad" }
+ function good(self: Self) -> Text effects { pure } { return "good" }
+}
+function after() -> Int64 { return 1 }
+
+// test_intrinsic_annotation_placement: @intrinsic on a record
+@intrinsic("text.length") record R { a: Int64 }
+
+// @intrinsic on an enum
+@intrinsic("text.length") enum E { a }
+
+// @intrinsic on a type is no BONE-PARSE-028 (an intrinsic type has no body, so `=` is unexpected)
+@intrinsic("text.length") type D = distinct Int64
+
+// test_invalid_type_declarations_and_recovery: malformed type declarations; the declarations after them are parsed
+type Bounded<T: Trait> = distinct T
+type Effectful<effects E> = distinct Int64
+type Defaulted<T = Int64> = distinct T
+type Inline = distinct refined Int64
+type Using = distinct Int64 using value
+type DistinctWhere = distinct Int64 where true
+type Missing = refined Int64 where
+type Recovered<T> = refined T where true
+function after() -> Bool { return true }
+
+// test_callable_access_syntax: borrow and inout only on parameters
+record Bad { field: borrow Text }
+enum BadEnum { item(value: inout Text) }
+type BadAlias = distinct borrow Text
+record BadGeneric { field: Option<borrow Text> }
+capability Parent { function read() -> Int64 effects { pure } }
+capability Child from source: borrow capability Parent { function read() -> Int64 effects { pure } { return source.read() } }
+function bad(value: Text, callback: function() -> borrow Text effects { pure }) -> inout Text effects { pure } { value }

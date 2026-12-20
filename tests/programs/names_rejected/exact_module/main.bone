@@ -1,0 +1,7 @@
+module exact_module.main
+
+use exact_module.alpha.beta.Missing
+
+function call() -> Int64 effects { pure } {
+    return 1
+}

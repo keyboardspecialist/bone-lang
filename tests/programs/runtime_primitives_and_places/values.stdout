@@ -1,0 +1,25 @@
+arithmetic 20
+compare true
+short false
+choose 7 9
+nested 12
+computed 17
+local 17
+repeated 16
+replaced 2
+direct 2
+projected 2
+modified_call 9
+returned 7
+reuse 155
+generic true
+swapped 21
+project true
+update 12
+ordered 12
+tuple_identity 3 false
+partial 8
+transfer 1
+copied copy
+borrowed_identity borrowed
+apply_borrowed borrowed

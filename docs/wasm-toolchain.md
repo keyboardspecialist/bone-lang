@@ -1,6 +1,6 @@
 # Wasm toolchain
 
-The Wasm backend is optional. It needs one library through its C API:
+Every build needs one library through its C API:
 
 - **Wasmtime 49.0.1** runs modules: the seed and the compiler modules it
   bootstraps (`compiler/README.md`, stage 6), and the modules they build
@@ -27,15 +27,16 @@ directory, for example under `.deps/` (git-ignored); the root must contain
 ## Configuring
 
 ```sh
-cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-  -DBONE_ENABLE_WASM_BACKEND=ON \
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DBONE_WASMTIME_ROOT=/absolute/path/to/wasmtime-49.0.1
-cmake --build build-wasm
-ctest --test-dir build-wasm -LE slow -j 8   # a Wasm build has no slow tests
+cmake --build build
+ctest --test-dir build -j 8
 ```
 
 Rules enforced by `cmake/BoneWasmDependencies.cmake`:
 
+- The root must be given: configuring without `BONE_WASMTIME_ROOT` is an
+  error.
 - The root must be an absolute path. Headers and the library are looked up
   only under it, never on `PATH` or in system locations.
 - `wasmtime.h` must report 49.0.1.
@@ -43,10 +44,7 @@ Rules enforced by `cmake/BoneWasmDependencies.cmake`:
   (Wasmtime validates, instantiates and calls a module), so
   cross-compilation is not supported.
 
-Without `BONE_ENABLE_WASM_BACKEND=ON` the compiler builds without the
-library, and the Wasm commands report that the backend is disabled.
-
-With it, the build runs the bootstrap: `bone_bootstrap`, a `bone` without a
+The build runs the bootstrap: `bone_bootstrap`, a `bone` without a
 compiler module, runs `seed/compiler.wasm` on `compiler/` to build A, A
 builds B, `bone_serialize_compiler` writes Wasmtime's compilation of B, and
 `bone` embeds B and that compilation, so a build does not compile B again

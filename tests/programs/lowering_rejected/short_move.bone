@@ -1,0 +1,9 @@
+// A field moved on the right of && moves the local.
+module programs.lowering_rejected.short_move
+
+capability Token {}
+record Pair { left: capability Token, right: capability Token }
+function consume(value: capability Token) -> Bool { return true }
+function bad(flag: Bool, value: Pair) -> capability Token {
+let choice = flag && consume(value.left)
+return value.right }

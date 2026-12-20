@@ -1,0 +1,11 @@
+module programs.runtime_package_location
+
+use programs.runtime_package_location.rules.{nonnegative, ratio}
+
+// A runtime error in a file of a subdirectory is located in that file.
+@entry
+public function main(console: capability Console, divisor: Int64) -> Int64 effects { console.write<console> } {
+    if nonnegative(divisor) { console.write("nonnegative\n") }
+    console.write(to_text(ratio(10, divisor)) + "\n")
+    return 0
+}

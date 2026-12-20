@@ -1,0 +1,6 @@
+module programs.session_recursion_measures.measure_type
+
+function count(n: Int64) -> Int64 effects { pure } decreases { n > 0 } {
+    if n <= 0 { return 0 }
+    return count(n - 1)
+}

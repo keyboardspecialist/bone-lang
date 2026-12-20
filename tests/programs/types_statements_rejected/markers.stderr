@@ -1,0 +1,9 @@
+types_statements_rejected/markers.bone:37:14: error[BONE-TYPE-039]: the argument to inout parameter 'account' must be written 'inout'
+types_statements_rejected/markers.bone:44:24: error[BONE-TYPE-039]: the argument to inout parameter 'account' must be written 'inout'
+types_statements_rejected/markers.bone:51:21: error[BONE-TYPE-039]: the argument to inout parameter 'account' must be written 'inout'
+types_statements_rejected/markers.bone:58:5: error[BONE-TYPE-039]: the receiver of 'bump' is inout: write 'inout' before the call
+types_statements_rejected/markers.bone:66:12: error[BONE-TYPE-039]: the argument to inout parameter 1 must be written 'inout'
+types_statements_rejected/markers.bone:73:29: error[BONE-TYPE-039]: parameter 'amount' is not inout, so its argument is not written 'inout'
+types_statements_rejected/markers.bone:80:18: error[BONE-TYPE-039]: parameter 'account' is not inout, so its argument is not written 'inout'
+types_statements_rejected/markers.bone:87:13: error[BONE-TYPE-039]: the receiver of 'read' is not inout, so the call is not written 'inout'
+types_statements_rejected/markers.bone:94:31: error[BONE-TYPE-039]: a constructor has no inout parameters, so no argument is written 'inout'

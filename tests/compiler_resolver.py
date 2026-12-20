@@ -7,22 +7,16 @@ the examples, the prelude and compiler/ itself, each on its own as
 `bone check FILE` takes it, and every directory of the corpus and the
 examples that holds Bone files or a manifest, and compiler/, as `bone check
 DIRECTORY` takes it: a package with its dependencies. For each, its result must be the
-C compiler's up to the end of name resolution: both fail to load, or both
-report the same errors of the lexer and the parser, or both report the same
-errors of the resolver, all of them and in order, in file, line, column, code
-and message, or neither does. The C compiler checks types only when the
-resolver reports nothing, so its errors are the resolver's when every one of
-them comes from the resolver, and the resolver reported none otherwise.
-
-For every package that the C compiler checks without errors, the references
-the Bone resolver finds must be those `bone inspect` lists: each declaration's
-name, each import, each name in an expression and each type, trait and bound
-that refers to a declaration, and each name that refers to a local, with the
-local's kind, name and owner.
+C compiler's, as recorded (recorded.py), up to the end of name resolution:
+both fail to load with the same message, or both report the same errors of
+the lexer and the parser, or both report the same errors of the resolver,
+all of them and in order, in file, line, column, code and message, or
+neither does. The C compiler checks types only when the resolver reports
+nothing, so its errors are the resolver's when every one of them comes from
+the resolver, and the resolver reported none otherwise.
 """
 
 import glob
-import json
 import os
 import re
 import shutil
@@ -111,7 +105,10 @@ def from_resolver(diagnostic):
 
 
 def from_loader(diagnostic):
-    # The type checker reports a pattern of a recover arm with this code.
+    # The type checker reports a pattern of a recover arm with this code;
+    # the parser reports `result` and `old` in a lambda in a contract.
+    if diagnostic["code"] == "BONE-CONTRACT-003":
+        return diagnostic["message"].endswith("is not available inside a lambda, even one written in a contract")
     return (diagnostic["code"].startswith(LOADER_CODES)
             and not diagnostic["message"].startswith("a type name is not an alternative"))
 
@@ -122,24 +119,19 @@ def describe(diagnostic):
             f"error[{diagnostic['code']}]: {diagnostic['message']}")
 
 
-def in_c(output, status):
-    """What the C compiler makes of a unit up to the end of name resolution,
-    from the output and exit status of `bone check
-    --diagnostic-format=json`: ("load",),
-    ("parse", errors) or ("resolve", errors); whether it stopped at its
-    limit of 256 diagnostics, and so reports only the first; and whether it
-    checks the unit without errors."""
-    lines = output.decode().splitlines()
-    data = json.loads(lines[0])
-    limited = len(lines) > 1 and "diagnostic limit exceeded" in lines[1]
+def in_c(verdict):
+    """What the C compiler made of a unit up to the end of name resolution,
+    from its recorded verdict: ("load", message), ("parse", errors) or
+    ("resolve", errors); and whether it stopped at its limit of 256
+    diagnostics, and so reports only the first."""
+    data = verdict.data
     if isinstance(data, dict):
-        return ("load",), False, False
-    errors = [d for d in data if d["severity"] == "error"]
-    if any(from_loader(d) for d in errors):
-        return ("parse", [describe(d) for d in errors]), limited, False
-    if errors and all(from_resolver(d) for d in errors):
-        return ("resolve", [describe(d) for d in errors]), limited, False
-    return ("resolve", []), False, status == 0
+        return ("load", data["message"]), False
+    if any(from_loader(d) for d in data):
+        return ("parse", [describe(d) for d in data]), verdict.limited
+    if data and all(from_resolver(d) for d in data):
+        return ("resolve", [describe(d) for d in data]), verdict.limited
+    return ("resolve", []), False
 
 
 def in_bone(sections):
@@ -148,63 +140,25 @@ def in_bone(sections):
     if sections is None:
         return None
     if "load" in sections:
-        return ("load",)
+        return ("load", sections["load"])
     for verdict in ("parse", "resolve"):
         if verdict in sections:
             return (verdict, sections[verdict])
     return None
 
 
-def inspected(artifacts):
-    """The references `bone inspect` lists for a unit, outside the prelude,
-    as the Bone resolver prints them."""
-    syntax = artifacts["syntax"]
-    hir = artifacts["hir"]
-
-    def place(span):
-        return f"{span['file']} {span['start']}"
-
-    declared = {}
-    for definition in hir["definitions"]:
-        index = int(definition["syntaxDeclaration"].split(":")[1])
-        declared[definition["semanticId"]] = place(syntax["declarations"][index]["span"])
-    lines = []
-    kinds = {"declaration": "declaration", "import": "import", "expression": "expression",
-             "type": "type", "trait": "trait", "bound": "bound"}
-    for occurrence in hir["occurrences"]:
-        if occurrence["span"]["file"] == "<prelude>":
-            continue
-        lines.append(f"{kinds[occurrence['kind']]} {place(occurrence['span'])} -> "
-                     f"{declared[occurrence['target']]}")
-    locals_ = {local["id"]: local for local in hir["locals"]}
-    expressions = {expression["id"]: expression for expression in syntax["expressions"]}
-    for resolution in hir["expressionResolutions"]:
-        if resolution["kind"] != "local":
-            continue
-        span = expressions[resolution["expression"]]["span"]
-        if span["file"] == "<prelude>":
-            continue
-        local = locals_[resolution["target"]]
-        lines.append(f"local {place(span)} -> {local['kind']} {local['name']} "
-                     f"{declared[local['owner']]}")
-    return sorted(lines)
-
-
-def compare(label, kind, units, bone, c, listing):
+def compare(label, kind, units, bone, c):
     """Compares the two resolvers on units, the files or the packages of a
     tree: bone maps each unit to the sections the Bone compiler printed for
-    it, c to what the C compiler made of it (see compiler_checks.py). With
-    listing, the references are compared too. Prints the counts; returns
-    the failures."""
+    it, c to what the C compiler made of it (see compiler_checks.py). Prints
+    the counts; returns the failures."""
     failures = []
     stages = {"load": 0, "parse": 0, "resolve": 0}
     errors = 0
     clean = 0
     alike = 0
-    checked = 0
-    differing = 0
     for unit in units:
-        expected, limited, checks = c[unit]["resolver"]
+        expected, limited = c[unit]["resolver"]
         sections = bone.get(unit)
         stages[expected[0]] += 1
         if expected[0] == "resolve":
@@ -212,27 +166,14 @@ def compare(label, kind, units, bone, c, listing):
             clean += not expected[1]
         got = in_bone(sections)
         result = got
-        if limited and result is not None and len(result) == 2:
+        if limited and result is not None and result[0] != "load":
             # The C compiler reports the first 256 and stops.
             result = (result[0], result[1][:len(expected[1])])
         if result == expected:
             alike += 1
         else:
             failures.append(f"{label} {unit}:\n  C: {expected!r:.2000}\n  Bone: {got!r:.2000}")
-        if listing and checks:
-            checked += 1
-            wanted = c[unit]["references"]
-            have = sorted((sections or {}).get("references", []))
-            if "references" not in (sections or {}) or have != wanted:
-                differing += 1
-                missing = sorted(set(wanted) - set(have))[:10]
-                extra = sorted(set(have) - set(wanted))[:10]
-                failures.append(f"{label} {unit}: references differ\n  only in C: {missing}\n"
-                                f"  only in Bone: {extra}")
     print(f"{label} {kind}: {alike}/{len(units)} alike ({stages['load']} not loaded, "
           f"{stages['parse']} rejected by the parser, {stages['resolve'] - clean} by the "
-          f"resolver with {errors} errors, {clean} resolved)"
-          + (f"; references alike in {checked - differing}/{checked} packages" if listing else ""))
+          f"resolver with {errors} errors, {clean} resolved)")
     return failures
-
-

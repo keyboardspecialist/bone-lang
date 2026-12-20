@@ -1,0 +1,99 @@
+module programs.syntax_statements.accepted
+
+// test_region_and_modify_are_names: `region` and `modify` are ordinary names
+function region(modify: Int64) -> Int64 { let region = modify
+var modify_copy = region
+modify_copy += 1
+return modify_copy }
+
+// test_var_requires_initializer: a typed `var` with its initializer
+function f(flag: Bool) -> Int64 { var value: Int64 = if flag { 1 } else { 2 }
+value += 1
+return value }
+
+// test_mutable_statement_syntax: var, a named argument and assignment
+record Pair { left: Int64, right: Int64 }
+function named(value: Int64) -> Int64 { return value }
+function f() -> Int64 { var value = Pair { left = 1, right = 2 }
+let observed = named(value = value.left)
+value = Pair { left = observed, right = 3 }
+return value.right }
+
+// test_projected_mutation_frontend: the compound assignments
+function f() -> Int64 { var pending: Int64 = 0
+var value = 1
+value += 2
+value -= 3
+value *= 4
+value /= 5
+value %= 6
+value = 7
+return value }
+
+// test_loop_statement_syntax: while and loop with invariant and decreases clauses, break and continue
+function run(ready: Bool) -> () { while ready invariant { ready
+ready == true } decreases { 1 } { if ready { continue } else { break } }
+loop invariant { ready } { while ready { break }
+break } }
+
+// test_sequence_separators: statements, arms and effects separated
+function f() -> Int64 { let x = 1
+    return x }
+
+// statements, arms and effects separated
+function f() -> Int64 { return 1 }
+
+// statements, arms and effects separated
+function f(b: Bool) -> Bool { match b { true => false, false => true } }
+
+// statements, arms and effects separated
+function f(b: Bool) -> Bool { match b { true => false, false => true, } }
+
+// statements, arms and effects separated
+function f(b: Bool) -> Bool {
+    match b {
+        true => false
+        false => true
+    }
+}
+
+// statements, arms and effects separated
+enum E { a, b }
+function g() -> Int64 effects { fails<E> } { fail E.a }
+function f() -> Int64 { try g() recover { a => 1, b => 2 } }
+
+// statements, arms and effects separated
+function f() -> () effects { panic, diverge } { panic "x" }
+
+// statements, arms and effects separated
+function f() -> () effects {
+    panic
+    diverge
+} { panic "x" }
+
+// test_for_statement_syntax: for over a list, a map, a range, with a wildcard
+function f(xs: List<Int64>, m: Map<Text, Int64>, a: Int64, b: Int64) -> () {
+    for x in xs { }
+    for (k, v) in m { }
+    for i in a .. b { }
+    for _ in 0 .. length(xs) - 1 { break }
+}
+
+// test_iteration_words_are_names: `in`, `all`, `any`, `count` and `sum` are not reserved words
+function count(all: Int64, any: Int64) -> Int64 { return all + any }
+function sum(in: Int64) -> Int64 { return in }
+function f(xs: List<Int64>) -> Int64 {
+    var count = 0
+    var sum = count + 1
+    let in = sum
+    let all = [in, count]
+    let any = all[0]
+    for count in all { sum += count }
+    return sum + any + count(1, 2)
+}
+
+// `count(x)` without `in` is a call
+function f(x: Int64) -> () {
+    let a = count(x)
+    let b = sum
+}

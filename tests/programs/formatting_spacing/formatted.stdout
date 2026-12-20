@@ -1,0 +1,211 @@
+module data
+function f(xs: List<Int64>, m: Map<Text, Int64>, a: Int64, b: Int64) -> List<Int64> {
+    let one = xs[0]
+    let two = xs[a + 1]
+    let grid = [[a, b], [b, a]]
+    let cell = grid[0][1]
+    let stock = ["a": 1, "b": 2]
+    let none: Map<Text, Int64> = [:]
+    let empty: List<Int64> = []
+    let many = [
+        a,
+        b,
+    ]
+    let entries = [
+        "a": a,
+        "b": b,
+    ]
+    var total = 0
+    for x in [a, b] { total += x }
+    for i in a .. b { total += i }
+    for (k, v) in m { total += v }
+    for _ in 0 .. length(xs) - 1 { total += 1 }
+    let p = all x in xs { x > 0 } && any x in xs { x == 1 }
+    let c = count x in xs { x > 0 } + sum i in 0 .. length(xs) { xs[i] }
+    return [a, b]
+}
+record Pair<T, U> { value: Outer<Pair<T, U>> }
+function identity<T>(value: T) -> T effects { pure } { return value }
+capability Clock { function read() -> Int64 effects { clock.read<Self> } }
+capability Provider { function read() -> Int64 effects { pure } }
+function sample<T, effects E>(left: Int64, right: Int64, clock: capability Clock, provider: capability Provider, pair: Pair /* type */ <T, Pair<T, Int64> /* nested */ >) -> Bool effects { clock.read<clock> } {
+    let value = identity<Pair<T, Int64>>(pair)
+    let compared = left /* lhs */ < /* rhs */ right && right > left
+    return compared
+}
+function f(a: borrow Text, b: inout Text, c: function(borrow Text) -> () effects { pure }) -> () effects { pure } { () }
+function f() -> Int64 {
+    var pending: Int64 = 0
+    var value = 1
+    value += 2
+    value -= 3
+    value *= 4
+    value /= 5
+    value %= 6
+    return value }
+record Pair { left: Int64, right: Int64 }
+enum Choice { yes(value: Int64), no }
+function update(value: Option<Int64>, choice: Choice) -> Option<Int64> ensures { result == old(result) } {
+    var current = 0
+    current = try read(value) recover { _ => 0 }
+    let pair = Pair { left = current, right = 1 }
+    return match choice {
+        yes(item) => some(pair.left + item)
+        no => none()
+        _ => none()
+    }
+}
+test "boolean patterns" match true { true => true, false => false }
+function guard(ready: Bool) -> () {
+    panic "bad"
+    unreachable
+    require ready else { panic "required" }
+}
+enum E { a(n: Int64), b }
+function f(x: inout Int64, y: Int64) -> Int64 effects { fails<E>, fails<Int64> }
+requires { y > 0 }
+fails {
+    E.a(y) when y > 5
+    b
+    3 when y == 3
+    Int64
+}
+{
+    if y == 4 { fail E.b }
+    if y == 2 { fail 2 }
+    x += y
+    return x
+}
+function g(y: Int64) -> Int64 effects { fails<Int64> } {
+    var x = 0
+    let v = try f(x, y) recover {
+        a(n) => n
+        b => { return 0 }
+    }
+    return v + try f(x, y) recover { a(n) if n > 2 => 1, E => 2 }
+}
+function project(value: (Int64, Bool)) -> Int64 {
+    let pair = ((value.0, value.1), ())
+    return pair.0.0
+}
+function choose(value: Int64, ready: Bool) -> Int64 {
+    return match value {
+        some((left, Pair { first, second = some(inner) }, _)) if ready && left == inner => left
+        Pair { first = _, second } => second
+    }
+}
+function choose(value: Int64, word: Text) -> Int64 {
+    let found = word is "add" || value is -1
+    let first = [value][0] is 1
+    return match (value, word) {
+        (-1, "a") => 0,
+        (1_000, _) => 1,
+        some(-2) => 2
+        -3 => 3 - 1
+        -4 => 4
+    }
+}
+function f(p: (Int64, Int64)) -> Int64 {
+    return match p {
+        (0, _) | (_, 0) => 0,
+        (1, _)
+            | (_, 1) => 1,
+        (-3 .. 0, 2 .. -1) => 3
+        _ => 2
+    }
+}
+function pair(f: function(Int64) -> Int64 effects { pure }) -> (Int64, Int64) effects { pure } {
+    if (f(1) == 2) == true { return (1, 2) }
+    while (f(0)) == 0 { return (f(2), 2) }
+    require f(3) > 0 else { return (0, 0) }
+    return (f(4), 4)
+}
+function nothing() -> () effects { pure } { let unit = f(()) }
+enum E { a(n: Int64), b }
+record R { code: Int64 }
+function f(x: Int64, y: Int64) -> Int64 effects { fails<E>, fails<(Int64, Int64)>, fails<R> }
+fails {
+    b
+    E.a(0 - x) when x < 0
+    (x, y) when x > y
+    R { code = x } when x == 7
+    (E.b) when y == 0, a(_)
+}
+{
+    return x
+}
+function u(x: Int64) -> () effects { fails<E> } { return () }
+function g(x: Int64) -> Bool {
+    let first = try f(x, 1) recover {
+        whole: E => false
+        v: Int64 => v > 0
+        pair: (Int64, Int64) => true
+        _: R => false
+    }
+    let second = try u(x) recover { () => true, a(n) => n > 0, b => false }
+    let third = try u(x) recover {
+        nothing: () => true
+        other: E => false
+    }
+    return first && second && third
+}
+record Item { count: Int64 }
+function f(xs: List<Item>, ys: List<Int64>) -> Int64 {
+    let first = -ys[0]
+    let field = xs[0].count
+    let called = g(ys)[1]
+    ys
+    [1, 2]
+    let ok = all x in ys {
+        x > 0
+    }
+    return first + field
+}
+record Point { x: Int64, y: Int64 }
+function f(ys: Int64, y: Int64) -> (Int64, Int64) {
+    var x = g(ys)
+    let p = Point { x = 1, y = 2 }
+    x = y
+    {
+        x += 1
+    }
+    ys
+    (1, 2)
+}
+function f(a: inout Int64, b: Int64) -> () effects { pure } { a += b }
+function g() -> Int64 {
+    var x = 1
+    f(inout x, 2)
+    f(a = inout x, b = 3)
+    inout x.bump()
+    return try inout x.take(1)
+}
+function f(xs: List<Int64>) -> Int64 {
+    var total = 0
+    for i in 0 .. length(xs) {
+        total += xs[i]
+    }
+    return total + count x in xs { x > 0 }
+}
+function f(m: Map<Text, Int64>) -> Bool { return all (k, v) in m { v > 0 } || count (k, _) in m { all(k) } > 1 }
+function g(m: Map<Text, Int64>) -> Int64 {
+    for (k, v) in m { if v < 0 { panic("negative") } }
+    return sum (_, v) in m { v }
+}
+function f(xs: List<Int64>) -> Int64 {
+    var total = 0
+    for x in (xs) { total += x }
+    for i in (0) .. (2) { total += i }
+    for (k, v) in ([(1, 2)]) { total += v }
+    for y in in(xs) { total += y }
+    return total + sum x in (xs) { x }
+}
+record Pair<T, U> { value: Outer<Pair<T, U>> }
+function identity<T>(value: T) -> T effects { pure } { return value }
+capability Clock { function read() -> Int64 effects { clock.read<Self> } }
+capability Provider { function read() -> Int64 effects { pure } }
+function sample<T, effects E>(left: Int64, right: Int64, clock: capability Clock, provider: capability Provider, pair: Pair /* type */ <T, Pair<T, Int64> /* nested */ >) -> Bool effects { clock.read<clock> } {
+    let value = identity<Pair<T, Int64>>(pair)
+    let compared = left /* lhs */ < /* rhs */ right && right > left
+    return compared
+}

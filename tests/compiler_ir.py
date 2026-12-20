@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The IR the Bone compiler in compiler/ builds against the C compiler's.
 
 Both print the IR in the canonical text of `bone inspect --ir` (see
@@ -9,9 +10,25 @@ tables in. A record is a line at column 0 and the indented lines after it;
 the records of a unit are compared as a sorted list, since only their
 order may differ. `--ir` leaves out the prelude's records, which are the
 same for every unit; one unit is compared with `--ir-all`, which keeps them.
+
+    compiler_ir.py --bone build/bone --module build/bootstrap/b.wasm [--jobs N]
+
+compares the IR of every file and package of the corpus that the C
+compiler lowers. Unlike compiler_checks.py it runs the C compiler: the IR
+is not recorded (docs/design/retire-c-front-end.md, stage 1), and the
+comparison goes with `bone inspect --ir` in stage 6.
 """
 
+import argparse
+import os
 import subprocess
+import sys
+import time
+
+import bone_runs
+import compiler_checks
+
+PRELUDE_UNIT = "tests/programs/arith_add"
 
 
 def records(text):
@@ -82,3 +99,54 @@ def compare(label, kind, units, bone, c):
             alike += 1
     print(f"{label} {kind}: IR alike {alike}/{built}")
     return failures, {"built": built, "alike": alike}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bone", required=True)
+    parser.add_argument("--module", required=True, help="compiler/ built as a module")
+    bone_runs.add_jobs(parser)
+    options = parser.parse_args()
+    bone = os.path.abspath(options.bone)
+    program = bone_runs.Program(bone, os.path.abspath(options.module))
+    started = time.monotonic()
+    root = compiler_checks.ROOT
+    failures = []
+    built = alike = 0
+    running = 0.0
+    with bone_runs.pool(options.jobs) as pool:
+        kinds = [(kind, found, [pool.submit(compiler_checks.in_bone, program, root, "--ir", batch)
+                                for batch in bone_runs.batches(root, found)])
+                 for kind, found in compiler_checks.units(root)]
+        whole = (pool.submit(compiler_checks.in_bone, program, root, "--ir-all", [PRELUDE_UNIT]),
+                 pool.submit(in_c, bone, root, PRELUDE_UNIT, "--ir-all"))
+        checks = [{unit: pool.submit(in_c, bone, root, unit) for unit in found} for _, found, _ in kinds]
+        for (kind, found, runs), c_runs in zip(kinds, checks):
+            results = {}
+            for future in runs:
+                sections, elapsed = future.result()
+                running += elapsed
+                results.update(sections)
+            c = {unit: {"ir": future.result()} for unit, future in c_runs.items()}
+            more, counts = compare("corpus", kind, found, results, c)
+            failures += more
+            built += counts["built"]
+            alike += counts["alike"]
+        sections, elapsed = whole[0].result()
+        running += elapsed
+        expected = whole[1].result()
+    got = in_bone(sections.get(PRELUDE_UNIT))
+    if expected is None or got != expected:
+        failures.append(f"{PRELUDE_UNIT} with the prelude: "
+                        + ("the C compiler built no IR" if expected is None else
+                           "the Bone compiler built no IR" if got is None else first_difference(expected, got)))
+    print(f"total: alike {alike}/{built}, "
+          f"with the prelude {'alike' if expected is not None and got == expected else 'different'}")
+    print(f"{running:.2f} s in compiler runs, {time.monotonic() - started:.2f} s in all")
+    for failure in failures:
+        print(failure, file=sys.stderr)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

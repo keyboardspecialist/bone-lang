@@ -20,16 +20,18 @@ compile to WebAssembly with identical behavior.
 ## Build and test
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBONE_ENABLE_WERROR=ON
+scripts/fetch-wasm-deps.sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBONE_ENABLE_WERROR=ON \
+  -DBONE_WASMTIME_ROOT="$PWD/.deps/wasm/wasmtime-49.0.1"
 cmake --build build
-ctest --test-dir build -LE slow -j 8
+ctest --test-dir build -j 8
 ```
 
-The Wasm backend needs only Wasmtime (the build bootstraps the compiler in
-Bone from `seed/compiler.wasm`; update the seed with `scripts/update-seed.sh`,
-in a commit of its own); see
-[docs/wasm-toolchain.md](docs/wasm-toolchain.md). Run the whole fast suite in
-both the default and the Wasm-enabled build before committing.
+Every build needs Wasmtime, and nothing else (the build bootstraps the
+compiler in Bone from `seed/compiler.wasm`; update the seed with
+`scripts/update-seed.sh`, in a commit of its own); see
+[docs/wasm-toolchain.md](docs/wasm-toolchain.md). Run the whole suite before
+committing.
 
 ## Tests
 

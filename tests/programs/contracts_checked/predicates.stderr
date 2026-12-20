@@ -1,0 +1,24 @@
+contracts_checked/predicates.bone:11:31: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'n', which the contract binds; take old of the whole parameter, as in old(items)[index]
+contracts_checked/predicates.bone:14:55: error[BONE-CONTRACT-003]: old(...) is taken once, on entry, so it can read parameters but not 'i', which the contract binds; take old of the whole parameter, as in old(items)[index]
+contracts_checked/predicates.bone:22:53: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:41:5: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:42:5: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:47:12: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:48:25: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:52:36: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_checked/predicates.bone:53:37: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_checked/predicates.bone:53:58: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+contracts_checked/predicates.bone:65:12: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
+contracts_checked/predicates.bone:66:16: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
+contracts_checked/predicates.bone:66:31: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
+contracts_checked/predicates.bone:72:76: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:72:92: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:77:38: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:78:45: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:79:52: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+contracts_checked/predicates.bone:81:68: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:82:81: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:82:108: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:86:65: error[BONE-CONTRACT-006]: a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect
+contracts_checked/predicates.bone:88:1: error[BONE-CONTRACT-006]: a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect
+contracts_checked/predicates.bone:92:1: error[BONE-CONTRACT-006]: a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect

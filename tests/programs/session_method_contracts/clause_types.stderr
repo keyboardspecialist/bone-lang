@@ -1,0 +1,2 @@
+session_method_contracts/clause_types.bone:5:68: error[BONE-CONTRACT-001]: contract predicate must have type Bool
+session_method_contracts/clause_types.bone:9:67: error[BONE-CONTRACT-001]: contract predicate must have type Bool

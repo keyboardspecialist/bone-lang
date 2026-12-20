@@ -1,0 +1,45 @@
+module programs.syntax_patterns.rejected
+
+// test_recursive_pattern_syntax: unit, singleton, more than 16 and unseparated tuple patterns (four errors)
+test "unit" match true { () => 0, true => 1 }
+test "singleton" match true { (item,) => 0, false => 1 }
+test "large" match true { (a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q) => 0, true => 1 }
+test "separator" match true { (left right) => 0, false => 1 }
+function recovered() -> Int64 { return 1 }
+
+// test_destructuring_syntax: `var` binds a name, not a tuple pattern
+function f(p: (Int64, Int64)) -> () { var (a, b) = p }
+
+// `var` binds a name, not a record pattern
+function f(q: Point) -> () { var Point { x } = q }
+
+// a for header takes no record pattern
+function f(cells: List<Cell>) -> () {
+    for Cell { row } in cells { }
+}
+
+// test_alternative_syntax: `||` between patterns
+function f(c: Color) -> Int64 {
+    return match c { red || green => 0
+ _ => 1 }
+}
+
+// a range pattern bound that is not a literal
+function f(v: Int64, n: Int64) -> Int64 {
+    return match v { 0 .. n => 0
+ _ => 1 }
+}
+
+// no alternatives in a fails line
+function f(v: Int64) -> Int64 effects { fails<E> }
+fails {
+    a | b
+}
+{ return v }
+
+// no alternatives in a typed recover arm
+function f(v: Int64) -> Int64 {
+    return try g(v) recover {
+        e: Problem | other => 0
+    }
+}

@@ -1,0 +1,196 @@
+module types_accepted.basics
+
+record Pair {}
+
+function add(a: Int64, b: Int64) -> Int64 {
+    let sum = a + b
+    return sum
+}
+
+function choose(flag: Bool) -> Int64 {
+    return if flag { 1 } else { 2 }
+}
+
+function call() -> Int64 {
+    return add(1, 2)
+}
+
+function labeled(left: Int64, right: Bool) -> Int64 {
+    return left
+}
+
+function named_call() -> Int64 {
+    return labeled(left = 1, right = true)
+}
+
+function make() -> Pair {
+    return Pair {}
+}
+
+function first(value: Int64) -> Int64 effects { diverge } {
+    return second(value)
+}
+
+function second(value: Int64) -> Int64 effects { diverge } {
+    return if value == 0 { 0 } else { second(value - 1) }
+}
+
+function target() -> Int64 {
+    return 1
+}
+
+function indirect() -> Int64 {
+    let callable = target
+    return callable()
+}
+
+function unreachable_code() -> Int64 {
+    return 1
+    true
+}
+
+record Fields {
+    left: Int64,
+    ready: Bool,
+}
+
+function make_fields() -> Fields {
+    return Fields { ready = true, left = 1 }
+}
+
+function read_fields(pair: Fields) -> Int64 {
+    return pair.left
+}
+
+enum State {
+    idle,
+    running(speed: Int64),
+    failed(message: Text),
+    pair(left: Int64, ready: Bool),
+}
+
+function running() -> State {
+    return State.running(speed = 10)
+}
+
+function pair() -> State {
+    return State.pair(left = 10, ready = true)
+}
+
+function idle() -> State {
+    return State.idle
+}
+
+function code(state: State) -> Int64 {
+    return match state {
+        idle => 0
+        running(speed) => speed
+        failed(message) => 1
+        pair(left, ready) => left
+    }
+}
+
+function bool_code(value: Bool) -> Int64 {
+    return match value {
+        true => 1
+        false => 0
+    }
+}
+
+enum Empty {}
+
+function absurd(value: Empty) -> Int64 {
+    return match value {}
+}
+
+function after_loop() -> Int64 {
+    loop {
+        break
+    }
+    return 1
+}
+
+function after_while(flag: Bool) -> Int64 effects { diverge } {
+    while flag {
+        continue
+    }
+    return 2
+}
+
+function nested_loops() -> Int64 effects { diverge } {
+    loop {
+        loop {
+            break
+        }
+        continue
+    }
+}
+
+function break_condition() -> Int64 {
+    while { break } {}
+    return 4
+}
+
+function continue_condition() -> Int64 effects { diverge } {
+    while { continue } {}
+    return 5
+}
+
+function unreachable_path(flag: Bool) -> Int64 effects { diverge } {
+    loop {
+        loop {}
+        if flag { break } else { () }
+    }
+    return 3
+}
+
+function loop_specification(flag: Bool) -> () {
+    let outer = 1
+    while flag invariant { flag, outer == 1 } decreases { outer } {
+        if flag { break } else { continue }
+    }
+}
+
+function local_mutation() -> Int64 {
+    var pending: Int64 = 0
+    pending = 1
+    pending += 2
+    var value = pending
+    value *= 3
+    return value
+}
+
+function parameter_mutation(value: inout Int64) -> () {
+    value -= 1
+}
+
+function abort() -> Int64 {
+    panic "failed"
+}
+
+function impossible() -> Int64 {
+    unreachable
+}
+
+function guard(flag: Bool) -> Int64 {
+    require flag else { unreachable }
+    return 1
+}
+
+function because(because: Int64) -> Int64 {
+    let reason = because
+    return reason
+}
+
+function because_caller() -> Int64 {
+    return because(1)
+}
+
+function edition(edition: Int64) -> Int64 {
+    let next = edition + 1
+    return next
+}
+
+function use_edition() -> Int64 {
+    return edition(2027)
+}

@@ -1,0 +1,7 @@
+module programs.session_rejections.ownership_error
+
+capability Clock { function read() -> Int64 effects { pure } }
+function bad(clock: capability Clock) -> Int64 effects { pure } {
+  let alias = clock
+  return clock.read()
+}

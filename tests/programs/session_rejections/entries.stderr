@@ -1,0 +1,5 @@
+session_rejections/entries.bone:5:1: error[BONE-ENTRY-002]: a package may declare at most one @entry function
+session_rejections/entries.bone:6:1: error[BONE-ENTRY-001]: @entry requires a public nongeneric function with a body and an explicit closed effects clause
+session_rejections/entries.bone:6:1: error[BONE-ENTRY-002]: a package may declare at most one @entry function
+session_rejections/entries.bone:7:1: error[BONE-ENTRY-001]: @entry requires a public nongeneric function with a body and an explicit closed effects clause
+session_rejections/entries.bone:7:1: error[BONE-ENTRY-002]: a package may declare at most one @entry function

@@ -1,0 +1,9 @@
+names_rejected/main.bone:5:8: error[BONE-RESOLVE-001]: duplicate declaration in module
+names_rejected/main.bone:5:8: error[BONE-IDENTITY-003]: semantic declaration identity collides within the package
+names_rejected/main.bone:33:15: error[BONE-RESOLVE-005]: duplicate generic parameter name
+names_rejected/main.bone:8:12: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/main.bone:13:9: error[BONE-RESOLVE-003]: duplicate name in the same lexical scope
+names_rejected/main.bone:20:12: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/main.bone:30:12: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/main.bone:39:36: error[BONE-RESOLVE-003]: duplicate name in the same lexical scope
+names_rejected/main.bone:47:16: error[BONE-RESOLVE-002]: unresolved name

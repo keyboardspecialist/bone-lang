@@ -1,0 +1,4 @@
+module programs.session_rejections.annotations
+
+@entry("run") public function run() -> () effects { pure } { () }
+@entry @entry public function again() -> () effects { pure } { () }
