@@ -1,0 +1,13 @@
+module programs.runtime_data_and_dispatch.guard_moves
+
+// A guard that moves a value leaves nothing for its arm or the next one.
+capability Token {}
+record Box { value: capability Token }
+enum Hold { one }
+function consume(value: Box, result: Bool) -> Bool { return result }
+function true_path(value: Hold, box: Box) -> Bool {
+    return match value { one if consume(box, true) => consume(box, true), one => false }
+}
+function false_path(value: Hold, box: Box) -> Bool {
+    return match value { one if consume(box, false) => true, one => consume(box, true) }
+}

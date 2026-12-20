@@ -1,0 +1,196 @@
+module programs.runtime_primitives_and_places
+
+// Primitives and control.
+function arithmetic() -> Int64 { return (2 + 3) * 4 - 6 / 2 + 7 % 4 }
+function compare() -> Bool { return 2 < 3 && 4 >= 4 && !(1 == 2) }
+function short(flag: Bool) -> Bool { return flag && (1 / 0 == 0) }
+function choose(flag: Bool) -> Int64 { return if flag { 7 } else { 9 } }
+function nested() -> Int64 {
+    {
+        { return 12 }
+        0
+    }
+}
+function overflow() -> Int64 { return 9223372036854775807 + 1 }
+function sub_overflow() -> Int64 { return (-9223372036854775807 - 1) - 1 }
+function mul_overflow() -> Int64 { return 9223372036854775807 * 2 }
+function neg_overflow() -> Int64 { return -(-9223372036854775807 - 1) }
+function min_div() -> Int64 { return (-9223372036854775807 - 1) / -1 }
+function min_rem() -> Int64 { return (-9223372036854775807 - 1) % -1 }
+function zero() -> Int64 { return 1 / 0 }
+
+// Places and projections.
+record Box<T> { value: T }
+record Outer<T> { box: Box<T> }
+function make() -> Outer<Int64> { return Outer<Int64> { box = Box<Int64> { value = 17 } } }
+function computed() -> Int64 { return make().box.value }
+function local() -> Int64 {
+    let value = make()
+    return value.box.value
+}
+record Inner { value: Int64 }
+record CopyOuter { inner: Inner }
+function repeated() -> Int64 {
+    let value = CopyOuter { inner = Inner { value = 8 } }
+    let first = value.inner.value
+    return first + value.inner.value
+}
+
+// Assignment.
+function replaced() -> Int64 {
+    var value = 1
+    value = 2
+    return value
+}
+function failed() -> Int64 {
+    var value = 1
+    value = 2
+    value = 1 / 0
+    return value
+}
+
+// Compound assignment.
+record Pair { value: Int64 }
+function direct() -> Int64 {
+    var value: Int64 = 20
+    value += 5
+    value -= 3
+    value *= 2
+    value /= 4
+    value %= 9
+    return value
+}
+function projected() -> Int64 {
+    var pair = Pair { value = 7 }
+    pair.value *= 6
+    pair.value %= 10
+    return pair.value
+}
+function set(value: inout Int64) -> () { value = 9 }
+function modified_call() -> Int64 {
+    var value = 1
+    set(inout value)
+    return value
+}
+function returned() -> Int64 {
+    var value = 1
+    value += { return 7 }
+}
+function compound_overflow() -> Int64 {
+    var value = 9223372036854775807
+    value += 1
+    return value
+}
+function compound_zero() -> Int64 {
+    var value = 8
+    value /= 0
+    return value
+}
+
+// Value semantics.
+record Point { x: Int64 }
+function take(point: Point) -> Int64 { return point.x }
+function reuse() -> Int64 {
+    var point = Point { x = 1 }
+    let first = take(point)
+    point.x = 5
+    return first * 100 + take(point) * 10 + point.x
+}
+function same<T>(value: T) -> Bool {
+    let copy = value
+    return copy == value
+}
+function generic() -> Bool { return same(3) && same((1, true)) }
+function swap(left: inout Int64, right: inout Int64) -> () {
+    let saved = left
+    left = right
+    right = saved
+}
+function swapped() -> Int64 {
+    var pair = (1, 2)
+    swap(inout pair.0, inout pair.1)
+    return pair.0 * 10 + pair.1
+}
+
+// Tuples. A capability with an operation body stands for one a host passes.
+capability Token { function id() -> Int64 effects { pure } { return 1 } }
+function project(value: ((Int64, Bool), Text)) -> Bool { return value.0.1 }
+function update() -> Int64 {
+    var value = ((1, 2,), 3,)
+    value.0.1 = 7
+    value.0.0 += 4
+    return value.0.0 + value.0.1
+}
+function ordered() -> Int64 {
+    var state = 0
+    let value = ({
+        state = 1
+        state
+    }, {
+        state = state + 1
+        state
+    },)
+    return value.0 * 10 + value.1
+}
+function tuple_identity(value: (Int64, Bool)) -> (Int64, Bool) { return value }
+function partial(value: (capability Token, Int64)) -> Int64 {
+    let data = value.1
+    let moved = value.0
+    return data
+}
+
+// Copies, moves and borrows.
+function transfer(value: capability Token) -> capability Token
+authority { result derives_from value } { return value }
+function copied(value: Text) -> Text {
+    let first = value
+    return value
+}
+function borrowed_identity(value: borrow Text) -> Text { return value }
+function apply_borrowed(callback: function(borrow Text) -> Text effects { pure }, value: borrow Text) -> Text
+effects { pure } { return callback(value) }
+
+function bool_text(value: Bool) -> Text { return if value { "true" } else { "false" } }
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console> } {
+    if mode == 1 { return overflow() }
+    if mode == 2 { return sub_overflow() }
+    if mode == 3 { return mul_overflow() }
+    if mode == 4 { return neg_overflow() }
+    if mode == 5 { return min_div() }
+    if mode == 6 { return min_rem() }
+    if mode == 7 { return zero() }
+    if mode == 8 { return failed() }
+    if mode == 9 { return compound_overflow() }
+    if mode == 10 { return compound_zero() }
+    console.write("arithmetic " + to_text(arithmetic()) + "\n")
+    console.write("compare " + bool_text(compare()) + "\n")
+    console.write("short " + bool_text(short(false)) + "\n")
+    console.write("choose " + to_text(choose(true)) + " " + to_text(choose(false)) + "\n")
+    console.write("nested " + to_text(nested()) + "\n")
+    console.write("computed " + to_text(computed()) + "\n")
+    console.write("local " + to_text(local()) + "\n")
+    console.write("repeated " + to_text(repeated()) + "\n")
+    console.write("replaced " + to_text(replaced()) + "\n")
+    console.write("direct " + to_text(direct()) + "\n")
+    console.write("projected " + to_text(projected()) + "\n")
+    console.write("modified_call " + to_text(modified_call()) + "\n")
+    console.write("returned " + to_text(returned()) + "\n")
+    console.write("reuse " + to_text(reuse()) + "\n")
+    console.write("generic " + bool_text(generic()) + "\n")
+    console.write("swapped " + to_text(swapped()) + "\n")
+    console.write("project " + bool_text(project(((9, true), "text"))) + "\n")
+    console.write("update " + to_text(update()) + "\n")
+    console.write("ordered " + to_text(ordered()) + "\n")
+    let pair = tuple_identity((3, false))
+    console.write("tuple_identity " + to_text(pair.0) + " " + bool_text(pair.1) + "\n")
+    console.write("partial " + to_text(partial((Token {}, 8))) + "\n")
+    let token = transfer(Token {})
+    console.write("transfer " + to_text(token.id()) + "\n")
+    console.write("copied " + copied("copy") + "\n")
+    console.write("borrowed_identity " + borrowed_identity("borrowed") + "\n")
+    console.write("apply_borrowed " + apply_borrowed(borrowed_identity, "borrowed") + "\n")
+    return 0
+}

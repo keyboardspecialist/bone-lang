@@ -1,0 +1,188 @@
+module programs.runtime_data_and_dispatch
+
+// Records, enums, Option, failures, callbacks, generics and traits.
+record Pair { left: Int64, right: Int64 }
+enum Choice { yes(value: Int64), no }
+enum Duo { pair(left: Int64, right: Int64) }
+type Meter = distinct Int64
+trait Increment { function increment(self: Self) -> Int64 effects { pure } }
+implementation Increment for Int64 {
+    function increment(self: Self) -> Int64 effects { pure } { return self + 1 }
+}
+function pair() -> Int64 {
+    let value = Pair { right = 8, left = 3 }
+    return value.left + value.right
+}
+function choice(flag: Bool) -> Int64 {
+    return match if flag { Choice.yes(5) } else { Choice.no } { yes(value) => value, no => 0 }
+}
+function enum_pair() -> Int64 {
+    let value = Duo.pair(left = 3, right = 4)
+    return match value { pair(left, right) => left * 10 + right }
+}
+function unwrap(value: Option<Int64>) -> Option<Int64> {
+    return match value { some(item) => Option.some(item + 1), none => Option.none }
+}
+enum Failure { bad }
+enum Outcome<T, E> { ok(value: T), err(error: E) }
+function unwrap_outcome(value: Outcome<Int64, Failure>) -> Int64 effects { fails<Failure> } {
+    return match value { ok(item) => item + 1, err(error) => { fail error } }
+}
+function relay(value: Outcome<Int64, Failure>) -> Int64 effects { fails<Failure> } {
+    return try unwrap_outcome(value) + 100
+}
+function recovered(value: Outcome<Int64, Failure>) -> Int64 {
+    return try relay(value) recover { bad => 0 - 1 }
+}
+function sum(left: Int64, right: Int64) -> Int64 effects { fails<Failure> } { return left + right }
+// The failing call is an operand of the call the `try ... recover` covers, so
+// those arms do not apply to it.
+function operand(value: Outcome<Int64, Failure>) -> Int64 effects { fails<Failure> } {
+    return try sum(1, try unwrap_outcome(value)) recover { bad => 0 - 2 }
+}
+function structural() -> Bool {
+    return Pair { left = 1, right = 2 } == Pair { right = 2, left = 1 } && Option.some(1) != Option.none
+}
+function identity(value: Int64) -> Int64 { return value }
+function apply(callback: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64 {
+    return callback(value)
+}
+function callback() -> Int64 { return apply(identity, 11) }
+function generic<T>(value: T) -> T { return value }
+function generic_int() -> Int64 { return generic(17) }
+function bounded<T: Increment>(value: T) -> Int64 effects { pure } { return value.increment() }
+function trait_value(value: Int64) -> Int64 effects { pure } { return bounded(value) }
+function meter() -> Meter { return Meter(4) }
+
+// Each generic call passes on the implementations its type arguments name.
+trait Identify { function identify(self: Self) -> Int64 effects { pure } }
+implementation Identify for Int64 {
+    function identify(self: Self) -> Int64 effects { pure } { return 11 }
+}
+implementation Identify for Bool {
+    function identify(self: Self) -> Int64 effects { pure } { return 22 }
+}
+function second<T: Identify, U: Identify>(first: T, right: U) -> Int64 effects { pure } {
+    return right.identify()
+}
+function middle<A: Identify, B: Identify>(first: A, right: B) -> Int64 effects { pure } {
+    return second(first, right)
+}
+function outer<X: Identify, Y: Identify>(first: X, right: Y) -> Int64 effects { pure } {
+    return middle(first, right)
+}
+function bool_callback(value: Bool) -> Int64 effects { pure } { return 100 }
+function callback_second<T: Identify, U: Identify>(first: T, right: U, callback: function(U) -> Int64 effects { pure }) -> Int64
+effects { pure } { return first.identify() + callback(right) }
+function callback_middle<A: Identify, B: Identify>(first: A, right: B, callback: function(B) -> Int64 effects { pure }) -> Int64
+effects { pure } { return callback_second(first, right, callback) }
+function direct() -> Int64 effects { pure } { return second(1, true) }
+function forwarded() -> Int64 effects { pure } { return outer(1, true) }
+function callback_forwarded() -> Int64 effects { pure } { return callback_middle(1, true, bool_callback) }
+
+// Nested patterns with guards.
+record Packet<T> { ignored: Bool, data: (T, Bool) }
+enum Envelope<T> { wrapped(packet: Packet<T>), empty }
+function choose(gate: Bool, payload: Bool) -> Int64 {
+    let value = Envelope<Int64>.wrapped(Packet<Int64> { data = (7, payload), ignored = false })
+    return match value {
+        wrapped(Packet { data = (number, true) }) if gate => number,
+        wrapped(Packet { ignored = ignored, data = (number, true) }) => number + 10,
+        _ => 0,
+    }
+}
+function guard_error() -> Int64 {
+    let value = Envelope<Int64>.wrapped(Packet<Int64> { ignored = false, data = (7, true) })
+    return match value { wrapped(Packet { data = (number, true) }) if 1 / 0 == 0 => number, _ => 0 }
+}
+
+// A bound operation chosen by `if` or `match` runs on the receiver it was
+// taken from. Two capabilities that implement the interface stand for two
+// roots a host passes.
+capability Clock { function offset(delta: Int64) -> Int64 effects { pure } }
+capability FirstClock: Clock { function offset(delta: Int64) -> Int64 effects { pure } { return 41 } }
+capability SecondClock: Clock { function offset(delta: Int64) -> Int64 effects { pure } { return 77 } }
+function invoke(callback: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64
+effects { pure } { return callback(value) }
+function direct_if(flag: Bool, first: capability Clock, second: capability Clock) -> Int64
+effects { pure } { return (if flag { first.offset } else { second.offset })(1) }
+function direct_match(flag: Bool, first: capability Clock, second: capability Clock) -> Int64
+effects { pure } {
+    let operation = match flag { true => first.offset, false => second.offset }
+    return operation(1)
+}
+function callback_if(flag: Bool, first: capability Clock, second: capability Clock) -> Int64
+effects { pure } { return invoke(if flag { first.offset } else { second.offset }, 1) }
+function callback_match(flag: Bool, first: capability Clock, second: capability Clock) -> Int64
+effects { pure } { return invoke(match flag { true => first.offset, false => second.offset }, 1) }
+
+// Operations through a bound operation value and through a wrapper.
+capability Read {
+    function read() -> Int64 effects { service.read<Self> }
+    ensures { result == 41 }
+}
+capability FixedRead: Read { function read() -> Int64 effects { pure } { return 41 } }
+capability Wrapped from private_source: capability Read {
+    function read() -> Int64 effects { service.read<Self> } { return private_source.read() }
+}
+function invoke_read(source: capability Read) -> Int64 effects { service.read<source> }
+ensures { result == result } {
+    let operation = source.read
+    return operation()
+}
+function invoke_wrapped(source: capability Read) -> Int64 effects { service.read<source> } {
+    let wrapper = Wrapped { private_source = source }
+    return wrapper.read()
+}
+function invoke_wrapped_value(value: capability Wrapped) -> Int64 effects { service.read<value> } {
+    return value.read()
+}
+
+function line(console: borrow capability Console, name: Text, value: Int64) -> ()
+effects { console.write<console> } {
+    console.write(name + " " + to_text(value) + "\n")
+}
+
+function option_text(value: Option<Int64>) -> Text {
+    return match value { some(item) => "some(" + to_text(item) + ")", none => "none" }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> Int64
+effects { console.write<console>, fails<Failure> } {
+    let ok = Outcome<Int64, Failure>.ok(3)
+    let err = Outcome<Int64, Failure>.err(Failure.bad)
+    if mode == 1 { return try unwrap_outcome(err) }
+    if mode == 2 { return try relay(err) }
+    if mode == 3 { return try operand(err) }
+    if mode == 4 { return guard_error() }
+    line(console, "pair", pair())
+    line(console, "callback", callback())
+    line(console, "generic_int", generic_int())
+    line(console, "choice", choice(true))
+    line(console, "enum_pair", enum_pair())
+    console.write("unwrap " + option_text(unwrap(Option.some(6))) + " " + option_text(unwrap(Option.none)) + "\n")
+    line(console, "unwrap_outcome", try unwrap_outcome(ok))
+    line(console, "relay", try relay(ok))
+    line(console, "recovered", recovered(ok))
+    line(console, "operand", try operand(ok))
+    line(console, "recovered_error", recovered(err))
+    console.write("structural " + (if structural() { "true" } else { "false" }) + "\n")
+    line(console, "trait_value", trait_value(9))
+    line(console, "meter", meter().value)
+    line(console, "direct", direct())
+    line(console, "forwarded", forwarded())
+    line(console, "callback_forwarded", callback_forwarded())
+    line(console, "choose_gate", choose(true, true))
+    line(console, "choose_no_gate", choose(false, true))
+    line(console, "choose_no_match", choose(false, false))
+    line(console, "direct_if", direct_if(false, FirstClock {}, SecondClock {}))
+    line(console, "direct_match", direct_match(false, FirstClock {}, SecondClock {}))
+    line(console, "callback_if", callback_if(false, FirstClock {}, SecondClock {}))
+    line(console, "callback_match", callback_match(false, FirstClock {}, SecondClock {}))
+    line(console, "direct_if_first", direct_if(true, FirstClock {}, SecondClock {}))
+    line(console, "invoke_read", invoke_read(FixedRead {}))
+    line(console, "invoke_wrapped", invoke_wrapped(FixedRead {}))
+    line(console, "invoke_wrapped_value", invoke_wrapped_value(Wrapped { private_source = FixedRead {} }))
+    return 0
+}
