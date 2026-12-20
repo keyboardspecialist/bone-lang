@@ -1,8 +1,8 @@
 # Design: internal authority
 
-Status: draft, 2026-12-19. Builds on four decisions the owner took on
-2026-12-19 (A to D below); everything else is an open question in section 11,
-each with a recommendation. Boundaries (section 6) are built next; the rest
+Status: decided by the owner on 2026-12-19: decisions A to D below, and every
+recommendation in section 11, including the rule that a capability is built
+and copied only in the module that declares it. Boundaries (section 6) are built next; the rest
 waits for the back end's bootstrap (ROADMAP, "After v0.1").
 
 The aim is the project's thesis: a reviewer reads signatures and the manifest,
@@ -469,7 +469,12 @@ front ends (C and `compiler/`) and both back ends, with corpus programs.
    rules.
 7. **`bone contracts --authority`** and the rewritten guarantees (8, 9).
 
-## 11. Open questions
+## 11. Questions decided on 2026-12-19
+
+The owner accepted every recommendation below on 2026-12-19, and with them
+the breaking change of question 5: programs that build a wrapper outside its
+declaring module, such as the specification's `restrict` example, move that
+construction into a function of the declaring module.
 
 1. **Per-place allow-list** (`module ui.* holds only Console`) besides
    `confine` and `deny`? *Recommend* not yet; add it if manifests want it.
