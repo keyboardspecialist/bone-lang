@@ -1,0 +1,18 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "human",
+      "command": "test",
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "json",
+      "command": "test",
+      "json": true,
+      "status": 1,
+      "stderr": ""
+    }
+  ]
+}

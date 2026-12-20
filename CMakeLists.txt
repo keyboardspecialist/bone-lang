@@ -508,11 +508,17 @@ if(BUILD_TESTING)
         set_tests_properties(compiler_front_end compiler_checks PROPERTIES
             FIXTURES_REQUIRED compiler_module)
         # Its back end against the C back end on the program corpus: each
-        # program built once by each, the modules' runs compared.
+        # program built once by each, the modules' runs compared. With Node,
+        # the programs of `test` runs are also built as modules of tests,
+        # whose statuses and explanations are compared with `bone test`.
+        set(BONE_BUILDER_NODE)
+        if(BONE_NODE_EXECUTABLE)
+            set(BONE_BUILDER_NODE --node ${BONE_NODE_EXECUTABLE})
+        endif()
         bone_add_test(programs_builder LABELS cli wasm
             COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
                 --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS}
-                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm ${BONE_BUILDER_NODE})
         set_tests_properties(programs_builder PROPERTIES
             FIXTURES_REQUIRED compiler_module PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
         # The examples with large inputs, built by its back end.
