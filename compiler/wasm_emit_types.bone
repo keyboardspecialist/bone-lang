@@ -1482,7 +1482,7 @@ function define_refinements_check(ir: Ir, e: inout Emitter, ty: Int64, target: I
             if length(parts) != 0 { check_part(ir, inout e, inout c, parts[0], local_code(checked())) }
             if checked_refined(ir, e, ty) {
                 local_get(inout c, checked())
-                call(inout c, refinement_function(ir, inout e, definition))
+                call(inout c, refinement_function(ir, inout e, definition, []))
                 i64_const(inout c, 0)
                 i64_ne(inout c)
                 if_(inout c, empty())

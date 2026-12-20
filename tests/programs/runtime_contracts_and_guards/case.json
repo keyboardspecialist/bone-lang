@@ -156,11 +156,41 @@
     },
     {
       "name": "generic_refined",
-      "interpreter_only": true,
       "program": "generic_refined.bone",
       "status": 0,
       "stdout": "identity 3\n",
       "stderr": ""
+    },
+    {
+      "name": "generic_refined_fails_holds",
+      "program": "generic_refined_fails.bone",
+      "args": ["2"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "generic_refined_fails_second_instance",
+      "program": "generic_refined_fails.bone",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "numbers 3\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/generic_refined_fails.bone:10:39: unhandled failure: Problem.too_long(4)\n"
+    },
+    {
+      "name": "generic_refined_fails_empty",
+      "program": "generic_refined_fails.bone",
+      "args": ["0"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/generic_refined_fails.bone:10:39: unhandled failure: Problem.empty\n"
+    },
+    {
+      "name": "generic_refined_fails_first_instance",
+      "program": "generic_refined_fails.bone",
+      "args": ["4"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/generic_refined_fails.bone:10:39: unhandled failure: Problem.too_long(4)\n"
     }
   ]
 }

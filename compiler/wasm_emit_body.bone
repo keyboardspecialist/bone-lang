@@ -1030,19 +1030,21 @@ function refinement_obligations(ir: Ir, definition: Int64) -> List<Int64> effect
 /// a refined one first checks the type's predicate on it, which is held
 /// meanwhile: a line that does not hold is a failure at that line, unless
 /// the value is made under `try` (tried) and the line names an error, which
-/// is then raised (raise_refined_failure).
+/// is then raised (raise_refined_failure). The predicate and the errors are
+/// those of the instance x constructs, for its concrete type arguments.
 function refined_value(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, x: IrExpr, tried: Bool) -> () effects { pure } {
     let declared = ir.definitions[definition]
     if declared.kind != DefinitionKind.refined_ { return }
+    var arguments: List<Int64> = []
     if length(declared.generics) != 0 {
-        not_supported(inout e, inout b, x.span, "a generic refined type")
-        return
+        let constructed = concrete_type(ir, inout e, b, x.ty, x.span)
+        if e.types[constructed] is nominal(_, given) { arguments = given }
     }
     let held = expression_counted(ir, inout e, b, x)
     let value = if held { hold(inout b) } else { stash(inout b) }
     let found = new_local(inout b)
     read_local(inout b, value)
-    call(inout b.code, refinement_function(ir, inout e, definition))
+    call(inout b.code, refinement_function(ir, inout e, definition, arguments))
     write_local(inout b, found)
     let lines = refinement_obligations(ir, definition)
     for at in 0 .. length(lines) {
@@ -1053,7 +1055,7 @@ function refined_value(ir: Ir, e: inout Emitter, b: inout Body, definition: Int6
         let _ = open(inout b, 0x04, empty())
         let line = ir.obligations[lines[at]]
         if tried && line.error is some(_) {
-            raise_refined_failure(ir, inout e, inout b, definition, value, at + 1, x.span)
+            raise_refined_failure(ir, inout e, inout b, definition, arguments, value, at + 1, x.span)
         } else {
             fail_here(ir, inout e, inout b, code_refinement_violation(), predicate.span, "refined type predicate was not satisfied")
         }
@@ -2169,6 +2171,10 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         if callable.kind == CallableKind.method && ir.definitions[callable.owner].kind == DefinitionKind.implementation_ {
             env.self_type = concrete(ir, inout e, no_env(), ir.definitions[callable.owner].target, callable.span)
         }
+    } else {
+        // A refinement unit's callable is the refined type, whose generics
+        // the instance's arguments bind.
+        env = Env { generics = ir.definitions[unit.callable].generics, arguments = unit.arguments, self_type = -1 }
     }
     var b = Body {
         code = code(),
