@@ -33,9 +33,9 @@ order of work.
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
 | Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host from the module's description, passed through the `bone:argument` import; refined values checked by the module itself, in the interpreter's order) |
 | Directories: `ReadDirectory`, `Directory`, `--dir=NAME=PATH`, `FileError` raised by the host, `subdirectory` and `read_only` minted by the host | yes | yes (the same C host code through `ReadDirectory.*` and `Directory.*` imports returning outcome objects; `host/bone.mjs` serves Node paths and `Map`s) |
-| Authored tests; a false test names its first false conjunct and the operands of a false comparison | `bone test` | `bone test --wasm` (the report comes from evaluating the test again in the interpreter) |
+| Authored tests; a false test names its first false conjunct and the operands of a false comparison | `bone test` | `bone test --wasm` (the module of tests reports it in `bone_test_explanation`) |
 | Build artifact | none | `bone build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
-| Optimization | none | `-O` on `bone build`, `bone run --wasm` and `bone test --wasm` runs Binaryen's optimizer; same behavior |
+| Optimization | none | none yet: `-O` is refused (the back end in Bone has no optimizer) |
 
 Not implemented, and left out of the data layer
 ([data-layer.md](data-layer.md), "Not in this step"):

@@ -31,13 +31,10 @@ built in both back ends with programs in `tests/programs`.
    every corpus file (`tests/compiler_front_end.py`). Every check the C
    front end reports is ported, and the IR is built in Bone; both agree with
    C on the whole corpus (stages in `compiler/README.md`).
-3. **A back end in Bone** that writes Wasm directly, without Binaryen
-   ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md)).
-   Stages 1 to 5 are done: every corpus case agrees with the C back end, and
-   the compiler builds itself to a fixed point as fast as C without `-O`
-   (`compiler/README.md`). Next the bootstrap from a committed seed
-   `compiler.wasm`. The C back end is frozen and is deleted with the first
-   seed; the C front end and the interpreter follow (design, section 10,
+3. **A back end in Bone** ([docs/design/bone-wasm-backend.md](docs/design/bone-wasm-backend.md)):
+   bootstrapped from `seed/compiler.wasm`, embedded in `bone`; the C back end
+   and Binaryen are gone. Next: the C front end and the interpreter go,
+   with `check`, `fmt` and `inspect` on the embedded compiler (section 10,
    item 6).
 4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
    `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
@@ -86,8 +83,6 @@ address that). Open:
 - The interpreter still moves values the checker marked as moves (`local_use`
   and its validator); under value semantics both can go.
 - `bone run` accepts at most 256 arguments.
-- No Linux Wasm CI job (Binaryen's Linux release ships only a C++ static
-  library).
 
 ## After v0.1
 
@@ -97,8 +92,9 @@ address that). Open:
   lambdas. Built after the bootstrap; boundaries are in.
 - Hot reload: the host swaps in a new module between entry calls, refused
   when `bone diff` shows a contract broken; handing state over mid-run later.
-- A mid-level IR of our own, when we want what Binaryen cannot do on linear
-  memory (unboxing, eliding copies, removing redundant checks).
+- An optimizer (`-O`), when the language is feature complete: an IR of our
+  own for unboxing, eliding copies and removing redundant checks, or
+  Binaryen on the back end's output.
 - A native back end; LLVM ruled out.
 - Solver-backed proofs, ghost state, units, concurrency, protocols, FFI and
   the rest of the specification's chapter "Later" and Appendix B.

@@ -1,7 +1,7 @@
 # Data layer
 
 **Status: implemented**, in the interpreter and the WebAssembly back end
-(`bone run`, `bone run --wasm`, `bone run --wasm -O` give the same output on the
+(`bone run` and `bone run --wasm` give the same output on the
 whole program corpus). The design below was agreed with the owner before
 implementation; paragraphs marked *Settled* record the rules the
 implementation fixed where the design was silent, or the detail in which it

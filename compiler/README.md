@@ -468,8 +468,8 @@ tags are numbered by this back end's type table; the function table is
 written only when it has entries; and C writes a module of tests without a
 `bone` section, where this one carries the description without an entry.
 
-`tests/programs/run.py --builder` (CTest `programs_builder`, in a Wasm
-build) builds each program of the corpus once with the compiler module
+Until stage 6, `tests/programs/run.py --builder` (CTest `programs_builder`,
+in a Wasm build) built each program of the corpus once with the compiler module
 (about 66 programs to a launch, the launches in parallel) and once with
 `bone build`, then compares: the `bone` sections byte for byte apart from
 the frame size, and every `run` run of the program on both modules (exit
@@ -500,7 +500,8 @@ run takes about 50 s with 8 workers on a loaded machine.
 
 Stage 5 measures this package built by itself against the module the C back
 end builds, before the C back end is deleted
-(`scripts/measure-self-build.py`, which builds each stage once). Stage 1 is
+(`scripts/measure-self-build.py`, which built each stage once; deleted with
+the C back end at stage 6). Stage 1 is
 the package built by `bone build`, with `-O` (2.42 MB) and without
 (2.80 MB); stage 2 is the package built by running stage 1 with `--build
 compiler` (2.78 MB); stage 3 is the package built by running stage 2. Stage
@@ -575,13 +576,49 @@ slower than stage 1 `-O`, builds a typical program twice as fast, and needs
 less than half the memory. Building stage 1 `-O` itself takes Binaryen 29 s
 and 100 s of processor time, against 0.53 s without.
 
-In a Wasm build the CTest fixture `compiler_module` builds this package once
-with `bone build -O` into the build directory, and `compiler_front_end` and
-`compiler_checks` and `programs_builder` run that module, about 250 units to a run, with the runs,
-`bone check` and `bone inspect` in parallel. One `--types` run serves both
-the resolver's and the type checker's comparison, since it prints the
-resolver's verdict first. Without the Wasm backend they run the package in
-the interpreter and are labeled `slow`.
+Stage 6 is the bootstrap (design, sections 7 to 9). `seed/compiler.wasm`
+is a module of this package, committed with `seed/source.sha256`, the
+digest of the sources it was built from (`scripts/source-digest.sh`: this
+package's `.bone` files and `bone.package` and `src/prelude.bone`). The
+first seed was stage 2 above. A Wasm build makes `bone_bootstrap`, a `bone`
+without a compiler module, which runs the seed with `--build compiler` to
+build A; A builds B; `bone_serialize_compiler` writes Wasmtime's
+compilation of B; and `bone` embeds both, compiling B only when the engine
+refuses that compilation. `bone build`, `bone run --wasm` and `bone test
+--wasm` check the program with the C front end, which reports the
+diagnostics, then run B on the C host: the sources from the working
+directory (or from as far up as the path leads with `..`, or from `/`,
+which `--prefix=../` or `--prefix=/` names in the module so files keep the
+names the path gives them), the prelude and the output from in-memory
+roots. `bone test --wasm` reports the explanation the module of tests
+leaves in `bone_test_explanation`. The C back end, Binaryen and `-O` are
+gone. `scripts/update-seed.sh` updates the seed: the current seed builds A,
+A builds B, B builds C, B must equal C, and B becomes the seed, in a commit
+of its own.
+
+The checks: `bootstrap_fixed_point` (`bone build compiler`, which is B
+building C, and B = C, 5 s) and `bootstrap_seed` (A = seed when the digest
+matches, skipped otherwise) are in the fast suite of a Wasm build. The
+corpus runs with B: `programs_wasm` builds each program once with `bone
+build` and checks every run, `test` runs with `bone test --wasm` included,
+against the interpreter and the expected outputs (544 of 544 cases, 33 s
+with 6 workers). `programs_js_host`, `lexer_example` and `json_example` run
+modules B builds. `compiler_front_end` and `compiler_checks` run B, about
+250 units to a run, with the runs, `bone check` and `bone inspect` in
+parallel; one `--types` run serves both the resolver's and the type
+checker's comparison, since it prints the resolver's verdict first. Without
+the Wasm backend they run the package in the interpreter and are labeled
+`slow`.
+
+The seed is 2.79 MB (1.06 MB under gzip -9); Wasmtime's compilation of B is
+5.8 MB, and `bone` (Release) 9.7 MB. A Debug Wasm build from scratch takes
+13 s with 6 jobs, of which A and B take about 5 s each, against 2.3 s
+before stage 6 (which then built the `compiler_module` fixture, 34 s with
+Binaryen's `-O`, when the tests ran). With a Release build on macOS x86-64,
+median of five, `bone build` takes 0.03 s and 24 MB for
+`tests/programs/text_to_int` (stage 5 predicted 0.04 s; running stage 2 took
+0.44 s and 216 MB), 2.7 s for `examples/lexer` (3.96 s) and 3.6 s for
+`compiler/` (5.05 s).
 
 ## Notes on writing it in Bone
 

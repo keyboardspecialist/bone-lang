@@ -1,7 +1,9 @@
 # Design: a WebAssembly back end in Bone, and the bootstrap
 
-Status: decided by the owner on 2026-12-16, including section 10. No compiler
-code depends on it yet. ROADMAP, "Now: self-hosting", step 3.
+Status: decided by the owner on 2026-12-16, including section 10. Stages 1 to
+6 are done (section 9): `bone` embeds B, which the committed seed bootstraps,
+and the C back end and Binaryen are deleted; stage 7 is next. ROADMAP, "Now:
+self-hosting", step 3.
 
 ## 1. Decisions
 
@@ -258,11 +260,13 @@ for byte. Bone gives the determinism this needs: no clock, no randomness,
 maps in insertion order, directory entries ordered by name. Stage 2 becomes
 the first seed: `seed/compiler.wasm`, with `seed/source.sha256`, the digest
 of the sources it was built from (`compiler/` and `src/prelude.bone`, files
-sorted by path).
+sorted by path; of `compiler/` the files the compiler reads, its `.bone`
+files and `bone.package`, so that editing its README leaves the digest;
+`scripts/source-digest.sh`).
 
 **Every build** (CMake, Wasmtime only): a `bone` without a compiler module
-runs the seed on the current sources to build **A**; A builds **B**, which
-`bone` embeds (section 8). B's behavior comes from the current sources and
+(`bone_bootstrap`) runs the seed on the current sources to build **A**; A
+builds **B**, which `bone` embeds (section 8). B's behavior comes from the current sources and
 its code from the current back end, so a back-end change ships without a
 seed update.
 
@@ -307,7 +311,11 @@ in-memory read-only root (the C host gains in-memory roots, as
 0.33 s (measured, 16 cores), so the build also embeds Wasmtime's serialized
 compilation of B (`wasmtime_module_serialize`; deserializing took 1 ms) and
 compiles B only when the engine refuses that. `bone run --wasm` and `bone
-test --wasm` build in memory the same way.
+test --wasm` build in memory the same way. As built at stage 6: the C front end
+checks the program and reports its diagnostics first; the root granted as
+the package is the working directory, or as far up as the path leads with
+`..`, or `/` for an absolute path, and `--prefix` makes the module name the
+files as the path does; the output directory is in memory too.
 
 **`bone test`.** The module of tests (one export per test, as today) explains
 its own false tests. Each test's top-level conjuncts are evaluated into
@@ -339,7 +347,9 @@ records how many cases agree and the build time.
    measured before the C back end is deleted.
 6. **Bootstrap:** stages 1 to 3, the seed and its checks, the Linux Wasm job,
    `bone build` on the embedded module, the front-end comparisons on B; the
-   C back end and Binaryen are deleted in the commit that adds the seed.
+   C back end and Binaryen are deleted in the commit right after the one
+   that adds the seed, which holds only the two seed files (section 7).
+   Done: see "Stage 6" in `compiler/README.md`.
 7. **The C front end and the interpreter** are deleted; `check`, `fmt` and
    `inspect` run on the embedded compiler (section 10, item 6).
 
@@ -351,7 +361,9 @@ Each decided by the owner on 2026-12-16:
    end emits an IR an optimizer can work on, which serves every later target
    for free, or it hands its output to Binaryen. Until then the Bone compiler
    refuses `-O`, and the specification's sentence that `-O` runs Binaryen's
-   optimizer describes only the C back end.
+   optimizer describes only the C back end. Since the bootstrap that
+   sentence is gone and `-O` is a usage error (exit status 2) of `bone
+   build`, `bone run` and `bone test`.
 2. **Wasm GC: no.** Reference counting, in-place update by count, one 64-bit
    slot per value and host-placed values stand.
 3. **Memory limit:** the default maximum rises to 4 GiB.
@@ -364,7 +376,7 @@ Each decided by the owner on 2026-12-16:
    kept up only goes stale, so it is deleted rather than kept as a
    benchmark. The C back end is frozen now: no new features, fixes only
    where it is wrong as the reference for stage 4. It is deleted in the
-   commit that adds the first seed, with Binaryen; this gives up diverse
+   commit right after the one that adds the first seed, with Binaryen; this gives up diverse
    double compiling, and `-O` until the optimizer. The C front end and the
    interpreter follow right after the bootstrap, with `check`, `fmt` and
    `inspect` running on the embedded compiler; what only the interpreter

@@ -26,10 +26,9 @@ with the WebAssembly back end):
 ```sh
 bone run examples/ledger -- alice 1250 bob -300 alice 400 carol 99
 bone run --wasm examples/ledger -- alice 1250 bob -300 alice 400 carol 99
-bone run --wasm -O examples/ledger -- alice 1250 bob -300 alice 400 carol 99
 ```
 
-All three print the same report and exit with status 0:
+Both print the same report and exit with status 0:
 
 ```text
 alice  16.50
