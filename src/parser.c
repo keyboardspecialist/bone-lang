@@ -5111,12 +5111,6 @@ bool bone_parse_resumes_at(const BoneSource *source, const BoneTokens *tokens, s
     return false;
 }
 
-static int bone_parse_error_order(const BoneDiagnostic *left, const BoneDiagnostic *right) {
-    if (left->span.start != right->span.start) return left->span.start < right->span.start ? -1 : 1;
-    int code = strcmp(left->code, right->code);
-    return code != 0 ? code : strcmp(left->message, right->message);
-}
-
 void bone_parse_first_error_per_region(
     const BoneSource *source,
     const BoneTokens *tokens,
@@ -5125,7 +5119,10 @@ void bone_parse_first_error_per_region(
 ) {
     if (diagnostics->count <= first + 1) return;
     /* The region of an error is the number of lines bone_parse_resumes_at
-       that begin at or before it; each region keeps its first error. */
+       that begin before it, so that an error at the first token of such a
+       line, which the line's declaration did not cause, belongs to what
+       comes before it; each region keeps the first error found in it, a
+       lexical one when there is one, since the lexer runs first. */
     size_t *starts = malloc((tokens->count + 1) * sizeof(*starts));
     if (starts == NULL) {
         diagnostics->allocation_failed = true;
@@ -5150,15 +5147,13 @@ void bone_parse_first_error_per_region(
         size_t high = start_count;
         while (low < high) {
             size_t middle = low + (high - low) / 2;
-            if (starts[middle] <= error.span.start) low = middle + 1; else high = middle;
+            if (starts[middle] < error.span.start) low = middle + 1; else high = middle;
         }
         size_t held = first;
         while (held < kept && regions[held - first] != low) ++held;
         if (held == kept) {
             regions[kept - first] = low;
             diagnostics->items[kept++] = error;
-        } else if (bone_parse_error_order(&error, &diagnostics->items[held]) < 0) {
-            diagnostics->items[held] = error;
         }
     }
     diagnostics->count = kept;
@@ -5194,6 +5189,7 @@ static void bone_parser_declaration(BoneParser *parser) {
     size_t trait_method_mark = parser->tree->trait_method_count;
     size_t expression_mark = parser->tree->expression_count;
     size_t statement_mark = parser->tree->statement_count;
+    size_t loop_invariant_mark = parser->tree->loop_invariant_count;
     size_t argument_mark = parser->tree->argument_count;
     size_t pattern_mark = parser->tree->pattern_count;
     size_t pattern_binding_mark = parser->tree->pattern_binding_count;
@@ -5400,18 +5396,13 @@ static void bone_parser_declaration(BoneParser *parser) {
     }
     parser->intrinsic_declaration = false;
     /* After a syntax error nothing more is reported, and parsing resumes at
-       the next line where a declaration may begin. */
+       the next line where a declaration may begin, at the error or after
+       it. */
     bool resumes = parser->diagnostics->count > diagnostics_mark;
     size_t error_at = 0;
     if (resumes) {
-        BoneDiagnostic *errors = parser->diagnostics->items;
-        size_t first_error = diagnostics_mark;
-        for (size_t index = diagnostics_mark + 1; index < parser->diagnostics->count; ++index) {
-            if (bone_parse_error_order(&errors[index], &errors[first_error]) < 0) first_error = index;
-        }
-        errors[diagnostics_mark] = errors[first_error];
         parser->diagnostics->count = diagnostics_mark + 1;
-        error_at = errors[diagnostics_mark].span.start;
+        error_at = parser->diagnostics->items[diagnostics_mark].span.start;
         parsed = false;
     }
     if (parsed) {
@@ -5465,6 +5456,7 @@ static void bone_parser_declaration(BoneParser *parser) {
         parser->tree->trait_method_count = trait_method_mark;
         parser->tree->expression_count = expression_mark;
         parser->tree->statement_count = statement_mark;
+        parser->tree->loop_invariant_count = loop_invariant_mark;
         parser->tree->argument_count = argument_mark;
         parser->tree->pattern_count = pattern_mark;
         parser->tree->pattern_binding_count = pattern_binding_mark;
@@ -5474,7 +5466,7 @@ static void bone_parser_declaration(BoneParser *parser) {
         if (resumes) {
             size_t next = failed_at + 1;
             while (next < parser->tokens->count
-                && (parser->tokens->items[next].span.start <= error_at
+                && (parser->tokens->items[next].span.start < error_at
                     || !bone_parse_resumes_at(parser->source, parser->tokens, next))) {
                 ++next;
             }

@@ -1,5 +1,5 @@
 @ compiler__check.cut.bone error
-226:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
+226:24: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__check.dropped.bone ok fec09edb1fb73cfa
 @ compiler__description.cut.bone error
 232:41: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -19,7 +19,7 @@
 392:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__load.dropped.bone ok fbe4d2e35c84d5a3
 @ compiler__lower.cut.bone error
-502:53: error[BONE-PARSE-001]: expected '}' after block; found end of file
+502:53: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__lower.dropped.bone error
 378:5: error[BONE-PARSE-003]: expected a declaration; found for
 @ compiler__lower_body.cut.bone error
@@ -33,9 +33,8 @@
 @ compiler__ownership.cut.bone error
 791:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__ownership.dropped.bone ok e785acac266214ba
-@ compiler__parse_declarations.cut.bone ok 32e9414e17f81185
-@ compiler__parse_declarations.dropped.bone error
-398:9: error[BONE-PARSE-016]: expected a match pattern; found if
+@ compiler__parse_declarations.cut.bone ok 79939e84a165a0c6
+@ compiler__parse_declarations.dropped.bone ok 1ad176b26f8ac6cb
 @ compiler__parse_expressions.cut.bone error
 631:94: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__parse_expressions.dropped.bone error
@@ -49,16 +48,16 @@
 @ compiler__parse_statements.dropped.bone ok 4347b8796da0f5d8
 @ compiler__parse_types.cut.bone ok 1405eeacc7176129
 @ compiler__parse_types.dropped.bone ok 38575411e3a7719f
-@ compiler__parser.cut.bone ok 94b3df60e48965aa
-@ compiler__parser.dropped.bone ok b26e74ed5db0aef8
+@ compiler__parser.cut.bone ok d234de9c37f8fa8f
+@ compiler__parser.dropped.bone ok 5004aee1e9caa80a
 @ compiler__recursion.cut.bone error
-1310:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
+1310:18: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__recursion.dropped.bone error
 990:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ compiler__report.cut.bone ok 20f7f86ba05baef8
 @ compiler__report.dropped.bone ok f503ebca434ffe02
 @ compiler__resolve_bodies.cut.bone error
-700:35: error[BONE-PARSE-001]: expected '}' after block; found end of file
+700:35: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__resolve_bodies.dropped.bone error
 526:20: error[BONE-PARSE-011]: expected an expression; found =>
 @ compiler__resolved.cut.bone error
@@ -72,7 +71,7 @@
 @ compiler__syntax.dropped.bone ok 6db84e22a3522ea4
 @ compiler__tests.cut.bone error
 69:90: error[BONE-PARSE-001]: expected '=' after binding name; found end of file
-@ compiler__tests.dropped.bone ok 4c55832191816c22
+@ compiler__tests.dropped.bone ok 3277addf01f20500
 @ compiler__type_authority.cut.bone error
 227:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__type_authority.dropped.bone ok 8a9683d8fb35dcbe
@@ -98,20 +97,20 @@
 936:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__type_expressions.dropped.bone ok a0ea665c47ebf6ac
 @ compiler__type_patterns.cut.bone error
-373:50: error[BONE-PARSE-001]: expected '}' after block; found end of file
+373:50: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__type_patterns.dropped.bone error
 335:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ compiler__type_rules.cut.bone error
-719:100: error[BONE-PARSE-001]: expected '}' after block; found end of file
+719:100: error[BONE-PARSE-001]: expected a block; found end of file
 @ compiler__type_rules.dropped.bone ok 3133daaae3a0e931
 @ compiler__type_survey.cut.bone error
-234:73: error[BONE-PARSE-001]: expected '}' after block; found end of file
+234:73: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__type_survey.dropped.bone ok 3cf02bfdb87df02c
 @ compiler__typecheck.cut.bone error
 832:75: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__typecheck.dropped.bone ok 1ad383cdb4c72124
 @ compiler__types.cut.bone error
-172:59: error[BONE-PARSE-001]: expected '}' after block; found end of file
+172:59: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__types.dropped.bone ok bcea35b51e5ca6fe
 @ compiler__wasm_build.cut.bone ok e995d810237dc39d
 @ compiler__wasm_build.dropped.bone ok b6feec7e662ee1e8
@@ -136,7 +135,7 @@
 146:16: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__wasm_emit_inout.dropped.bone ok 1f5cb2c23da2e627
 @ compiler__wasm_emit_moves.cut.bone error
-306:10: error[BONE-PARSE-001]: expected '}' after block; found end of file
+306:10: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__wasm_emit_moves.dropped.bone ok 68791b46026085a4
 @ compiler__wasm_emit_runtime.cut.bone error
 437:17: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -156,7 +155,7 @@
 281:28: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__wasm_encode.dropped.bone ok f4eea3ed4ff78cfb
 @ examples__expense_policy__domain.cut.bone error
-46:26: error[BONE-PARSE-001]: expected '}' after block; found end of file
+46:26: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ examples__expense_policy__domain.dropped.bone error
 38:1: error[BONE-PARSE-011]: expected an expression; found public
 @ examples__expense_policy__main.cut.bone error
@@ -164,7 +163,7 @@
 @ examples__expense_policy__main.dropped.bone error
 31:5: error[BONE-PARSE-001]: expected a parameter name; found effects
 @ examples__expense_policy__policy.cut.bone error
-26:36: error[BONE-PARSE-001]: expected ',' between arguments; found end of file
+26:36: error[BONE-PARSE-011]: expected an expression; found end of file
 @ examples__expense_policy__policy.dropped.bone ok be9d6af11f2e191a
 @ examples__expense_policy__visible_tests.cut.bone error
 52:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -181,7 +180,7 @@
 @ examples__json__read.dropped.bone ok 10252c7ba0f9e37a
 @ examples__json__tests.cut.bone ok 7018d0d6d8214baf
 @ examples__json__tests.dropped.bone error
-86:1: error[BONE-PARSE-001]: expected ',' between arguments; found }
+86:1: error[BONE-PARSE-011]: expected an expression; found }
 @ examples__json__value.cut.bone ok ee5fe812a53c02a4
 @ examples__json__value.dropped.bone ok 9b7de8684eb5a3c7
 @ examples__json__write.cut.bone ok 9ed3e1dbf6b087a5
@@ -191,10 +190,10 @@
 @ examples__ledger__book.dropped.bone error
 112:1: error[BONE-PARSE-011]: expected an expression; found public
 @ examples__ledger__main.cut.bone error
-34:57: error[BONE-PARSE-001]: expected '}' after block; found end of file
+34:57: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ examples__ledger__main.dropped.bone ok 80fd12b8f8479778
 @ examples__ledger__tests.cut.bone error
-60:27: error[BONE-PARSE-001]: expected ',' between arguments; found end of file
+60:27: error[BONE-PARSE-011]: expected an expression; found end of file
 @ examples__ledger__tests.dropped.bone ok cd567c3ddd0cc17b
 @ examples__lexer__count.cut.bone error
 40:99: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -309,7 +308,7 @@
 @ tests__programs__authority_rejected__main.dropped.bone error
 46:1: error[BONE-PARSE-001]: expected a function body; found function
 @ tests__programs__binding_named_as_another_enums_variant__main.cut.bone error
-27:27: error[BONE-PARSE-001]: expected '}' after block; found end of file
+27:27: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__binding_named_as_another_enums_variant__main.dropped.bone error
 23:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__bit_operations__main.cut.bone error
@@ -492,7 +491,6 @@
 50:26: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__capability_wrapper_recursion__main.dropped.bone error
 41:1: error[BONE-PARSE-001]: expected 'function'; found capability
-46:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__cli_arguments__arguments.cut.bone error
 9:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__cli_arguments__arguments.dropped.bone error
@@ -582,7 +580,7 @@
 @ tests__programs__collections_grade_statistics__main.dropped.bone error
 44:5: error[BONE-PARSE-001]: expected a function body; found var
 @ tests__programs__collections_graph_reachability__main.cut.bone error
-54:25: error[BONE-PARSE-001]: expected ',' or ']' after a map entry; found end of file
+54:25: error[BONE-PARSE-011]: expected an expression; found end of file
 @ tests__programs__collections_graph_reachability__main.dropped.bone error
 41:5: error[BONE-PARSE-003]: expected a declaration; found var
 @ tests__programs__collections_group_words_by_length__main.cut.bone error
@@ -727,7 +725,7 @@
 @ tests__programs__contracts_rejected__loops.dropped.bone error
 57:5: error[BONE-PARSE-003]: expected a declaration; found while
 @ tests__programs__contracts_rejected__nested.cut.bone error
-31:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
+31:18: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__contracts_rejected__nested.dropped.bone error
 24:5: error[BONE-PARSE-016]: expected a match pattern; found let
 @ tests__programs__contracts_rejected__predicates.cut.bone error
@@ -893,7 +891,7 @@
 @ tests__programs__error_console_write__main.dropped.bone error
 14:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__example_expense_policy__domain.cut.bone error
-46:26: error[BONE-PARSE-001]: expected '}' after block; found end of file
+46:26: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__example_expense_policy__domain.dropped.bone error
 38:1: error[BONE-PARSE-011]: expected an expression; found public
 @ tests__programs__example_expense_policy__main.cut.bone error
@@ -901,7 +899,7 @@
 @ tests__programs__example_expense_policy__main.dropped.bone error
 31:5: error[BONE-PARSE-001]: expected a parameter name; found effects
 @ tests__programs__example_expense_policy__policy.cut.bone error
-26:36: error[BONE-PARSE-001]: expected ',' between arguments; found end of file
+26:36: error[BONE-PARSE-011]: expected an expression; found end of file
 @ tests__programs__example_expense_policy__policy.dropped.bone ok be9d6af11f2e191a
 @ tests__programs__example_expense_policy__visible_tests.cut.bone error
 52:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -977,7 +975,7 @@
 @ tests__programs__failure_fails_clause__main.dropped.bone error
 59:5: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found return
 @ tests__programs__failure_fails_clause_patterns__main.cut.bone error
-30:54: error[BONE-PARSE-001]: expected '}' after block; found end of file
+30:54: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_fails_clause_patterns__main.dropped.bone error
 23:5: error[BONE-PARSE-001]: expected a function body; found if
 @ tests__programs__failure_function_types__main.cut.bone ok 47464b0959ede91c
@@ -1025,18 +1023,18 @@
 @ tests__programs__failure_package__main.dropped.bone error
 13:1: error[BONE-PARSE-003]: expected a declaration; found effects
 @ tests__programs__failure_partial_recovery__main.cut.bone error
-34:23: error[BONE-PARSE-001]: expected '}' after block; found end of file
+34:23: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_partial_recovery__main.dropped.bone ok 17a6f125c6e6f61f
 @ tests__programs__failure_partial_recovery__missing_variant.cut.bone ok cd4941e829474c0d
 @ tests__programs__failure_partial_recovery__missing_variant.dropped.bone ok b463c5a1a0b2d25c
 @ tests__programs__failure_propagation_frames__main.cut.bone error
-30:45: error[BONE-PARSE-001]: expected '}' after block; found end of file
+30:45: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_propagation_frames__main.dropped.bone ok 2d8409b9fc736dce
 @ tests__programs__failure_recover_patterns__main.cut.bone error
 82:57: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__failure_recover_patterns__main.dropped.bone ok c568e70b2584a625
 @ tests__programs__failure_recover_success_arm__main.cut.bone error
-121:34: error[BONE-PARSE-001]: expected '}' after block; found end of file
+121:34: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_recover_success_arm__main.dropped.bone ok e1ee11f22843702e
 @ tests__programs__failure_recover_success_partial__main.cut.bone error
 60:60: error[BONE-PARSE-001]: expected a function body; found end of file
@@ -1046,7 +1044,7 @@
 105:60: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__failure_recover_whole_error__main.dropped.bone ok 33283eac27900d82
 @ tests__programs__failure_rejected_error_patterns__main.cut.bone error
-47:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
+47:24: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_error_patterns__main.dropped.bone error
 37:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__failure_rejected_error_types__main.cut.bone ok 6dc2bac1fb24096f
@@ -1088,53 +1086,53 @@
 @ tests__programs__failure_rejected_missing_try__main.cut.bone ok f5a3897859118558
 @ tests__programs__failure_rejected_missing_try__main.dropped.bone ok 09e8bb3a7da41f56
 @ tests__programs__failure_rejected_recover_arms__main.cut.bone error
-32:38: error[BONE-PARSE-001]: expected '}' after block; found end of file
+32:38: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_arms__main.dropped.bone error
 25:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__failure_rejected_recover_typed__arm_after_typed_binding.cut.bone error
-16:28: error[BONE-PARSE-001]: expected '}' after block; found end of file
+16:28: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__arm_after_typed_binding.dropped.bone ok e67b6db639bd7bb7
 @ tests__programs__failure_rejected_recover_typed__arm_type_without_success_arm.cut.bone error
-17:21: error[BONE-PARSE-001]: expected '}' after block; found end of file
+17:21: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__arm_type_without_success_arm.dropped.bone ok ee04ecb4a0fa4052
 @ tests__programs__failure_rejected_recover_typed__arm_types_differ_with_success_arm.cut.bone error
-18:21: error[BONE-PARSE-001]: expected '}' after block; found end of file
+18:21: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__arm_types_differ_with_success_arm.dropped.bone ok 63c13af80ed7df53
 @ tests__programs__failure_rejected_recover_typed__guarded_binding_not_exhaustive.cut.bone error
-17:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
+17:52: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__guarded_binding_not_exhaustive.dropped.bone ok c432387b75979dbb
 @ tests__programs__failure_rejected_recover_typed__guarded_success_arm.cut.bone error
-16:57: error[BONE-PARSE-001]: expected '}' after block; found end of file
+16:57: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__guarded_success_arm.dropped.bone ok 4ac330cb0aca6202
 @ tests__programs__failure_rejected_recover_typed__result_is_error_type.cut.bone error
-16:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
+16:37: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__result_is_error_type.dropped.bone error
 14:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__failure_rejected_recover_typed__result_name_ambiguous.cut.bone error
 28:50: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__failure_rejected_recover_typed__result_name_ambiguous.dropped.bone ok 83b132327eef81d9
 @ tests__programs__failure_rejected_recover_typed__second_success_arm.cut.bone error
-17:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+17:25: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__second_success_arm.dropped.bone error
 14:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__failure_rejected_recover_typed__type_not_of_the_call.cut.bone error
-17:27: error[BONE-PARSE-001]: expected '}' after block; found end of file
+17:27: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recover_typed__type_not_of_the_call.dropped.bone ok e83819448467c85e
 @ tests__programs__failure_rejected_recover_typed__typed_binding_in_match.cut.bone error
 6:15: error[BONE-PARSE-001]: expected '=>' after match pattern; found :
 @ tests__programs__failure_rejected_recover_typed__typed_binding_in_match.dropped.bone error
 6:15: error[BONE-PARSE-001]: expected '=>' after match pattern; found :
 @ tests__programs__failure_rejected_recursive_recover__main.cut.bone error
-16:46: error[BONE-PARSE-001]: expected '}' after block; found end of file
+16:46: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_recursive_recover__main.dropped.bone error
 13:5: error[BONE-PARSE-003]: expected a declaration; found if
 @ tests__programs__failure_rejected_removed__ok_err.cut.bone error
 12:28: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__failure_rejected_removed__ok_err.dropped.bone ok 37fb31a5567ab0eb
 @ tests__programs__failure_rejected_removed__outcome_qualifiers.cut.bone error
-9:13: error[BONE-PARSE-011]: expected an expression; found =>
+9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 @ tests__programs__failure_rejected_removed__outcome_qualifiers.dropped.bone error
-9:13: error[BONE-PARSE-011]: expected an expression; found =>
+9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 @ tests__programs__failure_rejected_removed__question_operator.cut.bone error
 13:24: error[BONE-LEX-001]: invalid source byte 0x3f
 @ tests__programs__failure_rejected_removed__question_operator.dropped.bone error
@@ -1183,7 +1181,7 @@
 16:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
 20:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
 @ tests__programs__failure_rejected_syntax__unreachable_arm.cut.bone error
-22:38: error[BONE-PARSE-001]: expected '}' after block; found end of file
+22:38: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_rejected_syntax__unreachable_arm.dropped.bone ok 4f15f5972370a906
 @ tests__programs__failure_rejected_undeclared_fail__main.cut.bone ok 4879dd0700698001
 @ tests__programs__failure_rejected_undeclared_fail__main.dropped.bone error
@@ -1194,7 +1192,7 @@
 @ tests__programs__failure_rejected_unneeded_try__main.dropped.bone error
 17:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__failure_test_declarations__main.cut.bone error
-40:19: error[BONE-PARSE-001]: expected '}' after block; found end of file
+40:19: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__failure_test_declarations__main.dropped.bone ok daf6197c31fff0ac
 @ tests__programs__failure_traits_generics__main.cut.bone error
 53:53: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -1235,7 +1233,7 @@
 12:85: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__files_read_only_view__main.dropped.bone ok 43a524051d319eca
 @ tests__programs__files_read_text__main.cut.bone error
-8:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
+8:52: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__files_read_text__main.dropped.bone error
 7:25: error[BONE-PARSE-011]: expected an expression; found =>
 @ tests__programs__files_subdirectory__main.cut.bone error
@@ -1247,7 +1245,7 @@
 @ tests__programs__files_symbolic_link_refused__main.dropped.bone error
 13:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @ tests__programs__files_text_not_validated__main.cut.bone error
-12:34: error[BONE-PARSE-001]: expected '}' after block; found end of file
+12:34: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__files_text_not_validated__main.dropped.bone error
 10:17: error[BONE-PARSE-011]: expected an expression; found =>
 @ tests__programs__files_two_roots_by_name__main.cut.bone error
@@ -1343,13 +1341,13 @@
 @ tests__programs__for_rejected__for_in_requires.dropped.bone error
 4:12: error[BONE-PARSE-011]: expected an expression; found for
 @ tests__programs__for_rejected__literal_as_name.cut.bone error
-5:9: error[BONE-PARSE-001]: expected a block; found integer
+5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests__programs__for_rejected__literal_as_name.dropped.bone ok 780b1bc603315a19
 @ tests__programs__for_rejected__missing_body.cut.bone error
-5:17: error[BONE-PARSE-001]: expected '}' after block; found end of file
+5:17: error[BONE-PARSE-001]: expected a block; found end of file
 @ tests__programs__for_rejected__missing_body.dropped.bone ok 8bdfba1162d5ef22
 @ tests__programs__for_rejected__missing_in.cut.bone error
-5:11: error[BONE-PARSE-001]: expected a block; found [
+5:11: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found [
 @ tests__programs__for_rejected__missing_in.dropped.bone ok c8747fc6dccf4f3b
 @ tests__programs__for_rejected__one_name_over_a_map.cut.bone error
 5:23: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -1458,7 +1456,7 @@
 14:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__formatting_layout__line_ends.dropped.bone ok f45a6161d95d248e
 @ tests__programs__formatting_spacing__formatted.cut.bone error
-141:26: error[BONE-PARSE-001]: expected '}' after block; found end of file
+141:26: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__formatting_spacing__formatted.dropped.bone error
 107:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__formatting_spacing__spaced_angles.cut.bone error
@@ -1601,7 +1599,7 @@
 @ tests__programs__generic_types__main.cut.bone ok 34a109bf81a33901
 @ tests__programs__generic_types__main.dropped.bone ok 6b507d59b5bbf6c7
 @ tests__programs__generic_values_copy__main.cut.bone error
-35:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
+35:18: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__generic_values_copy__main.dropped.bone ok 6254f7fcc023e871
 @ tests__programs__header_source_in_parentheses__main.cut.bone error
 10:74: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -1751,7 +1749,6 @@
 58:68: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lambda_in_member_bodies__main.dropped.bone error
 45:1: error[BONE-PARSE-001]: expected 'function'; found implementation
-50:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__lambda_in_member_bodies_rejected__method_cycle.cut.bone error
 17:27: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lambda_in_member_bodies_rejected__method_cycle.dropped.bone error
@@ -1941,13 +1938,13 @@
 @ tests__programs__list_large_build_and_update__main.dropped.bone error
 59:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__list_length_get__main.cut.bone error
-22:33: error[BONE-PARSE-001]: expected '}' after block; found end of file
+22:33: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__list_length_get__main.dropped.bone ok 115a7e25e30d1234
 @ tests__programs__list_literal_inference__main.cut.bone error
 53:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__list_literal_inference__main.dropped.bone ok 2f931919ec7a6746
 @ tests__programs__list_literal_later_element_decides__main.cut.bone error
-26:57: error[BONE-PARSE-001]: expected '}' after block; found end of file
+26:57: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__list_literal_later_element_decides__main.dropped.bone ok 8dc239076bd08610
 @ tests__programs__list_matrix__main.cut.bone error
 44:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -2151,7 +2148,7 @@
 @ tests__programs__literal_text_raw__crlf.cut.bone error
 5:12: error[BONE-LEX-002]: unterminated raw text literal
 @ tests__programs__literal_text_raw__crlf.dropped.bone error
-6:1: error[BONE-PARSE-011]: expected an expression; found )
+6:2: error[BONE-LEX-002]: unterminated string literal
 @ tests__programs__literal_text_raw__main.cut.bone error
 25:18: error[BONE-LEX-002]: unterminated raw text literal
 @ tests__programs__literal_text_raw__main.dropped.bone error
@@ -2330,7 +2327,7 @@
 5:18: error[BONE-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
 @ tests__programs__map_rejected__list_element_then_entry.dropped.bone ok b859da34d75dbeeb
 @ tests__programs__map_rejected__map_record_pattern.cut.bone error
-7:20: error[BONE-PARSE-001]: expected '}' after block; found end of file
+7:20: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__map_rejected__map_record_pattern.dropped.bone error
 6:16: error[BONE-PARSE-011]: expected an expression; found =>
 @ tests__programs__map_rejected__map_written_as_record.cut.bone error
@@ -2398,18 +2395,18 @@
 @ tests__programs__match_record_patterns__main.dropped.bone error
 17:1: error[BONE-PARSE-011]: expected an expression; found public
 @ tests__programs__match_scrutinee_evaluated_once__main.cut.bone error
-19:35: error[BONE-PARSE-001]: expected '}' after block; found end of file
+19:35: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__match_scrutinee_evaluated_once__main.dropped.bone ok 7c469707bb6dd777
 @ tests__programs__match_wildcard_and_binding__main.cut.bone error
 18:64: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__match_wildcard_and_binding__main.dropped.bone error
 16:1: error[BONE-PARSE-011]: expected an expression; found public
 @ tests__programs__memory_binding_tests__main.cut.bone error
-28:19: error[BONE-PARSE-001]: expected '}' after block; found end of file
+28:19: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__memory_binding_tests__main.dropped.bone error
 37:30: error[BONE-PARSE-001]: 'break' is only valid inside a loop; found break
 @ tests__programs__memory_deep_release__main.cut.bone error
-25:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
+25:31: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__memory_deep_release__main.dropped.bone error
 34:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @ tests__programs__memory_growth__main.cut.bone error
@@ -2420,14 +2417,14 @@
 @ tests__programs__memory_inout_append__main.dropped.bone error
 26:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__memory_last_use__main.cut.bone error
-61:42: error[BONE-PARSE-001]: expected '}' after block; found end of file
+61:42: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__memory_last_use__main.dropped.bone ok fcec98d226c518ef
 @ tests__programs__memory_list_churn__main.cut.bone error
 18:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__memory_list_churn__main.dropped.bone error
 14:1: error[BONE-PARSE-003]: expected a declaration; found effects
 @ tests__programs__memory_loop_rebinding__main.cut.bone error
-27:22: error[BONE-PARSE-001]: expected '}' after block; found end of file
+27:22: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__memory_loop_rebinding__main.dropped.bone error
 28:37: error[BONE-PARSE-001]: 'continue' is only valid inside a loop; found continue
 @ tests__programs__memory_map_remove_churn__main.cut.bone error
@@ -2464,14 +2461,12 @@
 13:23: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__module_unimported_names__bounds__shapes.dropped.bone error
 12:1: error[BONE-PARSE-001]: expected an enum variant; found public
-14:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__module_unimported_names__declared__main.cut.bone ok df992a7bcdb0d58b
 @ tests__programs__module_unimported_names__declared__main.dropped.bone ok ce8eee25b42db420
 @ tests__programs__module_unimported_names__declared__shapes.cut.bone error
 13:23: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__module_unimported_names__declared__shapes.dropped.bone error
 12:1: error[BONE-PARSE-001]: expected an enum variant; found public
-14:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__module_unimported_names__expression__main.cut.bone error
 6:26: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__module_unimported_names__expression__main.dropped.bone ok b7f7831a02aa05d3
@@ -2479,7 +2474,6 @@
 13:23: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__module_unimported_names__expression__shapes.dropped.bone error
 12:1: error[BONE-PARSE-001]: expected an enum variant; found public
-14:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__module_unimported_names__hidden__main.cut.bone error
 8:7: error[BONE-PARSE-003]: expected a declaration; found end of file
 @ tests__programs__module_unimported_names__hidden__main.dropped.bone ok 32081fb6f93db84a
@@ -2532,17 +2526,17 @@
 @ tests__programs__or_patterns_rejected__alternatives_in_a_fails_line.dropped.bone error
 9:5: error[BONE-PARSE-001]: expected a function body; found identifier
 @ tests__programs__or_patterns_rejected__different_names.cut.bone error
-10:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+10:25: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__or_patterns_rejected__different_names.dropped.bone ok 4f2a15af33870358
 @ tests__programs__or_patterns_rejected__different_types.cut.bone error
-10:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+10:25: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__or_patterns_rejected__different_types.dropped.bone ok cc49d26064a782e4
 @ tests__programs__or_patterns_rejected__double_bar.cut.bone error
-10:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+10:25: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__or_patterns_rejected__double_bar.dropped.bone error
 10:13: error[BONE-PARSE-016]: '||' is not a pattern; separate alternatives with '|'; found ||
 @ tests__programs__or_patterns_rejected__not_exhaustive.cut.bone error
-10:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+10:25: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__or_patterns_rejected__not_exhaustive.dropped.bone ok 553b88eebec21c7e
 @ tests__programs__or_patterns_rejected__recover_across_error_types.cut.bone ok 436b64fb433583af
 @ tests__programs__or_patterns_rejected__recover_across_error_types.dropped.bone ok 78adb312f50f09f4
@@ -2554,15 +2548,15 @@
 8:58: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__or_patterns_rejected__recursive_not_exhaustive.dropped.bone ok 93647ed59891b001
 @ tests__programs__or_patterns_rejected__recursive_unreachable.cut.bone error
-9:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
+9:24: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__or_patterns_rejected__recursive_unreachable.dropped.bone error
 8:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__or_patterns_rejected__unreachable_alternative.cut.bone error
-10:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+10:25: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__or_patterns_rejected__unreachable_alternative.dropped.bone error
 9:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__or_patterns_rejected__unreachable_nested_alternative.cut.bone error
-10:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+10:25: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__or_patterns_rejected__unreachable_nested_alternative.dropped.bone ok e45c7c8a58c012d4
 @ tests__programs__order_aggregate_construction__main.cut.bone error
 20:17: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -2595,7 +2589,7 @@
 8:14: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__ownership_deep_tuple__main.dropped.bone ok 7dcc40d42e9df075
 @ tests__programs__ownership_rejected__argument_assigns_loaned.cut.bone error
-10:18: error[BONE-PARSE-001]: expected ',' between arguments; found end of file
+10:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__ownership_rejected__argument_assigns_loaned.dropped.bone ok 85766d50968e2ed2
 @ tests__programs__ownership_rejected__borrow_as_inout.cut.bone error
 10:7: error[BONE-PARSE-003]: expected a declaration; found end of file
@@ -2605,7 +2599,7 @@
 @ tests__programs__ownership_rejected__capture_as_inout.dropped.bone error
 7:5: error[BONE-PARSE-003]: expected a declaration; found var
 @ tests__programs__ownership_rejected__dropped_values.cut.bone error
-30:16: error[BONE-PARSE-001]: expected '}' after block; found end of file
+30:16: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__ownership_rejected__dropped_values.dropped.bone ok 7299b053ba92f9fd
 @ tests__programs__ownership_rejected__holder_moved.cut.bone error
 10:36: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -2629,7 +2623,7 @@
 @ tests__programs__ownership_rejected__moved_from_inout.cut.bone ok 2fb522129c3bde24
 @ tests__programs__ownership_rejected__moved_from_inout.dropped.bone ok de54cc5634cdd78f
 @ tests__programs__ownership_rejected__moved_in_arm.cut.bone error
-10:16: error[BONE-PARSE-001]: expected '}' after block; found end of file
+10:16: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__ownership_rejected__moved_in_arm.dropped.bone error
 8:11: error[BONE-PARSE-011]: expected an expression; found =>
 @ tests__programs__ownership_rejected__moved_in_binding_test.cut.bone error
@@ -2641,7 +2635,7 @@
 @ tests__programs__ownership_rejected__moved_in_condition.dropped.bone error
 7:5: error[BONE-PARSE-003]: expected a declaration; found if
 @ tests__programs__ownership_rejected__moved_in_guard.cut.bone error
-9:44: error[BONE-PARSE-001]: expected '}' after block; found end of file
+9:44: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__ownership_rejected__moved_in_guard.dropped.bone error
 8:29: error[BONE-PARSE-001]: expected a block; found =>
 @ tests__programs__ownership_rejected__moved_in_one_branch.cut.bone error
@@ -2825,7 +2819,7 @@
 @ tests__programs__prelude_int_helpers__shadow.dropped.bone error
 8:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__prelude_list_functions__main.cut.bone error
-27:37: error[BONE-PARSE-001]: expected ',' or ']' after a list element; found end of file
+27:37: error[BONE-PARSE-011]: expected an expression; found end of file
 @ tests__programs__prelude_list_functions__main.dropped.bone ok 734389ff9358a818
 @ tests__programs__prelude_local_names_shadow__call_before_variable_named_length.cut.bone error
 11:7: error[BONE-PARSE-003]: expected a declaration; found end of file
@@ -2919,10 +2913,10 @@
 @ tests__programs__quantifier_in_conditions_and_values__main.dropped.bone error
 43:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__quantifier_in_fails_guards__main.cut.bone error
-26:45: error[BONE-PARSE-001]: expected '}' after block; found end of file
+26:45: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__quantifier_in_fails_guards__main.dropped.bone ok b5f7d409b5f41bd5
 @ tests__programs__quantifier_in_refinement__main.cut.bone error
-38:58: error[BONE-PARSE-001]: expected '}' after block; found end of file
+38:58: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__quantifier_in_refinement__main.dropped.bone error
 36:5: error[BONE-PARSE-003]: expected a declaration; found if
 @ tests__programs__quantifier_in_requires_and_ensures__main.cut.bone error
@@ -3065,7 +3059,7 @@
 @ tests__programs__quantifier_short_circuit__main.dropped.bone error
 57:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__quantifier_sorted_insert__main.cut.bone error
-64:41: error[BONE-PARSE-001]: expected '}' after block; found end of file
+64:41: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__quantifier_sorted_insert__main.dropped.bone ok bb7f57377460c046
 @ tests__programs__quantifier_sum_overflow__main.cut.bone error
 20:44: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -3087,7 +3081,7 @@
 5:14: error[BONE-PARSE-016]: a range bound is an Int64 literal; found identifier
 @ tests__programs__range_patterns_rejected__bound_not_a_literal.dropped.bone ok 9487840569e999c4
 @ tests__programs__range_patterns_rejected__bound_out_of_range.cut.bone error
-6:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
+6:15: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__bound_out_of_range.dropped.bone ok c3df2d4996f0fcb1
 @ tests__programs__range_patterns_rejected__character_half_open.cut.bone error
 5:13: error[BONE-PARSE-016]: a range written with '..' leaves out its high bound; write '..=' to include a character bound
@@ -3099,28 +3093,28 @@
 4:23: error[BONE-PARSE-030]: a range to go through is written 'low .. high'; '..=' only closes a range pattern; found ..=
 @ tests__programs__range_patterns_rejected__closed_quantifier.dropped.bone ok 97a14eac3bbae397
 @ tests__programs__range_patterns_rejected__covered_closed.cut.bone error
-7:21: error[BONE-PARSE-001]: expected '}' after block; found end of file
+7:21: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__covered_closed.dropped.bone ok d4a5a8b9098febb0
 @ tests__programs__range_patterns_rejected__covered_range.cut.bone error
-8:20: error[BONE-PARSE-001]: expected '}' after block; found end of file
+8:20: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__covered_range.dropped.bone ok 1030f23c37c2b2c3
 @ tests__programs__range_patterns_rejected__empty_range.cut.bone error
-6:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
+6:15: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__empty_range.dropped.bone ok 248af8c0dbb1c3e6
 @ tests__programs__range_patterns_rejected__low_bound_not_a_literal.cut.bone error
 5:14: error[BONE-PARSE-016]: a range bound is an Int64 literal; found ..
 @ tests__programs__range_patterns_rejected__low_bound_not_a_literal.dropped.bone ok d03d667b8796b1c5
 @ tests__programs__range_patterns_rejected__not_int64.cut.bone error
-6:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
+6:15: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__not_int64.dropped.bone ok fddc167a504fcdbe
 @ tests__programs__range_patterns_rejected__ranges_are_not_exhaustive.cut.bone error
-6:38: error[BONE-PARSE-001]: expected '}' after block; found end of file
+6:38: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__ranges_are_not_exhaustive.dropped.bone ok 7fd9628050899db9
 @ tests__programs__range_patterns_rejected__reversed_closed.cut.bone error
-6:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
+6:15: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__reversed_closed.dropped.bone ok b2ffa3fe8f1944cd
 @ tests__programs__range_patterns_rejected__reversed_range.cut.bone error
-6:15: error[BONE-PARSE-001]: expected '}' after block; found end of file
+6:15: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__range_patterns_rejected__reversed_range.dropped.bone ok b783380676ee1e2e
 @ tests__programs__record_assignment__main.cut.bone error
 24:21: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -3179,7 +3173,7 @@
 @ tests__programs__recursion_graph_rejected__trait_clauses.dropped.bone error
 21:1: error[BONE-PARSE-001]: expected 'function'; found record
 @ tests__programs__recursion_helper_part__main.cut.bone error
-37:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
+37:61: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__recursion_helper_part__main.dropped.bone ok 9754a227dbe5a23f
 @ tests__programs__recursion_helper_wide__main.cut.bone error
 16:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -3301,7 +3295,7 @@
 @ tests__programs__refined_fails_rejected__recover_not_exhaustive.dropped.bone error
 12:5: error[BONE-PARSE-003]: expected a declaration; found let
 @ tests__programs__refined_fails_rejected__recover_wrong_variant.cut.bone error
-18:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
+18:24: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__refined_fails_rejected__recover_wrong_variant.dropped.bone ok 666d9a153598d52f
 @ tests__programs__refined_fails_rejected__try_in_predicate.cut.bone ok 966287ceebaed9f2
 @ tests__programs__refined_fails_rejected__try_in_predicate.dropped.bone ok ab40740c8dfd995d
@@ -3323,7 +3317,7 @@
 13:36: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__refined_fails_rejected__undeclared_error.dropped.bone ok 546214bfaf64cb41
 @ tests__programs__refined_fails_validated_input__main.cut.bone error
-51:77: error[BONE-PARSE-001]: expected '}' after block; found end of file
+51:77: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__refined_fails_validated_input__main.dropped.bone error
 39:1: error[BONE-PARSE-003]: expected a declaration; found effects
 @ tests__programs__refined_over_record__main.cut.bone ok c08726560e44310e
@@ -3404,7 +3398,7 @@
 @ tests__programs__runtime_package_location__rules__numbers.cut.bone ok e6c83dc303b54758
 @ tests__programs__runtime_package_location__rules__numbers.dropped.bone ok 7b618e47efd5c877
 @ tests__programs__runtime_primitives_and_places__main.cut.bone error
-131:14: error[BONE-PARSE-001]: expected ',' between tuple expression elements; found end of file
+131:14: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__runtime_primitives_and_places__main.dropped.bone error
 99:5: error[BONE-PARSE-003]: expected a declaration; found let
 @ tests__programs__session_capability_interfaces__effect_errors.cut.bone error
@@ -3422,11 +3416,11 @@
 16:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 19:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
 21:5: error[BONE-PARSE-001]: expected a function body; found function
+22:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__session_capability_interfaces__type_errors.cut.bone error
 17:26: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
 @ tests__programs__session_capability_interfaces__type_errors.dropped.bone error
 16:1: error[BONE-PARSE-001]: expected 'function'; found capability
-18:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__session_capability_interfaces__unresolved_interface.cut.bone ok d6505705034cdf29
 @ tests__programs__session_capability_interfaces__unresolved_interface.dropped.bone ok 37039cbeb418d552
 @ tests__programs__session_collections__defects.cut.bone error
@@ -3519,7 +3513,6 @@
 10:34: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__session_method_contracts__accepted.dropped.bone error
 9:1: error[BONE-PARSE-001]: expected 'function'; found implementation
-13:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__session_method_contracts__clause_types.cut.bone error
 8:34: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__session_method_contracts__clause_types.dropped.bone ok bab3bc7f747f3ce1
@@ -3567,7 +3560,7 @@
 @ tests__programs__session_recursion_measures__operation_measure.dropped.bone error
 5:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests__programs__session_recursion_measures__parts_rejected.cut.bone error
-52:48: error[BONE-PARSE-001]: expected '}' after block; found end of file
+52:48: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__session_recursion_measures__parts_rejected.dropped.bone error
 40:5: error[BONE-PARSE-003]: expected a declaration; found if
 @ tests__programs__session_recursion_measures__rejected.cut.bone error
@@ -3650,11 +3643,12 @@
 26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 37:1: error[BONE-PARSE-001]: expected a function body; found capability
+37:20: error[BONE-PARSE-001]: expected 'function'; found identifier
 39:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 42:20: error[BONE-PARSE-001]: expected 'function'; found identifier
 48:17: error[BONE-PARSE-008]: duplicate function clause
-51:56: error[BONE-PARSE-011]: expected an expression; found when
-54:53: error[BONE-PARSE-011]: expected an expression; found =>
+51:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
+54:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 58:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
 62:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found function
 66:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found type
@@ -3664,7 +3658,6 @@
 @ tests__programs__syntax_declarations__imports.dropped.bone ok 2bfd2eb9bd7cec7c
 @ tests__programs__syntax_declarations__rejected.cut.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
-6:1: error[BONE-PARSE-001]: expected a path component after '.'; found function
 11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
 18:534: error[BONE-PARSE-010]: type nesting exceeds the compiler limit of 256
@@ -3680,7 +3673,6 @@
 57:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__syntax_declarations__rejected.dropped.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
-6:1: error[BONE-PARSE-001]: expected a path component after '.'; found function
 11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
 18:534: error[BONE-PARSE-010]: type nesting exceeds the compiler limit of 256
@@ -3715,8 +3707,8 @@
 55:1: error[BONE-PARSE-003]: expected a declaration; found let
 @ tests__programs__syntax_expressions__rejected.cut.bone error
 4:41: error[BONE-PARSE-011]: expected an expression; found }
-7:5149: error[BONE-PARSE-001]: expected a block; found identifier
-10:45: error[BONE-PARSE-001]: expected ',' between arguments; found }
+7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
+10:45: error[BONE-PARSE-011]: expected an expression; found }
 13:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 17:17: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 21:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -3733,8 +3725,8 @@
 46:45: error[BONE-PARSE-001]: expected ',' between tuple expression elements; found ]
 @ tests__programs__syntax_expressions__rejected.dropped.bone error
 4:41: error[BONE-PARSE-011]: expected an expression; found }
-7:5149: error[BONE-PARSE-001]: expected a block; found identifier
-10:45: error[BONE-PARSE-001]: expected ',' between arguments; found }
+7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
+10:45: error[BONE-PARSE-011]: expected an expression; found }
 13:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 17:17: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 21:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -3754,7 +3746,7 @@
 57:5: error[BONE-PARSE-001]: expected ',' between arguments; found (
 64:9: error[BONE-PARSE-001]: expected '=>' after match pattern; found (
 @ tests__programs__syntax_failures__accepted.cut.bone error
-52:36: error[BONE-PARSE-001]: expected '}' after block; found end of file
+52:36: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__syntax_failures__accepted.dropped.bone error
 40:3: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found return
 @ tests__programs__syntax_failures__rejected.cut.bone error
@@ -3788,43 +3780,43 @@
 4:10: error[BONE-PARSE-001]: expected a function name; found fail
 7:12: error[BONE-PARSE-001]: expected a parameter name; found fail
 10:12: error[BONE-PARSE-001]: expected a name; found fail
-13:29: error[BONE-PARSE-001]: expected '=' after binding name; found fail
+13:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fail
 17:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fail
 20:10: error[BONE-PARSE-001]: expected a function name; found try
 23:12: error[BONE-PARSE-001]: expected a parameter name; found try
 26:12: error[BONE-PARSE-001]: expected a name; found try
-29:29: error[BONE-PARSE-001]: expected '=' after binding name; found try
+29:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found try
 33:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found try
 36:10: error[BONE-PARSE-001]: expected a function name; found recover
 39:12: error[BONE-PARSE-001]: expected a parameter name; found recover
 42:12: error[BONE-PARSE-001]: expected a name; found recover
-45:29: error[BONE-PARSE-001]: expected '=' after binding name; found recover
+45:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found recover
 49:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found recover
 52:10: error[BONE-PARSE-001]: expected a function name; found fails
 @ tests__programs__syntax_failures__reserved.dropped.bone error
 4:10: error[BONE-PARSE-001]: expected a function name; found fail
 7:12: error[BONE-PARSE-001]: expected a parameter name; found fail
 10:12: error[BONE-PARSE-001]: expected a name; found fail
-13:29: error[BONE-PARSE-001]: expected '=' after binding name; found fail
+13:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fail
 17:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fail
 20:10: error[BONE-PARSE-001]: expected a function name; found try
 23:12: error[BONE-PARSE-001]: expected a parameter name; found try
 26:12: error[BONE-PARSE-001]: expected a name; found try
-29:29: error[BONE-PARSE-001]: expected '=' after binding name; found try
+29:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found try
 33:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found try
 36:10: error[BONE-PARSE-001]: expected a function name; found recover
 39:12: error[BONE-PARSE-001]: expected a parameter name; found recover
-44:29: error[BONE-PARSE-001]: expected '=' after binding name; found recover
+44:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found recover
 48:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found recover
 51:10: error[BONE-PARSE-001]: expected a function name; found fails
 54:12: error[BONE-PARSE-001]: expected a parameter name; found fails
 57:12: error[BONE-PARSE-001]: expected a name; found fails
-60:29: error[BONE-PARSE-001]: expected '=' after binding name; found fails
+60:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fails
 64:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fails
 67:10: error[BONE-PARSE-001]: expected a function name; found when
 70:12: error[BONE-PARSE-001]: expected a parameter name; found when
 73:12: error[BONE-PARSE-001]: expected a name; found when
-76:29: error[BONE-PARSE-001]: expected '=' after binding name; found when
+76:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found when
 80:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found when
 @ tests__programs__syntax_generics__accepted.cut.bone ok c568d97d088f8cf5
 @ tests__programs__syntax_generics__accepted.dropped.bone ok 85955a77af3bc3a1
@@ -4015,9 +4007,9 @@
 54:48: error[BONE-PARSE-001]: expected a newline or ',' between effects; found identifier
 57:34: error[BONE-PARSE-011]: expected an expression; found ,
 60:32: error[BONE-PARSE-011]: expected an expression; found ..
-63:43: error[BONE-PARSE-001]: expected a block; found identifier
-66:44: error[BONE-PARSE-001]: expected a block; found identifier
-69:41: error[BONE-PARSE-001]: expected a block; found integer
+63:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+66:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+69:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests__programs__test_declarations__main.cut.bone error
 36:20: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__test_declarations__main.dropped.bone ok 595001f8720223bc
@@ -4061,7 +4053,7 @@
 @ tests__programs__text_borrowed_parameter__main.cut.bone ok 807d60c1215f185b
 @ tests__programs__text_borrowed_parameter__main.dropped.bone ok 25075e2f4cc2a7ab
 @ tests__programs__text_built_in_loop__main.cut.bone error
-37:43: error[BONE-PARSE-001]: expected '}' after block; found end of file
+37:43: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__text_built_in_loop__main.dropped.bone error
 32:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__text_byte_offsets__main.cut.bone error
@@ -4095,7 +4087,7 @@
 @ tests__programs__text_in_data__main.dropped.bone error
 39:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__text_int_round_trip__main.cut.bone error
-36:33: error[BONE-PARSE-001]: expected '}' after block; found end of file
+36:33: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__text_int_round_trip__main.dropped.bone error
 28:24: error[BONE-PARSE-011]: expected an expression; found =>
 @ tests__programs__text_invalid_utf8_host__main.cut.bone error
@@ -4176,7 +4168,7 @@
 5:28: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__text_rejected_operands__text_times_int.dropped.bone ok 66e2ccc590d53a97
 @ tests__programs__text_rejected_operands__to_int_of_int.cut.bone error
-6:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
+6:31: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__text_rejected_operands__to_int_of_int.dropped.bone ok 5aea6eafdcd7da70
 @ tests__programs__text_rejected_operands__to_int_used_as_int.cut.bone error
 4:65: error[BONE-PARSE-001]: expected '}' after block; found end of file
@@ -4199,10 +4191,10 @@
 @ tests__programs__text_split_join__main.dropped.bone error
 31:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__text_to_int__main.cut.bone error
-21:38: error[BONE-PARSE-001]: expected '}' after block; found end of file
+21:38: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__text_to_int__main.dropped.bone ok 2aa9f736d40c1e55
 @ tests__programs__text_to_int_beside_lambda__main.cut.bone error
-12:27: error[BONE-PARSE-001]: expected '}' after block; found end of file
+12:27: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__text_to_int_beside_lambda__main.dropped.bone error
 10:25: error[BONE-PARSE-011]: expected an expression; found =>
 @ tests__programs__text_trim_replace__main.cut.bone error
@@ -4457,7 +4449,7 @@
 @ tests__programs__variant_value_rejected__plain.dropped.bone error
 11:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__variant_value_rejected__wrapped.cut.bone error
-16:30: error[BONE-PARSE-001]: expected '}' after block; found end of file
+16:30: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__variant_value_rejected__wrapped.dropped.bone error
 13:5: error[BONE-PARSE-003]: expected a declaration; found let
 @ tests__programs__wildcard_names_rejected__let_underscore_is_not_a_value.cut.bone error

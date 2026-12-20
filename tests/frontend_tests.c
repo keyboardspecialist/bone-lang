@@ -634,7 +634,7 @@ static void test_generic_lookahead_recovery_and_spans(void) {
     bone_syntax_tree_init(&tree);
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(tree.item_count == 2);
+    CHECK(tree.item_count == 1);
     CHECK(diagnostics.count == 1);
     if (diagnostics.count == 1) {
         CHECK(strcmp(diagnostics.items[0].code, "BONE-PARSE-018") == 0);
@@ -842,28 +842,15 @@ static void test_contract_diagnostics_and_recovery(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 2);
-    CHECK(tree.contract_clause_count == 2);
-    /* `when` belongs to `fails` lines: here it ends one condition, is
-       itself reported, and the parser carries on with what follows it. */
-    CHECK(tree.contract_condition_count == 8);
-    size_t contextual = 0;
-    size_t duplicates = 0;
-    for (size_t index = 0; index < diagnostics.count; ++index) {
-        contextual += strcmp(diagnostics.items[index].code, "BONE-PARSE-017") == 0 ? 1 : 0;
-        duplicates += strcmp(diagnostics.items[index].code, "BONE-PARSE-008") == 0 ? 1 : 0;
-    }
-    CHECK(contextual >= 4);
-    CHECK(duplicates == 1);
-    for (size_t index = 0; index < diagnostics.count; ++index) {
-        if (strcmp(diagnostics.items[index].code, "BONE-PARSE-008") == 0) {
-            CHECK(strcmp(diagnostics.items[index].message,
-                "a function has one requires clause; "
-                "write each condition on its own line in it") == 0);
-        }
-    }
-    CHECK(tree.items[0].first_contract == 0);
-    CHECK(tree.contract_clauses[0].next == 1);
+    /* The first error is the declaration's only one; the declaration is
+       dropped, and the parse resumes at the next line where a declaration
+       may begin. */
+    CHECK(tree.item_count == 1);
+    CHECK(tree.contract_clause_count == 0);
+    CHECK(tree.contract_condition_count == 0);
+    CHECK(diagnostics.count == 1);
+    CHECK(diagnostics.count == 1
+        && strcmp(diagnostics.items[0].code, "BONE-PARSE-017") == 0);
     check_ast_links(&tree);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
@@ -953,10 +940,11 @@ static void test_contract_rollback(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
+    /* The error is found at the first token of the next declaration, so it
+       is in the region before, and the parse resumes at that declaration. */
     CHECK(tree.item_count == 1);
     CHECK(tree.contract_clause_count == 0);
     CHECK(tree.contract_condition_count == 0);
-    CHECK(tree.items[0].first_contract == BONE_AST_NONE);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
     bone_tokens_free(&tokens);
@@ -981,10 +969,10 @@ static void test_capability_contract_rollback(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 1);
-    CHECK(tree.capability_member_count == 1);
-    CHECK(tree.contract_clause_count == 1);
-    CHECK(tree.contract_condition_count == 1);
+    CHECK(tree.item_count == 0);
+    CHECK(tree.capability_member_count == 0);
+    CHECK(tree.contract_clause_count == 0);
+    CHECK(tree.contract_condition_count == 0);
     if (tree.capability_member_count == 1 && tree.contract_clause_count == 1) {
         CHECK(tree.capability_members[0].first_contract == 0);
         CHECK(tree.contract_clauses[0].owner == 0);
@@ -1212,7 +1200,7 @@ static void test_expression_recovery(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 1);
+    CHECK(tree.item_count == 0);
     check_ast_links(&tree);
     bool found = false;
     for (size_t index = 0; index < diagnostics.count; ++index) {
@@ -1314,7 +1302,7 @@ static void test_malformed_expression_delimiters(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 1);
+    CHECK(tree.item_count == 0);
     check_ast_links(&tree);
 
     bone_syntax_tree_free(&tree);
@@ -1653,14 +1641,13 @@ static void test_malformed_trait_method_recovery(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 2);
-    CHECK(tree.items[0].kind == BONE_ITEM_TRAIT);
-    CHECK(tree.items[1].kind == BONE_ITEM_FUNCTION);
-    CHECK(tree.trait_method_count == 1);
-    CHECK(span_text_equal(&source, tree.trait_methods[0].name, "good"));
-    CHECK(tree.parameter_count == 1);
-    CHECK(tree.type_count == 3);
-    CHECK(tree.effect_count == 1);
+    CHECK(tree.item_count == 1);
+    CHECK(tree.items[0].kind == BONE_ITEM_FUNCTION);
+    CHECK(span_text_equal(&source, tree.items[0].name, "after"));
+    CHECK(tree.trait_method_count == 0);
+    CHECK(tree.parameter_count == 0);
+    CHECK(tree.type_count == 1);
+    CHECK(tree.effect_count == 0);
     CHECK(tree.expression_count == 2);
     CHECK(tree.statement_count == 1);
     check_ast_links(&tree);
@@ -1698,13 +1685,12 @@ static void test_trait_method_authority_rejected(void) {
         authority_errors += strcmp(diagnostics.items[index].code, "BONE-PARSE-019") == 0;
     }
     CHECK(authority_errors == 2);
-    CHECK(tree.item_count == 3);
-    CHECK(tree.trait_method_count == 4);
-    CHECK(tree.items[0].kind == BONE_ITEM_TRAIT);
-    CHECK(tree.items[1].kind == BONE_ITEM_IMPLEMENTATION);
-    CHECK(tree.items[2].kind == BONE_ITEM_FUNCTION);
-    CHECK(tree.parameter_count == 4);
-    CHECK(tree.effect_count == 4);
+    CHECK(tree.item_count == 2);
+    CHECK(tree.trait_method_count == 0);
+    CHECK(tree.items[0].kind == BONE_ITEM_FUNCTION);
+    CHECK(tree.items[1].kind == BONE_ITEM_FUNCTION);
+    CHECK(tree.parameter_count == 1);
+    CHECK(tree.effect_count == 1);
     check_ast_links(&tree);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
@@ -1847,14 +1833,13 @@ static void test_invalid_type_declarations_and_recovery(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 5);
+    /* A declaration with a syntax error is dropped; the parse resumes at the
+       next line where a declaration may begin. */
+    CHECK(tree.item_count == 2);
     CHECK(tree.items[0].kind == BONE_ITEM_TYPE);
-    CHECK(tree.items[1].kind == BONE_ITEM_TYPE);
-    CHECK(tree.items[2].kind == BONE_ITEM_TYPE);
-    CHECK(tree.items[3].kind == BONE_ITEM_TYPE);
-    CHECK(tree.items[4].kind == BONE_ITEM_FUNCTION);
-    CHECK(span_text_equal(&source, tree.items[3].name, "Recovered"));
-    CHECK(tree.type_parameter_count == 3);
+    CHECK(tree.items[1].kind == BONE_ITEM_FUNCTION);
+    CHECK(span_text_equal(&source, tree.items[0].name, "Recovered"));
+    CHECK(tree.type_parameter_count == 1);
     CHECK(tree.contract_clause_count == 1);
     CHECK(tree.contract_condition_count == 1);
     check_ast_links(&tree);
@@ -1929,7 +1914,7 @@ static void test_recursive_pattern_syntax(void) {
     }
     CHECK(recovered);
     CHECK(diagnostics.count == 4);
-    CHECK(tree.item_count == 5);
+    CHECK(tree.item_count == 1);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
     bone_tokens_free(&tokens);
@@ -1988,7 +1973,7 @@ static void test_callable_access_syntax(void) {
     for (size_t index = 0; index < diagnostics.count; ++index) {
         invalid_access += strcmp(diagnostics.items[index].code, "BONE-PARSE-021") == 0;
     }
-    CHECK(invalid_access == 7);
+    CHECK(invalid_access == 6);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
     bone_tokens_free(&tokens);
@@ -2252,7 +2237,7 @@ static void test_loop_statement_syntax(void) {
     CHECK(bone_lex(&source, &tokens, &diagnostics));
     CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(bone_diagnostics_has_errors(&diagnostics));
-    CHECK(diagnostics.count >= 12);
+    CHECK(diagnostics.count >= 11);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
     bone_tokens_free(&tokens);
@@ -2947,7 +2932,7 @@ static void test_failure_effect_diagnostics(void) {
         "    let e = try x.f(1) recover { _ if x > 0 => 1, Int64 => 2 }\n"
         "    return 1\n"
         "}\n";
-    CHECK(parse_diagnostic_count(misplaced_try, "BONE-PARSE-027") == 3);
+    CHECK(parse_diagnostic_count(misplaced_try, "BONE-PARSE-027") == 1);
     CHECK(parse_diagnostic_count(misplaced_try, "BONE-PARSE-011") == 0);
     CHECK(parse_diagnostic_count(
         "module tries\n"
@@ -2959,12 +2944,12 @@ static void test_failure_effect_diagnostics(void) {
         "module entry_state\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { 1 when result == 1, 2 when old(value) == 1 } { return 1 }\n",
-        "BONE-PARSE-017") == 2);
+        "BONE-PARSE-017") == 1);
     CHECK(parse_diagnostic_count(
         "module entry_state\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
         "fails { result when value > 1, old(value) when value > 2 } { return 1 }\n",
-        "BONE-PARSE-017") == 2);
+        "BONE-PARSE-017") == 1);
     CHECK(parse_diagnostic_count(
         "module separators\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
@@ -3238,7 +3223,7 @@ static void test_tuple_syntax(void) {
     for (size_t index = 0; index < diagnostics.count; ++index) {
         tuple_errors += strcmp(diagnostics.items[index].code, "BONE-PARSE-024") == 0;
     }
-    CHECK(tuple_errors >= 7);
+    CHECK(tuple_errors >= 6);
     bool recovered = false;
     for (size_t index = 0; index < tree.item_count; ++index) {
         recovered = recovered || span_text_equal(&source, tree.items[index].name, "recovered");

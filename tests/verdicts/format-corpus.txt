@@ -10,19 +10,19 @@
 @ compiler/lowering.bone ok cc2166d33bb15754
 @ compiler/main.bone ok 75a5d0006ccca9a8
 @ compiler/ownership.bone ok ba1bbf1f983f4b64
-@ compiler/parse_declarations.bone ok 97157d69c39dde8c
+@ compiler/parse_declarations.bone ok 806e60aca0295dee
 @ compiler/parse_expressions.bone ok 79cbe669d6dd5461
 @ compiler/parse_patterns.bone ok 0274238e4720dae8
 @ compiler/parse_statements.bone ok 8a6f9bbfcaebd9bf
 @ compiler/parse_types.bone ok e0893a2a9040942d
-@ compiler/parser.bone ok 3d6d79dffabcc68b
+@ compiler/parser.bone ok c09aaabe55b9ed95
 @ compiler/recursion.bone ok de17ddd35e4dfae7
 @ compiler/report.bone ok c5c9dff4464158b4
 @ compiler/resolve_bodies.bone ok d5dd4b030ac21f2f
 @ compiler/resolved.bone ok 95e0253341aac03e
 @ compiler/resolver.bone ok 1c8d7ec599483b4a
 @ compiler/syntax.bone ok dcb980af2b81d58d
-@ compiler/tests.bone ok 159565bd824eb824
+@ compiler/tests.bone ok f159a6d0ee559928
 @ compiler/type_authority.bone ok 848f62ba2a2c4873
 @ compiler/type_blocks.bone ok fe5ac7f680ad22b6
 @ compiler/type_boundaries.bone ok b99869736a3b8b92
@@ -378,7 +378,7 @@
 @ tests/programs/failure_rejected_recursive_recover/main.bone ok 77352f95138715bc
 @ tests/programs/failure_rejected_removed/ok_err.bone ok bea52ce44a5c252d
 @ tests/programs/failure_rejected_removed/outcome_qualifiers.bone error
-9:13: error[BONE-PARSE-011]: expected an expression; found =>
+9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 @ tests/programs/failure_rejected_removed/question_operator.bone error
 13:24: error[BONE-LEX-001]: invalid source byte 0x3f
 @ tests/programs/failure_rejected_removed/reserved_words.bone error
@@ -461,11 +461,11 @@
 @ tests/programs/for_rejected/for_in_requires.bone error
 4:12: error[BONE-PARSE-011]: expected an expression; found for
 @ tests/programs/for_rejected/literal_as_name.bone error
-5:9: error[BONE-PARSE-001]: expected a block; found integer
+5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/for_rejected/missing_body.bone error
 6:5: error[BONE-PARSE-001]: expected a block; found return
 @ tests/programs/for_rejected/missing_in.bone error
-5:11: error[BONE-PARSE-001]: expected a block; found [
+5:11: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found [
 @ tests/programs/for_rejected/one_name_over_a_map.bone ok 2952efaf40d8e7ea
 @ tests/programs/for_rejected/over_a_capability.bone ok 552d82feb3f012a5
 @ tests/programs/for_rejected/over_a_function.bone ok b96961ffb5d4aadf
@@ -1208,6 +1208,7 @@
 17:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 20:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
 22:5: error[BONE-PARSE-001]: expected a function body; found function
+23:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests/programs/session_capability_interfaces/type_errors.bone ok f3b7e5d6e4c302f9
 @ tests/programs/session_capability_interfaces/unresolved_interface.bone ok 65a05e1bda7ed271
 @ tests/programs/session_collections/defects.bone ok 9e1421801e7a9254
@@ -1264,6 +1265,7 @@
 @ tests/programs/session_recursion_measures/measure_type.bone ok 9a75f40237fb302b
 @ tests/programs/session_recursion_measures/operation_measure.bone error
 5:5: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found function
+6:1: error[BONE-PARSE-001]: expected a function body; found }
 @ tests/programs/session_recursion_measures/parts_rejected.bone ok 47a397f47c820b82
 @ tests/programs/session_recursion_measures/rejected.bone ok 2d46bf6a75929306
 @ tests/programs/session_rejections/annotations.bone error
@@ -1306,8 +1308,8 @@
 40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 43:20: error[BONE-PARSE-001]: expected 'function'; found identifier
 49:17: error[BONE-PARSE-008]: duplicate function clause
-52:56: error[BONE-PARSE-011]: expected an expression; found when
-55:53: error[BONE-PARSE-011]: expected an expression; found =>
+52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
+55:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
 59:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
 63:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found function
 67:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found type
@@ -1317,7 +1319,6 @@
 2:1: error[BONE-PARSE-004]: a Bone source file must begin with a module declaration; found record
 @ tests/programs/syntax_declarations/rejected.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
-6:1: error[BONE-PARSE-001]: expected a path component after '.'; found function
 11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
 18:534: error[BONE-PARSE-010]: type nesting exceeds the compiler limit of 256
@@ -1350,8 +1351,8 @@
 @ tests/programs/syntax_expressions/accepted.bone ok c5a671d51f612cbd
 @ tests/programs/syntax_expressions/rejected.bone error
 4:41: error[BONE-PARSE-011]: expected an expression; found }
-7:5149: error[BONE-PARSE-001]: expected a block; found identifier
-10:45: error[BONE-PARSE-001]: expected ',' between arguments; found }
+7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
+10:45: error[BONE-PARSE-011]: expected an expression; found }
 13:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 17:17: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 21:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -1393,27 +1394,27 @@
 4:10: error[BONE-PARSE-001]: expected a function name; found fail
 7:12: error[BONE-PARSE-001]: expected a parameter name; found fail
 10:12: error[BONE-PARSE-001]: expected a name; found fail
-13:29: error[BONE-PARSE-001]: expected '=' after binding name; found fail
+13:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fail
 17:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fail
 20:10: error[BONE-PARSE-001]: expected a function name; found try
 23:12: error[BONE-PARSE-001]: expected a parameter name; found try
 26:12: error[BONE-PARSE-001]: expected a name; found try
-29:29: error[BONE-PARSE-001]: expected '=' after binding name; found try
+29:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found try
 33:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found try
 36:10: error[BONE-PARSE-001]: expected a function name; found recover
 39:12: error[BONE-PARSE-001]: expected a parameter name; found recover
 42:12: error[BONE-PARSE-001]: expected a name; found recover
-45:29: error[BONE-PARSE-001]: expected '=' after binding name; found recover
+45:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found recover
 49:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found recover
 52:10: error[BONE-PARSE-001]: expected a function name; found fails
 55:12: error[BONE-PARSE-001]: expected a parameter name; found fails
 58:12: error[BONE-PARSE-001]: expected a name; found fails
-61:29: error[BONE-PARSE-001]: expected '=' after binding name; found fails
+61:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fails
 65:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fails
 68:10: error[BONE-PARSE-001]: expected a function name; found when
 71:12: error[BONE-PARSE-001]: expected a parameter name; found when
 74:12: error[BONE-PARSE-001]: expected a name; found when
-77:29: error[BONE-PARSE-001]: expected '=' after binding name; found when
+77:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found when
 81:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found when
 @ tests/programs/syntax_generics/accepted.bone ok 0262561b16860356
 @ tests/programs/syntax_generics/rejected.bone error
@@ -1524,9 +1525,9 @@
 55:48: error[BONE-PARSE-001]: expected a newline or ',' between effects; found identifier
 58:34: error[BONE-PARSE-011]: expected an expression; found ,
 61:32: error[BONE-PARSE-011]: expected an expression; found ..
-64:43: error[BONE-PARSE-001]: expected a block; found identifier
-67:44: error[BONE-PARSE-001]: expected a block; found identifier
-70:41: error[BONE-PARSE-001]: expected a block; found integer
+64:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+67:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+70:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/test_declarations/main.bone ok d0eb5ee40a85b1b2
 @ tests/programs/test_declarations_independent/main.bone ok ad5670d252efa573
 @ tests/programs/test_declarations_none/main.bone ok 04325bad9f1a0270

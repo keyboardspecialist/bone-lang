@@ -2,3 +2,4 @@ session_capability_interfaces/parse_errors.bone:9:59: error[BONE-PARSE-019]: an 
 session_capability_interfaces/parse_errors.bone:17:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
 session_capability_interfaces/parse_errors.bone:20:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
 session_capability_interfaces/parse_errors.bone:22:5: error[BONE-PARSE-001]: expected a function body; found function
+session_capability_interfaces/parse_errors.bone:23:1: error[BONE-PARSE-003]: expected a declaration; found }

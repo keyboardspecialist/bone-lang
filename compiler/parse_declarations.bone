@@ -1,6 +1,6 @@
 module parser
 
-use lexer.{Kind, Token, comes_before}
+use lexer.{Kind, Token}
 use syntax.{
     Annotation,
     Block,
@@ -43,15 +43,13 @@ function parse_file(p: inout Parser) -> File effects { pure } {
         let parsed = declaration(inout p)
         if length(p.diagnostics) > errors_before {
             // After a syntax error nothing more is reported, and parsing
-            // resumes at the next line where a declaration may begin.
-            var first = p.diagnostics[errors_before]
-            for error in slice(p.diagnostics, errors_before + 1, length(p.diagnostics)) {
-                if comes_before(error, first) { first = error }
-            }
-            p.diagnostics = slice(p.diagnostics, 0, errors_before) + [first]
+            // resumes at the next line where a declaration may begin, at
+            // the error or after it.
+            let first = p.diagnostics[errors_before]
+            p.diagnostics = slice(p.diagnostics, 0, errors_before + 1)
             p.abandoned = false
             var next = failed_at + 1
-            while next < length(p.tokens) && (p.tokens[next].start <= first.start || !resumes_at(p.source, p.tokens, next))
+            while next < length(p.tokens) && (p.tokens[next].start < first.start || !resumes_at(p.source, p.tokens, next))
             decreases { length(p.tokens) - next } {
                 next += 1
             }

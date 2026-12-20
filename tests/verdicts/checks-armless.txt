@@ -8,7 +8,7 @@ lower.bone:67:12: BONE-MATCH-001: match expression is not exhaustive
 lower_body.bone:68:12: BONE-MATCH-001: match expression is not exhaustive
 lowering.bone:44:22: BONE-MATCH-001: match expression is not exhaustive
 ownership.bone:116:24: BONE-MATCH-001: match expression is not exhaustive
-parse_declarations.bone:86:20: BONE-MATCH-001: match expression is not exhaustive
+parse_declarations.bone:84:20: BONE-MATCH-001: match expression is not exhaustive
 parse_expressions.bone:28:12: BONE-MATCH-001: match expression is not exhaustive
 parse_patterns.bone:194:35: BONE-MATCH-001: match expression is not exhaustive
 parse_statements.bone:61:56: BONE-MATCH-001: match expression is not exhaustive
@@ -855,448 +855,447 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 36:27: BONE-RESOLVE-002: unresolved name
 40:11: BONE-RESOLVE-002: unresolved name
 40:22: BONE-RESOLVE-002: unresolved name
-49:20: BONE-RESOLVE-002: unresolved name
-54:87: BONE-RESOLVE-002: unresolved name
-66:12: BONE-RESOLVE-002: unresolved name
-71:28: BONE-RESOLVE-002: unresolved name
-72:11: BONE-RESOLVE-002: unresolved name
-72:22: BONE-RESOLVE-002: unresolved name
-72:36: BONE-RESOLVE-002: unresolved name
-72:57: BONE-RESOLVE-002: unresolved name
-73:12: BONE-RESOLVE-002: unresolved name
-73:23: BONE-RESOLVE-002: unresolved name
-73:41: BONE-RESOLVE-002: unresolved name
-73:55: BONE-RESOLVE-002: unresolved name
-75:9: BONE-RESOLVE-002: unresolved name
-81:17: BONE-RESOLVE-002: unresolved name
-82:9: BONE-RESOLVE-002: unresolved name
-82:25: BONE-RESOLVE-002: unresolved name
+52:86: BONE-RESOLVE-002: unresolved name
+64:12: BONE-RESOLVE-002: unresolved name
+69:28: BONE-RESOLVE-002: unresolved name
+70:11: BONE-RESOLVE-002: unresolved name
+70:22: BONE-RESOLVE-002: unresolved name
+70:36: BONE-RESOLVE-002: unresolved name
+70:57: BONE-RESOLVE-002: unresolved name
+71:12: BONE-RESOLVE-002: unresolved name
+71:23: BONE-RESOLVE-002: unresolved name
+71:41: BONE-RESOLVE-002: unresolved name
+71:55: BONE-RESOLVE-002: unresolved name
+73:9: BONE-RESOLVE-002: unresolved name
+79:17: BONE-RESOLVE-002: unresolved name
+80:9: BONE-RESOLVE-002: unresolved name
+80:25: BONE-RESOLVE-002: unresolved name
+81:23: BONE-RESOLVE-002: unresolved name
+82:11: BONE-RESOLVE-002: unresolved name
+82:27: BONE-RESOLVE-002: unresolved name
+83:12: BONE-RESOLVE-002: unresolved name
 83:23: BONE-RESOLVE-002: unresolved name
-84:11: BONE-RESOLVE-002: unresolved name
-84:27: BONE-RESOLVE-002: unresolved name
-85:12: BONE-RESOLVE-002: unresolved name
-85:23: BONE-RESOLVE-002: unresolved name
-87:44: BONE-RESOLVE-002: unresolved name
-90:25: BONE-RESOLVE-002: unresolved name
-91:13: BONE-RESOLVE-002: unresolved name
-91:29: BONE-RESOLVE-002: unresolved name
-92:24: BONE-RESOLVE-002: unresolved name
-95:9: BONE-RESOLVE-002: unresolved name
-95:25: BONE-RESOLVE-002: unresolved name
-98:24: BONE-RESOLVE-002: unresolved name
-104:5: BONE-RESOLVE-002: unresolved name
-105:8: BONE-RESOLVE-002: unresolved name
-105:19: BONE-RESOLVE-002: unresolved name
-106:9: BONE-RESOLVE-002: unresolved name
-107:9: BONE-RESOLVE-002: unresolved name
-112:20: BONE-RESOLVE-002: unresolved name
-113:13: BONE-RESOLVE-002: unresolved name
-113:29: BONE-RESOLVE-002: unresolved name
-116:19: BONE-RESOLVE-002: unresolved name
+85:44: BONE-RESOLVE-002: unresolved name
+88:25: BONE-RESOLVE-002: unresolved name
+89:13: BONE-RESOLVE-002: unresolved name
+89:29: BONE-RESOLVE-002: unresolved name
+90:24: BONE-RESOLVE-002: unresolved name
+93:9: BONE-RESOLVE-002: unresolved name
+93:25: BONE-RESOLVE-002: unresolved name
+96:24: BONE-RESOLVE-002: unresolved name
+102:5: BONE-RESOLVE-002: unresolved name
+103:8: BONE-RESOLVE-002: unresolved name
+103:19: BONE-RESOLVE-002: unresolved name
+104:9: BONE-RESOLVE-002: unresolved name
+105:9: BONE-RESOLVE-002: unresolved name
+110:20: BONE-RESOLVE-002: unresolved name
+111:13: BONE-RESOLVE-002: unresolved name
+111:29: BONE-RESOLVE-002: unresolved name
+114:19: BONE-RESOLVE-002: unresolved name
+115:12: BONE-RESOLVE-002: unresolved name
+115:28: BONE-RESOLVE-002: unresolved name
+116:13: BONE-RESOLVE-002: unresolved name
+116:29: BONE-RESOLVE-002: unresolved name
 117:12: BONE-RESOLVE-002: unresolved name
 117:28: BONE-RESOLVE-002: unresolved name
-118:13: BONE-RESOLVE-002: unresolved name
-118:29: BONE-RESOLVE-002: unresolved name
-119:12: BONE-RESOLVE-002: unresolved name
-119:28: BONE-RESOLVE-002: unresolved name
-126:5: BONE-RESOLVE-002: unresolved name
-127:16: BONE-RESOLVE-002: unresolved name
-128:9: BONE-RESOLVE-002: unresolved name
-128:25: BONE-RESOLVE-002: unresolved name
-129:8: BONE-RESOLVE-002: unresolved name
-130:12: BONE-RESOLVE-002: unresolved name
-130:23: BONE-RESOLVE-002: unresolved name
+124:5: BONE-RESOLVE-002: unresolved name
+125:16: BONE-RESOLVE-002: unresolved name
+126:9: BONE-RESOLVE-002: unresolved name
+126:25: BONE-RESOLVE-002: unresolved name
+127:8: BONE-RESOLVE-002: unresolved name
+128:12: BONE-RESOLVE-002: unresolved name
+128:23: BONE-RESOLVE-002: unresolved name
+129:27: BONE-RESOLVE-002: unresolved name
+130:13: BONE-RESOLVE-002: unresolved name
+130:29: BONE-RESOLVE-002: unresolved name
+130:56: BONE-RESOLVE-002: unresolved name
+131:16: BONE-RESOLVE-002: unresolved name
 131:27: BONE-RESOLVE-002: unresolved name
+131:46: BONE-RESOLVE-002: unresolved name
 132:13: BONE-RESOLVE-002: unresolved name
 132:29: BONE-RESOLVE-002: unresolved name
-132:56: BONE-RESOLVE-002: unresolved name
-133:16: BONE-RESOLVE-002: unresolved name
-133:27: BONE-RESOLVE-002: unresolved name
-133:46: BONE-RESOLVE-002: unresolved name
-134:13: BONE-RESOLVE-002: unresolved name
-134:29: BONE-RESOLVE-002: unresolved name
-136:28: BONE-RESOLVE-002: unresolved name
-136:48: BONE-RESOLVE-002: unresolved name
+134:28: BONE-RESOLVE-002: unresolved name
+134:48: BONE-RESOLVE-002: unresolved name
+136:9: BONE-RESOLVE-002: unresolved name
+136:25: BONE-RESOLVE-002: unresolved name
+137:20: BONE-RESOLVE-002: unresolved name
 138:9: BONE-RESOLVE-002: unresolved name
 138:25: BONE-RESOLVE-002: unresolved name
-139:20: BONE-RESOLVE-002: unresolved name
-140:9: BONE-RESOLVE-002: unresolved name
-140:25: BONE-RESOLVE-002: unresolved name
-143:9: BONE-RESOLVE-002: unresolved name
-143:25: BONE-RESOLVE-002: unresolved name
-147:9: BONE-RESOLVE-002: unresolved name
-147:25: BONE-RESOLVE-002: unresolved name
-148:24: BONE-RESOLVE-002: unresolved name
-148:44: BONE-RESOLVE-002: unresolved name
-148:82: BONE-RESOLVE-002: unresolved name
-154:17: BONE-RESOLVE-002: unresolved name
-159:11: BONE-RESOLVE-002: unresolved name
-159:22: BONE-RESOLVE-002: unresolved name
-168:17: BONE-RESOLVE-002: unresolved name
-168:33: BONE-RESOLVE-002: unresolved name
-174:17: BONE-RESOLVE-002: unresolved name
-174:33: BONE-RESOLVE-002: unresolved name
-180:17: BONE-RESOLVE-002: unresolved name
-180:33: BONE-RESOLVE-002: unresolved name
-189:25: BONE-RESOLVE-002: unresolved name
-189:41: BONE-RESOLVE-002: unresolved name
+141:9: BONE-RESOLVE-002: unresolved name
+141:25: BONE-RESOLVE-002: unresolved name
+145:9: BONE-RESOLVE-002: unresolved name
+145:25: BONE-RESOLVE-002: unresolved name
+146:24: BONE-RESOLVE-002: unresolved name
+146:44: BONE-RESOLVE-002: unresolved name
+146:82: BONE-RESOLVE-002: unresolved name
+152:17: BONE-RESOLVE-002: unresolved name
+157:11: BONE-RESOLVE-002: unresolved name
+157:22: BONE-RESOLVE-002: unresolved name
+166:17: BONE-RESOLVE-002: unresolved name
+166:33: BONE-RESOLVE-002: unresolved name
+172:17: BONE-RESOLVE-002: unresolved name
+172:33: BONE-RESOLVE-002: unresolved name
+178:17: BONE-RESOLVE-002: unresolved name
+178:33: BONE-RESOLVE-002: unresolved name
+187:25: BONE-RESOLVE-002: unresolved name
+187:41: BONE-RESOLVE-002: unresolved name
+188:9: BONE-RESOLVE-002: unresolved name
+189:15: BONE-RESOLVE-002: unresolved name
+189:31: BONE-RESOLVE-002: unresolved name
 190:9: BONE-RESOLVE-002: unresolved name
-191:15: BONE-RESOLVE-002: unresolved name
-191:31: BONE-RESOLVE-002: unresolved name
 192:9: BONE-RESOLVE-002: unresolved name
-194:9: BONE-RESOLVE-002: unresolved name
-196:13: BONE-RESOLVE-002: unresolved name
-202:62: BONE-RESOLVE-002: unresolved name
-203:22: BONE-RESOLVE-002: unresolved name
-205:30: BONE-RESOLVE-002: unresolved name
-206:49: BONE-RESOLVE-002: unresolved name
-207:17: BONE-RESOLVE-002: unresolved name
-207:33: BONE-RESOLVE-002: unresolved name
-207:60: BONE-RESOLVE-002: unresolved name
-210:25: BONE-RESOLVE-002: unresolved name
-210:39: BONE-RESOLVE-002: unresolved name
-211:13: BONE-RESOLVE-002: unresolved name
-211:28: BONE-RESOLVE-002: unresolved name
-211:44: BONE-RESOLVE-002: unresolved name
-214:13: BONE-RESOLVE-002: unresolved name
-215:13: BONE-RESOLVE-002: unresolved name
-215:28: BONE-RESOLVE-002: unresolved name
-215:36: BONE-RESOLVE-002: unresolved name
-215:49: BONE-RESOLVE-002: unresolved name
-215:60: BONE-RESOLVE-002: unresolved name
-215:68: BONE-RESOLVE-002: unresolved name
-218:90: BONE-RESOLVE-002: unresolved name
-219:9: BONE-RESOLVE-002: unresolved name
-219:25: BONE-RESOLVE-002: unresolved name
-223:12: BONE-RESOLVE-002: unresolved name
-224:16: BONE-RESOLVE-002: unresolved name
-224:36: BONE-RESOLVE-002: unresolved name
+194:13: BONE-RESOLVE-002: unresolved name
+200:62: BONE-RESOLVE-002: unresolved name
+201:22: BONE-RESOLVE-002: unresolved name
+203:30: BONE-RESOLVE-002: unresolved name
+204:49: BONE-RESOLVE-002: unresolved name
+205:17: BONE-RESOLVE-002: unresolved name
+205:33: BONE-RESOLVE-002: unresolved name
+205:60: BONE-RESOLVE-002: unresolved name
+208:25: BONE-RESOLVE-002: unresolved name
+208:39: BONE-RESOLVE-002: unresolved name
+209:13: BONE-RESOLVE-002: unresolved name
+209:28: BONE-RESOLVE-002: unresolved name
+209:44: BONE-RESOLVE-002: unresolved name
+212:13: BONE-RESOLVE-002: unresolved name
+213:13: BONE-RESOLVE-002: unresolved name
+213:28: BONE-RESOLVE-002: unresolved name
+213:36: BONE-RESOLVE-002: unresolved name
+213:49: BONE-RESOLVE-002: unresolved name
+213:60: BONE-RESOLVE-002: unresolved name
+213:68: BONE-RESOLVE-002: unresolved name
+216:90: BONE-RESOLVE-002: unresolved name
+217:9: BONE-RESOLVE-002: unresolved name
+217:25: BONE-RESOLVE-002: unresolved name
+221:12: BONE-RESOLVE-002: unresolved name
+222:16: BONE-RESOLVE-002: unresolved name
+222:36: BONE-RESOLVE-002: unresolved name
+237:9: BONE-RESOLVE-002: unresolved name
+237:25: BONE-RESOLVE-002: unresolved name
 239:9: BONE-RESOLVE-002: unresolved name
-239:25: BONE-RESOLVE-002: unresolved name
-241:9: BONE-RESOLVE-002: unresolved name
-243:8: BONE-RESOLVE-002: unresolved name
-243:24: BONE-RESOLVE-002: unresolved name
-244:9: BONE-RESOLVE-002: unresolved name
-249:25: BONE-RESOLVE-002: unresolved name
-249:41: BONE-RESOLVE-002: unresolved name
-251:13: BONE-RESOLVE-002: unresolved name
-254:13: BONE-RESOLVE-002: unresolved name
-256:20: BONE-RESOLVE-002: unresolved name
-256:34: BONE-RESOLVE-002: unresolved name
-258:12: BONE-RESOLVE-002: unresolved name
-259:13: BONE-RESOLVE-002: unresolved name
-259:29: BONE-RESOLVE-002: unresolved name
-262:12: BONE-RESOLVE-002: unresolved name
-262:28: BONE-RESOLVE-002: unresolved name
-263:30: BONE-RESOLVE-002: unresolved name
-263:44: BONE-RESOLVE-002: unresolved name
-266:17: BONE-RESOLVE-002: unresolved name
-266:33: BONE-RESOLVE-002: unresolved name
-273:37: BONE-RESOLVE-002: unresolved name
-276:12: BONE-RESOLVE-002: unresolved name
-276:23: BONE-RESOLVE-002: unresolved name
-277:13: BONE-RESOLVE-002: unresolved name
-281:13: BONE-RESOLVE-002: unresolved name
-281:29: BONE-RESOLVE-002: unresolved name
-283:24: BONE-RESOLVE-002: unresolved name
-283:50: BONE-RESOLVE-002: unresolved name
+241:8: BONE-RESOLVE-002: unresolved name
+241:24: BONE-RESOLVE-002: unresolved name
+242:9: BONE-RESOLVE-002: unresolved name
+247:25: BONE-RESOLVE-002: unresolved name
+247:41: BONE-RESOLVE-002: unresolved name
+249:13: BONE-RESOLVE-002: unresolved name
+252:13: BONE-RESOLVE-002: unresolved name
+254:20: BONE-RESOLVE-002: unresolved name
+254:34: BONE-RESOLVE-002: unresolved name
+256:12: BONE-RESOLVE-002: unresolved name
+257:13: BONE-RESOLVE-002: unresolved name
+257:29: BONE-RESOLVE-002: unresolved name
+260:12: BONE-RESOLVE-002: unresolved name
+260:28: BONE-RESOLVE-002: unresolved name
+261:30: BONE-RESOLVE-002: unresolved name
+261:44: BONE-RESOLVE-002: unresolved name
+264:17: BONE-RESOLVE-002: unresolved name
+264:33: BONE-RESOLVE-002: unresolved name
+271:37: BONE-RESOLVE-002: unresolved name
+274:12: BONE-RESOLVE-002: unresolved name
+274:23: BONE-RESOLVE-002: unresolved name
+275:13: BONE-RESOLVE-002: unresolved name
+279:13: BONE-RESOLVE-002: unresolved name
+279:29: BONE-RESOLVE-002: unresolved name
+281:24: BONE-RESOLVE-002: unresolved name
+281:50: BONE-RESOLVE-002: unresolved name
+283:12: BONE-RESOLVE-002: unresolved name
+283:28: BONE-RESOLVE-002: unresolved name
+284:9: BONE-RESOLVE-002: unresolved name
+284:23: BONE-RESOLVE-002: unresolved name
 285:12: BONE-RESOLVE-002: unresolved name
 285:28: BONE-RESOLVE-002: unresolved name
-286:9: BONE-RESOLVE-002: unresolved name
-286:23: BONE-RESOLVE-002: unresolved name
-287:12: BONE-RESOLVE-002: unresolved name
-287:28: BONE-RESOLVE-002: unresolved name
-296:11: BONE-RESOLVE-002: unresolved name
-296:22: BONE-RESOLVE-002: unresolved name
-297:17: BONE-RESOLVE-002: unresolved name
-298:17: BONE-RESOLVE-002: unresolved name
-300:24: BONE-RESOLVE-002: unresolved name
-303:24: BONE-RESOLVE-002: unresolved name
-306:9: BONE-RESOLVE-002: unresolved name
-321:19: BONE-RESOLVE-002: unresolved name
-321:33: BONE-RESOLVE-002: unresolved name
-323:40: BONE-RESOLVE-002: unresolved name
-323:51: BONE-RESOLVE-002: unresolved name
-324:17: BONE-RESOLVE-002: unresolved name
-325:17: BONE-RESOLVE-002: unresolved name
-327:24: BONE-RESOLVE-002: unresolved name
-331:21: BONE-RESOLVE-002: unresolved name
-331:38: BONE-RESOLVE-002: unresolved name
-331:65: BONE-RESOLVE-002: unresolved name
-340:26: BONE-RESOLVE-002: unresolved name
-340:40: BONE-RESOLVE-002: unresolved name
-341:16: BONE-RESOLVE-002: unresolved name
-341:24: BONE-RESOLVE-002: unresolved name
-341:38: BONE-RESOLVE-002: unresolved name
+294:11: BONE-RESOLVE-002: unresolved name
+294:22: BONE-RESOLVE-002: unresolved name
+295:17: BONE-RESOLVE-002: unresolved name
+296:17: BONE-RESOLVE-002: unresolved name
+298:24: BONE-RESOLVE-002: unresolved name
+301:24: BONE-RESOLVE-002: unresolved name
+304:9: BONE-RESOLVE-002: unresolved name
+319:19: BONE-RESOLVE-002: unresolved name
+319:33: BONE-RESOLVE-002: unresolved name
+321:40: BONE-RESOLVE-002: unresolved name
+321:51: BONE-RESOLVE-002: unresolved name
+322:17: BONE-RESOLVE-002: unresolved name
+323:17: BONE-RESOLVE-002: unresolved name
+325:24: BONE-RESOLVE-002: unresolved name
+329:21: BONE-RESOLVE-002: unresolved name
+329:38: BONE-RESOLVE-002: unresolved name
+329:65: BONE-RESOLVE-002: unresolved name
+338:26: BONE-RESOLVE-002: unresolved name
+338:40: BONE-RESOLVE-002: unresolved name
+339:16: BONE-RESOLVE-002: unresolved name
+339:24: BONE-RESOLVE-002: unresolved name
+339:38: BONE-RESOLVE-002: unresolved name
+352:5: BONE-RESOLVE-002: unresolved name
+352:19: BONE-RESOLVE-002: unresolved name
+353:22: BONE-RESOLVE-002: unresolved name
 354:5: BONE-RESOLVE-002: unresolved name
 354:19: BONE-RESOLVE-002: unresolved name
-355:22: BONE-RESOLVE-002: unresolved name
-356:5: BONE-RESOLVE-002: unresolved name
-356:19: BONE-RESOLVE-002: unresolved name
-357:18: BONE-RESOLVE-002: unresolved name
-364:28: BONE-RESOLVE-002: unresolved name
-365:12: BONE-RESOLVE-002: unresolved name
-366:13: BONE-RESOLVE-002: unresolved name
-367:35: BONE-RESOLVE-002: unresolved name
-367:51: BONE-RESOLVE-002: unresolved name
-367:78: BONE-RESOLVE-002: unresolved name
-369:17: BONE-RESOLVE-002: unresolved name
-369:33: BONE-RESOLVE-002: unresolved name
-375:17: BONE-RESOLVE-002: unresolved name
-375:33: BONE-RESOLVE-002: unresolved name
-381:17: BONE-RESOLVE-002: unresolved name
-381:33: BONE-RESOLVE-002: unresolved name
-386:25: BONE-RESOLVE-002: unresolved name
-386:42: BONE-RESOLVE-002: unresolved name
-386:83: BONE-RESOLVE-002: unresolved name
-387:17: BONE-RESOLVE-002: unresolved name
-399:9: BONE-RESOLVE-002: unresolved name
-401:13: BONE-RESOLVE-002: unresolved name
-401:29: BONE-RESOLVE-002: unresolved name
-401:56: BONE-RESOLVE-002: unresolved name
-407:35: BONE-RESOLVE-002: unresolved name
-407:51: BONE-RESOLVE-002: unresolved name
-407:78: BONE-RESOLVE-002: unresolved name
-411:27: BONE-RESOLVE-002: unresolved name
-412:25: BONE-RESOLVE-002: unresolved name
-412:43: BONE-RESOLVE-002: unresolved name
-412:84: BONE-RESOLVE-002: unresolved name
-415:13: BONE-RESOLVE-002: unresolved name
-415:29: BONE-RESOLVE-002: unresolved name
-422:13: BONE-RESOLVE-002: unresolved name
-422:29: BONE-RESOLVE-002: unresolved name
-429:8: BONE-RESOLVE-002: unresolved name
-429:19: BONE-RESOLVE-002: unresolved name
-430:28: BONE-RESOLVE-002: unresolved name
-434:9: BONE-RESOLVE-002: unresolved name
-440:9: BONE-RESOLVE-002: unresolved name
-440:25: BONE-RESOLVE-002: unresolved name
-442:12: BONE-RESOLVE-002: unresolved name
-443:16: BONE-RESOLVE-002: unresolved name
-443:59: BONE-RESOLVE-002: unresolved name
-456:17: BONE-RESOLVE-002: unresolved name
-456:33: BONE-RESOLVE-002: unresolved name
-457:12: BONE-RESOLVE-002: unresolved name
-458:12: BONE-RESOLVE-002: unresolved name
-459:18: BONE-RESOLVE-002: unresolved name
-460:22: BONE-RESOLVE-002: unresolved name
-460:38: BONE-RESOLVE-002: unresolved name
-461:12: BONE-RESOLVE-002: unresolved name
-461:28: BONE-RESOLVE-002: unresolved name
-463:17: BONE-RESOLVE-002: unresolved name
-463:51: BONE-RESOLVE-002: unresolved name
-463:72: BONE-RESOLVE-002: unresolved name
-465:13: BONE-RESOLVE-002: unresolved name
-467:9: BONE-RESOLVE-002: unresolved name
-467:25: BONE-RESOLVE-002: unresolved name
-482:9: BONE-RESOLVE-002: unresolved name
-482:25: BONE-RESOLVE-002: unresolved name
-488:13: BONE-RESOLVE-002: unresolved name
-488:29: BONE-RESOLVE-002: unresolved name
-492:5: BONE-RESOLVE-002: unresolved name
-492:21: BONE-RESOLVE-002: unresolved name
-501:17: BONE-RESOLVE-002: unresolved name
-506:26: BONE-RESOLVE-002: unresolved name
-507:23: BONE-RESOLVE-002: unresolved name
-508:34: BONE-RESOLVE-002: unresolved name
-508:68: BONE-RESOLVE-002: unresolved name
-509:55: BONE-RESOLVE-002: unresolved name
-511:44: BONE-RESOLVE-002: unresolved name
-524:36: BONE-RESOLVE-002: unresolved name
-525:13: BONE-RESOLVE-002: unresolved name
-531:5: BONE-RESOLVE-002: unresolved name
-531:19: BONE-RESOLVE-002: unresolved name
+355:18: BONE-RESOLVE-002: unresolved name
+362:28: BONE-RESOLVE-002: unresolved name
+363:12: BONE-RESOLVE-002: unresolved name
+364:13: BONE-RESOLVE-002: unresolved name
+365:35: BONE-RESOLVE-002: unresolved name
+365:51: BONE-RESOLVE-002: unresolved name
+365:78: BONE-RESOLVE-002: unresolved name
+367:17: BONE-RESOLVE-002: unresolved name
+367:33: BONE-RESOLVE-002: unresolved name
+373:17: BONE-RESOLVE-002: unresolved name
+373:33: BONE-RESOLVE-002: unresolved name
+379:17: BONE-RESOLVE-002: unresolved name
+379:33: BONE-RESOLVE-002: unresolved name
+384:25: BONE-RESOLVE-002: unresolved name
+384:42: BONE-RESOLVE-002: unresolved name
+384:83: BONE-RESOLVE-002: unresolved name
+385:17: BONE-RESOLVE-002: unresolved name
+397:9: BONE-RESOLVE-002: unresolved name
+399:13: BONE-RESOLVE-002: unresolved name
+399:29: BONE-RESOLVE-002: unresolved name
+399:56: BONE-RESOLVE-002: unresolved name
+405:35: BONE-RESOLVE-002: unresolved name
+405:51: BONE-RESOLVE-002: unresolved name
+405:78: BONE-RESOLVE-002: unresolved name
+409:27: BONE-RESOLVE-002: unresolved name
+410:25: BONE-RESOLVE-002: unresolved name
+410:43: BONE-RESOLVE-002: unresolved name
+410:84: BONE-RESOLVE-002: unresolved name
+413:13: BONE-RESOLVE-002: unresolved name
+413:29: BONE-RESOLVE-002: unresolved name
+420:13: BONE-RESOLVE-002: unresolved name
+420:29: BONE-RESOLVE-002: unresolved name
+427:8: BONE-RESOLVE-002: unresolved name
+427:19: BONE-RESOLVE-002: unresolved name
+428:28: BONE-RESOLVE-002: unresolved name
+432:9: BONE-RESOLVE-002: unresolved name
+438:9: BONE-RESOLVE-002: unresolved name
+438:25: BONE-RESOLVE-002: unresolved name
+440:12: BONE-RESOLVE-002: unresolved name
+441:16: BONE-RESOLVE-002: unresolved name
+441:59: BONE-RESOLVE-002: unresolved name
+454:17: BONE-RESOLVE-002: unresolved name
+454:33: BONE-RESOLVE-002: unresolved name
+455:12: BONE-RESOLVE-002: unresolved name
+456:12: BONE-RESOLVE-002: unresolved name
+457:18: BONE-RESOLVE-002: unresolved name
+458:22: BONE-RESOLVE-002: unresolved name
+458:38: BONE-RESOLVE-002: unresolved name
+459:12: BONE-RESOLVE-002: unresolved name
+459:28: BONE-RESOLVE-002: unresolved name
+461:17: BONE-RESOLVE-002: unresolved name
+461:51: BONE-RESOLVE-002: unresolved name
+461:72: BONE-RESOLVE-002: unresolved name
+463:13: BONE-RESOLVE-002: unresolved name
+465:9: BONE-RESOLVE-002: unresolved name
+465:25: BONE-RESOLVE-002: unresolved name
+480:9: BONE-RESOLVE-002: unresolved name
+480:25: BONE-RESOLVE-002: unresolved name
+486:13: BONE-RESOLVE-002: unresolved name
+486:29: BONE-RESOLVE-002: unresolved name
+490:5: BONE-RESOLVE-002: unresolved name
+490:21: BONE-RESOLVE-002: unresolved name
+499:17: BONE-RESOLVE-002: unresolved name
+504:26: BONE-RESOLVE-002: unresolved name
+505:23: BONE-RESOLVE-002: unresolved name
+506:34: BONE-RESOLVE-002: unresolved name
+506:68: BONE-RESOLVE-002: unresolved name
+507:55: BONE-RESOLVE-002: unresolved name
+509:44: BONE-RESOLVE-002: unresolved name
+522:36: BONE-RESOLVE-002: unresolved name
+523:13: BONE-RESOLVE-002: unresolved name
+529:5: BONE-RESOLVE-002: unresolved name
+529:19: BONE-RESOLVE-002: unresolved name
+532:14: BONE-RESOLVE-002: unresolved name
+533:14: BONE-RESOLVE-002: unresolved name
 534:14: BONE-RESOLVE-002: unresolved name
-535:14: BONE-RESOLVE-002: unresolved name
-536:14: BONE-RESOLVE-002: unresolved name
+538:13: BONE-RESOLVE-002: unresolved name
+539:12: BONE-RESOLVE-002: unresolved name
+539:28: BONE-RESOLVE-002: unresolved name
 540:13: BONE-RESOLVE-002: unresolved name
-541:12: BONE-RESOLVE-002: unresolved name
-541:28: BONE-RESOLVE-002: unresolved name
-542:13: BONE-RESOLVE-002: unresolved name
-547:25: BONE-RESOLVE-002: unresolved name
-548:13: BONE-RESOLVE-002: unresolved name
-548:27: BONE-RESOLVE-002: unresolved name
+545:25: BONE-RESOLVE-002: unresolved name
+546:13: BONE-RESOLVE-002: unresolved name
+546:27: BONE-RESOLVE-002: unresolved name
+547:23: BONE-RESOLVE-002: unresolved name
+547:46: BONE-RESOLVE-002: unresolved name
 549:23: BONE-RESOLVE-002: unresolved name
-549:46: BONE-RESOLVE-002: unresolved name
-551:23: BONE-RESOLVE-002: unresolved name
-551:47: BONE-RESOLVE-002: unresolved name
-553:28: BONE-RESOLVE-002: unresolved name
-555:24: BONE-RESOLVE-002: unresolved name
-556:20: BONE-RESOLVE-002: unresolved name
-557:46: BONE-RESOLVE-002: unresolved name
-557:62: BONE-RESOLVE-002: unresolved name
-558:13: BONE-RESOLVE-002: unresolved name
-559:13: BONE-RESOLVE-002: unresolved name
-559:29: BONE-RESOLVE-002: unresolved name
-561:30: BONE-RESOLVE-002: unresolved name
-561:41: BONE-RESOLVE-002: unresolved name
-561:52: BONE-RESOLVE-002: unresolved name
-563:19: BONE-RESOLVE-002: unresolved name
-564:61: BONE-RESOLVE-002: unresolved name
-565:9: BONE-RESOLVE-002: unresolved name
-565:25: BONE-RESOLVE-002: unresolved name
-567:39: BONE-RESOLVE-002: unresolved name
-568:9: BONE-RESOLVE-002: unresolved name
-568:25: BONE-RESOLVE-002: unresolved name
-570:5: BONE-RESOLVE-002: unresolved name
-570:19: BONE-RESOLVE-002: unresolved name
-572:16: BONE-RESOLVE-002: unresolved name
+549:47: BONE-RESOLVE-002: unresolved name
+551:28: BONE-RESOLVE-002: unresolved name
+553:24: BONE-RESOLVE-002: unresolved name
+554:20: BONE-RESOLVE-002: unresolved name
+555:46: BONE-RESOLVE-002: unresolved name
+555:62: BONE-RESOLVE-002: unresolved name
+556:13: BONE-RESOLVE-002: unresolved name
+557:13: BONE-RESOLVE-002: unresolved name
+557:29: BONE-RESOLVE-002: unresolved name
+559:30: BONE-RESOLVE-002: unresolved name
+559:41: BONE-RESOLVE-002: unresolved name
+559:52: BONE-RESOLVE-002: unresolved name
+561:19: BONE-RESOLVE-002: unresolved name
+562:61: BONE-RESOLVE-002: unresolved name
+563:9: BONE-RESOLVE-002: unresolved name
+563:25: BONE-RESOLVE-002: unresolved name
+565:39: BONE-RESOLVE-002: unresolved name
+566:9: BONE-RESOLVE-002: unresolved name
+566:25: BONE-RESOLVE-002: unresolved name
+568:5: BONE-RESOLVE-002: unresolved name
+568:19: BONE-RESOLVE-002: unresolved name
+570:16: BONE-RESOLVE-002: unresolved name
+572:14: BONE-RESOLVE-002: unresolved name
+573:14: BONE-RESOLVE-002: unresolved name
 574:14: BONE-RESOLVE-002: unresolved name
 575:14: BONE-RESOLVE-002: unresolved name
-576:14: BONE-RESOLVE-002: unresolved name
-577:14: BONE-RESOLVE-002: unresolved name
-577:86: BONE-RESOLVE-002: unresolved name
-583:5: BONE-RESOLVE-002: unresolved name
-584:16: BONE-RESOLVE-002: unresolved name
-584:24: BONE-RESOLVE-002: unresolved name
-584:38: BONE-RESOLVE-002: unresolved name
-586:5: BONE-RESOLVE-002: unresolved name
-586:19: BONE-RESOLVE-002: unresolved name
-587:18: BONE-RESOLVE-002: unresolved name
+575:86: BONE-RESOLVE-002: unresolved name
+581:5: BONE-RESOLVE-002: unresolved name
+582:16: BONE-RESOLVE-002: unresolved name
+582:24: BONE-RESOLVE-002: unresolved name
+582:38: BONE-RESOLVE-002: unresolved name
+584:5: BONE-RESOLVE-002: unresolved name
+584:19: BONE-RESOLVE-002: unresolved name
+585:18: BONE-RESOLVE-002: unresolved name
+587:9: BONE-RESOLVE-002: unresolved name
 589:9: BONE-RESOLVE-002: unresolved name
-591:9: BONE-RESOLVE-002: unresolved name
+589:26: BONE-RESOLVE-002: unresolved name
 591:26: BONE-RESOLVE-002: unresolved name
-593:26: BONE-RESOLVE-002: unresolved name
-594:22: BONE-RESOLVE-002: unresolved name
-595:23: BONE-RESOLVE-002: unresolved name
-596:9: BONE-RESOLVE-002: unresolved name
-596:23: BONE-RESOLVE-002: unresolved name
-597:12: BONE-RESOLVE-002: unresolved name
-597:33: BONE-RESOLVE-002: unresolved name
-598:13: BONE-RESOLVE-002: unresolved name
-601:21: BONE-RESOLVE-002: unresolved name
-602:25: BONE-RESOLVE-002: unresolved name
+592:22: BONE-RESOLVE-002: unresolved name
+593:23: BONE-RESOLVE-002: unresolved name
+594:9: BONE-RESOLVE-002: unresolved name
+594:23: BONE-RESOLVE-002: unresolved name
+595:12: BONE-RESOLVE-002: unresolved name
+595:33: BONE-RESOLVE-002: unresolved name
+596:13: BONE-RESOLVE-002: unresolved name
+599:21: BONE-RESOLVE-002: unresolved name
+600:25: BONE-RESOLVE-002: unresolved name
+603:12: BONE-RESOLVE-002: unresolved name
 605:12: BONE-RESOLVE-002: unresolved name
-607:12: BONE-RESOLVE-002: unresolved name
-607:28: BONE-RESOLVE-002: unresolved name
-608:16: BONE-RESOLVE-002: unresolved name
-608:37: BONE-RESOLVE-002: unresolved name
-608:49: BONE-RESOLVE-002: unresolved name
-608:60: BONE-RESOLVE-002: unresolved name
-609:17: BONE-RESOLVE-002: unresolved name
-611:25: BONE-RESOLVE-002: unresolved name
-612:27: BONE-RESOLVE-002: unresolved name
-614:16: BONE-RESOLVE-002: unresolved name
-617:22: BONE-RESOLVE-002: unresolved name
-618:15: BONE-RESOLVE-002: unresolved name
-618:26: BONE-RESOLVE-002: unresolved name
-619:9: BONE-RESOLVE-002: unresolved name
-621:8: BONE-RESOLVE-002: unresolved name
-621:19: BONE-RESOLVE-002: unresolved name
-622:9: BONE-RESOLVE-002: unresolved name
-624:12: BONE-RESOLVE-002: unresolved name
-629:5: BONE-RESOLVE-002: unresolved name
-630:16: BONE-RESOLVE-002: unresolved name
-630:24: BONE-RESOLVE-002: unresolved name
-630:38: BONE-RESOLVE-002: unresolved name
-631:12: BONE-RESOLVE-002: unresolved name
-637:8: BONE-RESOLVE-002: unresolved name
+605:28: BONE-RESOLVE-002: unresolved name
+606:16: BONE-RESOLVE-002: unresolved name
+606:37: BONE-RESOLVE-002: unresolved name
+606:49: BONE-RESOLVE-002: unresolved name
+606:60: BONE-RESOLVE-002: unresolved name
+607:17: BONE-RESOLVE-002: unresolved name
+609:25: BONE-RESOLVE-002: unresolved name
+610:27: BONE-RESOLVE-002: unresolved name
+612:16: BONE-RESOLVE-002: unresolved name
+615:22: BONE-RESOLVE-002: unresolved name
+616:15: BONE-RESOLVE-002: unresolved name
+616:26: BONE-RESOLVE-002: unresolved name
+617:9: BONE-RESOLVE-002: unresolved name
+619:8: BONE-RESOLVE-002: unresolved name
+619:19: BONE-RESOLVE-002: unresolved name
+620:9: BONE-RESOLVE-002: unresolved name
+622:12: BONE-RESOLVE-002: unresolved name
+627:5: BONE-RESOLVE-002: unresolved name
+628:16: BONE-RESOLVE-002: unresolved name
+628:24: BONE-RESOLVE-002: unresolved name
+628:38: BONE-RESOLVE-002: unresolved name
+629:12: BONE-RESOLVE-002: unresolved name
+635:8: BONE-RESOLVE-002: unresolved name
+637:20: BONE-RESOLVE-002: unresolved name
+637:28: BONE-RESOLVE-002: unresolved name
+637:42: BONE-RESOLVE-002: unresolved name
+638:9: BONE-RESOLVE-002: unresolved name
+638:23: BONE-RESOLVE-002: unresolved name
 639:20: BONE-RESOLVE-002: unresolved name
-639:28: BONE-RESOLVE-002: unresolved name
-639:42: BONE-RESOLVE-002: unresolved name
-640:9: BONE-RESOLVE-002: unresolved name
-640:23: BONE-RESOLVE-002: unresolved name
-641:20: BONE-RESOLVE-002: unresolved name
-641:44: BONE-RESOLVE-002: unresolved name
+639:44: BONE-RESOLVE-002: unresolved name
+640:12: BONE-RESOLVE-002: unresolved name
+641:9: BONE-RESOLVE-002: unresolved name
+641:23: BONE-RESOLVE-002: unresolved name
 642:12: BONE-RESOLVE-002: unresolved name
-643:9: BONE-RESOLVE-002: unresolved name
-643:23: BONE-RESOLVE-002: unresolved name
-644:12: BONE-RESOLVE-002: unresolved name
-650:5: BONE-RESOLVE-002: unresolved name
-651:16: BONE-RESOLVE-002: unresolved name
-651:24: BONE-RESOLVE-002: unresolved name
-651:38: BONE-RESOLVE-002: unresolved name
-653:5: BONE-RESOLVE-002: unresolved name
-653:19: BONE-RESOLVE-002: unresolved name
-654:12: BONE-RESOLVE-002: unresolved name
-654:70: BONE-RESOLVE-002: unresolved name
-658:5: BONE-RESOLVE-002: unresolved name
-659:16: BONE-RESOLVE-002: unresolved name
-659:24: BONE-RESOLVE-002: unresolved name
-659:38: BONE-RESOLVE-002: unresolved name
-661:5: BONE-RESOLVE-002: unresolved name
-661:19: BONE-RESOLVE-002: unresolved name
-663:8: BONE-RESOLVE-002: unresolved name
-663:24: BONE-RESOLVE-002: unresolved name
-663:51: BONE-RESOLVE-002: unresolved name
-665:23: BONE-RESOLVE-002: unresolved name
-665:31: BONE-RESOLVE-002: unresolved name
-665:45: BONE-RESOLVE-002: unresolved name
-666:25: BONE-RESOLVE-002: unresolved name
-666:41: BONE-RESOLVE-002: unresolved name
-667:50: BONE-RESOLVE-002: unresolved name
-671:22: BONE-RESOLVE-002: unresolved name
+648:5: BONE-RESOLVE-002: unresolved name
+649:16: BONE-RESOLVE-002: unresolved name
+649:24: BONE-RESOLVE-002: unresolved name
+649:38: BONE-RESOLVE-002: unresolved name
+651:5: BONE-RESOLVE-002: unresolved name
+651:19: BONE-RESOLVE-002: unresolved name
+652:12: BONE-RESOLVE-002: unresolved name
+652:70: BONE-RESOLVE-002: unresolved name
+656:5: BONE-RESOLVE-002: unresolved name
+657:16: BONE-RESOLVE-002: unresolved name
+657:24: BONE-RESOLVE-002: unresolved name
+657:38: BONE-RESOLVE-002: unresolved name
+659:5: BONE-RESOLVE-002: unresolved name
+659:19: BONE-RESOLVE-002: unresolved name
+661:8: BONE-RESOLVE-002: unresolved name
+661:24: BONE-RESOLVE-002: unresolved name
+661:51: BONE-RESOLVE-002: unresolved name
+663:23: BONE-RESOLVE-002: unresolved name
+663:31: BONE-RESOLVE-002: unresolved name
+663:45: BONE-RESOLVE-002: unresolved name
+664:25: BONE-RESOLVE-002: unresolved name
+664:41: BONE-RESOLVE-002: unresolved name
+665:50: BONE-RESOLVE-002: unresolved name
+669:22: BONE-RESOLVE-002: unresolved name
+670:12: BONE-RESOLVE-002: unresolved name
+670:28: BONE-RESOLVE-002: unresolved name
+671:9: BONE-RESOLVE-002: unresolved name
+671:23: BONE-RESOLVE-002: unresolved name
 672:12: BONE-RESOLVE-002: unresolved name
 672:28: BONE-RESOLVE-002: unresolved name
-673:9: BONE-RESOLVE-002: unresolved name
-673:23: BONE-RESOLVE-002: unresolved name
 674:12: BONE-RESOLVE-002: unresolved name
-674:28: BONE-RESOLVE-002: unresolved name
-676:12: BONE-RESOLVE-002: unresolved name
-682:5: BONE-RESOLVE-002: unresolved name
-683:22: BONE-RESOLVE-002: unresolved name
-683:36: BONE-RESOLVE-002: unresolved name
-686:8: BONE-RESOLVE-002: unresolved name
-686:24: BONE-RESOLVE-002: unresolved name
-687:33: BONE-RESOLVE-002: unresolved name
-687:41: BONE-RESOLVE-002: unresolved name
-687:55: BONE-RESOLVE-002: unresolved name
-691:16: BONE-RESOLVE-002: unresolved name
-692:8: BONE-RESOLVE-002: unresolved name
+680:5: BONE-RESOLVE-002: unresolved name
+681:22: BONE-RESOLVE-002: unresolved name
+681:36: BONE-RESOLVE-002: unresolved name
+684:8: BONE-RESOLVE-002: unresolved name
+684:24: BONE-RESOLVE-002: unresolved name
+685:33: BONE-RESOLVE-002: unresolved name
+685:41: BONE-RESOLVE-002: unresolved name
+685:55: BONE-RESOLVE-002: unresolved name
+689:16: BONE-RESOLVE-002: unresolved name
+690:8: BONE-RESOLVE-002: unresolved name
+691:9: BONE-RESOLVE-002: unresolved name
+692:27: BONE-RESOLVE-002: unresolved name
+692:41: BONE-RESOLVE-002: unresolved name
 693:9: BONE-RESOLVE-002: unresolved name
-694:27: BONE-RESOLVE-002: unresolved name
-694:41: BONE-RESOLVE-002: unresolved name
-695:9: BONE-RESOLVE-002: unresolved name
-695:23: BONE-RESOLVE-002: unresolved name
-696:23: BONE-RESOLVE-002: unresolved name
-698:13: BONE-RESOLVE-002: unresolved name
-698:29: BONE-RESOLVE-002: unresolved name
-700:30: BONE-RESOLVE-002: unresolved name
-700:49: BONE-RESOLVE-002: unresolved name
-700:78: BONE-RESOLVE-002: unresolved name
-704:5: BONE-RESOLVE-002: unresolved name
-704:19: BONE-RESOLVE-002: unresolved name
-706:13: BONE-RESOLVE-002: unresolved name
-710:18: BONE-RESOLVE-002: unresolved name
-710:62: BONE-RESOLVE-002: unresolved name
-716:5: BONE-RESOLVE-002: unresolved name
-716:19: BONE-RESOLVE-002: unresolved name
-720:9: BONE-RESOLVE-002: unresolved name
-720:25: BONE-RESOLVE-002: unresolved name
-723:12: BONE-RESOLVE-002: unresolved name
-723:33: BONE-RESOLVE-002: unresolved name
-729:5: BONE-RESOLVE-002: unresolved name
-730:20: BONE-RESOLVE-002: unresolved name
-730:28: BONE-RESOLVE-002: unresolved name
-730:42: BONE-RESOLVE-002: unresolved name
-737:9: BONE-RESOLVE-002: unresolved name
-737:23: BONE-RESOLVE-002: unresolved name
-738:30: BONE-RESOLVE-002: unresolved name
-739:15: BONE-RESOLVE-002: unresolved name
-739:26: BONE-RESOLVE-002: unresolved name
-742:5: BONE-RESOLVE-002: unresolved name
-742:19: BONE-RESOLVE-002: unresolved name
-744:13: BONE-RESOLVE-002: unresolved name
-753:13: BONE-RESOLVE-002: unresolved name
-753:29: BONE-RESOLVE-002: unresolved name
-753:53: BONE-RESOLVE-002: unresolved name
-753:68: BONE-RESOLVE-002: unresolved name
-758:5: BONE-RESOLVE-002: unresolved name
-758:19: BONE-RESOLVE-002: unresolved name
-760:26: BONE-RESOLVE-002: unresolved name
-761:17: BONE-RESOLVE-002: unresolved name
-773:11: BONE-RESOLVE-002: unresolved name
-773:22: BONE-RESOLVE-002: unresolved name
-774:17: BONE-RESOLVE-002: unresolved name
-776:29: BONE-RESOLVE-002: unresolved name
-776:54: BONE-RESOLVE-002: unresolved name
-777:17: BONE-RESOLVE-002: unresolved name
+693:23: BONE-RESOLVE-002: unresolved name
+694:23: BONE-RESOLVE-002: unresolved name
+696:13: BONE-RESOLVE-002: unresolved name
+696:29: BONE-RESOLVE-002: unresolved name
+698:30: BONE-RESOLVE-002: unresolved name
+698:49: BONE-RESOLVE-002: unresolved name
+698:78: BONE-RESOLVE-002: unresolved name
+702:5: BONE-RESOLVE-002: unresolved name
+702:19: BONE-RESOLVE-002: unresolved name
+704:13: BONE-RESOLVE-002: unresolved name
+708:18: BONE-RESOLVE-002: unresolved name
+708:62: BONE-RESOLVE-002: unresolved name
+714:5: BONE-RESOLVE-002: unresolved name
+714:19: BONE-RESOLVE-002: unresolved name
+718:9: BONE-RESOLVE-002: unresolved name
+718:25: BONE-RESOLVE-002: unresolved name
+721:12: BONE-RESOLVE-002: unresolved name
+721:33: BONE-RESOLVE-002: unresolved name
+727:5: BONE-RESOLVE-002: unresolved name
+728:20: BONE-RESOLVE-002: unresolved name
+728:28: BONE-RESOLVE-002: unresolved name
+728:42: BONE-RESOLVE-002: unresolved name
+735:9: BONE-RESOLVE-002: unresolved name
+735:23: BONE-RESOLVE-002: unresolved name
+736:30: BONE-RESOLVE-002: unresolved name
+737:15: BONE-RESOLVE-002: unresolved name
+737:26: BONE-RESOLVE-002: unresolved name
+740:5: BONE-RESOLVE-002: unresolved name
+740:19: BONE-RESOLVE-002: unresolved name
+742:13: BONE-RESOLVE-002: unresolved name
+751:13: BONE-RESOLVE-002: unresolved name
+751:29: BONE-RESOLVE-002: unresolved name
+751:53: BONE-RESOLVE-002: unresolved name
+751:68: BONE-RESOLVE-002: unresolved name
+756:5: BONE-RESOLVE-002: unresolved name
+756:19: BONE-RESOLVE-002: unresolved name
+758:26: BONE-RESOLVE-002: unresolved name
+759:17: BONE-RESOLVE-002: unresolved name
+771:11: BONE-RESOLVE-002: unresolved name
+771:22: BONE-RESOLVE-002: unresolved name
+772:17: BONE-RESOLVE-002: unresolved name
+774:29: BONE-RESOLVE-002: unresolved name
+774:54: BONE-RESOLVE-002: unresolved name
+775:17: BONE-RESOLVE-002: unresolved name
+777:24: BONE-RESOLVE-002: unresolved name
 779:24: BONE-RESOLVE-002: unresolved name
 781:24: BONE-RESOLVE-002: unresolved name
 783:24: BONE-RESOLVE-002: unresolved name
 785:24: BONE-RESOLVE-002: unresolved name
-787:24: BONE-RESOLVE-002: unresolved name
-790:9: BONE-RESOLVE-002: unresolved name
+788:9: BONE-RESOLVE-002: unresolved name
 @ compiler/parse_expressions.bone errors
 42:13: BONE-RESOLVE-002: unresolved name
 45:21: BONE-RESOLVE-002: unresolved name
@@ -2273,7 +2272,6 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 278:29: BONE-RESOLVE-002: unresolved name
 302:22: BONE-RESOLVE-002: unresolved name
 302:96: BONE-RESOLVE-002: unresolved name
-331:19: BONE-RESOLVE-002: unresolved name
 @ compiler/recursion.bone errors
 147:24: BONE-RESOLVE-002: unresolved name
 153:16: BONE-RESOLVE-002: unresolved name
@@ -8566,7 +8564,7 @@ main.bone:12:12: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/lower_body.bone:68:12: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/lowering.bone:44:22: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/ownership.bone:116:24: BONE-MATCH-001: match expression is not exhaustive
-../../compiler/parse_declarations.bone:86:20: BONE-MATCH-001: match expression is not exhaustive
+../../compiler/parse_declarations.bone:84:20: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/parse_expressions.bone:28:12: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/parse_patterns.bone:194:35: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/parse_statements.bone:61:56: BONE-MATCH-001: match expression is not exhaustive
@@ -9845,7 +9843,7 @@ main.bone:15:12: BONE-FAIL-010: the errors of this call are still being inferred
 @ tests/programs/failure_rejected_recursive_recover/main.bone errors
 15:12: BONE-FAIL-010: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it
 @ tests/programs/failure_rejected_removed errors
-outcome_qualifiers.bone:9:13: BONE-PARSE-011: expected an expression; found =>
+outcome_qualifiers.bone:9:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 question_operator.bone:13:24: BONE-LEX-001: invalid source byte 0x3f
 reserved_words.bone:3:20: BONE-PARSE-001: expected a parameter name; found fail
 reserved_words.bone:7:19: BONE-PARSE-001: expected a parameter name; found try
@@ -9856,7 +9854,7 @@ reserved_words.bone:19:20: BONE-PARSE-001: expected a parameter name; found when
 8:12: BONE-RESOLVE-002: unresolved name
 12:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/failure_rejected_removed/outcome_qualifiers.bone errors
-9:13: BONE-PARSE-011: expected an expression; found =>
+9:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 @ tests/programs/failure_rejected_removed/question_operator.bone errors
 13:24: BONE-LEX-001: invalid source byte 0x3f
 @ tests/programs/failure_rejected_removed/reserved_words.bone errors
@@ -10013,9 +10011,9 @@ for_as_a_value.bone:5:13: BONE-PARSE-011: expected an expression; found for
 for_in_a_refinement.bone:4:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 for_in_a_requires_block.bone:5:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 for_in_requires.bone:4:12: BONE-PARSE-011: expected an expression; found for
-literal_as_name.bone:5:9: BONE-PARSE-001: expected a block; found integer
+literal_as_name.bone:5:9: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 missing_body.bone:6:5: BONE-PARSE-001: expected a block; found return
-missing_in.bone:5:11: BONE-PARSE-001: expected a block; found [
+missing_in.bone:5:11: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found [
 range_as_a_value.bone:5:15: BONE-PARSE-011: expected an expression; found ..
 range_as_an_argument.bone:7:20: BONE-PARSE-001: expected ',' between arguments; found ..
 record_pattern_header.bone:10:9: BONE-PARSE-030: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
@@ -10045,11 +10043,11 @@ three_dots.bone:5:18: BONE-PARSE-011: expected an expression; found .
 @ tests/programs/for_rejected/for_in_requires.bone errors
 4:12: BONE-PARSE-011: expected an expression; found for
 @ tests/programs/for_rejected/literal_as_name.bone errors
-5:9: BONE-PARSE-001: expected a block; found integer
+5:9: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/for_rejected/missing_body.bone errors
 6:5: BONE-PARSE-001: expected a block; found return
 @ tests/programs/for_rejected/missing_in.bone errors
-5:11: BONE-PARSE-001: expected a block; found [
+5:11: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found [
 @ tests/programs/for_rejected/one_name_over_a_map.bone errors
 5:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 @ tests/programs/for_rejected/over_a_capability.bone errors
@@ -12282,6 +12280,7 @@ parse_errors.bone:9:59: BONE-PARSE-019: an operation of a capability that implem
 parse_errors.bone:17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 parse_errors.bone:20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
 parse_errors.bone:22:5: BONE-PARSE-001: expected a function body; found function
+parse_errors.bone:23:1: BONE-PARSE-003: expected a declaration; found }
 @ tests/programs/session_capability_interfaces/effect_errors.bone errors
 9:52: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 12:52: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
@@ -12292,6 +12291,7 @@ parse_errors.bone:22:5: BONE-PARSE-001: expected a function body; found function
 17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
 22:5: BONE-PARSE-001: expected a function body; found function
+23:1: BONE-PARSE-003: expected a declaration; found }
 @ tests/programs/session_capability_interfaces/type_errors.bone errors
 9:12: BONE-TYPE-023: capability is missing an operation of the interface it implements
 13:5: BONE-TYPE-023: operation signature does not match the interface's operation
@@ -12414,12 +12414,14 @@ assigned_in_argument.bone:14:9: BONE-OWNERSHIP-003: an argument assigns to a pla
 12:84: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
 @ tests/programs/session_recursion_measures errors
 operation_measure.bone:5:5: BONE-PARSE-019: only a declaration with a body can declare decreases; found function
+operation_measure.bone:6:1: BONE-PARSE-001: expected a function body; found }
 @ tests/programs/session_recursion_measures/accepted.bone errors
 15:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/session_recursion_measures/measure_type.bone errors
 3:64: BONE-CONTRACT-001: decreases expression must have type Int64
 @ tests/programs/session_recursion_measures/operation_measure.bone errors
 5:5: BONE-PARSE-019: only a declaration with a body can declare decreases; found function
+6:1: BONE-PARSE-001: expected a function body; found }
 @ tests/programs/session_recursion_measures/parts_rejected.bone errors
 51:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/session_recursion_measures/rejected.bone errors
@@ -12500,8 +12502,8 @@ rejected.bone:38:20: BONE-PARSE-001: expected 'function'; found identifier
 rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:43:20: BONE-PARSE-001: expected 'function'; found identifier
 rejected.bone:49:17: BONE-PARSE-008: duplicate function clause
-rejected.bone:52:56: BONE-PARSE-011: expected an expression; found when
-rejected.bone:55:53: BONE-PARSE-011: expected an expression; found =>
+rejected.bone:52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
+rejected.bone:55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 rejected.bone:59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 rejected.bone:63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
@@ -12521,15 +12523,14 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 43:20: BONE-PARSE-001: expected 'function'; found identifier
 49:17: BONE-PARSE-008: duplicate function clause
-52:56: BONE-PARSE-011: expected an expression; found when
-55:53: BONE-PARSE-011: expected an expression; found =>
+52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
+55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
 @ tests/programs/syntax_declarations errors
 missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 rejected.bone:4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-rejected.bone:6:1: BONE-PARSE-001: expected a path component after '.'; found function
 rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:15:1: BONE-PARSE-001: expected ',' between entries; found function
 rejected.bone:18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
@@ -12569,7 +12570,6 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 @ tests/programs/syntax_declarations/rejected.bone errors
 4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-6:1: BONE-PARSE-001: expected a path component after '.'; found function
 11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: BONE-PARSE-001: expected ',' between entries; found function
 18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
@@ -12601,8 +12601,8 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 87:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 @ tests/programs/syntax_expressions errors
 rejected.bone:4:41: BONE-PARSE-011: expected an expression; found }
-rejected.bone:7:5149: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:10:45: BONE-PARSE-001: expected ',' between arguments; found }
+rejected.bone:7:5149: BONE-PARSE-013: expression nesting exceeds the compiler limit of 256
+rejected.bone:10:45: BONE-PARSE-011: expected an expression; found }
 rejected.bone:13:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 rejected.bone:17:17: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 rejected.bone:21:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -12644,8 +12644,8 @@ rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 108:8: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_expressions/rejected.bone errors
 4:41: BONE-PARSE-011: expected an expression; found }
-7:5149: BONE-PARSE-001: expected a block; found identifier
-10:45: BONE-PARSE-001: expected ',' between arguments; found }
+7:5149: BONE-PARSE-013: expression nesting exceeds the compiler limit of 256
+10:45: BONE-PARSE-011: expected an expression; found }
 13:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 17:17: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 21:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -12685,27 +12685,27 @@ rejected.bone:61:47: BONE-PARSE-011: expected an expression; found panic
 reserved.bone:4:10: BONE-PARSE-001: expected a function name; found fail
 reserved.bone:7:12: BONE-PARSE-001: expected a parameter name; found fail
 reserved.bone:10:12: BONE-PARSE-001: expected a name; found fail
-reserved.bone:13:29: BONE-PARSE-001: expected '=' after binding name; found fail
+reserved.bone:13:29: BONE-PARSE-001: expected a binding name after 'let'; found fail
 reserved.bone:17:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fail
 reserved.bone:20:10: BONE-PARSE-001: expected a function name; found try
 reserved.bone:23:12: BONE-PARSE-001: expected a parameter name; found try
 reserved.bone:26:12: BONE-PARSE-001: expected a name; found try
-reserved.bone:29:29: BONE-PARSE-001: expected '=' after binding name; found try
+reserved.bone:29:29: BONE-PARSE-001: expected a binding name after 'let'; found try
 reserved.bone:33:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found try
 reserved.bone:36:10: BONE-PARSE-001: expected a function name; found recover
 reserved.bone:39:12: BONE-PARSE-001: expected a parameter name; found recover
 reserved.bone:42:12: BONE-PARSE-001: expected a name; found recover
-reserved.bone:45:29: BONE-PARSE-001: expected '=' after binding name; found recover
+reserved.bone:45:29: BONE-PARSE-001: expected a binding name after 'let'; found recover
 reserved.bone:49:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found recover
 reserved.bone:52:10: BONE-PARSE-001: expected a function name; found fails
 reserved.bone:55:12: BONE-PARSE-001: expected a parameter name; found fails
 reserved.bone:58:12: BONE-PARSE-001: expected a name; found fails
-reserved.bone:61:29: BONE-PARSE-001: expected '=' after binding name; found fails
+reserved.bone:61:29: BONE-PARSE-001: expected a binding name after 'let'; found fails
 reserved.bone:65:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fails
 reserved.bone:68:10: BONE-PARSE-001: expected a function name; found when
 reserved.bone:71:12: BONE-PARSE-001: expected a parameter name; found when
 reserved.bone:74:12: BONE-PARSE-001: expected a name; found when
-reserved.bone:77:29: BONE-PARSE-001: expected '=' after binding name; found when
+reserved.bone:77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
 reserved.bone:81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
 @ tests/programs/syntax_failures/accepted.bone errors
 27:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
@@ -12746,27 +12746,27 @@ reserved.bone:81:42: BONE-PARSE-001: expected a field name or tuple index after 
 4:10: BONE-PARSE-001: expected a function name; found fail
 7:12: BONE-PARSE-001: expected a parameter name; found fail
 10:12: BONE-PARSE-001: expected a name; found fail
-13:29: BONE-PARSE-001: expected '=' after binding name; found fail
+13:29: BONE-PARSE-001: expected a binding name after 'let'; found fail
 17:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fail
 20:10: BONE-PARSE-001: expected a function name; found try
 23:12: BONE-PARSE-001: expected a parameter name; found try
 26:12: BONE-PARSE-001: expected a name; found try
-29:29: BONE-PARSE-001: expected '=' after binding name; found try
+29:29: BONE-PARSE-001: expected a binding name after 'let'; found try
 33:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found try
 36:10: BONE-PARSE-001: expected a function name; found recover
 39:12: BONE-PARSE-001: expected a parameter name; found recover
 42:12: BONE-PARSE-001: expected a name; found recover
-45:29: BONE-PARSE-001: expected '=' after binding name; found recover
+45:29: BONE-PARSE-001: expected a binding name after 'let'; found recover
 49:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found recover
 52:10: BONE-PARSE-001: expected a function name; found fails
 55:12: BONE-PARSE-001: expected a parameter name; found fails
 58:12: BONE-PARSE-001: expected a name; found fails
-61:29: BONE-PARSE-001: expected '=' after binding name; found fails
+61:29: BONE-PARSE-001: expected a binding name after 'let'; found fails
 65:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fails
 68:10: BONE-PARSE-001: expected a function name; found when
 71:12: BONE-PARSE-001: expected a parameter name; found when
 74:12: BONE-PARSE-001: expected a name; found when
-77:29: BONE-PARSE-001: expected '=' after binding name; found when
+77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
 81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
 @ tests/programs/syntax_generics errors
 rejected.bone:4:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
@@ -13040,9 +13040,9 @@ rejected.bone:52:36: BONE-PARSE-001: expected a newline or ',' between effects; 
 rejected.bone:55:48: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
 rejected.bone:58:34: BONE-PARSE-011: expected an expression; found ,
 rejected.bone:61:32: BONE-PARSE-011: expected an expression; found ..
-rejected.bone:64:43: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:67:44: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:70:41: BONE-PARSE-001: expected a block; found integer
+rejected.bone:64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/syntax_statements/accepted.bone errors
 17:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 17:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -13096,9 +13096,9 @@ rejected.bone:70:41: BONE-PARSE-001: expected a block; found integer
 55:48: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
 58:34: BONE-PARSE-011: expected an expression; found ,
 61:32: BONE-PARSE-011: expected an expression; found ..
-64:43: BONE-PARSE-001: expected a block; found identifier
-67:44: BONE-PARSE-001: expected a block; found identifier
-70:41: BONE-PARSE-001: expected a block; found integer
+64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/test_declarations ok
 @ tests/programs/test_declarations/main.bone ok
 @ tests/programs/test_declarations_independent ok

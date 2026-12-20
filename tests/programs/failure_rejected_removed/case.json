@@ -12,7 +12,7 @@
       "program": "outcome_qualifiers.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_removed/outcome_qualifiers.bone:9:13: error[BONE-PARSE-011]: expected an expression; found =>\n"
+      "stderr": "failure_rejected_removed/outcome_qualifiers.bone:9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>\n"
     },
     {
       "name": "question_operator",

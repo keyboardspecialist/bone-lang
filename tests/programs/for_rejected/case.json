@@ -153,14 +153,14 @@
       "program": "missing_in.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/missing_in.bone:5:11: error[BONE-PARSE-001]: expected a block; found [\n"
+      "stderr": "for_rejected/missing_in.bone:5:11: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found [\n"
     },
     {
       "name": "literal_as_name",
       "program": "literal_as_name.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-001]: expected a block; found integer\n"
+      "stderr": "for_rejected/literal_as_name.bone:5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer\n"
     },
     {
       "name": "missing_body",

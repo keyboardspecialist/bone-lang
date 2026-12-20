@@ -1,5 +1,4 @@
 syntax_declarations/rejected.bone:4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
-syntax_declarations/rejected.bone:6:1: error[BONE-PARSE-001]: expected a path component after '.'; found function
 syntax_declarations/rejected.bone:11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 syntax_declarations/rejected.bone:15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
 syntax_declarations/rejected.bone:18:534: error[BONE-PARSE-010]: type nesting exceeds the compiler limit of 256

@@ -241,57 +241,57 @@ ownership.bone:911:34: BONE-TYPE-017: generic argument inference produced confli
 ownership.bone:956:47: BONE-TYPE-005: function argument type does not match parameter type
 parse_declarations.bone:36:50: BONE-TYPE-002: invalid operand types for binary operator
 parse_declarations.bone:40:43: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:53:24: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:54:47: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:58:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-parse_declarations.bone:71:8: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:74:17: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:84:49: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:112:22: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:142:17: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-parse_declarations.bone:160:42: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:162:35: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:249:36: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:297:43: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:324:72: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:358:38: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:364:22: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:431:43: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:465:21: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:480:33: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:487:26: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:507:44: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-parse_declarations.bone:508:34: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:510:89: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-parse_declarations.bone:512:32: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-parse_declarations.bone:512:65: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:513:34: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-parse_declarations.bone:514:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-parse_declarations.bone:516:30: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:516:43: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:516:56: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:518:37: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:518:51: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:518:65: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:524:25: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-parse_declarations.bone:525:66: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:525:74: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:525:88: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:525:94: BONE-MATCH-001: variant pattern requires an exact enum value
-parse_declarations.bone:541:55: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:559:37: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:562:12: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:594:46: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:639:36: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:642:64: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:665:36: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:697:43: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:707:55: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:739:50: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:745:55: BONE-TYPE-002: invalid operand types for binary operator
-parse_declarations.bone:750:34: BONE-TYPE-005: function argument type does not match parameter type
-parse_declarations.bone:769:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-parse_declarations.bone:774:43: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:51:24: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:52:47: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:56:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+parse_declarations.bone:69:8: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:72:17: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:82:49: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:110:22: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:140:17: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+parse_declarations.bone:158:42: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:160:35: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:247:36: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:295:43: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:322:72: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:356:38: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:362:22: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:429:43: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:463:21: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:478:33: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:485:26: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:505:44: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+parse_declarations.bone:506:34: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:508:89: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+parse_declarations.bone:510:32: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+parse_declarations.bone:510:65: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:511:34: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+parse_declarations.bone:512:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+parse_declarations.bone:514:30: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:514:43: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:514:56: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:516:37: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:516:51: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:516:65: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:522:25: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+parse_declarations.bone:523:66: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:523:74: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:523:88: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:523:94: BONE-MATCH-001: variant pattern requires an exact enum value
+parse_declarations.bone:539:55: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:557:37: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:560:12: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:592:46: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:637:36: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:640:64: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:663:36: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:695:43: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:705:55: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:737:50: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:743:55: BONE-TYPE-002: invalid operand types for binary operator
+parse_declarations.bone:748:34: BONE-TYPE-005: function argument type does not match parameter type
+parse_declarations.bone:767:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+parse_declarations.bone:772:43: BONE-TYPE-002: invalid operand types for binary operator
 parse_expressions.bone:28:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 parse_expressions.bone:56:22: BONE-TYPE-002: invalid operand types for binary operator
 parse_expressions.bone:58:26: BONE-TYPE-008: if branches must produce the same type
@@ -402,7 +402,7 @@ parser.bone:215:39: BONE-TYPE-013: record field value has the wrong type
 parser.bone:265:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 parser.bone:277:49: BONE-TYPE-002: invalid operand types for binary operator
 parser.bone:305:15: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
-parser.bone:316:59: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
+parser.bone:318:59: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 recursion.bone:38:48: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 recursion.bone:466:41: BONE-TYPE-005: function argument type does not match parameter type
 recursion.bone:466:41: BONE-TYPE-017: generic argument inference produced conflicting exact types
@@ -2041,448 +2041,447 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 36:27: BONE-RESOLVE-002: unresolved name
 40:11: BONE-RESOLVE-002: unresolved name
 40:22: BONE-RESOLVE-002: unresolved name
-49:20: BONE-RESOLVE-002: unresolved name
-54:87: BONE-RESOLVE-002: unresolved name
-66:12: BONE-RESOLVE-002: unresolved name
-71:28: BONE-RESOLVE-002: unresolved name
-72:11: BONE-RESOLVE-002: unresolved name
-72:22: BONE-RESOLVE-002: unresolved name
-72:36: BONE-RESOLVE-002: unresolved name
-72:57: BONE-RESOLVE-002: unresolved name
-73:12: BONE-RESOLVE-002: unresolved name
-73:23: BONE-RESOLVE-002: unresolved name
-73:41: BONE-RESOLVE-002: unresolved name
-73:55: BONE-RESOLVE-002: unresolved name
-75:9: BONE-RESOLVE-002: unresolved name
-81:17: BONE-RESOLVE-002: unresolved name
-82:9: BONE-RESOLVE-002: unresolved name
-82:25: BONE-RESOLVE-002: unresolved name
+52:86: BONE-RESOLVE-002: unresolved name
+64:12: BONE-RESOLVE-002: unresolved name
+69:28: BONE-RESOLVE-002: unresolved name
+70:11: BONE-RESOLVE-002: unresolved name
+70:22: BONE-RESOLVE-002: unresolved name
+70:36: BONE-RESOLVE-002: unresolved name
+70:57: BONE-RESOLVE-002: unresolved name
+71:12: BONE-RESOLVE-002: unresolved name
+71:23: BONE-RESOLVE-002: unresolved name
+71:41: BONE-RESOLVE-002: unresolved name
+71:55: BONE-RESOLVE-002: unresolved name
+73:9: BONE-RESOLVE-002: unresolved name
+79:17: BONE-RESOLVE-002: unresolved name
+80:9: BONE-RESOLVE-002: unresolved name
+80:25: BONE-RESOLVE-002: unresolved name
+81:23: BONE-RESOLVE-002: unresolved name
+82:11: BONE-RESOLVE-002: unresolved name
+82:27: BONE-RESOLVE-002: unresolved name
+83:12: BONE-RESOLVE-002: unresolved name
 83:23: BONE-RESOLVE-002: unresolved name
-84:11: BONE-RESOLVE-002: unresolved name
-84:27: BONE-RESOLVE-002: unresolved name
-85:12: BONE-RESOLVE-002: unresolved name
-85:23: BONE-RESOLVE-002: unresolved name
-87:44: BONE-RESOLVE-002: unresolved name
-91:25: BONE-RESOLVE-002: unresolved name
-92:13: BONE-RESOLVE-002: unresolved name
-92:29: BONE-RESOLVE-002: unresolved name
-93:24: BONE-RESOLVE-002: unresolved name
-96:9: BONE-RESOLVE-002: unresolved name
-96:25: BONE-RESOLVE-002: unresolved name
-99:24: BONE-RESOLVE-002: unresolved name
-105:5: BONE-RESOLVE-002: unresolved name
-106:8: BONE-RESOLVE-002: unresolved name
-106:19: BONE-RESOLVE-002: unresolved name
-107:9: BONE-RESOLVE-002: unresolved name
-108:9: BONE-RESOLVE-002: unresolved name
-113:20: BONE-RESOLVE-002: unresolved name
-114:13: BONE-RESOLVE-002: unresolved name
-114:29: BONE-RESOLVE-002: unresolved name
-117:19: BONE-RESOLVE-002: unresolved name
+85:44: BONE-RESOLVE-002: unresolved name
+89:25: BONE-RESOLVE-002: unresolved name
+90:13: BONE-RESOLVE-002: unresolved name
+90:29: BONE-RESOLVE-002: unresolved name
+91:24: BONE-RESOLVE-002: unresolved name
+94:9: BONE-RESOLVE-002: unresolved name
+94:25: BONE-RESOLVE-002: unresolved name
+97:24: BONE-RESOLVE-002: unresolved name
+103:5: BONE-RESOLVE-002: unresolved name
+104:8: BONE-RESOLVE-002: unresolved name
+104:19: BONE-RESOLVE-002: unresolved name
+105:9: BONE-RESOLVE-002: unresolved name
+106:9: BONE-RESOLVE-002: unresolved name
+111:20: BONE-RESOLVE-002: unresolved name
+112:13: BONE-RESOLVE-002: unresolved name
+112:29: BONE-RESOLVE-002: unresolved name
+115:19: BONE-RESOLVE-002: unresolved name
+116:12: BONE-RESOLVE-002: unresolved name
+116:28: BONE-RESOLVE-002: unresolved name
+117:13: BONE-RESOLVE-002: unresolved name
+117:29: BONE-RESOLVE-002: unresolved name
 118:12: BONE-RESOLVE-002: unresolved name
 118:28: BONE-RESOLVE-002: unresolved name
-119:13: BONE-RESOLVE-002: unresolved name
-119:29: BONE-RESOLVE-002: unresolved name
-120:12: BONE-RESOLVE-002: unresolved name
-120:28: BONE-RESOLVE-002: unresolved name
-127:5: BONE-RESOLVE-002: unresolved name
-128:16: BONE-RESOLVE-002: unresolved name
-129:9: BONE-RESOLVE-002: unresolved name
-129:25: BONE-RESOLVE-002: unresolved name
-130:8: BONE-RESOLVE-002: unresolved name
-131:12: BONE-RESOLVE-002: unresolved name
-131:23: BONE-RESOLVE-002: unresolved name
+125:5: BONE-RESOLVE-002: unresolved name
+126:16: BONE-RESOLVE-002: unresolved name
+127:9: BONE-RESOLVE-002: unresolved name
+127:25: BONE-RESOLVE-002: unresolved name
+128:8: BONE-RESOLVE-002: unresolved name
+129:12: BONE-RESOLVE-002: unresolved name
+129:23: BONE-RESOLVE-002: unresolved name
+130:27: BONE-RESOLVE-002: unresolved name
+131:13: BONE-RESOLVE-002: unresolved name
+131:29: BONE-RESOLVE-002: unresolved name
+131:56: BONE-RESOLVE-002: unresolved name
+132:16: BONE-RESOLVE-002: unresolved name
 132:27: BONE-RESOLVE-002: unresolved name
+132:46: BONE-RESOLVE-002: unresolved name
 133:13: BONE-RESOLVE-002: unresolved name
 133:29: BONE-RESOLVE-002: unresolved name
-133:56: BONE-RESOLVE-002: unresolved name
-134:16: BONE-RESOLVE-002: unresolved name
-134:27: BONE-RESOLVE-002: unresolved name
-134:46: BONE-RESOLVE-002: unresolved name
-135:13: BONE-RESOLVE-002: unresolved name
-135:29: BONE-RESOLVE-002: unresolved name
-137:28: BONE-RESOLVE-002: unresolved name
-137:48: BONE-RESOLVE-002: unresolved name
+135:28: BONE-RESOLVE-002: unresolved name
+135:48: BONE-RESOLVE-002: unresolved name
+137:9: BONE-RESOLVE-002: unresolved name
+137:25: BONE-RESOLVE-002: unresolved name
+138:20: BONE-RESOLVE-002: unresolved name
 139:9: BONE-RESOLVE-002: unresolved name
 139:25: BONE-RESOLVE-002: unresolved name
-140:20: BONE-RESOLVE-002: unresolved name
-141:9: BONE-RESOLVE-002: unresolved name
-141:25: BONE-RESOLVE-002: unresolved name
-144:9: BONE-RESOLVE-002: unresolved name
-144:25: BONE-RESOLVE-002: unresolved name
-148:9: BONE-RESOLVE-002: unresolved name
-148:25: BONE-RESOLVE-002: unresolved name
-149:24: BONE-RESOLVE-002: unresolved name
-149:44: BONE-RESOLVE-002: unresolved name
-149:82: BONE-RESOLVE-002: unresolved name
-155:17: BONE-RESOLVE-002: unresolved name
-160:11: BONE-RESOLVE-002: unresolved name
-160:22: BONE-RESOLVE-002: unresolved name
-169:17: BONE-RESOLVE-002: unresolved name
-169:33: BONE-RESOLVE-002: unresolved name
-175:17: BONE-RESOLVE-002: unresolved name
-175:33: BONE-RESOLVE-002: unresolved name
-181:17: BONE-RESOLVE-002: unresolved name
-181:33: BONE-RESOLVE-002: unresolved name
-190:25: BONE-RESOLVE-002: unresolved name
-190:41: BONE-RESOLVE-002: unresolved name
+142:9: BONE-RESOLVE-002: unresolved name
+142:25: BONE-RESOLVE-002: unresolved name
+146:9: BONE-RESOLVE-002: unresolved name
+146:25: BONE-RESOLVE-002: unresolved name
+147:24: BONE-RESOLVE-002: unresolved name
+147:44: BONE-RESOLVE-002: unresolved name
+147:82: BONE-RESOLVE-002: unresolved name
+153:17: BONE-RESOLVE-002: unresolved name
+158:11: BONE-RESOLVE-002: unresolved name
+158:22: BONE-RESOLVE-002: unresolved name
+167:17: BONE-RESOLVE-002: unresolved name
+167:33: BONE-RESOLVE-002: unresolved name
+173:17: BONE-RESOLVE-002: unresolved name
+173:33: BONE-RESOLVE-002: unresolved name
+179:17: BONE-RESOLVE-002: unresolved name
+179:33: BONE-RESOLVE-002: unresolved name
+188:25: BONE-RESOLVE-002: unresolved name
+188:41: BONE-RESOLVE-002: unresolved name
+189:9: BONE-RESOLVE-002: unresolved name
+190:15: BONE-RESOLVE-002: unresolved name
+190:31: BONE-RESOLVE-002: unresolved name
 191:9: BONE-RESOLVE-002: unresolved name
-192:15: BONE-RESOLVE-002: unresolved name
-192:31: BONE-RESOLVE-002: unresolved name
 193:9: BONE-RESOLVE-002: unresolved name
-195:9: BONE-RESOLVE-002: unresolved name
-197:13: BONE-RESOLVE-002: unresolved name
-203:62: BONE-RESOLVE-002: unresolved name
-204:22: BONE-RESOLVE-002: unresolved name
-206:30: BONE-RESOLVE-002: unresolved name
-207:49: BONE-RESOLVE-002: unresolved name
-208:17: BONE-RESOLVE-002: unresolved name
-208:33: BONE-RESOLVE-002: unresolved name
-208:60: BONE-RESOLVE-002: unresolved name
-211:25: BONE-RESOLVE-002: unresolved name
-211:39: BONE-RESOLVE-002: unresolved name
-212:13: BONE-RESOLVE-002: unresolved name
-212:28: BONE-RESOLVE-002: unresolved name
-212:44: BONE-RESOLVE-002: unresolved name
-215:13: BONE-RESOLVE-002: unresolved name
-216:13: BONE-RESOLVE-002: unresolved name
-216:28: BONE-RESOLVE-002: unresolved name
-216:36: BONE-RESOLVE-002: unresolved name
-216:49: BONE-RESOLVE-002: unresolved name
-216:60: BONE-RESOLVE-002: unresolved name
-216:68: BONE-RESOLVE-002: unresolved name
-219:90: BONE-RESOLVE-002: unresolved name
-220:9: BONE-RESOLVE-002: unresolved name
-220:25: BONE-RESOLVE-002: unresolved name
-224:12: BONE-RESOLVE-002: unresolved name
-225:16: BONE-RESOLVE-002: unresolved name
-225:36: BONE-RESOLVE-002: unresolved name
+195:13: BONE-RESOLVE-002: unresolved name
+201:62: BONE-RESOLVE-002: unresolved name
+202:22: BONE-RESOLVE-002: unresolved name
+204:30: BONE-RESOLVE-002: unresolved name
+205:49: BONE-RESOLVE-002: unresolved name
+206:17: BONE-RESOLVE-002: unresolved name
+206:33: BONE-RESOLVE-002: unresolved name
+206:60: BONE-RESOLVE-002: unresolved name
+209:25: BONE-RESOLVE-002: unresolved name
+209:39: BONE-RESOLVE-002: unresolved name
+210:13: BONE-RESOLVE-002: unresolved name
+210:28: BONE-RESOLVE-002: unresolved name
+210:44: BONE-RESOLVE-002: unresolved name
+213:13: BONE-RESOLVE-002: unresolved name
+214:13: BONE-RESOLVE-002: unresolved name
+214:28: BONE-RESOLVE-002: unresolved name
+214:36: BONE-RESOLVE-002: unresolved name
+214:49: BONE-RESOLVE-002: unresolved name
+214:60: BONE-RESOLVE-002: unresolved name
+214:68: BONE-RESOLVE-002: unresolved name
+217:90: BONE-RESOLVE-002: unresolved name
+218:9: BONE-RESOLVE-002: unresolved name
+218:25: BONE-RESOLVE-002: unresolved name
+222:12: BONE-RESOLVE-002: unresolved name
+223:16: BONE-RESOLVE-002: unresolved name
+223:36: BONE-RESOLVE-002: unresolved name
+238:9: BONE-RESOLVE-002: unresolved name
+238:25: BONE-RESOLVE-002: unresolved name
 240:9: BONE-RESOLVE-002: unresolved name
-240:25: BONE-RESOLVE-002: unresolved name
-242:9: BONE-RESOLVE-002: unresolved name
-244:8: BONE-RESOLVE-002: unresolved name
-244:24: BONE-RESOLVE-002: unresolved name
-245:9: BONE-RESOLVE-002: unresolved name
-250:25: BONE-RESOLVE-002: unresolved name
-250:41: BONE-RESOLVE-002: unresolved name
-252:13: BONE-RESOLVE-002: unresolved name
-255:13: BONE-RESOLVE-002: unresolved name
-257:20: BONE-RESOLVE-002: unresolved name
-257:34: BONE-RESOLVE-002: unresolved name
-259:12: BONE-RESOLVE-002: unresolved name
-260:13: BONE-RESOLVE-002: unresolved name
-260:29: BONE-RESOLVE-002: unresolved name
-263:12: BONE-RESOLVE-002: unresolved name
-263:28: BONE-RESOLVE-002: unresolved name
-264:30: BONE-RESOLVE-002: unresolved name
-264:44: BONE-RESOLVE-002: unresolved name
-267:17: BONE-RESOLVE-002: unresolved name
-267:33: BONE-RESOLVE-002: unresolved name
-274:37: BONE-RESOLVE-002: unresolved name
-277:12: BONE-RESOLVE-002: unresolved name
-277:23: BONE-RESOLVE-002: unresolved name
-278:13: BONE-RESOLVE-002: unresolved name
-282:13: BONE-RESOLVE-002: unresolved name
-282:29: BONE-RESOLVE-002: unresolved name
-284:24: BONE-RESOLVE-002: unresolved name
-284:50: BONE-RESOLVE-002: unresolved name
+242:8: BONE-RESOLVE-002: unresolved name
+242:24: BONE-RESOLVE-002: unresolved name
+243:9: BONE-RESOLVE-002: unresolved name
+248:25: BONE-RESOLVE-002: unresolved name
+248:41: BONE-RESOLVE-002: unresolved name
+250:13: BONE-RESOLVE-002: unresolved name
+253:13: BONE-RESOLVE-002: unresolved name
+255:20: BONE-RESOLVE-002: unresolved name
+255:34: BONE-RESOLVE-002: unresolved name
+257:12: BONE-RESOLVE-002: unresolved name
+258:13: BONE-RESOLVE-002: unresolved name
+258:29: BONE-RESOLVE-002: unresolved name
+261:12: BONE-RESOLVE-002: unresolved name
+261:28: BONE-RESOLVE-002: unresolved name
+262:30: BONE-RESOLVE-002: unresolved name
+262:44: BONE-RESOLVE-002: unresolved name
+265:17: BONE-RESOLVE-002: unresolved name
+265:33: BONE-RESOLVE-002: unresolved name
+272:37: BONE-RESOLVE-002: unresolved name
+275:12: BONE-RESOLVE-002: unresolved name
+275:23: BONE-RESOLVE-002: unresolved name
+276:13: BONE-RESOLVE-002: unresolved name
+280:13: BONE-RESOLVE-002: unresolved name
+280:29: BONE-RESOLVE-002: unresolved name
+282:24: BONE-RESOLVE-002: unresolved name
+282:50: BONE-RESOLVE-002: unresolved name
+284:12: BONE-RESOLVE-002: unresolved name
+284:28: BONE-RESOLVE-002: unresolved name
+285:9: BONE-RESOLVE-002: unresolved name
+285:23: BONE-RESOLVE-002: unresolved name
 286:12: BONE-RESOLVE-002: unresolved name
 286:28: BONE-RESOLVE-002: unresolved name
-287:9: BONE-RESOLVE-002: unresolved name
-287:23: BONE-RESOLVE-002: unresolved name
-288:12: BONE-RESOLVE-002: unresolved name
-288:28: BONE-RESOLVE-002: unresolved name
-297:11: BONE-RESOLVE-002: unresolved name
-297:22: BONE-RESOLVE-002: unresolved name
-298:17: BONE-RESOLVE-002: unresolved name
-299:17: BONE-RESOLVE-002: unresolved name
-301:24: BONE-RESOLVE-002: unresolved name
-304:24: BONE-RESOLVE-002: unresolved name
-307:9: BONE-RESOLVE-002: unresolved name
-322:19: BONE-RESOLVE-002: unresolved name
-322:33: BONE-RESOLVE-002: unresolved name
-324:40: BONE-RESOLVE-002: unresolved name
-324:51: BONE-RESOLVE-002: unresolved name
-325:17: BONE-RESOLVE-002: unresolved name
-326:17: BONE-RESOLVE-002: unresolved name
-328:24: BONE-RESOLVE-002: unresolved name
-332:21: BONE-RESOLVE-002: unresolved name
-332:38: BONE-RESOLVE-002: unresolved name
-332:65: BONE-RESOLVE-002: unresolved name
-341:26: BONE-RESOLVE-002: unresolved name
-341:40: BONE-RESOLVE-002: unresolved name
-342:16: BONE-RESOLVE-002: unresolved name
-342:24: BONE-RESOLVE-002: unresolved name
-342:38: BONE-RESOLVE-002: unresolved name
+295:11: BONE-RESOLVE-002: unresolved name
+295:22: BONE-RESOLVE-002: unresolved name
+296:17: BONE-RESOLVE-002: unresolved name
+297:17: BONE-RESOLVE-002: unresolved name
+299:24: BONE-RESOLVE-002: unresolved name
+302:24: BONE-RESOLVE-002: unresolved name
+305:9: BONE-RESOLVE-002: unresolved name
+320:19: BONE-RESOLVE-002: unresolved name
+320:33: BONE-RESOLVE-002: unresolved name
+322:40: BONE-RESOLVE-002: unresolved name
+322:51: BONE-RESOLVE-002: unresolved name
+323:17: BONE-RESOLVE-002: unresolved name
+324:17: BONE-RESOLVE-002: unresolved name
+326:24: BONE-RESOLVE-002: unresolved name
+330:21: BONE-RESOLVE-002: unresolved name
+330:38: BONE-RESOLVE-002: unresolved name
+330:65: BONE-RESOLVE-002: unresolved name
+339:26: BONE-RESOLVE-002: unresolved name
+339:40: BONE-RESOLVE-002: unresolved name
+340:16: BONE-RESOLVE-002: unresolved name
+340:24: BONE-RESOLVE-002: unresolved name
+340:38: BONE-RESOLVE-002: unresolved name
+353:5: BONE-RESOLVE-002: unresolved name
+353:19: BONE-RESOLVE-002: unresolved name
+354:22: BONE-RESOLVE-002: unresolved name
 355:5: BONE-RESOLVE-002: unresolved name
 355:19: BONE-RESOLVE-002: unresolved name
-356:22: BONE-RESOLVE-002: unresolved name
-357:5: BONE-RESOLVE-002: unresolved name
-357:19: BONE-RESOLVE-002: unresolved name
-358:18: BONE-RESOLVE-002: unresolved name
-365:28: BONE-RESOLVE-002: unresolved name
-366:12: BONE-RESOLVE-002: unresolved name
-367:13: BONE-RESOLVE-002: unresolved name
-368:35: BONE-RESOLVE-002: unresolved name
-368:51: BONE-RESOLVE-002: unresolved name
-368:78: BONE-RESOLVE-002: unresolved name
-370:17: BONE-RESOLVE-002: unresolved name
-370:33: BONE-RESOLVE-002: unresolved name
-376:17: BONE-RESOLVE-002: unresolved name
-376:33: BONE-RESOLVE-002: unresolved name
-382:17: BONE-RESOLVE-002: unresolved name
-382:33: BONE-RESOLVE-002: unresolved name
-387:25: BONE-RESOLVE-002: unresolved name
-387:42: BONE-RESOLVE-002: unresolved name
-387:83: BONE-RESOLVE-002: unresolved name
-388:17: BONE-RESOLVE-002: unresolved name
-400:9: BONE-RESOLVE-002: unresolved name
-402:13: BONE-RESOLVE-002: unresolved name
-402:29: BONE-RESOLVE-002: unresolved name
-402:56: BONE-RESOLVE-002: unresolved name
-408:35: BONE-RESOLVE-002: unresolved name
-408:51: BONE-RESOLVE-002: unresolved name
-408:78: BONE-RESOLVE-002: unresolved name
-412:27: BONE-RESOLVE-002: unresolved name
-413:25: BONE-RESOLVE-002: unresolved name
-413:43: BONE-RESOLVE-002: unresolved name
-413:84: BONE-RESOLVE-002: unresolved name
-416:13: BONE-RESOLVE-002: unresolved name
-416:29: BONE-RESOLVE-002: unresolved name
-423:13: BONE-RESOLVE-002: unresolved name
-423:29: BONE-RESOLVE-002: unresolved name
-430:8: BONE-RESOLVE-002: unresolved name
-430:19: BONE-RESOLVE-002: unresolved name
-431:28: BONE-RESOLVE-002: unresolved name
-435:9: BONE-RESOLVE-002: unresolved name
-441:9: BONE-RESOLVE-002: unresolved name
-441:25: BONE-RESOLVE-002: unresolved name
-443:12: BONE-RESOLVE-002: unresolved name
-444:16: BONE-RESOLVE-002: unresolved name
-444:59: BONE-RESOLVE-002: unresolved name
-457:17: BONE-RESOLVE-002: unresolved name
-457:33: BONE-RESOLVE-002: unresolved name
-458:12: BONE-RESOLVE-002: unresolved name
-459:12: BONE-RESOLVE-002: unresolved name
-460:18: BONE-RESOLVE-002: unresolved name
-461:22: BONE-RESOLVE-002: unresolved name
-461:38: BONE-RESOLVE-002: unresolved name
-462:12: BONE-RESOLVE-002: unresolved name
-462:28: BONE-RESOLVE-002: unresolved name
-464:17: BONE-RESOLVE-002: unresolved name
-464:51: BONE-RESOLVE-002: unresolved name
-464:72: BONE-RESOLVE-002: unresolved name
-466:13: BONE-RESOLVE-002: unresolved name
-468:9: BONE-RESOLVE-002: unresolved name
-468:25: BONE-RESOLVE-002: unresolved name
-483:9: BONE-RESOLVE-002: unresolved name
-483:25: BONE-RESOLVE-002: unresolved name
-489:13: BONE-RESOLVE-002: unresolved name
-489:29: BONE-RESOLVE-002: unresolved name
-493:5: BONE-RESOLVE-002: unresolved name
-493:21: BONE-RESOLVE-002: unresolved name
-502:17: BONE-RESOLVE-002: unresolved name
-507:26: BONE-RESOLVE-002: unresolved name
-508:23: BONE-RESOLVE-002: unresolved name
-509:34: BONE-RESOLVE-002: unresolved name
-509:68: BONE-RESOLVE-002: unresolved name
-510:55: BONE-RESOLVE-002: unresolved name
-512:44: BONE-RESOLVE-002: unresolved name
-525:36: BONE-RESOLVE-002: unresolved name
-526:13: BONE-RESOLVE-002: unresolved name
-532:5: BONE-RESOLVE-002: unresolved name
-532:19: BONE-RESOLVE-002: unresolved name
+356:18: BONE-RESOLVE-002: unresolved name
+363:28: BONE-RESOLVE-002: unresolved name
+364:12: BONE-RESOLVE-002: unresolved name
+365:13: BONE-RESOLVE-002: unresolved name
+366:35: BONE-RESOLVE-002: unresolved name
+366:51: BONE-RESOLVE-002: unresolved name
+366:78: BONE-RESOLVE-002: unresolved name
+368:17: BONE-RESOLVE-002: unresolved name
+368:33: BONE-RESOLVE-002: unresolved name
+374:17: BONE-RESOLVE-002: unresolved name
+374:33: BONE-RESOLVE-002: unresolved name
+380:17: BONE-RESOLVE-002: unresolved name
+380:33: BONE-RESOLVE-002: unresolved name
+385:25: BONE-RESOLVE-002: unresolved name
+385:42: BONE-RESOLVE-002: unresolved name
+385:83: BONE-RESOLVE-002: unresolved name
+386:17: BONE-RESOLVE-002: unresolved name
+398:9: BONE-RESOLVE-002: unresolved name
+400:13: BONE-RESOLVE-002: unresolved name
+400:29: BONE-RESOLVE-002: unresolved name
+400:56: BONE-RESOLVE-002: unresolved name
+406:35: BONE-RESOLVE-002: unresolved name
+406:51: BONE-RESOLVE-002: unresolved name
+406:78: BONE-RESOLVE-002: unresolved name
+410:27: BONE-RESOLVE-002: unresolved name
+411:25: BONE-RESOLVE-002: unresolved name
+411:43: BONE-RESOLVE-002: unresolved name
+411:84: BONE-RESOLVE-002: unresolved name
+414:13: BONE-RESOLVE-002: unresolved name
+414:29: BONE-RESOLVE-002: unresolved name
+421:13: BONE-RESOLVE-002: unresolved name
+421:29: BONE-RESOLVE-002: unresolved name
+428:8: BONE-RESOLVE-002: unresolved name
+428:19: BONE-RESOLVE-002: unresolved name
+429:28: BONE-RESOLVE-002: unresolved name
+433:9: BONE-RESOLVE-002: unresolved name
+439:9: BONE-RESOLVE-002: unresolved name
+439:25: BONE-RESOLVE-002: unresolved name
+441:12: BONE-RESOLVE-002: unresolved name
+442:16: BONE-RESOLVE-002: unresolved name
+442:59: BONE-RESOLVE-002: unresolved name
+455:17: BONE-RESOLVE-002: unresolved name
+455:33: BONE-RESOLVE-002: unresolved name
+456:12: BONE-RESOLVE-002: unresolved name
+457:12: BONE-RESOLVE-002: unresolved name
+458:18: BONE-RESOLVE-002: unresolved name
+459:22: BONE-RESOLVE-002: unresolved name
+459:38: BONE-RESOLVE-002: unresolved name
+460:12: BONE-RESOLVE-002: unresolved name
+460:28: BONE-RESOLVE-002: unresolved name
+462:17: BONE-RESOLVE-002: unresolved name
+462:51: BONE-RESOLVE-002: unresolved name
+462:72: BONE-RESOLVE-002: unresolved name
+464:13: BONE-RESOLVE-002: unresolved name
+466:9: BONE-RESOLVE-002: unresolved name
+466:25: BONE-RESOLVE-002: unresolved name
+481:9: BONE-RESOLVE-002: unresolved name
+481:25: BONE-RESOLVE-002: unresolved name
+487:13: BONE-RESOLVE-002: unresolved name
+487:29: BONE-RESOLVE-002: unresolved name
+491:5: BONE-RESOLVE-002: unresolved name
+491:21: BONE-RESOLVE-002: unresolved name
+500:17: BONE-RESOLVE-002: unresolved name
+505:26: BONE-RESOLVE-002: unresolved name
+506:23: BONE-RESOLVE-002: unresolved name
+507:34: BONE-RESOLVE-002: unresolved name
+507:68: BONE-RESOLVE-002: unresolved name
+508:55: BONE-RESOLVE-002: unresolved name
+510:44: BONE-RESOLVE-002: unresolved name
+523:36: BONE-RESOLVE-002: unresolved name
+524:13: BONE-RESOLVE-002: unresolved name
+530:5: BONE-RESOLVE-002: unresolved name
+530:19: BONE-RESOLVE-002: unresolved name
+533:14: BONE-RESOLVE-002: unresolved name
+534:14: BONE-RESOLVE-002: unresolved name
 535:14: BONE-RESOLVE-002: unresolved name
-536:14: BONE-RESOLVE-002: unresolved name
-537:14: BONE-RESOLVE-002: unresolved name
+539:13: BONE-RESOLVE-002: unresolved name
+540:12: BONE-RESOLVE-002: unresolved name
+540:28: BONE-RESOLVE-002: unresolved name
 541:13: BONE-RESOLVE-002: unresolved name
-542:12: BONE-RESOLVE-002: unresolved name
-542:28: BONE-RESOLVE-002: unresolved name
-543:13: BONE-RESOLVE-002: unresolved name
-548:25: BONE-RESOLVE-002: unresolved name
-549:13: BONE-RESOLVE-002: unresolved name
-549:27: BONE-RESOLVE-002: unresolved name
+546:25: BONE-RESOLVE-002: unresolved name
+547:13: BONE-RESOLVE-002: unresolved name
+547:27: BONE-RESOLVE-002: unresolved name
+548:23: BONE-RESOLVE-002: unresolved name
+548:46: BONE-RESOLVE-002: unresolved name
 550:23: BONE-RESOLVE-002: unresolved name
-550:46: BONE-RESOLVE-002: unresolved name
-552:23: BONE-RESOLVE-002: unresolved name
-552:47: BONE-RESOLVE-002: unresolved name
-554:28: BONE-RESOLVE-002: unresolved name
-556:24: BONE-RESOLVE-002: unresolved name
-557:20: BONE-RESOLVE-002: unresolved name
-558:46: BONE-RESOLVE-002: unresolved name
-558:62: BONE-RESOLVE-002: unresolved name
-559:13: BONE-RESOLVE-002: unresolved name
-560:13: BONE-RESOLVE-002: unresolved name
-560:29: BONE-RESOLVE-002: unresolved name
-562:30: BONE-RESOLVE-002: unresolved name
-562:41: BONE-RESOLVE-002: unresolved name
-562:52: BONE-RESOLVE-002: unresolved name
-564:19: BONE-RESOLVE-002: unresolved name
-565:61: BONE-RESOLVE-002: unresolved name
-566:9: BONE-RESOLVE-002: unresolved name
-566:25: BONE-RESOLVE-002: unresolved name
-568:39: BONE-RESOLVE-002: unresolved name
-569:9: BONE-RESOLVE-002: unresolved name
-569:25: BONE-RESOLVE-002: unresolved name
-571:5: BONE-RESOLVE-002: unresolved name
-571:19: BONE-RESOLVE-002: unresolved name
-573:16: BONE-RESOLVE-002: unresolved name
+550:47: BONE-RESOLVE-002: unresolved name
+552:28: BONE-RESOLVE-002: unresolved name
+554:24: BONE-RESOLVE-002: unresolved name
+555:20: BONE-RESOLVE-002: unresolved name
+556:46: BONE-RESOLVE-002: unresolved name
+556:62: BONE-RESOLVE-002: unresolved name
+557:13: BONE-RESOLVE-002: unresolved name
+558:13: BONE-RESOLVE-002: unresolved name
+558:29: BONE-RESOLVE-002: unresolved name
+560:30: BONE-RESOLVE-002: unresolved name
+560:41: BONE-RESOLVE-002: unresolved name
+560:52: BONE-RESOLVE-002: unresolved name
+562:19: BONE-RESOLVE-002: unresolved name
+563:61: BONE-RESOLVE-002: unresolved name
+564:9: BONE-RESOLVE-002: unresolved name
+564:25: BONE-RESOLVE-002: unresolved name
+566:39: BONE-RESOLVE-002: unresolved name
+567:9: BONE-RESOLVE-002: unresolved name
+567:25: BONE-RESOLVE-002: unresolved name
+569:5: BONE-RESOLVE-002: unresolved name
+569:19: BONE-RESOLVE-002: unresolved name
+571:16: BONE-RESOLVE-002: unresolved name
+573:14: BONE-RESOLVE-002: unresolved name
+574:14: BONE-RESOLVE-002: unresolved name
 575:14: BONE-RESOLVE-002: unresolved name
 576:14: BONE-RESOLVE-002: unresolved name
-577:14: BONE-RESOLVE-002: unresolved name
-578:14: BONE-RESOLVE-002: unresolved name
-578:86: BONE-RESOLVE-002: unresolved name
-584:5: BONE-RESOLVE-002: unresolved name
-585:16: BONE-RESOLVE-002: unresolved name
-585:24: BONE-RESOLVE-002: unresolved name
-585:38: BONE-RESOLVE-002: unresolved name
-587:5: BONE-RESOLVE-002: unresolved name
-587:19: BONE-RESOLVE-002: unresolved name
-588:18: BONE-RESOLVE-002: unresolved name
+576:86: BONE-RESOLVE-002: unresolved name
+582:5: BONE-RESOLVE-002: unresolved name
+583:16: BONE-RESOLVE-002: unresolved name
+583:24: BONE-RESOLVE-002: unresolved name
+583:38: BONE-RESOLVE-002: unresolved name
+585:5: BONE-RESOLVE-002: unresolved name
+585:19: BONE-RESOLVE-002: unresolved name
+586:18: BONE-RESOLVE-002: unresolved name
+588:9: BONE-RESOLVE-002: unresolved name
 590:9: BONE-RESOLVE-002: unresolved name
-592:9: BONE-RESOLVE-002: unresolved name
+590:26: BONE-RESOLVE-002: unresolved name
 592:26: BONE-RESOLVE-002: unresolved name
-594:26: BONE-RESOLVE-002: unresolved name
-595:22: BONE-RESOLVE-002: unresolved name
-596:23: BONE-RESOLVE-002: unresolved name
-597:9: BONE-RESOLVE-002: unresolved name
-597:23: BONE-RESOLVE-002: unresolved name
-598:12: BONE-RESOLVE-002: unresolved name
-598:33: BONE-RESOLVE-002: unresolved name
-599:13: BONE-RESOLVE-002: unresolved name
-602:21: BONE-RESOLVE-002: unresolved name
-603:25: BONE-RESOLVE-002: unresolved name
+593:22: BONE-RESOLVE-002: unresolved name
+594:23: BONE-RESOLVE-002: unresolved name
+595:9: BONE-RESOLVE-002: unresolved name
+595:23: BONE-RESOLVE-002: unresolved name
+596:12: BONE-RESOLVE-002: unresolved name
+596:33: BONE-RESOLVE-002: unresolved name
+597:13: BONE-RESOLVE-002: unresolved name
+600:21: BONE-RESOLVE-002: unresolved name
+601:25: BONE-RESOLVE-002: unresolved name
+604:12: BONE-RESOLVE-002: unresolved name
 606:12: BONE-RESOLVE-002: unresolved name
-608:12: BONE-RESOLVE-002: unresolved name
-608:28: BONE-RESOLVE-002: unresolved name
-609:16: BONE-RESOLVE-002: unresolved name
-609:37: BONE-RESOLVE-002: unresolved name
-609:49: BONE-RESOLVE-002: unresolved name
-609:60: BONE-RESOLVE-002: unresolved name
-610:17: BONE-RESOLVE-002: unresolved name
-612:25: BONE-RESOLVE-002: unresolved name
-613:27: BONE-RESOLVE-002: unresolved name
-615:16: BONE-RESOLVE-002: unresolved name
-618:22: BONE-RESOLVE-002: unresolved name
-619:15: BONE-RESOLVE-002: unresolved name
-619:26: BONE-RESOLVE-002: unresolved name
-620:9: BONE-RESOLVE-002: unresolved name
-622:8: BONE-RESOLVE-002: unresolved name
-622:19: BONE-RESOLVE-002: unresolved name
-623:9: BONE-RESOLVE-002: unresolved name
-625:12: BONE-RESOLVE-002: unresolved name
-630:5: BONE-RESOLVE-002: unresolved name
-631:16: BONE-RESOLVE-002: unresolved name
-631:24: BONE-RESOLVE-002: unresolved name
-631:38: BONE-RESOLVE-002: unresolved name
-632:12: BONE-RESOLVE-002: unresolved name
-638:8: BONE-RESOLVE-002: unresolved name
+606:28: BONE-RESOLVE-002: unresolved name
+607:16: BONE-RESOLVE-002: unresolved name
+607:37: BONE-RESOLVE-002: unresolved name
+607:49: BONE-RESOLVE-002: unresolved name
+607:60: BONE-RESOLVE-002: unresolved name
+608:17: BONE-RESOLVE-002: unresolved name
+610:25: BONE-RESOLVE-002: unresolved name
+611:27: BONE-RESOLVE-002: unresolved name
+613:16: BONE-RESOLVE-002: unresolved name
+616:22: BONE-RESOLVE-002: unresolved name
+617:15: BONE-RESOLVE-002: unresolved name
+617:26: BONE-RESOLVE-002: unresolved name
+618:9: BONE-RESOLVE-002: unresolved name
+620:8: BONE-RESOLVE-002: unresolved name
+620:19: BONE-RESOLVE-002: unresolved name
+621:9: BONE-RESOLVE-002: unresolved name
+623:12: BONE-RESOLVE-002: unresolved name
+628:5: BONE-RESOLVE-002: unresolved name
+629:16: BONE-RESOLVE-002: unresolved name
+629:24: BONE-RESOLVE-002: unresolved name
+629:38: BONE-RESOLVE-002: unresolved name
+630:12: BONE-RESOLVE-002: unresolved name
+636:8: BONE-RESOLVE-002: unresolved name
+638:20: BONE-RESOLVE-002: unresolved name
+638:28: BONE-RESOLVE-002: unresolved name
+638:42: BONE-RESOLVE-002: unresolved name
+639:9: BONE-RESOLVE-002: unresolved name
+639:23: BONE-RESOLVE-002: unresolved name
 640:20: BONE-RESOLVE-002: unresolved name
-640:28: BONE-RESOLVE-002: unresolved name
-640:42: BONE-RESOLVE-002: unresolved name
-641:9: BONE-RESOLVE-002: unresolved name
-641:23: BONE-RESOLVE-002: unresolved name
-642:20: BONE-RESOLVE-002: unresolved name
-642:44: BONE-RESOLVE-002: unresolved name
+640:44: BONE-RESOLVE-002: unresolved name
+641:12: BONE-RESOLVE-002: unresolved name
+642:9: BONE-RESOLVE-002: unresolved name
+642:23: BONE-RESOLVE-002: unresolved name
 643:12: BONE-RESOLVE-002: unresolved name
-644:9: BONE-RESOLVE-002: unresolved name
-644:23: BONE-RESOLVE-002: unresolved name
-645:12: BONE-RESOLVE-002: unresolved name
-651:5: BONE-RESOLVE-002: unresolved name
-652:16: BONE-RESOLVE-002: unresolved name
-652:24: BONE-RESOLVE-002: unresolved name
-652:38: BONE-RESOLVE-002: unresolved name
-654:5: BONE-RESOLVE-002: unresolved name
-654:19: BONE-RESOLVE-002: unresolved name
-655:12: BONE-RESOLVE-002: unresolved name
-655:70: BONE-RESOLVE-002: unresolved name
-659:5: BONE-RESOLVE-002: unresolved name
-660:16: BONE-RESOLVE-002: unresolved name
-660:24: BONE-RESOLVE-002: unresolved name
-660:38: BONE-RESOLVE-002: unresolved name
-662:5: BONE-RESOLVE-002: unresolved name
-662:19: BONE-RESOLVE-002: unresolved name
-664:8: BONE-RESOLVE-002: unresolved name
-664:24: BONE-RESOLVE-002: unresolved name
-664:51: BONE-RESOLVE-002: unresolved name
-666:23: BONE-RESOLVE-002: unresolved name
-666:31: BONE-RESOLVE-002: unresolved name
-666:45: BONE-RESOLVE-002: unresolved name
-667:25: BONE-RESOLVE-002: unresolved name
-667:41: BONE-RESOLVE-002: unresolved name
-668:50: BONE-RESOLVE-002: unresolved name
-672:22: BONE-RESOLVE-002: unresolved name
+649:5: BONE-RESOLVE-002: unresolved name
+650:16: BONE-RESOLVE-002: unresolved name
+650:24: BONE-RESOLVE-002: unresolved name
+650:38: BONE-RESOLVE-002: unresolved name
+652:5: BONE-RESOLVE-002: unresolved name
+652:19: BONE-RESOLVE-002: unresolved name
+653:12: BONE-RESOLVE-002: unresolved name
+653:70: BONE-RESOLVE-002: unresolved name
+657:5: BONE-RESOLVE-002: unresolved name
+658:16: BONE-RESOLVE-002: unresolved name
+658:24: BONE-RESOLVE-002: unresolved name
+658:38: BONE-RESOLVE-002: unresolved name
+660:5: BONE-RESOLVE-002: unresolved name
+660:19: BONE-RESOLVE-002: unresolved name
+662:8: BONE-RESOLVE-002: unresolved name
+662:24: BONE-RESOLVE-002: unresolved name
+662:51: BONE-RESOLVE-002: unresolved name
+664:23: BONE-RESOLVE-002: unresolved name
+664:31: BONE-RESOLVE-002: unresolved name
+664:45: BONE-RESOLVE-002: unresolved name
+665:25: BONE-RESOLVE-002: unresolved name
+665:41: BONE-RESOLVE-002: unresolved name
+666:50: BONE-RESOLVE-002: unresolved name
+670:22: BONE-RESOLVE-002: unresolved name
+671:12: BONE-RESOLVE-002: unresolved name
+671:28: BONE-RESOLVE-002: unresolved name
+672:9: BONE-RESOLVE-002: unresolved name
+672:23: BONE-RESOLVE-002: unresolved name
 673:12: BONE-RESOLVE-002: unresolved name
 673:28: BONE-RESOLVE-002: unresolved name
-674:9: BONE-RESOLVE-002: unresolved name
-674:23: BONE-RESOLVE-002: unresolved name
 675:12: BONE-RESOLVE-002: unresolved name
-675:28: BONE-RESOLVE-002: unresolved name
-677:12: BONE-RESOLVE-002: unresolved name
-683:5: BONE-RESOLVE-002: unresolved name
-684:22: BONE-RESOLVE-002: unresolved name
-684:36: BONE-RESOLVE-002: unresolved name
-687:8: BONE-RESOLVE-002: unresolved name
-687:24: BONE-RESOLVE-002: unresolved name
-688:33: BONE-RESOLVE-002: unresolved name
-688:41: BONE-RESOLVE-002: unresolved name
-688:55: BONE-RESOLVE-002: unresolved name
-692:16: BONE-RESOLVE-002: unresolved name
-693:8: BONE-RESOLVE-002: unresolved name
+681:5: BONE-RESOLVE-002: unresolved name
+682:22: BONE-RESOLVE-002: unresolved name
+682:36: BONE-RESOLVE-002: unresolved name
+685:8: BONE-RESOLVE-002: unresolved name
+685:24: BONE-RESOLVE-002: unresolved name
+686:33: BONE-RESOLVE-002: unresolved name
+686:41: BONE-RESOLVE-002: unresolved name
+686:55: BONE-RESOLVE-002: unresolved name
+690:16: BONE-RESOLVE-002: unresolved name
+691:8: BONE-RESOLVE-002: unresolved name
+692:9: BONE-RESOLVE-002: unresolved name
+693:27: BONE-RESOLVE-002: unresolved name
+693:41: BONE-RESOLVE-002: unresolved name
 694:9: BONE-RESOLVE-002: unresolved name
-695:27: BONE-RESOLVE-002: unresolved name
-695:41: BONE-RESOLVE-002: unresolved name
-696:9: BONE-RESOLVE-002: unresolved name
-696:23: BONE-RESOLVE-002: unresolved name
-697:23: BONE-RESOLVE-002: unresolved name
-699:13: BONE-RESOLVE-002: unresolved name
-699:29: BONE-RESOLVE-002: unresolved name
-701:30: BONE-RESOLVE-002: unresolved name
-701:49: BONE-RESOLVE-002: unresolved name
-701:78: BONE-RESOLVE-002: unresolved name
-705:5: BONE-RESOLVE-002: unresolved name
-705:19: BONE-RESOLVE-002: unresolved name
-707:13: BONE-RESOLVE-002: unresolved name
-711:18: BONE-RESOLVE-002: unresolved name
-711:62: BONE-RESOLVE-002: unresolved name
-717:5: BONE-RESOLVE-002: unresolved name
-717:19: BONE-RESOLVE-002: unresolved name
-721:9: BONE-RESOLVE-002: unresolved name
-721:25: BONE-RESOLVE-002: unresolved name
-724:12: BONE-RESOLVE-002: unresolved name
-724:33: BONE-RESOLVE-002: unresolved name
-730:5: BONE-RESOLVE-002: unresolved name
-731:20: BONE-RESOLVE-002: unresolved name
-731:28: BONE-RESOLVE-002: unresolved name
-731:42: BONE-RESOLVE-002: unresolved name
-738:9: BONE-RESOLVE-002: unresolved name
-738:23: BONE-RESOLVE-002: unresolved name
-739:30: BONE-RESOLVE-002: unresolved name
-740:15: BONE-RESOLVE-002: unresolved name
-740:26: BONE-RESOLVE-002: unresolved name
-743:5: BONE-RESOLVE-002: unresolved name
-743:19: BONE-RESOLVE-002: unresolved name
-745:13: BONE-RESOLVE-002: unresolved name
-754:13: BONE-RESOLVE-002: unresolved name
-754:29: BONE-RESOLVE-002: unresolved name
-754:53: BONE-RESOLVE-002: unresolved name
-754:68: BONE-RESOLVE-002: unresolved name
-759:5: BONE-RESOLVE-002: unresolved name
-759:19: BONE-RESOLVE-002: unresolved name
-761:26: BONE-RESOLVE-002: unresolved name
-762:17: BONE-RESOLVE-002: unresolved name
-774:11: BONE-RESOLVE-002: unresolved name
-774:22: BONE-RESOLVE-002: unresolved name
-775:17: BONE-RESOLVE-002: unresolved name
-777:29: BONE-RESOLVE-002: unresolved name
-777:54: BONE-RESOLVE-002: unresolved name
-778:17: BONE-RESOLVE-002: unresolved name
+694:23: BONE-RESOLVE-002: unresolved name
+695:23: BONE-RESOLVE-002: unresolved name
+697:13: BONE-RESOLVE-002: unresolved name
+697:29: BONE-RESOLVE-002: unresolved name
+699:30: BONE-RESOLVE-002: unresolved name
+699:49: BONE-RESOLVE-002: unresolved name
+699:78: BONE-RESOLVE-002: unresolved name
+703:5: BONE-RESOLVE-002: unresolved name
+703:19: BONE-RESOLVE-002: unresolved name
+705:13: BONE-RESOLVE-002: unresolved name
+709:18: BONE-RESOLVE-002: unresolved name
+709:62: BONE-RESOLVE-002: unresolved name
+715:5: BONE-RESOLVE-002: unresolved name
+715:19: BONE-RESOLVE-002: unresolved name
+719:9: BONE-RESOLVE-002: unresolved name
+719:25: BONE-RESOLVE-002: unresolved name
+722:12: BONE-RESOLVE-002: unresolved name
+722:33: BONE-RESOLVE-002: unresolved name
+728:5: BONE-RESOLVE-002: unresolved name
+729:20: BONE-RESOLVE-002: unresolved name
+729:28: BONE-RESOLVE-002: unresolved name
+729:42: BONE-RESOLVE-002: unresolved name
+736:9: BONE-RESOLVE-002: unresolved name
+736:23: BONE-RESOLVE-002: unresolved name
+737:30: BONE-RESOLVE-002: unresolved name
+738:15: BONE-RESOLVE-002: unresolved name
+738:26: BONE-RESOLVE-002: unresolved name
+741:5: BONE-RESOLVE-002: unresolved name
+741:19: BONE-RESOLVE-002: unresolved name
+743:13: BONE-RESOLVE-002: unresolved name
+752:13: BONE-RESOLVE-002: unresolved name
+752:29: BONE-RESOLVE-002: unresolved name
+752:53: BONE-RESOLVE-002: unresolved name
+752:68: BONE-RESOLVE-002: unresolved name
+757:5: BONE-RESOLVE-002: unresolved name
+757:19: BONE-RESOLVE-002: unresolved name
+759:26: BONE-RESOLVE-002: unresolved name
+760:17: BONE-RESOLVE-002: unresolved name
+772:11: BONE-RESOLVE-002: unresolved name
+772:22: BONE-RESOLVE-002: unresolved name
+773:17: BONE-RESOLVE-002: unresolved name
+775:29: BONE-RESOLVE-002: unresolved name
+775:54: BONE-RESOLVE-002: unresolved name
+776:17: BONE-RESOLVE-002: unresolved name
+778:24: BONE-RESOLVE-002: unresolved name
 780:24: BONE-RESOLVE-002: unresolved name
 782:24: BONE-RESOLVE-002: unresolved name
 784:24: BONE-RESOLVE-002: unresolved name
 786:24: BONE-RESOLVE-002: unresolved name
-788:24: BONE-RESOLVE-002: unresolved name
-791:9: BONE-RESOLVE-002: unresolved name
+789:9: BONE-RESOLVE-002: unresolved name
 @ compiler/parse_expressions.bone errors
 43:13: BONE-RESOLVE-002: unresolved name
 46:21: BONE-RESOLVE-002: unresolved name
@@ -3460,7 +3459,6 @@ wasm_encode.bone:409:30: BONE-TYPE-005: function argument type does not match pa
 279:29: BONE-RESOLVE-002: unresolved name
 303:22: BONE-RESOLVE-002: unresolved name
 303:96: BONE-RESOLVE-002: unresolved name
-332:19: BONE-RESOLVE-002: unresolved name
 @ compiler/recursion.bone errors
 147:24: BONE-RESOLVE-002: unresolved name
 153:16: BONE-RESOLVE-002: unresolved name
@@ -10144,57 +10142,57 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/ownership.bone:956:47: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/parse_declarations.bone:36:50: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/parse_declarations.bone:40:43: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:53:24: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:54:47: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:58:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-../../compiler/parse_declarations.bone:71:8: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:74:17: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:84:49: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:112:22: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:142:17: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/parse_declarations.bone:160:42: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:162:35: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:249:36: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:297:43: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:324:72: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:358:38: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:364:22: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:431:43: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:465:21: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:480:33: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:487:26: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:507:44: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-../../compiler/parse_declarations.bone:508:34: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:510:89: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/parse_declarations.bone:512:32: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/parse_declarations.bone:512:65: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:513:34: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/parse_declarations.bone:514:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-../../compiler/parse_declarations.bone:516:30: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:516:43: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:516:56: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:518:37: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:518:51: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:518:65: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:524:25: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
-../../compiler/parse_declarations.bone:525:66: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:525:74: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:525:88: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:525:94: BONE-MATCH-001: variant pattern requires an exact enum value
-../../compiler/parse_declarations.bone:541:55: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:559:37: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:562:12: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:594:46: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:639:36: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:642:64: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:665:36: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:697:43: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:707:55: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:739:50: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:745:55: BONE-TYPE-002: invalid operand types for binary operator
-../../compiler/parse_declarations.bone:750:34: BONE-TYPE-005: function argument type does not match parameter type
-../../compiler/parse_declarations.bone:769:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-../../compiler/parse_declarations.bone:774:43: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:51:24: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:52:47: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:56:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+../../compiler/parse_declarations.bone:69:8: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:72:17: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:82:49: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:110:22: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:140:17: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/parse_declarations.bone:158:42: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:160:35: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:247:36: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:295:43: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:322:72: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:356:38: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:362:22: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:429:43: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:463:21: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:478:33: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:485:26: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:505:44: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+../../compiler/parse_declarations.bone:506:34: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:508:89: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/parse_declarations.bone:510:32: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/parse_declarations.bone:510:65: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:511:34: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/parse_declarations.bone:512:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+../../compiler/parse_declarations.bone:514:30: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:514:43: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:514:56: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:516:37: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:516:51: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:516:65: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:522:25: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+../../compiler/parse_declarations.bone:523:66: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:523:74: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:523:88: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:523:94: BONE-MATCH-001: variant pattern requires an exact enum value
+../../compiler/parse_declarations.bone:539:55: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:557:37: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:560:12: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:592:46: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:637:36: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:640:64: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:663:36: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:695:43: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:705:55: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:737:50: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:743:55: BONE-TYPE-002: invalid operand types for binary operator
+../../compiler/parse_declarations.bone:748:34: BONE-TYPE-005: function argument type does not match parameter type
+../../compiler/parse_declarations.bone:767:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+../../compiler/parse_declarations.bone:772:43: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/parse_expressions.bone:28:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 ../../compiler/parse_expressions.bone:56:22: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/parse_expressions.bone:58:26: BONE-TYPE-008: if branches must produce the same type
@@ -10305,7 +10303,7 @@ tests.bone:19:30: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/parser.bone:265:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 ../../compiler/parser.bone:277:49: BONE-TYPE-002: invalid operand types for binary operator
 ../../compiler/parser.bone:305:15: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
-../../compiler/parser.bone:316:59: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
+../../compiler/parser.bone:318:59: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 ../../compiler/recursion.bone:38:48: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 ../../compiler/recursion.bone:466:41: BONE-TYPE-005: function argument type does not match parameter type
 ../../compiler/recursion.bone:466:41: BONE-TYPE-017: generic argument inference produced conflicting exact types
@@ -13611,7 +13609,7 @@ main.bone:15:21: BONE-TYPE-005: function argument type does not match parameter 
 15:12: BONE-FAIL-010: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it
 15:21: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/failure_rejected_removed errors
-outcome_qualifiers.bone:9:13: BONE-PARSE-011: expected an expression; found =>
+outcome_qualifiers.bone:9:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 question_operator.bone:13:24: BONE-LEX-001: invalid source byte 0x3f
 reserved_words.bone:3:20: BONE-PARSE-001: expected a parameter name; found fail
 reserved_words.bone:7:19: BONE-PARSE-001: expected a parameter name; found try
@@ -13622,7 +13620,7 @@ reserved_words.bone:19:20: BONE-PARSE-001: expected a parameter name; found when
 8:12: BONE-RESOLVE-002: unresolved name
 12:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/failure_rejected_removed/outcome_qualifiers.bone errors
-9:13: BONE-PARSE-011: expected an expression; found =>
+9:13: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 @ tests/programs/failure_rejected_removed/question_operator.bone errors
 13:24: BONE-LEX-001: invalid source byte 0x3f
 @ tests/programs/failure_rejected_removed/reserved_words.bone errors
@@ -13893,9 +13891,9 @@ for_as_a_value.bone:5:13: BONE-PARSE-011: expected an expression; found for
 for_in_a_refinement.bone:4:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 for_in_a_requires_block.bone:5:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
 for_in_requires.bone:4:12: BONE-PARSE-011: expected an expression; found for
-literal_as_name.bone:5:9: BONE-PARSE-001: expected a block; found integer
+literal_as_name.bone:5:9: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 missing_body.bone:6:5: BONE-PARSE-001: expected a block; found return
-missing_in.bone:5:11: BONE-PARSE-001: expected a block; found [
+missing_in.bone:5:11: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found [
 range_as_a_value.bone:5:15: BONE-PARSE-011: expected an expression; found ..
 range_as_an_argument.bone:7:20: BONE-PARSE-001: expected ',' between arguments; found ..
 record_pattern_header.bone:10:9: BONE-PARSE-030: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
@@ -13930,11 +13928,11 @@ three_dots.bone:5:18: BONE-PARSE-011: expected an expression; found .
 @ tests/programs/for_rejected/for_in_requires.bone errors
 4:12: BONE-PARSE-011: expected an expression; found for
 @ tests/programs/for_rejected/literal_as_name.bone errors
-5:9: BONE-PARSE-001: expected a block; found integer
+5:9: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/for_rejected/missing_body.bone errors
 6:5: BONE-PARSE-001: expected a block; found return
 @ tests/programs/for_rejected/missing_in.bone errors
-5:11: BONE-PARSE-001: expected a block; found [
+5:11: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found [
 @ tests/programs/for_rejected/one_name_over_a_map.bone errors
 5:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
@@ -18137,6 +18135,7 @@ parse_errors.bone:9:59: BONE-PARSE-019: an operation of a capability that implem
 parse_errors.bone:17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 parse_errors.bone:20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
 parse_errors.bone:22:5: BONE-PARSE-001: expected a function body; found function
+parse_errors.bone:23:1: BONE-PARSE-003: expected a declaration; found }
 @ tests/programs/session_capability_interfaces/effect_errors.bone errors
 9:5: BONE-TYPE-023: operation signature does not match the interface's operation
 12:5: BONE-TYPE-023: operation signature does not match the interface's operation
@@ -18147,6 +18146,7 @@ parse_errors.bone:22:5: BONE-PARSE-001: expected a function body; found function
 17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
 22:5: BONE-PARSE-001: expected a function body; found function
+23:1: BONE-PARSE-003: expected a declaration; found }
 @ tests/programs/session_capability_interfaces/type_errors.bone errors
 9:12: BONE-TYPE-023: capability is missing an operation of the interface it implements
 18:5: BONE-TYPE-023: operation signature does not match the interface's operation
@@ -18382,6 +18382,7 @@ overlapping.bone:12:84: BONE-TYPE-005: function argument type does not match par
 12:84: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/session_recursion_measures errors
 operation_measure.bone:5:5: BONE-PARSE-019: only a declaration with a body can declare decreases; found function
+operation_measure.bone:6:1: BONE-PARSE-001: expected a function body; found }
 @ tests/programs/session_recursion_measures/accepted.bone errors
 5:63: BONE-CONTRACT-001: decreases expression must have type Int64
 6:8: BONE-TYPE-002: invalid operand types for binary operator
@@ -18396,6 +18397,7 @@ operation_measure.bone:5:5: BONE-PARSE-019: only a declaration with a body can d
 5:18: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/session_recursion_measures/operation_measure.bone errors
 5:5: BONE-PARSE-019: only a declaration with a body can declare decreases; found function
+6:1: BONE-PARSE-001: expected a function body; found }
 @ tests/programs/session_recursion_measures/parts_rejected.bone errors
 9:20: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/session_recursion_measures/rejected.bone errors
@@ -18528,8 +18530,8 @@ rejected.bone:38:20: BONE-PARSE-001: expected 'function'; found identifier
 rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:43:20: BONE-PARSE-001: expected 'function'; found identifier
 rejected.bone:49:17: BONE-PARSE-008: duplicate function clause
-rejected.bone:52:56: BONE-PARSE-011: expected an expression; found when
-rejected.bone:55:53: BONE-PARSE-011: expected an expression; found =>
+rejected.bone:52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
+rejected.bone:55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 rejected.bone:59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 rejected.bone:63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
@@ -18549,15 +18551,14 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 43:20: BONE-PARSE-001: expected 'function'; found identifier
 49:17: BONE-PARSE-008: duplicate function clause
-52:56: BONE-PARSE-011: expected an expression; found when
-55:53: BONE-PARSE-011: expected an expression; found =>
+52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
+55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
 @ tests/programs/syntax_declarations errors
 missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 rejected.bone:4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-rejected.bone:6:1: BONE-PARSE-001: expected a path component after '.'; found function
 rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:15:1: BONE-PARSE-001: expected ',' between entries; found function
 rejected.bone:18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
@@ -18598,7 +18599,6 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 @ tests/programs/syntax_declarations/rejected.bone errors
 4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-6:1: BONE-PARSE-001: expected a path component after '.'; found function
 11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: BONE-PARSE-001: expected ',' between entries; found function
 18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
@@ -18630,8 +18630,8 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 87:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
 @ tests/programs/syntax_expressions errors
 rejected.bone:4:40: BONE-PARSE-011: expected an expression; found }
-rejected.bone:7:5149: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:10:45: BONE-PARSE-001: expected ',' between arguments; found }
+rejected.bone:7:5149: BONE-PARSE-013: expression nesting exceeds the compiler limit of 256
+rejected.bone:10:45: BONE-PARSE-011: expected an expression; found }
 rejected.bone:13:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 rejected.bone:17:17: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 rejected.bone:21:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -18673,8 +18673,8 @@ rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
 108:8: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/syntax_expressions/rejected.bone errors
 4:40: BONE-PARSE-011: expected an expression; found }
-7:5149: BONE-PARSE-001: expected a block; found identifier
-10:45: BONE-PARSE-001: expected ',' between arguments; found }
+7:5149: BONE-PARSE-013: expression nesting exceeds the compiler limit of 256
+10:45: BONE-PARSE-011: expected an expression; found }
 13:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 17:17: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 21:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
@@ -18714,27 +18714,27 @@ rejected.bone:61:47: BONE-PARSE-011: expected an expression; found panic
 reserved.bone:4:10: BONE-PARSE-001: expected a function name; found fail
 reserved.bone:7:12: BONE-PARSE-001: expected a parameter name; found fail
 reserved.bone:10:12: BONE-PARSE-001: expected a name; found fail
-reserved.bone:13:29: BONE-PARSE-001: expected '=' after binding name; found fail
+reserved.bone:13:29: BONE-PARSE-001: expected a binding name after 'let'; found fail
 reserved.bone:17:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fail
 reserved.bone:20:10: BONE-PARSE-001: expected a function name; found try
 reserved.bone:23:12: BONE-PARSE-001: expected a parameter name; found try
 reserved.bone:26:12: BONE-PARSE-001: expected a name; found try
-reserved.bone:29:29: BONE-PARSE-001: expected '=' after binding name; found try
+reserved.bone:29:29: BONE-PARSE-001: expected a binding name after 'let'; found try
 reserved.bone:33:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found try
 reserved.bone:36:10: BONE-PARSE-001: expected a function name; found recover
 reserved.bone:39:12: BONE-PARSE-001: expected a parameter name; found recover
 reserved.bone:42:12: BONE-PARSE-001: expected a name; found recover
-reserved.bone:45:29: BONE-PARSE-001: expected '=' after binding name; found recover
+reserved.bone:45:29: BONE-PARSE-001: expected a binding name after 'let'; found recover
 reserved.bone:49:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found recover
 reserved.bone:52:10: BONE-PARSE-001: expected a function name; found fails
 reserved.bone:55:12: BONE-PARSE-001: expected a parameter name; found fails
 reserved.bone:58:12: BONE-PARSE-001: expected a name; found fails
-reserved.bone:61:29: BONE-PARSE-001: expected '=' after binding name; found fails
+reserved.bone:61:29: BONE-PARSE-001: expected a binding name after 'let'; found fails
 reserved.bone:65:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fails
 reserved.bone:68:10: BONE-PARSE-001: expected a function name; found when
 reserved.bone:71:12: BONE-PARSE-001: expected a parameter name; found when
 reserved.bone:74:12: BONE-PARSE-001: expected a name; found when
-reserved.bone:77:29: BONE-PARSE-001: expected '=' after binding name; found when
+reserved.bone:77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
 reserved.bone:81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
 @ tests/programs/syntax_failures/accepted.bone errors
 27:6: BONE-IDENTITY-003: semantic declaration identity collides within the package
@@ -18775,27 +18775,27 @@ reserved.bone:81:42: BONE-PARSE-001: expected a field name or tuple index after 
 4:10: BONE-PARSE-001: expected a function name; found fail
 7:12: BONE-PARSE-001: expected a parameter name; found fail
 10:12: BONE-PARSE-001: expected a name; found fail
-13:29: BONE-PARSE-001: expected '=' after binding name; found fail
+13:29: BONE-PARSE-001: expected a binding name after 'let'; found fail
 17:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fail
 20:10: BONE-PARSE-001: expected a function name; found try
 23:12: BONE-PARSE-001: expected a parameter name; found try
 26:12: BONE-PARSE-001: expected a name; found try
-29:29: BONE-PARSE-001: expected '=' after binding name; found try
+29:29: BONE-PARSE-001: expected a binding name after 'let'; found try
 33:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found try
 36:10: BONE-PARSE-001: expected a function name; found recover
 39:12: BONE-PARSE-001: expected a parameter name; found recover
 42:12: BONE-PARSE-001: expected a name; found recover
-45:29: BONE-PARSE-001: expected '=' after binding name; found recover
+45:29: BONE-PARSE-001: expected a binding name after 'let'; found recover
 49:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found recover
 52:10: BONE-PARSE-001: expected a function name; found fails
 55:12: BONE-PARSE-001: expected a parameter name; found fails
 58:12: BONE-PARSE-001: expected a name; found fails
-61:29: BONE-PARSE-001: expected '=' after binding name; found fails
+61:29: BONE-PARSE-001: expected a binding name after 'let'; found fails
 65:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fails
 68:10: BONE-PARSE-001: expected a function name; found when
 71:12: BONE-PARSE-001: expected a parameter name; found when
 74:12: BONE-PARSE-001: expected a name; found when
-77:29: BONE-PARSE-001: expected '=' after binding name; found when
+77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
 81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
 @ tests/programs/syntax_generics errors
 rejected.bone:4:19: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
@@ -19069,9 +19069,9 @@ rejected.bone:52:36: BONE-PARSE-001: expected a newline or ',' between effects; 
 rejected.bone:55:48: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
 rejected.bone:58:34: BONE-PARSE-011: expected an expression; found ,
 rejected.bone:61:32: BONE-PARSE-011: expected an expression; found ..
-rejected.bone:64:43: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:67:44: BONE-PARSE-001: expected a block; found identifier
-rejected.bone:70:41: BONE-PARSE-001: expected a block; found integer
+rejected.bone:64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/syntax_statements/accepted.bone errors
 17:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
 17:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -19125,9 +19125,9 @@ rejected.bone:70:41: BONE-PARSE-001: expected a block; found integer
 55:48: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
 58:34: BONE-PARSE-011: expected an expression; found ,
 61:32: BONE-PARSE-011: expected an expression; found ..
-64:43: BONE-PARSE-001: expected a block; found identifier
-67:44: BONE-PARSE-001: expected a block; found identifier
-70:41: BONE-PARSE-001: expected a block; found integer
+64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
 @ tests/programs/test_declarations errors
 main.bone:13:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:32:32: BONE-TYPE-013: record field value has the wrong type

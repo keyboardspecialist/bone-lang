@@ -1,6 +1,6 @@
 module parser
 
-use lexer.{Diagnostic, Kind, Lexed, Token, comes_before, is_trivia, kind_name, lex, utf8_length}
+use lexer.{Diagnostic, Kind, Lexed, Token, is_trivia, kind_name, lex, utf8_length}
 use syntax.{File, Span}
 
 /// Which contract clause is being parsed, which decides where `result` and
@@ -308,8 +308,10 @@ function resumes_at(source: Bytes, tokens: List<Token>, index: Int64) -> Bool ef
     return false
 }
 
-/// Of the errors of the lexer and the parser in source, keeps only the first
-/// of each region between lines resumes_at, in source order.
+/// Of the errors of the lexer and the parser in source, in the order they
+/// were found, keeps only the first of each region between lines
+/// resumes_at; an error at the first token of such a line, which the line's
+/// declaration did not cause, is in the region before it.
 function first_error_per_region(source: Bytes, tokens: List<Token>, errors: List<Diagnostic>) -> List<Diagnostic> effects { pure } {
     var starts: List<Int64> = []
     for index in 0 .. length(tokens) {
@@ -319,7 +321,7 @@ function first_error_per_region(source: Bytes, tokens: List<Token>, errors: List
     var kept: List<Diagnostic> = []
     for error in errors {
         var region = 0
-        while region < length(starts) && starts[region] <= error.start decreases { length(starts) - region } {
+        while region < length(starts) && starts[region] < error.start decreases { length(starts) - region } {
             region += 1
         }
         var held = 0
@@ -329,8 +331,6 @@ function first_error_per_region(source: Bytes, tokens: List<Token>, errors: List
         if held == length(kept) {
             regions += [region]
             kept += [error]
-        } else if comes_before(error, kept[held]) {
-            kept[held] = error
         }
     }
     return kept
