@@ -1430,6 +1430,19 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
         bone_validated_ir_free(validated);
         return 1;
     }
+    /* The module exports the package's tests in their order. */
+    size_t test_count = 0;
+    for (size_t id = 0; wasm && id < bone_validated_ir_definition_count(validated); ++id) {
+        BoneValidatedDefinitionView test;
+        if (bone_validated_ir_definition_at(validated, id, &test)
+            && test.kind == BONE_VALIDATED_DEFINITION_TEST && !test.in_dependency) ++test_count;
+    }
+    if (wasm && test_count != bone_wasm_cli_test_count(wasm_program)) {
+        bone_wasm_cli_program_free(wasm_program);
+        bone_validated_ir_free(validated);
+        return bone_cli_infrastructure_failure(path, json,
+            "the module of tests does not hold the package's tests");
+    }
 
     size_t total = 0;
     size_t passed = 0;
