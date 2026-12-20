@@ -1,0 +1,11 @@
+module main
+
+trait Show {
+    function show(self: Self) -> Text effects { pure }
+}
+
+trait Join {
+    function join<T: Show>(self: Self, other: T) -> Text effects { pure }
+}
+
+function main() -> Int64 effects { pure } { 0 }

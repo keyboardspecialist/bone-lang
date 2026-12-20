@@ -214,23 +214,16 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
 }
 
 /// `<T, U: Trait, effects E>` after a declaration's name, or nothing. A
-/// trait or a capability is not generic, and `refusal` says so. A member, a
-/// method or an operation, passes "" and keeps the messages below that say
-/// its generic parameters are unsupported: whether the specification allows
-/// them is an open question for the owner.
+/// declaration that takes no generic parameters, a trait, a capability or a
+/// member of one, passes `refusal`, which says so.
 function generic_parameters(p: inout Parser, type_supported: Bool, effect_supported: Bool, refusal: Text)
     -> List<GenericParameter>
 effects { pure }
 {
     var parameters: List<GenericParameter> = []
     if !accept(inout p, Kind.less) { return parameters }
-    let member = !type_supported && !effect_supported && refusal == ""
     if !type_supported && !effect_supported {
-        report_previous(inout p, "BONE-PARSE-018", if member {
-            "generic parameters are unsupported on this declaration"
-        } else {
-            refusal
-        })
+        report_previous(inout p, "BONE-PARSE-018", refusal)
     }
     if accept(inout p, Kind.greater) {
         report_previous(inout p, "BONE-PARSE-018", "generic parameter lists cannot be empty")
@@ -257,8 +250,6 @@ effects { pure }
             if is_effect || !type_supported || !effect_supported {
                 report(inout p, found("BONE-PARSE-018", bound_name, if is_effect {
                     "an effect-row parameter has no trait bound"
-                } else if member {
-                    "trait bounds are supported only on free-function type parameters"
                 } else {
                     "only a function's type parameter may carry a trait bound"
                 }))
@@ -272,11 +263,7 @@ effects { pure }
             skip_generic_parameter(inout p)
         }
         if is_effect && !effect_supported {
-            report(inout p, found("BONE-PARSE-018", name, if member {
-                "effect parameters are supported only on free functions"
-            } else {
-                "only a function may take an effect-row parameter"
-            }))
+            report(inout p, found("BONE-PARSE-018", name, "only a function may take an effect-row parameter"))
         }
         parameters += [GenericParameter { name = span_of(name), row = is_effect, bound }]
         saw_effect = saw_effect || is_effect
@@ -337,7 +324,18 @@ effects { pure }
 {
     let function_token = need(inout p, Kind.function_, "expected 'function'")
     let name = span_of(need(inout p, Kind.identifier, "expected a function name"))
-    let generics = generic_parameters(inout p, !member, !member, "")
+    // A member of a trait, an implementation or a capability has no
+    // generic parameters.
+    let refusal = if !member {
+        ""
+    } else if !trait_method {
+        "a capability operation has no type parameters and no effect-row parameter"
+    } else if member_has_body {
+        "an implementation method has no type parameters and no effect-row parameter"
+    } else {
+        "a trait method has no type parameters and no effect-row parameter"
+    }
+    let generics = generic_parameters(inout p, !member, !member, refusal)
     need(inout p, Kind.left_paren, "expected '(' after the function name")
     let parameters = parameter_list(inout p)
     need(inout p, Kind.arrow, "expected '->' after function parameters")

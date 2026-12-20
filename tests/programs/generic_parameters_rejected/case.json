@@ -23,11 +23,30 @@
       "stderr": "generic_parameters_rejected/effect_bound.bone:7:25: error[BONE-PARSE-018]: an effect-row parameter has no trait bound; found identifier\n"
     },
     {
+      "name": "implementation_method",
+      "program": "implementation_method.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "generic_parameters_rejected/implementation_method.bone:8:18: error[BONE-PARSE-018]: an implementation method has no type parameters and no effect-row parameter; found <\n"
+    },
+    {
+      "name": "method_bound",
+      "program": "method_bound.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "operation",
       "program": "operation.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "generic_parameters_rejected/operation.bone:4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <\n"
+      "stderr": "generic_parameters_rejected/operation.bone:4:18: error[BONE-PARSE-018]: a capability operation has no type parameters and no effect-row parameter; found <\n"
+    },
+    {
+      "name": "operation_effect_parameter",
+      "program": "operation_effect_parameter.bone",
+      "status": 1,
+      "stdout": ""
     },
     {
       "name": "record_bound",
@@ -55,7 +74,7 @@
       "program": "trait_method.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "generic_parameters_rejected/trait_method.bone:4:18: error[BONE-PARSE-018]: generic parameters are unsupported on this declaration; found <\n"
+      "stderr": "generic_parameters_rejected/trait_method.bone:4:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <\n"
     },
     {
       "name": "two_effect_parameters",

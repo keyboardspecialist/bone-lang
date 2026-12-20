@@ -1,0 +1,7 @@
+module main
+
+capability Apply {
+    function apply<effects E>(f: function(Int64) -> Int64 effects E) -> Int64 effects { pure }
+}
+
+function main() -> Int64 effects { pure } { 0 }
