@@ -215,11 +215,11 @@
 473:31: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__type_boundaries.dropped.bone ok 4547beef42123c7c
 @ compiler__type_calls.cut.bone error
-671:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
-671:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
-671:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
+672:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
+672:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
+672:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__type_calls.dropped.bone error
-504:1: error[BONE-PARSE-001]: expected a parameter name; found effects
+505:1: error[BONE-PARSE-001]: expected a parameter name; found effects
 @ compiler__type_contracts.cut.bone error
 432:46: error[BONE-PARSE-001]: expected '}' after block; found end of file
 432:46: error[BONE-PARSE-001]: expected '}' after match arms; found end of file

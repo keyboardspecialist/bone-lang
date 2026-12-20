@@ -5154,13 +5154,9 @@ static BoneType bone_type_call(
             call->as.call.callee
         ].kind == BONE_EXPR_TYPE_APPLICATION;
         if (generic && !explicit_arguments) {
+            /* BONE-TYPE-016 reports the missing type arguments, once, after
+               the bodies. */
             bone_type_arguments(checker, call->as.call.first_argument);
-            bone_type_error(
-                checker,
-                "BONE-TYPE-024",
-                checker->syntax->expressions[call->as.call.callee].span,
-                "generic type construction requires explicit type arguments"
-            );
             return (BoneType){.kind = BONE_TYPE_ERROR};
         }
         bone_type_unmarked_arguments(checker, call->as.call.first_argument);

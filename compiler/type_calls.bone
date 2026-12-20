@@ -166,8 +166,9 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         if named == declared_type && kind_of(c, named) == DeclarationKind.type_ {
             let explicit = bare(callee) is type_application(_, _, _)
             if parameter_count(c, named) != 0 && !explicit {
+                // BONE-TYPE-016 reports the missing type arguments, once,
+                // after the bodies.
                 argument_types(inout c, arguments)
-                report(inout c, c_span(c, callee), "BONE-TYPE-024", "generic type construction requires explicit type arguments")
                 return Ty.error
             }
             unmarked_arguments(inout c, arguments)
