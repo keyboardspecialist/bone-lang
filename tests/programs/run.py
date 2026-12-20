@@ -75,7 +75,13 @@ report the same with either module. A program the Bone compiler rejects must
 not build with `bone build` either. bone-backend-unsupported.txt lists the
 cases the Bone back end cannot compile yet: each must be reported
 unsupported, and a listed case that builds fails the run until it is removed
-from the list, so the list can only shrink. The interpreter is not run.
+from the list, so the list can only shrink. With --node, the programs of
+`test` runs are also built as modules of tests (`--build-tests`), each test
+is called under Node (test_explanation.mjs), and its status and the module's
+explanation of a false test (the Text in `bone_test_explanation`: the false
+conjunct's file offset, line and column, then its source on one line, and
+for a comparison its operator and both operands rendered, one per line) must
+match what `bone test` reports in the interpreter.
 
 wasm-unsupported.txt lists the cases the Wasm backend cannot compile yet. Each
 must be rejected with BONE-WASM-001; a listed case that now works fails the run
@@ -86,6 +92,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -356,18 +363,31 @@ def builder_programs(case):
     return found
 
 
+def builder_test_programs(case):
+    """The programs of a case's `test` runs."""
+    found = []
+    for run in case["runs"]:
+        if run.get("command", "run") == "test" and not run.get("interpreter_only"):
+            path = program_path(case, run)
+            if path not in found:
+                found.append(path)
+    return found
+
+
 def module_name(path):
     """The file the Bone compiler writes a program's module to (module_file
     in compiler/wasm_build.bone)."""
     return from_repository(path).replace("/", "_") + ".wasm"
 
 
-def build_in_bone(bone, compiler, paths, directory):
-    """Builds paths with the Bone compiler's back end into directory; for each
-    path from the repository's root its verdict, "built", "rejected" or "unsupported", and the lines
+def build_in_bone(bone, compiler, paths, directory, what="--build", root=REPOSITORY):
+    """Builds paths with the Bone compiler's back end into directory (as
+    modules of tests with what="--build-tests"), reading the sources below
+    root; for each path from root its verdict, "built", "rejected" or "unsupported", and the lines
     that follow it."""
-    output = bone_runs.run([bone, "run", compiler, "--dir=source=" + REPOSITORY, "--dir=prelude=" + PRELUDE,
-                            "--dir=out=" + directory, "--", "--build", *map(from_repository, paths)])
+    within = (lambda path: os.path.normpath(os.path.relpath(os.path.join(ROOT, path), root)))
+    output = bone_runs.run([bone, "run", compiler, "--dir=source=" + root, "--dir=prelude=" + PRELUDE,
+                            "--dir=out=" + directory, "--", what, *map(within, paths)])
     lines = output.decode("utf-8", "backslashreplace").splitlines()
     found = {}
     at = 0
@@ -416,7 +436,75 @@ def check_built(bone, case, path, verdict, c_module, bone_module):
     return failures
 
 
-def check_builder(bone, compiler, cases, jobs):
+FALSE_LINE = re.compile(r"^FAIL .* \((.*)\): (\d+):(\d+) is false: (.*)$")
+
+
+def interpreted_tests(bone, path):
+    """What `bone test` reports for path in the interpreter: the tests of
+    its JSON report, each with the source of its false conjunct from the
+    human report; or None when it reports no tests."""
+    done = subprocess.run([bone, "test", "--diagnostic-format=json", path], cwd=ROOT, stdin=subprocess.DEVNULL,
+                          capture_output=True, timeout=TIMEOUT_SECONDS)
+    try:
+        report = json.loads(done.stdout)
+    except ValueError:
+        return None
+    if report.get("schema") != "bone.test-results":
+        return None
+    human = subprocess.run([bone, "test", path], cwd=ROOT, stdin=subprocess.DEVNULL,
+                           capture_output=True, timeout=TIMEOUT_SECONDS)
+    sources = [match.group(4) for match in map(FALSE_LINE.match,
+                                               human.stdout.decode("utf-8", "replace").splitlines()) if match]
+    tests = report["tests"]
+    for test in tests:
+        if test.get("conjunct"):
+            test["conjunct"]["source"] = sources.pop(0) if sources else None
+    return tests
+
+
+def explanation_of(test):
+    """The explanation a module of tests must give for the interpreter's
+    report of one test."""
+    conjunct = test.get("conjunct")
+    if test["status"] != "false" or not conjunct:
+        return ""
+    lines = [f"{conjunct['offset']} {conjunct['line']} {conjunct['column']}", conjunct["source"]]
+    if "operator" in conjunct:
+        lines += [conjunct["operator"], conjunct["left"], conjunct["right"]]
+    return "\n".join(lines)
+
+
+def check_tests_built(bone, node, path, verdict, module):
+    """The failures of one program's module of tests."""
+    kind, lines = verdict
+    tests = interpreted_tests(bone, path)
+    if kind == "rejected":
+        if tests is not None:
+            return [f"  {path}: the Bone compiler rejects its tests ({'; '.join(lines)}) but bone test runs them"]
+        return []
+    if tests is None:
+        return [f"  {path}: the Bone compiler builds its tests but bone test does not run them"]
+    done = subprocess.run([*node, os.path.join(ROOT, "test_explanation.mjs"), module], cwd=ROOT,
+                          stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT_SECONDS)
+    if done.returncode != 0:
+        return [f"  {path}: its module of tests does not run: {done.stderr.decode('utf-8', 'replace')[-2000:]}"]
+    results = json.loads(done.stdout)
+    if len(results) != len(tests):
+        return [f"  {path}: {len(results)} tests in its module of tests, {len(tests)} in bone test"]
+    failures = []
+    for test, result in zip(tests, results):
+        if test["status"] != result["status"]:
+            failures.append(f"  {path}: test {test['label']}: {result['status']} in its module, "
+                            f"{test['status']} in bone test")
+            continue
+        want = explanation_of(test)
+        if result["explanation"] != want:
+            failures.append(describe(f"{path}: the explanation of test {test['label']}", want,
+                                     result["explanation"]))
+    return failures
+
+
+def check_builder(bone, compiler, cases, jobs, node=None):
     """Runs the builder mode; the exit status."""
     unsupported = load_unsupported(BUILDER_UNSUPPORTED_LIST)
     stale = unsupported - {case["name"] for case in load_cases([])}
@@ -424,21 +512,35 @@ def check_builder(bone, compiler, cases, jobs):
         raise SystemExit("bone-backend-unsupported.txt names unknown case(s): " + ", ".join(sorted(stale)))
     programs = {case["name"]: builder_programs(case) for case in cases}
     paths = [path for case in cases for path in programs[case["name"]]]
+    test_programs = {case["name"]: builder_test_programs(case) if node else [] for case in cases}
+    test_paths = sorted({path for case in cases for path in test_programs[case["name"]]})
     with tempfile.TemporaryDirectory(prefix="bone-builder-") as scratch:
         in_c_dir = os.path.join(scratch, "c")
         in_bone_dir = os.path.join(scratch, "bone")
+        tests_dir = os.path.join(scratch, "tests")
         os.mkdir(in_c_dir)
         os.mkdir(in_bone_dir)
+        os.mkdir(tests_dir)
         # Enough launches of the Bone compiler to keep every worker busy.
         limit = max(1, min(bone_runs.LIMIT, (len(paths) + jobs - 1) // max(1, jobs)))
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
             c_futures = {path: pool.submit(build_in_c, bone, path, in_c_dir) for path in paths}
             bone_futures = [pool.submit(build_in_bone, bone, compiler, batch, in_bone_dir)
                             for batch in bone_runs.batches(ROOT, paths, limit)]
+            test_futures = [pool.submit(build_in_bone, bone, compiler, batch, tests_dir, "--build-tests")
+                            for batch in bone_runs.batches(ROOT, test_paths, limit)]
             built = {}
             for future in bone_futures:
                 built.update(future.result())
             verdicts = {path: built[from_repository(path)] for path in paths if from_repository(path) in built}
+            built_tests = {}
+            for future in test_futures:
+                built_tests.update(future.result())
+            test_verdicts = {path: built_tests[from_repository(path)] for path in test_paths
+                             if from_repository(path) in built_tests}
+            test_checks = {path: pool.submit(check_tests_built, bone, node, path, verdict,
+                                             os.path.join(tests_dir, module_name(path)))
+                           for path, verdict in test_verdicts.items() if verdict[0] in ("built", "rejected")}
             c_modules = {path: future.result() for path, future in c_futures.items()}
 
             checks = {}
@@ -457,7 +559,8 @@ def check_builder(bone, compiler, cases, jobs):
                 name = case["name"]
                 failures = []
                 found = [verdicts.get(path, ("missing", [])) for path in programs[name]]
-                if not programs[name]:
+                found += [test_verdicts.get(path, ("missing", [])) for path in test_programs[name]]
+                if not programs[name] and not test_programs[name]:
                     missing += 1
                     if name in unsupported:
                         failures.append("  listed in bone-backend-unsupported.txt but has no run to build")
@@ -465,8 +568,10 @@ def check_builder(bone, compiler, cases, jobs):
                     if name in unsupported:
                         listed += 1
                     else:
-                        for path in programs[name]:
-                            kind, lines = verdicts.get(path, ("missing", []))
+                        for path, kind, lines in [(path, *verdicts.get(path, ("missing", [])))
+                                                  for path in programs[name]] + \
+                                [(path + " (tests)", *test_verdicts.get(path, ("missing", [])))
+                                 for path in test_programs[name]]:
                             if kind == "unsupported":
                                 failures.append(f"  {path}: not supported by the Bone back end:")
                                 failures += [f"    {line}" for line in lines]
@@ -476,6 +581,11 @@ def check_builder(bone, compiler, cases, jobs):
                             failures.append(f"  {path}: the Bone compiler reported nothing")
                         else:
                             failures += checks[path].result()
+                    for path in test_programs[name]:
+                        if path not in test_checks:
+                            failures.append(f"  {path}: the Bone compiler reported nothing on its tests")
+                        else:
+                            failures += test_checks[path].result()
                     if name in unsupported and not failures:
                         failures.append("  listed in bone-backend-unsupported.txt but the Bone back end "
                                         "builds it; remove it from the list")
@@ -504,13 +614,15 @@ def main():
     parser.add_argument("--builder", metavar="COMPILER_WASM",
                         help="build each program with this module of the Bone compiler and "
                              "compare it with the C back end, instead of the interpreter runs")
+    parser.add_argument("--node", help="with --builder, also check modules of tests under this node")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("cases", nargs="*", help="case names (default: all)")
     options = parser.parse_args()
 
     bone = os.path.abspath(options.bone)
     if options.builder:
-        return check_builder(bone, os.path.abspath(options.builder), load_cases(options.cases), options.jobs)
+        node = [options.node, "--no-warnings"] if options.node else None
+        return check_builder(bone, os.path.abspath(options.builder), load_cases(options.cases), options.jobs, node)
     modes = [mode for mode, wanted in (("wasm", options.wasm),
                                        ("wasm -O", options.wasm_optimized)) if wanted]
     cases = load_cases(options.cases)

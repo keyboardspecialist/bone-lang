@@ -422,13 +422,13 @@ them (`wasm_emit_values.bone`, `wasm_emit_body.bone`).
 the walk stack), of messages built at run time, and of text, bytes and
 lists; `wasm_emit_types.bone` the helpers of each type: equality, hashing
 that agrees with it, the walks over recursive types on the walk stack, the
-six helpers of each map type and the checks of entry arguments. Not ported
-yet: the renderers of values for unhandled failures, which come with
-failures in stage 4. One choice differs from C: the field types a record
-update retains come from the record under any distinct or refined type
-around it, where C takes them in the outer type's environment; the two
-differ only for a generic record inside a distinct or refined type that is
-not generic. The stress programs of `tests/stress/memory/` and
+six helpers of each map type and the checks of entry arguments. A record
+update retains the fields of the record under any distinct or refined type
+around it, typed by that record's own type arguments; C took them in the
+outer type's environment and so refused a generic record inside a
+non-generic distinct or refined type, now fixed in `src/wasm_emit_body.c`
+(`tests/programs/record_update_generic_wrapped`). The stress programs of
+`tests/stress/memory/` and
 `examples/lexer`, built by each back end without `-O`, print the same and
 take the same time and memory within 0.6 MB (macOS x86-64, median of three:
 `text_churn` 1.64 s / 9.7 MB against 1.63 s / 9.6 MB, `deep_chain` 0.35 s
@@ -439,6 +439,35 @@ Binaryen there is no `-O`. `wasm_build.bone` is `--build`: it loads,
 resolves, checks and lowers each path and writes the module to the
 directory `out`, which every run of the compiler is now granted.
 
+Stage 4 adds failure, `inout`, function values and the explanation of false
+tests, ported from the same files. `wasm_emit_failure.bone` holds the
+pending failure and its globals, error tags, `fail`, `try` with and without
+`recover` arms, the test after each call that can fail, the `fails` lines
+and the failure exit of a body, host operations that can fail or return a
+new capability, and the rendering of an unhandled error through
+`bone:unhandled`, the `bone:render:<type>` helpers and `bone:render_walk`.
+`wasm_emit_inout.bone` passes `inout` arguments and receivers in cells,
+checks a call's failure before writing them back in parameter order, and
+binds and returns `inout` inputs in the callee; a whole local passed `inout`
+to a call that cannot fail gives up its reference, so the callee updates in
+place. `wasm_emit_functions.bone` writes function values as C does
+(`[table index][receiver]`, a named function's as a shared static object, a
+lambda's with its environment of captured values), the function table and
+its entries, `call_indirect`, and the cycle checks of lambdas.
+`wasm_emit_tests.bone` and `--build-tests` build a module of tests: one
+export `test:N` per test of the package, in order, and, when a test is
+false, the exported global `bone_test_explanation` holding a `Text`: the
+file offset, line and column of the first false conjunct, its source on one
+line, and for a comparison its operator and both operands rendered (design,
+section 8). The location and source are static text; only the operands are
+rendered at run time. Choices that differ from C, none observable: the
+failure exit of a body encloses the guarded exit, the reverse of C; a
+refined type's error raised under `try` is a function of its own per type,
+as its predicate is; render helpers are written whenever requested; error
+tags are numbered by this back end's type table; the function table is
+written only when it has entries; and C writes a module of tests without a
+`bone` section, where this one carries the description without an entry.
+
 `tests/programs/run.py --builder` (CTest `programs_builder`, in a Wasm
 build) builds each program of the corpus once with the compiler module
 (about 66 programs to a launch, the launches in parallel) and once with
@@ -448,19 +477,26 @@ status, stdout, stderr and the files it writes). A program the Bone
 compiler rejects must not build with `bone build` either.
 `tests/programs/bone-backend-unsupported.txt` lists the cases it cannot
 build yet; a listed case must be reported unsupported, and one that builds
-fails the run until it is removed. Of 531 cases, 367 agree (313 built and
-run alike, 54 rejected by both), 158 are listed and 6 have no `run` run
-(before stage 3: 196 agreed and 329 were listed; before stage 2.5: 74 and
-451). Of the listed cases 69 are blocked only by failure (`try`, `fail`,
-`fails`), 38 only by `inout` and 14 only by function values; 31 by two or
-three of these, one more by a host operation that returns a capability,
-and 5 multi-program cases also hold programs that do not check. With a Release build on macOS
-x86-64 and the module built with `-O`, building one program takes 1.4 s
-against 0.03 s for `bone build`, almost all of it loading the compiler
-module (2.2 MB, against 1.8 MB before stage 3, which took 1.1 s on the
-same loaded machine) and checking the prelude; building 63 corpus programs
-in one launch takes 3.1 s against 2.8 s for 63 runs of `bone build`. The
-whole `programs_builder` run takes about 29 s with 8 workers.
+fails the run until it is removed. With `--node` (CTest passes it when Node
+is found) the programs of `test` runs are also built with `--build-tests`,
+each test is called under Node (`tests/programs/test_explanation.mjs`), and
+its status and explanation must match what `bone test` reports in the
+interpreter. Of 534 cases, all 534 agree (481 built and run alike, 53
+rejected by both) and the list is empty (before stage 4: 367 agreed and 158
+were listed; before stage 3: 196 and 329; before stage 2.5: 74 and 451).
+`programs_js_host_builder`, `lexer_example_builder` and
+`json_example_builder` run the JavaScript host's corpus runs and the large
+examples on modules this back end built; all pass. Built by each back end
+without `-O`, the stress programs and `examples/lexer` print the same and
+take the same time and memory within 0.4 MB (macOS x86-64, median of three,
+stage 4: `text_churn` 1.22 s / 10.1 MB against 1.23 s / 10.2 MB for C,
+`deep_chain` 0.25 s / 16.1 MB against 0.24 s / 16.2 MB, `lexer` 0.45 s /
+27.2 MB against 0.45 s / 27.5 MB; the other five take under 0.03 s and
+within 0.2 MB). With a Release build on macOS x86-64 and the module built
+with `-O` (2.37 MB, against 2.2 MB before stage 4), building one program
+takes about 1 s against 0.03 s for `bone build`, almost all of it loading
+the compiler module and checking the prelude. The whole `programs_builder`
+run takes about 50 s with 8 workers on a loaded machine.
 
 In a Wasm build the CTest fixture `compiler_module` builds this package once
 with `bone build -O` into the build directory, and `compiler_front_end` and

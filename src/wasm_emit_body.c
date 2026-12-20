@@ -1933,8 +1933,11 @@ static BoneWasmExpr lower_record_update(BoneWasmFunction *function,
     for (size_t index = 0; index < operands.count; ++index) {
         slots[ir->operands[operands.offset + index].formal - fields.offset] = values[index];
     }
+    /* The fields are the wrapped record's, typed by its own type arguments
+       even under a distinct or refined type (specification, Record update). */
     BoneWasmTypeEnv env = bone_wasm_nominal_env(function->emitter,
-        concrete(function, expression->type, expression->span));
+        bone_wasm_type_underlying(function->emitter,
+            concrete(function, expression->type, expression->span)));
     for (size_t index = 0; index < fields.count; ++index) {
         if (slots[index] != NULL) continue;
         slots[index] = load(function, get(function, base_value), index);

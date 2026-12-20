@@ -422,6 +422,10 @@ static BoneWasmTypeId underlying(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
     }
 }
 
+BoneWasmTypeId bone_wasm_type_underlying(BoneWasmEmitter *emitter, BoneWasmTypeId type) {
+    return underlying(emitter, type);
+}
+
 /* Pushes the frame `[type][a][b][c]`. */
 static BoneWasmExpr push_frame(BoneWasmEmitter *emitter, BoneWasmTypeId type, BoneWasmExpr a,
     BoneWasmExpr b, BoneWasmExpr c) {

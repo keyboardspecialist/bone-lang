@@ -79,6 +79,20 @@
       "stderr": "for_rejected/three_names_over_a_map.bone:5:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
+      "name": "wildcard_over_a_map",
+      "program": "wildcard_over_a_map.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/wildcard_over_a_map.bone:6:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
+    },
+    {
+      "name": "variant_over_a_map",
+      "program": "variant_over_a_map.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/variant_over_a_map.bone:6:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
+    },
+    {
       "name": "text_bounds",
       "program": "text_bounds.bone",
       "status": 1,

@@ -1,0 +1,282 @@
+module wasm
+
+use ir.{Call, CallableKind, DefinitionKind, Ir, IrExpr}
+use syntax.Span
+use wasm_encode.{call, call_indirect, empty, global_get, global_set, i32, i32_and, i32_eqz, i32_or, i32_wrap_i64, i64, i64_add, i64_eq, i64_load, i64_ne, i64_store, little_endian}
+
+// Function values, ported from src/wasm_emit_body.c and src/wasm_emit.c
+// (docs/design/bone-wasm-backend.md, section 4). A function value is
+// `[table index][receiver, or 0]`: the index of a function of the module's
+// table, and what that function takes as its first argument, which is a
+// lambda's environment `[captured values...]`, the receiver of a capability
+// operation taken as a value, or nothing. A named function's value, and a
+// lambda's that captures nothing, is one shared static object. Every table
+// entry has the type of an operation's dispatch unit: the receiver, the
+// parameters, then the call's span as two i32; an operation's dispatch unit
+// is its own entry, and a function's or lambda's is a value unit that makes
+// the depth check a direct caller would have made, then calls the body.
+
+/// The Wasm parameter a callable's first declared parameter is: 1 when a
+/// receiver or, for a lambda, the environment comes first, else 0.
+function first_parameter(ir: Ir, callable: Int64) -> Int64 effects { pure } {
+    let entry = ir.callables[callable]
+    return if entry.receiver >= 0 || entry.kind == CallableKind.lambda { 1 } else { 0 }
+}
+
+/// The index of a call target in the function table, added on first use
+/// (`bone_wasm_table_index`).
+function table_index(e: inout Emitter, target: Int64) -> Int64 effects { pure } {
+    if get(e.table_ids, target) is some(index) { return index }
+    let index = length(e.table)
+    e.table += [target]
+    e.table_ids[target] = index
+    return index
+}
+
+/// The shared static function value `[index][0]` of a table index, in
+/// static data with a header that is never counted
+/// (`bone_wasm_static_function`).
+function static_function(e: inout Emitter, index: Int64) -> Int64 effects { pure } {
+    if get(e.function_objects, index) is some(address) { return address }
+    little_endian(inout e.data, sticky())
+    let address = static_base() + length(e.data)
+    little_endian(inout e.data, index)
+    little_endian(inout e.data, 0)
+    e.function_objects[index] = address
+    return address
+}
+
+/// The value unit of a function or lambda, for these type arguments and
+/// evidence: the table entry that calls its body.
+function value_function(ir: Ir, e: inout Emitter, callable: Int64, arguments: List<Int64>, evidence: List<Resolved>) -> Int64 effects { pure } {
+    return unit_function(ir, inout e, Unit { kind = UnitKind.value, callable, arguments, evidence })
+}
+
+/// Binds a lambda's captured values, borrowed from its environment, the
+/// object in parameter 0.
+function bind_captures(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let captures = ir.callables[b.unit.callable].captures
+    for index in 0 .. length(captures) {
+        read_local(inout b, 0)
+        i32_wrap_i64(inout b.code)
+        i64_load(inout b.code, 8 * index)
+        let slot = local_slot(ir, inout e, inout b, captures[index])
+        write_local(inout b, slot)
+    }
+}
+
+// Values.
+
+/// A function used as a value: one shared static object per function
+/// (`lower_definition`).
+function lower_definition(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, x: IrExpr) -> () effects { pure } {
+    let callable = ir.definitions[definition].callable
+    if ir.definitions[definition].kind != DefinitionKind.function_ || callable < 0 || length(ir.callables[callable].generics) != 0 {
+        not_supported(inout e, inout b, x.span, "a generic function used as a value")
+        return
+    }
+    let target = value_function(ir, inout e, callable, [], [])
+    let index = table_index(inout e, target)
+    constant(inout b, static_function(inout e, index))
+}
+
+/// A lambda: `[table index][environment]`, the environment `[captured
+/// values...]`, each with a reference of its own. A lambda that captures
+/// nothing is one shared static object, as a named function's value is. Its
+/// function is this unit's: it has this unit's type arguments and evidence
+/// (`lower_lambda`).
+function lower_lambda(ir: Ir, e: inout Emitter, b: inout Body, callable: Int64, captures: List<Int64>, x: IrExpr) -> () effects { pure } {
+    let target = value_function(ir, inout e, callable, b.unit.arguments, b.unit.evidence)
+    let index = table_index(inout e, target)
+    if length(captures) == 0 {
+        constant(inout b, static_function(inout e, index))
+        return
+    }
+    var held: List<Bool> = []
+    for local in captures { held += [type_counted(ir, inout e, b, ir.locals[local].ty, x.span)] }
+    let environment_shape = slots_shape(inout e, held)
+    let environment = allocate(ir, inout e, inout b, 8 * length(captures), environment_shape)
+    for at in 0 .. length(captures) {
+        object_address(inout b, environment)
+        let slot = local_slot(ir, inout e, inout b, captures[at])
+        read_local(inout b, slot)
+        if held[at] { retain_value(ir, inout e, inout b) }
+        i64_store(inout b.code, 8 * at)
+    }
+    let ty = concrete_type(ir, inout e, b, x.ty, x.span)
+    let object_shape = shape(ir, inout e, ty)
+    let object = allocate(ir, inout e, inout b, 16, object_shape)
+    object_address(inout b, object)
+    constant(inout b, index)
+    i64_store(inout b.code, 0)
+    object_address(inout b, object)
+    read_local(inout b, environment)
+    i64_store(inout b.code, 8)
+    read_local(inout b, object)
+}
+
+/// `receiver.operation` as a value: the operation's dispatch unit and its
+/// receiver (`lower_bound_operation`).
+function lower_bound_operation(ir: Ir, e: inout Emitter, b: inout Body, receiver: IrExpr, callable: Int64, x: IrExpr) -> () effects { pure } {
+    let target = operation_function(ir, inout e, callable)
+    let index = table_index(inout e, target)
+    let ty = concrete_type(ir, inout e, b, x.ty, x.span)
+    let object_shape = shape(ir, inout e, ty)
+    lower_expression(ir, inout e, inout b, receiver)
+    let value = stash(inout b)
+    let object = allocate(ir, inout e, inout b, 16, object_shape)
+    object_address(inout b, object)
+    constant(inout b, index)
+    i64_store(inout b.code, 0)
+    object_address(inout b, object)
+    read_local(inout b, value)
+    i64_store(inout b.code, 8)
+    read_local(inout b, object)
+}
+
+// Calls.
+
+/// `callee(operands)` where the callee is a function value
+/// (`lower_value_call`). The callee is evaluated before the operands, and
+/// borrowed for the call as they are; the function it names makes its own
+/// depth check with the span passed along. Its callee is not known here,
+/// so a call from the program's code leaves its span in `bone.call.span`
+/// while it runs, as a call into the prelude does.
+///
+/// The call is complete when call_function_value returns, with its result
+/// on the stack: whatever must follow a call that can fail or one with
+/// `inout` arguments (the failure check, then the write-back) goes right
+/// after it, before the call span is restored and what was borrowed is
+/// dropped.
+function lower_value_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: IrExpr) -> () effects { pure } {
+    let count = 3 + length(called.operands)
+    if count > b.operands { b.operands = count }
+    let saved = begin_value_call(ir, inout e, inout b, x.span)
+    var held = [lower_borrowed(ir, inout e, inout b, called.callee, x)]
+    let callee = stash(inout b)
+    read_local(inout b, callee)
+    i32_wrap_i64(inout b.code)
+    i64_load(inout b.code, 8)
+    let arguments = lower_arguments(ir, inout e, inout b, called, 1, x)
+    span_operands(inout b, x.span)
+    call_function_value(inout e, inout b, callee, length(called.operands))
+    end_call(inout e, inout b, saved)
+    finish_call(ir, inout e, inout b, called, Arguments { held = held + arguments.held, cells = arguments.cells }, -1, x.span)
+}
+
+/// Calls the function value held in local value (`call_function_value`):
+/// its receiver, the arguments and the span are on the stack already; the
+/// table index is its first slot.
+function call_function_value(e: inout Emitter, b: inout Body, value: Int64, arguments: Int64) -> () effects { pure } {
+    read_local(inout b, value)
+    i32_wrap_i64(inout b.code)
+    i64_load(inout b.code, 0)
+    i32_wrap_i64(inout b.code)
+    var parameters: List<Int64> = []
+    for _ in 0 .. 1 + arguments { parameters += [i64()] }
+    call_indirect(inout b.code, function_type(inout e, parameters + [i32(), i32()], [i64()]))
+}
+
+/// Sets `bone.call.span` to the span of a call of a function value from the
+/// program's code, keeping what it held; the local it is kept in, or -1.
+function begin_value_call(ir: Ir, e: inout Emitter, b: inout Body, span: Span) -> Int64 effects { pure } {
+    if span.start >= ir.prelude_start { return -1 }
+    let call_span = call_span_global(inout e)
+    let saved = new_local(inout b)
+    global_get(inout b.code, call_span)
+    write_local(inout b, saved)
+    constant(inout b, bit_or(shift_left(span.start, 32), span.end))
+    global_set(inout b.code, call_span)
+    return saved
+}
+
+// Table entries.
+
+/// A function reached through a value (`bone_wasm_lower_function_value`):
+/// the depth check the direct caller would have made, with the span it
+/// passed, then the body. The caller lends what the body may own, so the
+/// entry passes a reference of its own for such a parameter.
+///
+/// A lambda on a cycle, as the interpreter's invoke() does: it is the
+/// cycle's most recent activation, which may follow a lambda of the cycle
+/// only when the graph has a path from that lambda to it through lambdas
+/// alone (the list is fixed when the module is built), and which, when it
+/// lies on a cycle of lambdas alone, may not be entered again before a
+/// function of its cycle is. Its calls into the cycle are compared with the
+/// measure of the activation it was entered on, when that one is running
+/// its body with one or passing one on. On exit the caller's measure, the
+/// cycle's lambda and the lambda's mark are restored. A lambda on no cycle
+/// leaves the measure alone, as a function on none does.
+function lower_function_value(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let callable = b.unit.callable
+    let own = ir.callables[callable]
+    let lambda = own.kind == CallableKind.lambda
+    span_parameters(inout b)
+    call(inout b.code, routine(ir, inout e, Routine.enter))
+    let cycle = if lambda { own.cycle } else { 0 }
+    var caller = Caller { cycle = -1, measure = -1, latest = -1, latest_measure = -1, latest_lambda = -1, latest_base = -1 }
+    var below = -1
+    var enclosing_mark = -1
+    var mark = -1
+    if cycle != 0 {
+        caller = enter_measure(inout e, ir, inout b, 0)
+        below = keep_global(inout b, cycle_global(inout e, cycle, "lambda"))
+        read_local(inout b, below)
+        constant(inout b, 0)
+        i64_eq(inout b.code)
+        for other in own.lambda_predecessors {
+            read_local(inout b, below)
+            constant(inout b, other + 1)
+            i64_eq(inout b.code)
+            i32_or(inout b.code)
+        }
+        if own.lambda_reenters {
+            // Not running since the cycle's most recent function activation.
+            mark = lambda_mark_global(inout e, callable)
+            global_get(inout b.code, mark)
+            global_get(inout b.code, cycle_global(inout e, cycle, "base"))
+            constant(inout b, 1)
+            i64_add(inout b.code)
+            i64_ne(inout b.code)
+            i32_and(inout b.code)
+        }
+        i32_eqz(inout b.code)
+        let _ = open(inout b, 0x04, empty())
+        fail_here(ir, inout e, inout b, code_decreases_violation(), own.span, "decreases measure did not get smaller")
+        close(inout b)
+        if mark >= 0 {
+            enclosing_mark = keep_global(inout b, mark)
+            global_get(inout b.code, cycle_global(inout e, cycle, "base"))
+            constant(inout b, 1)
+            i64_add(inout b.code)
+            global_set(inout b.code, mark)
+        }
+        constant(inout b, callable + 1)
+        global_set(inout b.code, cycle_global(inout e, cycle, "lambda"))
+        global_get(inout b.code, cycle_global(inout e, cycle, "measured"))
+        i32_wrap_i64(inout b.code)
+        let _ = open(inout b, 0x04, empty())
+        constant(inout b, cycle)
+        global_set(inout b.code, measure_cycle_global(inout e))
+        global_get(inout b.code, cycle_global(inout e, cycle, "measure"))
+        global_set(inout b.code, measure_global(inout e))
+        close(inout b)
+    }
+    // A lambda's body takes its environment first.
+    if lambda { read_local(inout b, 0) }
+    for position in 0 .. length(own.parameters) {
+        read_local(inout b, 1 + position)
+        if parameter_owned_by(ir, inout e, callable, position) && type_counted(ir, inout e, b, ir.locals[own.parameters[position]].ty, own.span) {
+            retain_value(ir, inout e, inout b)
+        }
+    }
+    let body = unit_function(ir, inout e, Unit { kind = UnitKind.body, callable, arguments = b.unit.arguments, evidence = b.unit.evidence })
+    call(inout b.code, body)
+    if cycle == 0 { return }
+    let result = stash(inout b)
+    restore_measure(inout e, inout b, caller, 0)
+    read_local(inout b, below)
+    global_set(inout b.code, cycle_global(inout e, cycle, "lambda"))
+    if mark >= 0 { restore_global(inout b, mark, enclosing_mark) }
+    read_local(inout b, result)
+}

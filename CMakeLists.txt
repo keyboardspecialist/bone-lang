@@ -517,13 +517,41 @@ if(BUILD_TESTING)
         set_tests_properties(compiler_front_end compiler_checks PROPERTIES
             FIXTURES_REQUIRED compiler_module)
         # Its back end against the C back end on the program corpus: each
-        # program built once by each, the modules' runs compared.
+        # program built once by each, the modules' runs compared. With Node,
+        # the programs of `test` runs are also built as modules of tests,
+        # whose statuses and explanations are compared with `bone test`.
+        set(BONE_BUILDER_NODE)
+        if(BONE_NODE_EXECUTABLE)
+            set(BONE_BUILDER_NODE --node ${BONE_NODE_EXECUTABLE})
+        endif()
         bone_add_test(programs_builder LABELS cli wasm
             COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
                 --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS}
-                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm ${BONE_BUILDER_NODE})
         set_tests_properties(programs_builder PROPERTIES
             FIXTURES_REQUIRED compiler_module PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
+        # The examples with large inputs, built by its back end.
+        bone_add_test(lexer_example_builder LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
+                --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
+                --jobs ${BONE_TEST_JOBS} --wasm
+                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+        bone_add_test(json_example_builder LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/json_example.py
+                --bone $<TARGET_FILE:bone> --wasm
+                --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+        set_tests_properties(lexer_example_builder json_example_builder PROPERTIES
+            FIXTURES_REQUIRED compiler_module TIMEOUT 900)
+        set_tests_properties(lexer_example_builder PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
+        # The JavaScript host's runs on modules its back end built.
+        if(BONE_NODE_EXECUTABLE)
+            bone_add_test(programs_js_host_builder LABELS cli wasm
+                COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/js_host.py
+                    --bone $<TARGET_FILE:bone> --node ${BONE_NODE_EXECUTABLE}
+                    --builder ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
+            set_tests_properties(programs_js_host_builder PROPERTIES
+                FIXTURES_REQUIRED compiler_module)
+        endif()
     endif()
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.

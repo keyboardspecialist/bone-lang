@@ -1,6 +1,7 @@
 module wasm
 
-use ir.{CallableKind, DefinitionKind, Evidence, Intrinsic, Ir, IrType, description, entry_parameters_written}
+use ir.{CallableKind, DefinitionKind, Evidence, Intrinsic, Ir, IrType, description, entry_parameters_written, tests_description}
+use load.Source
 use syntax.Span
 use wasm_encode.{
     Code,
@@ -83,9 +84,12 @@ function unit_limit() -> Int64 effects { pure } { return 1000000 }
 function memory_page_limit() -> Int64 effects { pure } { return 65536 }
 
 /// What a unit of the module is (`BoneWasmUnitKind`): a callable's body,
-/// the dispatch of a capability operation, or the check of a refined type's
-/// predicate, whose definition stands in `callable`.
-public enum UnitKind { body, operation, refinement }
+/// the dispatch of a capability operation, the check of a refined type's
+/// predicate, whose definition stands in `callable`, or the raising of the
+/// error a line of that predicate names, for a value made under `try`; or a
+/// function reached through a value: the entry of the function table that
+/// calls its body.
+public enum UnitKind { body, operation, refinement, value, refinement_error }
 
 /// A trait method a generic unit calls, resolved when the unit is
 /// requested: the method that the requirement resolves to for the type
@@ -208,6 +212,18 @@ public record Emitter {
     /// The helpers of each concrete type: equality, hashing, maps
     /// (wasm_emit_types.bone).
     helpers: TypeHelpers,
+    /// The function table: the call target of each entry, the index of
+    /// each target in it, and the shared static function value
+    /// `[index][0]` of each index that has one.
+    table: List<Int64>,
+    table_ids: Map<Int64, Int64>,
+    function_objects: Map<Int64, Int64>,
+    /// Failure: the pending failure, error types and the render helpers
+    /// (wasm_emit_failure.bone).
+    failures: Failures,
+    /// The explanations of false tests in a module of tests
+    /// (wasm_emit_tests.bone).
+    tests: Explanations,
 }
 
 /// What building a module came to: its bytes, a reason the program cannot be
@@ -501,11 +517,15 @@ public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 eff
     var count = 1
     if unit.kind == UnitKind.body {
         let callable = ir.callables[unit.callable]
-        count = length(callable.parameters) + if callable.receiver >= 0 { 1 } else { 0 }
+        // A lambda's body takes its environment first.
+        count = length(callable.parameters) + if callable.receiver >= 0 || callable.kind == CallableKind.lambda { 1 } else { 0 }
     }
+    if unit.kind == UnitKind.refinement_error { count = 2 }
     var type_index = values_type(inout e, count)
-    if unit.kind == UnitKind.operation {
-        // The receiver, the operation's parameters, then the call's span.
+    if unit.kind == UnitKind.operation || unit.kind == UnitKind.value {
+        // The receiver, the operation's parameters, then the call's span;
+        // a function value's entry has the same type, with the receiver
+        // slot holding a lambda's environment.
         e.dispatches = true
         var parameters: List<Int64> = []
         for _ in 0 .. 1 + length(ir.callables[unit.callable].parameters) { parameters += [i64()] }
@@ -535,6 +555,14 @@ public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) ->
 public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64) -> Int64 effects { pure } {
     e.checks_refinements = true
     return unit_function(ir, inout e, Unit { kind = UnitKind.refinement, callable = definition, arguments = [], evidence = [] })
+}
+
+/// The raising of a refined type's errors: (value, line) makes the error
+/// that line `line` of the predicate names, counted from 1, the pending
+/// failure, for that value; it returns 0.
+public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64) -> Int64 effects { pure } {
+    e.checks_refinements = true
+    return unit_function(ir, inout e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments = [], evidence = [] })
 }
 
 // Concrete types.
@@ -671,36 +699,6 @@ public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects {
     return false
 }
 
-/// Whether this part of the back end compiles values of the concrete type:
-/// every type but a function type, and the distinct and refined types over
-/// one.
-public function supported_type(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
-    let held = underlying(ir, inout e, ty)
-    return !(e.types[held] is signature(_, _, _, _, _, _))
-}
-
-/// What a value of the concrete type is, in the words of the specification,
-/// for a construct that holds one and is not supported yet.
-public function value_kind(ir: Ir, e: inout Emitter, ty: Int64) -> Text effects { pure } {
-    let held = underlying(ir, inout e, ty)
-    return match e.types[held] {
-        tuple(_) => "a tuple"
-        signature(_, _, _, _, _, _) => "a function value"
-        nominal(definition, _) => match ir.definitions[definition].intrinsic {
-            list => "a list"
-            map => "a map"
-            bytes => "bytes"
-            _ => match ir.definitions[definition].kind {
-                record_ => "a record"
-                enum_ => "an enum value"
-                capability_ => "a capability"
-                _ => "a value of " + ir.definitions[definition].name
-            }
-        }
-        _ => "a value of this type"
-    }
-}
-
 /// Whether a value of the concrete type points to a counted object
 /// (`bone_wasm_type_counted`): a Text, a tuple, a function value, or any
 /// named type but a distinct or refined one over a type that is not
@@ -762,6 +760,11 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         type_shapes = [:],
         tag_objects = [:],
         helpers = no_type_helpers(),
+        table = [],
+        table_ids = [:],
+        function_objects = [:],
+        failures = no_failures(),
+        tests = no_explanations(),
     }
     // Static data begins with the free-list heads, all empty.
     for _ in 0 .. class_count() { little_endian(inout e.data, 0) }
@@ -812,15 +815,43 @@ public function build_module(ir: Ir) -> Built effects { pure } {
         }
     }
     let some(written) = entry_parameters_written(ir) else { return Built.rejected("the entry point's parameters cannot be described") }
+    return emit_module(ir, [entry], written, Option.none)
+}
+
+/// The module of tests `bone test` builds (`bone_wasm_cli_compile_tests`):
+/// one export per test of the package, not of its dependencies, in the
+/// order of definition, each named `test:N` with N its callable, and the
+/// description of no entry point. Each test explains itself when false in
+/// `bone_test_explanation` (wasm_emit_tests.bone); sources are the files
+/// the program was read from, which the explanations quote.
+public function build_tests(ir: Ir, sources: List<Source>) -> Built effects { pure } {
+    var entries: List<Int64> = []
+    for definition in ir.definitions {
+        if definition.kind == DefinitionKind.test_ && !definition.in_dependency { entries += [definition.callable] }
+    }
+    return emit_module(ir, entries, [], Option.some(sources))
+}
+
+/// The module of the entries (`bone_wasm_emit` with `request->entries`):
+/// written, how source writes each data parameter's type, applies to every
+/// entry; with sources, a module of tests.
+function emit_module(ir: Ir, entries: List<Int64>, written: List<Text>, sources: Option<List<Source>>) -> Built effects { pure } {
     var e = new_emitter(ir)
+    if sources is some(read) { explain_tests(ir, inout e, entries, read) }
     var scratch = code()
-    if (callable.kind != CallableKind.function_ && callable.kind != CallableKind.test_) || callable.body is none
-        || length(callable.generics) != 0 {
-            unsupported(inout e, inout scratch, callable.span, "this kind of entry point")
-            return Built.unsupported(e.unsupported)
-        }
-    let entry_body = body_function(ir, inout e, entry)
-    prepare_entry(ir, inout e, entry, written)
+    // Exported even when there is no entry, as in a module of no tests.
+    let _ = routine(ir, inout e, Routine.host_alloc)
+    var bodies: List<Int64> = []
+    for entry in entries {
+        let callable = ir.callables[entry]
+        if (callable.kind != CallableKind.function_ && callable.kind != CallableKind.test_) || callable.body is none
+            || length(callable.generics) != 0 {
+                unsupported(inout e, inout scratch, callable.span, "this kind of entry point")
+                return Built.unsupported(e.unsupported)
+            }
+        bodies += [body_function(ir, inout e, entry)]
+        prepare_entry(ir, inout e, entry, written)
+    }
     // The argument checks are all requested by now; they request the
     // checks of refined types, which the worklist writes with the rest.
     let _ = define_type_helpers(ir, inout e)
@@ -835,6 +866,7 @@ public function build_module(ir: Ir) -> Built effects { pure } {
         }
     }
     if e.next_unit < length(e.units) { return Built.internal("the program needs more than " + to_text(unit_limit()) + " functions") }
+    define_failure_helpers(ir, inout e)
     define_walks(ir, inout e)
     define_runtime(ir, inout e)
     if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
@@ -845,12 +877,17 @@ public function build_module(ir: Ir) -> Built effects { pure } {
     let heap_base = (static_base() + data_length + 7) / 8 * 8
     let heap = heap_global(inout e)
     e.globals[heap].initial = heap_base
-    let entry_function = define_entry(ir, inout e, entry, entry_body, heap_base, written)
+    var exported: List<Export> = []
+    for index in 0 .. length(entries) {
+        let entry = entries[index]
+        let entry_function = define_entry(ir, inout e, entry, bodies[index], heap_base, written)
+        let name = if ir.callables[entry].kind == CallableKind.test_ { "test:" + to_text(entry) } else { ir.callables[entry].name }
+        exported += [Export { name, kind = ExportKind.function_, index = length(e.imports) + entry_function }]
+    }
     if length(e.data) != data_length || length(e.unsupported) != 0 || length(e.internal) != 0 {
         return Built.internal("the entry point needed more than was prepared for it")
     }
-    e.exports = [
-        Export { name = callable.name, kind = ExportKind.function_, index = length(e.imports) + entry_function },
+    e.exports = exported + [
         Export { name = "memory", kind = ExportKind.memory_, index = 0 },
         Export { name = "bone_alloc", kind = ExportKind.function_, index = length(e.imports) + routine(ir, inout e, Routine.host_alloc) },
     ] + e.exports
@@ -861,7 +898,11 @@ public function build_module(ir: Ir) -> Built effects { pure } {
     // implementing operation's.
     let frames = 1 + (if e.checks_refinements { 1 } else { 0 }) + if e.dispatches { 2 } else { 0 }
     let frame_bytes = frames * (128 + 16 * e.frame_slots)
-    let some(described) = description(ir, frame_bytes) else { return Built.rejected("the entry point's parameters cannot be described") }
+    var described = tests_description(ir, frame_bytes)
+    if sources is none {
+        let some(found) = description(ir, frame_bytes) else { return Built.rejected("the entry point's parameters cannot be described") }
+        described = found
+    }
     var section: Bytes = []
     for byte in described { section += [byte] }
     var functions: List<Function> = []
@@ -880,6 +921,7 @@ public function build_module(ir: Ir) -> Built effects { pure } {
         data_offset = static_base(),
         data = e.data,
         custom = [("bone", section)],
+        table = e.table,
     }
     return Built.module_(encode(built))
 }
@@ -950,6 +992,7 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
         if value_type == i32() { i32_const(inout c, 0) } else { i64_const(inout c, 0) }
         global_set(inout c, index)
     }
+    reset_explanation(inout e, inout c)
     // A run that stopped may have left a cycle's measure, lambda or base,
     // or a lambda's mark, set.
     for cycle in 1 .. last_cycle(ir) + 1 {
@@ -1027,9 +1070,11 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
     i32_const(inout c, offset(callable.span.start))
     i32_const(inout c, offset(callable.span.end))
     call(inout c, routine(ir, inout e, Routine.enter))
+    entry_failure(inout e, inout c, false)
     for index in 0 .. count { local_get(inout c, first + index) }
     call(inout c, body)
     local_set(inout c, result)
+    entry_failure(inout e, inout c, true)
     local_get(inout c, result)
     var parameters: List<Int64> = []
     for _ in 0 .. handles { parameters += [i64()] }

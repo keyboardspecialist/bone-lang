@@ -1,0 +1,92 @@
+module programs.value_deep_map_keys
+
+// Values nested far deeper than calls may go, used as map keys: the runs
+// limit the call depth to 8 and the values are built by loops, so inserting,
+// growing the map (which hashes every key again), looking up, replacing,
+// removing, comparing two maps and releasing them walk the keys without
+// recursing.
+
+enum Chain {
+    end,
+    link(rest: Chain, value: Int64),
+}
+
+/// Each level is one of three shapes, so a key holds lists and maps at
+/// every depth.
+enum Trail {
+    stop,
+    step(next: Trail, mark: Int64),
+    fork(paths: List<Trail>),
+    named(table: Map<Text, Trail>),
+}
+
+function chain(depth: Int64, last: Int64) -> Chain effects { pure } {
+    var result = Chain.link(Chain.end, last)
+    for index in 1 .. depth {
+        result = Chain.link(result, index)
+    }
+    return result
+}
+
+function trail(depth: Int64, last: Int64) -> Trail effects { pure } {
+    var result = Trail.step(Trail.stop, last)
+    for index in 1 .. depth {
+        result = match index % 3 {
+            0 => Trail.step(result, index % 10)
+            1 => Trail.fork([result, Trail.stop])
+            _ => Trail.named(["k": result])
+        }
+    }
+    return result
+}
+
+function bit(condition: Bool, value: Int64) -> Int64 effects { pure } {
+    if condition { return value }
+    return 0
+}
+
+function lookup(table: Map<Chain, Int64>, key: Chain) -> Int64 effects { pure } {
+    return match get(table, key) {
+        some(value) => value
+        none => -1
+    }
+}
+
+@entry
+public function main(console: capability Console, depth: Int64, keys: Int64) -> Int64
+effects { console.write<console> } {
+    // Enough keys for the map to grow several times.
+    var chains: Map<Chain, Int64> = [:]
+    for last in 0 .. keys {
+        chains[chain(depth, last)] = last
+    }
+    chains[chain(depth, 0)] = 100
+    let copy = chains
+    chains[chain(depth, 1)] = 101
+    let removed = remove(chains, chain(depth, 2))
+    var found = 0
+    found += bit(lookup(chains, chain(depth, 0)) == 100, 1)
+    found += bit(lookup(chains, chain(depth, 1)) == 101, 10)
+    found += bit(lookup(removed, chain(depth, 2)) == -1, 100)
+    found += bit(lookup(copy, chain(depth, 1)) == 1, 1000)
+    found += bit(lookup(chains, chain(depth + 1, 0)) == -1, 10000)
+    found += bit(copy != chains, 100000)
+    var trails: Map<Trail, Int64> = [:]
+    for last in 0 .. keys {
+        trails[trail(depth, last)] = last * 2
+    }
+    var again: Map<Trail, Int64> = [:]
+    for last in 0 .. keys {
+        again[trail(depth, last)] = last * 2
+    }
+    let hit = match get(trails, trail(depth, keys - 1)) {
+        some(value) => value
+        none => -1
+    }
+    found += bit(trails == again, 1000000)
+    again[trail(depth, 0)] = 7
+    found += bit(trails != again, 10000000)
+    console.write(to_text(found) + " " + to_text(hit) + " " + to_text(length(chains)) + " "
+        + to_text(length(removed)) + " " + to_text(length(trails)) + "\n")
+    return 0
+}

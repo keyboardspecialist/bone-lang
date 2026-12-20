@@ -660,6 +660,9 @@ BoneWasmTypeId bone_wasm_type(BoneWasmEmitter *emitter, const BoneWasmTypeEnv *e
     BoneIrTypeId type, BoneSpan span);
 /* The environment binding a nominal type's own parameters to its arguments. */
 BoneWasmTypeEnv bone_wasm_nominal_env(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
+/* The representation of a distinct or refined type, through every layer;
+   any other type itself. */
+BoneWasmTypeId bone_wasm_type_underlying(BoneWasmEmitter *emitter, BoneWasmTypeId type);
 /* Whether the type is the standard prelude's List, or its Map. */
 bool bone_wasm_type_is_list(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
 bool bone_wasm_type_is_map(const BoneWasmEmitter *emitter, BoneWasmTypeId type);

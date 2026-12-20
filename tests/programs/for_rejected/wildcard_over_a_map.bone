@@ -1,0 +1,8 @@
+module programs.for_rejected.wildcard_over_a_map
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    var count = 0
+    for _ in [a: 2] { count += 1 }
+    return count
+}
