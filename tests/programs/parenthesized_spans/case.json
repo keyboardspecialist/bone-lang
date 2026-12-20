@@ -1,0 +1,33 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "fine",
+      "args": ["3", "50"],
+      "status": 0,
+      "stdout": "5778\n",
+      "stderr": ""
+    },
+    {
+      "name": "refined_failure",
+      "args": ["3", "500"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] parenthesized_spans/main.bone:17:36: unhandled failure: PercentError.out_of_range(500)\n"
+    },
+    {
+      "name": "overflow_in_parentheses",
+      "args": ["9223372036854775807", "5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] parenthesized_spans/main.bone:33:17: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "negation_overflow",
+      "args": ["-9223372036854775808", "5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] parenthesized_spans/main.bone:39:12: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

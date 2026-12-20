@@ -69,7 +69,7 @@
       "program": "other_error_declared.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "refined_fails_rejected/other_error_declared.bone:17:13: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it\n"
+      "stderr": "refined_fails_rejected/other_error_declared.bone:17:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it\n"
     },
     {
       "name": "recover_not_exhaustive",
@@ -104,14 +104,14 @@
       "program": "try_on_distinct.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "refined_fails_rejected/try_on_distinct.bone:13:13: error[BONE-FAIL-002]: this call cannot fail, so it must not be marked with 'try'\n"
+      "stderr": "refined_fails_rejected/try_on_distinct.bone:13:12: error[BONE-FAIL-002]: this call cannot fail, so it must not be marked with 'try'\n"
     },
     {
       "name": "try_without_fails",
       "program": "try_without_fails.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "refined_fails_rejected/try_without_fails.bone:13:13: error[BONE-FAIL-002]: this call cannot fail, so it must not be marked with 'try'\n"
+      "stderr": "refined_fails_rejected/try_without_fails.bone:13:12: error[BONE-FAIL-002]: this call cannot fail, so it must not be marked with 'try'\n"
     },
     {
       "name": "two_fails",
@@ -125,7 +125,7 @@
       "program": "undeclared_error.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "refined_fails_rejected/undeclared_error.bone:13:13: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it\n"
+      "stderr": "refined_fails_rejected/undeclared_error.bone:13:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it\n"
     }
   ]
 }

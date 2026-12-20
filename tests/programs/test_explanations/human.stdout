@@ -41,6 +41,15 @@ FAIL "a conjunct after a passing binding test" (test_explanations/main.bone): 97
 FAIL "literal false" (test_explanations/main.bone): 102:5 is false: false
 FAIL "or is one conjunct" (test_explanations/main.bone): 106:5 is false: 1 == 2 || 3 == 4
 FAIL "if as a conjunct" (test_explanations/main.bone): 110:5 is false: if 1 < 2 { 3 == 4 } else { true }
-FAIL "runtime error" (test_explanations/main.bone): runtime at test_explanations/main.bone:115:5: index 3 is out of range for a list of length 0
+FAIL "parenthesized operands" (test_explanations/main.bone): 114:5 is false: (1 < 2) == (3 < 2)
+  left:  true
+  right: false
+FAIL "a parenthesized conjunct" (test_explanations/main.bone): 119:15 is false: (a > 3)
+  left:  2
+  right: 3
+FAIL "nested parentheses" (test_explanations/main.bone): 123:5 is false: ((a_number() + 1)) == 4
+  left:  3
+  right: 4
+FAIL "runtime error" (test_explanations/main.bone): runtime at test_explanations/main.bone:128:5: index 3 is out of range for a list of length 0
 PASS "passes" (test_explanations/main.bone)
-21 tests, 1 passed, 20 failed
+24 tests, 1 passed, 23 failed

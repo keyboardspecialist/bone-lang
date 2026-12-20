@@ -558,8 +558,11 @@ the interpreter and are labeled `slow`.
 - The syntax tree keeps no argument for `pure` and `panic` in an effect row,
   so the checkers read it from between the angle brackets.
 - The type checker keys what it learns of an expression by its file and
-  the span the C compiler gives it, which leaves out parentheses and starts
-  a call, a field or an index at its left operand, so that diagnostics and
-  inspected types line up with the C compiler's.
+  its span (`c_span`). An expression in parentheses takes their span, the
+  outermost pair's (specification, Diagnostics), while the tree keeps the
+  parentheses as a node of their own; so the parser records, in the
+  file's `parentheses`, the span of each expression written in them, and
+  an expression and the parentheses around it share one key, as they are
+  one expression to the C compiler.
 - Bindings cannot be named like a variant of the type matched on, so a
   pattern over `Ty` binds `failure` where `error` would read best.

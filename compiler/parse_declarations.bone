@@ -47,7 +47,7 @@ function parse_file(p: inout Parser) -> File effects { pure } {
             declarations += [parsed]
         }
     }
-    return File { module_path, imports, declarations }
+    return File { module_path, imports, declarations, parentheses = p.parentheses }
 }
 
 /// After a declaration with an error, skips to the start of the next one.

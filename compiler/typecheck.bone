@@ -66,6 +66,9 @@ record Checker {
     resolution: Resolution,
     entries: List<Entry>,
     prelude: Int64,
+    /// The span of each expression written in parentheses, by (source,
+    /// start, end) of its own (File).
+    parentheses: Map<(Int64, Int64, Int64), Span>,
     /// What each name refers to, by (source, start).
     refs: Map<(Int64, Int64), Target>,
     /// The local declared at (source, start).
@@ -212,33 +215,35 @@ effects { pure }
     report(inout c, start, code, before + spelled + after)
 }
 
-/// The key of an expression: where the C compiler spans it.
+/// The key of an expression: its span, which an expression in parentheses
+/// shares with them.
 function key_of(c: Checker, expression: Expr) -> (Int64, Int64, Int64) effects { pure } {
-    let span = c_span(expression)
+    let span = c_span(c, expression)
     return (c.source, span.start, span.end)
 }
 
-/// The span the C parser gives an expression: a parenthesized expression is
-/// its inner one, and an expression that begins with an operand begins
-/// where that operand does.
-function c_span(expression: Expr) -> Span effects { pure } {
-    return match expression {
-        parenthesized(_, inner) => c_span(inner)
-        binary(_, _, left, right) => Span { start = c_span(left).start, end = c_span(right).end }
-        unary(span, _, operand) => Span { start = span.start, end = c_span(operand).end }
-        index(span, base, _) | field(span, base, _) | type_application(span, base, _) | update(span, base, _) => {
-            Span { start = c_span(base).start, end = span.end }
-        }
-        call(span, callee, _, marked) => {
-            if marked { span } else { Span { start = c_span(callee).start, end = span.end } }
-        }
-        is_test(span, value, _) => Span { start = c_span(value).start, end = span.end }
-        _ => expr_span(expression)
+/// The span of an expression of the source being checked, as the
+/// specification gives it (Diagnostics, Spans): an expression in
+/// parentheses spans them, the outermost pair when there are several. The
+/// C compiler gives an expression the same span.
+function c_span(c: Checker, expression: Expr) -> Span effects { pure } {
+    return enclosing_span(c.parentheses, c.source, expression)
+}
+
+/// The span of an expression of a source, given the spans of the
+/// expressions in parentheses.
+function enclosing_span(parentheses: Map<(Int64, Int64, Int64), Span>, source: Int64, expression: Expr) -> Span
+effects { pure }
+{
+    let own = expr_span(expression)
+    return match get(parentheses, (source, own.start, own.end)) {
+        some(span) => span
+        none => own
     }
 }
 
-function c_start(expression: Expr) -> Int64 effects { pure } {
-    return c_span(expression).start
+function c_start(c: Checker, expression: Expr) -> Int64 effects { pure } {
+    return c_span(c, expression).start
 }
 
 /// The expression without its parentheses.
@@ -541,6 +546,12 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
             refs[(reference.source, reference.span.start)] = reference.target
         }
     }
+    var parentheses: Map<(Int64, Int64, Int64), Span> = [:]
+    for source_index in 0 .. length(build.sources) {
+        for ((start, end), span) in build.sources[source_index].file.parentheses {
+            parentheses[(source_index, start, end)] = span
+        }
+    }
     var local_at: Map<(Int64, Int64), Int64> = [:]
     var captures: Map<Int64, List<(Int64, Int64)>> = [:]
     var id = 0
@@ -561,6 +572,7 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         resolution,
         entries,
         prelude = length(build.sources) - 1,
+        parentheses,
         refs,
         local_at,
         lambda_at,
@@ -1057,7 +1069,7 @@ function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
     c.pass += 1
     let entry = c.entries[index]
     let (body_type, test_body, body_start) = match entry.tree.item {
-        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true, c_start(body))
+        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true, c_start(c, body))
         _ => {
             let some(body) = function_of(c, index).body else { return }
             let body_type = body_of(inout c, body, c.expected_return)

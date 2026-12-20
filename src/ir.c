@@ -1995,14 +1995,14 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                    9223372036854775808 negated directly; that negation is
                    lowered to its value below, leaving this operand unused. */
                 if (!bone_integer_literal_value(
-                    lowerer->source, source->span, &output->as.integer)) {
+                    lowerer->source, source->as.literal, &output->as.integer)) {
                     output->as.integer = INT64_MIN;
                 }
                 break;
             }
             case BONE_EXPR_STRING:
                 output->kind = BONE_IR_EXPR_STRING;
-                if (!bone_text_literal_value(lowerer->source, source->span,
+                if (!bone_text_literal_value(lowerer->source, source->as.literal,
                         &output->as.string.bytes, &output->as.string.length)) return false;
                 break;
             case BONE_EXPR_BOOL:
@@ -2050,7 +2050,7 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                 if (source->as.unary.operator_kind == BONE_TOKEN_MINUS
                     && lowerer->syntax->expressions[operand].kind == BONE_EXPR_INTEGER
                     && !bone_integer_literal_value(lowerer->source,
-                        lowerer->syntax->expressions[operand].span, &value)
+                        lowerer->syntax->expressions[operand].as.literal, &value)
                     && bone_negated_integer_literal_value(lowerer->source, source->span,
                         lowerer->syntax->expressions[operand].span, &value)) {
                     /* -9223372036854775808: its operand is not an Int64. */

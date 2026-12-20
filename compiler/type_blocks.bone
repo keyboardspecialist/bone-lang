@@ -79,7 +79,7 @@ effects { pure }
         panic_statement(_, message) => {
             let message_type = plain_type(inout c, message)
             if !(message_type is text | error) {
-                report(inout c, c_start(message), "BONE-TYPE-002", "panic message must have type Text")
+                report(inout c, c_start(c, message), "BONE-TYPE-002", "panic message must have type Text")
             }
             reached(Ty.never)
         }
@@ -92,7 +92,7 @@ effects { pure }
             let condition_type = plain_type(inout c, condition)
             let fallback = block_expected(inout c, else_block, Ty.unknown, false)
             if !(condition_type is boolean | error) {
-                report(inout c, c_start(condition), "BONE-TYPE-003", "require condition must have type Bool")
+                report(inout c, c_start(c, condition), "BONE-TYPE-003", "require condition must have type Bool")
             }
             if !(fallback is never | error) {
                 report(inout c, else_block.span.start, "BONE-TYPE-002", "require fallback must have type Never")
@@ -118,7 +118,7 @@ effects { pure }
                         "returned capability does not derive from the declared authority source")
                 }
             }
-            if !assignable(inout c, c.expected_return, value_type, Option.some(c_start(value))) {
+            if !assignable(inout c, c.expected_return, value_type, Option.some(c_start(c, value))) {
                 report(inout c, span.start, "BONE-TYPE-004", "return type mismatch: expected "
                     + kind_name(c.expected_return) + ", found " + kind_name(value_type))
             }
@@ -158,7 +158,7 @@ function loop_effect(c: inout Checker, statement: Statement, span: Span, reachab
     if statement is while_loop(_, written, _, _) {
         condition_type = plain_type(inout c, written)
         if !loosely_equal(condition_type, Ty.boolean) {
-            report(inout c, c_start(written), "BONE-TYPE-003", "while condition must have type Bool")
+            report(inout c, c_start(c, written), "BONE-TYPE-003", "while condition must have type Bool")
         }
     }
     let condition_transfers = if pushed { c.loops[length(c.loops) - 1] } else { (false, false) }
@@ -169,7 +169,7 @@ function loop_effect(c: inout Checker, statement: Statement, span: Span, reachab
             let predicate = plain_type(inout c, condition_line)
             c.pure_context = enclosing
             if !(predicate is boolean | error) {
-                report(inout c, c_start(condition_line), "BONE-CONTRACT-001", "loop invariant must have type Bool")
+                report(inout c, c_start(c, condition_line), "BONE-CONTRACT-001", "loop invariant must have type Bool")
             }
         }
     }
@@ -179,7 +179,7 @@ function loop_effect(c: inout Checker, statement: Statement, span: Span, reachab
         let measure_type = plain_type(inout c, measure)
         c.pure_context = enclosing
         if !(measure_type is int64 | error) {
-            report(inout c, c_start(measure), "BONE-CONTRACT-001", "loop decreases expression must have type Int64")
+            report(inout c, c_start(c, measure), "BONE-CONTRACT-001", "loop decreases expression must have type Int64")
         }
     }
     if pushed { c.loops[length(c.loops) - 1] = (false, false) }
@@ -219,7 +219,7 @@ effects { pure }
     }
     var value = expected_type(inout c, initializer, declared)
     if declared != Ty.unknown && value != Ty.never {
-        if declared != Ty.error && !assignable(inout c, declared, value, Option.some(c_start(initializer))) {
+        if declared != Ty.error && !assignable(inout c, declared, value, Option.some(c_start(c, initializer))) {
             report(inout c, span.start, "BONE-TYPE-002", "initializer does not have the binding's declared type")
         }
         value = declared
@@ -253,7 +253,7 @@ effects { pure }
     if value is function_value(routine) {
         if kind_of(c, routine) == DeclarationKind.function_
             && (parameter_count(c, routine) != 0 || has_effect_parameter(c, routine)) {
-                report(inout c, c_start(initializer), "BONE-TYPE-020",
+                report(inout c, c_start(c, initializer), "BONE-TYPE-020",
                     "a generic function is not a value: call it, or wrap the call in a function with concrete types")
                 value = Ty.error
             }
@@ -318,7 +318,7 @@ function assignment_effect(c: inout Checker, statement: Statement) -> (Ty, Bool)
     let value = expected_type(inout c, value_expression, expected)
     let fits = valid_target && (!compound || joined || target_type == Ty.int64)
         && (!compound || joined || value is int64 | never | error)
-        && assignable(inout c, expected, value, Option.some(c_start(value_expression)))
+        && assignable(inout c, expected, value, Option.some(c_start(c, value_expression)))
     if valid_target && !fits {
         report(inout c, span.start, "BONE-TYPE-002", "assignment value is not assignable to the mutable local's fixed type")
     }
@@ -393,9 +393,9 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
     if !uninhabited {
         let (absent, overflow) = missing(c, rows, scrutinee)
         if overflow && !overflow_reported {
-            report_overflow(inout c, c_start(expression))
+            report_overflow(inout c, c_start(c, expression))
         } else if !overflow && absent {
-            report(inout c, c_start(expression), "BONE-MATCH-001", not_exhaustive(rows))
+            report(inout c, c_start(c, expression), "BONE-MATCH-001", not_exhaustive(rows))
         }
     }
     if have_result { return result }
@@ -408,7 +408,7 @@ function guard_type(c: inout Checker, guard: Expr, message: Text) -> () effects 
     c.pure_context = "a guard"
     let ty = expected_type(inout c, guard, Ty.boolean)
     c.pure_context = enclosing
-    if !(ty is boolean | error) { report(inout c, c_start(guard), "BONE-TYPE-003", message) }
+    if !(ty is boolean | error) { report(inout c, c_start(c, guard), "BONE-TYPE-003", message) }
 }
 
 // Patterns.
@@ -939,7 +939,7 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
             if result_taken {
                 report(inout c, arm_start, "BONE-MATCH-001", "recover arm is structurally unreachable")
             } else if arm.guard is some(guard) {
-                report(inout c, c_start(guard), "BONE-FAIL-012",
+                report(inout c, c_start(c, guard), "BONE-FAIL-012",
                     "the arm for the call's result cannot have a guard: it takes every result")
                 rejected = true
             }
@@ -976,7 +976,7 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
         if !takes_result {
             let arm_type = expected_type(inout c, arm.value, call_type)
             if !(arm_type is never | error) && !(call_type is error | unknown)
-                && !assignable(inout c, call_type, arm_type, Option.some(c_start(arm.value))) {
+                && !assignable(inout c, call_type, arm_type, Option.some(c_start(c, arm.value))) {
                     report(inout c, arm_start, "BONE-FAIL-006",
                         "a recover arm must produce a value of the call's result type or leave the function")
                 }
@@ -1100,10 +1100,10 @@ effects { pure }
     if condition is some(written) {
         if measure {
             if !(predicate is int64 | error) {
-                report(inout c, c_start(written), "BONE-CONTRACT-001", "decreases expression must have type Int64")
+                report(inout c, c_start(c, written), "BONE-CONTRACT-001", "decreases expression must have type Int64")
             }
         } else if !(predicate is boolean | error) {
-            report(inout c, c_start(written), "BONE-CONTRACT-001", "contract predicate must have type Bool")
+            report(inout c, c_start(c, written), "BONE-CONTRACT-001", "contract predicate must have type Bool")
         }
     }
     c.in_contract = false
@@ -1118,12 +1118,12 @@ function fails_guard(c: inout Checker, error_expression: Expr) -> () effects { p
     c.pure_context = ""
     if error is error | unknown | never { return }
     if !valid_error_type(c, error) {
-        report(inout c, c_start(error_expression), "BONE-FAIL-009", invalid_error())
+        report(inout c, c_start(c, error_expression), "BONE-FAIL-009", invalid_error())
     } else if inferred_owner(c, owner) {
         let routine(declaration) = owner else { return }
         c.errors[declaration] = add_error(c.errors[declaration], error)
     } else if !owner_declares(c, owner, error) {
-        report_named(inout c, c_start(error_expression), "BONE-FAIL-004",
+        report_named(inout c, c_start(c, error_expression), "BONE-FAIL-004",
             "the function does not declare this error: add fails<", error, "> to its effects")
     }
 }
@@ -1145,14 +1145,14 @@ function refinement(c: inout Checker, index: Int64, predicate: Expr, error: Opti
         } else if valid_error_type(c, error_type) {
             c.refinement_errors[index] = error_type
         } else {
-            report(inout c, c_start(written), "BONE-FAIL-009", invalid_error())
+            report(inout c, c_start(c, written), "BONE-FAIL-009", invalid_error())
         }
     }
     c.pure_context = "a refinement predicate"
     let predicate_type = plain_type(inout c, predicate)
     c.pure_context = ""
     if !(predicate_type is boolean | error) {
-        report(inout c, c_start(predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")
+        report(inout c, c_start(c, predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")
     }
     c.in_contract = false
 }

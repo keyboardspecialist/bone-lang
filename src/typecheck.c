@@ -8240,7 +8240,7 @@ static BoneType bone_type_bytes_literal(BoneTypeChecker *checker, const BoneExpr
         const BoneExpr *node = &syntax->expressions[value];
         int64_t constant = 0;
         bool literal = node->kind == BONE_EXPR_INTEGER
-            ? bone_integer_literal_value(checker->source, node->span, &constant)
+            ? bone_integer_literal_value(checker->source, node->as.literal, &constant)
             : node->kind == BONE_EXPR_UNARY
                 && node->as.unary.operator_kind == BONE_TOKEN_MINUS
                 && node->as.unary.operand < syntax->expression_count
@@ -8252,7 +8252,7 @@ static BoneType bone_type_bytes_literal(BoneTypeChecker *checker, const BoneExpr
                 "a byte is an Int64 from 0 to 255, but this element has type ", actual, "");
             valid = false;
         } else if (literal && node->kind == BONE_EXPR_INTEGER && constant >= 128
-            && checker->source->text[node->span.start] == '\'') {
+            && checker->source->text[node->as.literal.start] == '\'') {
             /* Its code point is not the byte its UTF-8 encoding begins with. */
             char message[128];
             (void)snprintf(message, sizeof(message),
@@ -8680,7 +8680,7 @@ static BoneType bone_type_expression_contextual(
             int64_t value;
             const BoneExpr *negation = checker->negation == BONE_AST_NONE ? NULL
                 : &checker->syntax->expressions[checker->negation];
-            if (!bone_integer_literal_value(checker->source, expression->span, &value)
+            if (!bone_integer_literal_value(checker->source, expression->as.literal, &value)
                 && (negation == NULL || negation->as.unary.operand != expression_id
                     || !bone_negated_integer_literal_value(checker->source,
                         negation->span, expression->span, &value))) {
@@ -8827,7 +8827,7 @@ static BoneType bone_type_expression_contextual(
                 bool character = false;
                 for (size_t side = 0; side < 2; ++side) {
                     character = character || (operands[side]->kind == BONE_EXPR_INTEGER
-                        && checker->source->text[operands[side]->span.start] == '\''
+                        && checker->source->text[operands[side]->as.literal.start] == '\''
                         && (side == 0 ? right : left).kind == BONE_TYPE_TEXT);
                 }
                 bone_type_error(

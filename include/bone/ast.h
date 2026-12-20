@@ -90,6 +90,9 @@ typedef struct {
     union {
         bool bool_value;
         BoneSpan name;
+        /* The token of an integer or text literal: its span takes in the
+           parentheses around it, the token does not. */
+        BoneSpan literal;
         struct {
             BoneTokenKind operator_kind;
             BoneExprId operand;

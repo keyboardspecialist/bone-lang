@@ -58,6 +58,8 @@ record Parser {
     /// as the end of the file, so the functions in between return at once
     /// in effect: they neither consume tokens nor report.
     abandoned: Bool,
+    /// The span of each expression written in parentheses (File).
+    parentheses: Map<(Int64, Int64), Span>,
 }
 
 /// A bound on how deep the parser's functions call one another, far above
@@ -95,6 +97,7 @@ function new_parser(text: Text, source: Bytes, tokens: List<Token>) -> Parser ef
         type_depth = 0,
         diagnostics = [],
         abandoned = false,
+        parentheses = [:],
     }
 }
 

@@ -509,6 +509,19 @@ decreases { deepest() - d }
     return (Option.some(Header { pattern, source, range_end, body }), span)
 }
 
+/// Records that an expression, and the expressions in parentheses it
+/// holds, take the span of the parentheses around it.
+function enclose(p: inout Parser, inner: Expr, span: Span) -> () effects { pure } {
+    var enclosed = inner
+    // Parentheses nest no deeper than expressions do.
+    for _ in 0 .. 257 {
+        let own = expr_span(enclosed)
+        p.parentheses[(own.start, own.end)] = span
+        let parenthesized(_, held) = enclosed else { return }
+        enclosed = held
+    }
+}
+
 /// `(e)`, `(a, b)` or `()`, at its `(`.
 function parenthesized(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
@@ -520,7 +533,9 @@ decreases { deepest() - d }
     skip_tuple_element_name(inout p)
     let first = nested_expression(inout p, d + 1, 1)
     if accept(inout p, Kind.right_paren) {
-        return Expr.parenthesized(Span { start = opening.start, end = previous(p).end }, first)
+        let span = Span { start = opening.start, end = previous(p).end }
+        enclose(inout p, first, span)
+        return Expr.parenthesized(span, first)
     }
     var elements = [first]
     var valid = expect(inout p, Kind.comma, "expected ',' or ')' after tuple expression element")
