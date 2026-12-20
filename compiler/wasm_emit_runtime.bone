@@ -561,6 +561,14 @@ function define_reset(e: inout Emitter, c: inout Code) -> () effects { pure } {
     i32_const(inout c, 0)
     i32_const(inout c, 8 * class_count())
     memory_fill(inout c)
+    // The walk stack's frames were in the heap. The routines are defined
+    // once every unit and helper is, so walk_push is known to be used here.
+    if get(e.routines, Routine.walk_push) is some(_) {
+        for walk in [walk_global(inout e), walk_top_global(inout e), walk_room_global(inout e)] {
+            i64_const(inout c, 0)
+            global_set(inout c, walk)
+        }
+    }
 }
 
 /// (object) -> object, with one more reference counted to it.
