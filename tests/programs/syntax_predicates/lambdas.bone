@@ -1,0 +1,97 @@
+module programs.syntax_predicates.lambdas
+
+// test_quantifier_syntax: `return false` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { return false } }() } { return true }
+
+// `return false` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { return false } }() } }
+
+// `return false` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { return false } }() => 1 } } }
+
+// `return false` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { return false } }() } { } }
+
+// `break` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { break } }() } { return true }
+
+// `break` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { break } }() } }
+
+// `break` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { break } }() => 1 } } }
+
+// `break` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { break } }() } { } }
+
+// `continue` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { continue } }() } { return true }
+
+// `continue` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { continue } }() } }
+
+// `continue` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { continue } }() => 1 } } }
+
+// `continue` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { continue } }() } { } }
+
+// `while true { }` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { while true { } } }() } { return true }
+
+// `while true { }` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { while true { } } }() } }
+
+// `while true { }` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { while true { } } }() => 1 } } }
+
+// `while true { }` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { while true { } } }() } { } }
+
+// `loop { }` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { loop { } } }() } { return true }
+
+// `loop { }` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { loop { } } }() } }
+
+// `loop { }` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { loop { } } }() => 1 } } }
+
+// `loop { }` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { loop { } } }() } { } }
+
+// `for y in xs { }` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { for y in xs { } } }() } { return true }
+
+// `for y in xs { }` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { for y in xs { } } }() } }
+
+// `for y in xs { }` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { for y in xs { } } }() => 1 } } }
+
+// `for y in xs { }` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { for y in xs { } } }() } { } }
+
+// `panic "no"` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { panic "no" } }() } { return true }
+
+// `panic "no"` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { panic "no" } }() } }
+
+// `panic "no"` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { panic "no" } }() => 1 } } }
+
+// `panic "no"` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { panic "no" } }() } { } }
+
+// `fail E.bad` in a lambda in a requires clause
+function f(xs: List<Int64>) -> Bool requires { function() -> Bool { while true { fail E.bad } }() } { return true }
+
+// `fail E.bad` in a lambda in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { function() -> Bool { while true { fail E.bad } }() } }
+
+// `fail E.bad` in a lambda in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if function() -> Bool { while true { fail E.bad } }() => 1 } } }
+
+// `fail E.bad` in a lambda in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { function() -> Bool { while true { fail E.bad } }() } { } }

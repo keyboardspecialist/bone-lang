@@ -1,0 +1,29 @@
+module programs.syntax_contracts.accepted
+
+// test_structured_contract_syntax: requires, ensures and fails clauses with old and result
+capability Gate {
+    function permit(value: Int64) -> Bool
+    requires { value > 0 }
+    ensures { result == old(value) }
+}
+function check(value: Int64, ready: Bool) -> Bool
+effects { fails<Bool> }
+requires {
+    value > 0, ready
+}
+ensures {
+    result == ready
+    old(value) == value
+}
+fails {
+    true when value > 9
+    Bool
+} { return ready }
+
+// test_failure_effect_diagnostics: clauses in order: effects, requires, ensures, fails
+function ordered(value: Int64) -> Bool effects { fails<Int64> }
+requires { true } ensures { true } fails { Int64 } { return true }
+
+// a refinement's `fails` names its error
+enum E { negative }
+type P = refined Int64 where self >= 0 fails E.negative

@@ -1,0 +1,108 @@
+module programs.syntax_expressions.accepted
+
+// test_expression_ast: precedence, a record literal, if, try with and without recover
+record Pair { left: Int64, right: Int64 }
+function choose(a: Int64, b: Int64, ready: Bool) -> Pair
+effects { fails<Error> } {
+    let pair = Pair { left = a + b * 2, right = b }
+    return if ready {
+        try checked(value = pair) recover {
+            invalid(field) if a > 0 => pair
+            Error => { fail Error.invalid(field = "again") }
+        }
+    } else {
+        try checked(value = pair)
+    }
+}
+
+// test_nested_record_condition: record literals inside a condition's call and block
+record Pair { left: Int64, right: Int64 }
+function compare() -> Int64 {
+    return if equal(Pair { left = 1, right = 2 }, Pair { left = 1, right = 2 }) {
+        1
+    } else {
+        0
+    }
+}
+function block_condition() -> Int64 {
+    return if { Pair { left = 1, right = 2 } } {
+        1
+    } else {
+        0
+    }
+}
+
+// test_bare_return: a bare return has no value; the next line is its own statement
+function f(flag: Bool) -> () {
+    if flag { return }
+    return
+    f(true)
+}
+
+// test_binding_tests: binding tests as conjuncts of a condition
+function f(a: Option<Int64>, b: Option<Int64>) -> Bool {
+    if a is some(x) && (b is some(y)) && x < y { return true }
+    return a is some(x) && x > 0
+}
+
+// test_handle_is_an_identifier: `handle` is an ordinary name
+function sample(value: Int64) -> Int64 {
+    let handle = value + 1
+    return handle
+}
+
+// test_tuple_syntax: tuples, the unit value, grouping and numeric fields
+function pair(value: Int64, flag: Bool) -> ((Int64, Bool), ()) {
+    let grouped = (((value)))
+    let nested = ((grouped, flag), ((), value))
+    let projected = nested.0.1
+    return (projected, ())
+}
+function wide(value: Int64) -> Int64 { return (value, value, value, value, value, value, value, value, value, value, value, value, value, value, value, value).15 }
+
+// test_collection_literal_syntax: list and map literals, empty and with a trailing comma
+function f(a: Int64, b: Int64) -> () {
+    let pair = [a, b]
+    let empty: List<Int64> = []
+    let stock = ["apple": a, "pear": b]
+    let none: Map<Text, Int64> = [:]
+    let trailing = [
+        a,
+        b,
+    ]
+}
+
+// test_index_syntax: indexing, chained and with an expression
+function f(xs: List<Int64>, grid: List<List<Int64>>, i: Int64, r: Int64, c: Int64) -> () {
+    let one = xs[i]
+    let cell = grid[r][c]
+    let shifted = xs[i + 1]
+}
+
+// a `[` on a new line starts a list literal, not an index
+function f(xs: List<Int64>) -> () {
+    xs
+    [1, 2]
+}
+
+// test_newline_before_paren_and_brace: a `(` that begins a line does not continue a call
+function f(g: Int64) -> (Int64, Int64) {
+    g
+    (1, 2)
+}
+
+// a block statement may follow a statement that ends in a name
+function f(y: Int64) -> () {
+    var x = 0
+    x = y
+    {
+        x += 1
+    }
+}
+
+// a `{` on the line after a type name is a block, not a record literal
+function make() -> Pair {
+    return Pair
+    {}
+}
+record Pair {}

@@ -1,0 +1,7 @@
+syntax_generics/rejected.bone:4:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
+syntax_generics/rejected.bone:5:22: error[BONE-PARSE-018]: a generic parameter has no default; found =
+syntax_generics/rejected.bone:6:19: error[BONE-PARSE-018]: a capability is not generic; found <
+syntax_generics/rejected.bone:9:20: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
+syntax_generics/rejected.bone:10:27: error[BONE-PARSE-018]: type parameters must precede the effect parameter; found identifier
+syntax_generics/rejected.bone:11:34: error[BONE-PARSE-018]: a function takes at most one effect-row parameter; found identifier
+syntax_generics/rejected.bone:14:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier

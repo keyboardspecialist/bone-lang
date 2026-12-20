@@ -1,0 +1,12 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "literals",
+      "command": "fmt",
+      "program": "literals.bone",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

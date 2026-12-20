@@ -1,0 +1,13 @@
+module programs.lexer_rejected.characters
+
+// test_failure_effect_diagnostics: a character literal holds one character or escape
+function f() -> Int64 { return '' }
+
+// a character literal holds one character or escape
+function f() -> Int64 { return 'ab' }
+
+// a character literal holds one character or escape
+function f() -> Int64 { return 'é' }
+
+// a character literal holds one character or escape
+function f() -> Int64 { return 'a }

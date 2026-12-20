@@ -1,0 +1,4 @@
+module programs.lexer_rejected.raw_unterminated
+
+// test_failure_effect_diagnostics: a raw text literal ends only at `)`, its delimiter and `"`
+function f() -> Text { return R"x(a)" }

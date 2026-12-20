@@ -1,0 +1,67 @@
+module programs.syntax_contracts.rejected
+
+// test_contract_diagnostics_and_recovery: old, result and when in requires; a missing separator; a second requires
+function malformed(value: Int64) -> Bool
+requires {
+    old(value)
+    result
+    value > 0 when true
+    true false
+}
+requires { true }
+{ return true }
+function recovered() -> Bool { return true }
+
+// test_contract_rollback: a function with a contract and no body
+function broken() -> Bool requires { true }
+function recovered() -> Bool { return true }
+
+// test_capability_contract_rollback: a capability member whose clauses end in a bare `effects`
+capability Gate {
+    function broken() -> Bool requires { true } effects
+    function recovered() -> Bool requires { true }
+}
+
+// test_failure_effect_diagnostics: fails before ensures
+function early(value: Int64) -> Bool fails { Int64 } ensures { true }
+{ return true }
+
+// fails before requires
+function early(value: Int64) -> Bool fails { Int64 } requires { true }
+{ return true }
+
+// fails before effects
+function early(value: Int64) -> Bool fails { Int64 }
+effects { fails<Int64> } { return true }
+
+// authority after effects
+capability Files { operation read() -> Int64 }
+function late(files: capability Files) -> capability Files effects { pure }
+authority { result derives_from files } { return files }
+
+// authority before effects is in order
+capability Files { operation read() -> Int64 }
+function first(files: capability Files) -> capability Files
+authority { result derives_from files } effects { pure } { return files }
+
+// two fails clauses
+function twice(value: Int64) -> Bool effects { fails<Int64> }
+fails { Int64 } fails { Int64 } { return true }
+
+// `when` belongs to fails lines
+function f(value: Int64) -> Int64 requires { value > 0 when true } { return 1 }
+
+// the removed outcome qualifiers
+function f(value: Int64) -> Int64 ensures { success => true } { return 1 }
+
+// a predicate has no statements that leave the function
+function f(value: Int64) -> Int64 effects { fails<Int64> }
+requires { if value > 0 { true } else { fail 1 } } { return 1 }
+
+// a refinement's `fails` needs its error
+type P = refined Int64 where true fails
+function f() -> Int64 { return 1 }
+
+// a refinement's `fails` needs its error
+type P = refined Int64 where true fails
+type Q = distinct Int64
