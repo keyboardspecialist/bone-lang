@@ -1,0 +1,341 @@
+module types_match_rejected
+
+enum State {
+    idle,
+    running(speed: Int64),
+}
+
+function incomplete(state: State) -> Int64 {
+    return match state {
+        idle => 0
+    }
+}
+
+function duplicate(state: State) -> Int64 {
+    return match state {
+        idle => 0
+        idle => 1
+        running(speed) => speed
+    }
+}
+
+function unknown(state: State) -> Int64 {
+    return match state {
+        missing => 0
+        _ => 1
+    }
+}
+
+function payload(state: State) -> Int64 {
+    return match state {
+        idle => 0
+        running => 1
+    }
+}
+
+function branch(state: State) -> Int64 {
+    return match state {
+        idle => 0
+        running(speed) => "bad"
+    }
+}
+
+function unreachable_arm(state: State) -> Int64 {
+    return match state {
+        _ => 0
+        idle => 1
+    }
+}
+
+function complete_then_wildcard(state: State) -> Int64 {
+    return match state {
+        idle => 0
+        running(speed) => speed
+        _ => 1
+    }
+}
+
+function missing_integer(x: Int64) -> Int64 {
+    return match x { 0 => 1, 1 => 2 }
+}
+
+function missing_text(t: Text) -> Int64 {
+    return match t { "a" => 1 }
+}
+
+function missing_option(o: Option<Int64>) -> Int64 {
+    return match o { some(0) => 1, none => 2 }
+}
+
+function repeated_integer(x: Int64) -> Int64 {
+    return match x { 1 => 1, 1_0 => 2, 01 => 3, _ => 4 }
+}
+
+function repeated_text(t: Text) -> Int64 {
+    return match t { "\t" => 1, "	" => 2, _ => 3 }
+}
+
+function repeated_negative(o: Option<Int64>) -> Int64 {
+    return match o { some(-2) => 1, some(-2) => 2, _ => 3 }
+}
+
+function repeated_hexadecimal(x: Int64) -> Int64 {
+    return match x { 255 => 1, 0xff => 2, _ => 3 }
+}
+
+function repeated_negative_hexadecimal(x: Int64) -> Int64 {
+    return match x { -0x10 => 1, -16 => 2, _ => 3 }
+}
+
+type Id = distinct Int64
+
+type Name = distinct Text
+
+function literal_distinct(id: Id, name: Name) -> Int64 {
+    let a = match id { 7 => 1, _ => 2 }
+    let b = match name { "x" => 1, _ => 2 }
+    return a + b
+}
+
+function literal_wrong(x: Int64, t: Text, b: Bool) -> Int64 {
+    let a = match x { "one" => 1, _ => 2 }
+    let c = match t { 1 => 1, _ => 2 }
+    let d = match b { -1 => 1, _ => 2 }
+    return a + c + d
+}
+
+function literal_range(x: Int64) -> Int64 {
+    return match x { -9223372036854775808 => 1, 9223372036854775808 => 2, _ => 3 }
+}
+
+function literal_hexadecimal(x: Int64) -> Int64 {
+    let a = -0x8000_0000_0000_0000 + 0x7FFF_FFFF_FFFF_FFFF
+    let b = 0x8000_0000_0000_0000
+    return match x { -0x8000_0000_0000_0000 => a, 0x1_0000_0000_0000_0000 => b, _ => 3 }
+}
+
+record Pair {
+    left: Int64,
+    right: Bool,
+}
+
+record Other {
+    left: Int64,
+}
+
+enum Item {
+    idle,
+    item(value: Pair),
+}
+
+function tuple_kind(value: Bool) -> Int64 {
+    return match value { (a, b) => 0, _ => 1 }
+}
+
+function record_head(value: Pair) -> Int64 {
+    return match value { Other { left } => 0, _ => 1 }
+}
+
+function fields(value: Pair) -> Int64 {
+    return match value { Pair { missing, left, left = again } => 0, _ => 1 }
+}
+
+function payloads(value: Item) -> Int64 {
+    return match value { idle() => 0, item() => 1 }
+}
+
+function bool_leaf(value: Item) -> Int64 {
+    return match value { idle => 0, item(true) => 1 }
+}
+
+function guard_type(value: Bool) -> Int64 {
+    return match value { true if 1 => 1, false => 0, true => 2 }
+}
+
+enum Bits {
+    bits(value: (Bool, Bool)),
+}
+
+function nested_incomplete(value: Bits) -> Int64 {
+    return match value { bits((true, _)) => 1, bits((false, true)) => 2 }
+}
+
+function nested_unreachable(value: Bits) -> Int64 {
+    return match value { bits((true, _)) => 1, bits((false, _)) => 2, bits((false, true)) => 3 }
+}
+
+enum Chain {
+    nil,
+    cons(tail: Chain),
+}
+
+function recursive_incomplete(value: Chain) -> Int64 {
+    return match value { nil => 0, cons(nil) => 1 }
+}
+
+function recursive_unreachable(value: Chain) -> Int64 {
+    return match value { nil => 0, cons(_) => 1, cons(nil) => 2 }
+}
+
+enum Never {}
+
+enum Loop {
+    stop(never: Never),
+    next(value: Loop),
+}
+
+function impossible_arm(value: Loop) -> Int64 {
+    return match value { next(_) => 0 }
+}
+
+enum Maybe {
+    none,
+    some,
+}
+
+enum Wrap {
+    wrap(value: Maybe),
+}
+
+function ambiguous(value: Wrap) -> Int64 {
+    return match value { wrap(none) => 1, wrap(some()) => 2 }
+}
+
+enum Wire {
+    known,
+    other,
+}
+
+function open(open: Wire) -> Int64 {
+    return match open { known => 1, other => 0 }
+}
+
+function open_incomplete(value: Wire) -> Int64 {
+    return match value { known => 1 }
+}
+
+enum Token {
+    word,
+    error,
+}
+
+enum Expr {
+    number(value: Int64),
+    error(at: Int64),
+}
+
+enum Line {
+    guard(error: Expr, note: Text),
+    plain(error: Text),
+}
+
+function binding_named_as_variant(line: Line) -> Int64 {
+    return match line {
+        guard(error, _) => 1
+        plain(_) => 0
+    }
+}
+
+enum Color {
+    red,
+    green,
+}
+
+function bare_name(c: Color) -> Int64 {
+    return match c {
+        red => 1
+        other => 2
+    }
+}
+
+function bare_name_used(c: Color) -> Int64 {
+    return match c {
+        red => 1
+        other => if other == Color.red { 3 } else { 2 }
+    }
+}
+
+function variant_binds_nothing(c: Color) -> Int64 {
+    return match c {
+        red | green if red == Color.red => 1
+        _ => 0
+    }
+}
+
+enum Shape {
+    circle(radius: Int64),
+    label(text: Text),
+    empty,
+}
+
+function alternative_types(s: Shape) -> Int64 {
+    return match s {
+        circle(x) | label(x) => 2
+        empty => 0
+    }
+}
+
+function exponential(p: (Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool)) -> Int64 {
+    return match p {
+        (true | false, true | false, true | false, true | false, true | false, true | false, true | false, true | false, true | false, true | false, true | false, true | false, true | false, true) => 1
+        _ => 0
+    }
+}
+
+function ranges(p: (Int64, Bool)) -> Int64 {
+    return match p {
+        (0 .. 5, true) => 1,
+        (5 .. 10, _) => 2,
+        (3 .. 7, true) => 3,
+        (2 .. 8, false) => 4,
+        (6, false) => 5,
+        _ => 0
+    }
+}
+
+function refutable(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {
+    let some(x) = o
+    let (y, true) = p
+    return x + y
+}
+
+function otherwise(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {
+    let some(x) = o else { return 0 }
+    let (y, true) = p else { return 1 }
+    let (z, _) = p else { return 2 }
+    let some(w) = o else { 3 }
+    return x + y + z + w
+}
+
+function mistyped(p: (Int64, Text)) -> Int64 {
+    let (n, t) = p
+    return t
+}
+
+function always_binds(pair: (Int64, Int64)) -> Bool {
+    return pair is (a, b) && a < b
+}
+
+function bare_inside(shape: Option<Shape>) -> Bool {
+    return shape is some(empty)
+}
+
+function wrong_enum(shape: Shape) -> Bool {
+    return shape is some(_)
+}
+
+function wrong_type(count: Int64) -> Bool {
+    return count is true
+}
+
+function always_holds(shape: Shape) -> Bool {
+    return shape is _
+}
+
+function test_type(shape: Shape) -> Int64 {
+    return shape is empty
+}
+
+function test_with_binding(shape: Shape) -> Bool {
+    return shape is circle(radius) && radius > 0
+}

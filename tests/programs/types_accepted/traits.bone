@@ -1,0 +1,194 @@
+module types_accepted.traits
+
+trait Show {
+    function show(self: Self) -> Text effects { pure }
+}
+
+implementation Show for Int64 {
+    function show(self: Self) -> Text effects { pure } {
+        return "ok"
+    }
+}
+
+function render<T: Show>(value: T) -> Text effects { pure } {
+    return value.show()
+}
+
+function concrete(value: Int64) -> Text effects { pure } {
+    return value.show()
+}
+
+function instantiate(value: Int64) -> Text effects { pure } {
+    return render(value)
+}
+
+function inner<U: Show>(value: U) -> Text effects { pure } {
+    return value.show()
+}
+
+function inferred<T: Show>(value: T) -> Text effects { pure } {
+    return inner(value)
+}
+
+function explicit<T: Show>(value: T) -> Text effects { pure } {
+    return inner<T>(value)
+}
+
+record Pair<A, B> {
+    left: A,
+    right: B,
+}
+
+trait Nested {
+    function nested(self: Self, value: Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Self, Self>, Self>, Self>, Self>, Self>, Self>, Self>, Self>, Self>) -> Self effects { pure }
+}
+
+implementation Nested for Int64 {
+    function nested(self: Self, value: Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Self, Self>, Self>, Self>, Self>, Self>, Self>, Self>, Self>, Self>) -> Self effects { pure } {
+        return self
+    }
+}
+
+enum Choice {
+    left,
+    right,
+}
+
+trait Tag {
+    function tag(self: Self) -> Int64 effects { pure }
+}
+
+implementation Tag for Choice {
+    function tag(self: Self) -> Int64 effects { pure } {
+        return 1
+    }
+}
+
+function make() -> Choice effects { pure } {
+    return Choice.left
+}
+
+function from_call() -> Int64 effects { pure } {
+    return make().tag()
+}
+
+function from_if(flag: Bool) -> Int64 effects { pure } {
+    return (if flag { Choice.left } else { Choice.right }).tag()
+}
+
+function from_block() -> Int64 effects { pure } {
+    return ({ Choice.left }).tag()
+}
+
+trait Mix {
+    function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure }
+}
+
+implementation Mix for Int64 {
+    function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } {
+        return left
+    }
+}
+
+function call_mix(value: Int64) -> Int64 effects { pure } {
+    return value.mix(left = 2, right = true)
+}
+
+trait Display {
+    function display(self: borrow Self) -> Text effects { pure }
+}
+
+implementation Display for Int64 {
+    function display(self: borrow Self) -> Text effects { pure } {
+        return "ok"
+    }
+}
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+enum Shape {
+    rectangle(width: Int64, height: Int64),
+}
+
+capability Store {
+    function put(key: Int64, value: Int64) -> Int64 effects { pure }
+}
+
+function target(left: Int64, middle: Int64, right: Bool) -> Int64 {
+    return left
+}
+
+function in_order(store: capability Store, value: Int64) -> Int64 {
+    let a = target(left = 1, middle = 2, right = true)
+    let b = target(1, middle = 2, right = true)
+    let c = value.mix(left = 1, right = true)
+    let d = store.put(key = 1, value = 2)
+    let shape = Shape.rectangle(width = 1, height = 2)
+    let point = Point { y = 2, x = 1 }
+    return a + b + c + d + point.x
+}
+
+record Account {
+    balance: Int64,
+}
+
+trait Counter {
+    function bump(self: inout Self) -> () effects { pure }
+    function read(self: borrow Self) -> Int64 effects { pure }
+}
+
+implementation Counter for Int64 {
+    function bump(self: inout Self) -> () effects { pure } {
+        self += 1
+    }
+
+    function read(self: borrow Self) -> Int64 effects { pure } {
+        return self
+    }
+}
+
+function withdraw(account: inout Account, amount: Int64) -> () effects { pure } {
+    account.balance -= amount
+}
+
+function peek(account: borrow Account) -> Int64 effects { pure } {
+    return account.balance
+}
+
+function apply(change: function(inout Account, Int64) -> () effects { pure }, account: inout Account) -> () effects { pure } {
+    change(inout account, 1)
+}
+
+function markers() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    withdraw(inout account, 2)
+    withdraw(account = inout account, amount = 3)
+    apply(withdraw, inout account)
+    var count = peek(account)
+    inout count.bump()
+    return count.read() + account.balance
+}
+
+trait Marker {
+    function mark(self: Self) -> () effects { pure }
+}
+
+implementation Marker for Int64 {
+    function mark(self: Self) -> () effects { pure } {
+        ()
+    }
+}
+
+capability Root {
+    function read(path: Text) -> Text effects { pure }
+}
+
+capability Wrapped from source: capability Root {
+    function read(path: Text) -> Text effects { pure } {
+        while false decreases { 1 } {}
+        return source.read(path)
+    }
+}

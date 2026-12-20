@@ -1,0 +1,116 @@
+module types_capabilities_rejected
+
+capability Clock {
+    function offset(delta: Int64) -> Int64 effects { pure }
+}
+
+function wrong_type(clock: capability Clock) -> Int64 {
+    return clock.offset(true)
+}
+
+function missing(clock: capability Clock) -> Int64 {
+    return clock.missing()
+}
+
+function no_authority(clock: Clock) -> Int64 {
+    return clock.offset(1)
+}
+
+function indirect(clock: capability Clock) -> Int64 {
+    let operation = clock.offset
+    return operation(1)
+}
+
+capability Broken {
+    function duplicate(value: Int64) -> Int64 effects { pure }
+    function duplicate(value: Int64) -> Int64 effects { pure }
+    function unresolved(value: Missing) -> Missing effects { pure }
+}
+
+capability FileSystem {
+    function read(path: Text) -> Text effects { filesystem.read<Self> }
+}
+
+capability Other {}
+
+capability ReadFileSystem from source: capability FileSystem {
+    function read(path: Text) -> Text effects { filesystem.read<Self> } {
+        return source.read(path)
+    }
+}
+
+capability NarrowFileSystem from source: capability ReadFileSystem {}
+
+capability ExactFileSystem from source: capability FileSystem {}
+
+function wrong_source(fs: capability Other) -> capability ReadFileSystem {
+    return ReadFileSystem { source = fs }
+}
+
+function extra(fs: capability FileSystem) -> capability ReadFileSystem {
+    return ReadFileSystem { source = fs, extra = fs }
+}
+
+function missing_source() -> capability ReadFileSystem {
+    return ReadFileSystem {}
+}
+
+function expose(fs: capability FileSystem) -> capability FileSystem {
+    let restricted = ReadFileSystem { source = fs }
+    return restricted.source
+}
+
+function nominal(fs: capability FileSystem) -> capability ReadFileSystem {
+    return fs
+}
+
+function derived_substitution(fs: capability FileSystem) -> capability ExactFileSystem {
+    let narrow = NarrowFileSystem { source = ReadFileSystem { source = fs } }
+    return ExactFileSystem { source = narrow }
+}
+
+capability First from second: capability Second {}
+
+capability Second from first: capability First {}
+
+capability Token {}
+
+record Holder {
+    token: capability Token,
+}
+
+function replace(target: inout Holder, source: Holder) -> () {
+    target = source
+}
+
+function swap_through_inout(left: Holder, right: Holder) -> Holder {
+    var slot = left
+    replace(inout slot, right)
+    return slot
+}
+
+function swap(left: Holder, right: Holder) -> Holder {
+    var slot = left
+    slot = right
+    return slot
+}
+
+function projected_provenance(left: capability Token, right: capability Token) -> Int64 {
+    var value = Holder { token = left }
+    value.token = right
+    return 0
+}
+
+function make_directory() -> capability Directory {
+    return Directory {}
+}
+
+function save(source: borrow capability ReadDirectory) -> ()
+effects { filesystem.write<source>, fails<FileError> } {
+    try source.write_text("a.txt", "a")
+}
+
+function load(source: borrow capability ReadDirectory) -> Text
+effects { filesystem.read<source>, fails<FileError> } {
+    return source.read_text("a.txt")
+}

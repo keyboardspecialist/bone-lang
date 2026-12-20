@@ -1,0 +1,76 @@
+module types_accepted.capabilities
+
+capability Clock {
+    function offset(delta: Int64) -> Int64 effects { clock.read<Self> }
+}
+
+function read(clock: capability Clock) -> Int64 {
+    let first = clock
+    let second = first
+    let operation = second.offset
+    let alias = operation
+    return alias(delta = 1)
+}
+
+function unused(clock: capability Clock) -> Int64 {
+    let operation = clock.offset
+    return 1
+}
+
+enum Empty {}
+
+capability Timer {
+    function offset(delta: Int64) -> Int64 effects { pure }
+    function now() -> Int64 effects { pure }
+}
+
+function direct_if(flag: Bool, timer: capability Timer) -> Int64 {
+    return (if flag { timer } else { timer }).offset(1)
+}
+
+function aliased_if(flag: Bool, timer: capability Timer) -> Int64 {
+    let selected = if flag { timer } else { timer }
+    return selected.offset(1)
+}
+
+function direct_match(flag: Bool, timer: capability Timer) -> Int64 {
+    return (match flag { true => timer, false => timer }).offset(1)
+}
+
+function aliased_match(flag: Bool, timer: capability Timer) -> Int64 {
+    let selected = match flag { true => timer, false => timer }
+    return selected.offset(1)
+}
+
+function direct_operation_if(flag: Bool, timer: capability Timer) -> Int64 {
+    return (if flag { timer.offset } else { timer.offset })(1)
+}
+
+function aliased_operation_if(flag: Bool, timer: capability Timer) -> Int64 {
+    let selected = if flag { timer.offset } else { timer.offset }
+    return selected(1)
+}
+
+function operation_match(flag: Bool, timer: capability Timer) -> Int64 {
+    let selected = match flag { true => timer.offset, false => timer.offset }
+    return selected(1)
+}
+
+function ignore_never(flag: Bool, impossible: Empty, timer: capability Timer) -> Int64 {
+    let selected = if flag { match impossible {} } else { timer }
+    return selected.offset(1)
+}
+
+function mixed(flag: Bool, first: capability Timer, second: capability Timer) -> Int64 {
+    return (if flag { first } else { second }).offset(1)
+}
+
+function mixed_operation(flag: Bool, first: capability Timer, second: capability Timer) -> Int64 {
+    return (if flag { first.offset } else { second.offset })(1)
+}
+
+function sample(flag: Bool, impossible: Empty, first: capability Timer, second: capability Timer) -> Int64 {
+    let selected = match flag { true => first, false => second }
+    let reachable = if flag { match impossible {} } else { selected }
+    return reachable.now()
+}

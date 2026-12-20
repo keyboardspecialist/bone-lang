@@ -1,0 +1,5 @@
+module exact_module.alpha
+
+public function Present() -> Int64 effects { pure } {
+    return 1
+}

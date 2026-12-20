@@ -1,0 +1,11 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "program": "accepted",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

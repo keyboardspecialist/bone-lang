@@ -1,0 +1,7 @@
+types_generics_rejected/representation_safety.bone:18:26: error[BONE-TYPE-024]: type representations cannot contain capabilities
+types_generics_rejected/representation_safety.bone:22:55: error[BONE-TYPE-032]: a type argument must be data, but Clock is or holds a capability or a function
+types_generics_rejected/representation_safety.bone:23:24: error[BONE-TYPE-032]: a type argument must be data, but Clock is or holds a capability or a function
+types_generics_rejected/representation_safety.bone:23:50: error[BONE-TYPE-032]: a type argument must be data, but Clock is or holds a capability or a function
+types_generics_rejected/representation_safety.bone:26:52: error[BONE-TYPE-032]: a type argument must be data, but Clock is or holds a capability or a function
+types_generics_rejected/representation_safety.bone:27:22: error[BONE-TYPE-032]: a type argument must be data, but Clock is or holds a capability or a function
+types_generics_rejected/representation_safety.bone:27:44: error[BONE-TYPE-032]: a type argument must be data, but Clock is or holds a capability or a function
