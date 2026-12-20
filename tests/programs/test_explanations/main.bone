@@ -95,7 +95,7 @@ test "a conjunct after a passing binding test" {
     let items = [7, 8]
     get(items, 1) is some(second) && second == 8 && get(items, 0) is some(first)
         && first
-            == second
+        == second
 }
 
 test "literal false" {

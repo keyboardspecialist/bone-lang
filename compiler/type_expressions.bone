@@ -132,7 +132,7 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
         text(_) => Ty.text
         boolean(_, _) => Ty.boolean
         unit(_) => Ty.unit
-        name(span) => name_type(inout c, key, span)
+        name(span) => name_type(inout c, key, span, c_span(c, expression))
         result(span) => {
             if !c.in_contract || !c.in_ensures {
                 report(inout c, span.start, "BONE-CONTRACT-003", "result is unavailable in this contract condition")
@@ -333,12 +333,12 @@ function character_value(bytes: Bytes, span: Span) -> Option<Int64> effects { pu
         + bit_and(bytes[at + 2], 0x3F) * 64 + bit_and(bytes[at + 3], 0x3F))
 }
 
-/// The type of a name.
-function name_type(c: inout Checker, key: (Int64, Int64, Int64), span: Span) -> Ty effects { pure } {
+/// The type of a name; written is its span with the parentheses around it.
+function name_type(c: inout Checker, key: (Int64, Int64, Int64), span: Span, written: Span) -> Ty effects { pure } {
     let some(target) = get(c.refs, (c.source, span.start)) else { return Ty.unknown }
     return match target {
         unresolved => {
-            report(inout c, span.start, "BONE-RESOLVE-002",
+            report(inout c, written.start, "BONE-RESOLVE-002",
                 "unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value")
             Ty.unknown
         }

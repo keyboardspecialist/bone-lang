@@ -1271,6 +1271,25 @@ static void test_data_layer_formatting(void) {
         "    for (k, v) in m { if v < 0 { panic(\"negative\") } }\n"
         "    return sum (_, v) in m { v }\n"
         "}\n");
+    /* `in` is an identifier there, not a callee: a source in parentheses
+       is set off from it, whatever the input wrote. */
+    check_formats_to(
+        "module sources\nfunction f(xs: List<Int64>) -> Int64 {\n"
+        "    var total = 0\n"
+        "    for x in(xs) { total += x }\n"
+        "    for i in(0) .. (2) { total += i }\n"
+        "    for (k, v) in([(1, 2)]) { total += v }\n"
+        "    for y in in(xs) { total += y }\n"
+        "    return total + sum x in(xs) { x }\n"
+        "}\n",
+        "module sources\nfunction f(xs: List<Int64>) -> Int64 {\n"
+        "    var total = 0\n"
+        "    for x in (xs) { total += x }\n"
+        "    for i in (0) .. (2) { total += i }\n"
+        "    for (k, v) in ([(1, 2)]) { total += v }\n"
+        "    for y in in(xs) { total += y }\n"
+        "    return total + sum x in (xs) { x }\n"
+        "}\n");
 }
 
 /* A line that begins by closing a bracket counts as the line that opened it,

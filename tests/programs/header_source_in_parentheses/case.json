@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "positive",
+      "args": ["1", "2", "3"],
+      "status": 0,
+      "stdout": "1059\n",
+      "stderr": ""
+    },
+    {
+      "name": "one_negative",
+      "args": ["1", "-2"],
+      "status": 0,
+      "stdout": "52\n",
+      "stderr": ""
+    }
+  ]
+}

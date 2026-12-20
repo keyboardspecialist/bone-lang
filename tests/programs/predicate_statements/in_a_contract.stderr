@@ -10,3 +10,4 @@ predicate_statements/in_a_contract.bone:33:25: error[BONE-PARSE-022]: this state
 predicate_statements/in_a_contract.bone:38:25: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found panic
 predicate_statements/in_a_contract.bone:46:21: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
 predicate_statements/in_a_contract.bone:52:18: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found loop
+predicate_statements/in_a_contract.bone:61:21: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found while
