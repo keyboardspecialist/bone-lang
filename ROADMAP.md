@@ -22,7 +22,7 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 The focus (owner, 2026-12-15). Each language feature is designed in
 `docs/design/`, approved by the owner, recorded in the specification, then
-built in both back ends with programs in `tests/programs`.
+built with programs in `tests/programs`.
 
 1. **Language features the compiler needs**, as it finds them. Later:
    Swift's rule for `try`, so one `try` covers every failing call in its
@@ -32,10 +32,12 @@ built in both back ends with programs in `tests/programs`.
    front end reports is ported, and the IR is built in Bone; both agree with
    C on the whole corpus (stages in `compiler/README.md`).
 3. **One compiler, in Bone:** bootstrapped from `seed/compiler.wasm` and
-   embedded in `bone`. Now the C front end and the interpreter go, in the
-   stages of [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md)
-   (decided 2026-12-20); the language is frozen until stage 6 is done.
-4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
+   embedded in `bone`. Now the C front end goes, in the stages of
+   [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md)
+   (decided 2026-12-20; `run` and `test` are WebAssembly only since stage 4);
+   the language is frozen until stage 6 is done. Then probes (stage 7) bring
+   back `--evidence` and the runs of `bone diff` and `bone patch`.
+4. **Real tools** around it, each timed: `grep`, `awk`,
    `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
    system tool on the same inputs. First a host design: streaming standard
    input, files over 64 MiB, and no 256-argument limit. `awk` waits on
@@ -66,21 +68,19 @@ that break a contract only on inputs no caller produces (static checks
 address that). Open:
 
 - `bone merge` does not run the behavior check or merge manifests.
-- `--evidence` and `bone diff` do not run methods, or functions taking a
-  capability or function value.
+- `--evidence` and the runs of `bone diff` and `bone patch` wait on running
+  functions as WebAssembly (stage 7); then also methods, and functions taking
+  a capability or function value.
 - Contract clauses are compared as text; private declarations have no
   identity that survives a rename.
 
 ## Known gaps
 
 - Wasm: map keys whose type nests maps keyed by itself still use stack per
-  level; entry arguments nest at most 64 levels; `--max-steps` uses engine
-  fuel, so step limits differ from the interpreter; memory never shrinks.
+  level; entry arguments nest at most 64 levels; memory never shrinks.
 - Record-literal fields are evaluated in declaration order, not written
   order (record literals not yet decided).
 - A trait clause cannot pass a `Self` value to a generic function.
-- The interpreter still moves values the checker marked as moves (`local_use`
-  and its validator); under value semantics both can go.
 - `bone run` accepts at most 256 arguments.
 - The embedded compiler gets resolved package paths through an extra
   `Configuration` parameter (2026-12-20); replace it with a real host
@@ -105,10 +105,8 @@ address that). Open:
 
 - No formal validation regime: done means it works, has a test and the fast
   suite passes.
-- Until the bootstrap the interpreter defines the semantics; the Wasm backend
-  is tested against it, and compiles the typed IR directly. After it, the
-  specification and the corpus's expected outputs are the reference, and no
-  implementation is privileged (owner, 2026-12-15).
+- The specification and the corpus's expected outputs are the reference, and
+  no implementation is privileged (owner, 2026-12-15).
 - WebAssembly is the first target, not the only one. A second back end is when
   a shared lowered form is introduced.
 - Failure is an effect (`fails<E>`, `try`, `recover`), not a value
@@ -124,8 +122,8 @@ address that). Open:
   not kept up goes stale: the back end with the first seed, the front end and
   interpreter right after (owner, 2026-12-19). The Bone compiler is the
   product.
-- Everything is rewritten in Bone eventually: `check`, `fmt`, `inspect`, the
-  interpreter and the command line; the C left is the host that embeds the
+- Everything is rewritten in Bone eventually: `check`, `fmt`, `inspect` and
+  the command line; the C left is the host that embeds the
   compiler (owner, 2026-12-16). No Wasm GC; an optimizer waits until the
   language is feature complete (design doc, section 10).
 - The specification's version is the language's (v0.1). Work happens on

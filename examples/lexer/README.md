@@ -16,18 +16,14 @@ punctuation, and bytes that start no token.
 
 ## Running it
 
-From the repository root, with a `bone` executable (for `--wasm`, one built
-with the WebAssembly back end):
+From the repository root, with a `bone` executable:
 
 ```sh
-bone run examples/lexer -- "$(cat compiler/lexer.bone)" 1
-bone run --wasm examples/lexer -- "$(cat compiler/lexer.bone)" 100
+bone run examples/lexer -- "$(cat compiler/lexer.bone)" 100
 bone test examples/lexer
 ```
 
 `tests/lexer_example.py` (CTest `lexer_example`) compares its counts with
 the C lexer's on every `.bone` file of the corpus and the examples, and times
-a 1 MB input. In a Wasm build it builds the example once and its module does
-the lexing, with one file lexed in the interpreter as well; otherwise the
-interpreter does it all. In a Debug build the interpreter takes about 10 s
-for 1 MB and WebAssembly well under a second.
+a 1 MB input. It builds the example once and its module does the lexing; in
+a Debug build 1 MB takes well under a second.

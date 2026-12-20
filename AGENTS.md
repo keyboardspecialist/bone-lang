@@ -1,18 +1,16 @@
 # Working on Bone
 
 Bone is an experimental language and a C17 compiler. The goal of current work is
-in [ROADMAP.md](ROADMAP.md): ordinary Bone programs run in the interpreter and
-compile to WebAssembly with identical behavior.
+in [ROADMAP.md](ROADMAP.md): ordinary Bone programs compile to WebAssembly and
+run there.
 
 ## Priorities
 
 1. Working programs over process. A change is done when the behavior works,
    has a test, and the fast suite passes. No receipts, evidence indexes,
    cursors, or sign-off documents.
-2. Until the Bone compiler bootstraps, the interpreter (`src/interpreter.c`)
-   defines the semantics. The Wasm backend must agree with it; the program
-   corpus in `tests/programs/` checks that. After the bootstrap, the
-   specification and the corpus's expected outputs are the reference.
+2. The specification and the expected outputs of the program corpus in
+   `tests/programs/` are the reference.
 3. Prefer deleting code to guarding it. Do not add validators that re-derive
    what a builder just built, test hooks in production code, or tests that pin
    internal counters, allocation counts, or output hashes.
@@ -36,7 +34,7 @@ committing.
 ## Tests
 
 - Language behavior belongs in `tests/programs/`: a small Bone program plus its
-  expected output, run through both the interpreter and the Wasm backend.
+  expected output, built and run as a WebAssembly module.
 - Compiler-internal behavior (diagnostics, a specific pass) belongs in the C
   unit tests under `tests/`.
 - A test that runs a Bone program many times builds it once and reuses the
@@ -56,7 +54,7 @@ committing.
 
 | Path | Contents |
 | --- | --- |
-| `src/`, `include/bone/` | Compiler: lexer, parser, checks, typed IR, interpreter, Wasm backend, CLI |
+| `src/`, `include/bone/` | Compiler: lexer, parser, checks, typed IR, CLI, and the host that runs modules with Wasmtime |
 | `host/` | JavaScript host for built modules (`bone.mjs`) |
 | `tests/` | C unit tests, CLI tests, program corpus |
 | `examples/` | Complete Bone programs |

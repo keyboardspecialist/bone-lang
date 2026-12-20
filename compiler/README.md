@@ -142,10 +142,10 @@ accept the same files and report the same errors.
 
 ```sh
 bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- examples/json/main.bone
-bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- compiler/parser.bone compiler/syntax.bone
-bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- --resolve compiler examples/json
-bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- --types compiler examples/json
-bone run --wasm compiler --dir=source=. --dir=prelude=src --dir=out=build -- --build tests/programs/cli_exit_42
+bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- compiler/parser.bone compiler/syntax.bone
+bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- --resolve compiler examples/json
+bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- --types compiler examples/json
+bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- --build tests/programs/cli_exit_42
 bone run build/tests_programs_cli_exit_42.wasm
 bone test compiler
 ```
@@ -172,8 +172,8 @@ same for two altered copies of the trees: with the first `use` line of each
 file removed, and with the last declaration of each file written twice. On
 907 files and 506 packages, and their altered copies, every result agrees.
 With a Release
-build on macOS x86-64 resolving this package takes 0.33 s in WebAssembly and
-3.4 s in the interpreter; `bone check compiler` takes 0.04 s.
+build on macOS x86-64 resolving this package takes 0.33 s in WebAssembly;
+`bone check compiler` takes 0.04 s.
 
 The resolver reports `BONE-RESOLVE-004` where an expression lies 256
 levels deep, counting levels as the C resolver does: parentheses are not a
@@ -333,9 +333,9 @@ a chain of calls; the search may take exponential time, so both stop it
 after 100000 steps and report that the compiler's limit was reached
 (`BONE-CONTRACT-007`). The
 bookkeeping that only the
-interpreter reads (the use of each local, as copy, move, borrow or update)
+C interpreter read (the use of each local, as copy, move, borrow or update)
 is not ported; the lambdas each lambda on a cycle may be entered on top of
-at run time, which `src/ir_recursion.c` stores in the IR for both back ends,
+at run time, which `src/ir_recursion.c` stores in the IR,
 are computed by `recursion_of` for the IR of stage 1b.
 
 `compiler_checks` compares, on each of the 1055 units of the corpus whose
@@ -509,8 +509,7 @@ build yet; a listed case must be reported unsupported, and one that builds
 fails the run until it is removed. With `--node` (CTest passes it when Node
 is found) the programs of `test` runs are also built with `--build-tests`,
 each test is called under Node (`tests/programs/test_explanation.mjs`), and
-its status and explanation must match what `bone test` reports in the
-interpreter. Of 543 cases, all 543 agree (484 built and run alike, 59
+its status and explanation must match what `bone test` reports. Of 543 cases, all 543 agree (484 built and run alike, 59
 rejected by both) and the list is empty (before stage 4: 367 agreed and 158
 were listed; before stage 3: 196 and 329; before stage 2.5: 74 and 451).
 `programs_js_host_builder`, `lexer_example_builder` and
@@ -613,12 +612,12 @@ first seed was stage 2 above. A Wasm build makes `bone_bootstrap`, a `bone`
 without a compiler module, which runs the seed with `--build compiler` to
 build A; A builds B; `bone_serialize_compiler` writes Wasmtime's
 compilation of B; and `bone` embeds both, compiling B only when the engine
-refuses that compilation. `bone check`, `bone build`, `bone run --wasm` and
-`bone test --wasm` run B on the C host, which no longer runs the C front
+refuses that compilation. `bone check`, `bone build`, `bone run` and
+`bone test` run B on the C host, which no longer runs the C front
 end first (stage 2 of `docs/design/retire-c-front-end.md`): the sources
 from `/`, as `--shown` names them, with the paths of packages resolved by
 the host, the prelude and the output from in-memory roots. B reports the diagnostics (`--check`, or `@@ path errors
-N` from `--build`), the application errors `bone run --wasm` reports for a
+N` from `--build`), the application errors `bone run` reports for a
 program without an entry point (`BONE-RUN-001`) and for an entry point
 that takes a capability the host does not supply (`BONE-RUN-003`) as `@@
 path application 2`, and with `--build-tests` the list of tests (`@@ path
@@ -626,7 +625,7 @@ tests N`: the offset of each test's definition, its file and its label).
 A module names its files by the shown paths with `.` and the components
 `..` cancels left out; `--prefix=P` still names them by P followed by
 their path below the directory the compiler reads, as the seed's
-`--build compiler` does. `bone test --wasm` reports the explanation the
+`--build compiler` does. `bone test` reports the explanation the
 module of tests leaves in `bone_test_explanation`. The C front end's
 check is kept, hidden, as `bone inspect --diagnostics`, from which
 `tests/record_verdicts.py` records its verdicts while C exists. The C back end, Binaryen and `-O` are
@@ -638,9 +637,8 @@ The checks: `bootstrap_fixed_point` (`bone build compiler`, which is B
 building C, and B = C, 5 s) and `bootstrap_seed` (A = seed when the digest
 matches, skipped otherwise) are in the fast suite of a Wasm build. The
 corpus runs with B: `programs_wasm` builds each program once with `bone
-build` and checks every run, `test` runs with `bone test --wasm` included,
-against the interpreter and the expected outputs (544 of 544 cases, 33 s
-with 6 workers). `programs_js_host`, `lexer_example` and `json_example` run
+build` and checks every run, `test` runs with `bone test` included,
+against the expected outputs. `programs_js_host`, `lexer_example` and `json_example` run
 modules B builds. `compiler_front_end` and `compiler_checks` run B, about
 250 units to a run, with the runs in parallel, and compare with the C
 compiler's recorded verdicts; one `--types` run serves both the resolver's
