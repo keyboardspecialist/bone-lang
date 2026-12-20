@@ -691,7 +691,7 @@ A record MUST NOT contain itself, directly or through other records, tuples, dis
 
 == Enums <enums>
 
-An enum is a nominal sum type: a closed list of variants, each with zero or more named payload fields. A variant is constructed as `Shape.circle(radius = 2)` or positionally as `Shape.circle(2)`; a payloadless variant is written `State.active`. Matching an enum must cover every variant (@patterns).
+An enum is a nominal sum type: a closed list of variants, each with zero or more named payload fields. A variant is constructed as `Shape.circle(radius = 2)` or positionally as `Shape.circle(2)`; a payloadless variant is written `State.active`. An enum variant with a payload is not a value: it can only be called. `Shape.circle` without arguments is `BONE-TYPE-020`; wrap the call in a lambda, `function(radius: Int64) -> Shape { Shape.circle(radius) }`. A variant without a payload, `Shape.empty`, is a value of its enum. Decided by the owner on 2026-12-20. Matching an enum must cover every variant (@patterns).
 
 #listing([Records, enums and matching.], ```bone
 module geometry
@@ -1150,7 +1150,7 @@ This is the language's rule for data:
 - *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
 - *Only capabilities are move-only*, together with records, enums and tuples that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again (`BONE-OWNERSHIP-001`); which values may replace a capability a local still holds is stated in @mutation.
-- *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
+- *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), nor is an enum variant with a payload (@enums), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
 #listing([A copy is independent of the original.], ```bone
@@ -4128,7 +4128,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-PARSE-029`], [A list or map literal that mixes elements and `key: value` entries.]),
     ([`BONE-PARSE-030`], [A malformed `for` or quantifier header, among them a range written with `..=`.]),
     ([`BONE-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
-    ([`BONE-TYPE-020`], [A generic function used as a value.]),
+    ([`BONE-TYPE-020`], [A generic function, or an enum variant with a payload, used as a value.]),
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of an overloaded prelude name such as `length` or `get` takes a first argument of the given type.]),
     ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
     ([`BONE-TYPE-036`], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
