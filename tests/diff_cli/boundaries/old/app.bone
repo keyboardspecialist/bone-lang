@@ -1,0 +1,14 @@
+module app
+
+use ui.label
+
+@entry
+public function launch(console: capability Console) -> () effects { console.write<console> } {
+    greet(console)
+    console.write(label(1) + "\n")
+}
+
+@stable("boundaries.greet.v1")
+public function greet(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("hello\n")
+}

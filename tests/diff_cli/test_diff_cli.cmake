@@ -279,3 +279,12 @@ run_bone(parens diff --no-behavior "${FIXTURE_DIR}/parens/old" "${FIXTURE_DIR}/p
 if(NOT parens_output MATCHES "\n  ensures added: result == \\(days == 0\\)\n  ensures removed: \\(result == true\\) == \\(days == 0\\)\n")
     message(FATAL_ERROR "parenthesized clause mismatch: ${parens_result}\n${parens_output}${parens_error}")
 endif()
+
+# Boundaries: the manifest entry with the lines added and removed and what
+# they widen and narrow, a declaration that now holds a capability, a renamed
+# one that holds one, and the summary line. Lines reordered, with a blank line
+# between them, mean the same and report nothing.
+expect_report(boundaries boundaries.txt
+    "${FIXTURE_DIR}/boundaries/old" "${FIXTURE_DIR}/boundaries/new" --no-behavior)
+expect_report(boundaries_reordered identical.txt
+    "${FIXTURE_DIR}/boundaries/old" "${FIXTURE_DIR}/boundaries/reordered" --no-behavior)
