@@ -1,7 +1,53 @@
 module wasm
 
-use ir.Ir
-use wasm_encode.{Code, unreachable_}
+use ir.{DefinitionKind, Ir}
+use wasm_encode.{
+    Code,
+    call,
+    else_,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32_and,
+    i32_const,
+    i32_load8_u,
+    i32_or,
+    i32_store,
+    i32_store8,
+    i32_wrap_i64,
+    i64_add,
+    i64_and,
+    i64_const,
+    i64_div_s,
+    i64_div_u,
+    i64_eq,
+    i64_eqz,
+    i64_extend_i32_u,
+    i64_ge_u,
+    i64_gt_u,
+    i64_le_s,
+    i64_le_u,
+    i64_load,
+    i64_load8_u,
+    i64_lt_s,
+    i64_lt_u,
+    i64_mul,
+    i64_ne,
+    i64_rem_u,
+    i64_shl,
+    i64_shr_u,
+    i64_store,
+    i64_sub,
+    i64_xor,
+    if_,
+    local_get,
+    local_set,
+    memory_copy,
+    return_,
+    select,
+    unreachable_,
+}
 
 // The routines of memory (src/wasm_emit_memory.c: copy, own, walk_push,
 // render_start, render_grow), of building a failure's message at run time
@@ -14,6 +60,1098 @@ use wasm_encode.{Code, unreachable_}
 /// Writes the code of one of the routines this file defines; the number of
 /// Int64 locals it uses after its parameters.
 public function define_collection_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
-    unreachable_(inout c)
+    var locals = 0
+    match wanted {
+        copy => { locals = define_copy(ir, inout e, inout c) }
+        own => { locals = define_own(ir, inout e, inout c) }
+        walk_push => { locals = define_walk_push(ir, inout e, inout c) }
+        render_start => { locals = define_render_start(ir, inout e, inout c) }
+        render_grow => { locals = define_render_grow(ir, inout e, inout c) }
+        render_byte => { locals = define_render_byte(ir, inout e, inout c) }
+        render_text => { locals = define_render_text(ir, inout e, inout c, false) }
+        render_quoted => { locals = define_render_text(ir, inout e, inout c, true) }
+        render_digits => { locals = define_render_digits(ir, inout e, inout c) }
+        render_int => { locals = define_render_int(ir, inout e, inout c) }
+        text_to_int => { locals = define_text_to_int(ir, inout e, inout c) }
+        find => { locals = define_find(ir, inout e, inout c) }
+        utf8_valid => { locals = define_utf8_valid(inout c) }
+        index_failure => { locals = define_out_of_range(ir, inout e, inout c, " is out of range for a list of length ") }
+        bytes_index_failure => { locals = define_out_of_range(ir, inout e, inout c, " is out of range for bytes of length ") }
+        list_slot => { locals = define_list_slot(ir, inout e, inout c) }
+        bytes_at => { locals = define_bytes_at(ir, inout e, inout c) }
+        byte_check => { locals = define_byte_check(ir, inout e, inout c) }
+        list_append => { locals = define_list_append(ir, inout e, inout c) }
+        list_concat => { locals = define_list_concat(ir, inout e, inout c) }
+        text_hash => { locals = define_text_hash(inout c) }
+        _ => unreachable_(inout c)
+    }
+    return locals
+}
+
+// Collections: a list is `[reserved][length][capacity][elements...]`, a map
+// `[index][count][capacity][key, value, ...]`.
+
+/// The slot of a map's index, which in a list is reserved and always 0.
+function collection_index() -> Int64 effects { pure } { return 0 }
+
+/// The slot of a list's or map's capacity.
+function collection_capacity() -> Int64 effects { pure } { return 2 }
+
+/// Pushes slot `slot` of the object in local `object`.
+function load_slot(c: inout Code, object: Int64, slot: Int64) -> () effects { pure } {
+    address_of(inout c, object)
+    i64_load(inout c, 8 * slot)
+}
+
+/// Pushes the i32 address of the first element of the list in local `list`.
+function elements_address(c: inout Code, list: Int64) -> () effects { pure } {
+    local_plus(inout c, list, 8 * collection_header())
+    i32_wrap_i64(inout c)
+}
+
+/// Pushes the address of element `index` (a local) of the list in local
+/// `list`.
+function element_address(c: inout Code, list: Int64, index: Int64) -> () effects { pure } {
+    local_plus(inout c, list, 8 * collection_header())
+    local_get(inout c, index)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+}
+
+/// Copies local `count` elements to the list in local `destination`, from
+/// its element `at` (a local; the first when negative), from the first
+/// element of the list in local `source`.
+function copy_elements(c: inout Code, destination: Int64, at: Int64, source: Int64, count: Int64) -> () effects { pure } {
+    if at < 0 {
+        elements_address(inout c, destination)
+    } else {
+        element_address(inout c, destination, at)
+        i32_wrap_i64(inout c)
+    }
+    elements_address(inout c, source)
+    local_get(inout c, count)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i32_wrap_i64(inout c)
+    memory_copy(inout c)
+}
+
+/// Retains what the object in local `object` refers to, through children:
+/// of a list, the elements from element `first` (a local; the first when
+/// negative) on.
+function retain_children(ir: Ir, e: inout Emitter, c: inout Code, object: Int64, first: Int64) -> () effects { pure } {
+    local_get(inout c, object)
+    i64_const(inout c, 1)
+    if first < 0 { i64_const(inout c, 0) } else { local_get(inout c, first) }
+    call(inout c, routine(ir, inout e, Routine.children))
+}
+
+// Memory.
+
+/// Pushes the i32 that is 1 when the shape kind in local `kind` is a list's
+/// or a map's.
+function is_collection(c: inout Code, kind: Int64) -> () effects { pure } {
+    local_get(inout c, kind)
+    i64_const(inout c, shape_kind_list())
+    i64_eq(inout c)
+    local_get(inout c, kind)
+    i64_const(inout c, shape_kind_map())
+    i64_eq(inout c)
+    i32_or(inout c)
+}
+
+/// (object, shape) -> a copy of one level of the object, with the shape and
+/// a count of one, whose counted slots refer to what the object's do, each
+/// of those retained. A list or map is copied with as much room as it has
+/// elements or entries, and a map without its index; anything else, its
+/// whole block.
+function define_copy(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let object = 0
+    let shape = 1
+    let kind = 2
+    let bytes = 3
+    let copied = 4
+    i64_const(inout c, 0)
+    local_get(inout c, shape)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 0)
+    i64_const(inout c, 255)
+    i64_and(inout c)
+    local_get(inout c, shape)
+    i64_eqz(inout c)
+    select(inout c)
+    local_set(inout c, kind)
+    i64_const(inout c, 8 * collection_header())
+    load_slot(inout c, object, collection_count())
+    i64_const(inout c, 3)
+    i64_const(inout c, 4)
+    local_get(inout c, kind)
+    i64_const(inout c, shape_kind_list())
+    i64_eq(inout c)
+    select(inout c)
+    i64_shl(inout c)
+    i64_add(inout c)
+    block_room(ir, inout e, inout c, object)
+    is_collection(inout c, kind)
+    select(inout c)
+    local_set(inout c, bytes)
+    local_get(inout c, bytes)
+    local_get(inout c, shape)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, copied)
+    address_of(inout c, copied)
+    address_of(inout c, object)
+    address_of(inout c, bytes)
+    memory_copy(inout c)
+    is_collection(inout c, kind)
+    if_(inout c, empty())
+    address_of(inout c, copied)
+    i64_const(inout c, 0)
+    i64_store(inout c, 8 * collection_index())
+    address_of(inout c, copied)
+    load_slot(inout c, copied, collection_count())
+    i64_store(inout c, 8 * collection_capacity())
+    end(inout c)
+    retain_children(ir, inout e, inout c, copied, -1)
+    local_get(inout c, copied)
+    return 3
+}
+
+/// (object, shape) -> the object when its holder holds it alone, else a
+/// copy of it with the shape (see copy), the object released.
+function define_own(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let object = 0
+    let shape = 1
+    let copied = 2
+    is_unique(inout c, object)
+    if_(inout c, empty())
+    local_get(inout c, object)
+    return_(inout c)
+    end(inout c)
+    local_get(inout c, object)
+    local_get(inout c, shape)
+    call(inout c, routine(ir, inout e, Routine.copy))
+    local_set(inout c, copied)
+    local_get(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.release))
+    local_get(inout c, copied)
+    return 1
+}
+
+/// (kind, a, b, c): the frame `[kind][a][b][c]` on top of the walk stack.
+/// The frames are held by one object; when it is full they move to a new
+/// one with room for twice as many, and the old one is freed.
+function define_walk_push(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let top = 4
+    let at = 5
+    let room = 6
+    let grown = 7
+    let walk = walk_global(inout e)
+    let walk_top = walk_top_global(inout e)
+    let walk_room = walk_room_global(inout e)
+    global_get(inout c, walk_top)
+    local_set(inout c, top)
+    local_get(inout c, top)
+    global_get(inout c, walk_room)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, 64)
+    global_get(inout c, walk_room)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    global_get(inout c, walk_room)
+    i64_eqz(inout c)
+    select(inout c)
+    local_set(inout c, room)
+    local_get(inout c, room)
+    i64_const(inout c, 5)
+    i64_shl(inout c)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, grown)
+    address_of(inout c, grown)
+    global_get(inout c, walk)
+    i32_wrap_i64(inout c)
+    local_get(inout c, top)
+    i64_const(inout c, 5)
+    i64_shl(inout c)
+    i32_wrap_i64(inout c)
+    memory_copy(inout c)
+    global_get(inout c, walk)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    global_get(inout c, walk)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    end(inout c)
+    local_get(inout c, grown)
+    global_set(inout c, walk)
+    local_get(inout c, room)
+    global_set(inout c, walk_room)
+    end(inout c)
+    global_get(inout c, walk)
+    local_get(inout c, top)
+    i64_const(inout c, 5)
+    i64_shl(inout c)
+    i64_add(inout c)
+    local_set(inout c, at)
+    for parameter in 0 .. 4 {
+        address_of(inout c, at)
+        local_get(inout c, parameter)
+        i64_store(inout c, 8 * parameter)
+    }
+    local_plus(inout c, top, 1)
+    global_set(inout c, walk_top)
+    return 4
+}
+
+/// (): `bone.render` set to a new empty text on top of the heap, never
+/// freed.
+function define_render_start(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    i64_const(inout c, 16)
+    call(inout c, routine(ir, inout e, Routine.bump))
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    local_set(inout c, text)
+    header_of(inout c, text)
+    i64_const(inout c, sticky())
+    i64_store(inout c, 0)
+    local_get(inout c, text)
+    global_set(inout c, render_global(inout e))
+    address_of(inout c, text)
+    i64_const(inout c, 0)
+    i64_store(inout c, 0)
+    return 1
+}
+
+/// (): `bone.render` moved to a new block with room for twice the bytes it
+/// holds, never freed either; its old block is freed. Rendering a value of
+/// a recursive type allocates as it goes (see walk_push), so the text
+/// cannot simply grow past the top of the heap.
+function define_render_grow(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let bytes = 1
+    let grown = 2
+    let render = render_global(inout e)
+    global_get(inout c, render)
+    local_set(inout c, text)
+    first_word(inout c, text)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    local_set(inout c, bytes)
+    local_get(inout c, bytes)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, grown)
+    header_of(inout c, grown)
+    i32_const(inout c, -1)
+    i32_store(inout c, 0)
+    address_of(inout c, grown)
+    address_of(inout c, text)
+    address_of(inout c, bytes)
+    memory_copy(inout c)
+    local_get(inout c, text)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    local_get(inout c, grown)
+    global_set(inout c, render)
+    return 3
+}
+
+// Rendering a failure's message: the routines append to the text in
+// `bone.render`, whose length is its first slot.
+
+/// Appends the byte `byte`, known now.
+function render_constant(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64) -> () effects { pure } {
+    i64_const(inout c, byte)
+    call(inout c, routine(ir, inout e, Routine.render_byte))
+}
+
+/// (byte): appends one byte, first moving the text to a larger block when
+/// it has filled the one it has.
+function define_render_byte(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let byte = 0
+    let length = 1
+    let render = render_global(inout e)
+    global_get(inout c, render)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 0)
+    local_set(inout c, length)
+    local_plus(inout c, length, 8)
+    // The bytes the text's block holds after its header, as block_room.
+    global_get(inout c, render)
+    i64_const(inout c, 8)
+    i64_sub(inout c)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 0)
+    i64_const(inout c, 24)
+    i64_shl(inout c)
+    i64_const(inout c, 56)
+    i64_shr_u(inout c)
+    call(inout c, routine(ir, inout e, Routine.class_size))
+    i64_const(inout c, 8)
+    i64_sub(inout c)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    call(inout c, routine(ir, inout e, Routine.render_grow))
+    end(inout c)
+    global_get(inout c, render)
+    local_get(inout c, length)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    local_get(inout c, byte)
+    i32_wrap_i64(inout c)
+    i32_store8(inout c, 8)
+    global_get(inout c, render)
+    i32_wrap_i64(inout c)
+    local_plus(inout c, length, 1)
+    i64_store(inout c, 0)
+    return 1
+}
+
+/// Pushes the high (`byte >> 4`) or low (`byte & 15`) four bits of local
+/// `byte`.
+function push_nibble(c: inout Code, byte: Int64, high: Bool) -> () effects { pure } {
+    local_get(inout c, byte)
+    if high {
+        i64_const(inout c, 4)
+        i64_shr_u(inout c)
+    } else {
+        i64_const(inout c, 15)
+        i64_and(inout c)
+    }
+}
+
+/// Pushes the hexadecimal digit, `0` to `9` or `A` to `F`, of the high or
+/// low four bits of local `byte`.
+function push_hex_digit(c: inout Code, byte: Int64, high: Bool) -> () effects { pure } {
+    for addend in [48, 55] {
+        push_nibble(inout c, byte, high)
+        i64_const(inout c, addend)
+        i64_add(inout c)
+    }
+    push_nibble(inout c, byte, high)
+    i64_const(inout c, 10)
+    i64_lt_u(inout c)
+    select(inout c)
+}
+
+/// (text): appends a text's bytes as they are, or (quoted) in double quotes
+/// with `"`, `\`, newline, carriage return and tab escaped, and every other
+/// control character written `\u{h}`.
+function define_render_text(ir: Ir, e: inout Emitter, c: inout Code, quoted: Bool) -> Int64 effects { pure } {
+    let text = 0
+    let index = 1
+    let byte = 2
+    let escaped = 3
+    let render_byte = routine(ir, inout e, Routine.render_byte)
+    // `"`, `\`, newline, carriage return and tab, and the letter written
+    // after a backslash for each.
+    let escaped_bytes = [34, 92, 10, 13, 9]
+    let letters = [34, 92, 110, 114, 116]
+    if quoted { render_constant(ir, inout e, inout c, 34) }
+    loop_while(inout c)
+    local_get(inout c, index)
+    first_word(inout c, text)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, text)
+    local_get(inout c, index)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i32_load8_u(inout c, 8)
+    i64_extend_i32_u(inout c)
+    local_set(inout c, byte)
+    if quoted {
+        // The byte to write after a backslash, or 0 when the byte needs
+        // none: a select for each escape, the last one outermost.
+        for at in 0 .. length(letters) { i64_const(inout c, letters[length(letters) - 1 - at]) }
+        i64_const(inout c, 0)
+        for escape in escaped_bytes {
+            local_get(inout c, byte)
+            i64_const(inout c, escape)
+            i64_eq(inout c)
+            select(inout c)
+        }
+        local_set(inout c, escaped)
+        local_get(inout c, escaped)
+        i64_const(inout c, 0)
+        i64_ne(inout c)
+        if_(inout c, empty())
+        render_constant(ir, inout e, inout c, 92)
+        local_get(inout c, escaped)
+        call(inout c, render_byte)
+        else_(inout c)
+        local_get(inout c, byte)
+        i64_const(inout c, 32)
+        i64_lt_u(inout c)
+        local_get(inout c, byte)
+        i64_const(inout c, 127)
+        i64_eq(inout c)
+        i32_or(inout c)
+        if_(inout c, empty())
+        // `\u{1B}`: one hexadecimal digit below 16, two from 16.
+        for written in [92, 117, 123] { render_constant(ir, inout e, inout c, written) }
+        local_get(inout c, byte)
+        i64_const(inout c, 16)
+        i64_ge_u(inout c)
+        if_(inout c, empty())
+        push_hex_digit(inout c, byte, true)
+        call(inout c, render_byte)
+        end(inout c)
+        push_hex_digit(inout c, byte, false)
+        call(inout c, render_byte)
+        render_constant(ir, inout e, inout c, 125)
+        else_(inout c)
+        local_get(inout c, byte)
+        call(inout c, render_byte)
+        end(inout c)
+        end(inout c)
+    } else {
+        local_get(inout c, byte)
+        call(inout c, render_byte)
+    }
+    increment(inout c, index)
+    next_iteration(inout c)
+    if quoted { render_constant(ir, inout e, inout c, 34) }
+    return if quoted { 3 } else { 2 }
+}
+
+/// (magnitude): appends an unsigned integer in decimal.
+function define_render_digits(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let magnitude = 0
+    local_get(inout c, magnitude)
+    i64_const(inout c, 10)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    local_get(inout c, magnitude)
+    i64_const(inout c, 10)
+    i64_div_u(inout c)
+    call(inout c, routine(ir, inout e, Routine.render_digits))
+    end(inout c)
+    i64_const(inout c, 48)
+    local_get(inout c, magnitude)
+    i64_const(inout c, 10)
+    i64_rem_u(inout c)
+    i64_add(inout c)
+    call(inout c, routine(ir, inout e, Routine.render_byte))
     return 0
+}
+
+/// (value): appends an Int64 in decimal. The magnitude of a negative value
+/// is taken unsigned, which is right for the least Int64 as well.
+function define_render_int(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let value = 0
+    let render_digits = routine(ir, inout e, Routine.render_digits)
+    local_get(inout c, value)
+    i64_const(inout c, 0)
+    i64_lt_s(inout c)
+    if_(inout c, empty())
+    render_constant(ir, inout e, inout c, 45)
+    i64_const(inout c, 0)
+    local_get(inout c, value)
+    i64_sub(inout c)
+    call(inout c, render_digits)
+    else_(inout c)
+    local_get(inout c, value)
+    call(inout c, render_digits)
+    end(inout c)
+    return 0
+}
+
+/// Appends the text, known now.
+function render_static(ir: Ir, e: inout Emitter, c: inout Code, text: Text) -> () effects { pure } {
+    i64_const(inout c, static_text(inout e, text))
+    call(inout c, routine(ir, inout e, Routine.render_text))
+}
+
+/// Appends the Int64 in local `local`.
+function render_local(ir: Ir, e: inout Emitter, c: inout Code, local: Int64) -> () effects { pure } {
+    local_get(inout c, local)
+    call(inout c, routine(ir, inout e, Routine.render_int))
+}
+
+/// Ends the call with a failure with the code, at the span in the two Int64
+/// parameters from `start` on, whose message is the text rendered.
+function fail_rendered(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, start: Int64) -> () effects { pure } {
+    i32_const(inout c, failure)
+    address_of(inout c, start)
+    address_of(inout c, start + 1)
+    global_get(inout c, render_global(inout e))
+    fail_with(ir, inout e, inout c)
+}
+
+// Text and bytes.
+
+/// The prelude's `Option` (`bone_ir_prelude_option`): the address of the
+/// shared enum value `none` and the tag of `some`; none when the prelude
+/// has no such enum.
+function option_shape(ir: Ir, e: inout Emitter) -> Option<(Int64, Int64)> effects { pure } {
+    let count = length(ir.definitions)
+    var found = -1
+    for index in count - ir.prelude_definitions .. count {
+        let definition = ir.definitions[index]
+        if definition.kind != DefinitionKind.test_ && definition.name == "Option" {
+            found = index
+            break
+        }
+    }
+    if found < 0 { return Option.none }
+    let definition = ir.definitions[found]
+    if definition.kind != DefinitionKind.enum_ || length(definition.generics) != 1 { return Option.none }
+    var none_tag = -1
+    var some_tag = -1
+    for tag in 0 .. length(definition.variants) {
+        let variant = ir.variants[definition.variants[tag]]
+        if variant.name == "none" && length(variant.fields) == 0 {
+            none_tag = tag
+        } else if variant.name == "some" && length(variant.fields) == 1 {
+            some_tag = tag
+        }
+    }
+    if none_tag < 0 || some_tag < 0 { return Option.none }
+    return Option.some((static_tag(inout e, none_tag), some_tag))
+}
+
+/// Returns the shared `none` at `address`.
+function return_none(c: inout Code, address: Int64) -> () effects { pure } {
+    i64_const(inout c, address)
+    return_(inout c)
+}
+
+/// (text) -> Option<Int64>: an optional `-`, then one or more decimal
+/// digits and nothing else, naming a value of Int64. The value is
+/// accumulated as a non-positive number, whose range includes the least
+/// Int64.
+function define_text_to_int(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let length = 1
+    let negative = 2
+    let index = 3
+    let value = 4
+    let digit = 5
+    let result = 6
+    let some(option) = option_shape(ir, inout e) else {
+        internal_error(inout e, inout c, "the standard prelude has no Option")
+        return 6
+    }
+    let (none_address, some_tag) = option
+    first_word(inout c, text)
+    local_set(inout c, length)
+    local_get(inout c, length)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_plus(inout c, text, 8)
+    i32_wrap_i64(inout c)
+    i64_load8_u(inout c, 0)
+    i64_const(inout c, 45)
+    i64_eq(inout c)
+    i64_extend_i32_u(inout c)
+    local_set(inout c, negative)
+    end(inout c)
+    local_get(inout c, negative)
+    local_set(inout c, index)
+    local_get(inout c, index)
+    local_get(inout c, length)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    return_none(inout c, none_address)
+    end(inout c)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, length)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    text_byte_at(inout c, text, index)
+    i64_const(inout c, 48)
+    i64_sub(inout c)
+    local_set(inout c, digit)
+    // Unsigned, so a byte below `0` is out of range too.
+    local_get(inout c, digit)
+    i64_const(inout c, 9)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    return_none(inout c, none_address)
+    end(inout c)
+    local_get(inout c, value)
+    i64_const(inout c, least_int64())
+    local_get(inout c, digit)
+    i64_add(inout c)
+    i64_const(inout c, 10)
+    i64_div_s(inout c)
+    i64_lt_s(inout c)
+    if_(inout c, empty())
+    return_none(inout c, none_address)
+    end(inout c)
+    local_get(inout c, value)
+    i64_const(inout c, 10)
+    i64_mul(inout c)
+    local_get(inout c, digit)
+    i64_sub(inout c)
+    local_set(inout c, value)
+    increment(inout c, index)
+    next_iteration(inout c)
+    local_get(inout c, negative)
+    i64_eqz(inout c)
+    local_get(inout c, value)
+    i64_const(inout c, least_int64())
+    i64_eq(inout c)
+    i32_and(inout c)
+    if_(inout c, empty())
+    return_none(inout c, none_address)
+    end(inout c)
+    i64_const(inout c, 16)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, result)
+    address_of(inout c, result)
+    i64_const(inout c, some_tag)
+    i64_store(inout c, 0)
+    address_of(inout c, result)
+    local_get(inout c, value)
+    i64_const(inout c, 0)
+    local_get(inout c, value)
+    i64_sub(inout c)
+    local_get(inout c, negative)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    select(inout c)
+    i64_store(inout c, 8)
+    local_get(inout c, result)
+    return 6
+}
+
+/// Pushes what is_boundary says of the text in local `text` at local
+/// `position`, plus the length of the text in local `needle` when `after`.
+function boundary_at(ir: Ir, e: inout Emitter, c: inout Code, text: Int64, position: Int64, needle: Int64, after: Bool) -> () effects { pure } {
+    local_get(inout c, text)
+    local_get(inout c, position)
+    if after {
+        first_word(inout c, needle)
+        i64_add(inout c)
+    }
+    call(inout c, routine(ir, inout e, Routine.is_boundary))
+}
+
+/// (text, needle, start, boundaries) -> the first position from start on
+/// where the needle's bytes occur, or -1. With `boundaries` nonzero the
+/// position and the end of the occurrence must both be boundaries, as for
+/// text; bytes have no such condition.
+function define_find(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let needle = 1
+    let start = 2
+    let boundaries = 3
+    let last = 4
+    let position = 5
+    first_word(inout c, needle)
+    first_word(inout c, text)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, -1)
+    return_(inout c)
+    end(inout c)
+    first_word(inout c, text)
+    first_word(inout c, needle)
+    i64_sub(inout c)
+    local_set(inout c, last)
+    local_get(inout c, start)
+    local_set(inout c, position)
+    loop_while(inout c)
+    local_get(inout c, position)
+    local_get(inout c, last)
+    i64_le_s(inout c)
+    exit_unless(inout c)
+    i64_const(inout c, 1)
+    boundary_at(ir, inout e, inout c, text, position, needle, false)
+    boundary_at(ir, inout e, inout c, text, position, needle, true)
+    i64_and(inout c)
+    local_get(inout c, boundaries)
+    i64_eqz(inout c)
+    select(inout c)
+    local_get(inout c, text)
+    local_get(inout c, position)
+    local_get(inout c, needle)
+    call(inout c, routine(ir, inout e, Routine.matches_at))
+    i64_and(inout c)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_get(inout c, position)
+    return_(inout c)
+    end(inout c)
+    increment(inout c, position)
+    next_iteration(inout c)
+    i64_const(inout c, -1)
+    return 2
+}
+
+/// Sets local `local` to the Int64 `value`.
+function set_constant(c: inout Code, local: Int64, value: Int64) -> () effects { pure } {
+    i64_const(inout c, value)
+    local_set(inout c, local)
+}
+
+/// Returns 0, an Int64.
+function return_zero(c: inout Code) -> () effects { pure } {
+    i64_const(inout c, 0)
+    return_(inout c)
+}
+
+/// Pushes the i32 that is 1 when local `lead` lies from `low` to `high`.
+function lead_between(c: inout Code, lead: Int64, low: Int64, high: Int64) -> () effects { pure } {
+    local_get(inout c, lead)
+    i64_const(inout c, low)
+    i64_sub(inout c)
+    i64_const(inout c, high - low)
+    i64_le_u(inout c)
+}
+
+/// Sets local `local` to `special` when local `lead` is `lead_byte`, else
+/// to `usual`.
+function set_for_lead(c: inout Code, local: Int64, lead: Int64, lead_byte: Int64, special: Int64, usual: Int64) -> () effects { pure } {
+    i64_const(inout c, special)
+    i64_const(inout c, usual)
+    local_get(inout c, lead)
+    i64_const(inout c, lead_byte)
+    i64_eq(inout c)
+    select(inout c)
+    local_set(inout c, local)
+}
+
+/// (bytes) -> 1 when the bytes are well-formed UTF-8, else 0: shortest
+/// encodings of Unicode scalar values, no surrogates, nothing above
+/// U+10FFFF. Each lead byte gives the number of bytes that follow it and
+/// the range of the first of them, as in the interpreter's utf8_valid().
+function define_utf8_valid(c: inout Code) -> Int64 effects { pure } {
+    let bytes = 0
+    let length = 1
+    let index = 2
+    let lead = 3
+    let follow = 4
+    let low = 5
+    let high = 6
+    let next = 7
+    let byte = 8
+    first_word(inout c, bytes)
+    local_set(inout c, length)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, length)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    text_byte_at(inout c, bytes, index)
+    local_set(inout c, lead)
+    set_constant(inout c, low, 0x80)
+    set_constant(inout c, high, 0xBF)
+    local_get(inout c, lead)
+    i64_const(inout c, 0x80)
+    i64_lt_u(inout c)
+    if_(inout c, empty())
+    set_constant(inout c, follow, 0)
+    else_(inout c)
+    lead_between(inout c, lead, 0xC2, 0xDF)
+    if_(inout c, empty())
+    set_constant(inout c, follow, 1)
+    else_(inout c)
+    lead_between(inout c, lead, 0xE0, 0xEF)
+    if_(inout c, empty())
+    set_constant(inout c, follow, 2)
+    set_for_lead(inout c, low, lead, 0xE0, 0xA0, 0x80)
+    set_for_lead(inout c, high, lead, 0xED, 0x9F, 0xBF)
+    else_(inout c)
+    lead_between(inout c, lead, 0xF0, 0xF4)
+    if_(inout c, empty())
+    set_constant(inout c, follow, 3)
+    set_for_lead(inout c, low, lead, 0xF0, 0x90, 0x80)
+    set_for_lead(inout c, high, lead, 0xF4, 0x8F, 0xBF)
+    else_(inout c)
+    return_zero(inout c)
+    end(inout c)
+    end(inout c)
+    end(inout c)
+    end(inout c)
+    local_get(inout c, follow)
+    local_get(inout c, length)
+    local_get(inout c, index)
+    i64_sub(inout c)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    return_zero(inout c)
+    end(inout c)
+    local_plus(inout c, index, 1)
+    local_set(inout c, next)
+    loop_while(inout c)
+    local_get(inout c, next)
+    local_get(inout c, index)
+    local_get(inout c, follow)
+    i64_add(inout c)
+    i64_le_u(inout c)
+    exit_unless(inout c)
+    text_byte_at(inout c, bytes, next)
+    local_set(inout c, byte)
+    local_get(inout c, byte)
+    local_get(inout c, low)
+    i64_lt_u(inout c)
+    local_get(inout c, high)
+    local_get(inout c, byte)
+    i64_lt_u(inout c)
+    i32_or(inout c)
+    if_(inout c, empty())
+    return_zero(inout c)
+    end(inout c)
+    set_constant(inout c, low, 0x80)
+    set_constant(inout c, high, 0xBF)
+    increment(inout c, next)
+    next_iteration(inout c)
+    local_get(inout c, index)
+    local_get(inout c, follow)
+    i64_add(inout c)
+    i64_const(inout c, 1)
+    i64_add(inout c)
+    local_set(inout c, index)
+    next_iteration(inout c)
+    i64_const(inout c, 1)
+    return 8
+}
+
+/// (text) -> a hash of the text's bytes (FNV-1a), for the index of a map.
+function define_text_hash(c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let length = 1
+    let index = 2
+    let hash = 3
+    first_word(inout c, text)
+    local_set(inout c, length)
+    // The offset basis 0xCBF29CE484222325, as an Int64.
+    set_constant(inout c, hash, -0x340D631B7BDDDCDB)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, length)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, hash)
+    text_byte_at(inout c, text, index)
+    i64_xor(inout c)
+    i64_const(inout c, 0x100000001B3)
+    i64_mul(inout c)
+    local_set(inout c, hash)
+    increment(inout c, index)
+    next_iteration(inout c)
+    local_get(inout c, hash)
+    return 3
+}
+
+/// (index, length, span start, span end): the failure of `list[index]`, or
+/// of `bytes[index]`, with an index that is no position in it. Does not
+/// return.
+function define_out_of_range(ir: Ir, e: inout Emitter, c: inout Code, what: Text) -> Int64 effects { pure } {
+    let index = 0
+    let length = 1
+    let start = 2
+    call(inout c, routine(ir, inout e, Routine.render_start))
+    render_static(ir, inout e, inout c, "index ")
+    render_local(ir, inout e, inout c, index)
+    render_static(ir, inout e, inout c, what)
+    render_local(ir, inout e, inout c, length)
+    fail_rendered(ir, inout e, inout c, code_index_out_of_range(), start)
+    return 0
+}
+
+/// (bytes, index, span start, span end) -> the byte at the index, after
+/// checking that the index is a position in the bytes.
+function define_bytes_at(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let bytes = 0
+    let index = 1
+    let start = 2
+    let finish = 3
+    // Unsigned, so a negative index is out of range as well.
+    local_get(inout c, index)
+    first_word(inout c, bytes)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    local_get(inout c, index)
+    first_word(inout c, bytes)
+    local_get(inout c, start)
+    local_get(inout c, finish)
+    call(inout c, routine(ir, inout e, Routine.bytes_index_failure))
+    end(inout c)
+    text_byte_at(inout c, bytes, index)
+    return 0
+}
+
+/// (value, span start, span end) -> the value, after checking that it is a
+/// byte: an element of a bytes literal.
+function define_byte_check(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let value = 0
+    let start = 1
+    // Unsigned, so a negative value is out of range as well.
+    i64_const(inout c, 255)
+    local_get(inout c, value)
+    i64_lt_u(inout c)
+    if_(inout c, empty())
+    call(inout c, routine(ir, inout e, Routine.render_start))
+    render_local(ir, inout e, inout c, value)
+    render_static(ir, inout e, inout c, " is not a byte (0 to 255)")
+    fail_rendered(ir, inout e, inout c, code_byte_out_of_range(), start)
+    end(inout c)
+    local_get(inout c, value)
+    return 0
+}
+
+// Lists. A list is written in place only through a holder that holds it
+// alone: one whose count is one. See "In-place update" in
+// docs/wasm-backend.md.
+
+/// (list, index, span start, span end) -> the address of the element,
+/// after checking that the index is a position in the list.
+function define_list_slot(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let list = 0
+    let index = 1
+    let start = 2
+    let finish = 3
+    // Unsigned, so a negative index is out of range as well.
+    local_get(inout c, index)
+    load_slot(inout c, list, collection_count())
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    local_get(inout c, index)
+    load_slot(inout c, list, collection_count())
+    local_get(inout c, start)
+    local_get(inout c, finish)
+    call(inout c, routine(ir, inout e, Routine.index_failure))
+    end(inout c)
+    element_address(inout c, list, index)
+    return 0
+}
+
+/// Writes the reserved word, length and capacity of the new list in local
+/// `list`, the last two the values of locals `count` and `capacity`.
+function write_list_header(c: inout Code, list: Int64, count: Int64, capacity: Int64) -> () effects { pure } {
+    address_of(inout c, list)
+    i64_const(inout c, 0)
+    i64_store(inout c, 8 * collection_index())
+    address_of(inout c, list)
+    local_get(inout c, count)
+    i64_store(inout c, 8 * collection_count())
+    address_of(inout c, list)
+    local_get(inout c, capacity)
+    i64_store(inout c, 8 * collection_capacity())
+}
+
+/// (list, more, shape) -> the list with the elements of `more` after its
+/// own, for `list += more`; takes over the reference to `list`, and only
+/// looks at `more`, which may be the list. A list held alone that has room
+/// is extended in place; otherwise the result is a new list of the shape
+/// with as much room again as it holds, so that appending one element at a
+/// time copies each element a bounded number of times.
+function define_list_append(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let list = 0
+    let more = 1
+    let shape = 2
+    let length = 3
+    let added = 4
+    let total = 5
+    let room = 6
+    let result = 7
+    load_slot(inout c, list, collection_count())
+    local_set(inout c, length)
+    load_slot(inout c, more, collection_count())
+    local_set(inout c, added)
+    local_get(inout c, length)
+    local_get(inout c, added)
+    i64_add(inout c)
+    local_set(inout c, total)
+    is_unique(inout c, list)
+    local_get(inout c, total)
+    load_slot(inout c, list, collection_capacity())
+    i64_le_u(inout c)
+    i32_and(inout c)
+    if_(inout c, empty())
+    copy_elements(inout c, list, length, more, added)
+    address_of(inout c, list)
+    local_get(inout c, total)
+    i64_store(inout c, 8 * collection_count())
+    retain_children(ir, inout e, inout c, list, length)
+    local_get(inout c, list)
+    return_(inout c)
+    end(inout c)
+    i64_const(inout c, 4)
+    local_get(inout c, total)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    local_get(inout c, total)
+    i64_const(inout c, 2)
+    i64_lt_u(inout c)
+    select(inout c)
+    local_set(inout c, room)
+    local_plus(inout c, room, collection_header())
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    local_get(inout c, shape)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, result)
+    write_list_header(inout c, result, total, room)
+    copy_elements(inout c, result, -1, list, length)
+    copy_elements(inout c, result, length, more, added)
+    // The new list's own elements move from the old one when nothing else
+    // holds it, else are shared with it.
+    is_unique(inout c, list)
+    if_(inout c, empty())
+    retain_children(ir, inout e, inout c, result, length)
+    local_get(inout c, list)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    else_(inout c)
+    retain_children(ir, inout e, inout c, result, -1)
+    local_get(inout c, list)
+    call(inout c, routine(ir, inout e, Routine.release))
+    end(inout c)
+    local_get(inout c, result)
+    return 5
+}
+
+/// (left, right, shape) -> a new list of the shape holding the elements of
+/// left followed by those of right.
+function define_list_concat(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let left = 0
+    let right = 1
+    let shape = 2
+    let left_length = 3
+    let right_length = 4
+    let result = 5
+    load_slot(inout c, left, collection_count())
+    local_set(inout c, left_length)
+    load_slot(inout c, right, collection_count())
+    local_set(inout c, right_length)
+    i64_const(inout c, collection_header())
+    local_get(inout c, left_length)
+    local_get(inout c, right_length)
+    i64_add(inout c)
+    i64_add(inout c)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    local_get(inout c, shape)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, result)
+    address_of(inout c, result)
+    i64_const(inout c, 0)
+    i64_store(inout c, 8 * collection_index())
+    for slot in [collection_count(), collection_capacity()] {
+        address_of(inout c, result)
+        local_get(inout c, left_length)
+        local_get(inout c, right_length)
+        i64_add(inout c)
+        i64_store(inout c, 8 * slot)
+    }
+    copy_elements(inout c, result, -1, left, left_length)
+    copy_elements(inout c, result, left_length, right, right_length)
+    retain_children(ir, inout e, inout c, result, -1)
+    local_get(inout c, result)
+    return 3
 }

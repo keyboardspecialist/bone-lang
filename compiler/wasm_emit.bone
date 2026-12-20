@@ -60,8 +60,10 @@ public function code_require_fallback_returned() -> Int64 effects { pure } { ret
 public function code_require_violation() -> Int64 effects { pure } { return 18 }
 public function code_ensure_violation() -> Int64 effects { pure } { return 19 }
 public function code_refinement_violation() -> Int64 effects { pure } { return 20 }
+public function code_index_out_of_range() -> Int64 effects { pure } { return 24 }
 public function code_invariant_violation() -> Int64 effects { pure } { return 26 }
 public function code_decreases_violation() -> Int64 effects { pure } { return 27 }
+public function code_byte_out_of_range() -> Int64 effects { pure } { return 28 }
 
 /// Where static data begins in linear memory; the free-list heads of the
 /// allocator, one Int64 per size class, come first.
@@ -295,6 +297,10 @@ public function call_span_global(e: inout Emitter) -> Int64 effects { pure } { r
 public function heap_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.heap", i64()) }
 public function dead_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.dead", i64()) }
 public function freeing_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.freeing", i64()) }
+public function render_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.render", i64()) }
+public function walk_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk", i64()) }
+public function walk_top_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk.top", i64()) }
+public function walk_room_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk.room", i64()) }
 
 /// The global of a cycle a lambda is on: `bone.cycle.N.measured`,
 /// `.measure`, `.lambda` or `.base`.
