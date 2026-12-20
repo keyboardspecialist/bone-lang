@@ -2320,7 +2320,7 @@ capability   := NAME                    a capability of the prelude
 places       := place ("," place)*
 place        := path                    exactly that module
               | path ".*"               that module and every module below it
-              | TEXT                    every file under that directory
+              | TEXT                    every file of the package under that directory
 ```
 
 `NAME` is an identifier and `path` a dotted module path, as in `use`: its first segment may be the name of a dependency the manifest declares, and then the rest of the path is a module path of that dependency (@packages), so `ledger.book::Entry` is the capability `Entry` of the module `book` of the dependency `ledger`, and `ledger.*` is every module of `ledger`. A bare `NAME` is one of the prelude's capabilities (@host). A directory, in double quotes, is relative to the manifest's directory and written as names separated by `/`; it is not absolute, and no name is empty, `.` or `..`, so it lies inside the package. Spaces and tabs may surround every token. A line that does not have this form, such as `confine` with no `to`, an empty list of capabilities or places, or a directory with `..`, is a malformed line: it stops the load, as a malformed `dependency` line does.
@@ -2332,7 +2332,7 @@ place        := path                    exactly that module
 - A capability that no line names may be held anywhere.
 - The module that declares `C` may always hold it; it needs no `confine` line. A `deny` that covers that module, or any of its files, is `BONE-BOUNDARY-005`.
 
-A declaration _lies in_ a module place when its module is that module, or, for `path.*`, that module or one whose path begins with the path and a dot. It lies in a directory place when its file is under that directory. A module whose files are in two directories is matched file by file.
+A declaration _lies in_ a module place when its module is that module, or, for `path.*`, that module or one whose path begins with the path and a dot. It lies in a directory place when its file belongs to the manifest's own package and is under that directory. A module whose files are in two directories is matched file by file.
 
 *Scope.* A manifest's lines govern the declarations of its own package and of every package it depends on, directly or not. Its places name only modules of its own package and of its direct dependencies, so a place never covers a declaration the manifest cannot name, and such a declaration may not hold a capability the manifest confines: `confine Console to app` in the root's manifest keeps `Console` from every dependency. A dependency's lines never govern the packages that depend on it. Where several manifests govern a declaration, every one of them must allow what it holds. The prelude is governed by no manifest, and a single file has no manifest, so no boundaries.
 
@@ -2359,7 +2359,7 @@ A declaration _lies in_ a module place when its module is that module, or, for `
     ([`BONE-BOUNDARY-001`], [A declaration holds a capability that a manifest line does not allow where it lies. At the first place in source order where the declaration holds it, with the manifest line as second location.]),
     ([`BONE-BOUNDARY-002`], [An expression of a capability type stands where an interface is expected, and the interface may be held in a place where the capability may not. At the expression, with the manifest line that does not allow the capability there as second location.]),
     ([`BONE-BOUNDARY-003`], [A manifest line names no capability: a path that names no module, a module that declares no such name, a declaration that is not a capability, or a bare name that is not one of the prelude's capabilities. At the name in the manifest.]),
-    ([`BONE-BOUNDARY-004`], [A place matches no module, or a directory holds no source file, of the packages the manifest governs. At the place in the manifest.]),
+    ([`BONE-BOUNDARY-004`], [A module place matches no module of the packages the manifest names, or a directory place holds no source file of the manifest's package. At the place in the manifest.]),
     ([`BONE-BOUNDARY-005`], [A `deny` line covers the module that declares a capability it names. At the manifest line.]),
   ),
 )
@@ -4188,7 +4188,7 @@ Boundaries (@boundaries, decided by the owner on 2026-12-19) have a family of co
     ([`BONE-BOUNDARY-001`], [A declaration holds a capability that a manifest line does not allow where it lies.]),
     ([`BONE-BOUNDARY-002`], [A capability given as an interface that may be held in a place where the capability may not.]),
     ([`BONE-BOUNDARY-003`], [A manifest line names no capability.]),
-    ([`BONE-BOUNDARY-004`], [A place matches no module, or a directory no source file, of the packages the manifest governs.]),
+    ([`BONE-BOUNDARY-004`], [A module place matches no module of the packages the manifest names, or a directory place no source file of its package.]),
     ([`BONE-BOUNDARY-005`], [A `deny` covers the module that declares the capability.]),
   ),
 )

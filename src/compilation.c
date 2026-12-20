@@ -1,5 +1,6 @@
 #include "bone/compilation.h"
 
+#include "bone/boundary.h"
 #include "bone/contract.h"
 #include "bone/contract_view.h"
 #include "bone/declaration_index.h"
@@ -149,6 +150,9 @@ static BoneCompilationOutcome bone_compilation_run(BoneCompilationSession *sessi
     completed = bone_type_check(
         &package->source, &package->syntax, &session->hir, &session->types,
         diagnostics);
+    outcome = bone_compilation_phase_outcome(session, completed);
+    if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
+    completed = bone_boundary_check(package, &session->hir, &session->types, diagnostics);
     outcome = bone_compilation_phase_outcome(session, completed);
     if (outcome != BONE_COMPILATION_SUCCEEDED) return outcome;
     completed = bone_effect_check(

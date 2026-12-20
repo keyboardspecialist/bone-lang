@@ -72,6 +72,14 @@ typedef struct {
     BoneType expected;
 } BoneFunctionCoercion;
 
+/* A value of a capability given where an interface it implements is
+   expected (@interfaces): the boundary check judges it (@boundaries). */
+typedef struct {
+    BoneExprId expression;
+    BoneDefId interface;
+    BoneDefId capability;
+} BoneInterfaceCoercion;
+
 typedef size_t BoneProvenanceId;
 
 #define BONE_PROVENANCE_NONE SIZE_MAX
@@ -137,6 +145,9 @@ typedef struct {
     BoneFunctionCoercion *function_coercions;
     size_t function_coercion_count;
     size_t function_coercion_capacity;
+    BoneInterfaceCoercion *interface_coercions;
+    size_t interface_coercion_count;
+    size_t interface_coercion_capacity;
     /* Interned normalized finite nonempty sets of lexical capability roots. */
     BoneProvenanceSet *provenances;
     size_t provenance_count;

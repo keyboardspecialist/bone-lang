@@ -290,6 +290,13 @@ void bone_package_free(BonePackage *package) {
         free(unit->dependencies);
         free(unit->directory);
         free(unit->qualifier);
+        free(unit->load_directory);
+        if (unit->has_manifest) {
+            bone_source_free(&unit->manifest.source);
+            free(unit->manifest.path);
+        }
+        free(unit->boundaries);
+        free(unit->boundary_items);
     }
     free(package->packages);
     if (package->has_prelude) {
@@ -943,6 +950,22 @@ static bool bone_package_aggregate(
         bone_package_error(error, error_size, "package source is too large at '%s'", root);
         return false;
     }
+    /* Manifests are not source: their offsets follow the aggregate's, so a
+       diagnostic can be located in one, but their text is not part of it. */
+    size_t manifest_offset = aggregate_length;
+    for (size_t index = 0; index < package->package_count; ++index) {
+        BonePackageFile *manifest = &package->packages[index].manifest;
+        if (!package->packages[index].has_manifest) continue;
+        if (!bone_package_add_size(manifest_offset, 1, &manifest_offset)
+            || !bone_package_add_size(manifest_offset, manifest->source.length,
+                &manifest->aggregate_end)
+            || manifest->aggregate_end >= SIZE_MAX - 1) {
+            bone_package_error(error, error_size, "package source is too large at '%s'", root);
+            return false;
+        }
+        manifest->aggregate_start = manifest_offset;
+        manifest_offset = manifest->aggregate_end;
+    }
     char *text = malloc(aggregate_length + 1);
     if (text == NULL) {
         diagnostics->allocation_failed = true;
@@ -1182,6 +1205,181 @@ static bool bone_manifest_parse_line(const char *line, const char *end, BoneMani
     return bone_manifest_skip_blanks(cursor + 1, end) == end;
 }
 
+static bool bone_manifest_identifier_start(char byte) {
+    return byte == '_' || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
+}
+
+static bool bone_manifest_identifier_part(char byte) {
+    return bone_manifest_identifier_start(byte) || (byte >= '0' && byte <= '9');
+}
+
+/* Skips an identifier at cursor; cursor itself when there is none. */
+static const char *bone_manifest_identifier(const char *cursor, const char *end) {
+    if (cursor == end || !bone_manifest_identifier_start(*cursor)) return cursor;
+    while (cursor < end && bone_manifest_identifier_part(*cursor)) ++cursor;
+    return cursor;
+}
+
+/* Whether the line at cursor begins with the keyword followed by a blank. */
+static bool bone_manifest_keyword(const char *cursor, const char *end, const char *keyword) {
+    size_t length = strlen(keyword);
+    return (size_t)(end - cursor) > length && memcmp(cursor, keyword, length) == 0
+        && (cursor[length] == ' ' || cursor[length] == '\t');
+}
+
+/* Whether a directory of a boundary is names separated by '/', none of them
+   empty, "." or "..". */
+static bool bone_manifest_directory_valid(const char *text, size_t length) {
+    if (length == 0) return false;
+    size_t start = 0;
+    for (size_t index = 0; index <= length; ++index) {
+        if (index < length && text[index] != '/') {
+            if (text[index] == '\0' || text[index] == '\\') return false;
+            continue;
+        }
+        size_t size = index - start;
+        if (size == 0 || (size == 1 && text[start] == '.')
+            || (size == 2 && text[start] == '.' && text[start + 1] == '.')) return false;
+        start = index + 1;
+    }
+    return true;
+}
+
+typedef struct {
+    BoneBoundaryLine line;
+    BoneBoundaryItem items[256];
+    size_t item_count;
+} BoneManifestBoundary;
+
+/*
+ * Parses one item of a boundary line at *cursor: a capability (`Name` or
+ * `a.b::Name`) when capability, else a place (`a.b`, `a.b.*` or `"dir"`).
+ * Offsets are relative to base. False when it is malformed.
+ */
+static bool bone_manifest_boundary_item(
+    const char *base,
+    const char **cursor,
+    const char *end,
+    bool capability,
+    BoneBoundaryItem *item
+) {
+    const char *at = *cursor;
+    *item = (BoneBoundaryItem){0};
+    if (!capability && at < end && *at == '"') {
+        const char *close = memchr(at + 1, '"', (size_t)(end - at - 1));
+        if (close == NULL || !bone_manifest_directory_valid(at + 1, (size_t)(close - at - 1))) {
+            return false;
+        }
+        item->directory = true;
+        item->path = (BoneSpan){(size_t)(at + 1 - base), (size_t)(close - base)};
+        item->span = (BoneSpan){(size_t)(at - base), (size_t)(close + 1 - base)};
+        *cursor = close + 1;
+        return true;
+    }
+    const char *segment_end = bone_manifest_identifier(at, end);
+    if (segment_end == at) return false;
+    const char *path_end = segment_end;
+    const char *cursor_at = segment_end;
+    size_t segments = 1;
+    while (cursor_at < end && *cursor_at == '.') {
+        if (!capability && cursor_at + 1 < end && cursor_at[1] == '*') {
+            item->star = true;
+            cursor_at += 2;
+            break;
+        }
+        const char *next = bone_manifest_identifier(cursor_at + 1, end);
+        if (next == cursor_at + 1) return false;
+        path_end = next;
+        cursor_at = next;
+        ++segments;
+    }
+    if (capability) {
+        if (cursor_at + 1 < end && cursor_at[0] == ':' && cursor_at[1] == ':') {
+            const char *name_end = bone_manifest_identifier(cursor_at + 2, end);
+            if (name_end == cursor_at + 2) return false;
+            item->path = (BoneSpan){(size_t)(at - base), (size_t)(path_end - base)};
+            item->name = (BoneSpan){(size_t)(cursor_at + 2 - base), (size_t)(name_end - base)};
+            cursor_at = name_end;
+        } else {
+            if (segments != 1) return false;
+            item->path = (BoneSpan){(size_t)(at - base), (size_t)(at - base)};
+            item->name = (BoneSpan){(size_t)(at - base), (size_t)(path_end - base)};
+        }
+    } else {
+        item->path = (BoneSpan){(size_t)(at - base), (size_t)(path_end - base)};
+    }
+    item->span = (BoneSpan){(size_t)(at - base), (size_t)(cursor_at - base)};
+    *cursor = cursor_at;
+    return true;
+}
+
+/*
+ * Parses a `confine` or `deny` line from line to end, offsets relative to
+ * base; false when it is malformed. *boundary is set when it is one.
+ */
+static bool bone_manifest_parse_boundary(
+    const char *base,
+    const char *line,
+    const char *end,
+    bool *is_boundary,
+    BoneManifestBoundary *boundary
+) {
+    *is_boundary = false;
+    if (end > line && end[-1] == '\r') --end;
+    const char *cursor = bone_manifest_skip_blanks(line, end);
+    BoneBoundaryKind kind;
+    const char *separator;
+    if (bone_manifest_keyword(cursor, end, "confine")) {
+        kind = BONE_BOUNDARY_CONFINE;
+        separator = "to";
+        cursor += 7;
+    } else if (bone_manifest_keyword(cursor, end, "deny")) {
+        kind = BONE_BOUNDARY_DENY;
+        separator = "in";
+        cursor += 4;
+    } else {
+        return true;
+    }
+    *is_boundary = true;
+    const char *first = bone_manifest_skip_blanks(line, end);
+    const char *last = end;
+    while (last > first && (last[-1] == ' ' || last[-1] == '\t')) --last;
+    boundary->line = (BoneBoundaryLine){
+        .kind = kind,
+        .span = {(size_t)(first - base), (size_t)(last - base)},
+    };
+    boundary->item_count = 0;
+    for (int part = 0; part < 2; ++part) {
+        bool capability = part == 0;
+        size_t count = 0;
+        for (;;) {
+            cursor = bone_manifest_skip_blanks(cursor, end);
+            if (boundary->item_count == sizeof(boundary->items) / sizeof(boundary->items[0])) {
+                return false;
+            }
+            if (!bone_manifest_boundary_item(base, &cursor, end, capability,
+                    &boundary->items[boundary->item_count])) return false;
+            ++boundary->item_count;
+            ++count;
+            cursor = bone_manifest_skip_blanks(cursor, end);
+            if (cursor < end && *cursor == ',') {
+                ++cursor;
+                continue;
+            }
+            break;
+        }
+        if (capability) {
+            boundary->line.capability_count = count;
+            if (!bone_manifest_keyword(cursor, end, separator)) return false;
+            cursor += 2;
+        } else {
+            boundary->line.place_count = count;
+        }
+    }
+    boundary->line.first_place = boundary->line.capability_count;
+    return cursor == end;
+}
+
 /* Reads a whole manifest; NULL with *missing set when there is none. */
 static char *bone_manifest_read(const char *path, size_t *length, bool *missing) {
     *missing = false;
@@ -1195,6 +1393,7 @@ static char *bone_manifest_read(const char *path, size_t *length, bool *missing)
     char *text = malloc(capacity);
     while (text != NULL) {
         used += fread(text + used, 1, capacity - used, stream);
+        /* Room is left for a terminator. */
         if (used < capacity) break;
         char *grown = capacity > SIZE_MAX / 2 ? NULL : realloc(text, capacity * 2);
         if (grown == NULL) {
@@ -1247,20 +1446,58 @@ static bool bone_package_load_manifest(
     }
     bool complete = true;
     size_t number = 0;
+    BoneManifestBoundary *boundary = malloc(sizeof(*boundary));
+    if (boundary == NULL) {
+        loader->allocation_failed = true;
+        bone_package_error(loader->error, loader->error_size,
+            "out of memory while loading '%s'", manifest);
+        complete = false;
+    }
     for (const char *line = text; complete && line < text + length; ) {
         const char *end = memchr(line, '\n', (size_t)(text + length - line));
         if (end == NULL) end = text + length;
         ++number;
-        BoneManifestLine parsed;
-        if (!bone_manifest_parse_line(line, end, &parsed)) {
+        bool is_boundary = false;
+        BoneManifestLine parsed = {0};
+        bool well_formed = memchr(line, '\0', (size_t)(end - line)) == NULL
+            && bone_manifest_parse_boundary(text, line, end, &is_boundary, boundary)
+            && (is_boundary || bone_manifest_parse_line(line, end, &parsed));
+        if (!well_formed) {
             if (loader->error != NULL && loader->error_size != 0) {
                 snprintf(loader->error, loader->error_size,
-                    "%s:%zu: expected 'dependency NAME = \"PATH\"'", manifest, number);
+                    "%s:%zu: expected 'dependency NAME = \"PATH\"', "
+                    "'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'",
+                    manifest, number);
             }
             complete = false;
             break;
         }
         line = end + 1;
+        if (is_boundary) {
+            BonePackageUnit *owner = &loader->package->packages[unit];
+            BoneBoundaryLine *lines = realloc(owner->boundaries,
+                (owner->boundary_count + 1) * sizeof(*lines));
+            if (lines != NULL) owner->boundaries = lines;
+            BoneBoundaryItem *items = lines == NULL ? NULL : realloc(owner->boundary_items,
+                (owner->boundary_item_count + boundary->item_count) * sizeof(*items));
+            if (items == NULL) {
+                loader->allocation_failed = true;
+                bone_package_error(loader->error, loader->error_size,
+                    "out of memory while loading '%s'", manifest);
+                complete = false;
+                break;
+            }
+            owner->boundary_items = items;
+            BoneBoundaryLine added = boundary->line;
+            added.line = number;
+            added.first_capability = owner->boundary_item_count;
+            added.first_place = owner->boundary_item_count + added.capability_count;
+            memcpy(items + owner->boundary_item_count, boundary->items,
+                boundary->item_count * sizeof(*items));
+            owner->boundary_item_count += boundary->item_count;
+            owner->boundaries[owner->boundary_count++] = added;
+            continue;
+        }
         if (parsed.name == NULL) continue;
         char *name = malloc(parsed.name_length + 1);
         char *relative = malloc(parsed.path_length + 1);
@@ -1314,6 +1551,23 @@ static bool bone_package_load_manifest(
         free(name);
         free(relative);
         free(target);
+    }
+    free(boundary);
+    BonePackageUnit *owner = &loader->package->packages[unit];
+    if (complete) {
+        text[length] = '\0';
+        owner->manifest.path = manifest;
+        owner->manifest.package = unit;
+        if (!bone_source_from_text(&owner->manifest.source, manifest, text)) {
+            owner->manifest.path = NULL;
+            loader->allocation_failed = true;
+            bone_package_error(loader->error, loader->error_size,
+                "out of memory while loading '%s'", manifest);
+            complete = false;
+        } else {
+            owner->has_manifest = true;
+            manifest = NULL;
+        }
     }
     free(text);
     free(manifest);
@@ -1413,7 +1667,17 @@ static size_t bone_package_add_unit(
     }
     package->packages = grown;
     size_t unit = package->package_count++;
-    package->packages[unit] = (BonePackageUnit){.directory = canonical, .loading = true};
+    package->packages[unit] = (BonePackageUnit){
+        .directory = canonical,
+        .loading = true,
+        .load_directory = bone_package_copy_string(directory),
+    };
+    if (package->packages[unit].load_directory == NULL) {
+        loader->allocation_failed = true;
+        bone_package_error(loader->error, loader->error_size,
+            "out of memory while loading '%s'", directory);
+        return SIZE_MAX;
+    }
     if (unit != 0) {
         package->packages[unit].qualifier
             = bone_package_relative_path(package->packages[0].directory, canonical);
@@ -1635,6 +1899,12 @@ const BonePackageFile *bone_package_file_at(const BonePackage *package, size_t a
         && aggregate_offset <= package->prelude.aggregate_end) {
         return &package->prelude;
     }
+    for (size_t index = 0; index < package->package_count; ++index) {
+        const BonePackageUnit *unit = &package->packages[index];
+        if (unit->has_manifest && aggregate_offset >= unit->manifest.aggregate_start
+            && aggregate_offset <= unit->manifest.aggregate_end
+            && unit->manifest.aggregate_start != 0) return &unit->manifest;
+    }
     return NULL;
 }
 
@@ -1673,6 +1943,14 @@ void bone_package_diagnostics_render_human(
             diagnostic->code,
             diagnostic->message
         );
+        const BonePackageFile *second = diagnostic->has_secondary
+            ? bone_package_file_at(package, diagnostic->secondary.start) : NULL;
+        if (second != NULL) {
+            BonePosition at = bone_source_position(&second->source,
+                bone_package_local_span(second, diagnostic->secondary).start);
+            fprintf(stream, "%s:%zu:%zu: note: the line this breaks\n",
+                second->source.path, at.line, at.column);
+        }
     }
 }
 
@@ -1762,12 +2040,26 @@ void bone_package_diagnostics_render_json(
         fprintf(
             stream,
             ",\"start\":{\"line\":%zu,\"column\":%zu},"
-            "\"end\":{\"line\":%zu,\"column\":%zu},\"role\":\"primary\"}]}",
+            "\"end\":{\"line\":%zu,\"column\":%zu},\"role\":\"primary\"}",
             start.line,
             start.column,
             end.line,
             end.column
         );
+        const BonePackageFile *second = diagnostic->has_secondary
+            ? bone_package_file_at(package, diagnostic->secondary.start) : NULL;
+        if (second != NULL) {
+            BoneSpan local = bone_package_local_span(second, diagnostic->secondary);
+            BonePosition second_start = bone_source_position(&second->source, local.start);
+            BonePosition second_end = bone_source_position(&second->source, local.end);
+            fputs(",{\"file\":", stream);
+            bone_package_json_string(stream, second->source.path);
+            fprintf(stream,
+                ",\"start\":{\"line\":%zu,\"column\":%zu},"
+                "\"end\":{\"line\":%zu,\"column\":%zu},\"role\":\"secondary\"}",
+                second_start.line, second_start.column, second_end.line, second_end.column);
+        }
+        fputs("]}", stream);
     }
     fputs("]\n", stream);
 }

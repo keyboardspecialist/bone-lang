@@ -89,6 +89,7 @@ endfunction()
 
 set(BONE_COMPILER_SOURCES
     src/behavior.c
+    src/boundary.c
     src/compilation.c
     src/entry_arguments.c
     src/contract.c

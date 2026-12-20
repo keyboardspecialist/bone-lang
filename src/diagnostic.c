@@ -59,6 +59,12 @@ bool bone_diagnostics_add(
     return true;
 }
 
+void bone_diagnostics_set_secondary(BoneDiagnostics *diagnostics, BoneSpan span) {
+    if (diagnostics->count == 0) return;
+    diagnostics->items[diagnostics->count - 1].has_secondary = true;
+    diagnostics->items[diagnostics->count - 1].secondary = span;
+}
+
 bool bone_diagnostics_has_errors(const BoneDiagnostics *diagnostics) {
     if (diagnostics->allocation_failed) {
         return true;

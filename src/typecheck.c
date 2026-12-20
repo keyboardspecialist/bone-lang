@@ -360,6 +360,7 @@ void bone_type_table_free(BoneTypeTable *table) {
     }
     free(table->function_types);
     free(table->function_coercions);
+    free(table->interface_coercions);
     free(table->provenances);
     free(table->provenance_roots);
     free(table->call_instantiations);
@@ -1998,6 +1999,38 @@ static bool bone_type_capability_is_interface(
     return true;
 }
 
+/* Notes that the capability's value at expression is given as the
+   interface, once per expression. */
+static void bone_type_record_interface_coercion(
+    BoneTypeChecker *checker,
+    BoneExprId expression,
+    BoneDefId interface,
+    BoneDefId capability
+) {
+    BoneTypeTable *types = checker->types;
+    for (size_t index = types->interface_coercion_count; index > 0; --index) {
+        if (types->interface_coercions[index - 1].expression == expression) return;
+    }
+    if (types->interface_coercion_count == types->interface_coercion_capacity) {
+        size_t capacity = types->interface_coercion_capacity == 0
+            ? 8 : types->interface_coercion_capacity * 2;
+        BoneInterfaceCoercion *grown = capacity > SIZE_MAX / sizeof(*grown)
+            || !bone_resource_charge_arena(capacity - types->interface_coercion_capacity)
+            ? NULL : realloc(types->interface_coercions, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            checker->allocation_failed = true;
+            return;
+        }
+        types->interface_coercions = grown;
+        types->interface_coercion_capacity = capacity;
+    }
+    types->interface_coercions[types->interface_coercion_count++] = (BoneInterfaceCoercion){
+        .expression = expression,
+        .interface = interface,
+        .capability = capability,
+    };
+}
+
 static bool bone_type_assignable(
     BoneTypeChecker *checker,
     BoneType expected,
@@ -2010,6 +2043,8 @@ static bool bone_type_assignable(
         && expected.definition != BONE_AST_NONE
         && bone_type_capability_interface(checker, actual.definition)
             == expected.definition) {
+        if (expression != BONE_AST_NONE) bone_type_record_interface_coercion(
+            checker, expression, expected.definition, actual.definition);
         return true;
     }
     if (expected.kind != BONE_TYPE_FUNCTION_SIGNATURE) return bone_type_equal(expected, actual);
