@@ -1,0 +1,32 @@
+module programs.syntax_patterns.accepted
+
+// test_recursive_pattern_syntax: nested variant, tuple, record and binding patterns with a guard
+function select(value: Int64, ready: Bool) -> Int64 { return match value { some((left, Pair { first, second = some(inner) }, _)) if ready && left == inner => left, Pair { first = _, second } => second, true => 1, bare => bare } }
+
+// test_destructuring_syntax: let with tuple, record and variant patterns, and let ... else
+function f(p: (Int64, Int64), q: Point, o: Wrapped) -> () {
+    let (a, b) = p
+    let Point { x, y = _ } = q
+    let wrapped(v): Wrapped = o
+    let c = a
+    let some(d) = o else { return () }
+}
+
+// loop and quantifier headers take tuple and variant patterns
+function f(m: Map<Text, (Int64, Int64)>) -> Bool {
+    for (k, (a, _)) in m { }
+    return all some(x) in [Option.some(1)] { x > 0 }
+}
+
+// test_alternative_syntax: alternatives across lines, nested, and a range with signed bounds
+function f(p: (Int64, Int64)) -> () {
+    let (a, 0) | (0, a)
+        | (a, _) = p
+    let (b, some(1 | 2)) = q
+    let (-5 .. -1, c) = r
+}
+
+// `||` between tests, `|` inside a test's pattern
+function f(c: Color, d: Color) -> Bool {
+    return c is red || d is green | blue
+}

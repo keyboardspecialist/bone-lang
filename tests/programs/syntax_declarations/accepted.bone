@@ -1,0 +1,68 @@
+module programs.syntax_declarations.accepted
+
+// test_valid_declarations: imports, @stable, records, enums, capabilities and clauses
+use core.Text
+@stable("demo.User.v1")
+public record User { name: Text, }
+enum GreetError { invalid(field: Text), }
+capability Clock {
+    function now() -> Int64
+    effects { clock.read<Self> }
+}
+public function greet(user: User, clock: capability Clock) -> Text
+effects { clock.read<clock>, fails<GreetError> }
+requires { true }
+ensures { true } {
+    return user.name
+}
+
+// test_root_capability_member_body: a root capability's member may have a body
+capability Clock { function now() -> Int64 { return 1 } }
+
+// test_derived_capability_syntax: a derived capability and its member bodies
+capability FileSystem {
+    function read(path: Text) -> Text effects { filesystem.read<Self> }
+}
+capability ReadFileSystem from source: capability FileSystem {
+    function read(path: Text) -> Text effects { filesystem.read<Self> } {
+        return source.read(path)
+    }
+}
+
+// test_function_types: function types with effect rows, nested
+record Holder {
+    callback: function(Int64, Bool,) -> Text effects {
+        clock.read
+        network.call<Primary>
+    },
+}
+function keep(
+    callback: function(
+        function() -> Int64 effects { pure },
+    ) -> Text effects { memory.allocate },
+) -> function(
+    function() -> Int64 effects { pure },
+) -> Text effects { memory.allocate } { return callback }
+
+// test_trait_and_implementation_syntax: a trait, an implementation and a bounded type parameter
+trait Show { function show(self: Self) -> Text effects { pure } }
+implementation Show for Int64 {
+ function show(self: Self) -> Text effects { pure } { return "ok" }
+}
+function bounded<T: Show>(value: T) -> Text effects { pure } { return value.show() }
+
+// test_type_declaration_syntax: distinct and refined type declarations
+public type UserId = distinct Int64
+type NonEmpty<T> = refined List<T> where value.size > 0
+
+// test_refined_fails_syntax: a refinement with and without `fails`
+enum MoneyError { negative(amount: Int64) }
+type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)
+type Plain = refined Int64 where self >= 0
+
+// test_intrinsic_annotation_placement: @intrinsic on a function without a body
+@intrinsic("text.length")
+function length(text: Text) -> Int64 effects { pure }
+
+// test_callable_access_syntax: borrow and inout parameters, also in a function type
+function access_values(left: borrow Text, right: inout Text, callback: function(borrow Text, inout Text) -> () effects { pure }) -> () effects { pure } { () }

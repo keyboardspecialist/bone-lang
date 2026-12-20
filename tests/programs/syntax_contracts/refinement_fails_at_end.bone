@@ -1,0 +1,4 @@
+module programs.syntax_contracts.refinement_fails_at_end
+
+// test_failure_effect_diagnostics: a refinement's `fails` needs its error
+type P = refined Int64 where true fails

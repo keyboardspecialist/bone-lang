@@ -1,0 +1,68 @@
+module programs.syntax_expressions.rejected
+
+// test_expression_recovery: an operator without its right operand
+function broken() -> Int64 { return 1 + }
+
+// test_expression_depth_limit: 300 nested `if` expressions exceed the limit
+function deep(value: Bool) -> Int64 { return if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else if value { 1 } else 1 }
+
+// test_malformed_expression_delimiters: a call left open
+function broken() -> Int64 { return call(1, }
+
+// test_binding_tests: a binding test under `!`
+function f(a: Option<Int64>) -> Bool { return !(a is some(x)) }
+
+// a binding test under `||`
+function f(a: Option<Int64>) -> Bool {
+    return a is some(x) && x > 0 || a is none
+}
+
+// a binding test under `+`
+function f(a: Option<Int64>) -> Int64 { return (a is some(x)) + 1 }
+
+// test_malformed_handle_expressions: the removed `handle ... with` does not parse
+capability Clock { function read() -> Int64 effects { clock.read<Self> } }
+capability Fixed { function read() -> Int64 effects { pure } { return 1 } }
+function bad(clock: capability Clock, fixed: capability Fixed) -> Int64 {
+    return handle clock.read<clock> with fixed { clock.read() }
+}
+
+// the removed `handle ... with` does not parse
+function bad(a: Int64) -> Int64 { return handle clock.read with a { 1 } }
+
+// the removed `handle ... with` does not parse
+function bad(a: Int64) -> Int64 { return handle clock.read<a> a { 1 } }
+
+// the removed `handle ... with` does not parse
+function bad(a: Int64) -> Int64 { return handle clock.read<a> with a 1 }
+
+// test_tuple_syntax: singletons, names, more than 16 elements, `.00`, a wrong delimiter
+function expression_singleton() -> () { let bad = (1,) }
+function type_singleton(value: (Int64,)) -> () {}
+function named(value: (left: Int64, Bool)) -> () { let bad = (left = 1, 2) }
+function too_many() -> () { let bad = (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17) }
+function too_many_types(value: (Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64,Int64)) -> () {}
+function leading_zero(value: (Int64, Int64)) -> Int64 { return value.00 }
+function delimiter() -> () { let bad = (1, 2] }
+function recovered() -> () { let good = (1, 2,) }
+
+// test_collection_literal_syntax: a list element after a map entry
+function f() -> () { let bad = [1, 2: 3] }
+
+// a map entry after a list element
+function f() -> () { let bad = [1: 2, 3] }
+
+// test_newline_before_paren_and_brace: inside brackets too; the error is at `(1)`
+function f(g: Int64) -> Int64 {
+    return f(g
+    (1))
+}
+
+// in a pattern, a `(` on the next line does not continue a variant; the error is at `(x)`
+function f(o: Option<Int64>) -> Int64 {
+    return match o {
+        some
+        (x) => x
+        _ => 0
+    }
+}

@@ -1,0 +1,27 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "fmt",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "refinement_fails_at_end",
+      "command": "check",
+      "program": "refinement_fails_at_end.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "syntax_contracts/refinement_fails_at_end.bone:5:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found end of file\n"
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

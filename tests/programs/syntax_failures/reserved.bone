@@ -1,0 +1,81 @@
+module programs.syntax_failures.reserved
+
+// test_failure_effect_diagnostics: `fail` is reserved: function name
+function fail() -> Int64 { return 1 }
+
+// `fail` is reserved: parameter name
+function f(fail: Int64) -> Int64 { return 1 }
+
+// `fail` is reserved: field name
+record R { fail: Int64 }
+
+// `fail` is reserved: local name
+function f() -> Int64 { let fail = 1
+return 1 }
+
+// `fail` is reserved: field access
+function f(x: Int64) -> Int64 { return x.fail }
+
+// `try` is reserved: function name
+function try() -> Int64 { return 1 }
+
+// `try` is reserved: parameter name
+function f(try: Int64) -> Int64 { return 1 }
+
+// `try` is reserved: field name
+record R { try: Int64 }
+
+// `try` is reserved: local name
+function f() -> Int64 { let try = 1
+return 1 }
+
+// `try` is reserved: field access
+function f(x: Int64) -> Int64 { return x.try }
+
+// `recover` is reserved: function name
+function recover() -> Int64 { return 1 }
+
+// `recover` is reserved: parameter name
+function f(recover: Int64) -> Int64 { return 1 }
+
+// `recover` is reserved: field name
+record R { recover: Int64 }
+
+// `recover` is reserved: local name
+function f() -> Int64 { let recover = 1
+return 1 }
+
+// `recover` is reserved: field access
+function f(x: Int64) -> Int64 { return x.recover }
+
+// `fails` is reserved: function name
+function fails() -> Int64 { return 1 }
+
+// `fails` is reserved: parameter name
+function f(fails: Int64) -> Int64 { return 1 }
+
+// `fails` is reserved: field name
+record R { fails: Int64 }
+
+// `fails` is reserved: local name
+function f() -> Int64 { let fails = 1
+return 1 }
+
+// `fails` is reserved: field access
+function f(x: Int64) -> Int64 { return x.fails }
+
+// `when` is reserved: function name
+function when() -> Int64 { return 1 }
+
+// `when` is reserved: parameter name
+function f(when: Int64) -> Int64 { return 1 }
+
+// `when` is reserved: field name
+record R { when: Int64 }
+
+// `when` is reserved: local name
+function f() -> Int64 { let when = 1
+return 1 }
+
+// `when` is reserved: field access
+function f(x: Int64) -> Int64 { return x.when }

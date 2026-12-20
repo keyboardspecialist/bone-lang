@@ -1,0 +1,42 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "carriage_return",
+      "command": "check",
+      "program": "carriage_return.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lexer_rejected/carriage_return.bone:2:1: error[BONE-PARSE-003]: expected a declaration; found }\n"
+    },
+    {
+      "name": "characters",
+      "command": "check",
+      "program": "characters.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "comment",
+      "command": "check",
+      "program": "comment.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lexer_rejected/comment.bone:4:1: error[BONE-LEX-003]: unterminated block comment\n"
+    },
+    {
+      "name": "hexadecimal",
+      "command": "check",
+      "program": "hexadecimal.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "raw_unterminated",
+      "command": "check",
+      "program": "raw_unterminated.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

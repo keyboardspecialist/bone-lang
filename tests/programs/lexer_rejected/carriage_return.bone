@@ -1,0 +1,1 @@
+module programs.lexer_rejected.carriage_return}// test_carriage_return_positions: a lone carriage return ends a line, so the error above is at 2:1record Value {}

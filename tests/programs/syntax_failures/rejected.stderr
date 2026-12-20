@@ -1,0 +1,21 @@
+syntax_failures/rejected.bone:4:55: error[BONE-PARSE-001]: expected '=>' after match pattern; found :
+syntax_failures/rejected.bone:8:13: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+syntax_failures/rejected.bone:9:32: error[BONE-PARSE-027]: a recover block needs at least one arm; found }
+syntax_failures/rejected.bone:10:13: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+syntax_failures/rejected.bone:17:68: error[BONE-PARSE-011]: expected an expression; found }
+syntax_failures/rejected.bone:21:16: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+syntax_failures/rejected.bone:21:36: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+syntax_failures/rejected.bone:25:9: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+syntax_failures/rejected.bone:25:32: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+syntax_failures/rejected.bone:29:26: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
+syntax_failures/rejected.bone:33:16: error[BONE-PARSE-011]: expected an expression; found }
+syntax_failures/rejected.bone:37:19: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }
+syntax_failures/rejected.bone:42:13: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }
+syntax_failures/rejected.bone:46:15: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found identifier
+syntax_failures/rejected.bone:49:39: error[BONE-PARSE-001]: expected '<' and an error type after 'fails'; found }
+syntax_failures/rejected.bone:52:39: error[BONE-PARSE-001]: expected a type name; found >
+syntax_failures/rejected.bone:55:30: error[BONE-PARSE-011]: expected an expression; found }
+syntax_failures/rejected.bone:58:40: error[BONE-PARSE-011]: expected an expression; found }
+syntax_failures/rejected.bone:59:46: error[BONE-PARSE-001]: expected 'else' after require condition; found {
+syntax_failures/rejected.bone:60:56: error[BONE-PARSE-001]: expected a block; found panic
+syntax_failures/rejected.bone:61:47: error[BONE-PARSE-011]: expected an expression; found panic

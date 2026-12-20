@@ -1,0 +1,19 @@
+module programs.lexer_rejected.hexadecimal
+
+// test_failure_effect_diagnostics: a malformed hexadecimal literal is one token and one error
+function f() -> Int64 { return 0x }
+
+// a malformed hexadecimal literal is one token and one error
+function f() -> Int64 { return 0xg }
+
+// a malformed hexadecimal literal is one token and one error
+function f() -> Int64 { return 0x_1 }
+
+// a malformed hexadecimal literal is one token and one error
+function f() -> Int64 { return 0x1_ }
+
+// a malformed hexadecimal literal is one token and one error
+function f() -> Int64 { return 0x1__2 }
+
+// a malformed hexadecimal literal is one token and one error
+function f() -> Int64 { return 0x12z }
