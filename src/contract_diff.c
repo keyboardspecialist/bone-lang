@@ -581,6 +581,9 @@ typedef struct {
     size_t authority_declarations;
     size_t authority_added;
     size_t authority_removed;
+    size_t holds_added;
+    size_t holds_removed;
+    const BoneContractDiffOptions *options;
     size_t contracts_compatible;
     size_t contracts_breaking;
     size_t contracts_unknown;
@@ -971,6 +974,70 @@ static void bone_diff_source_added(BoneDiffReport *report, const BoneIndexDeclar
     free(lines);
 }
 
+/* The names held by the declaration with identity id, as a range of held. */
+static void bone_diff_held_range(const BoneHeldName *held, size_t count,
+    const BoneIndexDeclaration *declaration, size_t *first, size_t *end) {
+    *first = 0;
+    *end = 0;
+    if (held == NULL || !declaration->has_id) return;
+    size_t index = 0;
+    while (index < count && (held[index].id.high != declaration->id.high
+        || held[index].id.low != declaration->id.low)) ++index;
+    *first = index;
+    while (index < count && held[index].id.high == declaration->id.high
+        && held[index].id.low == declaration->id.low) ++index;
+    *end = index;
+}
+
+static bool bone_diff_held_has(const BoneHeldName *held, size_t first, size_t end, const char *name) {
+    for (size_t index = first; index < end; ++index) {
+        if (strcmp(held[index].name, name) == 0) return true;
+    }
+    return false;
+}
+
+/* The holds facets: what the declaration holds only now and only before,
+   and for one that moved, all it holds. The number of lines of the first two. */
+static size_t bone_diff_holds(
+    BoneDiffReport *report,
+    const BoneIndexDeclaration *old_declaration,
+    const BoneIndexDeclaration *new_declaration,
+    bool moved
+) {
+    const BoneContractDiffOptions *options = report->options;
+    if (options == NULL) return 0;
+    size_t was_first, was_end, now_first, now_end;
+    bone_diff_held_range(options->old_held, options->old_held_count, old_declaration,
+        &was_first, &was_end);
+    bone_diff_held_range(options->new_held, options->new_held_count, new_declaration,
+        &now_first, &now_end);
+    size_t added = 0;
+    size_t removed = 0;
+    for (size_t index = now_first; index < now_end; ++index) {
+        if (bone_diff_held_has(options->old_held, was_first, was_end, options->new_held[index].name)) continue;
+        bone_diff_line(report->out, "holds added:", options->new_held[index].name);
+        ++added;
+    }
+    for (size_t index = was_first; index < was_end; ++index) {
+        if (bone_diff_held_has(options->new_held, now_first, now_end, options->old_held[index].name)) continue;
+        bone_diff_line(report->out, "holds removed:", options->old_held[index].name);
+        ++removed;
+    }
+    if (moved && now_end > now_first) {
+        BoneText all = {0};
+        for (size_t index = now_first; index < now_end; ++index) {
+            if (index != now_first) bone_text_append_string(&all, ", ");
+            bone_text_append_string(&all, options->new_held[index].name);
+        }
+        if (bone_text_finish(&all)) bone_diff_line(report->out, "holds:", all.text);
+        else report->failed = true;
+        bone_text_free(&all);
+    }
+    report->holds_added += added;
+    report->holds_removed += removed;
+    return added + removed;
+}
+
 static void bone_diff_changed(
     BoneDiffReport *report,
     const BoneIndexDeclaration *old_declaration,
@@ -1055,7 +1122,10 @@ static void bone_diff_changed(
         = bone_diff_set_lines(out, "authority added:", &now->authority, &was->authority);
     size_t authority_removed
         = bone_diff_set_lines(out, "authority removed:", &was->authority, &now->authority);
-    if (authority_added + authority_removed != 0) {
+    bool moved = strcmp(old_declaration->module, new_declaration->module) != 0
+        || strcmp(old_declaration->name, new_declaration->name) != 0;
+    size_t holds_changed = bone_diff_holds(report, old_declaration, new_declaration, moved);
+    if (authority_added + authority_removed + holds_changed != 0) {
         ++report->authority_declarations;
         report->authority_added += authority_added;
         report->authority_removed += authority_removed;
@@ -1446,7 +1516,20 @@ static void bone_diff_pair(BoneDiffReport *report, const BoneDiffPair *pair) {
         && old_declaration->kind == new_declaration->kind
         && strcmp(old_declaration->module, new_declaration->module) == 0
         && strcmp(old_declaration->name, new_declaration->name) == 0) {
-        /* Its text is the same; what it calls may not be. */
+        /* Its text is the same; what it calls, and so what it holds, may
+           not be. */
+        BoneText entry = {0};
+        report->out = &entry;
+        if (bone_diff_holds(report, old_declaration, new_declaration, false) != 0) {
+            ++report->authority_declarations;
+            report->out = out;
+            bone_diff_entry_header(out, "changed", new_declaration, NULL);
+            if (bone_text_finish(&entry)) bone_text_append(out, entry.text, entry.length);
+            ++report->entries;
+        }
+        report->out = out;
+        if (entry.failed) report->failed = true;
+        bone_text_free(&entry);
         (void)bone_diff_behavior(report, old_declaration, new_declaration, false, true);
         return;
     }
@@ -1522,12 +1605,21 @@ static void bone_diff_summary(BoneDiffReport *report) {
     }
     if (report->authority_declarations != 0) {
         bone_text_appendf(out,
-            "  authority: changed in %zu %s (%zu capability %s added, %zu removed)\n",
+            "  authority: changed in %zu %s (%zu capability %s added, %zu removed",
             report->authority_declarations,
             bone_diff_plural(report->authority_declarations, "declaration", "declarations"),
             report->authority_added,
             bone_diff_plural(report->authority_added, "parameter", "parameters"),
             report->authority_removed);
+        if (report->holds_added + report->holds_removed != 0) {
+            bone_text_appendf(out, "; %zu holds added, %zu removed",
+                report->holds_added, report->holds_removed);
+        }
+        bone_text_append_string(out, ")\n");
+    }
+    if (report->options != NULL && report->options->boundaries_summary != NULL
+        && report->options->boundaries_summary[0] != '\0') {
+        bone_text_appendf(out, "  boundaries: %s\n", report->options->boundaries_summary);
     }
     if (report->contracts_compatible + report->contracts_breaking
         + report->contracts_unknown + report->measures != 0) {
@@ -1634,7 +1726,12 @@ bool bone_contract_diff_render(
         .out = out,
         .source = options != NULL ? options->source : BONE_DIFF_SOURCE_NONE,
         .newly_broken = options != NULL ? options->newly_broken : NULL,
+        .options = options,
     };
+    if (options != NULL && options->manifest_entry != NULL && options->manifest_entry[0] != '\0') {
+        bone_text_append_string(out, options->manifest_entry);
+        ++report.entries;
+    }
     /* Two programs with the same declarations are not run against each
        other. */
     for (size_t index = 0; options != NULL && report.behavior == NULL && index < count;
@@ -1709,7 +1806,22 @@ bool bone_compilation_contract_diff_render(
         options.behavior = bone_behavior_open(bone_compilation_program(old_session),
             bone_compilation_program(new_session), seed);
     }
-    bool complete = (!compare_behavior || options.behavior != NULL)
+    BoneHeldName *old_held = NULL;
+    BoneHeldName *new_held = NULL;
+    BoneBoundaryMeaning *old_meaning = bone_compilation_boundary_meaning(old_session);
+    BoneBoundaryMeaning *new_meaning = bone_compilation_boundary_meaning(new_session);
+    BoneText manifest_entry = {0};
+    BoneText boundaries = {0};
+    bool boundaries_known = old_meaning != NULL && new_meaning != NULL
+        && bone_compilation_boundary_held_names(old_session, &old_held, &options.old_held_count)
+        && bone_compilation_boundary_held_names(new_session, &new_held, &options.new_held_count)
+        && bone_boundary_compare(old_meaning, new_meaning, &manifest_entry, &boundaries)
+        && bone_text_finish(&manifest_entry) && bone_text_finish(&boundaries);
+    options.old_held = old_held;
+    options.new_held = new_held;
+    options.manifest_entry = manifest_entry.text;
+    options.boundaries_summary = boundaries.text;
+    bool complete = boundaries_known && (!compare_behavior || options.behavior != NULL)
         && bone_compilation_declaration_index(old_session, &old_index)
         && bone_compilation_declaration_index(new_session, &new_index)
         && bone_contract_diff_render(&out, &old_index, &new_index, &options)
@@ -1717,6 +1829,14 @@ bool bone_compilation_contract_diff_render(
     if (complete) (void)fwrite(out.text, 1, out.length, stream);
     bone_behavior_close(options.behavior);
     bone_text_free(&out);
+    bone_text_free(&manifest_entry);
+    bone_text_free(&boundaries);
+    bone_boundary_meaning_free(old_meaning);
+    bone_boundary_meaning_free(new_meaning);
+    for (size_t index = 0; index < options.old_held_count; ++index) free(old_held[index].name);
+    for (size_t index = 0; index < options.new_held_count; ++index) free(new_held[index].name);
+    free(old_held);
+    free(new_held);
     bone_declaration_index_free(&old_index);
     bone_declaration_index_free(&new_index);
     return complete;

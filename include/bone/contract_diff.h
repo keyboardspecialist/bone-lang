@@ -2,6 +2,7 @@
 #define BONE_CONTRACT_DIFF_H
 
 #include "bone/behavior.h"
+#include "bone/boundary.h"
 #include "bone/compilation.h"
 #include "bone/declaration_index.h"
 
@@ -50,6 +51,15 @@ typedef struct {
     BoneContractDiffSource source;
     BoneBehavior *behavior;
     BoneText *newly_broken;
+    /* What each declaration holds (bone/boundary.h), ordered by identity,
+       for the holds facets; and the boundaries' entry and summary, from
+       bone_boundary_compare. All may be empty. */
+    const BoneHeldName *old_held;
+    size_t old_held_count;
+    const BoneHeldName *new_held;
+    size_t new_held_count;
+    const char *manifest_entry;
+    const char *boundaries_summary;
 } BoneContractDiffOptions;
 
 bool bone_contract_diff_render(

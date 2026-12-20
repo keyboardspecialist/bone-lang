@@ -294,6 +294,13 @@ bool bone_compilation_declaration_index(
     const BoneCompilationSession *session,
     BoneDeclarationIndex *index
 );
+/*
+ * The boundaries of a successfully compiled session (bone/boundary.h): the
+ * root manifest's meaning, NULL when out of memory, and what each of the
+ * root's declarations holds. Available only before take_ir.
+ */
+typedef struct BoneBoundaryMeaning BoneBoundaryMeaning;
+BoneBoundaryMeaning *bone_compilation_boundary_meaning(const BoneCompilationSession *session);
 /* Borrowed from the session and valid until bone_compilation_free. */
 const char *bone_compilation_error(const BoneCompilationSession *session);
 /* Names the BoneCompilationLimits budget that stopped compilation, or NULL when

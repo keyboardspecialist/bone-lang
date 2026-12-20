@@ -471,6 +471,24 @@ bool bone_compilation_contract_view_render(
     return complete;
 }
 
+BoneBoundaryMeaning *bone_compilation_boundary_meaning(const BoneCompilationSession *session) {
+    if (session == NULL || session->state != BONE_SESSION_COMPILED || !session->frontend_live) {
+        return NULL;
+    }
+    return bone_boundary_meaning(&session->package, &session->hir);
+}
+
+bool bone_compilation_boundary_held_names(
+    const BoneCompilationSession *session,
+    BoneHeldName **held,
+    size_t *count
+) {
+    if (session == NULL || session->state != BONE_SESSION_COMPILED || !session->frontend_live) {
+        return false;
+    }
+    return bone_boundary_held_names(&session->package, &session->hir, &session->types, held, count);
+}
+
 bool bone_compilation_declaration_index(
     const BoneCompilationSession *session,
     BoneDeclarationIndex *index

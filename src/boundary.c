@@ -1000,3 +1000,484 @@ bool bone_boundary_holds(
     *count = list.count;
     return true;
 }
+
+/* ---- Names and meaning, for the tools ------------------------------------ */
+
+static char *bone_boundary_format(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+static char *bone_boundary_format(const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    int length = vsnprintf(NULL, 0, format, copy);
+    va_end(copy);
+    char *text = length < 0 ? NULL : malloc((size_t)length + 1);
+    if (text != NULL) vsnprintf(text, (size_t)length + 1, format, arguments);
+    va_end(arguments);
+    return text;
+}
+
+/* How the root's manifest names a module of a package: by the dependency's
+   name for a direct dependency, else after its directory and a colon. */
+static char *bone_boundary_module_as_root_names_it(
+    const BonePackage *package, size_t unit, const char *module
+) {
+    if (unit == 0 || package->package_count == 0) return bone_boundary_copy(module, strlen(module));
+    const BonePackageUnit *root = &package->packages[0];
+    for (size_t index = 0; index < root->dependency_count; ++index) {
+        if (root->dependencies[index].package != unit) continue;
+        return module[0] == '\0' ? bone_boundary_format("%s", root->dependencies[index].name)
+            : bone_boundary_format("%s.%s", root->dependencies[index].name, module);
+    }
+    const char *qualifier = package->packages[unit].qualifier;
+    return bone_boundary_format("%s:%s", qualifier == NULL ? "" : qualifier, module);
+}
+
+char *bone_boundary_capability_name(
+    const BonePackage *package,
+    const BoneHirModule *hir,
+    size_t capability
+) {
+    const BoneSyntaxTree *syntax = &package->syntax;
+    if (capability >= syntax->item_count) return NULL;
+    const BoneSyntaxItem *item = &syntax->items[capability];
+    const char *text = package->source.text;
+    if (bone_boundary_is_prelude_item(syntax, capability)) {
+        return bone_boundary_copy(text + item->name.start, item->name.end - item->name.start);
+    }
+    size_t file = hir->item_files == NULL ? SIZE_MAX : hir->item_files[capability];
+    if (file >= package->file_count + package->dependency_file_count) return NULL;
+    char *module = bone_boundary_path_text(text, package->files[file].module_name);
+    char *named = module == NULL ? NULL
+        : bone_boundary_module_as_root_names_it(package, package->files[file].package, module);
+    char *name = named == NULL ? NULL : bone_boundary_format("%s::%.*s", named,
+        (int)(item->name.end - item->name.start), text + item->name.start);
+    free(module);
+    free(named);
+    return name;
+}
+
+char *bone_boundary_line_text(const BonePackageUnit *unit, const BoneBoundaryLine *line) {
+    BoneText out = {0};
+    const char *text = unit->manifest.source.text;
+    bone_text_append_string(&out, line->kind == BONE_BOUNDARY_CONFINE ? "confine " : "deny ");
+    for (size_t index = 0; index < line->capability_count + line->place_count; ++index) {
+        if (index == line->capability_count) {
+            bone_text_append_string(&out, line->kind == BONE_BOUNDARY_CONFINE ? " to " : " in ");
+        } else if (index != 0) {
+            bone_text_append_string(&out, ", ");
+        }
+        const BoneBoundaryItem *item = &unit->boundary_items[line->first_capability + index];
+        bone_text_append(&out, text + item->span.start, item->span.end - item->span.start);
+    }
+    if (!bone_text_finish(&out)) {
+        bone_text_free(&out);
+        return NULL;
+    }
+    return out.text;
+}
+
+typedef struct {
+    char *qualifier;
+    char *module;
+    char *directory;
+    bool star;
+} BoneMeaningPlace;
+
+typedef struct {
+    BoneBoundaryKind kind;
+    size_t *capabilities;
+    size_t capability_count;
+    BoneMeaningPlace *places;
+    size_t place_count;
+} BoneMeaningLine;
+
+struct BoneBoundaryMeaning {
+    char **names;
+    /* Per capability: where it is declared; NULL for the prelude's. */
+    char **declared_qualifiers;
+    char **declared_modules;
+    size_t capability_count;
+    BoneMeaningLine *lines;
+    char **line_texts;
+    size_t line_count;
+    /* The version's files: qualifier, module, file, and the module as the
+       root names it. */
+    char **place_parts;
+    size_t place_count;
+};
+
+void bone_boundary_meaning_free(BoneBoundaryMeaning *meaning) {
+    if (meaning == NULL) return;
+    for (size_t index = 0; index < meaning->capability_count; ++index) {
+        free(meaning->names[index]);
+        free(meaning->declared_qualifiers[index]);
+        free(meaning->declared_modules[index]);
+    }
+    free(meaning->names);
+    free(meaning->declared_qualifiers);
+    free(meaning->declared_modules);
+    for (size_t index = 0; index < meaning->line_count; ++index) {
+        BoneMeaningLine *line = &meaning->lines[index];
+        for (size_t place = 0; place < line->place_count; ++place) {
+            free(line->places[place].qualifier);
+            free(line->places[place].module);
+            free(line->places[place].directory);
+        }
+        free(line->places);
+        free(line->capabilities);
+        free(meaning->line_texts[index]);
+    }
+    free(meaning->lines);
+    free(meaning->line_texts);
+    for (size_t index = 0; index < meaning->place_count * 4; ++index) free(meaning->place_parts[index]);
+    free(meaning->place_parts);
+    free(meaning);
+}
+
+static const char *bone_boundary_qualifier(const BonePackage *package, size_t unit) {
+    if (unit >= package->package_count || package->packages[unit].qualifier == NULL) return "";
+    return package->packages[unit].qualifier;
+}
+
+BoneBoundaryMeaning *bone_boundary_meaning(
+    const BonePackage *package,
+    const BoneHirModule *hir
+) {
+    BoneBoundaryMeaning *meaning = calloc(1, sizeof(*meaning));
+    if (meaning == NULL) return NULL;
+    BoneDiagnostics diagnostics;
+    bone_diagnostics_init(&diagnostics);
+    BoneTypeTable none;
+    bone_type_table_init(&none);
+    BoneBoundaryChecker checker;
+    bool complete = bone_boundary_checker_init(&checker, package, hir, &none, &diagnostics);
+    if (complete && package->package_count != 0) {
+        /* Only the root's lines; resolving reports nothing for a package
+           that checks. */
+        const BonePackageUnit *root = &package->packages[0];
+        complete = bone_boundary_resolve(&checker) && diagnostics.count == 0;
+        size_t total = checker.file_total;
+        meaning->place_parts = calloc(total * 4 + 1, sizeof(char *));
+        meaning->lines = calloc(root->boundary_count + 1, sizeof(*meaning->lines));
+        meaning->line_texts = calloc(root->boundary_count + 1, sizeof(char *));
+        meaning->names = calloc(root->boundary_item_count + 1, sizeof(char *));
+        meaning->declared_qualifiers = calloc(root->boundary_item_count + 1, sizeof(char *));
+        meaning->declared_modules = calloc(root->boundary_item_count + 1, sizeof(char *));
+        complete = complete && meaning->place_parts != NULL && meaning->lines != NULL
+            && meaning->line_texts != NULL && meaning->names != NULL
+            && meaning->declared_qualifiers != NULL && meaning->declared_modules != NULL;
+        for (size_t file = 0; complete && file < total; ++file) {
+            const BoneBoundaryFile *entry = &checker.files[file];
+            const char *qualifier = bone_boundary_qualifier(package, entry->package);
+            meaning->place_parts[file * 4] = bone_boundary_copy(qualifier, strlen(qualifier));
+            meaning->place_parts[file * 4 + 1] = bone_boundary_copy(entry->module, strlen(entry->module));
+            meaning->place_parts[file * 4 + 2] = bone_boundary_copy(entry->path, strlen(entry->path));
+            meaning->place_parts[file * 4 + 3]
+                = bone_boundary_module_as_root_names_it(package, entry->package, entry->module);
+            meaning->place_count = file + 1;
+            complete = meaning->place_parts[file * 4] != NULL
+                && meaning->place_parts[file * 4 + 1] != NULL
+                && meaning->place_parts[file * 4 + 2] != NULL
+                && meaning->place_parts[file * 4 + 3] != NULL;
+        }
+        for (size_t index = 0; complete && index < root->boundary_count; ++index) {
+            const BoneBoundaryLine *line = &root->boundaries[index];
+            BoneMeaningLine *out = &meaning->lines[index];
+            meaning->line_count = index + 1;
+            meaning->line_texts[index] = bone_boundary_line_text(root, line);
+            out->kind = line->kind;
+            out->capabilities = calloc(line->capability_count + 1, sizeof(size_t));
+            out->places = calloc(line->place_count + 1, sizeof(*out->places));
+            complete = meaning->line_texts[index] != NULL && out->capabilities != NULL
+                && out->places != NULL;
+            for (size_t offset = 0; complete && offset < line->capability_count; ++offset) {
+                size_t capability = checker.resolved[0][line->first_capability + offset].capability;
+                char *name = bone_boundary_capability_name(package, hir, capability);
+                if (name == NULL) {
+                    complete = false;
+                    break;
+                }
+                size_t found = 0;
+                while (found < meaning->capability_count && strcmp(meaning->names[found], name) != 0) {
+                    ++found;
+                }
+                if (found == meaning->capability_count) {
+                    meaning->names[found] = name;
+                    meaning->capability_count = found + 1;
+                    if (!bone_boundary_is_prelude_item(&package->syntax, capability)) {
+                        const char *qualifier = bone_boundary_qualifier(package,
+                            bone_boundary_item_package(&checker, capability));
+                        const char *module = bone_boundary_item_module(&checker, capability);
+                        meaning->declared_qualifiers[found] = bone_boundary_copy(qualifier, strlen(qualifier));
+                        meaning->declared_modules[found] = bone_boundary_copy(module, strlen(module));
+                        complete = meaning->declared_qualifiers[found] != NULL
+                            && meaning->declared_modules[found] != NULL;
+                    }
+                } else {
+                    free(name);
+                }
+                out->capabilities[out->capability_count++] = found;
+            }
+            for (size_t offset = 0; complete && offset < line->place_count; ++offset) {
+                const BoneResolvedItem *resolved = &checker.resolved[0][line->first_place + offset];
+                BoneMeaningPlace *place = &out->places[out->place_count++];
+                place->star = resolved->star;
+                if (resolved->directory != NULL) {
+                    place->qualifier = bone_boundary_copy("", 0);
+                    place->directory = bone_boundary_copy(resolved->directory, strlen(resolved->directory));
+                    complete = place->qualifier != NULL && place->directory != NULL;
+                } else {
+                    const char *qualifier = bone_boundary_qualifier(package, resolved->package);
+                    place->qualifier = bone_boundary_copy(qualifier, strlen(qualifier));
+                    place->module = bone_boundary_copy(resolved->module, strlen(resolved->module));
+                    complete = place->qualifier != NULL && place->module != NULL;
+                }
+            }
+        }
+    }
+    bone_boundary_checker_free(&checker);
+    bone_diagnostics_free(&diagnostics);
+    if (!complete) {
+        bone_boundary_meaning_free(meaning);
+        return NULL;
+    }
+    return meaning;
+}
+
+size_t bone_boundary_meaning_capability_count(const BoneBoundaryMeaning *meaning) {
+    return meaning->capability_count;
+}
+
+const char *bone_boundary_meaning_capability(const BoneBoundaryMeaning *meaning, size_t index) {
+    return meaning->names[index];
+}
+
+static bool bone_meaning_place_covers(
+    const BoneMeaningPlace *place, const char *qualifier, const char *module, const char *file
+) {
+    if (strcmp(place->qualifier, qualifier) != 0) return false;
+    if (place->directory != NULL) return bone_boundary_directory_covers(file, place->directory);
+    return bone_boundary_module_matches(module, place->module, place->star);
+}
+
+bool bone_boundary_meaning_allows(
+    const BoneBoundaryMeaning *meaning,
+    const char *name,
+    const char *qualifier,
+    const char *module,
+    const char *file
+) {
+    size_t capability = 0;
+    while (capability < meaning->capability_count && strcmp(meaning->names[capability], name) != 0) {
+        ++capability;
+    }
+    if (capability == meaning->capability_count) return true;
+    if (meaning->declared_modules[capability] != NULL
+        && strcmp(meaning->declared_qualifiers[capability], qualifier) == 0
+        && strcmp(meaning->declared_modules[capability], module) == 0) return true;
+    bool confined = false;
+    bool inside = false;
+    for (size_t index = 0; index < meaning->line_count; ++index) {
+        const BoneMeaningLine *line = &meaning->lines[index];
+        bool names = false;
+        for (size_t offset = 0; offset < line->capability_count; ++offset) {
+            names = names || line->capabilities[offset] == capability;
+        }
+        if (!names) continue;
+        bool covers = false;
+        for (size_t offset = 0; offset < line->place_count; ++offset) {
+            covers = covers || bone_meaning_place_covers(&line->places[offset], qualifier, module, file);
+        }
+        if (line->kind == BONE_BOUNDARY_DENY && covers) return false;
+        if (line->kind == BONE_BOUNDARY_CONFINE) {
+            confined = true;
+            inside = inside || covers;
+        }
+    }
+    return !confined || inside;
+}
+
+size_t bone_boundary_meaning_place_count(const BoneBoundaryMeaning *meaning) {
+    return meaning->place_count;
+}
+
+void bone_boundary_meaning_place(
+    const BoneBoundaryMeaning *meaning,
+    size_t index,
+    const char **qualifier,
+    const char **module,
+    const char **file
+) {
+    *qualifier = meaning->place_parts[index * 4];
+    *module = meaning->place_parts[index * 4 + 1];
+    *file = meaning->place_parts[index * 4 + 2];
+}
+
+static bool bone_boundary_strings_have(char **items, size_t count, const char *item) {
+    for (size_t index = 0; index < count; ++index) {
+        if (strcmp(items[index], item) == 0) return true;
+    }
+    return false;
+}
+
+static int bone_boundary_compare_strings(const void *left, const void *right) {
+    return strcmp(*(char *const *)left, *(char *const *)right);
+}
+
+/* The modules, as the root names them, of the places of either version at
+   which one version allows the capability and the other does not. */
+static bool bone_boundary_changed_modules(
+    const BoneBoundaryMeaning *from, const BoneBoundaryMeaning *to, const char *name,
+    char ***modules, size_t *count
+) {
+    const BoneBoundaryMeaning *versions[2] = {from, to};
+    size_t total = from->place_count + to->place_count;
+    *modules = calloc(total + 1, sizeof(char *));
+    *count = 0;
+    if (*modules == NULL) return false;
+    for (size_t version = 0; version < 2; ++version) {
+        const BoneBoundaryMeaning *meaning = versions[version];
+        for (size_t index = 0; index < meaning->place_count; ++index) {
+            const char *qualifier = meaning->place_parts[index * 4];
+            const char *module = meaning->place_parts[index * 4 + 1];
+            const char *file = meaning->place_parts[index * 4 + 2];
+            const char *shown = meaning->place_parts[index * 4 + 3];
+            if (bone_boundary_meaning_allows(to, name, qualifier, module, file)
+                && !bone_boundary_meaning_allows(from, name, qualifier, module, file)
+                && !bone_boundary_strings_have(*modules, *count, shown)) {
+                (*modules)[(*count)++] = (char *)shown;
+            }
+        }
+    }
+    if (*count > 1) qsort(*modules, *count, sizeof(char *), bone_boundary_compare_strings);
+    return true;
+}
+
+bool bone_boundary_compare(
+    const BoneBoundaryMeaning *old_meaning,
+    const BoneBoundaryMeaning *new_meaning,
+    BoneText *entry,
+    BoneText *summary
+) {
+    /* The capabilities either version names: the new version's order, then
+       the old one's. */
+    size_t total = old_meaning->capability_count + new_meaning->capability_count;
+    const char **names = calloc(total + 1, sizeof(char *));
+    if (names == NULL) return false;
+    size_t count = 0;
+    for (size_t index = 0; index < new_meaning->capability_count; ++index) {
+        names[count++] = new_meaning->names[index];
+    }
+    for (size_t index = 0; index < old_meaning->capability_count; ++index) {
+        if (!bone_boundary_strings_have(new_meaning->names, new_meaning->capability_count,
+                old_meaning->names[index])) names[count++] = old_meaning->names[index];
+    }
+    BoneText changes = {0};
+    bool changed = false;
+    bool complete = true;
+    for (size_t index = 0; complete && index < count; ++index) {
+        for (size_t direction = 0; complete && direction < 2; ++direction) {
+            char **modules = NULL;
+            size_t module_count = 0;
+            complete = direction == 0
+                ? bone_boundary_changed_modules(old_meaning, new_meaning, names[index], &modules,
+                    &module_count)
+                : bone_boundary_changed_modules(new_meaning, old_meaning, names[index], &modules,
+                    &module_count);
+            if (complete && module_count != 0) {
+                const char *word = direction == 0 ? "widened" : "narrowed";
+                bone_text_appendf(&changes, "  %s: %s (", word, names[index]);
+                if (summary != NULL) {
+                    if (changed) bone_text_append_string(summary, "; ");
+                    bone_text_appendf(summary, "%s for %s (", word, names[index]);
+                }
+                for (size_t module = 0; module < module_count; ++module) {
+                    if (module != 0) bone_text_append_string(&changes, ", ");
+                    bone_text_append_string(&changes, modules[module]);
+                    if (summary != NULL) {
+                        if (module != 0) bone_text_append_string(summary, ", ");
+                        bone_text_append_string(summary, modules[module]);
+                    }
+                }
+                bone_text_append_string(&changes, ")\n");
+                if (summary != NULL) bone_text_append_string(summary, ")");
+                changed = true;
+            }
+            free(modules);
+        }
+    }
+    if (complete && changed && entry != NULL) {
+        bone_text_append_string(entry, "changed manifest " BONE_PACKAGE_MANIFEST "\n");
+        for (size_t index = 0; index < new_meaning->line_count; ++index) {
+            if (bone_boundary_strings_have(old_meaning->line_texts, old_meaning->line_count,
+                    new_meaning->line_texts[index])) continue;
+            bone_text_appendf(entry, "  boundary added: %s\n", new_meaning->line_texts[index]);
+        }
+        for (size_t index = 0; index < old_meaning->line_count; ++index) {
+            if (bone_boundary_strings_have(new_meaning->line_texts, new_meaning->line_count,
+                    old_meaning->line_texts[index])) continue;
+            bone_text_appendf(entry, "  boundary removed: %s\n", old_meaning->line_texts[index]);
+        }
+        if (bone_text_finish(&changes)) bone_text_append(entry, changes.text, changes.length);
+    }
+    if (changes.failed) complete = false;
+    bone_text_free(&changes);
+    free(names);
+    return complete;
+}
+
+size_t bone_boundary_meaning_line_count(const BoneBoundaryMeaning *meaning) {
+    return meaning->line_count;
+}
+
+const char *bone_boundary_meaning_line(const BoneBoundaryMeaning *meaning, size_t index) {
+    return meaning->line_texts[index];
+}
+
+static int bone_boundary_compare_held(const void *left, const void *right) {
+    const BoneHeldName *a = left;
+    const BoneHeldName *b = right;
+    if (a->id.high != b->id.high) return a->id.high < b->id.high ? -1 : 1;
+    if (a->id.low != b->id.low) return a->id.low < b->id.low ? -1 : 1;
+    return strcmp(a->name, b->name);
+}
+
+bool bone_boundary_held_names(
+    const BonePackage *package,
+    const BoneHirModule *hir,
+    const BoneTypeTable *types,
+    BoneHeldName **held,
+    size_t *count
+) {
+    *held = NULL;
+    *count = 0;
+    BoneBoundaryHold *holds = NULL;
+    size_t hold_count = 0;
+    if (!bone_boundary_holds(package, hir, types, &holds, &hold_count)) return false;
+    BoneHeldName *names = calloc(hold_count + 1, sizeof(*names));
+    bool complete = names != NULL;
+    size_t used = 0;
+    for (size_t index = 0; complete && index < hold_count; ++index) {
+        size_t item = holds[index].item;
+        size_t file = hir->item_files == NULL ? SIZE_MAX : hir->item_files[item];
+        if (file >= package->file_count) continue;
+        char *name = bone_boundary_capability_name(package, hir, holds[index].capability);
+        if (name == NULL) {
+            complete = false;
+            break;
+        }
+        names[used++] = (BoneHeldName){hir->definitions[item].semantic_id, name};
+    }
+    free(holds);
+    if (!complete) {
+        for (size_t index = 0; index < used; ++index) free(names[index].name);
+        free(names);
+        return false;
+    }
+    if (used > 1) qsort(names, used, sizeof(*names), bone_boundary_compare_held);
+    *held = names;
+    *count = used;
+    return true;
+}

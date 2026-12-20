@@ -1,6 +1,7 @@
 #ifndef BONE_BOUNDARY_H
 #define BONE_BOUNDARY_H
 
+#include "bone/declaration_index.h"
 #include "bone/diagnostic.h"
 #include "bone/hir.h"
 #include "bone/package.h"
@@ -38,6 +39,25 @@ bool bone_boundary_holds(
     const BoneHirModule *hir,
     const BoneTypeTable *types,
     BoneBoundaryHold **holds,
+    size_t *count
+);
+
+/* A capability a declaration holds, by the declaration's identity. */
+typedef struct {
+    BoneSemanticId id;
+    char *name;
+} BoneHeldName;
+
+/*
+ * What every top-level declaration of the root package holds, ordered by
+ * identity and then by name, capabilities named as below. The caller frees
+ * each name and the array.
+ */
+bool bone_boundary_held_names(
+    const BonePackage *package,
+    const BoneHirModule *hir,
+    const BoneTypeTable *types,
+    BoneHeldName **held,
     size_t *count
 );
 
@@ -89,6 +109,27 @@ void bone_boundary_meaning_place(
     const char **qualifier,
     const char **module,
     const char **file
+);
+/*
+ * Compares the boundaries of two versions, judged on the files of both:
+ * when a capability is widened or narrowed, appends the entry `changed
+ * manifest bone.package` (the lines added and removed, then `widened:` and
+ * `narrowed:` per capability) to entry and `widened for C (modules)` parts,
+ * separated by "; ", to summary. Either may be NULL. False when out of
+ * memory. Appends nothing when the meaning is the same.
+ */
+bool bone_boundary_compare(
+    const BoneBoundaryMeaning *old_meaning,
+    const BoneBoundaryMeaning *new_meaning,
+    BoneText *entry,
+    BoneText *summary
+);
+/* What the root's declarations hold, of a compiled session. */
+struct BoneCompilationSession;
+bool bone_compilation_boundary_held_names(
+    const struct BoneCompilationSession *session,
+    BoneHeldName **held,
+    size_t *count
 );
 /* The lines in canonical form, in manifest order. */
 size_t bone_boundary_meaning_line_count(const BoneBoundaryMeaning *meaning);
