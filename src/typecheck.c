@@ -3954,7 +3954,9 @@ static void bone_type_error_named(
     char spelling[256];
     char message[320];
     bone_type_spell(checker, type, spelling, sizeof(spelling), 0);
-    snprintf(message, sizeof(message), "%s%s%s", before, spelling, after);
+    if (snprintf(message, sizeof(message), "%s%s%s", before, spelling, after) < 0) {
+        message[0] = '\0';
+    }
     bone_type_error(checker, code, span, message);
 }
 
