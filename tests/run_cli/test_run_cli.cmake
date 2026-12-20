@@ -259,8 +259,9 @@ endif()
 
 # An exhausted compiler resource limit is reported by name on every surface
 # of the C front end, which `bone run` and `bone test` still run. `bone
-# check` runs the embedded compiler, which has no limit on diagnostics and
-# reports a package nested too deep as one that cannot be loaded.
+# check` runs the embedded compiler, which reports a package nested too deep
+# as one that cannot be loaded. Neither front end limits the number of
+# diagnostics.
 set(limit_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-limits")
 file(REMOVE_RECURSE "${limit_dir}")
 set(deep_dir "${limit_dir}/deep")
@@ -272,17 +273,17 @@ file(WRITE "${deep_dir}/main.bone" "module example.deep\n")
 string(REPEAT "@ " 300 many_errors)
 file(WRITE "${limit_dir}/errors.bone" "module example.errors\n${many_errors}\n")
 foreach(command IN ITEMS run test)
-    foreach(operand IN ITEMS "${limit_dir}/deep" "${limit_dir}/errors.bone")
+    foreach(operand IN ITEMS "${limit_dir}/deep")
         execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" "${operand}"
             RESULT_VARIABLE limit_result OUTPUT_VARIABLE limit_out ERROR_VARIABLE limit_err)
         execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" --diagnostic-format=json "${operand}"
             RESULT_VARIABLE limit_json_result OUTPUT_VARIABLE limit_json_out ERROR_VARIABLE limit_json_err)
         if(NOT limit_result EQUAL 1 OR NOT limit_out STREQUAL ""
-            OR NOT limit_err MATCHES "bone: compilation stopped at a compiler resource limit: (directory depth|diagnostic) limit exceeded\n$"
+            OR NOT limit_err MATCHES "bone: compilation stopped at a compiler resource limit: directory depth limit exceeded\n$"
             OR limit_err MATCHES "BONE-INTERNAL" OR limit_err MATCHES "out of memory"
             OR NOT limit_json_result EQUAL 1 OR NOT limit_json_err STREQUAL ""
             OR limit_json_out MATCHES "BONE-INTERNAL" OR limit_json_out MATCHES "out of memory"
-            OR NOT limit_json_out MATCHES "compilation stopped at a compiler resource limit: (directory depth|diagnostic) limit exceeded")
+            OR NOT limit_json_out MATCHES "compilation stopped at a compiler resource limit: directory depth limit exceeded")
             message(FATAL_ERROR "${command} resource limit mismatch for ${operand}: ${limit_result} ${limit_out}${limit_err} ${limit_json_out}${limit_json_err}")
         endif()
     endforeach()
@@ -298,14 +299,16 @@ if(NOT deep_result EQUAL 1 OR NOT deep_out STREQUAL ""
     OR NOT deep_json_out MATCHES "^{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":\"package directory resource limit exceeded at ")
     message(FATAL_ERROR "check of a package nested too deep mismatch: ${deep_result} ${deep_out}${deep_err} ${deep_json_out}${deep_json_err}")
 endif()
-execute_process(COMMAND "${BONE_EXECUTABLE}" check "${limit_dir}/errors.bone"
-    RESULT_VARIABLE errors_result OUTPUT_VARIABLE errors_out ERROR_VARIABLE errors_err)
-string(REGEX MATCHALL "error\\[BONE-PARSE-001\\]" errors_found "${errors_err}")
-list(LENGTH errors_found errors_count)
-if(NOT errors_result EQUAL 1 OR NOT errors_out STREQUAL "" OR NOT errors_count EQUAL 300
-    OR errors_err MATCHES "resource limit")
-    message(FATAL_ERROR "check of 300 errors mismatch: ${errors_result} ${errors_count} ${errors_out}${errors_err}")
-endif()
+foreach(command IN ITEMS check run)
+    execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" "${limit_dir}/errors.bone"
+        RESULT_VARIABLE errors_result OUTPUT_VARIABLE errors_out ERROR_VARIABLE errors_err)
+    string(REGEX MATCHALL "error\\[BONE-PARSE-001\\]" errors_found "${errors_err}")
+    list(LENGTH errors_found errors_count)
+    if(NOT errors_result EQUAL 1 OR NOT errors_out STREQUAL "" OR NOT errors_count EQUAL 300
+        OR errors_err MATCHES "resource limit")
+        message(FATAL_ERROR "${command} of 300 errors mismatch: ${errors_result} ${errors_count} ${errors_out}${errors_err}")
+    endif()
+endforeach()
 
 # Directory roots: --dir=NAME=PATH binds the entry point's ReadDirectory or
 # Directory parameter NAME; every mistake is a usage error before any Bone
