@@ -17,7 +17,9 @@ concurrency:
 # E; A also builds B from compiler/. The Linux and macOS
 # jobs run the bootstrap checks first, the fixed point (E builds C, B = C)
 # and the seed reproducing itself (A = seed when seed/source.sha256 matches
-# the sources; skipped otherwise), then the rest of the suite.
+# the sources; skipped otherwise), then the rest of the suite. Its test
+# contracts_cli compares two reports of `bone contracts --evidence` with
+# recorded ones, so both jobs must print the same report, byte for byte.
 jobs:
   linux:
     runs-on: ubuntu-latest

@@ -1,0 +1,36 @@
+module limits.main
+
+// Functions that end at the step limit of a function, and a test whose calls
+// are not all recorded.
+
+function steps(count: Int64) -> Int64 effects { pure } {
+    var total = 0
+    for step in 0 .. count { total += step % 7 }
+    return total
+}
+
+/// Each call takes most of the steps a call may take.
+public function busy(count: Int64) -> Int64
+effects { pure }
+requires { count >= 0 }
+ensures { result == count }
+{
+    let _ = steps(25000)
+    return count
+}
+
+/// Finishes on nothing above 1000.
+public function hasty(count: Int64) -> Int64
+effects { pure }
+requires { count % 2 == 0 }
+ensures { result == count }
+{
+    if count > 1000 || count < -1000 { let _ = steps(1000000) }
+    return count
+}
+
+test "runs longer than a call is recorded for" {
+    let first = busy(1)
+    for _ in 0 .. 20 { let _ = steps(1000000) }
+    first == 1 && hasty(2) == 2
+}

@@ -2,10 +2,12 @@ module contract_view
 
 use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, index_build, is_doc_comment, path_of,
     resolve_target, token_at, unresolved}
-use host.PackagePaths
+use evidence.{Evidence, evidence_of}
+use host.{PackagePaths, ProbeModules, Refused}
+use ir.Ir
 use lexer.{Kind, Token}
 use load.{Build, Naming}
-use report.{check_files, human, json, json_string}
+use report.{check_program, human, json, json_string}
 use resolved.DeclarationKind
 use syntax.{Clause, Declaration, Item, Mode, Span, Type, Visibility}
 use tools.{Operand, err, exit, operand_at, out}
@@ -13,18 +15,25 @@ use tools.{Operand, err, exit, operand_at, out}
 /// What `bone contracts` is asked for: every declaration rather than the
 /// public ones (`--all`), what the targets' bodies call too (`--calls`),
 /// each declaration's target line above it (`--targets`), the `--stats`
-/// lines, errors in JSON (`--diagnostic-format=json`), and the targets.
-public record Request { all: Bool, calls: Bool, headers: Bool, stats: Bool, json: Bool, targets: List<Text> }
+/// lines, errors in JSON (`--diagnostic-format=json`), the seed of the inputs
+/// functions are run on (`--evidence`, `--seed`), and the targets.
+public record Request { all: Bool, calls: Bool, headers: Bool, stats: Bool, json: Bool, evidence: Option<Text>, targets: List<Text> }
 
 /// `bone contracts`, for the arguments after `--contracts`: `--all`,
-/// `--calls`, `--targets`, `--stats` and `--json` as asked, then the
-/// operand (two arguments, see operand_at), then the targets. What the
-/// host is to do, as records (see tool_main).
+/// `--calls`, `--targets`, `--stats`, `--json` and `--evidence SEED` as asked,
+/// then the operand (two arguments, see operand_at), then the targets. What
+/// the host is to do, as records (see tool_main).
 public function contracts_command(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, arguments: List<Text>) -> Text
-effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, arguments: List<Text>) -> Text
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
 {
-    var request = Request { all = false, calls = false, headers = false, stats = false, json = false, targets = [] }
+    var request = Request { all = false, calls = false, headers = false, stats = false, json = false, evidence = Option.none, targets = [] }
     var at = 1
     while at < length(arguments) && starts_with(arguments[at], "--") decreases { length(arguments) - at } {
         let option = arguments[at]
@@ -38,6 +47,9 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
             request.stats = true
         } else if option == "--json" {
             request.json = true
+        } else if option == "--evidence" && at + 1 < length(arguments) {
+            at += 1
+            request.evidence = Option.some(arguments[at])
         } else {
             return err("compiler: " + option + ": not an option of --contracts\n") + exit(2)
         }
@@ -45,7 +57,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     }
     if at + 1 >= length(arguments) { return err("compiler: --contracts needs a package or file\n") + exit(2) }
     request.targets = slice(arguments, at + 2, length(arguments))
-    return contracts(source, prelude, package_paths, operand_at(arguments, at), request)
+    return contracts(source, prelude, package_paths, probe_modules, operand_at(arguments, at), request)
 }
 
 /// The contract view of the package or file of an operand, as `bone
@@ -53,18 +65,25 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 /// diagnostics, as `bone check` prints them, or the targets that do not
 /// name exactly one declaration.
 public function contracts(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, operand: Operand, request: Request) -> Text
-effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, operand: Operand,
+    request: Request) -> Text
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
 {
     let some(path) = operand.path else { return load_failure(operand.shown, operand.failure, request.json) }
     let naming = Naming { shown = operand.shown, rooted = true }
-    let build = match check_files(source, prelude, package_paths, path, naming, Option.none) {
+    let (build, ir) = match check_program(source, prelude, package_paths, path, naming, request.evidence is some(_)) {
         unloadable(message) => { return load_failure(operand.shown, message, request.json) }
         rejected(diagnostics) => {
             if request.json { return out(json(diagnostics) + "\n") + exit(1) }
             return err(join(human(diagnostics), "\n") + "\n") + exit(1)
         }
-        accepted(build, _, _, _) => build
+        accepted(build, ir, _, _) => (build, ir)
     }
     let index = index_build(build)
     var selection = unselected(length(index.declarations))
@@ -80,8 +99,11 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     }
     if message != "" { return err(message) + exit(1) }
     select(index, inout selection, request)
-    let view = assemble(index, selection, request)
-    let text = boundary_header(build) + view.text
+    let evidence = try evidence_shown(probe_modules, build, ir, index, selection, request) recover {
+        Refused { reason } => { return err("bone: the functions cannot be run: " + reason + "\n") + exit(1) }
+    }
+    let view = assemble(index, selection, request, evidence)
+    let text = seed_line(request) + boundary_header(build) + view.text
     var records = out(text)
     if request.stats {
         var source_bytes = 0
@@ -91,9 +113,39 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
             + " bytes (" + percent(byte_length(text), source_bytes) + "%)\ncontracts: " + to_text(functions)
             + " public function" + (if functions == 1 { "" } else { "s" }) + ", " + to_text(view.with_requires)
             + " with requires, " + to_text(view.with_ensures) + " with ensures, " + to_text(view.with_fails)
-            + " with fails\n" + view.findings)
+            + " with fails\n" + view.findings
+            + (if request.evidence is some(_) { "contracts: " + evidence.counts + "\n" } else { "" }))
     }
+    if evidence.recording != "" { records += err("bone: " + evidence.recording + "\n") }
     return records + exit(0)
+}
+
+/// Runs the functions shown that state a `requires`, `ensures` or `fails`
+/// clause, when it is asked for.
+function evidence_shown(probe_modules: borrow capability ProbeModules, build: Build, ir: Option<Ir>, index: Index, selection: Selection,
+    request: Request) -> Evidence
+effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
+{
+    let none = Evidence { lines = [:], counts = "", recording = "" }
+    let some(seed) = request.evidence else { return none }
+    let some(lowered) = ir else { return none }
+    var places: List<Int64> = []
+    for position in 0 .. length(index.declarations) {
+        let function_item(declared) = declaration_of(index, index.declarations[position]).item else { continue }
+        if selection.shown[position] && (any clause in declared.clauses {
+            clause is precondition(_, _) | postcondition(_, _) | failure(_, _)
+        }) {
+            places += [position]
+        }
+    }
+    return try evidence_of(probe_modules, lowered, build, index, places, seed)
+}
+
+/// The line that names the seed of the inputs when it is not 0, and a blank
+/// line.
+function seed_line(request: Request) -> Text effects { pure } {
+    let some(seed) = request.evidence else { return "" }
+    return if seed == "0" { "" } else { "// evidence: generated inputs from seed " + seed + "\n\n" }
 }
 
 /// Why the program cannot be loaded, as `bone contracts` prints it: on
@@ -455,8 +507,8 @@ record View { text: Text, public_functions: Int64, with_requires: Int64, with_en
 
 /// The view: for each file with a declaration shown, `module NAME` and
 /// each declaration shown, in source order, after a blank line and, with
-/// headers, its target line.
-function assemble(index: Index, selection: Selection, request: Request) -> View effects { pure } {
+/// headers, its target line, and its line of evidence when it has one.
+function assemble(index: Index, selection: Selection, request: Request, evidence: Evidence) -> View effects { pure } {
     var view = View { text = "", public_functions = 0, with_requires = 0, with_ensures = 0, with_fails = 0, findings = "" }
     var parts: List<Text> = []
     var lacking: List<Text> = []
@@ -481,6 +533,7 @@ function assemble(index: Index, selection: Selection, request: Request) -> View 
         }
         parts += ["\n"]
         if request.headers { parts += [header_of(entry)] }
+        if get(evidence.lines, position) is some(line) { parts += ["// evidence: runtime-checked; " + line + "\n"] }
         let some(shown) = to_text(normalized(raw_text(index, entry))) else { unreachable }
         parts += [shown]
         position += 1

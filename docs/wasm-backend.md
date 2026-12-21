@@ -1060,7 +1060,7 @@ every module:
 
 | Export | Meaning |
 | --- | --- |
-| `probe:N`, function `() -> i64` | calls the callable N, a function that takes only data. The input is `name = value, name = value`, a value for each parameter in order; the outcome `returned V`, then `; name = V` for each `inout` parameter, or `failed with E`. Type parameters stand for `Int64` |
+| `probe:N`, function `() -> i64` | calls the callable N, a function declared by name that takes only data (a lambda takes what it captures besides). The input is `name = value, name = value`, a value for each parameter in order; the outcome `returned V`, then `; name = V` for each `inout` parameter, or `failed with E`. Type parameters stand for `Int64` |
 | `holds:T`, function `() -> i64` | T is a refined type without type parameters. The input is a list of its values, `[a, b]`; the outcome the position of the first that satisfies the predicate, or their number. When the predicate stops, the outcome is the position it stopped at |
 | `test:N`, function `() -> i64` | runs the test N in the running phase alone, without an input, and records the calls it makes; the outcome is their list |
 | `bone_probe_text`, mutable `i64` global | the address of the outcome, a `Text`, or 0 |
@@ -1102,12 +1102,14 @@ compiler emits none:
 Each call resets the heap, the call depth, the failure globals and the outcome,
 and before it the host makes the memory exactly as large as the call's limit,
 with a new instance where the memory is already larger. So a call's outcome
-depends on its input and its limits, not on the calls before it. A call that
+depends on its input and its limits, not on the calls before it. The compiler
+also gets the steps the running phase took. A call that
 stops leaves its failure and its outcome in the memory, which the host copies
 into the compiler's.
 
 Only the module `bone` embeds can have a module of probes run
-([design/compiler-host.md](design/compiler-host.md)). `bone --probe PATH TARGET
+([design/compiler-host.md](design/compiler-host.md)): `bone contracts --evidence`
+does (`compiler/evidence.bone`). `bone --probe PATH TARGET
 INPUT [TARGET INPUT ...]`, which no usage text names, prints what each function
 or refined type `module::name` does with its input, and with `--recorded`
 as TARGET and a function as INPUT the calls the package's tests make to it;

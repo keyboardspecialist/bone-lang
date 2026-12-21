@@ -1,0 +1,1293 @@
+module probe_inputs
+
+use digest.{sha256}
+use host.{ProbeModule, Refused}
+use ir.{CallKind, ClauseKind, DefinitionKind, ExprKind, Intrinsic, Ir, IrExpr, IrPattern, IrStatement, IrType,
+    LoopObligation, Operand, PatternChild, ProjectionKind}
+use lexer.Kind
+use probe_values.{Parameters, Shape, Shapes, Value, read_arguments, read_at, shapes_of, write_arguments, write_value}
+use probes.{TestCalls, names_function, not_run, probe_limits, verdict_of}
+use syntax.Mode
+
+// The inputs a function is tried on (specification, Where inputs come from):
+// boundary values, then random ones, drawn from the function's identity and a
+// seed, so that they are the same on every run.
+
+// What a program's text says about its values: literals and bounds.
+
+/// Literals written in a program, each once, in the order they are found.
+public record Literals { integers: List<Int64>, texts: List<Text> }
+
+/// The literals in expressions, and the functions they call.
+record Mentioned { integers: Map<Int64, ()>, texts: Map<Text, ()>, callables: Map<Int64, ()> }
+
+function mention(expression: IrExpr, found: inout Mentioned) -> () effects { pure } {
+    match expression.kind {
+        integer(value) => { found.integers[value] = () }
+        text(value) => { found.texts[value] = () }
+        place(place) => {
+            if place.root is temporary(value) { mention(value, inout found) }
+            for projection in place.projections {
+                if projection.kind is index(value) { mention(value, inout found) }
+            }
+        }
+        unary(operator, operand) => {
+            if operator == Kind.minus && operand.kind is integer(value) {
+                found.integers[0 - value] = ()
+            } else {
+                mention(operand, inout found)
+            }
+        }
+        binary(_, left, right) => {
+            mention(left, inout found)
+            mention(right, inout found)
+        }
+        call(call) => {
+            if call.kind == CallKind.function_ { found.callables[call.callable] = () }
+            if call.kind is callback | capability_ { mention(call.callee, inout found) }
+            if call.receiver is some(receiver) { mention(receiver, inout found) }
+            mention_operands(call.operands, inout found)
+        }
+        operation(receiver, _) => mention(receiver, inout found)
+        record_(_, fields, base, _) => {
+            if base is some(value) { mention(value, inout found) }
+            mention_operands(fields, inout found)
+        }
+        tuple(operands) | collection(_, operands) => mention_operands(operands, inout found)
+        conditional(condition, then_branch, else_branch, _) => {
+            mention(condition, inout found)
+            mention(then_branch, inout found)
+            if else_branch is some(value) { mention(value, inout found) }
+        }
+        match_(tested, arms, _) | try_(tested, arms, _) => {
+            mention(tested, inout found)
+            for arm in arms {
+                mention_pattern(arm.pattern, inout found)
+                if arm.guard is some(guard) { mention(guard, inout found) }
+                mention(arm.body, inout found)
+            }
+        }
+        iteration(iteration) => {
+            mention(iteration.source, inout found)
+            if iteration.range_end is some(value) { mention(value, inout found) }
+            mention(iteration.body, inout found)
+        }
+        block(statements, _) => {
+            for statement in statements { mention_statement(statement, inout found) }
+        }
+        _ => ()
+    }
+}
+
+function mention_operands(operands: List<Operand>, found: inout Mentioned) -> () effects { pure } {
+    for operand in operands { mention(operand.value, inout found) }
+}
+
+function mention_obligations(obligations: List<LoopObligation>, found: inout Mentioned) -> () effects { pure } {
+    for obligation in obligations { mention(obligation.expression, inout found) }
+}
+
+function mention_statement(statement: IrStatement, found: inout Mentioned) -> () effects { pure } {
+    match statement.kind {
+        let_(_, value, pattern, _, else_block) => {
+            mention(value, inout found)
+            if pattern is some(taken) { mention_pattern(taken, inout found) }
+            if else_block is some(block) { mention(block, inout found) }
+        }
+        assignment(target, _, value) => {
+            mention(target, inout found)
+            mention(value, inout found)
+        }
+        return_(value) | expression(value) | panic_(value) | fail_(value) | for_(value) => mention(value, inout found)
+        loop_(body, obligations) => {
+            mention_obligations(obligations, inout found)
+            mention(body, inout found)
+        }
+        while_(condition, body, _, obligations) => {
+            mention(condition, inout found)
+            mention_obligations(obligations, inout found)
+            mention(body, inout found)
+        }
+        require_(condition, else_block) => {
+            mention(condition, inout found)
+            mention(else_block, inout found)
+        }
+        _ => ()
+    }
+}
+
+function mention_pattern(pattern: IrPattern, found: inout Mentioned) -> () effects { pure } {
+    match pattern.kind {
+        integer(value) => { found.integers[value] = () }
+        text(value) => { found.texts[value] = () }
+        variant(_, children) | record_(_, children) | tuple(children) | alternatives(children) | range(children) => {
+            for child in children { mention_pattern(child.pattern, inout found) }
+        }
+        _ => ()
+    }
+}
+
+/// Adds what a callable's contract and body mention.
+function mention_callable(ir: Ir, callable: Int64, found: inout Mentioned) -> () effects { pure } {
+    for clause in ir.callables[callable].contracts {
+        let obligation = ir.obligations[clause]
+        if obligation.predicate is some(predicate) { mention(predicate, inout found) }
+        if obligation.error is some(error) { mention(error, inout found) }
+        if obligation.pattern is some(pattern) { mention_pattern(pattern, inout found) }
+    }
+    if ir.callables[callable].body is some(body) { mention(body, inout found) }
+}
+
+function literals(found: Mentioned, most: Int64) -> Literals effects { pure } {
+    let integers = keys(found.integers)
+    let texts = keys(found.texts)
+    return Literals {
+        integers = slice(integers, 0, min(most, length(integers))),
+        texts = slice(texts, 0, min(most, length(texts))),
+    }
+}
+
+/// The first literals of a program, the prelude's left out.
+function program_literals(ir: Ir) -> Literals effects { pure } {
+    let most = 96
+    var found = Mentioned { integers = [:], texts = [:], callables = [:] }
+    for callable in 0 .. length(ir.callables) {
+        if ir.callables[callable].span.start >= ir.prelude_start { continue }
+        if length(found.integers) >= most && length(found.texts) >= most { break }
+        mention_callable(ir, callable, inout found)
+    }
+    return literals(found, most)
+}
+
+/// The first literals of a function and of the functions it calls, directly or
+/// through others: the values its behavior turns on.
+function function_literals(ir: Ir, callable: Int64) -> Literals effects { pure } {
+    var found = Mentioned { integers = [:], texts = [:], callables = [callable: ()] }
+    for at in 0 .. 12 {
+        let reached = keys(found.callables)
+        if at == length(reached) { break }
+        if ir.callables[reached[at]].span.start < ir.prelude_start { mention_callable(ir, reached[at], inout found) }
+    }
+    return literals(found, 32)
+}
+
+/// What a predicate states of a value by comparisons with integer literals:
+/// the literals with those next to them, and the least and the greatest value
+/// they allow, for an Int64 and for a length; and what it states of the parts,
+/// by the field's name, an element's number or `value`.
+record Stated {
+    /// Whether it states anything, and whether that is all it states: every
+    /// value within these bounds then satisfies it.
+    any_: Bool,
+    complete: Bool,
+    integers: List<Int64>,
+    low: Int64,
+    high: Int64,
+    lengths: List<Int64>,
+    shortest: Int64,
+    longest: Int64,
+    parts: List<StatedPart>,
+}
+
+record StatedPart { name: Text, stated: Stated }
+
+function least_integer() -> Int64 effects { pure } { return -9223372036854775807 - 1 }
+function greatest_integer() -> Int64 effects { pure } { return 9223372036854775807 }
+
+function unstated() -> Stated effects { pure } {
+    return Stated {
+        any_ = false,
+        complete = false,
+        integers = [],
+        low = least_integer(),
+        high = greatest_integer(),
+        lengths = [],
+        shortest = 0,
+        longest = greatest_integer(),
+        parts = [],
+    }
+}
+
+/// What is stated of the part so named.
+function stated_of(stated: Stated, name: Text) -> Stated effects { pure } {
+    for part in stated.parts {
+        if part.name == name { return part.stated }
+    }
+    return unstated()
+}
+
+/// What two predicates state when both hold, or when either does.
+function joined(left: Stated, right: Stated, both_hold: Bool) -> Stated effects { pure } {
+    var parts: List<StatedPart> = []
+    for part in left.parts {
+        parts += [StatedPart { name = part.name, stated = joined(part.stated, stated_of(right, part.name), both_hold) }]
+    }
+    for part in right.parts {
+        if any known in left.parts { known.name == part.name } { continue }
+        parts += [if both_hold { part } else { StatedPart { name = part.name, stated = loosened(part.stated) } }]
+    }
+    let bounds = if both_hold { left with {
+        low = max(left.low, right.low),
+        high = min(left.high, right.high),
+        shortest = max(left.shortest, right.shortest),
+        longest = min(left.longest, right.longest),
+    } } else { left with {
+        low = min(left.low, right.low),
+        high = max(left.high, right.high),
+        shortest = min(left.shortest, right.shortest),
+        longest = max(left.longest, right.longest),
+    } }
+    return bounds with {
+        any_ = left.any_ || right.any_,
+        complete = both_hold && left.complete && right.complete,
+        integers = left.integers + right.integers,
+        lengths = left.lengths + right.lengths,
+        parts = parts,
+    }
+}
+
+/// What is stated when it need not hold: the literals alone.
+function loosened(stated: Stated) -> Stated effects { pure } {
+    var parts: List<StatedPart> = []
+    for part in stated.parts { parts += [StatedPart { name = part.name, stated = loosened(part.stated) }] }
+    return unstated() with { any_ = stated.any_, integers = stated.integers, lengths = stated.lengths, parts = parts }
+}
+
+/// The parts of `self` that an expression reads, from the outermost in: names
+/// as in Stated.parts, or none when it is no part of `self`.
+function self_path(expression: IrExpr) -> Option<List<Text>> effects { pure } {
+    return match expression.kind {
+        refinement_self(_) => Option.some([])
+        place(place) => {
+            let temporary(root) = place.root else { return Option.none }
+            let some(outer) = self_path(root) else { return Option.none }
+            var path = outer
+            for projection in place.projections {
+                path += [match projection.kind {
+                    field(id) => "." + to_text(id)
+                    element(ordinal) => to_text(ordinal)
+                    value => "value"
+                    index(_) => { return Option.none }
+                }]
+            }
+            Option.some(path)
+        }
+        _ => Option.none
+    }
+}
+
+/// The part of `self`, and whether its length, that an expression reads.
+function subject(ir: Ir, expression: IrExpr) -> Option<(List<Text>, Bool)> effects { pure } {
+    if self_path(expression) is some(path) { return Option.some((path, false)) }
+    let call(called) = expression.kind else { return Option.none }
+    if called.kind != CallKind.function_ || length(called.operands) != 1 { return Option.none }
+    let intrinsic = ir.definitions[ir.callables[called.callable].owner].intrinsic
+    if !(intrinsic is text_length | list_length | map_length | bytes_length) { return Option.none }
+    let some(path) = self_path(called.operands[0].value) else { return Option.none }
+    return Option.some((path, true))
+}
+
+function literal_integer(expression: IrExpr) -> Option<Int64> effects { pure } {
+    return match expression.kind {
+        integer(value) => Option.some(value)
+        unary(operator, operand) => {
+            let integer(value) = operand.kind else { return Option.none }
+            if operator == Kind.minus { Option.some(0 - value) } else { Option.none }
+        }
+        _ => Option.none
+    }
+}
+
+/// What a predicate states (Stated).
+function stated_by(ir: Ir, predicate: IrExpr) -> Stated effects { pure } {
+    let binary(operator, left, right) = predicate.kind else { return unstated() }
+    if operator is amp_amp | pipe_pipe {
+        return joined(stated_by(ir, left), stated_by(ir, right), operator == Kind.amp_amp)
+    }
+    if literal_integer(right) is some(bound) {
+        if subject(ir, left) is some((path, is_length)) { return comparison(path, is_length, operator, bound) }
+    }
+    if literal_integer(left) is some(bound) {
+        if subject(ir, right) is some((path, is_length)) {
+            return comparison(path, is_length, match operator {
+                less => Kind.greater
+                less_equal => Kind.greater_equal
+                greater => Kind.less
+                greater_equal => Kind.less_equal
+                _ => operator
+            }, bound)
+        }
+    }
+    return unstated()
+}
+
+/// What `part OPERATOR bound` states of the whole, for the part of `self` at
+/// path or its length.
+function comparison(path: List<Text>, is_length: Bool, operator: Kind, bound: Int64) -> Stated effects { pure } {
+    if !(operator is less | less_equal | greater | greater_equal | equal_equal | bang_equal) { return unstated() }
+    var near = [bound]
+    if bound > least_integer() { near += [bound - 1] }
+    if bound < greatest_integer() { near += [bound + 1] }
+    var low = least_integer()
+    var high = greatest_integer()
+    if operator is equal_equal | greater_equal { low = bound }
+    if operator is equal_equal | less_equal { high = bound }
+    if operator == Kind.greater { low = near[length(near) - 1] }
+    if operator == Kind.less { high = if bound == least_integer() { bound } else { bound - 1 } }
+    let complete = operator != Kind.bang_equal && !(operator == Kind.less && bound == least_integer())
+        && !(operator == Kind.greater && bound == greatest_integer())
+    var stated = if is_length {
+        unstated() with { any_ = true, complete = complete, lengths = near, shortest = max(low, 0), longest = high }
+    } else {
+        unstated() with { any_ = true, complete = complete, integers = near, low = low, high = high }
+    }
+    for at in 0 .. length(path) {
+        let name = path[length(path) - 1 - at]
+        stated = unstated() with { any_ = true, complete = complete, parts = [StatedPart { name, stated }] }
+    }
+    return stated
+}
+
+/// What the predicate of each refined type states, by its definition.
+function stated_types(ir: Ir) -> Map<Int64, Stated> effects { pure } {
+    var types: Map<Int64, Stated> = [:]
+    for obligation in ir.obligations {
+        let type_(definition) = obligation.owner else { continue }
+        let some(predicate) = obligation.predicate else { continue }
+        let stated = stated_by(ir, predicate)
+        types[definition] = match get(types, definition) {
+            some(earlier) => joined(earlier, stated, true)
+            none => stated
+        }
+    }
+    return types
+}
+
+// What the inputs of every function of a program are made from.
+
+/// A function that takes only data, called for a value of the type it returns.
+record Maker { callable: Int64, parameters: Parameters }
+
+public record Material {
+    shapes: Shapes,
+    /// By position in shapes: what the predicate of a refined type states, the
+    /// functions that return the type, and values the tests built.
+    stated: List<Stated>,
+    makers: List<List<Maker>>,
+    known: List<List<Value>>,
+    literals: Literals,
+}
+
+function types_of(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
+    var types: List<Int64> = []
+    for local in ir.callables[callable].parameters { types += [ir.locals[local].ty] }
+    return types
+}
+
+/// A function's parameters, their types among the shapes.
+public function parameters_of(ir: Ir, shapes: Shapes, callable: Int64) -> Parameters effects { pure } {
+    var names: List<Text> = []
+    var types: List<Int64> = []
+    for local in ir.callables[callable].parameters {
+        names += [ir.locals[local].name]
+        types += [shapes.positions[ir.locals[local].ty]]
+    }
+    return Parameters { names, types }
+}
+
+/// How deep a value may be built by calling functions of the program, whose
+/// arguments are built by calling functions.
+function deepest_making() -> Int64 effects { pure } { return 2 }
+
+/// How many functions of the program are called for the values of one input.
+function most_made() -> Int64 effects { pure } { return 2 }
+
+/// The functions that return each type, by its index in the IR: the first 16
+/// of the program that take only data, without type parameters or `inout`.
+function returning(ir: Ir) -> Map<Int64, List<Int64>> effects { pure } {
+    var found: Map<Int64, List<Int64>> = [:]
+    for definition in ir.definitions {
+        if !names_function(ir, definition) || definition.span.start >= ir.prelude_start { continue }
+        let callable = ir.callables[definition.callable]
+        if length(callable.generics) != 0 || length(callable.effect_parameters) != 0 { continue }
+        if !(callable.body is some(_)) || (any local in callable.parameters { ir.locals[local].mode == Mode.exclusive }) { continue }
+        let nominal(result, arguments) = ir.types[callable.result] else { continue }
+        let returned = ir.definitions[result]
+        if length(arguments) != 0 || returned.intrinsic != Intrinsic.none
+            || !(returned.kind is record_ | enum_ | distinct_ | refined_) { continue }
+        let known = match get(found, callable.result) {
+            some(earlier) => earlier
+            none => []
+        }
+        if length(known) < 16 && not_run(ir, definition.callable) is none { found[callable.result] = known + [definition.callable] }
+    }
+    return found
+}
+
+/// What the inputs of functions, given as callables, are made from, and the
+/// callables that make values for them. calls are the calls the tests make.
+public function material_of(ir: Ir, functions: List<Int64>, calls: TestCalls) -> (Material, List<Int64>) effects { pure } {
+    let returned_by = returning(ir)
+    var types: List<Int64> = []
+    for callable in functions { types += types_of(ir, callable) }
+    // The functions that return a type inside the parameters' types, then
+    // those that return one inside theirs.
+    var making: Map<Int64, ()> = [:]
+    for _ in 0 .. deepest_making() {
+        for ty in keys(shapes_of(ir, types).positions) {
+            let some(callables) = get(returned_by, ty) else { continue }
+            for callable in callables {
+                if get(making, callable) is some(_) { continue }
+                making[callable] = ()
+                types += types_of(ir, callable)
+            }
+        }
+    }
+    for callable in keys(calls.calls) { types += types_of(ir, callable) }
+    let shapes = shapes_of(ir, types)
+    let predicates = stated_types(ir)
+    var stated: List<Stated> = []
+    var makers: List<List<Maker>> = []
+    var built: List<Map<Value, ()>> = []
+    for shape in shapes.list {
+        stated += [match shape {
+            wrapper(_, _, definition, _, _) => match get(predicates, definition) {
+                some(found) => field_names(ir, found)
+                none => unstated()
+            }
+            _ => unstated()
+        }]
+        makers += [[]]
+        built += [[:]]
+    }
+    for (ty, callables) in returned_by {
+        let some(position) = get(shapes.positions, ty) else { continue }
+        for callable in callables {
+            if get(making, callable) is none { continue }
+            makers[position] += [Maker { callable, parameters = parameters_of(ir, shapes, callable) }]
+        }
+    }
+    for (callable, inputs) in calls.calls {
+        let parameters = parameters_of(ir, shapes, callable)
+        for input in keys(inputs) {
+            let some(arguments) = read_arguments(shapes, parameters, input) else { continue }
+            for at in 0 .. length(arguments) { keep_built(shapes, inout built, parameters.types[at], arguments[at]) }
+        }
+    }
+    var known: List<List<Value>> = []
+    for values in built { known += [keys(values)] }
+    return (Material { shapes, stated, makers, known, literals = program_literals(ir) }, keys(making))
+}
+
+/// The parts of a refined type's predicate by their fields' names; self_path
+/// has only their numbers.
+function field_names(ir: Ir, stated: Stated) -> Stated effects { pure } {
+    var parts: List<StatedPart> = []
+    for part in stated.parts {
+        let name = if starts_with(part.name, ".") {
+            match to_int(slice(part.name, 1, byte_length(part.name))) {
+                some(field) => ir.fields[field].name
+                none => { unreachable }
+            }
+        } else {
+            part.name
+        }
+        parts += [StatedPart { name, stated = field_names(ir, part.stated) }]
+    }
+    return stated with { parts = parts }
+}
+
+/// Keeps the records, enum values and distinct values inside a value a test
+/// built, the first 24 of each type.
+function keep_built(shapes: Shapes, built: inout List<Map<Value, ()>>, ty: Int64, value: Value) -> () effects { pure } {
+    let nominal = shapes.list[ty] is record_(_, _, _) | enum_(_, _, _) | wrapper(_, _, _, _, _)
+    if nominal && length(built[ty]) < 24 { built[ty][value] = () }
+    match value {
+        parts(values) | variant(_, values) => {
+            for at in 0 .. length(values) { keep_built(shapes, inout built, part_type(shapes, ty, value, at), values[at]) }
+        }
+        entries(keys, values) => {
+            let map(key, _) = shapes.list[ty] else { unreachable }
+            for at in 0 .. length(values) {
+                keep_built(shapes, inout built, key, keys[at])
+                keep_built(shapes, inout built, part_type(shapes, ty, value, at), values[at])
+            }
+        }
+        wrapped(inner) => keep_built(shapes, inout built, part_type(shapes, ty, value, 0), inner)
+        _ => ()
+    }
+}
+
+/// The type of the part of a value of the type at a position (see
+/// probe_values.part_at).
+public function part_type(shapes: Shapes, ty: Int64, value: Value, at: Int64) -> Int64 effects { pure } {
+    return match shapes.list[ty] {
+        tuple(types) | record_(_, _, types) => types[at]
+        list(item) => item
+        map(_, item) => item
+        wrapper(_, inner, _, _, _) => inner
+        enum_(_, _, fields) => match value {
+            variant(index, _) => fields[index][at]
+            _ => { unreachable }
+        }
+        _ => { unreachable }
+    }
+}
+
+// Generating.
+
+/// The state of the generator while one function's inputs are made.
+public record Generator {
+    /// The random numbers' state, never 0.
+    random: Int64,
+    /// The literals of the function.
+    local: Literals,
+    /// The values the input holds so far, with their types: later ones may
+    /// repeat them, so that the parts of an input are related.
+    seen: List<(Int64, Value)>,
+    /// How many values the input is built from so far.
+    nodes: Int64,
+    /// The number of the input among those built from boundary values, or -1;
+    /// and how many boundary values were drawn for it.
+    boundary: Int64,
+    draws: Int64,
+    /// How many functions of the program are being called for a value.
+    making: Int64,
+    /// How many functions were called for the values of the input.
+    made: Int64,
+    /// By refined type, how many values did not satisfy its predicate, less
+    /// for each that did.
+    failures: Map<Int64, Int64>,
+    /// The steps the functions called for values took.
+    steps: Int64,
+    /// The first type that no value could be built of, or empty.
+    lacking: Text,
+    /// Why the module could not be called, or empty; nothing is generated
+    /// after that.
+    refusal: Text,
+}
+
+/// How many inputs are built from boundary values, before random ones.
+public function boundary_inputs() -> Int64 effects { pure } { return 40 }
+
+/// Starts the inputs of a function: from its identity, so that they do not
+/// change when other functions do, and from the seed.
+public function generator(ir: Ir, callable: Int64, identity: Text, seed: Text) -> Generator effects { pure } {
+    var state = 0
+    let digest = sha256(to_bytes(identity + " " + seed))
+    for at in 0 .. 8 { state = bit_or(shift_left(state, 8), digest[at]) }
+    return Generator {
+        random = if state == 0 { 1 } else { state },
+        local = function_literals(ir, callable),
+        seen = [],
+        nodes = 0,
+        boundary = -1,
+        draws = 0,
+        making = 0,
+        made = 0,
+        failures = [:],
+        steps = 0,
+        lacking = "",
+        refusal = "",
+    }
+}
+
+/// A random integer from 0 up to bound, by a xorshift generator.
+function below(g: inout Generator, bound: Int64) -> Int64 effects { pure }
+requires { bound > 0 }
+ensures { result >= 0 && result < bound }
+{
+    var state = g.random
+    state = bit_xor(state, shift_left(state, 13))
+    state = bit_xor(state, shift_right_logical(state, 7))
+    state = bit_xor(state, shift_left(state, 17))
+    g.random = state
+    return shift_right_logical(state, 1) % bound
+}
+
+/// Whether something with this chance, in percent, happens.
+function chance(g: inout Generator, percent: Int64) -> Bool effects { pure } { return below(inout g, 100) < percent }
+
+/// Which of count boundary values to take. The first value of an input goes
+/// through all of them, input by input; the others are drawn at random.
+function boundary_pick(g: inout Generator, count: Int64) -> Int64 effects { pure }
+requires { count > 0 && g.boundary >= 0 }
+{
+    let draw = g.draws
+    g.draws += 1
+    return if draw == 0 { g.boundary % count } else { below(inout g, count) }
+}
+
+/// A random integer from low to high, near one of them half of the time.
+function between(g: inout Generator, low: Int64, high: Int64) -> Int64 effects { pure }
+requires { low <= high }
+ensures { result >= low && result <= high }
+{
+    // Differences up to half do not overflow.
+    let half = 4611686018427387903
+    let span = if low >= 0 - half && high <= half { high - low } else { half - 1 }
+    let reach = if chance(inout g, 50) { min(span, 1000) } else { span }
+    let offset = below(inout g, reach + 1)
+    let from_low = chance(inout g, 50)
+    if high > half {
+        if low > high - offset { return high }
+        return if from_low && low != least_integer() { low + offset } else { high - offset }
+    }
+    if low + offset > high { return low }
+    return if from_low && low != least_integer() { low + offset } else { high - offset }
+}
+
+/// A value next to one the code or the input mentions: the value itself half
+/// of the time, else one more or one less.
+function near(g: inout Generator, value: Int64) -> Int64 effects { pure } {
+    let choice = below(inout g, 4)
+    if choice == 2 && value != greatest_integer() { return value + 1 }
+    if choice == 3 && value != least_integer() { return value - 1 }
+    return value
+}
+
+/// One of the values of the type the input holds so far.
+function seen_value(g: inout Generator, ty: Int64) -> Option<Value> effects { pure } {
+    var matching: List<Value> = []
+    for (seen_type, value) in g.seen {
+        if seen_type == ty { matching += [value] }
+    }
+    if length(matching) == 0 { return Option.none }
+    return Option.some(matching[below(inout g, length(matching))])
+}
+
+function see(g: inout Generator, ty: Int64, value: Value) -> () effects { pure } {
+    if length(g.seen) < 256 { g.seen += [(ty, value)] }
+}
+
+/// Sees a value and those it is built from.
+function see_all(shapes: Shapes, g: inout Generator, ty: Int64, value: Value) -> () effects { pure } {
+    match value {
+        parts(values) | variant(_, values) | entries(_, values) => {
+            for at in 0 .. length(values) { see_all(shapes, inout g, part_type(shapes, ty, value, at), values[at]) }
+        }
+        wrapped(inner) => see_all(shapes, inout g, part_type(shapes, ty, value, 0), inner)
+        _ => ()
+    }
+    see(inout g, ty, value)
+}
+
+function integer_value(m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool) -> Int64 effects { pure }
+requires { stated.low <= stated.high }
+ensures { result >= stated.low && result <= stated.high }
+{
+    let low = stated.low
+    let high = stated.high
+    if smallest { return clamp(0, low, high) }
+    if g.boundary >= 0 {
+        if g.boundary == 0 && low != least_integer() { return low }
+        if g.boundary == 1 { return if high == greatest_integer() { clamp(1, low, high) } else { high } }
+        if g.boundary < 3 { return clamp(0, low, high) }
+        var allowed: List<Int64> = []
+        for value in [0, 1, -1, least_integer(), greatest_integer()] + stated.integers {
+            if value >= low && value <= high && !(any known in allowed { known == value }) { allowed += [value] }
+        }
+        return if length(allowed) == 0 { low } else { allowed[boundary_pick(inout g, length(allowed))] }
+    }
+    let drawn = random_integer(m, inout g, ty)
+    return if drawn >= low && drawn <= high { drawn } else { between(inout g, low, high) }
+}
+
+function random_integer(m: Material, g: inout Generator, ty: Int64) -> Int64 effects { pure } {
+    if length(g.local.integers) != 0 && chance(inout g, 40) {
+        let at = below(inout g, length(g.local.integers))
+        return near(inout g, g.local.integers[at])
+    }
+    if chance(inout g, 25) {
+        if seen_value(inout g, ty) is some(integer(value)) { return near(inout g, value) }
+    }
+    let choice = below(inout g, 100)
+    if choice < 45 { return below(inout g, 15) - 2 }
+    if choice < 65 && length(m.literals.integers) != 0 {
+        let at = below(inout g, length(m.literals.integers))
+        return near(inout g, m.literals.integers[at])
+    }
+    if choice < 85 { return below(inout g, 1101) - 100 }
+    if choice < 98 { return below(inout g, 200001) - 100000 }
+    let last = below(inout g, 2)
+    return if choice == 98 { greatest_integer() - last } else { least_integer() + last }
+}
+
+/// The longest text or bytes, and the longest list or map, that a bound of its
+/// length is a reason to build.
+function longest_text() -> Int64 effects { pure } { return 4096 }
+function longest_list() -> Int64 effects { pure } { return 64 }
+
+/// A length among boundary values.
+function boundary_length(g: inout Generator, stated: Stated, most: Int64) -> Int64 effects { pure }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest && g.boundary >= 0 }
+ensures { result >= stated.shortest && result <= stated.longest }
+{
+    if g.boundary == 1 {
+        return if stated.longest <= most { stated.longest } else { clamp(1, stated.shortest, stated.longest) }
+    }
+    if g.boundary < 3 { return stated.shortest }
+    var allowed: List<Int64> = []
+    for value in [0] + stated.lengths {
+        if value >= stated.shortest && value <= min(stated.longest, most) && !(any known in allowed { known == value }) {
+            allowed += [value]
+        }
+    }
+    return if length(allowed) == 0 { stated.shortest } else { allowed[boundary_pick(inout g, length(allowed))] }
+}
+
+/// A length drawn at random as drawn, or within bounds when it is not.
+function fitting_length(g: inout Generator, stated: Stated, drawn: Int64) -> Int64 effects { pure }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
+ensures { result >= stated.shortest && result <= stated.longest }
+{
+    if drawn >= stated.shortest && drawn <= stated.longest { return drawn }
+    if drawn > stated.longest { return stated.longest }
+    return stated.shortest + below(inout g, min(stated.longest - stated.shortest, 2) + 1)
+}
+
+function letter(g: inout Generator) -> Text effects { pure } {
+    let at = below(inout g, 3)
+    return slice("abc", at, at + 1)
+}
+
+function text_value(m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool) -> Text effects { pure }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
+ensures { length(result) >= stated.shortest && length(result) <= stated.longest }
+{
+    if smallest { return pad_start("", stated.shortest, "a") }
+    if g.boundary >= 0 { return pad_start("", boundary_length(inout g, stated, longest_text()), "a") }
+    var text = random_text(m, inout g, ty)
+    let count = length(text)
+    let wanted = fitting_length(inout g, stated, count)
+    if wanted < count {
+        var end = 0
+        for _ in 0 .. wanted { end = next_boundary(text, end) }
+        return slice(text, 0, end)
+    }
+    for _ in count .. wanted { text += letter(inout g) }
+    return text
+}
+
+function random_text(m: Material, g: inout Generator, ty: Int64) -> Text effects { pure } {
+    var chosen: Option<Text> = Option.none
+    if length(g.local.texts) != 0 && chance(inout g, 35) {
+        let at = below(inout g, length(g.local.texts))
+        chosen = Option.some(g.local.texts[at])
+    } else if chance(inout g, 35) {
+        if seen_value(inout g, ty) is some(text(value)) { return value }
+    }
+    let choice = below(inout g, 100)
+    if chosen is none && choice < 25 && length(m.literals.texts) != 0 {
+        chosen = Option.some(m.literals.texts[below(inout g, length(m.literals.texts))])
+    }
+    if chosen is some(text) {
+        // A literal of the program, or one a character shorter or longer.
+        if below(inout g, 4) != 0 { return text }
+        if text != "" && below(inout g, 2) == 0 {
+            var end = byte_length(text) - 1
+            while !is_boundary(text, end) decreases { end } { end -= 1 }
+            return slice(text, 0, end)
+        }
+        let at = below(inout g, 3)
+        return text + slice("a0 ", at, at + 1)
+    }
+    if choice < 55 {
+        // A number as text, sometimes written unusually.
+        let prefix = ["", "", "", "0", "+", " "][below(inout g, 6)]
+        return prefix + to_text(random_integer(m, inout g, -1))
+    }
+    if choice < 65 { return "" }
+    // Few distinct letters, so that equal texts turn up.
+    var text = ""
+    for _ in 0 .. 1 + below(inout g, 3) { text += letter(inout g) }
+    return text
+}
+
+function bytes_value(m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool) -> Bytes effects { pure }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
+ensures { length(result) >= stated.shortest && length(result) <= stated.longest }
+{
+    if smallest { return to_bytes(pad_start("", stated.shortest, "a")) }
+    if g.boundary >= 0 { return to_bytes(pad_start("", boundary_length(inout g, stated, longest_text()), "a")) }
+    var bytes: Bytes = []
+    if chance(inout g, 25) {
+        if seen_value(inout g, ty) is some(bytes(value)) { bytes = value }
+    } else if chance(inout g, 60) {
+        bytes = to_bytes(random_text(m, inout g, -1))
+    } else {
+        for _ in 0 .. 1 + below(inout g, 6) { bytes += [random_byte(inout g)] }
+    }
+    let count = length(bytes)
+    let wanted = fitting_length(inout g, stated, count)
+    if wanted < count { return slice(bytes, 0, wanted) }
+    for _ in count .. wanted { bytes += [random_byte(inout g)] }
+    return bytes
+}
+
+/// A byte that the function mentions, or any.
+function random_byte(g: inout Generator) -> Int64 effects { pure }
+ensures { result >= 0 && result <= 255 }
+{
+    if length(g.local.integers) != 0 && chance(inout g, 60) {
+        let at = below(inout g, length(g.local.integers))
+        let value = g.local.integers[at]
+        if value >= 0 && value <= 255 { return value }
+    }
+    return below(inout g, 256)
+}
+
+function item_count(g: inout Generator, stated: Stated, smallest: Bool) -> Int64 effects { pure }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
+{
+    if smallest { return stated.shortest }
+    if g.boundary >= 0 { return boundary_length(inout g, stated, longest_list()) }
+    let choice = below(inout g, 100)
+    let drawn = if choice < 15 { 0 } else if choice < 35 { 1 } else if choice < 60 { 2 } else if choice < 80 { 3 } else {
+        4 + below(inout g, 3)
+    }
+    return fitting_length(inout g, stated, drawn)
+}
+
+/// How many values an input is built from before the rest are the smallest, and
+/// how deep.
+function most_nodes() -> Int64 effects { pure } { return 60 }
+function deepest_random() -> Int64 effects { pure } { return 24 }
+
+/// How deep a value is built at all.
+function deepest_built(m: Material) -> Int64 effects { pure } { return 2 * deepest_random() + length(m.shapes.list) }
+
+/// Notes the name of the first type no value could be built of.
+function lack(g: inout Generator, name: Text) -> () effects { pure } {
+    if g.lacking == "" { g.lacking = name }
+}
+
+/// The name of a type that is declared, or empty: of another type, no value
+/// satisfies what the refined type around it states.
+function type_name(shapes: Shapes, ty: Int64) -> Text effects { pure } {
+    return match shapes.list[ty] {
+        record_(name, _, _) | enum_(name, _, _) | wrapper(name, _, _, _, _) => name
+        _ => ""
+    }
+}
+
+/// A value of the type within what is stated of it, or none, when lacking or
+/// refusal says why. In what follows depth is how deep the value lies.
+function value_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, depth: Int64) -> Option<Value>
+effects { probe_modules.call<module_> }
+decreases { 4 * (deepest_built(m) - depth) + 3 }
+{
+    if m.shapes.depths[ty] < 0 || depth >= deepest_built(m) || stated.low > stated.high || stated.shortest > stated.longest
+        || stated.shortest > longest_text() {
+            lack(inout g, type_name(m.shapes, ty))
+            return Option.none
+        }
+    let smallest = g.nodes >= most_nodes() || depth > deepest_random()
+    g.nodes += 1
+    let value = match m.shapes.list[ty] {
+        integer => Value.integer(integer_value(m, inout g, ty, stated, smallest))
+        boolean => {
+            let fixed = smallest || g.boundary is 0 ..= 2
+            Value.boolean(if fixed { !smallest && g.boundary == 1 } else { below(inout g, 2) == 1 })
+        }
+        text => Value.text(text_value(m, inout g, ty, stated, smallest))
+        bytes => Value.bytes(bytes_value(m, inout g, ty, stated, smallest))
+        unit => { return Option.some(Value.unit) }
+        tuple(types) => {
+            let some(values) = values_of(module_, m, inout g, types, [], stated, depth) else { return Option.none }
+            return Option.some(Value.parts(values))
+        }
+        list(item) => {
+            let count = item_count(inout g, stated, smallest)
+            let types = repeated(item, count)
+            let some(values) = values_of(module_, m, inout g, types, [], unstated(), depth) else { return Option.none }
+            return Option.some(Value.parts(values))
+        }
+        map(_, _) => {
+            let count = item_count(inout g, stated, smallest)
+            return map_of(module_, m, inout g, ty, count, depth)
+        }
+        _ => { return nominal_of(module_, m, inout g, ty, stated, smallest, depth) }
+    }
+    see(inout g, ty, value)
+    return Option.some(value)
+}
+
+function repeated(ty: Int64, count: Int64) -> List<Int64> effects { pure } {
+    var types: List<Int64> = []
+    for _ in 0 .. count { types += [ty] }
+    return types
+}
+
+/// A value of each type; what is stated of them is by names, or by number
+/// when there are none.
+function values_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, types: List<Int64>, names: List<Text>, stated: Stated,
+    depth: Int64) -> Option<List<Value>>
+effects { probe_modules.call<module_> }
+decreases { 4 * (deepest_built(m) - depth) }
+{
+    var values: List<Value> = []
+    for at in 0 .. length(types) {
+        let part = if !stated.any_ { stated } else { stated_of(stated, if length(names) == 0 { to_text(at) } else { names[at] }) }
+        let some(value) = value_of(module_, m, inout g, types[at], part, depth + 1) else { return Option.none }
+        values += [value]
+    }
+    return Option.some(values)
+}
+
+/// A map of count entries. A key that is there already is drawn again, a few
+/// times.
+function map_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, count: Int64, depth: Int64) -> Option<Value>
+effects { probe_modules.call<module_> }
+decreases { 4 * (deepest_built(m) - depth) + 1 }
+{
+    let map(key_type, value_type) = m.shapes.list[ty] else { unreachable }
+    var known: Map<Value, ()> = [:]
+    var values: List<Value> = []
+    for _ in 0 .. 4 * count {
+        if length(known) == count { break }
+        let some(pair) = values_of(module_, m, inout g, [key_type, value_type], [], unstated(), depth) else { return Option.none }
+        if get(known, pair[0]) is some(_) { continue }
+        known[pair[0]] = ()
+        values += [pair[1]]
+    }
+    return Option.some(Value.entries(keys(known), values))
+}
+
+/// A record, an enum value or a value of a distinct or refined type: one the
+/// tests built, one the input holds, one a function of the program returns, or
+/// one built from its fields. What is stated of its parts leaves only the last.
+function nominal_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool, depth: Int64) -> Option<Value>
+effects { probe_modules.call<module_> }
+decreases { 4 * (deepest_built(m) - depth) + 2 }
+{
+    if !smallest && g.boundary < 0 && !stated.any_ {
+        var taken: Option<Value> = Option.none
+        if length(m.known[ty]) != 0 && chance(inout g, 35) {
+            taken = Option.some(m.known[ty][below(inout g, length(m.known[ty]))])
+        } else if chance(inout g, 30) {
+            taken = seen_value(inout g, ty)
+        }
+        if taken is none && chance(inout g, 30) { taken = made(module_, m, inout g, ty, depth) }
+        if taken is some(value) {
+            see_all(m.shapes, inout g, ty, value)
+            return taken
+        }
+    }
+    let value = match m.shapes.list[ty] {
+        record_(_, names, types) => {
+            let some(fields) = values_of(module_, m, inout g, types, names, stated, depth) else { return Option.none }
+            Value.parts(fields)
+        }
+        enum_(_, _, fields) => {
+            let index = if smallest || g.boundary is 0 ..= 2 { least_variant(m.shapes, fields) } else {
+                if g.boundary < 0 { below(inout g, length(fields)) } else { boundary_pick(inout g, length(fields)) }
+            }
+            if any field in fields[index] { m.shapes.depths[field] < 0 } {
+                // The variant has no finite value; the enum has one.
+                return variant_of(module_, m, inout g, ty, least_variant(m.shapes, fields), depth)
+            }
+            return variant_of(module_, m, inout g, ty, index, depth)
+        }
+        wrapper(name, inner, _, constrained, checked) => {
+            let part = stated_of(stated, "value")
+            let own = m.stated[ty]
+            if constrained && checked >= 0 && !own.complete {
+                return refined_of(module_, m, inout g, ty, joined(own, part, true), smallest, !stated.any_, depth)
+            }
+            let within_both = if own.any_ { joined(own, part, true) } else { part }
+            let some(value) = value_of(module_, m, inout g, inner, within_both, depth + 1) else {
+                lack(inout g, name)
+                return Option.none
+            }
+            Value.wrapped(value)
+        }
+        _ => { unreachable }
+    }
+    see(inout g, ty, value)
+    return Option.some(value)
+}
+
+/// The variant whose least deep value is the least deep.
+public function least_variant(shapes: Shapes, fields: List<List<Int64>>) -> Int64 effects { pure }
+requires { length(fields) > 0 }
+{
+    var least = 0
+    var least_depth = -1
+    for index in 0 .. length(fields) {
+        var depth = 0
+        for field in fields[index] {
+            depth = if shapes.depths[field] < 0 || depth < 0 { -1 } else { max(depth, shapes.depths[field] + 1) }
+        }
+        if depth >= 0 && (least_depth < 0 || depth < least_depth) {
+            least = index
+            least_depth = depth
+        }
+    }
+    return least
+}
+
+function variant_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, index: Int64, depth: Int64) -> Option<Value>
+effects { probe_modules.call<module_> }
+decreases { 4 * (deepest_built(m) - depth) + 1 }
+{
+    let enum_(_, _, fields) = m.shapes.list[ty] else { unreachable }
+    let some(values) = values_of(module_, m, inout g, fields[index], [], unstated(), depth) else { return Option.none }
+    let value = Value.variant(index, values)
+    see(inout g, ty, value)
+    return Option.some(value)
+}
+
+/// How many values that do not satisfy a refined type's predicate are built for
+/// one function, less 20 for each that does, before only the tests' values and
+/// the smallest are left.
+function most_failures() -> Int64 effects { pure } { return 200 }
+
+/// A value of a refined type whose predicate the module must check.
+function refined_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool,
+    any_known: Bool, depth: Int64) -> Option<Value>
+effects { probe_modules.call<module_> }
+decreases { 4 * (deepest_built(m) - depth) + 1 }
+{
+    let wrapper(name, inner, _, _, checked) = m.shapes.list[ty] else { unreachable }
+    var failures = match get(g.failures, ty) {
+        some(count) => count
+        none => 0
+    }
+    let seen = g.seen
+    let nodes = g.nodes
+    // Calling the module costs more than a few candidates do. The last is the
+    // smallest value, when no test built one.
+    let batches = if smallest { [1] } else if failures < most_failures() { [4, 16, 1] } else { [1] }
+    for at in 0 .. length(batches) {
+        let last = at + 1 == length(batches)
+        if last && any_known && length(m.known[ty]) != 0 { break }
+        var candidates: List<Value> = []
+        for _ in 0 .. batches[at] {
+            g.nodes = if last { most_nodes() } else { nodes }
+            g.seen = seen
+            let some(value) = value_of(module_, m, inout g, inner, stated, depth + 1) else {
+                lack(inout g, name)
+                return Option.none
+            }
+            candidates += [Value.wrapped(value)]
+        }
+        if last { g.nodes = nodes + 1 }
+        g.seen = seen
+        let first = first_holding(module_, m, inout g, ty, checked, candidates)
+        if first < length(candidates) {
+            if !last { g.failures[ty] = max(0, failures - 20) }
+            see_all(m.shapes, inout g, ty, candidates[first])
+            return Option.some(candidates[first])
+        }
+        failures += batches[at]
+        if !last { g.failures[ty] = failures }
+    }
+    let known = m.known[ty]
+    if any_known && length(known) != 0 {
+        let value = known[below(inout g, length(known))]
+        see_all(m.shapes, inout g, ty, value)
+        return Option.some(value)
+    }
+    lack(inout g, name)
+    return Option.none
+}
+
+/// The position of the first of the values that satisfies the predicate of
+/// their type, which `holds:checked` checks, or their number.
+function first_holding(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, checked: Int64, candidates: List<Value>) -> Int64
+effects { probe_modules.call<module_> }
+{
+    var from = 0
+    while from < length(candidates) && g.refusal == "" decreases { length(candidates) - from } {
+        var input = "["
+        for at in from .. length(candidates) {
+            if at != from { input += ", " }
+            write_value(m.shapes, ty, candidates[at], inout input)
+        }
+        let called = try module_.call("holds:" + to_text(checked), input + "]", probe_limits()) recover {
+            Refused { reason } => {
+                g.refusal = reason
+                return length(candidates)
+            }
+        }
+        // Where the check was when it ended, also when it stopped: then the
+        // value there is not one of the type.
+        let some(position) = to_int(called.text) else { return length(candidates) }
+        match verdict_of(called) {
+            finished(_) => { return from + position }
+            impossible(stop) => { g.refusal = stop.message }
+            _ => { from += position + 1 }
+        }
+    }
+    return length(candidates)
+}
+
+/// A value of the type that a function of the program returns when it is
+/// called with generated arguments: what a program builds is more often well
+/// formed than what is put together from parts.
+function made(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, depth: Int64) -> Option<Value>
+effects { probe_modules.call<module_> }
+decreases { 4 * (deepest_built(m) - depth) + 1 }
+{
+    let makers = m.makers[ty]
+    if length(makers) == 0 || g.making >= deepest_making() || g.made >= most_made() { return Option.none }
+    let maker = makers[below(inout g, length(makers))]
+    // Its arguments are no part of the input, and a type they lack is no
+    // obstacle to building the value.
+    let seen = g.seen
+    let lacking = g.lacking
+    g.making += 1
+    g.made += 1
+    let arguments = values_of(module_, m, inout g, maker.parameters.types, [], unstated(), depth)
+    g.making -= 1
+    g.seen = seen
+    g.lacking = lacking
+    let some(given) = arguments else { return Option.none }
+    let input = write_arguments(m.shapes, maker.parameters, given)
+    let called = try module_.call("probe:" + to_text(maker.callable), input, probe_limits()) recover {
+        Refused { reason } => {
+            g.refusal = reason
+            return Option.none
+        }
+    }
+    g.steps += called.steps
+    match verdict_of(called) {
+        finished(outcome) => {
+            let returned = "returned "
+            if !starts_with(outcome, returned) { return Option.none }
+            return read_at(m.shapes, ty, outcome, byte_length(returned))
+        }
+        impossible(stop) => { g.refusal = stop.message }
+        _ => {}
+    }
+    return Option.none
+}
+
+/// The arguments of the generated input of this number, from 0, or none when no
+/// value could be built (Generator.lacking) or the module cannot be called.
+public function generated_input(module_: borrow capability ProbeModule, m: Material, g: inout Generator, parameters: Parameters,
+    number: Int64) -> Option<List<Value>>
+effects { probe_modules.call<module_> }
+{
+    g.nodes = 0
+    g.seen = []
+    g.draws = 0
+    g.made = 0
+    g.boundary = if number < boundary_inputs() { number } else { -1 }
+    return values_of(module_, m, inout g, parameters.types, [], unstated(), 0)
+}
+
+/// The smallest value of the enum with this variant, to shrink a value to.
+public function smallest_variant(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, index: Int64) -> Option<Value>
+effects { probe_modules.call<module_> }
+{
+    g.nodes = most_nodes()
+    g.seen = []
+    g.boundary = -1
+    return variant_of(module_, m, inout g, ty, index, 0)
+}
+
+// Types with few values, all of which are tried.
+
+/// How many values are few enough: as many inputs as are generated otherwise.
+public function few() -> Int64 effects { pure } { return 200 }
+
+/// The number of values of the types together, when they are few, or 0. A value
+/// of a refined type is counted when it is within what its predicate states.
+public function combinations(m: Material, types: List<Int64>) -> Int64 effects { pure } {
+    return product(m, types, [], unstated(), 12)
+}
+
+function product(m: Material, types: List<Int64>, names: List<Text>, stated: Stated, depth: Int64) -> Int64 effects { pure }
+decreases { 2 * depth + 1 }
+{
+    var count = 1
+    for at in 0 .. length(types) {
+        let own = alternatives(m, types[at], stated_of(stated, if length(names) == 0 { to_text(at) } else { names[at] }), depth)
+        count *= own
+        if count == 0 || count > few() { return 0 }
+    }
+    return count
+}
+
+/// The number of values of a type, when they are few, or 0.
+function alternatives(m: Material, ty: Int64, stated: Stated, depth: Int64) -> Int64 effects { pure }
+decreases { 2 * depth }
+{
+    if depth == 0 || stated.low > stated.high || stated.shortest > stated.longest { return 0 }
+    return match m.shapes.list[ty] {
+        integer => {
+            if stated.low < -1000000000 || stated.high > 1000000000 || stated.high - stated.low >= few() { return 0 }
+            stated.high - stated.low + 1
+        }
+        boolean => 2
+        unit => 1
+        text | bytes | list(_) | map(_, _) => if stated.longest == 0 { 1 } else { 0 }
+        tuple(types) => product(m, types, [], stated, depth - 1)
+        record_(_, names, types) => product(m, types, names, stated, depth - 1)
+        wrapper(_, inner, _, _, _) => alternatives(m, inner, inner_stated(m, ty, stated), depth - 1)
+        enum_(_, _, fields) => {
+            var count = 0
+            for types in fields {
+                let own = product(m, types, [], unstated(), depth - 1)
+                count += own
+                if own == 0 || count > few() { return 0 }
+            }
+            count
+        }
+        opaque => { unreachable }
+    }
+}
+
+function inner_stated(m: Material, ty: Int64, stated: Stated) -> Stated effects { pure } {
+    return if m.stated[ty].any_ { joined(m.stated[ty], stated_of(stated, "value"), true) } else { stated_of(stated, "value") }
+}
+
+/// The values of the types with this number, from 0 up to combinations.
+public function combination(m: Material, types: List<Int64>, number: Int64) -> List<Value> effects { pure }
+requires { number >= 0 && number < combinations(m, types) }
+{
+    return factors(m, types, [], unstated(), number, 12)
+}
+
+function factors(m: Material, types: List<Int64>, names: List<Text>, stated: Stated, number: Int64, depth: Int64) -> List<Value> effects { pure }
+decreases { 2 * depth + 1 }
+{
+    var values: List<Value> = []
+    var rest = number
+    for at in 0 .. length(types) {
+        let part = stated_of(stated, if length(names) == 0 { to_text(at) } else { names[at] })
+        let count = alternatives(m, types[at], part, depth)
+        values += [alternative(m, types[at], part, rest % count, depth)]
+        rest = rest / count
+    }
+    return values
+}
+
+function alternative(m: Material, ty: Int64, stated: Stated, number: Int64, depth: Int64) -> Value effects { pure }
+decreases { 2 * depth }
+{
+    return match m.shapes.list[ty] {
+        integer => Value.integer(stated.low + number)
+        boolean => Value.boolean(number == 1)
+        unit => Value.unit
+        text => Value.text("")
+        bytes => Value.bytes([])
+        list(_) => Value.parts([])
+        map(_, _) => Value.entries([], [])
+        tuple(types) => Value.parts(factors(m, types, [], stated, number, depth - 1))
+        record_(_, names, types) => Value.parts(factors(m, types, names, stated, number, depth - 1))
+        wrapper(_, inner, _, _, _) => Value.wrapped(alternative(m, inner, inner_stated(m, ty, stated), number, depth - 1))
+        enum_(_, _, fields) => {
+            var rest = number
+            for index in 0 .. length(fields) {
+                let count = product(m, fields[index], [], unstated(), depth - 1)
+                if rest < count { return Value.variant(index, factors(m, fields[index], [], unstated(), rest, depth - 1)) }
+                rest -= count
+            }
+            unreachable
+        }
+        opaque => { unreachable }
+    }
+}

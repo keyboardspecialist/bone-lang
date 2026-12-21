@@ -14,9 +14,10 @@ Not implemented, and left out of the data layer
 interpolation, sets and other library algorithms beyond `map`, `filter`,
 `fold` and `sort_by`, methods called with a dot, floating point.
 
-Not supported until functions can be run as WebAssembly: `bone contracts
---evidence`, and the contract check and behavior comparison of `bone diff`
-and `bone patch` (specification, "Evidence status" and "`bone diff`").
+`bone contracts --evidence` runs functions on the calls their tests make and on
+generated inputs (specification, "Evidence status"). The contract check and
+behavior comparison of `bone diff` and `bone patch`, which are to do the same,
+are not supported yet ("`bone diff`").
 
 A run is bounded by a step limit (`--max-steps`, a step being one unit of
 Wasmtime fuel), a call-depth limit (`--max-depth`) and a memory limit

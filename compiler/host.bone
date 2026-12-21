@@ -32,9 +32,10 @@ public enum Ending {
     out_of_steps,
 }
 
-/// What came of a call: the phase it reached, how it ended, and the text the
-/// module left, which is there also when the call stopped.
-public record Called { phase: Phase, ending: Ending, text: Text }
+/// What came of a call: the phase it reached, how it ended, the text the
+/// module left, which is there also when the call stopped, and the steps the
+/// running phase took.
+public record Called { phase: Phase, ending: Ending, text: Text, steps: Int64 }
 
 /// Runs the modules of probes the compiler builds (wasm.build_probes).
 public capability ProbeModules {

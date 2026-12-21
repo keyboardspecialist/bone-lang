@@ -20,7 +20,7 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 ## v0.1 is done when (owner, 2026-12-20)
 
-- Probes bring back `--evidence` and the behavior checks of `diff` and `patch`.
+- Probes bring back the behavior checks of `diff` and `patch`.
 
 ## Now: self-hosting
 
@@ -32,8 +32,7 @@ built with programs in `tests/programs`.
    Swift's rule for `try`, so one `try` covers every failing call in its
    operand.
 2. **Probes** ([docs/design/probes.md](docs/design/probes.md)): functions run
-   as WebAssembly, which bring back `--evidence` and the runs
-   of `bone diff` and `bone patch`.
+   as WebAssembly; next the runs of `bone diff`, then `bone patch`.
 
 ## Proposals waiting on the owner
 
@@ -60,9 +59,8 @@ that break a contract only on inputs no caller produces (static checks
 address that). Open:
 
 - `bone merge` does not run the behavior check or merge manifests.
-- `--evidence` and the runs of `bone diff` and `bone patch` wait on running
-  functions as WebAssembly ([docs/design/probes.md](docs/design/probes.md));
-  methods after v0.1.
+- `bone diff` and `bone patch` run nothing yet
+  ([docs/design/probes.md](docs/design/probes.md)); methods after v0.1.
 - Contract clauses are compared as text; private declarations have no
   identity that survives a rename.
 

@@ -4,7 +4,7 @@ use host.PackagePaths
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.line_and_column
-use probes.{not_run, predicate_type, recording_of}
+use probes.{names_function, not_run, predicate_type, recording_of}
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
 use wasm.{Probed, build_module, build_probes, build_tests}
 
@@ -144,7 +144,7 @@ function probed_of(ir: Ir) -> Probed effects { pure } {
     for index in 0 .. length(ir.definitions) {
         let definition = ir.definitions[index]
         if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
-        if definition.kind == DefinitionKind.function_ && not_run(ir, definition.callable) is none { functions += [definition.callable] }
+        if names_function(ir, definition) && not_run(ir, definition.callable) is none { functions += [definition.callable] }
         if predicate_type(ir, index) is some(ty) { predicated += [ty] }
     }
     let (tests, recorded) = recording_of(ir)

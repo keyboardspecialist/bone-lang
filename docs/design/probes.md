@@ -6,7 +6,8 @@ The compiler does not call modules through a `Directory` (question 7): it
 gets a capability of its own that no other program is given, designed in
 [compiler-host.md](compiler-host.md). Stage 1 is built; what it found wrong in
 this design is corrected in place and listed in section 13. Stage 2 is built
-too (section 14). Probes are stage 7
+too (section 14), and stage 3, with which `bone contracts --evidence` is back
+(section 15). Probes are stage 7
 of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
 
 A _probe_ is one call of one function of a package, on an input nobody wrote
@@ -289,8 +290,10 @@ A `requires` of the function that itself stops, as `requires { x * 2 > 0 }`
 does on a large `x`, does not refuse the input. It is a defect at that clause
 and is reported as one.
 
-Two stops are the same when they have the same code, the same message and,
-within one version, the same span. Between versions, where spans move, the
+Two stops are the same when they have the same code and, within one version, the
+same span. Their messages may differ in the values they name: `index 57 is out
+of range` and `index 0 is out of range` are one defect, and an input could not
+be shrunk from the first to the second otherwise. Between versions, where spans move, the
 function the span lies in stands for the span.
 
 ## 5. Inputs
@@ -310,24 +313,31 @@ are not specified and may be tuned). Four things are new:
   `length(self)`. The refined records of both packages state theirs on fields:
   `self.x >= 0 && self.x <= 500`. Reading those too makes most of them
   buildable (question 4).
-- **Giving up is counted per function.** When 400 candidates in a row for one
-  type fail while one function's inputs are built, the rest of that function
-  takes that type's values from the tests, as the specification allows. The
-  count starts again for each function, so a function's inputs do not depend
-  on which others are run.
+- **Giving up is counted per function.** Each candidate for a type that fails
+  while one function's inputs are built counts, and one that satisfies the
+  predicate takes 20 off the count. From 200 on, the rest of that function
+  takes that type's values from the tests, as the specification allows, or the
+  smallest value when the tests built none. The count starts again for each
+  function, so a function's inputs do not depend on which others are run.
+  (Counting only failures in a row did not give up: section 15.)
 - **The first boundary inputs are aligned:** every part at its least stated
-  bound, then every part at its greatest, then every part 0 or empty. The
-  others mix bounds, as before. A product of two bounded values is largest
+  bound, then every part at its greatest, then every part 0 or empty. A part
+  without bounds is 0 or empty in the first and 1 or of length 1 in the second.
+  The others mix bounds, as before. A product of two bounded values is largest
   when both are, which independent draws rarely give. The defect of billing
   c02 needs a list price and a quantity both near their bounds, and no input
   of the C version reached it.
+
+When the parameter types show at most 200 combinations of values, each is an
+input and nothing is drawn: a function of an enum and a `Bool` is run on all it
+can be given.
 
 `Bytes` are generated as texts are: empty, of the lengths a predicate states,
 the bytes of a text drawn as above, and short random ones.
 
 Random numbers come from a small generator within checked `Int64` arithmetic
-(a multiplicative step modulo 2^31 − 1, or shifts and `bit_xor`), started from
-the identity and the seed. Nothing in the specification fixes it. The inputs
+(shifts and `bit_xor`, on 64 bits), started from the SHA-256 of the identity and
+the seed. Nothing in the specification fixes it. The inputs
 differ from the C version's, so the counts in the specification's two listings
 (@diff-honored, @diff-behavior) are recorded again.
 
@@ -418,13 +428,14 @@ count. Checked against each way a run can fall short:
 | The function cannot be run | `not run:` with the reason, as specified; in `--evidence`, `not run (reason)` |
 | No input satisfied `requires` | `not run: no generated input satisfied its requires` |
 | No value of a type could be built | `not run: no value of Load could be generated`, the first such type |
-| Fewer than 200 distinct inputs exist | The count: `on 3 generated inputs` |
+| No input was finished on | `not run (it did not finish on any input)` |
+| Fewer than 200 distinct inputs exist, or 800 attempts found no more | The count: `on 3 generated inputs` |
 | The function's step limit was reached | The count, then `(stopped at its step limit)` |
 | Some inputs did not finish, in either version | `did not finish: on 12 more inputs` (question 1) |
 | The new version did not finish where the old one did | `did not finish: the new version on 3 inputs the old one finished on`, with one (question 1) |
 | More than 100 functions reach a change | In an entry, `not run: past the limit of 100 functions`; in the summary's `behavior:` line, `, 214 not run` (question 2) |
 | Two versions cannot be compared | `not compared:` with the reason |
-| A test did not finish while its calls were recorded | The summary, or standard error for `--evidence`: `2 tests did not finish; calls they would have made are not among the inputs` |
+| A test did not finish while its calls were recorded | The summary, or standard error for `--evidence`: `recording the calls of 2 tests did not finish; calls they would have made are not among the inputs`. Recording takes steps, so the test itself may well finish |
 | Nothing was run | `behavior: unknown (not analyzed)`, as now |
 | The module could not be built or loaded | The command fails with the reason, exit status 1. It does not fall back to a report without runs |
 
@@ -586,8 +597,8 @@ _Tests:_ direct and indirect calls, a repeated call, a 41st call, a test that
 fails after two calls, a generic callee, an argument over 64 KiB; the results
 of `bone test` are not affected, as its module has no recording.
 
-**Stage 3: the generator and the check of a contract; `--evidence` returns.**
-1,000 lines of Bone; medium risk. Boundary values, random values, the
+**Stage 3: the generator and the check of a contract; `--evidence` returns**
+(built; section 15). 1,000 lines of Bone; medium risk. Boundary values, random values, the
 functions that make values, `requires`, counting, shrinking, the `evidence:`
 lines and the counts of `--stats`, and `--seed`.
 _Tests:_ `tests/contracts_cli/generated` and the evidence cases of
@@ -796,3 +807,68 @@ compiling it, running it and reading the lists:
 
 In `compiler/`, whose tests pass whole parsers around, one of 12 tests does not
 finish while it is recorded; it would with more than twice the steps.
+
+## 15. Stage 3 as built
+
+`compiler/evidence.bone` runs the functions, counts, shrinks and writes the
+lines; `compiler/probe_inputs.bone` generates the inputs; and
+`compiler/probe_values.bone` has them as values. `contract_view.bone` places the
+lines in the view. The specification's "Evidence status" and "Where inputs come
+from" say what a user sees. `tests/contracts_cli/runs` has a function for each
+thing a line can say, and its report and that of `examples/json` are recorded:
+the Linux and the macOS job of CI both compare them byte for byte.
+
+One module serves the tests, the functions and the functions that make values.
+The tests are run first, since a test may use more memory than a probe and the
+module gets a new instance when the limit falls.
+
+`bone --probe` stays. `tests/probes/probes.py` gives functions texts that are no
+value of their type, limits of its own and calls in another order, and looks at
+outcomes of every type, none of which `--evidence` can be asked for.
+
+Corrected above: when two stops are the same (4.6), giving up on a type, small
+domains and the random numbers (5.1), and three rows of the table in section 8.
+
+What the design did not foresee:
+
+- **2,400 lines of Bone, not 1,000.** The generator with its shrinker is about
+  the size assumed. The rest is what C had elsewhere or did not do: types as
+  the generator needs them, with type parameters filled in, and values read
+  from text and written (550 lines); literals and bounds read from the IR (400);
+  small domains (130); the report, and naming the function whose contract
+  broke (230).
+- **Lambdas are functions of the IR.** The first module of probes of
+  `compiler/` did not validate, as a lambda was given an export and called
+  without what it captures. Only functions declared by name are run, recorded
+  or called for values now.
+- **The steps of a call** are part of what the host returns (`Called.steps`), as
+  one function's inputs have a limit together.
+- **Failures in a row are the wrong count.** Once an input is large, the rest of
+  it is built from smallest values, and the smallest `Invoice` satisfies its
+  predicate. Each one started the count again, and one function of `billing`
+  took 100,000 calls of `holds:T`. Smallest values no longer count, and at most
+  two functions of the program are called for the values of one input.
+- **A value a test built can be nested too deeply to read back.** Such an input
+  is still run, as text, but gives no values to the generator and is not
+  shrunk.
+- **Calls of a generic function are not recorded**, so `no test calls it` is not
+  said of one.
+
+Measured on the machine of section 9.1, the least of 3 runs, the whole command
+with a machine that was not idle:
+
+| `bone contracts` | Without `--evidence` | With it | Functions with a contract |
+| --- | ---: | ---: | ---: |
+| `examples/expense_policy` | 0.03 s | 0.06 s | 3 |
+| `examples/json --all` | 0.05 s | 0.6 s | 20 |
+| `billing` | 0.16 s | 3.9 s | 90 |
+| `compiler/` | 2.2 s | 3.6 s | 8 |
+
+`billing` was estimated at 2 to 2.5 s; the C version took 4.7 s. About 1.3 s
+of it are the 65,000 calls, and most of the rest is building and writing
+candidates in the compiler. Stage 4 runs each input twice but generates it once,
+so its estimate for `billing` c02 is likely 1 to 2 s too low.
+
+The defect of `billing` c02 is found: `extended_price` is `broken on 14 inputs`,
+`with … list_cents = Cents(1000011) …, quantity = Quantity(99999)`. The C
+version reached no such input.
